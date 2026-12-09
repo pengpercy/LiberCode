@@ -380,6 +380,9 @@ f8b83e82c5d60c48	apps/web/src/components/ChatMarkdown.browser.test.tsx	952	verif
 89aa9a3bd2f2707a	apps/web/src/components/ChatMarkdown.browser.test.tsx	976	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	不安全链接协议作为惰性文字，非浏览器 HTML/Windows 组合。
 d6730e2ce4237394	apps/web/src/components/ChatMarkdown.browser.test.tsx	992	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	保留原文标签，非三个自定义编辑器链接复制属性。
 68322ed908ade56e	apps/web/src/components/ChatMarkdown.browser.test.tsx	1017	verified	markdown	原生选取原文保留确切的单个 LF。
+6ef88f7385d63620	apps/web/src/components/ChatMarkdown.permissions.browser.test.tsx	216	gap_confirmed	-	原生本地文件菜单不是按环境动态撤权后保留查看与复制。
+c12eeb041c8ce415	apps/web/src/components/ChatMarkdown.permissions.browser.test.tsx	235	gap_confirmed	-	原生 Markdown 无系统菜单回到应用后的会话动作授权复查。
+32ed0a44e69293fe	apps/web/src/components/ChatMarkdown.permissions.browser.test.tsx	272	gap_confirmed	-	原生不实现远程原始本地地址到外部浏览器的按环境转发。
 365167e8f7acff62	apps/web/src/components/ChatView.browser.test.tsx	114	partial_verified	原生草稿与聊天视图源码	本机草稿不创建或发送真实会话；不是服务端预留占位。
 b25ef45c38652b06	apps/web/src/components/ChatView.browser.test.tsx	144	partial_verified	原生草稿与聊天视图源码	本机预检失败保留输入；不等同网页乐观首发拒绝及复制。
 36029d30b40f00fc	apps/web/src/components/ChatView.browser.test.tsx	234	partial_verified	原生草稿与聊天视图源码	本机附件导入可取消；未覆盖上游排队压缩及路由过程。
@@ -429,6 +432,8 @@ b3a27c3aec90dd20	apps/web/src/components/CommandPalette.logic.test.ts	258	partia
 04ce48b87b909ce1	apps/web/src/components/CommandPalette.logic.test.ts	284	partial_verified	WorkspaceCommandPalette	没有授权项目时本机不搜索临时别名，未测试上游 scratch 可见标题。
 ba1a5ece5b1b2d7a	apps/web/src/components/CommandPalette.logic.test.ts	313	gap_confirmed		无已链接 thread 的 PR URL/编号索引。
 c2e978b702f8b3a9	apps/web/src/components/CommandPalette.logic.test.ts	355	gap_confirmed		无嵌套 palette view 堆栈/查询恢复。
+a6f30c210b5642d0	apps/web/src/components/ComposerPromptEditorTiptap.citationDraft.browser.test.tsx	81	gap_confirmed	-	原生无行内空批注发送后清空并聚焦的对应回调。
+87957570145108d7	apps/web/src/components/ComposerPromptEditorTiptap.citationDraft.browser.test.tsx	105	gap_confirmed	-	原生整回合的独立引用区域没有行内批注标记旁的输入光标。
 9876bfc75998c1a1	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	179	verified	composer	真实原生消息编辑器按键保留下划线原文。
 36c50245a31f314f	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	195	gap_confirmed		无 rich Mod+I 结构编辑。
 6e21b20bef3430ad	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	218	gap_confirmed		无 ProseMirror Android 输入事件回放。
@@ -750,7 +755,7 @@ bf41fc9cbd65e892	apps/web/src/components/chat/timelineViewport.test.ts	64	partia
 a963708cf6879bdd	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	113	gap_confirmed	-	原生无网页历史尾部和新增标记跟踪器。
 f0b751d2fc8cc75b	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	163	partial_verified	native-turn-detail-caption	原生同一可见状态不重复更新，未验证屏幕阅读器或网页多级播报的逐条顺序。
 6c6a92cc468e4d41	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	174	gap_confirmed	-	当前夹具不验证打开时已有历史的播报抑制。
-e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	111	partial_verified	RightPanelTabs.axaml.cs	原生面板识别无修饰的启动键，不识别 T3 Shift 大写等价动作。
+e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	111	partial_verified	native-launcher-letter-case	原生启动面板支持大小写与 Shift 字母分类且不接管其他修饰组合；非网页输入事件路由。
 00fc299fa24d0206	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	123	gap_confirmed	-	原生不转发未命中的启动器按键到输入框。
 8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	gap_confirmed	-	侧聊没有独立模型键盘命令的来源判断及 thread.stop 排除行为。
 e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	222	gap_confirmed	-	原生侧聊没有侧聊专属排队编辑及 steering 快捷键。
@@ -968,7 +973,9 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	gap_confirmed	-	原生没有媒体分段中统一尾部脚注编号及回链。
 18c358c9292f0778	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	107	partial_verified	native-pull-request-markdown	原生保留代码围栏中文字，不将其转为链接；无按主机自动识别议题号及提交号。
 e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	gap_confirmed	-	原生显示完整评论 Markdown，没有主机专属的精简评论摘录投影。
-3ab6cc9a76050aaa	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	22	gap_confirmed	-	原生按设置标题说明搜索，不按渲染出的按键匹配。
+93fc2db2037b1e0a	apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx	48	partial_verified	PickerShortcutProfileImport.cs	原生可停用或回退到默认键，没有网页条件的取消分配再恢复。
+c55d2f6820f3ce32	apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx	92	gap_confirmed	-	原生无条件表达式编辑器和关闭解析失败编辑器后的保存重启用。
+3ab6cc9a76050aaa	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	22	partial_verified	native-settings-keybinding-search	原生快捷键文字与平台等价形式可被设置搜索命中，未复刻网页所有命令行表格。
 1513938eac41fb1b	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	40	partial_verified	T3KeybindingSettingsRepresentationTests	原生解析平台修饰符，不验证录制、展示再导出。
 63c13559be721655	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	55	gap_confirmed	-	原生设置使用自由文本，无仅按修饰键的录制状态。
 b743d544eb880ae2	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	71	partial_verified	T3KeybindingSettingsRepresentationTests	原生规范化合成符号和物理键，非网页录制流程。
@@ -988,6 +995,7 @@ de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.t
 85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
 4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
+dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
 cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
 7b57754820a97d10	apps/web/src/components/settings/ThemeSearchSection.test.ts	55	gap_confirmed	-	仅同步过滤原生内置设置；未实现主题目录去抖请求和状态。
 eaacd0497cca2e0d	apps/web/src/components/settings/environmentsMap.logic.test.ts	148	gap_confirmed		无环境图独立路由边。
@@ -1434,6 +1442,7 @@ ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3Sess
 3b27b2f4cbbd73f3	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	58	gap_confirmed	-	原生没有 T3 按聊天路由、模态层和选择器优先级清除多选的 Escape 行为。
 8ecef7227ce8f5b4	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	75	gap_confirmed	-	原生预览不是网页浏览器焦点专用刷新、地址和缩放快捷键路由。
 d7842d9133e79f0e	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	97	gap_confirmed	-	原生主界面查找键不按 Diff、Files 与 Preview 的当前焦点分流。
+714e734000885c93	apps/web/src/shortcuts/chatRouteCommands.test.ts	31	partial_verified	WorkspaceViewModel.cs	有两个项目时原生先开选择窗口，未等价一个项目直接新建或按浏览器最近项目快捷新建。
 52476c225828047f	apps/web/src/sidebarPendingFileDropStore.test.ts	39	partial_verified	T3SidebarFileDropDraftBoundaryTests	本机草稿连续追加保序并隔离会话；侧栏不接收同样的文件拖入，也没有上游待消费队列。
 ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	gap_confirmed		无 Windows 路径自动链接识别（能手动选并不等价）。
 89421f9de065884a	apps/web/src/terminal-links.test.ts	29	gap_confirmed		无引号路径的链接词法。

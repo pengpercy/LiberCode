@@ -398,6 +398,16 @@ if (only == "native-sidebar-selection-rows")
     ChatControlChecks.T3NativeSidebarSelectionRows();
     return 0;
 }
+if (only == "native-settings-keybinding-search")
+{
+    ChatControlChecks.T3SettingsKeybindingSearch();
+    return 0;
+}
+if (only == "native-launcher-letter-case")
+{
+    ChatControlChecks.T3NativeLauncherLetterCase();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

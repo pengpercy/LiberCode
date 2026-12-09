@@ -741,10 +741,16 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         var term = Search.Trim();
         var searching = term.Length > 0;
-        foreach (var row in CurrentPages.SelectMany(page => page.Cards).SelectMany(card => card.Rows))
+        var isMac = OperatingSystem.IsMacOS();
+        var parsedShortcut = searching && PickerShortcut.TryParse(term, isMac, out var shortcut) ? shortcut : null;
+        foreach (var page in CurrentPages)
+        foreach (var row in page.Cards.SelectMany(card => card.Rows))
             row.IsSearchMatch = searching && (row.Matches(term) ||
                 row.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                row.Help.Contains(term, StringComparison.OrdinalIgnoreCase));
+                row.Help.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                page.IsKeybindingsSection && row.IsText &&
+                (row.Value.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                 parsedShortcut is { } chord && PickerShortcut.TryParse(row.Value, isMac, out var rowChord) && rowChord == chord));
 
         VisibleGroups.Clear();
         foreach (var group in ScopedGroups)
