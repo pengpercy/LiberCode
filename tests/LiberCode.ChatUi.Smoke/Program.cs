@@ -468,6 +468,11 @@ if (only == "native-thread-settings-context")
     ChatControlChecks.T3NativeThreadSettingsContext();
     return 0;
 }
+if (only == "native-sidebar-range-marks")
+{
+    ChatControlChecks.T3NativeSidebarRangeMarks();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

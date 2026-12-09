@@ -431,7 +431,7 @@ public partial class WorkspaceSidebar : UserControl
             return;
         if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
         {
-            Workspace?.ToggleThreadSelection(row.Thread);
+            if (Workspace is { } workspace) MarkSessionRow(workspace, button, row, args.KeyModifiers);
             args.Handled = true;
             return;
         }

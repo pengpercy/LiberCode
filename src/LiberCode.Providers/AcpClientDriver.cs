@@ -990,8 +990,11 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         searchInput.Observe(typedSearch ? input : default, WorkField("toolCallId"), completed: true);
                     var searchOutput = status.GetString() == "completed" && typedSearch
                         ? AcpLocalGrepOutput(update, path) : null;
+                    var commandOutput = WorkField("kind") == "execute" &&
+                        WorkField("toolCallId") is { Length: > 0 and <= 512 } && status.GetString() != "cancelled"
+                        ? AcpPassiveToolOutput.ReadTerminalCommandTail(update) : null;
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
-                        Detail: searchOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
+                        Detail: searchOutput ?? commandOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
                         ToolFailed: status.GetString() is "failed" or "cancelled");
                 }
 

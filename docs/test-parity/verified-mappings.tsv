@@ -554,9 +554,9 @@ f6a48551e7c6ad66	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	4
 25af6699fb668092	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	662	partial_verified	T3NativeTerminalHiddenProjection	保留原生网格和历史，未同等处理重连错误去重。
 a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	719	gap_confirmed	-	没有 Ctrl+C 用于取消分块粘贴且抑制过时错误。
 462901b2672c6676	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	772	gap_confirmed	-	没有重新连接代数丢弃旧分块与重新接受中断。
-1fdf8403fe3a58f2	apps/web/src/components/backgroundThreadAnnouncement.test.ts	52	gap_confirmed	-	本地阶段标签不发布 T3 的后台可访问性播报。
-17eee9c66f89a996	apps/web/src/components/backgroundThreadAnnouncement.test.ts	72	gap_confirmed	-	无后台轮次结束播报及去重。
-28b4de1619af2399	apps/web/src/components/backgroundThreadAnnouncement.test.ts	86	gap_confirmed	-	未实现重连与首次观察抑制策略。
+1fdf8403fe3a58f2	apps/web/src/components/backgroundThreadAnnouncement.test.ts	52	gap_confirmed	-	当前的无障碍活动区不监听后台会话。
+17eee9c66f89a996	apps/web/src/components/backgroundThreadAnnouncement.test.ts	72	gap_confirmed	-	原生没有按后台运行去重的播报。
+28b4de1619af2399	apps/web/src/components/backgroundThreadAnnouncement.test.ts	86	gap_confirmed	-	没有首次观察、重连和离开抑制逻辑。
 3b59df39cc2abe38	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	169	gap_confirmed	-	原生回复引用不是可编辑的独立引用批注；缺少来源临时不可见时的批注草稿。
 b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	186	gap_confirmed	-	原生没有该批注编辑器与独立保存快捷键。
 0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
@@ -1326,7 +1326,7 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		无环境默认主题 generation 及去重重放收据。
 16785eaab264dcec	apps/web/src/hooks/useDefaultTheme.test.ts	88	gap_confirmed		无服务端双时间戳协调默认主题和自定义外观。
 0ce6cd2685516b53	apps/web/src/hooks/useHandleNewThread.test.ts	300	partial_verified	-	本机新建浮层恢复当前项目态，无并发远端项目默认应用。
-0d0db0f513cbffea	apps/web/src/hooks/useHandleNewThread.test.ts	332	gap_confirmed	-	不会将调用方请求填入已打开的空草稿。
+0d0db0f513cbffea	apps/web/src/hooks/useHandleNewThread.test.ts	332	gap_confirmed	-	没有明确接受初始文本的已连线新草稿入口；不改现有会话写入目标。
 e8791b560c2edfb4	apps/web/src/hooks/useHandleNewThread.test.ts	353	gap_confirmed	-	未按 T3 的会话组与普通命名空间分开复用。
 508acec2c2b951f0	apps/web/src/hooks/useHandleNewThread.test.ts	381	partial_verified	-	使用本机当前或首个可用项目，非持久环境/项目偏好。
 19c83285417a872a	apps/web/src/hooks/useShownThreadRouteTarget.browser.test.tsx	55	partial_verified	T3NativeThreadSettingsContext	原生设置与用量页保留当前会话，未使用 T3 路由模态状态。
@@ -1439,7 +1439,7 @@ f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	
 210ad8149f690e97	apps/web/src/lib/imageCompression.test.ts	375	gap_confirmed		无压缩后捕获内容 accessibility 坐标写回。
 4517c52b5bcc7af6	apps/web/src/lib/previewAnnotation.test.ts	30	partial_verified	CodexGeneratedImageTests; T3ToolOutputTests	已存在本机合法内联 PNG 字节和类型快照，不含预览注记 ID 命名或网页捕获。
 088c3df616cff5f3	apps/web/src/lib/readableSyntaxTheme.test.ts	23	partial_verified	T3ReadableSyntaxPresentationBoundaryTests	原生 diff 代码块有固定语法角色，源码核对原生代码面板的浅色对比度；不等于 T3 Pierre-light 颜色变换及 diff 行/词背景测试。
-013ecc52f0df933b	apps/web/src/lib/revealThreadTerminal.test.ts	19	gap_confirmed	-	无重新打开同一检查器面板及按归属定位已存在分屏的路由。
+013ecc52f0df933b	apps/web/src/lib/revealThreadTerminal.test.ts	19	gap_confirmed	-	原生检查器缺少分屏归属记录，通用入口可能新建终端，不当作重新显示已有终端。
 0b31d2a2dfb0db43	apps/web/src/lib/sideChatPane.test.ts	13	partial_verified	native-side-pane-destination	原生已打开父会话时保留主栏并选中侧栏；不验证从子路由推断父会话。
 9676adbcbbb37b80	apps/web/src/lib/sideChatPane.test.ts	30	partial_verified	native-side-pane-destination	原生同一工作区明确打开关联项，不等价 T3 跨环境和主侧栏意图矩阵。
 a452e6a14339ce99	apps/web/src/lib/sidebarTree.browser.test.ts	37	gap_confirmed	-	原生没有通用树行方向键、Home、End 导航边界。
@@ -1652,8 +1652,8 @@ da92d4dff8efe34c	apps/web/src/threadRoutes.test.ts	86	gap_confirmed	-	无加载�
 afaf334e0efc2186	apps/web/src/threadRoutes.test.ts	118	gap_confirmed	-	没有壳列表之外的远程详情先加载。
 9fd15805b72ed457	apps/web/src/threadRoutes.test.ts	162	partial_verified	-	本地可判断已归档和不可用，但不等待远程确认后跳转。
 d42dba7e68266eec	apps/web/src/threadRoutes.test.ts	206	gap_confirmed	-	无等待在线会话壳完成再重定向。
-dd112cba2e9a34be	apps/web/src/threadSelectionStore.test.ts	20	partial_verified	T3NativeSidebarModifierMarks	原生修饰键保留活动会话和标记目标，未使用 T3 的整段选择。
-057b63c6c052b19c	apps/web/src/threadSelectionStore.test.ts	36	partial_verified	T3NativeSidebarModifierMarks	保留之前标记，不覆盖 T3 范围扩选。
+dd112cba2e9a34be	apps/web/src/threadSelectionStore.test.ts	20	verified	T3NativeSidebarRangeMarks	同一可见侧栏分组中，实际 Ctrl/Cmd 点击和 Shift 范围点击均覆盖当前会话与连续目标。
+057b63c6c052b19c	apps/web/src/threadSelectionStore.test.ts	36	verified	T3NativeSidebarRangeMarks	保留区间外已有标记，并补齐范围内中间会话；不执行批量动作。
 508f130efb585216	apps/web/src/timestampFormat.test.ts	10	partial_verified	usage-limit	相同纽约三个相对日用例覆盖本机用量重置标签，包括夏令时边界；不等同网页通用日期组件。
 08b6facae3d2cd42	apps/web/src/vscodeThemeImport.test.ts	63	gap_confirmed		无 VS Code JSONC 主题导入。
 f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	gap_confirmed		无 T3 原生主题 schema。
@@ -1793,10 +1793,10 @@ a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	pa
 48b098c44c2327a6	packages/provider-acp/src/server/runtimeModel.test.ts	96	partial_verified	T3AcpPassiveRuntimeProjectionTests	投影带标识的被动工具事件，未保留对应全部原始字段。
 2ec2bbf2772950f2	packages/provider-acp/src/server/runtimeModel.test.ts	202	partial_verified	T3AcpPassiveRuntimeProjectionTests	取消的工具项会结算且不标成功，不增加独立取消 UI 状态。
 0aa990b2da5bf8ce	packages/provider-acp/src/server/runtimeModel.test.ts	234	partial_verified	T3AcpPassiveRuntimeProjectionTests	支持被动文本内容，不包含该路径完整计划状态。
-a7420cdf0158cad0	packages/provider-acp/src/server/runtimeModel.test.ts	442	gap_confirmed	-	没有原生累计工具更新的尾部限额实现。
-577ea0e3aed13bbb	packages/provider-acp/src/server/runtimeModel.test.ts	483	gap_confirmed	-	无实时重复工具输出合并后发布最终结果。
+a7420cdf0158cad0	packages/provider-acp/src/server/runtimeModel.test.ts	442	partial_verified	T3AcpPassiveToolOutputTests	ACP v1 已结束命令仅投影类型明确的有限文本尾部，不等于进行中的累计更新。
+577ea0e3aed13bbb	packages/provider-acp/src/server/runtimeModel.test.ts	483	gap_confirmed	-	未合并大量运行中进度帧。
 b624692212fb007e	packages/provider-acp/src/server/runtimeModel.test.ts	558	verified	ProviderToolLifecycleProjectionTests	原生终态更新不需要新增正文才结算。
-774e45fdd7b24b22	packages/provider-acp/src/server/runtimeModel.test.ts	578	gap_confirmed	-	无命令保持不变时的增长内容定向合并。
+774e45fdd7b24b22	packages/provider-acp/src/server/runtimeModel.test.ts	578	gap_confirmed	-	仅终态有命令文本尾部，未实现 T3 运行中更新限频。
 dfa316313c95530f	packages/provider-acp/src/server/runtimeModel.test.ts	617	partial_verified	T3AcpMessageIdentityProjectionTests	离线验证文本消息标识与交错，不读取文件或资源，其他元数据仍缺。
 4e37189302068ebb	packages/provider-acp/src/server/runtimeModel.test.ts	672	verified	T3AcpPreviewChecklistProjectionTests	ACP v2 用原生计划标识替换条目，匹配的移除事件隐藏清单，错 ID 不影响当前条目。
 05416d673b45eaa4	packages/provider-acp/src/server/runtimeModel.test.ts	709	partial_verified	T3AcpPreviewCompactionProjectionTests	合成压缩进度与终态可显示，仍无摘要替换或提示用量，未触发压缩。
@@ -2063,10 +2063,10 @@ d940e9c908b7a9dc	packages/provider-pi/src/server/adapter.test.ts	1681	gap_confir
 43a8cd1f2b91982c	packages/provider-pi/src/server/adapter.test.ts	1779	partial_verified	-	备用上下文有固定预算，不按 Pi 当前模型容量计算。
 61d7f6943ac3005e	packages/provider-pi/src/server/adapter.test.ts	1827	partial_verified	-	原生保留已确认的会话标识，没有该占位行合并流程。
 9d11cb0e11d21695	packages/provider-pi/src/server/adapter.test.ts	1865	partial_verified	T3NativePiSelectionProjectionTests	离线验证带斜杠的提供方和模型精确匹配；非同进程模型切换。
-e90927282aeb8851	packages/provider-pi/src/server/adapter.test.ts	1918	partial_verified	T3NativePiSelectionProjectionTests	启动参数保留显式推理，不是同运行进程切换证明。
+e90927282aeb8851	packages/provider-pi/src/server/adapter.test.ts	1918	partial_verified	T3NativePiDefaultEffortMetadataTests	验证显式高推理受当前模型能力检查；不在运行时自动迁移。
 88485e6b81e3991b	packages/provider-pi/src/server/adapter.test.ts	1968	gap_confirmed	T3NativePiTierBoundaryTests	用合成事件证明不可转发档位不改变推理，未实现同轮档位应用与复位。
 0c52aa768ace3000	packages/provider-pi/src/server/adapter.test.ts	2030	gap_confirmed	-	拒绝轮中切换已绑定的原生会话。
-7756a645f2e8c07d	packages/provider-pi/src/server/adapter.test.ts	2080	partial_verified	T3NativePiSelectionProjectionTests	原生回到默认不残留显式覆盖，没有同进程恢复和失败重试。
+7756a645f2e8c07d	packages/provider-pi/src/server/adapter.test.ts	2080	partial_verified	T3NativePiDefaultEffortMetadataTests	默认别名不继承已命名模型推理强度；未模拟跨轮已确认重置与重试。
 07717692ba5981bb	packages/provider-pi/src/server/adapter.test.ts	2175	gap_confirmed	-	原生导入可显示分支，不是指定历史原生分叉。
 65f722682d020683	packages/provider-pi/src/server/adapter.test.ts	3769	partial_verified	PiNativeCompactTests.T3PiCompactLifecycleFailuresRemainCorrelatedAndRedactRemoteText	两组参数：启动前拒绝与已启动后失败都只发一次 compact 并失败终结，不回退 prompt、不丢原会话；LiberCode 脱敏外部错误文本，不与 T3 的原样回显等同。
 152d527084fc16a3	packages/provider-pi/src/server/commands.test.ts	5	verified	T3ProviderPiCommandTests.MapsNativeWorkspaceSkillMetadataThroughComposerDiscovery	真实 composer 发现路径及项目/用户技能归属。
