@@ -65,6 +65,26 @@ if (only == "native-diff-disclosure")
     ChatControlChecks.T3NativeDiffDisclosure();
     return 0;
 }
+if (only == "native-sidebar-layout")
+{
+    ChatControlChecks.T3NativeSidebarLayout();
+    return 0;
+}
+if (only == "native-terminal-focus")
+{
+    ChatControlChecks.T3NativeTerminalFocus();
+    return 0;
+}
+if (only == "native-inspector-focus")
+{
+    ChatControlChecks.T3NativeInspectorFocusBoundaries();
+    return 0;
+}
+if (only == "native-picker-reasoning-bars")
+{
+    ChatControlChecks.T3PickerReasoningBars();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -178,7 +198,14 @@ if (only is null or "reasoning-details") ChatControlChecks.ReasoningDetails();
 if (only is null or "chat-browser-links") ChatControlChecks.ChatBrowserLinks();
 if (only is null or "command-syntax") await ChatControlChecks.CommandSyntaxColors();
 if (only is null or "context-menu-surface") ChatControlChecks.ContextMenuSurface();
-if (only is null) ChatControlChecks.T3NativeContextMenuKeyboard();
+if (only is null)
+{
+    ChatControlChecks.T3NativeContextMenuKeyboard();
+    ChatControlChecks.T3NativeSidebarLayout();
+    ChatControlChecks.T3NativeTerminalFocus();
+    ChatControlChecks.T3NativeInspectorFocusBoundaries();
+    ChatControlChecks.T3PickerReasoningBars();
+}
 if (only is null or "update-dialog-first-open")
 {
     ChatControlChecks.T3GeneratedReleaseNotes();

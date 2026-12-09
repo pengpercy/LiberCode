@@ -583,6 +583,7 @@ public sealed partial class MainWindowViewModel
             effortRows.Add(new PickerEffort("off", _selectedThinking == false, UiText.T("停用")));
         }
         SyncVisibleRows(PickerEfforts, effortRows);
+        RefreshPickerReasoningBars();
         RefreshPickerContext();
         RefreshPickerSpeeds();
         RefreshPickerUpdateNotices(availableProviders, browsing, term);

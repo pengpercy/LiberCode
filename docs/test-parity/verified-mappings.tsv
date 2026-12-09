@@ -321,6 +321,8 @@ cb9dbb13fd6efe2a	apps/server/src/workspace/WorkspaceFileSystem.test.ts	242	gap_c
 de69f069e89b37ed	apps/server/src/workspace/WorkspaceFileSystem.test.ts	328	gap_confirmed		原生保留只读安全边界，不接受本机工作区外目标。
 45aa3f99ee22bf65	apps/server/src/workspace/WorkspaceFileSystem.test.ts	363	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生有安全的多字节截止解码；界面读取上限不是上游数值。
 ef54cb23f8c15f81	apps/server/src/workspace/WorkspaceFileSystem.test.ts	383	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生惰性解码拒绝二进制内容；错误行为和上游结果类型不同。
+7a8efd98446b49bd	apps/web/src/components/AppSidebarLayout.browser.test.tsx	25	partial_verified	native-sidebar-layout	原生工具栏可收起恢复侧栏和已调宽度；没有该终端焦点 Mod+B 规则。
+67f8e2a7b9ad8262	apps/web/src/components/AppSidebarLayout.browser.test.tsx	47	gap_confirmed		无同样 Linux 网页图标栏、CSS 和头部对齐。
 550546cdcb4a641d	apps/web/src/components/ChatMarkdown.browser.test.tsx	201	gap_confirmed		无聊天选区朗读。
 3206ac81405dd93b	apps/web/src/components/ChatMarkdown.browser.test.tsx	232	gap_confirmed		无朗读句子高亮定位。
 0c4a76ed08853fcf	apps/web/src/components/ChatMarkdown.browser.test.tsx	273	gap_confirmed		无朗读持续选区。
@@ -459,6 +461,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
+b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
 9d04644fe703bfd0	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	7	verified	TranscriptMarkdownFenceTests; markdown	共享原生解析区分完整、未闭合围栏，覆盖 LF、CRLF、CR。
 b8d5c044c55e181c	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	37	verified	TranscriptMarkdownFenceTests; markdown	下一层外侧围栏开头不能闭合引用里的代码。
 0049d9f124e0aea1	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	42	verified	TranscriptMarkdownFenceTests; markdown	原生同层引用正确结束围栏，不被不同深度伪闭合。
@@ -751,6 +754,7 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+1aa033f4d851f6f8	apps/web/src/composer-code-languages.test.ts	5	partial_verified	T3NativeCodeLanguageAliasesTests	共享原生高亮验证语言缩写映射，非网页语言编辑选择器排序。
 156af3e11886db4e	apps/web/src/composer-editor-mentions.test.ts	24	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生文件提及边界，不是 Lexical 芯片。
 4d75496f080bce6f	apps/web/src/composer-editor-mentions.test.ts	32	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生引号包裹路径边界，不是芯片替换。
 d2d2e7c992bc817a	apps/web/src/composer-editor-mentions.test.ts	40	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生 Markdown 文件标记保持对应文字，非全部生成链接分段。
@@ -870,6 +874,8 @@ bb9599531ca231b8	apps/web/src/connection/platform.test.ts	365	gap_confirmed		无
 dbb69db21fcf8ee0	apps/web/src/connection/platform.test.ts	402	gap_confirmed		无上游 SSH bearer 旋转处置。
 b59b4c66ed4c2eb5	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	46	partial_verified	native-context-menu-keyboard	原生 Escape 关普通菜单且不触发操作；未覆盖相同的子菜单层级和线程焦点恢复。
 7066c00cfd8d3a7a	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	65	partial_verified	native-context-menu-keyboard	原生 Enter 仅激活一次当前启用项，不计 Space 或默认初始焦点。
+5f778f7728c5503f	apps/web/src/hooks/showThreadUndoNotice.test.ts	37	gap_confirmed		没有上游可被替换与撤销的会话提示 claim。
+9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	gap_confirmed		无临时占用全局输入 Cmd 或 Ctrl+Z 的会话提示。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
 ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	gap_confirmed		没有 Alt 加方向键的同样终端单词编码。
 8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
@@ -935,6 +941,14 @@ fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		�
 f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	对合成 2000×1200 头做原生元数据验收且原字节不变，不绕过原生编解码器。
 210ad8149f690e97	apps/web/src/lib/imageCompression.test.ts	375	gap_confirmed		无压缩后捕获内容 accessibility 坐标写回。
 088c3df616cff5f3	apps/web/src/lib/readableSyntaxTheme.test.ts	23	partial_verified	T3ReadableSyntaxPresentationBoundaryTests	原生 diff 代码块有固定语法角色，源码核对原生代码面板的浅色对比度；不等于 T3 Pierre-light 颜色变换及 diff 行/词背景测试。
+2ff9f1a9f6747105	apps/web/src/lib/terminalFocus.browser.test.ts	48	partial_verified	native-terminal-focus	原生隐藏抽屉不抢焦点，显示后显式可聚焦；无挂起请求队列。
+07a71a82773a2abc	apps/web/src/lib/terminalFocus.browser.test.ts	118	gap_confirmed		没有 T3 记录每线程多个终端焦点目标再导航恢复。
+0335b1781bd7ab8e	apps/web/src/lib/terminalFocus.browser.test.ts	160	partial_verified	native-terminal-focus	切换原生右区到终端目标从输入区域转移焦点；未验证网页记忆与导航优先级。
+c19dcae3080e1d3e	apps/web/src/lib/terminalFocus.browser.test.ts	175	gap_confirmed		无 T3 目标抽屉终端关闭后的恢复优先级算法。
+470145019663e669	apps/web/src/lib/terminalFocus.browser.test.ts	188	gap_confirmed		无等待挂起终端注册与输入取消协议。
+f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirmed		无 T3 工作区区域 F6 循环。
+e7fced53ce8c3cb7	apps/web/src/lib/workspaceFocus.browser.test.ts	64	partial_verified	native-inspector-focus	原生 Files/Diff 隐藏控件不可聚焦，非上游 F6 和最大化窗口所有区域。
+4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	gap_confirmed		无区域消失时主动退回主输入的确定规则；只保留已有焦点。
 f11d802ecca982d0	apps/web/src/markdown-clipboard.test.ts	170	gap_confirmed		无网页多行 heading DOM 反序列化。
 e8269fa415a08bc6	apps/web/src/markdown-clipboard.test.ts	187	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生独立复制代码内容免去围栏；不是浏览器 DOM 选区合同。
 180385cfe5816154	apps/web/src/markdown-clipboard.test.ts	194	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	原生保留作者源 Markdown 实字节；不做 DOM 的通用重转义。
