@@ -4871,3 +4871,62 @@ a0b790c8d3a798ae	packages/client-runtime/src/platform/orchestrationCache.test.ts
 aac899a8fca29c3c	packages/client-runtime/src/state/threadCheckpoints.test.ts	61	partial_verified	-	Native checkpoint badge, not T3 ordered checkpoint output and last assistant/index contracts.
 baffcf0c351065a2	packages/client-runtime/src/state/threadCheckpoints.test.ts	96	gap_confirmed	-	Native checkpoint badge, not T3 ordered checkpoint output and last assistant/index contracts.
 4966c12d53b30411	packages/client-runtime/src/state/threadCheckpoints.test.ts	128	gap_confirmed	-	Native checkpoint badge, not T3 ordered checkpoint output and last assistant/index contracts.
+51435247a283be45	packages/client-runtime/src/promptLinks.test.ts	26	partial_verified	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+c380aea3c0deed5e	packages/client-runtime/src/promptLinks.test.ts	99	gap_confirmed	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+c6f951424a320274	packages/client-runtime/src/promptLinks.test.ts	128	gap_confirmed	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+b7a2418ba1b89ac7	packages/client-runtime/src/promptLinks.test.ts	156	gap_confirmed	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+0569a41fcade388e	packages/client-runtime/src/promptLinks.test.ts	173	gap_confirmed	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+66f3a15430375609	packages/client-runtime/src/promptLinks.test.ts	190	gap_confirmed	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+7bfd8bec6809186c	packages/client-runtime/src/promptLinks.test.ts	241	gap_confirmed	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+309b983a74b7f28c	packages/client-runtime/src/promptLinks.test.ts	257	gap_confirmed	-	Native local confirmed prompt text only; no PR/repo/machine/provider metadata or automatic targets.
+066739cf90772870	apps/mobile/src/features/prompt-links/threadPromptLink.test.ts	81	gap_confirmed	-	No readiness-driven auto fill; native requires visible explicit review.
+90244124f5e5e6ae	apps/mobile/src/lib/appLinking.test.ts	16	partial_verified	-	Native particular lexical rejection only, no Expo route/lifecycle bridge.
+64a9a1bc5a034b68	apps/mobile/src/lib/appLinking.test.ts	20	platform_specific	-	Native particular lexical rejection only, no Expo route/lifecycle bridge.
+b5e71e60538a0cf6	apps/mobile/src/lib/appLinking.test.ts	27	platform_specific	-	Native particular lexical rejection only, no Expo route/lifecycle bridge.
+2b1f049c8106ace7	packages/contracts/src/orchestrationV2ShellWire.test.ts	138	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+af37f313ae8afa14	packages/contracts/src/orchestrationV2ShellWire.test.ts	237	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+ba6c2455ca97e28f	packages/contracts/src/orchestrationV2ShellWire.test.ts	316	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+41c9df5853883d51	packages/contracts/src/orchestrationV2ShellWire.test.ts	378	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+9f1f2623fa244d0e	packages/contracts/src/orchestrationV2ShellWire.test.ts	394	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+80a1292f17bcf0e1	packages/contracts/src/orchestrationV2ShellWire.test.ts	458	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+6f31f60e7e0dd750	packages/contracts/src/orchestrationV2ShellWire.test.ts	502	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+6554618fc2528be3	packages/contracts/src/orchestrationV2ShellWire.test.ts	553	gap_confirmed	-	No T3 compact interned wire, version and sparse schema relation in native data model.
+79ac8de8d6c4a8ac	packages/effect-acp/src/schema.test.ts	8	partial_verified	-	Native supported local metadata forms only; no generic versioned schema/future validation. Labeled ACP multi-choice values preserved.
+1c2757673a0597e0	packages/effect-acp/src/schema.test.ts	16	partial_verified	T3NativeTitledMultiChoiceSchemaTests	Native supported local metadata forms only; no generic versioned schema/future validation. Labeled ACP multi-choice values preserved.
+05b6720690f27fad	packages/effect-acp/src/schema.test.ts	37	gap_confirmed	-	Native supported local metadata forms only; no generic versioned schema/future validation. Labeled ACP multi-choice values preserved.
+5e3633eb87f735ae	packages/effect-codex-app-server/src/schema.test.ts	13	partial_verified	-	Native bounded image-generation identity, not full T3 fileId wire contract.
+619307dc526ecd4e	packages/provider-cursor/src/server/driver.test.ts	189	partial_verified	-	Native current model IDs/names/aliases; no T3 late-refresh and variant budget.
+4c15cc078eeb282a	packages/provider-cursor/src/server/transportFailure.test.ts	14	gap_confirmed	-	Native typed errors and literal prose; no exact streaming text classifier/reset.
+f271bb7409d21578	packages/provider-cursor/src/server/transportFailure.test.ts	22	partial_verified	-	Native typed errors and literal prose; no exact streaming text classifier/reset.
+2bb1daeb3a420fbb	packages/provider-cursor/src/server/transportFailure.test.ts	29	gap_confirmed	-	Native typed errors and literal prose; no exact streaming text classifier/reset.
+9989e5d02fc1ad2d	apps/mobile/src/features/pull-requests/pullRequestList.test.ts	62	gap_confirmed	-	Native checkout-scoped ranking and duplicate key, not T3 per-host paging/filter/navigation.
+765220184b93c85d	apps/mobile/src/features/pull-requests/pullRequestList.test.ts	88	partial_verified	-	Native checkout-scoped ranking and duplicate key, not T3 per-host paging/filter/navigation.
+dbe6612364f0a29f	apps/mobile/src/features/pull-requests/pullRequestList.test.ts	97	gap_confirmed	-	Native checkout-scoped ranking and duplicate key, not T3 per-host paging/filter/navigation.
+dc5508afa06ac30b	apps/mobile/src/features/pull-requests/pullRequestList.test.ts	117	partial_verified	-	Native checkout-scoped ranking and duplicate key, not T3 per-host paging/filter/navigation.
+937151965d45c0d5	apps/mobile/src/features/pull-requests/pullRequestList.test.ts	155	gap_confirmed	-	Native checkout-scoped ranking and duplicate key, not T3 per-host paging/filter/navigation.
+9ff53a9382d2eb43	apps/mobile/src/features/pull-requests/pullRequestList.test.ts	182	gap_confirmed	-	Native checkout-scoped ranking and duplicate key, not T3 per-host paging/filter/navigation.
+470b487bdd1fdde5	apps/mobile/src/features/pull-requests/pullRequestList.test.ts	205	gap_confirmed	-	Native checkout-scoped ranking and duplicate key, not T3 per-host paging/filter/navigation.
+716a70aaa0384448	apps/mobile/src/features/pull-requests/pullRequestFileFilters.test.ts	64	gap_confirmed	-	No prefetch confined to visible mobile file filter.
+c43d76ba9c3bbdb8	apps/web/src/components/pullRequest/PullRequestStackMenu.browser.test.tsx	34	gap_confirmed	-	No stack-menu disabled reason for moved heads.
+5bad7a0f535213ec	packages/client-runtime/src/pullRequestReviewers.test.ts	19	gap_confirmed	-	Native passive reviewer names, no host scoped candidate search or append.
+d4d86018a884fa41	packages/client-runtime/src/pullRequestReviewers.test.ts	30	gap_confirmed	-	Native passive reviewer names, no host scoped candidate search or append.
+bbba25577fb38f27	packages/client-runtime/src/pullRequestReviewers.test.ts	40	gap_confirmed	-	Native passive reviewer names, no host scoped candidate search or append.
+5c7eba18d58cf432	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	7541	partial_verified	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+7235d083c5b0f941	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	8490	partial_verified	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+7f6fe48fee7da5d8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	8657	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+1e90a1d453df2dd5	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	8854	verified	ClaudeUsageLimitTests	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+071f3a33d91a38ea	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	8942	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+047e0fd1304d1eae	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9088	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+1ccf24c0537b2c44	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9328	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+a07f0333eeaed06b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9710	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+22bda5661af209cd	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9892	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+12bb5a61b9306ed3	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10124	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+5277f8990ae26e18	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10875	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+a9d1510bb89df541	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	11172	gap_confirmed	-	Native terminal and quota projections differ from Claude T3 retry/cache/compaction lifecycle; success-shaped api_error or 529 currently misclassified. Exact direct 429 reset only.
+0909e9eeffabfd25	apps/server/src/checkpointing/Diffs.test.ts	6	partial_verified	-	Native added/deleted lines and rename labels, no T3 NUL-delimited sorted diff projection.
+4cd31601154e9da0	apps/server/src/checkpointing/Diffs.test.ts	14	partial_verified	-	Native added/deleted lines and rename labels, no T3 NUL-delimited sorted diff projection.
+a31f9340351c57f5	apps/server/src/checkpointing/CheckpointDiffQuery.test.ts	71	gap_confirmed	-	No T3 per-range/repository assembled checkpoint diff service.
+5553008228d67629	apps/server/src/checkpointing/CheckpointDiffQuery.test.ts	146	gap_confirmed	-	No T3 per-range/repository assembled checkpoint diff service.
+33901a13ebddb5a8	apps/server/src/checkpointing/CheckpointDiffQuery.test.ts	315	gap_confirmed	-	No T3 per-range/repository assembled checkpoint diff service.
+4f00a4e243583d44	apps/server/src/checkpointing/CheckpointDiffQuery.test.ts	430	gap_confirmed	-	No T3 per-range/repository assembled checkpoint diff service.
+ee7372b563b54cf6	packages/client-runtime/src/state/threadHistoryController.test.ts	32	gap_confirmed	-	No per-thread registration and old finalizer compare-and-delete.
