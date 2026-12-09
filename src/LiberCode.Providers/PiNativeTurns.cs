@@ -151,7 +151,7 @@ public sealed partial class ProviderSetup
                     case "tool_execution_end":
                         var name = Text(frame, "toolName");
                         yield return new(Text(frame, "type") == "tool_execution_start" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
-                            name, name, ActivityId: Text(frame, "toolCallId"));
+                            name, name, ActivityId: Text(frame, "toolCallId"), ToolFailed: PiToolFailed(frame));
                         break;
                     case "response" when Text(frame, "command") == "prompt" &&
                         (activeCompact is null || Text(frame, "id") == "prompt") && Field(frame, "success").ValueKind == JsonValueKind.False:

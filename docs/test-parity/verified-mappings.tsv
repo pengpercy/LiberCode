@@ -3446,7 +3446,7 @@ f9617b922af178a0	packages/source-control-forgejo/src/server/ForgejoSourceControl
 7c76be7fb2a9ece0	packages/provider-pi/src/server/adapter.test.ts	2282	partial_verified	-	Native retains literal tool name and ID only; no namespaced tool metadata.
 0f22da8b68280f7f	packages/provider-pi/src/server/adapter.test.ts	2323	gap_confirmed	-	No caller-parent identity graph.
 82744c346e07543e	packages/provider-pi/src/server/adapter.test.ts	2386	gap_confirmed	-	No Pi tool-result asset references; uploads are a separate path.
-bef835d0a1519ddf	packages/provider-pi/src/server/adapter.test.ts	2503	gap_confirmed	-	No structured cap/read mirror or failure flag projection.
+bef835d0a1519ddf	packages/provider-pi/src/server/adapter.test.ts	2503	partial_verified	T3PiToolOutcomeProjectionTests	Explicit failure projects; no raw result text or deduplication.
 33204431ff2a6575	packages/provider-pi/src/server/adapter.test.ts	2602	gap_confirmed	-	No MCP bridge screenshot projection.
 b38b895a90e0764d	packages/provider-pi/src/server/adapter.test.ts	2668	gap_confirmed	-	No official Pi subagent result observer.
 48c8029b7e687de7	packages/provider-pi/src/server/adapter.test.ts	2760	gap_confirmed	-	No asynchronous pi-subagents workflow membership projection.
@@ -3542,3 +3542,65 @@ aff3440c5564511b	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	
 e64ee7dd6fccef2c	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1813	gap_confirmed	-	No provider-mode update ordered against newer persisted settings.
 5dbea85e1a489ef6	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	1867	partial_verified	T3NativeChildMetadataProjectionTests	Local metadata projection replaces title/model without reallocation, no event store lock retry.
 b24b25928a2c1ccc	apps/server/src/orchestration-v2/ProviderEventIngestor.test.ts	2047	gap_confirmed	-	Ordinary database timeout is not guarded event store retry.
+bb621f7abecfb05f	apps/server/src/assets/AssetAccess.test.ts	168	partial_verified	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+d48ff73203067178	apps/server/src/assets/AssetAccess.test.ts	183	partial_verified	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+575c96b62bac907f	apps/server/src/assets/AssetAccess.test.ts	211	gap_confirmed	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+1354039496b4c8f7	apps/server/src/assets/AssetAccess.test.ts	235	gap_confirmed	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+91eb4c958e974c9e	apps/server/src/assets/AssetAccess.test.ts	287	partial_verified	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+f0a2a1eb550c9d5d	apps/server/src/assets/AssetAccess.test.ts	359	partial_verified	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+9973f0587f49aa4c	apps/server/src/assets/AssetAccess.test.ts	385	gap_confirmed	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+fe0c5079843b014b	apps/server/src/assets/AssetAccess.test.ts	431	partial_verified	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+5a457f6ef77e655e	apps/server/src/assets/AssetAccess.test.ts	465	gap_confirmed	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+2615921b73f80202	apps/server/src/assets/AssetAccess.test.ts	509	gap_confirmed	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+0f929fead0c1f691	apps/server/src/assets/AssetAccess.test.ts	560	partial_verified	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+af5f659ad5cb12a0	apps/server/src/assets/AssetAccess.test.ts	599	partial_verified	-	Native inert file/asset presentation and scope checks do not supply the exact T3 server distribution and signed asset route.
+fd6baa64062ead81	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	939	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+99afc6cb2c1d4e34	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	1010	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+7b41d9af4324d423	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	1104	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+d5cecbdfd380fe6a	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	1214	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+8b16cfa79032ec2e	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	1269	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+6a10975115520dd5	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	1417	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+fd5a6b6d83fcbbe6	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	1492	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+a1eaea1c0fffab3f	packages/source-control-forgejo/src/server/ForgejoSourceControlProvider.test.ts	1625	gap_confirmed	-	No named Forgejo CLI/account integration; native GitHub and GitLab paths differ.
+1b739715e18d4d19	apps/mobile/src/lib/attachmentUpload.test.ts	220	gap_confirmed	-	Local attachment materialization, order or staging boundaries differ from T3 mobile upload, identity, and cleanup.
+3260b1aaaac3ad7f	apps/mobile/src/lib/attachmentUpload.test.ts	237	partial_verified	-	Claude alone reads an owned file for inline materialization; no negotiated mobile HTTP fallback.
+bfb596e277096448	apps/mobile/src/lib/attachmentUpload.test.ts	261	gap_confirmed	-	Local attachment materialization, order or staging boundaries differ from T3 mobile upload, identity, and cleanup.
+37e5e9a578183c04	apps/mobile/src/lib/attachmentUpload.test.ts	306	partial_verified	T3AttachmentPromptBoundaryTests	Native input preserves metadata/path list order, not mixed uploaded IDs.
+ea867960dd080fe8	apps/mobile/src/lib/attachmentUpload.test.ts	346	platform_specific	-	iOS restored sandbox container-path rebasing has no native desktop analogue.
+743f7ccb6299225b	apps/mobile/src/lib/attachmentUpload.test.ts	377	gap_confirmed	-	Local attachment materialization, order or staging boundaries differ from T3 mobile upload, identity, and cleanup.
+b79548c9389efaf8	apps/mobile/src/lib/attachmentUpload.test.ts	414	gap_confirmed	-	Local attachment materialization, order or staging boundaries differ from T3 mobile upload, identity, and cleanup.
+e18e6c1cdf6c2355	apps/mobile/src/lib/attachmentUpload.test.ts	438	gap_confirmed	-	Local attachment materialization, order or staging boundaries differ from T3 mobile upload, identity, and cleanup.
+5f8982013e159c62	apps/mobile/src/lib/attachmentUpload.test.ts	474	gap_confirmed	-	Local attachment materialization, order or staging boundaries differ from T3 mobile upload, identity, and cleanup.
+2ee9c4a15ef69748	apps/mobile/src/lib/attachmentUpload.test.ts	495	partial_verified	-	Native cancellation preserves owned local snapshots, not remote pending cleanup.
+0e91b755a70f2230	apps/mobile/src/lib/attachmentUpload.test.ts	522	gap_confirmed	-	Local attachment materialization, order or staging boundaries differ from T3 mobile upload, identity, and cleanup.
+10598cf26b0642f8	apps/server/src/usage/UsageService.test.ts	459	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+bb88e644d213c759	apps/server/src/usage/UsageService.test.ts	481	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+9f4d89a09da5feac	apps/server/src/usage/UsageService.test.ts	594	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+c5d1e83127467a16	apps/server/src/usage/UsageService.test.ts	934	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+06f68371a0de569b	apps/server/src/usage/UsageService.test.ts	1154	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+be9073a91c73c637	apps/server/src/usage/UsageService.test.ts	1213	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+f8ea2a01631660fd	apps/server/src/usage/UsageService.test.ts	1264	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+a53802ac17621386	apps/server/src/usage/UsageService.test.ts	1316	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+e5ec6fbb0ccfeb7c	apps/server/src/usage/UsageService.test.ts	1379	partial_verified	-	Native local and account views do not substitute one another; no OpenCode import aggregator.
+cd0faf695dd235ec	apps/server/src/usage/UsageService.test.ts	1442	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+63a97eef1a347df1	apps/server/src/usage/UsageService.test.ts	1482	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+66e4242c2541db18	apps/server/src/usage/UsageService.test.ts	1525	gap_confirmed	-	Native desktop and account usage are independent; no T3 cross-provider aggregation, import, or retained pricing/history.
+472df39c5418185e	packages/provider-acp/src/server/runtimeModel.test.ts	1124	gap_confirmed	-	Ordinary tools remain ordinary; no T3 external MCP metadata or wrapped identity decoding.
+f77499307ba07e5f	packages/provider-acp/src/server/runtimeModel.test.ts	1141	partial_verified	T3AcpOrdinaryToolIdentityTests	Ordinary tools remain ordinary; no T3 external MCP metadata or wrapped identity decoding.
+f4f19bc9cafd0b6b	packages/provider-acp/src/server/runtimeModel.test.ts	1157	gap_confirmed	-	Ordinary tools remain ordinary; no T3 external MCP metadata or wrapped identity decoding.
+b1c5a666ccf181cd	packages/provider-acp/src/server/sessionConfig.test.ts	6	partial_verified	-	Native thought_level labels/choices exist, not T3 generalized mode descriptors.
+bc4f3288df110e4d	packages/provider-acp/src/server/sessionConfig.test.ts	80	gap_confirmed	-	Native thought_level labels/choices exist, not T3 generalized mode descriptors.
+87814b14d76c26c9	packages/provider-acp/src/server/nativeLogging.test.ts	18	gap_confirmed	-	Sanitized exit excerpt does not supply per-request method or error tag.
+f3acb5bb8ed5473f	packages/provider-acp/src/server/adapter.test.ts	56	gap_confirmed	-	Native anonymous projection does not split by code-aware boundaries.
+a35c19c320ef2964	packages/provider-pi/src/server/adapter.test.ts	3195	partial_verified	-	Exact native session ID is checked but not reconciled to provider rewind.
+9b954095a89d0483	packages/provider-pi/src/server/adapter.test.ts	3240	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+9c01ae828f7b2e86	packages/provider-pi/src/server/adapter.test.ts	3285	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+82dd242a72751617	packages/provider-pi/src/server/adapter.test.ts	3471	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+3372ab6e3b256267	packages/provider-pi/src/server/adapter.test.ts	3518	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+3200b22a50b19373	packages/provider-pi/src/server/adapter.test.ts	3638	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+057307d375a6c6d8	packages/provider-pi/src/server/adapter.test.ts	3706	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+08f2ea433a88f08c	packages/provider-pi/src/server/adapter.test.ts	3813	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+463fa044175eb525	packages/provider-pi/src/server/adapter.test.ts	3843	partial_verified	-	Native scoped compact receipt only, not general steering.
+5a13e3966a746e76	packages/provider-pi/src/server/adapter.test.ts	3903	partial_verified	T3PiToolOutcomeProjectionTests	Explicit error flag and supported numeric shell exit metadata set native failure status; no raw result or running output.
+f566b47b54469d0e	packages/provider-pi/src/server/adapter.test.ts	3988	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
+778ffde2f0fe1b39	packages/provider-pi/src/server/adapter.test.ts	4017	gap_confirmed	-	Exact local identity, limited scoped compaction or failure status do not imply T3 rewind, routing and session approval parity.
