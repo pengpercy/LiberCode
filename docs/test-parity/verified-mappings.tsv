@@ -23,6 +23,8 @@ db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	par
 bc13ea0255bc0593	apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts	5	platform_specific		移动端底栏 PR 和 Issues 的互斥共享槽及隐藏项；本机右栏没有此底栏。
 9610235d8f021088	apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts	71	platform_specific		Expo 冷启动从偏好生成 URL 并恢复 mcp: ID，无原生桌面等价流程。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
+0e556022d1321c78	apps/mobile/src/lib/markdownLinks.test.ts	6	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例保留文件 URI 的路径、行列及可见标签，不运行移动端导航。
+1f948bec5ef5db49	apps/mobile/src/lib/markdownLinks.test.ts	20	partial_verified	T3NativeMarkdownFilePresentationTests	本机同例相对及裸文件名解析保持行号，无移动 SVG 识别。
 c1ddc038c3123935	apps/mobile/src/native/selectionCopyComposerContext.test.ts	27	partial_verified	composer; T3ComposerContextClipboardTests	原生已有精确选区和有效上下文携带，不按移动端规范改写显示文件标签。
 4ec1a7bc447146b4	apps/server/src/imageMime.test.ts	6	gap_confirmed		无 HTML data URL 参数分离；本机声明 MIME 不接受额外参数。
 88b66c24abf6f252	apps/server/src/imageMime.test.ts	13	partial_verified	T3NativeImageMimeBoundaryTests	合法合成内存普通 Base64 的 PNG/GIF 预检保留精确类型与字节，不含完整 data URL 路径。
@@ -266,6 +268,7 @@ f769e2cf42cdce22	apps/server/src/scheduledTasks/ScheduledTaskService.interval.te
 143f5487265b9638	apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts	292	verified	T3ServerScheduledParityTests.MissedFixedSlotsAreVisibleAndOnlyTheMostRecentEligibleSlotCanClaim	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 bcf29a10cbec144f	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	79	verified	T3ServerScheduledParityTests.LoadsOnlyDueRowsAndDoesNotExposeCorruptPromptsOrCredentials	实际暂存 SQLite / 定时任务运行逻辑；参数行保留。
 74b102153c8f3169	apps/server/src/scheduledTasks/ScheduledTaskService.test.ts	170	partial_verified	T3ServerScheduledParityTests.ExclusiveStartupRecoveryReleasesRunningMarkersWithoutReplayingClaimedSlots	本地验证中断回收和健康任务继续；不等同于 T3 inactive 错误表示、计数及启动前重试。
+00b639257c66bcfc	apps/server/src/speech/nativeLanguage.test.ts	7	gap_confirmed		原生仅现有自动语言说明，无传入模型提示的 locale 选取、透传与省略行为。
 da6a31f641b3f35b	apps/server/src/storageCleanup.test.ts	2871	partial_verified	T3StorageCleanupRetentionTests	原生诊断日志保留两个当次分段并整组选择旧运行；只用元数据，非 T3 的文件年龄和应用全局清理。
 91b6bb9dacfc994c	apps/server/src/usage/UsageService.test.ts	746	partial_verified	LocalUsageTests	本机 fork 不重复计入已有单次活动；未读取或核验 Pi 计费。
 79af8c7a7e0c8ec3	apps/server/src/usage/UsageService.test.ts	2328	partial_verified	LocalUsageTests	原生 SQLite 本机用量跨重开可见，删除后不会保留上游 transcript 统计。
@@ -949,6 +952,8 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。
 5effc296f25c3ec2	apps/web/src/hooks/useWorkspaceRevision.test.ts	14	gap_confirmed		本机请求编号只过滤旧结果，不连接首批历史与语义版本。
 d0539b9880fdba94	apps/web/src/hooks/useWorkspaceRevision.test.ts	28	gap_confirmed		无首次历史空基线与之后第一次变更的协议。
+4c744a56dab81a44	apps/web/src/i18n/locales.test.ts	6	partial_verified	native-ui-language-choices	原生语言菜单固定，已支持明确选项即时切换资源；无浏览器语言序列与德语项。
+6f4616aae16582d3	apps/web/src/i18n/locales.test.ts	16	partial_verified	UiText.cs	本机跟随进程 UI culture 映射中文和英文；非桌面 OS 列表覆盖浏览器已固定偏好。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
 ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	gap_confirmed		没有 Alt 加方向键的同样终端单词编码。
 8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
@@ -970,6 +975,7 @@ f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNati
 95c16ee81d78530c	apps/web/src/keybindings.test.ts	568	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生队列发送；不同的焦点仲裁。
 2c4124bb6bb34683	apps/web/src/keybindings.test.ts	626	verified	T3WebShortcutNativeTests	真实 matcher 识别合成 AltGr，不争抢按键；未测操作系统实键。
 9b869387eda2f243	apps/web/src/keybindings.test.ts	645	gap_confirmed		没有网页惰性上下文读取分发。
+73d962f57a3f7922	apps/web/src/keyboardLayout.test.ts	16	partial_verified	T3ExplicitKeyboardLayoutSymbolsTests	本机匹配显式合成布局字符，不复用旧缓存；不是浏览器布局 API 或键盘采集。
 0060cbe4d67526e6	apps/web/src/lib/assistantTextSelection.test.ts	201	partial_verified	T3AssistantSelectionRangeTests; markdown	选择到下一原生文本块 offset 0 时不额外带分隔，无网页下一答复节点选择。
 6e746e2dd3a727dc	apps/web/src/lib/assistantTextSelection.test.ts	230	partial_verified	T3AssistantSelectionRangeTests; markdown	旧文本或外部正文 select endpoint 被拒绝，非网页 DOM overlap。
 8666a30fa2fd959a	apps/web/src/lib/assistantTextSelection.test.ts	240	partial_verified	T3AssistantSelectionRangeTests; markdown	原生代码栏按钮不作为可选文字，不做网页控制树检测。
@@ -1207,7 +1213,11 @@ f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	gap_confir
 8f0fa1a98d13d39a	packages/client-runtime/src/diffFileOrder.test.ts	132	gap_confirmed		原生使用给定顺序，非上游层级及测试覆盖关联。
 54b345d7cc55fe10	packages/client-runtime/src/filePreview.test.ts	6	partial_verified	T3NativeFilePreviewReadTests	原生本机解码不需要外部信号；未测试浏览器 AbortSignal 兼容。
 ec145afa0e67f835	packages/client-runtime/src/filePreview.test.ts	15	partial_verified	T3NativeFilePreviewReadTests	原生按既有字节预算截取、拒绝超大文件、预取消不留副作用；不是网页响应流中的 cancel。
+2ad8230070726358	packages/client-runtime/src/hostPressureDismissals.test.ts	19	partial_verified	T3NativeHostPressureDismissalsTests	本机观察到该资源恢复后清除忽略，同时其他资源仍可重；无服务端 severeSince 断点。
+3f3db5591797ac1c	packages/client-runtime/src/hostPressureDismissals.test.ts	28	verified	T3NativeHostPressureDismissalsTests	本机定时隐藏在准确一小时边界结束。
+eed9a2d085dbca0d	packages/client-runtime/src/hostPressureDismissals.test.ts	35	verified	T3NativeHostPressureDismissalsTests	本机同一主机不同资源隐藏状态独立，不隐去其他告警。
 8058d8750ad823ef	packages/client-runtime/src/imageAttachmentSize.test.ts	6	partial_verified	native-attachment-preview-sizing	本机预览等比缩放不放大；保留原附件，没有 T3 发送附件限制与舍入规则。
+3966669a3c9066eb	packages/client-runtime/src/locales.test.ts	8	partial_verified	T3NativeLocaleFormattingBoundaryTests	已传入的 pt-BR 格式能够被使用，非浏览器备选翻译列表和中文变体跳过。
 c4c93d35bb8ecc15	packages/client-runtime/src/modelSearch.test.ts	6	partial_verified	T3ModelSearchNormalizationTests	同一查询精确命中优先且仍接受模糊命中，未映射跨查询的数字得分。
 cd73f84ff3825c72	packages/client-runtime/src/modelSearch.test.ts	31	verified	T3ModelSearchNormalizationTests	组合和分解重音的模型名称、查询可双向匹配，保持原名称和非重音区别。
 e7b87f72dec03f46	packages/client-runtime/src/modelSearch.test.ts	129	verified	T3ModelSearchNormalizationTests	原生 Rank 对冻结的 Opus 名称序列保持对应顺序。

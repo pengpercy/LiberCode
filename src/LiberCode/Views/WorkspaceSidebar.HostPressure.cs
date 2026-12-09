@@ -12,7 +12,7 @@ namespace LiberCode.Views;
 public partial class WorkspaceSidebar
 {
     internal sealed record StrainedHost(string Host, string Name, HostPressureKind Kind);
-    private readonly Dictionary<string, (DateTimeOffset? Until, HostPressureKind Kind)> _hostPressureHidden = new(StringComparer.Ordinal);
+    private readonly HostPressureDismissals _hostPressureHidden = new();
     private StrainedHost[] _strainedHosts = [];
     private CancellationTokenSource? _hostPressureStop;
     private Flyout? _hostPressureFlyout;
@@ -118,20 +118,15 @@ public partial class WorkspaceSidebar
     internal void ShowHostPressure(StrainedHost[] readings)
     {
         _strainedHosts = readings.Where(reading => reading.Kind != HostPressureKind.None).ToArray();
+        _hostPressureHidden.Observe(_strainedHosts.Select(reading => (reading.Host, reading.Kind)), DateTimeOffset.Now);
         RenderHostPressure();
     }
 
     private StrainedHost[] VisibleHostPressure()
     {
         var now = DateTimeOffset.Now;
-        foreach (var (host, hidden) in _hostPressureHidden.ToArray())
-        {
-            if (hidden.Until.HasValue ? hidden.Until <= now : !_strainedHosts.Any(reading =>
-                    reading.Host == host && (reading.Kind & hidden.Kind) != HostPressureKind.None))
-                _hostPressureHidden.Remove(host);
-        }
-        return _strainedHosts.Select(reading => _hostPressureHidden.TryGetValue(reading.Host, out var hidden)
-                ? reading with { Kind = reading.Kind & ~hidden.Kind } : reading)
+        return _strainedHosts.Select(reading => reading with
+            { Kind = _hostPressureHidden.Visible(reading.Host, reading.Kind, now) })
             .Where(reading => reading.Kind != HostPressureKind.None).ToArray();
     }
 
@@ -185,7 +180,7 @@ public partial class WorkspaceSidebar
             {
                 var expiry = until();
                 foreach (var host in visible)
-                    _hostPressureHidden[host.Host] = (expiry, host.Kind | (_hostPressureHidden.TryGetValue(host.Host, out var prior) ? prior.Kind : HostPressureKind.None));
+                    _hostPressureHidden.Hide(host.Host, host.Kind, expiry);
                 _hostPressureFlyout?.Hide();
                 RenderHostPressure();
             };

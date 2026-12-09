@@ -29,7 +29,12 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public bool UsesCheckoutScope => Name is "Worktrees";
     public bool IsEmpty => Cards.Count == 0 && !IsProjectSection && !IsProviderSection && !IsScheduledTasksSection;
 
-    internal void RefreshLanguage() => OnPropertyChanged(nameof(Heading));
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Heading));
+        foreach (var row in Cards.SelectMany(card => card.Rows))
+            row.RefreshLanguage();
+    }
     public bool IsModified => Cards.SelectMany(card => card.Rows).Any(row => row.IsModified);
 
 
@@ -208,6 +213,17 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     private bool _isSearchMatch;
     public bool IsModified => IsToggle ? IsEnabled != _defaultEnabled : Value != _defaultValue;
     public IReadOnlyList<string> DisplayOptions => Options.Select(UiText.T).ToArray();
+
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Heading));
+        OnPropertyChanged(nameof(Help));
+        OnPropertyChanged(nameof(DisplayValue));
+        if (IsMenu)
+            OnPropertyChanged(nameof(MenuOptions));
+        else if (IsChoice)
+            OnPropertyChanged(nameof(DisplayOptions));
+    }
 
     // Language and theme use a pop-up menu so their options can display symbols.
     public bool IsMenu => Name is "语言" or "主题";

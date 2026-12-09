@@ -202,6 +202,11 @@ if (only == "native-workspace-entry-label-filter")
     ChatControlChecks.T3WorkspaceEntryLabelFilter();
     return 0;
 }
+if (only == "native-ui-language-choices")
+{
+    ChatControlChecks.T3NativeUiLanguageChoices();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -384,6 +389,7 @@ if (only is null or "runtime-indicators")
 if (only is null or "main-window-text-palette")
 {
     ChatControlChecks.T3NativeThemeBootChoice();
+    ChatControlChecks.T3NativeUiLanguageChoices();
     ChatControlChecks.T3NativeThemeHooks();
     ChatControlChecks.MainWindowTextPalette();
 }
