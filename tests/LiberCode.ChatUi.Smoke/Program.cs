@@ -109,6 +109,8 @@ if (only == "native-chat-canvas-layout")
 if (only == "native-diff-order")
 {
     ChatControlChecks.T3NativeDiffOrder();
+    ChatControlChecks.T3NativeImageDraftRetention();
+    ChatControlChecks.T3WorkspaceEntryLabelFilter();
     return 0;
 }
 if (only == "native-pending-question-navigation")
@@ -188,6 +190,16 @@ if (only == "native-attachment-preview-sizing")
 if (only == "native-theme-boot-choice")
 {
     ChatControlChecks.T3NativeThemeBootChoice();
+    return 0;
+}
+if (only == "native-image-draft-retention")
+{
+    ChatControlChecks.T3NativeImageDraftRetention();
+    return 0;
+}
+if (only == "native-workspace-entry-label-filter")
+{
+    ChatControlChecks.T3WorkspaceEntryLabelFilter();
     return 0;
 }
 if (only == "diff-hunks")
@@ -312,6 +324,8 @@ if (only is null)
     ChatControlChecks.T3NativeContextMenuRequest();
     ChatControlChecks.T3NativeSidebarLayout();
     ChatControlChecks.T3NativeDiffOrder();
+    ChatControlChecks.T3NativeImageDraftRetention();
+    ChatControlChecks.T3WorkspaceEntryLabelFilter();
     ChatControlChecks.T3NativeInspectorExplicitReopen();
     ChatControlChecks.T3NativeThreadToolbarNavigation();
     ChatControlChecks.T3BuiltInPaletteContrast();

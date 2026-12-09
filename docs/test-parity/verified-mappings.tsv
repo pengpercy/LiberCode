@@ -8,6 +8,9 @@ c77aab7aa7937627	apps/desktop/scripts/main-process-bundle.test.mjs	119	platform_
 3c12384f3b5fe170	apps/desktop/src/app/DesktopExitChildren.test.ts	18	platform_specific		Chromium zygote；不能用 LiberCode 通用进程清理充数。
 15d76594f16c0581	apps/desktop/src/app/DesktopWebLinks.test.ts	63	partial_verified	ChatControlChecks.DesktopWebLinkActivation	真实主窗口就绪后按 FIFO 显示，显式确认以前不打开外部浏览器；未覆盖 Electron 渲染器重载/唤起次数和真实 OS URI 投递。
 fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	partial_verified	ChatControlChecks.DesktopWebLinkActivation	还在运行的收件器持有待处理链接，等已有替代主窗口后显示；关闭主窗口即退出时不重启进程，也不自动建窗。
+986ebcff5c1be0f1	apps/desktop/src/updates/githubUpdateFeed.test.ts	69	gap_confirmed		无 nightly Atom 指针优先级。
+9f6177cddecdb521	apps/desktop/src/updates/githubUpdateFeed.test.ts	80	gap_confirmed		无指针缺失后的 nightly REST 扫描。
+0f74f05f12d0c982	apps/desktop/src/updates/githubUpdateFeed.test.ts	88	gap_confirmed		无 feed nightly 排序和多版本说明逻辑。
 525a0eda77d27451	apps/desktop/src/updates/releaseNotes.test.ts	6	gap_confirmed		无上游原始说明最新八条及 nightly 标签日期推导。
 a91b2a9d7e4f6b07	apps/desktop/src/updates/releaseNotes.test.ts	49	gap_confirmed		未移植原始 HTML 源转换或 DOM 节点筛选。
 bf669eafc7ee6ce8	apps/desktop/src/updates/releaseNotes.test.ts	64	partial_verified	T3ReleaseNotesPresentationTests; update-dialog-first-open	已识别生成版摘要隐藏末尾重复全文，原人工说明、可见条目次序和围栏不变；无上游总数和日期 DTO。
@@ -20,6 +23,9 @@ db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	par
 bc13ea0255bc0593	apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts	5	platform_specific		移动端底栏 PR 和 Issues 的互斥共享槽及隐藏项；本机右栏没有此底栏。
 9610235d8f021088	apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts	71	platform_specific		Expo 冷启动从偏好生成 URL 并恢复 mcp: ID，无原生桌面等价流程。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
+c1ddc038c3123935	apps/mobile/src/native/selectionCopyComposerContext.test.ts	27	partial_verified	composer; T3ComposerContextClipboardTests	原生已有精确选区和有效上下文携带，不按移动端规范改写显示文件标签。
+4ec1a7bc447146b4	apps/server/src/imageMime.test.ts	6	gap_confirmed		无 HTML data URL 参数分离；本机声明 MIME 不接受额外参数。
+88b66c24abf6f252	apps/server/src/imageMime.test.ts	13	partial_verified	T3NativeImageMimeBoundaryTests	合法合成内存普通 Base64 的 PNG/GIF 预检保留精确类型与字节，不含完整 data URL 路径。
 233e60400e8b4bb4	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	99	gap_confirmed		无 T3 交接 provider wire 字段裁剪。
 92f971232fce21b3	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	119	partial_verified	T3ContextHandoffBudgetBoundaryTests	真实原生字节规划排除思考与工具结构，不填入命令/文件的上游结构。
 f3ca4d4a9ffe4b6f	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	175	partial_verified	T3ContextHandoffBudgetBoundaryTests	保留原生斩断边界以内的最新连续轮次及字段上限，无按首段约束的上游整项选择。
@@ -312,6 +318,13 @@ a588b6db46b6fef4	apps/server/src/workspace/TaskFolders.test.ts	1091	gap_confirme
 bad350a7d3252913	apps/server/src/workspace/TaskFolders.test.ts	1151	gap_confirmed		没有新增该命令和权限验证路线。
 eb8bd9c0c638bea9	apps/server/src/workspace/TaskFolders.test.ts	1197	gap_confirmed		对应上游命令执行未移植。
 f655610205d9400f	apps/server/src/workspace/TaskFolders.test.ts	1224	gap_confirmed		对应上游权限执行未移植。
+f2a4fe124ffa6325	apps/server/src/workspace/WorkspaceEntries.test.ts	98	gap_confirmed		无 T3 忽略项与空目录统一视图。
+4d45d8ff1827166b	apps/server/src/workspace/WorkspaceEntries.test.ts	221	partial_verified	ProjectWorkspace.cs	本机普通 fallback 可列表不同扩展，不是服务器索引。
+524f0a72bf635dc7	apps/server/src/workspace/WorkspaceEntries.test.ts	259	gap_confirmed		无上游逐路径忽略文件大小 API。
+a8b438c3e3da21fa	apps/server/src/workspace/WorkspaceEntries.test.ts	282	partial_verified	native-workspace-entry-label-filter	已有项过滤先于显示上限，非服务端分页或结果截断协议。
+3d10a8b32a49d282	apps/server/src/workspace/WorkspaceEntries.test.ts	303	partial_verified	native-workspace-entry-label-filter	本机合成候选中花括号和方括号保持字面，不计服务器搜索。
+d17f4657506cebb9	apps/server/src/workspace/WorkspaceEntries.test.ts	331	partial_verified	GitWorkspaceService.cs	本机已有未跟踪路径忽略规则，非服务器索引。
+53fbe5407654d210	apps/server/src/workspace/WorkspaceEntries.test.ts	588	gap_confirmed		无 T3 目录模式的隐藏前缀查询。
 89f267decabe47d8	apps/server/src/workspace/WorkspaceFileSystem.test.ts	84	partial_verified	T3WorkspaceFileSystemBoundaryTests	真实本机枚举可区分有点目录和无后缀文件；非法原生名称与 T3 不同。
 a09ab54a6b25b612	apps/server/src/workspace/WorkspaceFileSystem.test.ts	119	partial_verified	T3WorkspaceFileSystemBoundaryTests	原生验证明确拒绝网络形态，未做任何外部读或 T3 stats。
 b4933dcef1ea7131	apps/server/src/workspace/WorkspaceFileSystem.test.ts	148	partial_verified	T3WorkspaceFileSystemBoundaryTests	现有范围内读/解码 UTF-8，普通文件验证并发消失时拒绝。
@@ -565,6 +578,7 @@ c49f3f18b74428f2	apps/web/src/components/chat/chatCanvasLayout.test.ts	72	gap_co
 a8bd2f17ee682037	apps/web/src/components/chat/chatCanvasLayout.test.ts	112	partial_verified	native-chat-canvas-layout	同一原生窗口宽窄切换同时保留阅读栏上限和边栏内容；非网页固定 48px 等几何。
 6c8a039b1c88d2f9	apps/web/src/components/chat/chatCanvasLayout.test.ts	115	partial_verified	native-chat-canvas-layout	原生在窄窗保持不重叠并记住详情偏好；非上游浮窗左右填充。
 ce8e352112ebcfb3	apps/web/src/components/chat/composerContextUndo.test.ts	44	partial_verified	native-literal-context-undo	真实本机 undo/redo 恢复字面标记和输入，不恢复 T3 图片字节、附件或批注对象。
+61bb7e8faeecab79	apps/web/src/components/chat/composerImagePersistence.test.ts	27	partial_verified	native-image-draft-retention	原生切换会话保留未发送图片元数据，删除不复活；不验网页重新读取与 Base64 序列化。
 c458363184a2b99a	apps/web/src/components/chat/composerSubmission.test.ts	7	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 0dfcc4cad46b8a4f	apps/web/src/components/chat/composerSubmission.test.ts	41	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
 a89b67b2c7f4a707	apps/web/src/components/chat/composerSubmission.test.ts	65	verified	ChatControlChecks.T3UiComposerSubmission	实际桌面输入、截断边界、保留草稿、送出更正版或回答正在等待的提问。
@@ -933,6 +947,8 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	gap_confirmed		无临时占用全局输入 Cmd 或 Ctrl+Z 的会话提示。
 79f7acebb0f4963a	apps/web/src/hooks/useCopyToClipboard.test.ts	12	partial_verified	T3ComposerContextClipboardTests	本机保留可见文本与已验证片段，不回传任意调用者 HTML。
 7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。
+5effc296f25c3ec2	apps/web/src/hooks/useWorkspaceRevision.test.ts	14	gap_confirmed		本机请求编号只过滤旧结果，不连接首批历史与语义版本。
+d0539b9880fdba94	apps/web/src/hooks/useWorkspaceRevision.test.ts	28	gap_confirmed		无首次历史空基线与之后第一次变更的协议。
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
 ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	gap_confirmed		没有 Alt 加方向键的同样终端单词编码。
 8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
