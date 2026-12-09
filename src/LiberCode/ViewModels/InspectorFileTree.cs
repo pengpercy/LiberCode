@@ -149,8 +149,7 @@ public sealed partial class MainWindowViewModel
 
     private List<FileTreeNode> EnumerateDirectoryNodes(string root, string directory, int depth)
     {
-        var dirs = new List<FileTreeNode>();
-        var files = new List<FileTreeNode>();
+        var nodes = new List<FileTreeNode>();
         try
         {
             foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
@@ -161,16 +160,13 @@ public sealed partial class MainWindowViewModel
                 var rel = Path.GetRelativePath(root, entry);
                 var dimmed = DefaultDimmedNames.Contains(name) || _gitignoreNames.Contains(name);
                 var node = new FileTreeNode(name, entry, rel, isDir, depth, dimmed);
-                if (isDir) dirs.Add(node);
-                else files.Add(node);
+                nodes.Add(node);
             }
         }
         catch { /* Ignore inaccessible directories */ }
 
-        dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-        files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-        dirs.AddRange(files);
-        return dirs;
+        nodes.Sort((a, b) => FileTreeDisplayOrder.Compare(a.Name, a.IsDirectory, b.Name, b.IsDirectory));
+        return nodes;
     }
 
     private static HashSet<string> LoadTopLevelGitignoreNames(string root)

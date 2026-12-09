@@ -4569,7 +4569,7 @@ e71fd15f5efd1b40	apps/server/src/provider/Drivers/CodexDriver.test.ts	747	gap_co
 a22ceb8d8b546512	packages/shared/src/codexArtifactTemplates.test.ts	17	partial_verified	-	Inert artifact label/skill/windows path parse retains source without exposing actionable directory.
 317c57423ed7c7c2	packages/shared/src/codexArtifactTemplates.test.ts	28	partial_verified	T3CodexArtifactWindowsMetadataTests	Inert artifact label/skill/windows path parse retains source without exposing actionable directory.
 d233715b0b8c495c	apps/mobile/src/features/files/source-file-document.test.ts	4	verified	T3NativeSourcePreviewLiteralRowsTests	Native source rows keep literal markup, tabs, blank lines and Unicode separators, no HTML DOM claims.
-2a374b720325d4bc	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	48	verified	native-thread-link-routing	Unresolved native thread link remains plain label with no unwarranted active navigation.
+2a374b720325d4bc	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	48	verified	native-markdown-thread-label	Unresolved native thread link remains plain label with no unwarranted active navigation.
 e970ea4112088446	apps/web/src/lib/assistantCitationNavigation.test.ts	42	partial_verified	-	Native citation literal serialization boundary, no web reload/query router.
 11808246064263e6	apps/web/src/reviewCommentContext.test.ts	127	partial_verified	-	Native captures Git review line/side context, not all T3 comment labels/ranges.
 0fedcd00ac5cd467	apps/web/src/session-logic.test.ts	809	partial_verified	-	Native plan and file detail rows distinct, not T3 plan-store status and ordering.
@@ -4603,7 +4603,7 @@ ff129afb45963fa9	packages/client-runtime/src/providerSkills.test.ts	193	partial_
 b1906221abaf70b8	packages/client-runtime/src/providerSkills.test.ts	220	gap_confirmed	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
 328037252c64af91	packages/client-runtime/src/providerSkills.test.ts	235	partial_verified	-	Native one provider/directory suggestion cache and loading prompt, not environment snapshots, fallback or retries.
 525e97d01ae1c0c1	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	33	partial_verified	-	Native bounded heading and supported roots, not typed closed-header and scan ownership model.
-0f2fa6f05fa4f0ca	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	151	partial_verified	-	Native bounded heading and supported roots, not typed closed-header and scan ownership model.
+0f2fa6f05fa4f0ca	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	151	partial_verified	T3AntigravitySkillHeaderBoundaryTests	Native rejects an unclosed bounded header, not the same discovery-level scan-limit DTO.
 9c5297cb3fc35e09	apps/mobile/src/lib/nativeTheme.test.ts	29	partial_verified	-	Native ThemeVariant modes, no exact mobile WCAG tone palette check.
 75f63d96b7a0a7c9	apps/mobile/src/lib/projectFaviconDatabaseCache.test.ts	46	partial_verified	-	Native bounded thumbnail encoding, not SQLite favicon storage trial strategy.
 408bac2087e31e8c	apps/mobile/src/lib/projectFaviconRequests.test.ts	12	gap_confirmed	-	No superseded native remote favicon callback race (remote does not fetch).
@@ -4631,3 +4631,57 @@ b42036b4430df4f7	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 c63750897b1a7469	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6378	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
 cfeacbd48b210b6e	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6451	partial_verified	T3RepeatedFinalReplyProjectionTests	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
 9b19ce755742c93e	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6557	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
+d6bf87fcb13c6578	apps/mobile-nitro/src/features/files/fileTree.test.ts	6	verified	T3NativeFileTreeDisplayOrderTests	Native natural captions sort folders before files; no exact ancestor-expanded search projection.
+ebac32f0501ed35b	apps/mobile-nitro/src/features/files/fileTree.test.ts	20	partial_verified	-	Native natural captions sort folders before files; no exact ancestor-expanded search projection.
+942e5eb56be51470	apps/mobile-nitro/src/features/files/fileTree.test.ts	62	gap_confirmed	-	Native natural captions sort folders before files; no exact ancestor-expanded search projection.
+1b1fbc51b5e3c954	apps/mobile/src/features/files/filePath.test.ts	11	partial_verified	-	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
+637e4ae35d63d8be	apps/mobile/src/features/files/filePath.test.ts	27	verified	T3MarkdownLinksTests	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
+3853fc3f68e1a344	apps/mobile/src/features/files/filePath.test.ts	35	partial_verified	-	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
+d84000c6a7ce368c	apps/mobile/src/features/files/filePath.test.ts	44	partial_verified	-	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
+c45039f3fdd0a66c	apps/web/src/components/files/filePath.test.ts	6	gap_confirmed	-	Native segment-safe containment and folder-first ordering, no T3 multi-root breadcrumb chain.
+82a2ce8342bda997	apps/web/src/components/files/filePath.test.ts	37	partial_verified	-	Native segment-safe containment and folder-first ordering, no T3 multi-root breadcrumb chain.
+57dc2d76755b8add	apps/web/src/components/files/fileLineReveal.test.ts	6	partial_verified	-	Native materialized row BringIntoView, no correction based on estimated viewport positions.
+452fa6fbde23c65c	apps/web/src/components/files/fullFileText.test.ts	37	partial_verified	-	Native capped local preview text, not signed streaming/tracing contract.
+2c63d74c45589a47	apps/web/src/components/files/fullFileText.test.ts	44	gap_confirmed	-	Native capped local preview text, not signed streaming/tracing contract.
+3033b85916911bda	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	159	partial_verified	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+e1010d848b11f007	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	181	partial_verified	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+9d6baa65ab4a57b6	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	191	partial_verified	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+675d6dab6fd04d87	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	202	partial_verified	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+ef93978d6aa1ee3c	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	214	gap_confirmed	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+128ed6399f35c6a8	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	340	gap_confirmed	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+d585a453a6fd8ce2	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	368	gap_confirmed	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+bbdc585363b696c6	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	404	gap_confirmed	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+cf6698bffdfc2e9d	apps/server/src/orchestration-v2/ThreadLiveEventCoalescer.test.ts	435	gap_confirmed	-	Native local keyed ordering and replacement, no timed coalescer/ack/overflow/survivor wire contract.
+7699ec210b9c0a59	packages/client-runtime/src/delayedStatus.test.ts	24	gap_confirmed	-	Native immediate status from record, no delay/minimum visible retention.
+6626b92dda569a4b	packages/client-runtime/src/delayedStatus.test.ts	41	gap_confirmed	-	Native immediate status from record, no delay/minimum visible retention.
+0605b9c3e6d62b10	apps/mobile/src/widgets/agentActivityWidgetTimeline.test.ts	40	platform_specific	-	Platform-specific mobile widget staleness badges.
+8073cf6e6886cb89	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	61	gap_confirmed	-	Native bounded paths and header classification, no plugin profile/manifests, scoped JSON or directory alias precedence.
+97c64c0c6571b04f	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	126	partial_verified	-	Native bounded paths and header classification, no plugin profile/manifests, scoped JSON or directory alias precedence.
+7e714c63adfbe926	apps/server/src/provider/Drivers/AntigravitySkills.test.ts	177	gap_confirmed	-	Native bounded paths and header classification, no plugin profile/manifests, scoped JSON or directory alias precedence.
+0624431ee917e64c	packages/provider-cursor/src/server/skills.test.ts	22	partial_verified	-	Native bounded project/user Cursor roots and dedup, no bundled scope catalog.
+0ff4056be321f287	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6651	partial_verified	-	Native admitted same-turn image output support and short wait; not T3 canonical row payload and post-settlement lifecycle.
+82eaf61e9c03b8ab	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6775	partial_verified	-	Native admitted same-turn image output support and short wait; not T3 canonical row payload and post-settlement lifecycle.
+57b8c68f16a749ab	apps/web/src/hooks/useEnvironmentTheme.test.ts	31	gap_confirmed	-	Native device variant, no remote per-environment palette publication.
+db5e443fe568f350	apps/web/src/hooks/useEnvironmentTheme.test.ts	56	gap_confirmed	-	Native device variant, no remote per-environment palette publication.
+e824e629aa4e15e6	apps/web/src/themeCss.browser.test.ts	5	platform_specific	-	Browser CSS rendering and sanitation, no native theme CSS input.
+1f4835b0d594f426	apps/web/src/components/settings/ProjectDefaultsSettings.logic.test.ts	70	partial_verified	-	Native preserves missing saved model, no server snapshot reason.
+f9d173d0006763e4	apps/web/src/components/settings/trackedFolders.logic.test.ts	6	partial_verified	-	Native concrete project folder picker, not T3 typed unlisted/home mapping.
+5735a5a8b457b46e	apps/web/src/components/settings/AddUsageLimitSourceDialog.logic.test.ts	8	gap_confirmed	-	No multi-hub usage source ID preservation.
+d2d93fe7249485a0	apps/web/src/components/settings/SnapShotSettings.logic.test.ts	10	gap_confirmed	-	No same macOS requirements hide/show projection.
+3f0918261d475f30	apps/web/src/components/settings/SourceControlAccountSettings.logic.test.ts	6	gap_confirmed	-	No per-host account pin/fallback DTO.
+bf877f9188be4717	apps/web/src/components/settings/deviceHostsSettings.logic.test.ts	13	gap_confirmed	-	No shared host update preserving unrelated lists across environments.
+46c11129d080db1d	apps/web/src/components/settings/deviceHostsSettings.logic.test.ts	21	gap_confirmed	-	No shared host update preserving unrelated lists across environments.
+eaade59e59453ec3	apps/web/src/components/settings/deviceHostConnectionChecks.test.ts	56	partial_verified	-	Native validates SSH target syntax without exact identity-file normalization.
+613a8f054495b4b0	packages/client-runtime/src/state/sharedSettings.test.ts	11	gap_confirmed	-	No shared patch filter based on target environment provider catalog.
+c4c9b828f7dd6c96	packages/client-runtime/src/state/threadShell.test.ts	372	gap_confirmed	-	Native direct child approval and local labels; no remote actions projection/environment-wide shelf hide.
+e1f046c715fe35f9	packages/client-runtime/src/state/threadShell.test.ts	479	partial_verified	-	Native direct child approval and local labels; no remote actions projection/environment-wide shelf hide.
+cb5c77d248d6ff58	packages/client-runtime/src/state/threadShell.test.ts	542	gap_confirmed	-	Native direct child approval and local labels; no remote actions projection/environment-wide shelf hide.
+a8ddce2b3f4d5e1c	packages/client-runtime/src/state/threadShell.test.ts	647	gap_confirmed	-	Native direct child approval and local labels; no remote actions projection/environment-wide shelf hide.
+ed9d14a46415303b	packages/client-runtime/src/state/threadFamilies.test.ts	43	partial_verified	-	Native local family state only, no generation lookup/retry or mounted shell fallback.
+de2ffedf3816c34d	packages/client-runtime/src/state/threadFamilies.test.ts	86	gap_confirmed	-	Native local family state only, no generation lookup/retry or mounted shell fallback.
+a15d16e5aee6225d	packages/client-runtime/src/state/threadRelationships.test.ts	14	partial_verified	-	Native persisted local provenance and child edges only, not combined market relationship fold or state ranking.
+3723d85d9f796892	packages/client-runtime/src/state/threadRelationships.test.ts	44	partial_verified	-	Native persisted local provenance and child edges only, not combined market relationship fold or state ranking.
+9c1593719f0e5dc5	packages/client-runtime/src/state/threadRelationships.test.ts	78	gap_confirmed	-	Native persisted local provenance and child edges only, not combined market relationship fold or state ranking.
+85b6d38855e7aeaa	packages/client-runtime/src/state/threadRelationships.test.ts	136	partial_verified	-	Native persisted local provenance and child edges only, not combined market relationship fold or state ranking.
+c64603d40cc51b9a	packages/client-runtime/src/state/threadRelationships.test.ts	186	gap_confirmed	-	Native persisted local provenance and child edges only, not combined market relationship fold or state ranking.
+9356a1d621c14761	packages/client-runtime/src/platform/shellCacheEncoding.test.ts	127	gap_confirmed	-	Native bounded wire object distinct from rich cache DTO with normalized fields.

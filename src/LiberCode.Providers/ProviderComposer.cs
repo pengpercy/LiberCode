@@ -186,10 +186,11 @@ public sealed partial class ProviderSetup
                 try
                 {
                     using var reader = File.OpenText(file);
-                    var header = new char[8192];
-                    var lines = new string(header, 0, reader.ReadBlock(header, 0, header.Length)).Split('\n');
-                    if (lines[0].Trim() != "---") continue;
-                    var fields = lines.Skip(1).TakeWhile(line => line.Trim() != "---").ToArray();
+                    var header = new char[ComposerSkillHeaderLimit];
+                    var length = reader.ReadBlock(header, 0, header.Length);
+                    var fields = ReadComposerSkillHeader(new string(header, 0, length),
+                        requireClosed: kind == ProviderDriverKind.Antigravity, atEnd: length < header.Length);
+                    if (fields is null) continue;
                     string Read(string key) => fields.FirstOrDefault(line => line.StartsWith(key, StringComparison.Ordinal))?[key.Length..].Trim().Trim('"', '\'') ?? "";
                     if (Read("user-invocable:") == "false") continue;
                     AddAction(actions, Read("name:") is { Length: > 0 } name ? name : Path.GetFileName(folder), Read("description:"), true, file);
@@ -198,6 +199,18 @@ public sealed partial class ProviderSetup
                 catch (UnauthorizedAccessException) { }
             }
         }
+    }
+
+    internal const int ComposerSkillHeaderLimit = 8192;
+
+    internal static string[]? ReadComposerSkillHeader(string prefix, bool requireClosed, bool atEnd)
+    {
+        var lines = prefix.Split('\n');
+        if (lines[0].Trim() != "---") return null;
+        var closing = Array.FindIndex(lines, 1, line => line.Trim() == "---");
+        if (requireClosed && (closing < 0 || closing == lines.Length - 1 && !atEnd))
+            return null;
+        return closing < 0 ? lines[1..] : lines[1..closing];
     }
 
     public static async Task<IReadOnlyList<string>> ListRemoteComposerFilesAsync(string host, string directory)
