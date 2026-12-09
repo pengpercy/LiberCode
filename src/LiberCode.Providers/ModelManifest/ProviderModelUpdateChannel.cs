@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Text.Json;
 using LiberCode.Contracts;
@@ -7,7 +6,7 @@ namespace LiberCode.Providers;
 
 public sealed partial class ProviderSetup
 {
-    private static readonly ConcurrentDictionary<(string Prefix, string Package), (DateTimeOffset Checked, Version? Latest)> ModelChannels = new();
+    private static readonly ProviderModelVersionCache ModelChannels = new();
 
     internal static (string Prefix, string Package)? ResolveHomebrewModelChannel(ProviderDriverKind driver, string realPath)
     {
@@ -55,37 +54,49 @@ public sealed partial class ProviderSetup
     {
         if (!OperatingSystem.IsMacOS() || launch.Remote is not null ||
             driver is not (ProviderDriverKind.Claude or ProviderDriverKind.Codex)) return null;
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(4));
-        var token = timeout.Token;
         try
         {
+            ct.ThrowIfCancellationRequested();
             var executable = new FileInfo(launch.Executable);
             var resolved = executable.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? executable.FullName;
             if (ResolveHomebrewModelChannel(driver, resolved) is not { } owner) return null;
             var cask = resolved.Contains("/Caskroom/", StringComparison.Ordinal);
-            var now = DateTimeOffset.UtcNow;
-            if (ModelChannels.TryGetValue(owner, out var cached) && now >= cached.Checked &&
-                now - cached.Checked < TimeSpan.FromMinutes(cached.Latest is null ? 5 : 60))
-                return cached.Latest is { } found ? new(owner.Package, found.ToString()) : null;
+            var key = new ProviderModelChannelKey(owner.Prefix, owner.Package, cask);
             var brew = Path.Combine(owner.Prefix, "bin", "brew");
             if (!File.Exists(brew)) return null;
-            var safeLaunch = new ProviderLaunch(brew, [], new Dictionary<string, string>
-            {
-                ["HOMEBREW_NO_AUTO_UPDATE"] = "1", ["HOMEBREW_NO_ANALYTICS"] = "1", ["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
-            });
-            var prefix = await RunAsync(safeLaunch, ["--prefix"], token).ConfigureAwait(false);
-            if (prefix.ExitCode != 0 || prefix.Output.Trim().TrimEnd('/') != owner.Prefix) return null;
-            var info = await RunAsync(safeLaunch, ["info", "--json=v2", cask ? "--cask" : "--formula", owner.Package], token)
-                .ConfigureAwait(false);
-            var version = info.ExitCode == 0 ? ParseHomebrewChannelVersion(info.Output, owner.Package, cask) : null;
-            ModelChannels[owner] = (now, version);
+            var version = await ModelChannels.GetAsync(key, () => ProbeModelChannelAsync(key, brew), ct,
+                staleFallback: true).ConfigureAwait(false);
             return version is null ? null : new(owner.Package, version.ToString());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException or ArgumentException)
         {
             return null;
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+    }
+
+    private static async Task<ProviderModelVersionObservation> ProbeModelChannelAsync(ProviderModelChannelKey owner, string brew)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        var token = timeout.Token;
+        var sourceConfirmed = false;
+        try
+        {
+            var safeLaunch = new ProviderLaunch(brew, [], new Dictionary<string, string>
+            {
+                ["HOMEBREW_NO_AUTO_UPDATE"] = "1", ["HOMEBREW_NO_ANALYTICS"] = "1", ["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
+            });
+            var prefix = await RunAsync(safeLaunch, ["--prefix"], token).ConfigureAwait(false);
+            if (prefix.ExitCode != 0 || prefix.Output.Trim().TrimEnd('/') != owner.Prefix) return default;
+            sourceConfirmed = true;
+            var info = await RunAsync(safeLaunch, ["info", "--json=v2", owner.IsCask ? "--cask" : "--formula", owner.Package], token)
+                .ConfigureAwait(false);
+            var version = info.ExitCode == 0 ? ParseHomebrewChannelVersion(info.Output, owner.Package, owner.IsCask) : null;
+            return new(true, version);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException or ArgumentException
+            or OperationCanceledException)
+        {
+            return new(sourceConfirmed, null);
+        }
     }
 }
