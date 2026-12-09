@@ -48,7 +48,9 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
     public bool HasBranchMismatch => Thread.Title == "检查 Native AOT 启动";
     public string? TerminalStatus => Thread.Title == "检查启动性能" ? UiText.T("1 个终端进程正在运行") : null;
     public string? PreviousProviderLabel => Thread.Title == "优化提供方切换" ? "Claude Code" : null;
-    public string? PullRequestLabel => Thread.Title == "差异视图的键盘导航"
+    // A demo caption is not evidence that a real thread has a linked PR.
+    internal bool ShowDemoPullRequest { get; init; }
+    public string? PullRequestLabel => ShowDemoPullRequest && Thread.Title == "差异视图的键盘导航"
         ? "#42  " + UiText.T("改进差异视图中的键盘焦点")
         : null;
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
@@ -878,6 +880,7 @@ public sealed partial class MainWindowViewModel
             Project = project,
             GroupName = groupName,
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
+            ShowDemoPullRequest = IsStaticPreview,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = unread,
             IsBatchSelected = _batchSelection.Contains(thread.ThreadId),

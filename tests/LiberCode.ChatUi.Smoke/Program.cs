@@ -106,6 +106,26 @@ if (only == "native-chat-canvas-layout")
     ChatControlChecks.T3NativeChatCanvasLayout();
     return 0;
 }
+if (only == "native-diff-order")
+{
+    ChatControlChecks.T3NativeDiffOrder();
+    return 0;
+}
+if (only == "native-pending-question-navigation")
+{
+    ChatControlChecks.T3NativePendingQuestionNavigation();
+    return 0;
+}
+if (only == "native-draft-review-cancel")
+{
+    ChatControlChecks.T3NativeDraftReviewCancelBoundary();
+    return 0;
+}
+if (only == "native-thread-pr-indicator")
+{
+    ChatControlChecks.T3ThreadPullRequestIndicator();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
@@ -227,6 +247,10 @@ if (only is null)
     ChatControlChecks.T3NativeContextMenuKeyboard();
     ChatControlChecks.T3NativeContextMenuRequest();
     ChatControlChecks.T3NativeSidebarLayout();
+    ChatControlChecks.T3NativeDiffOrder();
+    ChatControlChecks.T3NativePendingQuestionNavigation();
+    ChatControlChecks.T3NativeDraftReviewCancelBoundary();
+    ChatControlChecks.T3ThreadPullRequestIndicator();
     ChatControlChecks.T3NativePaletteComposition();
     ChatControlChecks.T3NativeChatCanvasLayout();
     ChatControlChecks.T3NativeTerminalFocus();

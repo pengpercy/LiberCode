@@ -463,7 +463,16 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
+030c45d875b6bd52	apps/web/src/components/ThreadStatusIndicators.test.ts	59	gap_confirmed		无会话显式 PR 在不同 checkout 分支里的优先规则。
+e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
+d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
+f5b27ba095b14a48	apps/web/src/components/ThreadStatusIndicators.test.ts	108	partial_verified	sidebar-title	普通会话不会由标题误附加示例 PR；非跨分支绑定与校验。
 b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
+b1fef623761a8969	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	124	partial_verified	native-pending-question-navigation	本机切开再切回保留位置和答案，不验证 React 重挂载或加载。
+d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	177	partial_verified	native-pending-question-navigation	本机未回答不允许推进，输入后可选下一题，不调用提交。
+31c07cebf36f1bab	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	193	partial_verified	native-pending-question-navigation	本机线程加请求身份独立并精确清理；非远程环境广播。
+8557f64e475d28d0	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	247	gap_confirmed		无图片或自定义答案与普通稿的自动转移。
+62fc21ffb7ec07cb	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	313	gap_confirmed		无撤销返还图片和会话芯片。
 0825157b86e122f9	apps/web/src/components/chat/MarkdownCodeBlock.browser.test.tsx	9	verified	markdown-code-fence	真实原生复制按钮与上游相同省略围栏结束结构换行，正文有意留白仍保留。
 9d04644fe703bfd0	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	7	verified	TranscriptMarkdownFenceTests; markdown	共享原生解析区分完整、未闭合围栏，覆盖 LF、CRLF、CR。
 b8d5c044c55e181c	apps/web/src/components/chat/MarkdownCodeBlock.logic.test.ts	37	verified	TranscriptMarkdownFenceTests; markdown	下一层外侧围栏开头不能闭合引用里的代码。
@@ -716,6 +725,7 @@ dc96663a3de7c1d6	apps/web/src/components/pullRequest/pullRequestDetail.logic.tes
 d050855f296fe702	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1138	gap_confirmed		无指南意图/展开/前 tab 所获载入链。
 2014fa1c01365708	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1161	gap_confirmed		无后台隐藏会话的浏览器渲染加载策略。
 87aa0972b6b1115e	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	1175	gap_confirmed		无 web 在途与失败刷新合并的 TTL。
+53212fab81369c7e	apps/web/src/components/pullRequest/pullRequestDiffError.test.ts	6	partial_verified	T3GitHubRateLimitPresentationTests	原生同类明确限流错误不回显 URL 或原始异常；无网页独立远程 PR diff 错误标题协议。
 353174bcdcbe95c6	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	65	gap_confirmed		无 T3 请求批或 stats 缓存。
 361c80f8a66698c0	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	98	gap_confirmed		无网页 checks 筛选。
 50aa1cbf28d6180d	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	118	gap_confirmed		无网页 PR 关键词搜索结果回退。
@@ -957,6 +967,8 @@ d9824fe2618eba75	apps/web/src/lib/composerContextRecords.test.ts	308	gap_confirm
 cd4160b6f4ab978e	apps/web/src/lib/composerContextRecords.test.ts	316	gap_confirmed		无结构 lookup 与嵌入 legacy 标识升级。
 d5652c574f4b6bec	apps/web/src/lib/composerContextRecords.test.ts	346	gap_confirmed		无网页 review ID 归并。
 ba5a2f1e6db1a8d7	apps/web/src/lib/composerContextRecords.test.ts	397	gap_confirmed		无 reference selection chip 同步富片段。
+147700209eb8cc18	apps/web/src/lib/discardComposerDraft.test.ts	56	partial_verified	project-stash	已有原生暂存恢复文本和附件；非浏览器丢弃撤销与重新挂接预览。
+b345fb6aec0bb345	apps/web/src/lib/discardComposerDraft.test.ts	83	partial_verified	native-draft-review-cancel	关闭旧预览保留较新本机草稿；不是远程撤销或 URL 回收。
 1c894e39371d9c0f	apps/web/src/lib/imageCompression.test.ts	147	partial_verified	T3ImageCompressionMetadataTests; T3RasterHeaderDimensionsTests; LocalMediaPreviewPolicyTests	本机文件快照和头有像素上限；不是上传 URL 字符预算。
 201b198b07d99c61	apps/web/src/lib/imageCompression.test.ts	161	gap_confirmed		无 WebP 重新编码。
 fc17e7709bc42d98	apps/web/src/lib/imageCompression.test.ts	175	gap_confirmed		无 JPEG 白色底回退编码。
@@ -974,6 +986,13 @@ f5ebcccccfe10a3b	apps/web/src/lib/imageCompression.test.ts	333	partial_verified	
 0335b1781bd7ab8e	apps/web/src/lib/terminalFocus.browser.test.ts	160	partial_verified	native-terminal-focus	切换原生右区到终端目标从输入区域转移焦点；未验证网页记忆与导航优先级。
 c19dcae3080e1d3e	apps/web/src/lib/terminalFocus.browser.test.ts	175	gap_confirmed		无 T3 目标抽屉终端关闭后的恢复优先级算法。
 470145019663e669	apps/web/src/lib/terminalFocus.browser.test.ts	188	gap_confirmed		无等待挂起终端注册与输入取消协议。
+33301df019940c3c	apps/web/src/lib/toolCallDiff.test.ts	6	gap_confirmed		聊天工具行没有根据编辑前后片段重建补丁。
+e90240a6521407af	apps/web/src/lib/toolCallDiff.test.ts	24	partial_verified	T3RecordedToolDiffBoundariesTests	本机既有补丁原文与纯工具解析区分重命名和增删，但非聊天行重建。
+89009869c188d514	apps/web/src/lib/toolCallDiff.test.ts	44	gap_confirmed		无整个新增或删除文件的内容转补丁。
+529b5c962adbb427	apps/web/src/lib/toolCallDiff.test.ts	81	gap_confirmed		无 T3 传输截断标记移除。
+c81cfdf7da598908	apps/web/src/lib/toolCallDiff.test.ts	105	partial_verified	T3RecordedToolDiffBoundariesTests	本机纯 parser 区分块内文字伪头，不执行 T3 聊天工作区相对头改写。
+ce58f7e424b143bb	apps/web/src/lib/toolCallDiff.test.ts	167	gap_confirmed		无 OpenCode Index 输出拆分及合成模式。
+9fa339d0bc28c2e7	apps/web/src/lib/toolCallDiff.test.ts	216	partial_verified	T3RecordedToolDiffBoundariesTests	本机短合法及未知输出保持字面，非完整上游渲染矩阵。
 f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirmed		无 T3 工作区区域 F6 循环。
 e7fced53ce8c3cb7	apps/web/src/lib/workspaceFocus.browser.test.ts	64	partial_verified	native-inspector-focus	原生 Files/Diff 隐藏控件不可聚焦，非上游 F6 和最大化窗口所有区域。
 4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	gap_confirmed		无区域消失时主动退回主输入的确定规则；只保留已有焦点。
@@ -1128,6 +1147,11 @@ a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	gap_confirmed		无�
 4ac6d25e6894dae4	apps/web/src/vscodeThemeImport.test.ts	126	gap_confirmed		无 TextMate 主题语法优先级。
 8a9c6dfdc08c2e04	apps/web/src/vscodeThemeImport.test.ts	156	gap_confirmed		无按导入主题家族配对深浅两色。
 924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	gap_confirmed		无导入命名碰撞和 CSS 保留。
+f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	gap_confirmed		无上游源文件优先测试和产物的排序分层。
+1a31966c4c6c092c	packages/client-runtime/src/diffFileOrder.test.ts	53	partial_verified	native-diff-order	原生相同路径添加和删除保留不同身份与显示，不验证上游树权重。
+0849a00cee862840	packages/client-runtime/src/diffFileOrder.test.ts	61	gap_confirmed		无按归属目录与首见事件移动测试文件。
+4b9b2add060e39fb	packages/client-runtime/src/diffFileOrder.test.ts	79	gap_confirmed		无导入图拓扑排序。
+8f0fa1a98d13d39a	packages/client-runtime/src/diffFileOrder.test.ts	132	gap_confirmed		原生使用给定顺序，非上游层级及测试覆盖关联。
 54b345d7cc55fe10	packages/client-runtime/src/filePreview.test.ts	6	partial_verified	T3NativeFilePreviewReadTests	原生本机解码不需要外部信号；未测试浏览器 AbortSignal 兼容。
 ec145afa0e67f835	packages/client-runtime/src/filePreview.test.ts	15	partial_verified	T3NativeFilePreviewReadTests	原生按既有字节预算截取、拒绝超大文件、预取消不留副作用；不是网页响应流中的 cancel。
 c4c93d35bb8ecc15	packages/client-runtime/src/modelSearch.test.ts	6	partial_verified	T3ModelSearchNormalizationTests	同一查询精确命中优先且仍接受模糊命中，未映射跨查询的数字得分。
