@@ -1,8 +1,11 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using static LiberCode.Providers.ProviderWire;
 
 namespace LiberCode.Providers;
@@ -303,12 +306,14 @@ public sealed partial class AcpClientDriver
                             if (IsAcceptedEcho()) yield return textEvent;
                             else
                             {
-                                if (pendingText.Count >= 4096 || textEvent.Text.Length > 2_000_000 - pendingCharacters)
+                                var eventCharacters = textEvent.Text.Length + (textEvent.Plan is { } plan
+                                    ? plan.ItemId.Length + plan.Steps.Sum(step => step.Text.Length) : 0);
+                                if (pendingText.Count >= 4096 || eventCharacters > 2_000_000 - pendingCharacters)
                                 {
                                     yield return PreviewError("ACP v2 在确认消息前返回了过多内容，未显示无法确认的回复。");
                                     yield break;
                                 }
-                                pendingCharacters += textEvent.Text.Length;
+                                pendingCharacters += eventCharacters;
                                 pendingText.Add(textEvent);
                             }
                         }
@@ -674,11 +679,17 @@ public sealed partial class AcpClientDriver
     {
         private readonly Dictionary<(ProviderStreamEventKind Kind, string Id), StringBuilder> _messages = [];
         private int _characters;
+        private string? _checklistId;
 
         internal bool Apply(JsonElement update, out ProviderStreamEvent? textEvent)
         {
             textEvent = null;
             var type = update.Text("sessionUpdate");
+            if (type is "plan_update" or "plan_removed")
+            {
+                textEvent = ProjectChecklist(type, update);
+                return true;
+            }
             var kind = type switch
             {
                 "agent_message_chunk" or "agent_message" => ProviderStreamEventKind.TextDelta,
@@ -738,6 +749,55 @@ public sealed partial class AcpClientDriver
                         "[ACP binary resource]",
                     _ => "",
                 };
+            }
+        }
+
+        private ProviderStreamEvent? ProjectChecklist(string type, JsonElement update)
+        {
+            // The native timeline has one passive checklist slot. Ignore a
+            // removal for a different ACP plan, including an older checklist.
+            if (type == "plan_removed")
+            {
+                if (_checklistId is not { } current || BoundedText(update, "planId", 256) != current) return null;
+                _checklistId = null;
+                return Checklist(current, []);
+            }
+
+            var plan = update.Field("plan");
+            if (BoundedText(plan, "type", 8) != "items" || BoundedText(plan, "planId", 256) is not { } id ||
+                string.IsNullOrWhiteSpace(id) || plan.Field("entries") is not { ValueKind: JsonValueKind.Array } entries ||
+                entries.GetArrayLength() > ProviderTurnPlanProjection.MaximumSteps) return null;
+            var steps = ImmutableArray.CreateBuilder<ProviderPlanStep>(entries.GetArrayLength());
+            var characters = 0;
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (BoundedText(entry, "content", ProviderTurnPlanProjection.MaximumStepCharacters) is not { } raw)
+                    return null;
+                var status = BoundedText(entry, "status", 20) switch
+                {
+                    "pending" => (ProviderPlanStepStatus?)ProviderPlanStepStatus.Pending,
+                    "in_progress" => ProviderPlanStepStatus.InProgress,
+                    "completed" => ProviderPlanStepStatus.Completed,
+                    _ => null,
+                };
+                var text = raw.Trim();
+                if (text.Length == 0) text = $"Step {steps.Count + 1}";
+                characters += text.Length;
+                if (status is null || characters > ProviderTurnPlanProjection.MaximumChecklistCharacters) return null;
+                steps.Add(new(text, status.Value));
+            }
+
+            _checklistId = id;
+            return Checklist(id, steps.MoveToImmutable());
+
+            static ProviderStreamEvent Checklist(string id, ImmutableArray<ProviderPlanStep> steps) =>
+                new(ProviderStreamEventKind.PlanUpdated, "", Plan: new(ProviderTurnPlanKind.TodoList, id, "", steps, ""));
+
+            static string? BoundedText(JsonElement element, string name, int maximum)
+            {
+                var value = element.Field(name);
+                return value.ValueKind == JsonValueKind.String && JsonMarshal.GetRawUtf8Value(value).Length <= maximum * 6 + 2 &&
+                    value.GetString() is { } text && text.Length <= maximum ? text : null;
             }
         }
 
