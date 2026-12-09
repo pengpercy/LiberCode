@@ -147,6 +147,33 @@ public sealed partial class ThreadSearchQuery
         }
     }
 
+    /// <summary>Uses the spelling displayed in a sidebar result for the transcript's literal find.</summary>
+    public static string FindQueryForMessageMatch(string snippet, string query)
+    {
+        var phrase = query.Trim().Trim('"', '“', '”');
+        // A literal length is insufficient when the last letter includes a
+        // combining mark. Use the existing whole-phrase source spans first.
+        var source = snippet.Replace('’', '\'').Replace('‘', '\'');
+        var normalizedPhrase = Normalize(phrase);
+        if (normalizedPhrase.Length > 0)
+        {
+            for (var start = 0; start < source.Length;)
+            {
+                if (FindSpan(source, normalizedPhrase, start) is not { } matched) break;
+                if (WordQuality(source, normalizedPhrase, matched) == 3)
+                    return snippet.Substring(matched.Start, matched.Length);
+                start = NextScalar(source, matched.Start);
+            }
+        }
+
+        if (ThreadFind.Occurrences(snippet, phrase).Any()) return phrase;
+        var word = phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .OrderByDescending(token => token.Length).FirstOrDefault();
+        if (word is null) return phrase;
+        var spans = new ThreadSearchQuery(word).HighlightSpans(snippet);
+        return spans.Count == 0 ? word : snippet.Substring(spans[0].Start, spans[0].Length);
+    }
+
     public IReadOnlyList<SearchSpan> HighlightSpans(string text)
     {
         // Curly apostrophes fold one-for-one, so offsets still address the

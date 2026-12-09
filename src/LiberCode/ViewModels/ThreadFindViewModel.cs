@@ -81,19 +81,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        // The sidebar can match several separate words. Find opens on the spelling visible in the excerpt.
-        var phrase = query.Trim().Trim('"', '“', '”');
-        if (!ThreadFind.Occurrences(hit.Snippet, phrase).Any())
-        {
-            var word = phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries).OrderByDescending(word => word.Length).FirstOrDefault();
-            if (word is not null)
-            {
-                var spans = new ThreadSearchQuery(word).HighlightSpans(hit.Snippet);
-                phrase = spans.Count == 0 ? word : hit.Snippet.Substring(spans[0].Start, spans[0].Length);
-            }
-        }
-
-        ThreadFindQuery = phrase;
+        ThreadFindQuery = ThreadSearchQuery.FindQueryForMessageMatch(hit.Snippet, query);
         QueueThreadFind(hit.TurnId, hit.IsUser);
         ThreadFindFocusRequested?.Invoke();
     }

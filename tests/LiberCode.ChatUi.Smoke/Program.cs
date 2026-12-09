@@ -282,6 +282,16 @@ if (only == "native-side-pane-destination")
     ChatControlChecks.T3NativeSidePaneDestination();
     return 0;
 }
+if (only == "native-visit-projection")
+{
+    ChatControlChecks.T3NativeVisitProjection();
+    return 0;
+}
+if (only == "composer-menu-keys")
+{
+    ChatControlChecks.T3NativeComposerMenuKeyOwnership();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
