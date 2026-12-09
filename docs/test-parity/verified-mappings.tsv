@@ -1863,6 +1863,18 @@ e01cdc25a21b7c2e	packages/client-runtime/src/state/customSnooze.test.ts	10	verif
 d730e85a8d466b33	packages/client-runtime/src/state/customSnooze.test.ts	27	verified	T3ClientCustomSnoozeParityTests.RejectsInvalidDuration	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 9fdcf480543f9a6d	packages/client-runtime/src/state/customSnooze.test.ts	31	verified	T3ClientCustomSnoozeParityTests.RejectsNonexistentLocalTimeAcrossDaylightSaving	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
 46af55610e9074f7	packages/client-runtime/src/state/customSnooze.test.ts	41	verified	T3ClientCustomSnoozeParityTests.TreatsDurationDayAs24HoursAcrossDaylightSaving	同一规则接到桌面自定义暂缓；不等同于 Compose 日历控件。
+920838053cc4582a	packages/client-runtime/src/state/runtime.test.ts	189	partial_verified	-	原生丢弃旧整次刷新并保留展示，不等同按文件指纹和局部合并。
+9f459e0648cdce50	packages/client-runtime/src/state/runtime.test.ts	244	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+873a62d25269459f	packages/client-runtime/src/state/runtime.test.ts	348	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+6670133bcd3319ef	packages/client-runtime/src/state/runtime.test.ts	477	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+e8145c574c73d216	packages/client-runtime/src/state/runtime.test.ts	622	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+fa0d959a4e59abdc	packages/client-runtime/src/state/runtime.test.ts	784	partial_verified	-	原生丢弃旧整次刷新并保留展示，不等同按文件指纹和局部合并。
+cb358fce03cd60e0	packages/client-runtime/src/state/runtime.test.ts	940	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+f6416bb6b370281e	packages/client-runtime/src/state/runtime.test.ts	1141	partial_verified	-	原生丢弃旧整次刷新并保留展示，不等同按文件指纹和局部合并。
+abea1348fa7383c3	packages/client-runtime/src/state/runtime.test.ts	1272	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+727a380f9fb0bcda	packages/client-runtime/src/state/runtime.test.ts	1374	partial_verified	-	原生丢弃旧整次刷新并保留展示，不等同按文件指纹和局部合并。
+816fe5d56e5ff164	packages/client-runtime/src/state/runtime.test.ts	1470	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
+482d17b5030fbf38	packages/client-runtime/src/state/runtime.test.ts	1621	gap_confirmed	-	没有相同逐文件请求缓存、指纹重读或终端 RPC 批量协议。
 2bf0c6ecf572c3be	packages/client-runtime/src/state/terminalSession.test.ts	43	partial_verified	T3TerminalSessionStateTests.NativeSnapshotNeverRendersSplitControlContinuations	六组分段控制序列用本机渲染屏验证，未覆盖网络 attach、Ghostty 省略状态和字节游标。
 79d93beca98ffb20	packages/client-runtime/src/state/terminalSession.test.ts	125	platform_specific		独立网络 attach 与元数据的状态优先级，本机没有独立网络状态源。
 55b2ab1f51b47f73	packages/client-runtime/src/state/terminalSession.test.ts	158	verified	T3TerminalSessionStateTests.UpdatingNativeGridPreservesBothScreensAndRepeatedGeometryEmitsNoChange	130×15→54×15，内容和屏幕保留，重复相同尺寸不触发变化；等价本机渲染行为。
@@ -1885,6 +1897,18 @@ af33ff3f3af692a4	packages/client-runtime/src/state/threadCommands.test.ts	397	ga
 4ab58e054ed7e7b7	packages/client-runtime/src/state/threadCommands.test.ts	545	gap_confirmed		没有服务器端队列与本机排队状态依照远端变更调谐的对应实现。
 47f32dd5e791fc7f	packages/client-runtime/src/state/threadCommands.test.ts	571	gap_confirmed		没有相应远端 outbox，不能用本地 un-settle 行为算作通过。
 f7f2ff618ddeff25	packages/client-runtime/src/state/threadCommands.test.ts	587	gap_confirmed		未实现重启后远端 outbox 恢复并最终补送 settle。
+7b8889e2e2a7bd40	packages/client-runtime/src/state/threadDetail.test.ts	106	partial_verified	-	本机可创建新增行及同步标签，未实现上游结构范围和 atom 生命周期。
+f393f76ce811e260	packages/client-runtime/src/state/threadDetail.test.ts	111	gap_confirmed	-	没有浏览器可观察结构 atom、安静读取时间和比较计数。
+f3cd5be847b735a8	packages/client-runtime/src/state/threadDetail.test.ts	125	partial_verified	-	本机可创建新增行及同步标签，未实现上游结构范围和 atom 生命周期。
+6872b7d9f8589e65	packages/client-runtime/src/state/threadDetail.test.ts	130	gap_confirmed	-	没有浏览器可观察结构 atom、安静读取时间和比较计数。
+fe6561ffbf1f1bc3	packages/client-runtime/src/state/threadDetail.test.ts	136	gap_confirmed	-	没有浏览器可观察结构 atom、安静读取时间和比较计数。
+860d2f6b667e5ce0	packages/client-runtime/src/state/threadDetail.test.ts	186	partial_verified	T3NativeThreadDetailStream	同一原生行更新文本与完成态，不涵盖 T3 的流序列和原生客户端合并协议。
+4f57e78d5a6e2fb7	packages/client-runtime/src/state/threadDetail.test.ts	194	partial_verified	T3NativeThreadDetailStream	同一原生行更新文本与完成态，不涵盖 T3 的流序列和原生客户端合并协议。
+838c9c2f8198a49b	packages/client-runtime/src/state/threadDetail.test.ts	208	partial_verified	T3NativeThreadDetailStream	同一原生行更新文本与完成态，不涵盖 T3 的流序列和原生客户端合并协议。
+a330df826ce772f1	packages/client-runtime/src/state/threadDetail.test.ts	244	partial_verified	T3NativeThreadDetailStream	同一原生行更新文本与完成态，不涵盖 T3 的流序列和原生客户端合并协议。
+9e89109f9b2fef1b	packages/client-runtime/src/state/threadDetail.test.ts	273	partial_verified	T3NativeThreadDetailStream	同一原生行更新文本与完成态，不涵盖 T3 的流序列和原生客户端合并协议。
+5630588e755c1bea	packages/client-runtime/src/state/threadDetail.test.ts	338	gap_confirmed	-	没有浏览器可观察结构 atom、安静读取时间和比较计数。
+a2fe6b90645c6e71	packages/client-runtime/src/state/threadDetail.test.ts	477	partial_verified	-	本机可创建新增行及同步标签，未实现上游结构范围和 atom 生命周期。
 467fb88bb22e51df	packages/client-runtime/src/state/threadHistoryMerge.test.ts	73	partial_verified	-	具备原生分页或替换窗口，但无相同的跨源序号、空档和置顶合并。
 88907c04f376e54c	packages/client-runtime/src/state/threadHistoryMerge.test.ts	93	gap_confirmed	-	未实现对应的多来源记录合并、继承身份或计划审批状态投影。
 7151568be920e759	packages/client-runtime/src/state/threadHistoryMerge.test.ts	161	partial_verified	-	具备原生分页或替换窗口，但无相同的跨源序号、空档和置顶合并。
@@ -1897,6 +1921,31 @@ a703b13fb9d34226	packages/client-runtime/src/state/threadHistoryMerge.test.ts	32
 e646e2434fd223f6	packages/client-runtime/src/state/threadHistoryMerge.test.ts	537	gap_confirmed	-	未实现对应的多来源记录合并、继承身份或计划审批状态投影。
 f8f6dd99f0d3bca9	packages/client-runtime/src/state/threadHistoryMerge.test.ts	834	gap_confirmed	-	未实现对应的多来源记录合并、继承身份或计划审批状态投影。
 49ba92d86a89d252	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1049	gap_confirmed	-	未实现对应的多来源记录合并、继承身份或计划审批状态投影。
+b746bf2ca1093ae4	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1179	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+79dd833ff45b4ff7	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1380	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+3e84fb488fbd7bc9	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1525	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+a116370c44ab879e	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1596	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+84861d54558d99df	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1630	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+3c35948a0052876c	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1640	partial_verified	-	原生区分部分布局/滚动事件并保持手动加载锚点，非相同自动分页状态机。
+2019f0ea7c5bec50	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1659	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+30f5dfc38cce42b3	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1740	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+c53704d8ce9c29b4	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1818	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+673c84937020007a	packages/client-runtime/src/state/threadHistoryMerge.test.ts	1983	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+8e7b07dd2b8da90b	packages/client-runtime/src/state/threadHistoryMerge.test.ts	2039	gap_confirmed	-	没有对应跨源延后合并、空档方向加载或滚动自动分页生命周期。
+335fa5bc53c3b3b4	packages/client-runtime/src/state/threadHistoryMerge.test.ts	2101	partial_verified	-	原生区分部分布局/滚动事件并保持手动加载锚点，非相同自动分页状态机。
+8b0c0166b974bfa5	packages/client-runtime/src/state/threadHistoryMerge.test.ts	2157	platform_specific	-	iOS 原生超滚动场景，不适用于当前桌面 Avalonia。
+2a80b389f69a4884	packages/client-runtime/src/state/threadRequests.test.ts	53	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+48d66fb620e5105f	packages/client-runtime/src/state/threadRequests.test.ts	73	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+1272f01d87199c83	packages/client-runtime/src/state/threadRequests.test.ts	82	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+a8d759bf7836278c	packages/client-runtime/src/state/threadRequests.test.ts	93	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+e98e06f1e270c280	packages/client-runtime/src/state/threadRequests.test.ts	129	partial_verified	-	原生有本会话与运行归属隔离，不是跨环境/流式生命周期。
+1e96fc31902026a1	packages/client-runtime/src/state/threadRequests.test.ts	150	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+09f52d31274d9d2d	packages/client-runtime/src/state/threadRequests.test.ts	180	partial_verified	-	原生有本会话与运行归属隔离，不是跨环境/流式生命周期。
+de768f6ed815b8d5	packages/client-runtime/src/state/threadRequests.test.ts	249	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+684735733397ef96	packages/client-runtime/src/state/threadRequests.test.ts	325	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+cfd710f2afd2b6ea	packages/client-runtime/src/state/threadRequests.test.ts	421	partial_verified	-	原生有本会话与运行归属隔离，不是跨环境/流式生命周期。
+db919df0776cbb61	packages/client-runtime/src/state/threadRequests.test.ts	477	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
+b3b2ad123018d924	packages/client-runtime/src/state/threadRequests.test.ts	504	gap_confirmed	-	无相同请求投影、文本处理或衔接策略；不改变权限及现有安全边界。
 48d5130caf5f9cbc	packages/client-runtime/src/state/threadSearch.test.ts	28	gap_confirmed		本机实现没有对应的多个远端环境 fan-out、独立响应或旧数据请求。
 4e1701ccd05968dc	packages/client-runtime/src/state/threadSearch.test.ts	72	gap_confirmed		本机实现没有对应的多个远端环境 fan-out、独立响应或旧数据请求。
 b4363a57bbfb8812	packages/client-runtime/src/state/threadSearch.test.ts	144	verified	T3SidebarThreadSearchTests.RanksWordStartsAndKeepsOverflowMessageMatches	生产排序及合并调用验证同一会话不重复、超过标题上限仍保留命中的对话内容；实际侧栏验收。
@@ -1964,6 +2013,22 @@ a635920e84a50483	packages/client-runtime/src/state/threadVisits.test.ts	220	gap_
 a059b5ffee05d576	packages/client-runtime/src/state/turnItemPresentation.test.ts	72	gap_confirmed		本机准备失败为文字提示，无按工作树准备明确错误码展示的重试按钮。
 a48d62e96a0178ff	packages/client-runtime/src/t3ToolSummary.test.ts	10	partial_verified	T3NativeToolSummaryBoundariesTests	本机已有成功与特定错误标签；无发送、尝试或未完成数汇总。
 a9d375b22e8f8d6d	packages/client-runtime/src/t3ToolSummary.test.ts	32	partial_verified	T3NativeToolSummaryBoundariesTests	本机可区分工具失败、子项失败与等待超时；无 T3 按委派 ID 的汇总。
+c25b75be8718e150	packages/client-runtime/src/threadPullRequests.test.ts	70	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+c2ca9a426e5b2e81	packages/client-runtime/src/threadPullRequests.test.ts	91	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+091b47b30ad436ef	packages/client-runtime/src/threadPullRequests.test.ts	100	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+a1b24f6806fef0ba	packages/client-runtime/src/threadPullRequests.test.ts	124	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+2e80a4091b017174	packages/client-runtime/src/threadPullRequests.test.ts	137	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+d8ea256b4713b6ed	packages/client-runtime/src/threadPullRequests.test.ts	165	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+1a3d72e8cfe51e99	packages/client-runtime/src/threadPullRequests.test.ts	187	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+a2e4436b57ba3904	packages/client-runtime/src/threadPullRequests.test.ts	212	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+9ea70c68a3286b02	packages/client-runtime/src/threadPullRequests.test.ts	232	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+ac43da6fb5924fd5	packages/client-runtime/src/threadPullRequests.test.ts	246	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+27f2b6b61c7ac51a	packages/client-runtime/src/threadPullRequests.test.ts	264	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+c33c6e4e0656a983	packages/client-runtime/src/threadPullRequests.test.ts	302	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+17499dc3ff9a5309	packages/client-runtime/src/threadPullRequests.test.ts	367	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+45908364a4f7cbaa	packages/client-runtime/src/threadPullRequests.test.ts	385	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
+e787ef45b9200e8c	packages/client-runtime/src/threadPullRequests.test.ts	405	partial_verified	-	原生展示编号和状态色，非上游图标分支。
+058005666aeb7d85	packages/client-runtime/src/threadPullRequests.test.ts	424	gap_confirmed	-	缺少 T3 按会话合并的 PR 链、状态、排序和快捷跳转投影。
 7c42055ac9b9d9eb	packages/client-runtime/src/threadRowLayout.test.ts	21	partial_verified	native-sidebar-row-layout	固定原生模板恰有一处可见标题，不解析网页/Mobile 保存布局。
 090d6649d73474f3	packages/client-runtime/src/threadRowLayout.test.ts	55	partial_verified	native-sidebar-row-layout	正常/窄窗口的活动/非活动原生行保留唯一标题和字段顺序；无编辑、保存、恢复语义。
 d2d7923f76272e07	packages/client-runtime/src/turnFoldReplies.test.ts	11	gap_confirmed		无本机存储的已回答问题时间线条目和助手锚点。
@@ -2017,6 +2082,18 @@ ba98a78e2df76829	packages/client-runtime/src/work-log/threadFeed.test.ts	148	gap
 1a243e0aae6398a3	packages/client-runtime/src/work-log/threadFeed.test.ts	359	gap_confirmed	-	没有同样的移动端压缩分隔、合并或复用规则。
 7f62f74389b35c1d	packages/client-runtime/src/work-log/threadFeed.test.ts	396	gap_confirmed	-	没有同样的移动端压缩分隔、合并或复用规则。
 11d9cf7a3c4b1fd1	packages/client-runtime/src/work-log/threadFeed.test.ts	518	partial_verified	T3NativeThreadFeedReplyProjectionTests	离线验证撤回旧消息不残留进度并保留最终回复；原生不直接导入 T3 取消协议。
+f33c9144bf45471a	packages/client-runtime/src/work-log/threadFeed.test.ts	531	partial_verified	-	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。
+d5d7144eb0e51a80	packages/client-runtime/src/work-log/threadFeed.test.ts	545	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
+20d2c75284f0b2a9	packages/client-runtime/src/work-log/threadFeed.test.ts	568	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
+5efe7d935962bf4c	packages/client-runtime/src/work-log/threadFeed.test.ts	610	partial_verified	-	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。
+17934d4cce689b56	packages/client-runtime/src/work-log/threadFeed.test.ts	626	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
+b38cd5126cb0adc0	packages/client-runtime/src/work-log/threadFeed.test.ts	676	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
+1b5e42b9601ee4db	packages/client-runtime/src/work-log/threadFeed.test.ts	711	partial_verified	-	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。
+19067eeba3dc8e90	packages/client-runtime/src/work-log/threadFeed.test.ts	729	partial_verified	-	现有原生工作日志投影或相等行复用存在，不覆盖 T3 同一完整聚合器。
+0ad6dd73ac98e259	packages/client-runtime/src/work-log/threadFeed.test.ts	760	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
+542ffbfd349b483d	packages/client-runtime/src/work-log/threadFeed.test.ts	814	partial_verified	T3NativeFeedArrivalOrder	原生显示保持到达顺序和行引用；未实现相同 V2 来源标识。
+362e218f5b9fc258	packages/client-runtime/src/work-log/threadFeed.test.ts	833	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
+f0dc1ff30c4f842a	packages/client-runtime/src/work-log/threadFeed.test.ts	884	gap_confirmed	-	没有相同的历史回答分组、保留内容来源和按原生尝试划分。
 449763e675169b4c	packages/provider-acp/src/server/runtimeModel.test.ts	25	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	现有原生模型/选项投影不会把会话 mode 误当模型；不重现模式标题截取接口。
 247965b6fdfdcf2b	packages/provider-acp/src/server/runtimeModel.test.ts	47	partial_verified	T3AcpPassiveRuntimeProjectionTests	空文本保持消息回路静默，没有相同回放计时器。
 26e29f7612d12dcf	packages/provider-acp/src/server/runtimeModel.test.ts	72	partial_verified	T3AcpRuntimeModelMetadataBoundaryTests	原生保留无模型与缺字段区别，session 初始化的 mode 不被合成为模型或推理等级。

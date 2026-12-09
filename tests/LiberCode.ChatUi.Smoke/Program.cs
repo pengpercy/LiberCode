@@ -493,6 +493,16 @@ if (only == "native-pr-prose-code")
     ChatControlChecks.T3NativePullRequestProseAndCode();
     return 0;
 }
+if (only == "native-feed-arrival-order")
+{
+    ChatControlChecks.T3NativeFeedArrivalOrder();
+    return 0;
+}
+if (only == "native-thread-detail-stream")
+{
+    ChatControlChecks.T3NativeThreadDetailStream();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
