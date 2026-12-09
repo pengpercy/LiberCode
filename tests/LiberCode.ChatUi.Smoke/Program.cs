@@ -243,6 +243,11 @@ if (only == "native-settings-search-composition")
     ChatControlChecks.T3SettingsSearchComposition();
     return 0;
 }
+if (only == "native-thread-pr-row-status")
+{
+    ChatControlChecks.T3NativeThreadDetailsPrRowStatus();
+    return 0;
+}
 if (only == "native-sidebar-remount")
 {
     ChatControlChecks.T3NativeSidebarRemount();

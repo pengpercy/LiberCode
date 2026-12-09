@@ -1,6 +1,6 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
 using System.Reflection;
 using LiberCode.Core.Projects;
 using LiberCode.Views;
@@ -20,15 +20,32 @@ internal static partial class ChatControlChecks
         try
         {
             Require(!button.IsVisible, "no badge without measured pressure");
+            Sample(("fixture-host", "station", HostPressureKind.Memory),
+                ("another-fixture", "worker", HostPressureKind.None));
+            Pump(50);
+            Require(button.IsEffectivelyVisible && label.Text is "station 内存不足" or "station is low on memory" &&
+                    AutomationProperties.GetName(button) == label.Text,
+                "a single strained machine among two supplies the visible and accessible memory warning");
             Sample(("fixture-host", "station", HostPressureKind.Cpu));
             Pump(50);
             Require(button.IsEffectivelyVisible && label.Text is "station 负载过高" or "station is overloaded",
                 "one severe CPU host uses the T3 host-scoped overload label");
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump(50);
+            var flyout = (Flyout)typeof(WorkspaceSidebar)
+                .GetField("_hostPressureFlyout", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(sidebar)!;
+            var dismiss = ((StackPanel)flyout.Content!).Children.OfType<StackPanel>().Single().Children.OfType<Button>()
+                .Single(choice => choice.Content is "Until it clears" or "直到恢复");
+            dismiss.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(!button.IsVisible, "Until it clears dismisses the actual native warning");
+            Sample(("fixture-host", "station", HostPressureKind.Cpu));
+            Require(!button.IsVisible, "the same unresolved warning remains dismissed on another passive sample");
             Sample(("fixture-host", "station", HostPressureKind.None));
             Pump(50);
             Require(!button.IsVisible, "a cleared or disconnected host does not leave a stale badge");
+            Sample(("fixture-host", "station", HostPressureKind.Cpu));
+            Require(button.IsVisible && label.Text is "station 负载过高" or "station is overloaded",
+                "a new episode after a clear can surface the same host and pressure again");
             Sample(("fixture-host", "station", HostPressureKind.Memory),
                 ("another-fixture", "worker", HostPressureKind.Disk));
             Pump(50);

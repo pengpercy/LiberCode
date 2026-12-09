@@ -5,6 +5,33 @@ namespace LiberCode.Core.Tests;
 
 public sealed class ThreadFindFeedbackTests
 {
+
+    [Fact]
+    public void AnnouncesOneSettledResultPerNavigationEvenWhenVisibleCountsRefresh()
+    {
+        ThreadFindAnnouncement? current = null;
+        var announcements = new List<string>();
+        foreach (var (navigation, text, settled, provisional) in new[]
+        {
+            (1L, "Searching…", true, true),
+            (1L, "1/…", false, false),
+            (1L, "1/3", true, false),
+            (1L, "1/…", false, false),
+            (1L, "1/4", true, false),
+            (2L, "1/4", false, false),
+            (2L, "2/4", true, false),
+            (2L, "2/5", true, false),
+        })
+        {
+            var next = ThreadFindAnnouncement.Next(current, navigation, text, settled, provisional);
+            if (next is { } updated && updated.Text != current?.Text)
+                announcements.Add(updated.Text);
+            current = next;
+        }
+
+        Assert.Equal(["Searching…", "1/3", "2/4"], announcements);
+    }
+
     [Theory]
     [InlineData(false, "word", true, true, 2, ThreadFindFeedbackKind.Empty)]
     [InlineData(true, "   ", false, false, 0, ThreadFindFeedbackKind.Empty)]

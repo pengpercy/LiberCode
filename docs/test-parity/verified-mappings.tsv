@@ -614,6 +614,9 @@ bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx
 82fd0e2a178702c5	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	203	verified	native-inert-queue-skill	原生真实队列行显示冻结用例的首行缩进与换行。
 6a8995649cebea8f	apps/web/src/components/chat/ThreadActivityAnnouncer.browser.test.tsx	64	partial_verified	native-turn-status-and-detail	原生已有回复可与等待状态并存，离开等待后更新详情；没有网页独立区域与延迟朗读。
 48a09db3345979dd	apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx	104	verified	native-thread-details-reopen	原生窄窗详情通过工具栏打开、关闭后可再次打开，保留同一会话与草稿。
+be79e08a7b34334e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	176	gap_confirmed	-	原生本批补状态展示回归，无该行记住合并法及条件判定的可用操作。
+ff7bbbb19c9c2a2e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	246	gap_confirmed	-	原生无从 PR 行将失败检查送入指定草稿的操作。
+08ba845080650c15	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	277	gap_confirmed	-	原生 PR 行无已关联克隆优先合并。
 bbc08d64543cccf0	apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts	115	gap_confirmed	-	原生只呈现选中的单一提供方实例，没有 Hub 跨提供方账户按模型聚合。
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
 3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
@@ -647,6 +650,12 @@ c33b8e0fca092b8c	apps/web/src/components/chat/composerPromptHistory.test.ts	27	p
 57855fa0ead13789	apps/web/src/components/chat/composerPromptHistory.test.ts	53	verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向后回溯并维持文字顺序。
 9b8a7bf06ddfce42	apps/web/src/components/chat/composerPromptHistory.test.ts	62	partial_verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向前回到空输入；不涉及 T3 结构化引用。
 68b7b043eb9df697	apps/web/src/components/chat/composerPromptHistory.test.ts	72	partial_verified	ComposerTextDraft.cs; ComposerHistory.cs	原生文字编辑后丢弃历史游标，尚无本批界面回归验证。
+f3efa7e52c55e0d0	apps/web/src/components/chat/composerProviderState.test.tsx	59	partial_verified	T3ComposerProviderStateBoundaryTests	原生纯校验分开显示默认值与显式覆盖，不断言真实发送状态。
+d172047813421943	apps/web/src/components/chat/composerProviderState.test.tsx	79	partial_verified	T3ComposerProviderStateBoundaryTests	原生保留受支持的显式覆盖，无通用 deepMerge fastMode 状态。
+4db5ef55300eda83	apps/web/src/components/chat/composerProviderState.test.tsx	95	verified	T3ComposerProviderStateBoundaryTests	无效推理级别被去掉，受支持的显式关闭保持；未调用提供方。
+0e794c4130361ae3	apps/web/src/components/chat/composerProviderState.test.tsx	110	gap_confirmed	-	原生缺失模型只显示身份且不可选，无网页继续派发显式选项行为。
+a758cb226e75f2f2	apps/web/src/components/chat/composerProviderState.test.tsx	131	gap_confirmed	-	原生服务档位不是 Cursor fastMode 布尔状态。
+34ecc3c94d5276ed	apps/web/src/components/chat/composerProviderState.test.tsx	165	gap_confirmed	-	原生直接选择模型，不支持 T3 的双向循环动作。
 26ec235103ffe7ef	apps/web/src/components/chat/composerSend.logic.test.ts	11	partial_verified	T3ComposerPreparedDraftOwnershipTests	原生按草稿、归属、回复与附件身份区分编辑和非草稿元数据，不等价网页上传与上下文元数据表。
 1831aca67c5cea5a	apps/web/src/components/chat/composerSend.logic.test.ts	76	gap_confirmed	-	原生无网页新 Git 会话启动的完整分支和模型组合门控。
 76de43554de04597	apps/web/src/components/chat/composerSend.logic.test.ts	80	gap_confirmed	-	原生无先阻止并要求服务器升级、再检查草稿的网页优先级契约。
@@ -678,6 +687,9 @@ b1b45e21853bbae4	apps/web/src/components/chat/queuedMessageEdit.test.ts	122	part
 b7d18e1f9338fddc	apps/web/src/components/chat/threadDetailsItems.test.ts	10	gap_confirmed	-	原生详情固定分组，没有 T3 用量、上下文和 Labs 开关的显示覆盖。
 828b6a736ba6bc2e	apps/web/src/components/chat/threadDetailsItems.test.ts	23	gap_confirmed	-	原生详情没有从保存列表补齐顺序及剔除未知条目的 registry。
 ab95fca552f53db3	apps/web/src/components/chat/threadDetailsItems.test.ts	45	gap_confirmed	-	原生无详情块排序拖动及默认顺序规范化存储。
+b9254ad73dba2dc6	apps/web/src/components/chat/threadFind.test.ts	23	partial_verified	ThreadFindFeedbackTests; find	原生界面在后台刷新时更新可见计数但不重复向无障碍区域提示，显式导航更新提示；仅验提示属性，未验真实屏幕阅读器。
+42c7669ebaf59670	apps/web/src/components/chat/threadFind.test.ts	44	gap_confirmed	-	无 T3 查找请求的服务端技能目录协商。
+65832b318b2fe2a0	apps/web/src/components/chat/threadFind.test.ts	64	gap_confirmed	-	无 T3 老服务端技能上传回退。
 1aa4d55c66f1ad00	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	14	verified	native-find-visible-ranges	原生跨格式片段生成冻结输入的三处有序高亮。
 4c8006d6c2077569	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	26	partial_verified	native-find-visible-ranges	保留 CRLF 和其后的范围；无网页跨 CRLF 归一化为空格匹配。
 c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	gap_confirmed	-	原生虚拟行不具备网页视口 Highlight Registry 和离屏 Range 重新登记契约。
@@ -698,6 +710,13 @@ e2b4c8ffe9a75261	apps/web/src/components/chat/timelineScrollTarget.test.ts	64	pa
 59997c9837a19b3b	apps/web/src/components/chat/timelineScrollTarget.test.ts	82	gap_confirmed		无浏览器 iframe-only 方向判定。
 ecc8e56169b893e6	apps/web/src/components/chat/timelineViewport.browser.test.tsx	8	partial_verified	native-timeline-viewport-input	原生滚动条与空白区域的按下行为不同；不验证浏览器事件元组。
 df43db82f85c523f	apps/web/src/components/chat/timelineViewport.browser.test.tsx	35	partial_verified	native-timeline-viewport-input	有焦点的原生按钮消耗空格，不滚动父级；原生无网页链接触发向上导航的 Shift+Space。
+d54fc28e3592cef5	apps/web/src/components/chat/timelineViewport.test.ts	15	partial_verified	T3TimelineViewportStateBoundaryTests	原生切换使旧回调失效，但保留正常访问记录。
+efc63a0d69a75e9f	apps/web/src/components/chat/timelineViewport.test.ts	21	partial_verified	T3TimelineViewportStateBoundaryTests	原生刷新访问令牌并丢弃旧位置，非网页 mounted 身份。
+6eb14017b6eea9fa	apps/web/src/components/chat/timelineViewport.test.ts	32	partial_verified	T3TimelineViewportStateBoundaryTests	重复导航维持原生自由滚动和同一访问，本机没有浏览器 atEnd 身份。
+ff7c1ea5ac7e0568	apps/web/src/components/chat/timelineViewport.test.ts	37	partial_verified	MessagesTimeline.axaml.cs	原生跟随末尾模式在布局增长时保持末尾，但并非同一浏览器 end-band 事件。
+d8ce479f8be4ba6e	apps/web/src/components/chat/timelineViewport.test.ts	41	gap_confirmed	-	原生用户到达末尾即恢复跟随，不要求先离开尾部状态两阶段。
+1c98899db9134b7b	apps/web/src/components/chat/timelineViewport.test.ts	55	partial_verified	native-timeline-wheel-routing	原生仅在该方向有余量时交给滚动容器，不实现网页输入类别分类。
+bf41fc9cbd65e892	apps/web/src/components/chat/timelineViewport.test.ts	64	partial_verified	native-timeline-viewport-input	原生区分空白和滚动条；未覆盖网页 PageDown、触摸与点击矩阵。
 8fc9cb8987fcb790	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	57	partial_verified	LiveWorkDisclosure; native-turn-detail-caption	原生有合成阶段标题和礼貌播报标记，未实现 T3 对各步骤的语音命名。
 5ad6e65a69c88e7c	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	82	gap_confirmed	-	原生没有播报回合中间消息已完成的对应投影。
 a963708cf6879bdd	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	113	gap_confirmed	-	原生无网页历史尾部和新增标记跟踪器。
@@ -948,6 +967,8 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
 2d1f3bce09c1ad48	apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx	37	gap_confirmed	-	原生输入框保存草稿但侧栏没有草稿预览、关联引用或转正移除组。
+cc6cb5b476174c77	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	76	verified	runtime-indicators	原生两台合成主机仅一台有压力时，警告与无障碍名称都明确标出对应主机。
+ad57f2be63f1db86	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	83	partial_verified	runtime-indicators	原生同轮告警可隐藏，清除后复发重现；没有网页重挂载无清除样本的等价验证。
 73463a3cd0c35d22	apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx	48	gap_confirmed		本机没有提供方安装任务的开始、成功和自动关闭提示；应用自身更新独立。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。
 56ff13ce4d837028	apps/web/src/components/ui/sidebar.browser.test.tsx	9	partial_verified	native-sidebar-remount	原生同一工作区内存可恢复状态，无重建 ViewModel 或浏览器持久化契约。
@@ -1223,6 +1244,12 @@ e7afabc3212f7f42	apps/web/src/markdown-clipboard.test.ts	207	partial_verified	T3
 152ffd23c28e11a2	apps/web/src/markdown-clipboard.test.ts	390	gap_confirmed		原生表格 TSV 不提供 T3 表格 HTML 导出。
 35a88c55388dd04e	apps/web/src/markdown-clipboard.test.ts	433	partial_verified	markdown-table-csv; T3MarkdownCsvTests	真实原生菜单复制可见单元格 CSV，包含换行/隐藏项和引号，普通选区 TSV 不变；不计浏览器 DOM/HTML 和所有 CSS 规则。
 1a51a4dca6c11e5e	apps/web/src/markdown-clipboard.test.ts	467	partial_verified	markdown-table-csv; T3MarkdownTableChatTextTests	对齐的等宽纯文本、宽字符、字面围栏和可见单元格经验证；未提供 HTML 或 DOM rowspan。
+993e2573f43ad85c	apps/web/src/markdown-links.test.ts	15	gap_confirmed	-	原生没有同一编辑器协议白名单的深链入口。
+5f2dd0911741b6df	apps/web/src/markdown-links.test.ts	26	partial_verified	MarkdownFileLinks.cs	原生文件分类拒绝部分非文件协议；不是网页独立编辑器深链谓词。
+b99c1f826527d4d2	apps/web/src/markdown-links.test.ts	46	partial_verified	T3WebMarkdownLinkMetadataTests	原生验证词法目录及行号，未验证以 cwd 判工作区归属。
+ae3c52028e8d6b9d	apps/web/src/markdown-links.test.ts	62	verified	T3WebMarkdownLinkMetadataTests	原生准确区分裸文件名及带行号的引用。
+9a0bcaaa7fad0ef0	apps/web/src/markdown-links.test.ts	70	partial_verified	T3WebMarkdownLinkMetadataTests	原生覆盖多数域名端口版本，未等价处理英国后缀域名路径。
+c7a7a020b28c361e	apps/web/src/markdown-links.test.ts	90	partial_verified	TranscriptMarkdown.cs	原生已有合成引用行列保留，无实际索引查找或打开与复制。
 34c772303389c765	apps/web/src/markdown/wordsHast.test.ts	89	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生可见纯文字及部分 Markdown 搜索，无网页 HAST。
 a607d831320ae6f7	apps/web/src/markdown/wordsHast.test.ts	93	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	有原生 soft line 投影，不含完整 br/setext 语义。
 a4b63999acbcbb1d	apps/web/src/markdown/wordsHast.test.ts	124	gap_confirmed		无网页用户富文本列表与空格序列化。

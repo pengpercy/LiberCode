@@ -18,7 +18,7 @@ internal static partial class ChatControlChecks
         const string description = "first line\nsecond line";
         const string comment = "comment first\ncomment second";
         var detail = new PullRequestDetail(1, "Fixture pull request", "OPEN", "", "fixture/repository",
-            "fixture-head", "fixture-base", "Fixture", 0, 0, 0, description, null,
+            "fixture-head", "fixture-base", "", 0, 0, 0, description, null,
             Comments: [new PullRequestCommentItem("Fixture", comment, null)]);
         var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine(), staticPreview: true)
         {
