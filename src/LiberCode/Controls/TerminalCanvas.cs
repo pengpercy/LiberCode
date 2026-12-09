@@ -70,6 +70,7 @@ public sealed class TerminalCanvas : Control
     ];
 
     private TerminalTab? _boundSession;
+    private readonly TerminalInputAttachment _inputAttachment = new();
     private int _scrollOffset;
     private int _invalidatePending;
     private double _cellWidth = 7.8;
@@ -139,6 +140,7 @@ public sealed class TerminalCanvas : Control
 
     private void DetachSession()
     {
+        _inputAttachment.Invalidate();
         if (_boundSession is not null)
         {
             _boundSession.ScreenBuffer.Changed -= OnScreenChanged;
@@ -469,15 +471,16 @@ public sealed class TerminalCanvas : Control
 
     private async Task PasteClipboardAsync()
     {
-        if (_boundSession is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        if (_boundSession is not { } target || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        var owner = _inputAttachment.Capture();
         var text = await clipboard.TryGetTextAsync();
-        if (string.IsNullOrEmpty(text)) return;
+        if (!_inputAttachment.IsCurrent(owner) || string.IsNullOrEmpty(text)) return;
         _scrollOffset = 0;
         var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
-        if (_boundSession.ScreenBuffer.BracketedPasteMode)
-            _boundSession.SendText($"\x1B[200~{normalized}\x1B[201~");
+        if (target.ScreenBuffer.BracketedPasteMode)
+            target.SendText($"\x1B[200~{normalized}\x1B[201~");
         else
-            _boundSession.SendText(normalized);
+            target.SendText(normalized);
     }
 
     private (int Row, int Col) PointToCell(Point p)

@@ -864,6 +864,12 @@ a3679c8602f8d74e	apps/web/src/components/desktopUpdate.logic.test.ts	44	gap_conf
 0213ea385fc4db04	apps/web/src/components/diffs/diffFileTree.logic.test.ts	6	partial_verified	native-diff-refresh	新增文件只新增对应本机行，保持未变文件实例和展开，不含目录节点父先子后。
 efb6d996c7aeb108	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	72	verified	native-diff-reading-position	原生 Diff 重开时各会话和 checkout 恢复自己的滚动位置，不借其他范围的位置。
 63d6b37b4bae09ca	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	87	gap_confirmed		恢复像素偏移，不是文件、侧别和行号跨几何变化定位。
+e40e9136bbb60a48	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	92	gap_confirmed	-	仅识别 TAR 类型，没有树与标签规范化。
+65c7c498124c7d67	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	150	gap_confirmed	-	无附件 SQLite 表/列预览。
+d8269f42e6908797	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	210	partial_verified	T3SvgAttachmentPolicyTests	已发送的静态 SVG 可预览，非草稿 data URL 处理。
+913447d70d3c91b4	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	229	gap_confirmed	-	缺少同一草稿 SVG 读失败后重试。
+d49dda1f89f08212	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	263	gap_confirmed	-	本地预览地址重查不等于远端续期保留阅读位置。
+c109b2bf38cdbc62	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	368	gap_confirmed	-	没有对应图表呈现与资源预检。
 5bee21d7cf397440	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	390	gap_confirmed		安全本机文字没有 T3 浏览器渲染的 HTML 表格和嵌入栅格；不能以不执行脚本冒充完整渲染。
 258af3dab4993d85	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	408	platform_specific		签名浏览器资产对象更新时沿用 URL；本机文件路径不使用授权链接。
 4d0461ac9a224804	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	430	verified	ChatControlChecks.WorkspaceFilePreviewRoute	实际两个参数（草稿和已有会话）的无大小提示文件都从授权路径读取后显示二进制警告，而非空文档；另保留本机 UTF-16 BOM 文本。
@@ -1117,6 +1123,13 @@ bac925a4b3464b63	apps/web/src/components/settings/environmentsMap.logic.test.ts	
 b18dab19c68eff05	apps/web/src/components/settings/providerStatus.test.ts	34	partial_verified	provider	原生 Codex 明确登出时显示未认证并保留诊断，未实现网页错误与认证两个独立字段。
 6361c46ad7b725b0	apps/web/src/components/settings/providerStatus.test.ts	49	gap_confirmed	-	原生无不兼容最新版本的命令建议过滤器。
 64a6f08f2dc49528	apps/web/src/components/settings/providerStatus.test.ts	78	gap_confirmed	-	原生无当前已安装版本已知不兼容的网页弹层。
+a0d308b900c1b659	apps/web/src/components/settings/scheduledTasksSettings.logic.test.ts	82	partial_verified	-	本机按项目和主机筛选，未统一保存 URL scope。
+0ed8ee82f08467fc	apps/web/src/components/settings/scheduledTasksSettings.logic.test.ts	121	partial_verified	-	空固定时间不可保存，本机有工作日要求，与上游固定时间 DTO 不同。
+05133a404db813b2	apps/web/src/components/settings/scheduledTasksSettings.logic.test.ts	135	verified	T3ScheduledOnceEditorTimeTests	单次编辑会保留原秒级时刻，也可以修改到新本地分钟。
+24eabb7bab267807	apps/web/src/components/settings/scheduledTasksSettings.logic.test.ts	145	verified	T3ScheduledOnceEditorTimeTests	夏令时跳过的本地时间离线校验拒绝。
+da7b21bdfd90ab6d	apps/web/src/components/settings/scheduledTasksSettings.logic.test.ts	154	verified	T3ScheduledOnceEditorTimeTests	重复小时内编辑保留已保存的正确偏移。
+dc94f9fc9a6dcca0	apps/web/src/components/settings/scheduledTasksSettings.logic.test.ts	176	partial_verified	-	原生分开显示显式轮换秘钥，未实现相同空白字段合并。
+3709ee41c5ea2db3	apps/web/src/components/settings/scheduledTasksSettings.logic.test.ts	194	gap_confirmed	-	无相同脏过滤器列表。
 9f109bcfa2e8ff36	apps/web/src/components/settings/scopedSettings.test.ts	105	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生优先所选已注册 SSH 偏好，无多用户线上主环境。
 8657a810182463e7	apps/web/src/components/settings/scopedSettings.test.ts	111	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生失联注册项回到本机显示不写入，无 T3 offline RPC。
 17c4254ac118a661	apps/web/src/components/settings/scopedSettings.test.ts	125	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	工作树/项目/设备/repo 的已有原生优先级，无混合组来源。
@@ -1138,6 +1151,18 @@ baa1327efab426b5	apps/web/src/components/settings/scopedSettings.test.ts	570	gap
 1238856c75f75d28	apps/web/src/components/settings/scopedSettings.test.ts	603	gap_confirmed		无同一网页旧状态 ack 的竞争逻辑。
 969d94b39647058e	apps/web/src/components/settings/scopedSettings.test.ts	636	gap_confirmed		无 scoped 写作风格部分 patch 计划。
 d7c743fd7c87ffbb	apps/web/src/components/settings/scopedSettings.test.ts	720	partial_verified	project-workspace-defaults; ThreadWorkspaceSettings	原生单一模式选项整体保存，而非四个字段分别 patch。
+b994ac15030a29d5	apps/web/src/components/settings/settingsScopeNavigation.test.ts	76	partial_verified	-	设备切换清当前范围，不同步 URL 查询。
+7b794d950e1f0146	apps/web/src/components/settings/settingsScopeNavigation.test.ts	88	partial_verified	-	原生分类切换保留部分范围状态，无统一路由。
+7793bd9a1a05be7f	apps/web/src/components/settings/settingsScopeNavigation.test.ts	101	gap_confirmed	-	没有同 URL 机制保留计划任务分类。
+81421d5917e28bcb	apps/web/src/components/settings/settingsScopeNavigation.test.ts	147	gap_confirmed	-	无提供方机器/实例深链筛选。
+d5320fc09b314a53	apps/web/src/components/settings/settingsScopeNavigation.test.ts	168	gap_confirmed	-	无按任务归属深链及篩选清除选择。
+71a56ee9a0512d61	apps/web/src/components/settings/settingsSearch.test.ts	47	partial_verified	T3SettingsSearchRankingTests	覆盖原名、翻译、分组与详情，不实现 T3 的所有路由目录。
+2bb888bd06516739	apps/web/src/components/settings/settingsSearch.test.ts	85	gap_confirmed	-	没有对应实验性网关工具页的搜索门槛。
+37647b8c217f161a	apps/web/src/components/settings/settingsSearch.test.ts	105	partial_verified	T3SettingsSearchRankingTests	按关键字分跨字段匹配并优先标题，原生分组不是 T3 平铺路由项。
+098dc36911260557	apps/web/src/components/settings/settingsSearch.test.ts	116	partial_verified	-	使用本机可用页面分组，不是跨环境能力目录。
+f89564c69a3e9314	apps/web/src/components/settings/settingsSearch.test.ts	149	partial_verified	T3SettingsSearchRankingTests	注册的模型快捷键命令可搜索，未补不存在的网页命令。
+8433db90119f7212	apps/web/src/components/settings/settingsSearch.test.ts	159	gap_confirmed	-	无相同实验页全范围限制。
+2fed572cc6227a07	apps/web/src/components/settings/settingsSearch.test.ts	187	gap_confirmed	-	未通过同一 PR 相关 scope 搜索导航。
 f762255af83a419e	apps/web/src/components/settings/speechModelBrowser.test.ts	65	gap_confirmed	-	原生本机只配置单个语音模型，无语音目录多筛选、排序及活跃项过滤。
 2d1f3bce09c1ad48	apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx	37	gap_confirmed	-	原生输入框保存草稿但侧栏没有草稿预览、关联引用或转正移除组。
 cc6cb5b476174c77	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	76	verified	runtime-indicators	原生两台合成主机仅一台有压力时，警告与无障碍名称都明确标出对应主机。
@@ -1158,6 +1183,12 @@ c8231e778f2f831a	apps/web/src/components/sidebar/updateEverything.logic.test.ts	
 7e96e9ebcaeeaa19	apps/web/src/components/sidebar/updateEverything.logic.test.ts	234	gap_confirmed	-	无已连接宿主及子系统的逐台迁移预检。
 836d2f9fb8af12b9	apps/web/src/components/sidebar/updateEverything.logic.test.ts	276	gap_confirmed	-	无本机下载失败后继续的远程和提供方一体化升级。
 4bf25fa5f18e473c	apps/web/src/components/sidebar/updateEverything.logic.test.ts	307	gap_confirmed	-	本机可重试检查或使用缓存，不含重启后重新组装服务器重试目标。
+02e76548ebb68d92	apps/web/src/components/terminal/terminalInputWriter.test.ts	41	gap_confirmed	-	没有 T3 的 64KiB 分块和包裹。
+45a012243b4e18a0	apps/web/src/components/terminal/terminalInputWriter.test.ts	54	gap_confirmed	-	没有按分块响应串行的写入。
+502dbf060d3b6a98	apps/web/src/components/terminal/terminalInputWriter.test.ts	81	gap_confirmed	-	没有多个小输入并发与后续屏障。
+60841ba136669fe1	apps/web/src/components/terminal/terminalInputWriter.test.ts	109	gap_confirmed	-	没有打断绕过和分块中止协议。
+05ebeae4db346d84	apps/web/src/components/terminal/terminalInputWriter.test.ts	132	gap_confirmed	T3TerminalInputAttachmentTests	防止旧剪贴板结果落入错误窗口，不等同于保留排队后续输入。
+019cfaf9a6a17169	apps/web/src/components/terminal/terminalInputWriter.test.ts	152	gap_confirmed	-	没有已开始粘贴分块触发一次中断提示。
 3a19a61d5b0d68ed	apps/web/src/components/threadActionMenu.logic.test.ts	30	gap_confirmed	-	原生会话菜单没有网页统一授权门控与批量反向操作。
 4ed6c1152d48af4c	apps/web/src/components/threadActionMenu.logic.test.ts	69	partial_verified	WorkspaceSidebar.axaml.cs	原生运行时禁用归档，未实现网页转成项目或异地继续的限制。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。
@@ -1385,6 +1416,13 @@ a9826242eee25386	apps/web/src/keybindingsFocus.test.ts	40	gap_confirmed	-	原生
 1e7be0bd274bd615	apps/web/src/lib/assistantTextSelection.test.ts	313	gap_confirmed		无该标准化前后文引用。
 b20e2cfae58d2c53	apps/web/src/lib/assistantTextSelection.test.ts	323	gap_confirmed		无网页引用歧义重定位。
 2fd7904fef4b6112	apps/web/src/lib/assistantTextSelection.test.ts	327	gap_confirmed		无选择内容引用规范上下文。
+9b48e749d0b0a404	apps/web/src/lib/attachmentUploadQueue.test.ts	246	gap_confirmed	-	没有服务器图片引用续期，原生保存本地快照。
+5d50dd5d049b732c	apps/web/src/lib/attachmentUploadQueue.test.ts	285	gap_confirmed	-	没有先预上传后传服务端引用。
+d9e45b13922e0076	apps/web/src/lib/attachmentUploadQueue.test.ts	339	partial_verified	ComposerDraftTests	后台附件完成时保持原草稿，不等同浏览器卸载后保留远程标识。
+dbb66a30e1983ffc	apps/web/src/lib/attachmentUploadQueue.test.ts	368	partial_verified	ComposerAttachmentIntegrityTests	识别缺失本地附件，未替换持久远程重附加标识。
+54f973c3cf9bcbd7	apps/web/src/lib/attachmentUploadQueue.test.ts	438	gap_confirmed	-	没有校验失败但复用上传引用的重试。
+10c3416da472b04d	apps/web/src/lib/attachmentUploadQueue.test.ts	497	gap_confirmed	-	没有按环境的并发上传队列。
+e64f45af56aac668	apps/web/src/lib/attachmentUploadQueue.test.ts	524	gap_confirmed	-	无 XHR 路由故障与状态码重试区分。
 93522bb69fd8eebe	apps/web/src/lib/backgroundActivityReporter.test.ts	39	gap_confirmed		无按环境保持的远程 VCS 活动订阅和释放。
 324efc1c50181ffc	apps/web/src/lib/backgroundActivityReporter.test.ts	98	gap_confirmed		无远端报送被中断的恢复。
 c3b15f597da970d3	apps/web/src/lib/backgroundActivityReporter.test.ts	127	gap_confirmed		无未确认 reporter 超时及按环境禁用发送。

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace LiberCode.Core.Automation;
 
 public sealed record ScheduledTaskOverview(ScheduledTaskRecord Task, DateTimeOffset? NextAt);
@@ -32,6 +34,29 @@ public sealed partial class ScheduledTaskService
     }
 
     public DateTimeOffset ToLocalTime(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, _timeZone);
+
+    private const string OnceEditorTimeFormat = "yyyy-MM-dd HH:mm";
+
+    public string FormatOnceEditorTime(DateTimeOffset instant) =>
+        ToLocalTime(instant).ToString(OnceEditorTimeFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>Interprets a one-time editor draft without creating or changing a schedule.</summary>
+    public DateTimeOffset? ParseOnceEditorTime(string? value, DateTimeOffset? saved = null)
+    {
+        if (!DateTime.TryParseExact(value, OnceEditorTimeFormat, CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var wall) || _timeZone.IsInvalidTime(wall)) return null;
+        if (saved is { } original)
+        {
+            var originalLocal = ToLocalTime(original);
+            // The editor shows minutes, so an unchanged edit must not truncate
+            // a stored instant's seconds or change the fold of a repeated hour.
+            if (FormatOnceEditorTime(original) == value) return original;
+            if (_timeZone.IsAmbiguousTime(wall) &&
+                _timeZone.GetAmbiguousTimeOffsets(wall).Contains(originalLocal.Offset))
+                return new DateTimeOffset(wall, originalLocal.Offset).ToUniversalTime();
+        }
+        return FromLocalTime(wall);
+    }
 
     /// <summary>
     /// Marks previous-process run records interrupted without replaying their consumed slots.
