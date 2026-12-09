@@ -7088,3 +7088,28 @@ a9bd4d70a836b9bd	apps/mobile/src/lib/time.test.ts	8	partial_verified		Native ins
 ff74fbc3fa8ac512	native/hyprland-snap-shot/src/main.rs	85	gap_confirmed		Native screenshot result has status and bytes but no compositor title metadata to retain for a spinner-only change. Static only.
 3aeff48534321691	native/hyprland-snap-shot/src/main.rs	106	gap_confirmed		Native screenshot result has status and bytes but no compositor title metadata to drop on whitespace/title changes. Static only.
 585978a938beb676	native/hyprland-snap-shot/src/main.rs	125	gap_confirmed		Native screenshot result has status and bytes but no compositor title metadata to drop for stale or missing geometry/identity records. Static only.
+2af64b44a7e62f87	apps/web/src/components/guest/GuestPage.browser.test.tsx	193	partial_verified		Native read-only offline HTML is not the guest browser timeline using live work disclosure, charts and model label.
+125d13894a87032b	apps/web/src/components/media/MediaActions.test.tsx	130	partial_verified		Native separate stream save and bitmap copy do not use the frozen two media handles.
+e7f3efc1600867fb	apps/web/src/lib/projectPaths.test.ts	6	gap_confirmed		Non-Windows native path normalization rejects drive-qualified inputs.
+1da8b6f65bb5dada	apps/web/src/openVsxThemes.browser.test.ts	67	gap_confirmed		Native Markdown uses two built-in palettes, not packaged TextMate color metadata.
+7f03e25d8df13de7	apps/web/src/uiStateStore.test.ts	28	gap_confirmed		Native unread set does not retain a monotonic server visit time.
+34a5fe69e66123b5	apps/web/src/uiStateStore.test.ts	38	gap_confirmed		Native unread set does not derive visit timestamps from completion.
+8357e6f90985afb6	apps/web/src/uiStateStore.test.ts	52	gap_confirmed		Native picker swaps one project rather than moving the entire grouped logical project.
+01d63e02c5418fd7	apps/web/src/uiStateStore.test.ts	128	gap_confirmed		Native preference persistence does not include environment-scoped visit timestamps.
+ea0e68ff41550011	apps/web/src/state/pullRequests.test.ts	92	partial_verified		Native UpdatedAt sort lacks a separate server-observed tie breaker.
+f9af3c966e76d57b	apps/web/src/state/pullRequests.test.ts	107	gap_confirmed		No sparse passive PR observation merge distinguishing missing and null.
+61d5d4c1d971502f	apps/web/src/state/pullRequests.test.ts	121	partial_verified		Native identity dedup does not preserve final merged state or project pending display updates.
+c0eaabf49f93a98f	apps/web/src/state/pullRequests.test.ts	150	gap_confirmed		Native check rows lack independent mergeability observation clocks.
+721bb3b228171a65	apps/web/src/state/pullRequests.test.ts	321	gap_confirmed		Native display is scoped to one project and lacks merged environment restore with pagination reset.
+b87e020691e80dc8	apps/web/src/state/pullRequests.test.ts	353	partial_verified		Native repository-level error lacks per-environment healthy-row retention.
+28c5e973f95d204b	packages/source-control-cursor-origin/src/server/originPullRequests.test.ts	9	partial_verified		Native green ranking does not implement Origin nullable rollup.
+a08b4625fdfe61e4	packages/source-control-cursor-origin/src/server/originPullRequests.test.ts	28	partial_verified		Native handles GitHub-shaped links and numeric query separately, not shared Origin reference classification.
+a27f69228eb8cf83	apps/server/src/orchestration-v2/Orchestrator.pull-request-fold.test.ts	33	partial_verified		Native passive rows deduplicate repository keys without cross-repository folding and visible-over-dismissed precedence.
+336f106a63f791a7	apps/mobile/src/features/threads/fileChipMenu.test.ts	7	partial_verified		Native copy labels have full and relative paths but do not verify the upstream resolver DTO.
+308f56d2c9a5e03a	apps/mobile/src/features/threads/fileChipMenu.test.ts	18	gap_confirmed		Native file-chip descriptors lack upstream video save or share descriptors.
+1854e014d597d7f4	apps/desktop/src/snapShot/snapShot.test.ts	11	gap_confirmed		Native image-only result does not remap a synthetic accessibility tree into image pixels.
+d3f973175115b14a	apps/desktop/src/snapShot/snapShot.test.ts	135	gap_confirmed		No accessibility-window title and small-drift geometry matcher.
+0a17cb22a0f414bd	apps/desktop/src/snapShot/snapShot.test.ts	144	gap_confirmed		No title and bounds comparator for same-size accessibility-window candidate.
+c2781489e3692d0a	native/hyprland-snap-shot/src/feedback.rs	677	gap_confirmed		No per-output synthetic clip geometry for screenshot flight.
+b511a62ee7cea9a5	native/hyprland-snap-shot/src/feedback.rs	728	gap_confirmed		No screenshot geometry flight into composer.
+da42b92a07afec81	native/hyprland-snap-shot/src/ipc.rs	274	gap_confirmed		No capture-window rectangle DTO validating finite dimensions and negative origins.
