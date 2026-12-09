@@ -368,6 +368,16 @@ if (only == "native-sidebar-search-retention")
     ChatControlChecks.T3NativeSidebarSearchRetention();
     return 0;
 }
+if (only == "native-sidebar-pointer-press")
+{
+    ChatControlChecks.T3NativeSidebarPointerPress();
+    return 0;
+}
+if (only == "native-typing-history")
+{
+    ChatControlChecks.T3NativeTypingHistory();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();

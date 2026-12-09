@@ -498,6 +498,8 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
+37def5975adda002	apps/web/src/components/Sidebar.pointer.browser.test.tsx	56	gap_confirmed	-	原生平台拖放无网页主动拖放的零按键最后落点及回调契约。
+851cb3bd7cd88a9c	apps/web/src/components/Sidebar.pointer.browser.test.tsx	75	partial_verified	native-sidebar-pointer-press	低于拖动阈值的合成移动后仍只激活原生行一次，未覆盖网页取消回调。
 40cc8d9c2d588730	apps/web/src/components/Sidebar.search.browser.test.tsx	33	partial_verified	native-sidebar-search-retention	原生打开合成结果后查询和结果保留并可按 Escape 清除；无网页最近历史和存储容错。
 392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
 055bffd3665f6720	apps/web/src/components/ThreadLinkPicker.logic.test.ts	6	gap_confirmed		本机历史引用只查可信已有精确 ID，不存在按标题选择、跨环境匹配提示。
@@ -622,6 +624,7 @@ ff7bbbb19c9c2a2e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.ts
 bbc08d64543cccf0	apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts	115	gap_confirmed	-	原生只呈现选中的单一提供方实例，没有 Hub 跨提供方账户按模型聚合。
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
 3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
+55bfbe935d0c7e45	apps/web/src/components/chat/ThreadServersPanel.browser.test.tsx	62	gap_confirmed	-	原生只展示本地端口和面板预览，没有远程转发后的系统浏览器入口。
 0630294a5a9bfdf9	apps/web/src/components/chat/ThreadVisitWatermark.browser.test.tsx	54	gap_confirmed	-	原生夹具补充明确重访的未读投影，未对齐后台完成、重新前台联动的访问水位。
 002df79058d9ef7e	apps/web/src/components/chat/VoiceInputSetup.browser.test.tsx	28	gap_confirmed	-	原生无麦克风选择器、保存设备标签及枚举未就绪时的选项。
 a825e9e31a6cf915	apps/web/src/components/chat/canvasStore.test.ts	27	partial_verified	native-chat-canvas-layout	本机宽时详情并列、窄时隐藏并保留偏好；没有 T3 的最窄宽度登记与自动弹层。
@@ -687,6 +690,8 @@ d811d3201d0cc9b8	apps/web/src/components/chat/queuedMessageEdit.test.ts	80	parti
 2975d28d0639400b	apps/web/src/components/chat/queuedMessageEdit.test.ts	100	partial_verified	native-queued-edit-metadata	原生保留独立排队回复元数据，无网页引文、环境与恢复提升到主草稿。
 b1b45e21853bbae4	apps/web/src/components/chat/queuedMessageEdit.test.ts	122	partial_verified	native-queued-edit-metadata	原生合成文本修改保留原模型和回复，不含网页完整脏状态和元数据组合。
 8eb4b843344f6574	apps/web/src/components/chat/queuedMessageEdit.test.ts	179	partial_verified	native-queued-edit-metadata	排队项消失时只关闭过期编辑，未覆盖网页上传回收。
+6b51815c4dc74471	apps/web/src/components/chat/tablePng.browser.test.ts	71	gap_confirmed	-	原生未提供带背景和像素单位的 PNG 表格导出。
+66dad4cded131e4a	apps/web/src/components/chat/tablePng.browser.test.ts	95	gap_confirmed	-	原生表格单元不换行且无 PNG，未呈现浏览器多行像素布局。
 b7d18e1f9338fddc	apps/web/src/components/chat/threadDetailsItems.test.ts	10	gap_confirmed	-	原生详情固定分组，没有 T3 用量、上下文和 Labs 开关的显示覆盖。
 828b6a736ba6bc2e	apps/web/src/components/chat/threadDetailsItems.test.ts	23	gap_confirmed	-	原生详情没有从保存列表补齐顺序及剔除未知条目的 registry。
 ab95fca552f53db3	apps/web/src/components/chat/threadDetailsItems.test.ts	45	gap_confirmed	-	原生无详情块排序拖动及默认顺序规范化存储。
@@ -725,6 +730,11 @@ bf41fc9cbd65e892	apps/web/src/components/chat/timelineViewport.test.ts	64	partia
 a963708cf6879bdd	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	113	gap_confirmed	-	原生无网页历史尾部和新增标记跟踪器。
 f0b751d2fc8cc75b	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	163	partial_verified	native-turn-detail-caption	原生同一可见状态不重复更新，未验证屏幕阅读器或网页多级播报的逐条顺序。
 6c6a92cc468e4d41	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	174	gap_confirmed	-	当前夹具不验证打开时已有历史的播报抑制。
+e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	111	partial_verified	RightPanelTabs.axaml.cs	原生面板识别无修饰的启动键，不识别 T3 Shift 大写等价动作。
+00fc299fa24d0206	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	123	gap_confirmed	-	原生不转发未命中的启动器按键到输入框。
+8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	gap_confirmed	-	侧聊没有独立模型键盘命令的来源判断及 thread.stop 排除行为。
+e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	222	gap_confirmed	-	原生侧聊没有侧聊专属排队编辑及 steering 快捷键。
+6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	gap_confirmed	-	原生侧栏没有按主会话或面板作用域分流的快捷键白名单。
 e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。
 d42fbb0b5ec16ac4	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	139	gap_confirmed	-	原生队列编辑是文字编辑，保留原模型，未提供独立排队模型选择。
 5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	sidebar-title	本机点击切换并通过右键开始重命名，后续界面渲染不抢焦点；不是双击或首次加载后自动聚焦。
@@ -1071,6 +1081,8 @@ f7c61c47a6fbc20e	apps/web/src/composer-rich-text.test.ts	21	gap_confirmed	-	原�
 b382d41cec93f8fb	apps/web/src/composer-rich-text.test.ts	51	partial_verified	Composer.axaml	原生纯文本保留下划线，未验证链接与外层强调的富文本组合。
 03fc9b6b88907135	apps/web/src/composer-rich-text.test.ts	104	partial_verified	Composer.axaml	原生保留代码与分隔符文本，不产生编辑器 code mark。
 cecd2b7322289be1	apps/web/src/composer-text-direction.test.ts	43	partial_verified	composer	原生输入保留阿拉伯文和代码围栏，单独 Markdown 代码块在 RTL 容器仍为 LTR；输入不是 T3 富文本逐段方向。
+f50a4aa86b0372ab	apps/web/src/composer-undo-grouping.test.ts	104	partial_verified	native-typing-history	原生本地编辑及撤销重做端点验证，不将 Avalonia 内部撤销分组算成 Tiptap 等价。
+60e04ac9d5d7fbfe	apps/web/src/composer-undo-grouping.test.ts	112	partial_verified	ComposerStructured	已有原生语义引用替换的一步撤销回归，未验证操作夹在两段输入之间的 Tiptap 分组。
 2666eab6be393e48	apps/web/src/composerDraftStore.test.ts	213	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机内容地址与名称去重，不同于浏览器图像上传。
 0d37546f9464fcba	apps/web/src/composerDraftStore.test.ts	238	gap_confirmed		无浏览器已上传图像就地替换身份。
 cdd140010e4dad77	apps/web/src/composerDraftStore.test.ts	281	verified	T3NativeComposerDraftStoreTests	原生 SQLite 仅持久化描述符，不包含快照的附件字节。
@@ -1260,7 +1272,7 @@ e7afabc3212f7f42	apps/web/src/markdown-clipboard.test.ts	207	partial_verified	T3
 5f2dd0911741b6df	apps/web/src/markdown-links.test.ts	26	partial_verified	MarkdownFileLinks.cs	原生文件分类拒绝部分非文件协议；不是网页独立编辑器深链谓词。
 b99c1f826527d4d2	apps/web/src/markdown-links.test.ts	46	partial_verified	T3WebMarkdownLinkMetadataTests	原生验证词法目录及行号，未验证以 cwd 判工作区归属。
 ae3c52028e8d6b9d	apps/web/src/markdown-links.test.ts	62	verified	T3WebMarkdownLinkMetadataTests	原生准确区分裸文件名及带行号的引用。
-9a0bcaaa7fad0ef0	apps/web/src/markdown-links.test.ts	70	partial_verified	T3WebMarkdownLinkMetadataTests	原生覆盖多数域名端口版本，未等价处理英国后缀域名路径。
+9a0bcaaa7fad0ef0	apps/web/src/markdown-links.test.ts	70	verified	T3WebMarkdownLinkMetadataTests	英国及同类国家域名在没有显式位置的行内代码中保留原样，既有带行号 C++ 名称和相对文件路径仍可识别。
 c7a7a020b28c361e	apps/web/src/markdown-links.test.ts	90	partial_verified	TranscriptMarkdown.cs	原生已有合成引用行列保留，无实际索引查找或打开与复制。
 34c772303389c765	apps/web/src/markdown/wordsHast.test.ts	89	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	原生可见纯文字及部分 Markdown 搜索，无网页 HAST。
 a607d831320ae6f7	apps/web/src/markdown/wordsHast.test.ts	93	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	有原生 soft line 投影，不含完整 br/setext 语义。

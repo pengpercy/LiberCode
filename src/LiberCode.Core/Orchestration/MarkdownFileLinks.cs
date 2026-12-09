@@ -27,6 +27,12 @@ public static partial class MarkdownFileLinks
         "tv", "gg", "chat", "cloud", "site", "online", "tech", "store", "link"
     };
 
+    private static readonly HashSet<string> CountryHostSuffixes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "uk", "de", "fr", "nl", "se", "no", "fi", "dk", "pl", "ch", "at", "be", "es", "it", "pt", "eu",
+        "us", "ca", "au", "nz", "jp", "kr", "cn", "br", "ru", "mx", "ie", "cz", "tr", "sg", "hk", "cc"
+    };
+
     public static MarkdownFilePosition? Parse(string href)
     {
         if (href is not { Length: > 0 and <= MaxLength }) return null;
@@ -114,7 +120,9 @@ public static partial class MarkdownFileLinks
             var first = segments[0];
             var suffix = first[(first.LastIndexOf('.') + 1)..];
             if (first.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-                first.Contains('.') && (HostSuffixes.Contains(suffix) || NumericHost().IsMatch(first)) ||
+                first.Contains('.') && (HostSuffixes.Contains(suffix) || NumericHost().IsMatch(first) ||
+                    // A line position disambiguates country-suffix file names such as allocator.cc:217.
+                    (position.Line is null && !first.StartsWith('.') && CountryHostSuffixes.Contains(suffix))) ||
                 VersionSuffix().IsMatch(name))
                 return null;
         }

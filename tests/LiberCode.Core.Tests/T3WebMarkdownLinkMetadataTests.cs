@@ -33,8 +33,18 @@ public sealed class T3WebMarkdownLinkMetadataTests
     [InlineData("example.com:8080")]
     [InlineData("10.0.0.1:80:1")]
     [InlineData("localhost/index.html")]
+    [InlineData("example.uk/index.html")]
+    [InlineData("example.JP/index.html")]
+    [InlineData("example.cc/index.html")]
     public void VerifiedHostAndPortSpellingsStayLiteral(string source) =>
         Assert.Null(MarkdownFileLinks.ClassifyInlineCode(source));
+
+    [Theory]
+    [InlineData("allocator.cc:217")]
+    [InlineData("./example.uk/index.html")]
+    [InlineData("assets.localized/index.html")]
+    public void CountrySuffixGuardDoesNotConsumeExplicitOrUnambiguousFileSpellings(string source) =>
+        Assert.Equal(source, MarkdownFileLinks.ClassifyInlineCode(source));
 
     // :90: the native consumer only accepts an existing reference, not a fresh index lookup.
     [Fact]
