@@ -3955,3 +3955,59 @@ de6cdc40813ed938	apps/mobile/src/features/threads/threadListV2.test.ts	239	parti
 258e1da894e4193d	apps/mobile/src/features/threads/threadListV2.test.ts	285	partial_verified	-	Native local sidebar badges, sorting and pinned/snoozed state differ from mobile row phase, rank and shelf contract.
 bb82d7c098bb33cb	apps/mobile/src/features/threads/threadListV2.test.ts	334	partial_verified	-	Native local sidebar badges, sorting and pinned/snoozed state differ from mobile row phase, rank and shelf contract.
 915564dcb5ee0ca1	apps/mobile/src/features/threads/threadListV2.test.ts	360	gap_confirmed	-	Native local sidebar badges, sorting and pinned/snoozed state differ from mobile row phase, rank and shelf contract.
+1eee7c415da51b9d	apps/mobile/src/features/threads/threadListV2.test.ts	400	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+d041905c7639ae2a	apps/mobile/src/features/threads/threadListV2.test.ts	432	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+ec71a07f522a094a	apps/mobile/src/features/threads/threadListV2.test.ts	455	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+c5fbfd8d369fc7da	apps/mobile/src/features/threads/threadListV2.test.ts	482	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+fb715e1da4606295	apps/mobile/src/features/threads/threadListV2.test.ts	521	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+0f6a729d8944ae98	apps/mobile/src/features/threads/threadListV2.test.ts	558	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+c8a680af1b1a7596	apps/mobile/src/features/threads/threadListV2.test.ts	633	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+95fc54fe30a10d05	apps/mobile/src/features/threads/threadListV2.test.ts	702	gap_confirmed	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+38bdf546585b7bb1	apps/mobile/src/features/threads/threadListV2.test.ts	805	gap_confirmed	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+5e50bc7d0e5d524e	apps/mobile/src/features/threads/threadListV2.test.ts	827	gap_confirmed	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+0b3ef796f5df1a50	apps/mobile/src/features/threads/threadListV2.test.ts	846	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+9b6ed518b5702293	apps/mobile/src/features/threads/threadListV2.test.ts	906	gap_confirmed	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
+ce5f151d5db047f4	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	744	gap_confirmed	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+ebde3b2dd4b9a881	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	758	gap_confirmed	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+e95f56871357bc8f	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	801	gap_confirmed	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+341a815a1b356557	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	836	gap_confirmed	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+5bd66ba8c0887bce	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	851	gap_confirmed	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+e3dcec365c461801	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	901	gap_confirmed	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+4dbce0770f16611a	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	915	partial_verified	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+920b28d04b6ab00d	packages/source-control-github/src/server/GitHubSourceControlProvider.test.ts	1016	partial_verified	-	Native GitHub read resolver does not implement multi-account, fork or cross-operation linked host semantics.
+4fb21f5e14f4f428	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	5132	gap_confirmed	-	Native explicit command request path is not V2 goal discovery, persistence or settlement.
+514674736a3cf655	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	5232	partial_verified	-	Native explicit command request path is not V2 goal discovery, persistence or settlement.
+88d9d101a409d68b	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	5280	gap_confirmed	-	Native explicit command request path is not V2 goal discovery, persistence or settlement.
+a98d258f624864a2	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	5315	gap_confirmed	-	Native explicit command request path is not V2 goal discovery, persistence or settlement.
+6552f6289cff846a	apps/server/src/orchestration-v2/Adapters/OpenCode2AdapterV2.test.ts	5414	gap_confirmed	-	Native explicit command request path is not V2 goal discovery, persistence or settlement.
+3ddaaa8c78568d81	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	421	partial_verified	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+ef8154612736c065	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	660	partial_verified	T3AntigravityVersionStatusTests	Passive version labels and cutoff; no real initialization/refusal/launch.
+e5a964d57a1ca34e	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	721	gap_confirmed	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+5b84aa755426739c	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	744	gap_confirmed	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+ebdd1ee10fbf6b10	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	819	gap_confirmed	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+786041d5a0ef0dcb	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	914	partial_verified	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+bd483a331e506191	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	975	partial_verified	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+30e20f129f37bb70	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	992	gap_confirmed	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+f1fc9375ef5e5046	apps/server/src/provider/Drivers/AntigravityDriver.test.ts	1011	partial_verified	-	Native passive health and catalog retention do not implement T3 managed provider eligibility/diagnostic precedence.
+870ae6e70f5d8765	apps/web/src/assets/longLivedAssetUrls.test.ts	60	gap_confirmed	-	Native local snapshots have no signed asset URL cache, expiry and replacement flow.
+287dcb1b44fc63a2	apps/web/src/assets/longLivedAssetUrls.test.ts	66	gap_confirmed	-	Native local snapshots have no signed asset URL cache, expiry and replacement flow.
+b1626c08f1743f38	apps/web/src/assets/longLivedAssetUrls.test.ts	75	gap_confirmed	-	Native local snapshots have no signed asset URL cache, expiry and replacement flow.
+094ea9b3687029b8	packages/client-runtime/src/state/assets.test.ts	149	gap_confirmed	-	Native relative local image paths do not establish signed remote resolver or remint/revision contract.
+c88980a0ae1ae44f	packages/client-runtime/src/state/assets.test.ts	169	gap_confirmed	-	Native relative local image paths do not establish signed remote resolver or remint/revision contract.
+c1c52cc1c700ec81	packages/client-runtime/src/state/assets.test.ts	271	partial_verified	-	Native relative local image paths do not establish signed remote resolver or remint/revision contract.
+2cdb83ca35157628	packages/client-runtime/src/state/assets.test.ts	351	gap_confirmed	-	Native relative local image paths do not establish signed remote resolver or remint/revision contract.
+4c00bdd88cc62207	packages/client-runtime/src/state/assets.test.ts	365	gap_confirmed	-	Native relative local image paths do not establish signed remote resolver or remint/revision contract.
+b86dbe5cf1324744	apps/desktop/src/preview/PreviewAssetUrl.test.ts	9	partial_verified	-	Native display redacts full sensitive path/query; no same-origin token-segment-only normalization.
+5b73ad79295b7074	apps/desktop/src/preview/PreviewAssetUrl.test.ts	51	gap_confirmed	-	Native display redacts full sensitive path/query; no same-origin token-segment-only normalization.
+2279b29928b582fe	apps/mobile/src/lib/markdownDetails.test.ts	7	gap_confirmed	-	No HTML details fold in native chat Markdown.
+7dc287b9c80ba668	apps/mobile/src/lib/markdownDetails.test.ts	23	partial_verified	-	Native fenced and inline literal handling; no streaming fold or source offset.
+fed7be7b1332af94	apps/mobile/src/lib/markdownDetails.test.ts	36	gap_confirmed	-	No stream-open detail fold.
+fbb85b74e6269ff0	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	17	partial_verified	-	Native distinguishes file/path metadata, not source rewrite.
+93beea78e5190699	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	36	gap_confirmed	-	No two-pass cross-newline source rewrite invariance.
+dbaf1ed03dfb4bde	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	65	partial_verified	-	Native Unicode and line/range metadata, not same autolink source rewrite.
+d1efb856a2506128	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	84	verified	T3MarkdownLinksTests	Passive classifier rejects commands and external URLs as files while inline literals remain inert.
+5a5f4db0751fc092	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	90	partial_verified	-	Native fence first and literal code, no exact untouched rewrite.
+6e2acf7f9a3b5b44	apps/mobile/src/lib/markdownTableBreaks.test.ts	7	partial_verified	-	Native closes prose when a table starts, not a source blank line rewrite.
+bc9051f3917d459f	apps/mobile/src/lib/markdownTableBreaks.test.ts	13	partial_verified	-	Native fence/table parser, not raw-text source transformation.
+831525d477b52124	apps/mobile/src/lib/markdownTextDirection.test.ts	6	gap_confirmed	-	No injected RLM at mixed-script item start.
+1a31edb9790aa2e7	apps/mobile/src/lib/markdownTextDirection.test.ts	24	partial_verified	-	Native separate code/list presentation, no checkbox-preserving RLM insertion.
