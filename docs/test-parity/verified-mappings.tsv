@@ -18,6 +18,7 @@ db121a7667a22017	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	34	par
 2648f07817a4be72	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	40	gap_confirmed		本机不去合并不同账户共同用量池及下次补充的比例。
 9f92b8bec5b71df0	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	46	gap_confirmed		本机没有 T3 移动端步频进度刻线。
 bc13ea0255bc0593	apps/mobile/src/features/layout/workspace/navigation-tab-order.test.ts	5	platform_specific		移动端底栏 PR 和 Issues 的互斥共享槽及隐藏项；本机右栏没有此底栏。
+9610235d8f021088	apps/mobile/src/features/layout/workspace/workspace-selection-store.test.ts	71	platform_specific		Expo 冷启动从偏好生成 URL 并恢复 mcp: ID，无原生桌面等价流程。
 eaa41827d4023dcb	apps/mobile/src/features/threads/customSnoozeDate.test.ts	5	platform_specific		Android Compose 日期选择器的 UTC 适配；Desktop Calendar 独立。
 233e60400e8b4bb4	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	99	gap_confirmed		无 T3 交接 provider wire 字段裁剪。
 92f971232fce21b3	apps/server/src/orchestration-v2/ContextHandoffBudget.test.ts	119	partial_verified	T3ContextHandoffBudgetBoundaryTests	真实原生字节规划排除思考与工具结构，不填入命令/文件的上游结构。
@@ -467,6 +468,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
 7ae24c0cb537c5f7	apps/web/src/components/Sidebar.logic.test.ts	1001	partial_verified	sidebar-tag-goal; WorkspaceViewModel	同一验证组保留已打开 checkout，不是上游多环境引用表。
 392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
+055bffd3665f6720	apps/web/src/components/ThreadLinkPicker.logic.test.ts	6	gap_confirmed		本机历史引用只查可信已有精确 ID，不存在按标题选择、跨环境匹配提示。
 030c45d875b6bd52	apps/web/src/components/ThreadStatusIndicators.test.ts	59	gap_confirmed		无会话显式 PR 在不同 checkout 分支里的优先规则。
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
@@ -1163,6 +1165,8 @@ ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verif
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed		未移植 Ghostty 链接命中。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed		未移植 Ghostty 链接点击命中规则。
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed		本机单事件离散步进，不等同 Ghostty 跨事件累积小数滚量。
+6dd2da009a6f674a	apps/web/src/themeBoot.test.ts	197	partial_verified	native-theme-boot-choice	本机内置跟随系统、浅色、深色共用解析；没有自定义或网页存储、matchMedia 合约。
+3812eb3da81ae6d5	apps/web/src/themeBoot.test.ts	202	gap_confirmed		本机不运行网页 DOM 启动画面或多配色 CSS/meta。
 aab310a902ef5193	apps/web/src/themeCssHooks.test.ts	23	gap_confirmed		无网页 CSS 选择器契约；原生浅深返回的同控件色彩仅相邻验证。
 622ca92d2429e76f	apps/web/src/themePalette.test.ts	55	gap_confirmed		无自定义主题规范化名称键。
 3b3dd8a3f238d203	apps/web/src/themePalette.test.ts	60	partial_verified	native-palette-contrast	内置主题的界面文字对比度实测，不验证任意种子派生或 OKLCH。
@@ -1179,6 +1183,7 @@ a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	gap_confirmed		无�
 4ac6d25e6894dae4	apps/web/src/vscodeThemeImport.test.ts	126	gap_confirmed		无 TextMate 主题语法优先级。
 8a9c6dfdc08c2e04	apps/web/src/vscodeThemeImport.test.ts	156	gap_confirmed		无按导入主题家族配对深浅两色。
 924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	gap_confirmed		无导入命名碰撞和 CSS 保留。
+906865c480dfa314	packages/client-runtime/src/device/model.test.ts	24	gap_confirmed		无 3D 设备资产请求取消与释放机制；非设备名标签。
 f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	gap_confirmed		无上游源文件优先测试和产物的排序分层。
 1a31966c4c6c092c	packages/client-runtime/src/diffFileOrder.test.ts	53	partial_verified	native-diff-order	原生相同路径添加和删除保留不同身份与显示，不验证上游树权重。
 0849a00cee862840	packages/client-runtime/src/diffFileOrder.test.ts	61	gap_confirmed		无按归属目录与首见事件移动测试文件。

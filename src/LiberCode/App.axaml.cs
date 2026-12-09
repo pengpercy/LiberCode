@@ -23,6 +23,14 @@ public partial class App : Application
     internal bool IsPreview { get; init; }
     internal ScheduledWorkerBootstrap? ScheduledWorker { get; init; }
 
+    // Startup resolves the same whitelist as a live settings change.
+    internal static ThemeVariant ResolveDeviceTheme(string? preference) => preference switch
+    {
+        "浅色" => ThemeVariant.Light,
+        "深色" => ThemeVariant.Dark,
+        _ => ThemeVariant.Default
+    };
+
     public override void Initialize()
     {
         if (ScheduledWorker is not null) return; // No XAML menu, styling or native window hooks.
@@ -100,12 +108,7 @@ public partial class App : Application
                 sqlite?.Dispose();
                 AppDiagnostics.Event("desktop.cleanup.complete");
             };
-            RequestedThemeVariant = vm.Settings.DeviceTheme switch
-            {
-                "浅色" => ThemeVariant.Light,
-                "深色" => ThemeVariant.Dark,
-                _ => ThemeVariant.Default
-            };
+            RequestedThemeVariant = ResolveDeviceTheme(vm.Settings.DeviceTheme);
             DataContext = vm;
             AppDiagnostics.Phase("window-create");
             var window = new MainWindow { DataContext = vm };
