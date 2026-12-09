@@ -1,8 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
@@ -49,6 +52,37 @@ internal static partial class ChatControlChecks
             Require(vm.ActiveThread?.ThreadId == prior.ThreadId &&
                 TitleColor(Row(prior.ThreadId)) == foreground && TitleColor(Row(current.ThreadId)) == receded,
                 "clicking a different row transfers the active title color and dims the previous read title");
+
+            var layer = sidebar.FindControl<Canvas>("SelectionLayer")!;
+            var highlight = sidebar.FindControl<Border>("SelectionHighlight")!;
+            var offset = (TranslateTransform)highlight.RenderTransform!;
+            var from = Row(prior.ThreadId).TranslatePoint(default, layer)!.Value.Y;
+            var to = Row(current.ThreadId).TranslatePoint(default, layer)!.Value.Y;
+
+            Require(highlight.Opacity == 0, "the previous selection animation has finished");
+            // Raise the click directly so the headless input helper cannot pump a frame before the assertion.
+            Row(current.ThreadId).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(vm.ActiveThread?.ThreadId == current.ThreadId && highlight.Opacity == 1,
+                "the sliding highlight is visible as soon as selection changes");
+            Near(offset.Y, from, "the highlight starts at the previous selection");
+            for (var frame = 0; frame < 5 && offset.Y == from; frame++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            }
+            var moving = offset.Y;
+            Require(highlight.Opacity == 1 && moving > Math.Min(from, to) && moving < Math.Max(from, to),
+                $"the highlight is between the two rows, saw {moving} at opacity {highlight.Opacity}");
+            Require(Transparent(Surface(Row(current.ThreadId)).Background),
+                "the destination row stays transparent while the highlight slides");
+
+            Row(prior.ThreadId).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(highlight.Opacity == 1, "a second selection keeps the sliding highlight visible");
+            Near(offset.Y, moving, "a second selection starts at the current highlight position");
+            Pump(320);
+            Require(vm.ActiveThread?.ThreadId == prior.ThreadId && highlight.Opacity == 0 &&
+                Surface(Row(prior.ThreadId)).Background is ISolidColorBrush final && final.Color == selectedBackground,
+                "the sliding highlight hands back to the selected row at the end");
         }
         finally { window.Close(); }
         Console.WriteLine("Sidebar titles: T3 active/read/unread/hover foregrounds and existing selection");

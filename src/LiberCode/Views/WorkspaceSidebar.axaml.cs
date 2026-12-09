@@ -20,6 +20,7 @@ namespace LiberCode.Views;
 
 public partial class WorkspaceSidebar : UserControl
 {
+    private const double SelectionSlideMilliseconds = 180;
     private PointerPressedEventArgs? _dragStart;
     private Point _pressLocation;
     private ThreadRecord? _dragging;
@@ -27,7 +28,6 @@ public partial class WorkspaceSidebar : UserControl
 
     private MainWindowViewModel? _searchWorkspace;
     private int _selectionAnimation;
-    private Button? _selectionTarget;
     private Rect? _selectionPosition;
     private readonly TranslateTransform _selectionOffset = new();
 
@@ -278,19 +278,30 @@ public partial class WorkspaceSidebar : UserControl
 
     private void OpenThread(object? sender, RoutedEventArgs args)
     {
-        if (_dragging is not null || sender is not Button { DataContext: ThreadRow row } || Workspace is not { } workspace)
+        if (_dragging is not null || sender is not Button { DataContext: ThreadRow row } target || Workspace is not { } workspace)
             return;
 
-        var previous = workspace.ActiveThread?.ThreadId == row.Thread.ThreadId ? null : FindSessionRow(workspace.ActiveThread?.ThreadId);
-        var previousViewport = previous?.FindAncestorOfType<ScrollContentPresenter>();
-        var origin = _selectionPosition ?? SelectionBounds(previous);
-        var animate = !row.IsSelected && !row.IsBatchSelected && !DesktopWindowChrome.PrefersReducedMotion();
-        StopSelectionSlide();
-        var revision = _selectionAnimation;
-        workspace.SelectThreadCommand.Execute(row.Thread);
-        if (animate)
-            Dispatcher.UIThread.Post(() => SlideSelection(row.Thread.ThreadId, origin, previousViewport, revision),
+        var previous = FindSessionRow(workspace.ActiveThread?.ThreadId);
+        if (!row.IsSelected && !row.IsBatchSelected && !DesktopWindowChrome.PrefersReducedMotion() &&
+            target.FindAncestorOfType<ScrollContentPresenter>() is { } viewport &&
+            previous?.FindAncestorOfType<ScrollContentPresenter>() == viewport &&
+            (_selectionPosition ?? SelectionBounds(previous)) is { } origin &&
+            SelectionBounds(viewport) is { } clip && clip.Intersects(origin))
+        {
+            // Selection rebuilds the row controls. Keep one background visible through layout.
+            var revision = ++_selectionAnimation;
+            SelectionLayer.Clip = new RectangleGeometry(clip);
+            PositionHighlight(origin);
+            SelectionHighlight.Opacity = 1;
+            Classes.Set("selectionSliding", true);
+            workspace.SelectThreadCommand.Execute(row.Thread);
+            Dispatcher.UIThread.Post(() => SlideSelection(row.Thread.ThreadId, origin, viewport, revision),
                 DispatcherPriority.Loaded);
+            return;
+        }
+
+        StopSelectionSlide();
+        workspace.SelectThreadCommand.Execute(row.Thread);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -307,26 +318,21 @@ public partial class WorkspaceSidebar : UserControl
     private Rect? SelectionBounds(Visual? visual) => visual?.TranslatePoint(default, SelectionLayer) is { } position
         ? new Rect(position, visual.Bounds.Size) : null;
 
-    private void SlideSelection(string threadId, Rect? origin, ScrollContentPresenter? previousViewport, int revision)
+    private void SlideSelection(string threadId, Rect origin, ScrollContentPresenter viewport, int revision)
     {
-        if (revision != _selectionAnimation || Workspace?.ActiveThread?.ThreadId != threadId ||
+        if (revision != _selectionAnimation) return;
+        if (Workspace?.ActiveThread?.ThreadId != threadId ||
             FindSessionRow(threadId) is not { } target || TopLevel.GetTopLevel(this) is not { } root ||
-            target.FindAncestorOfType<ScrollContentPresenter>() is not { } viewport ||
+            target.FindAncestorOfType<ScrollContentPresenter>() != viewport ||
             SelectionBounds(target) is not { } destination || SelectionBounds(viewport) is not { } clip ||
-            !clip.Intersects(destination))
+            origin == destination || !clip.Intersects(origin) || !clip.Intersects(destination))
+        {
+            StopSelectionSlide();
             return;
+        }
 
-        var start = origin is { } from && previousViewport == viewport && clip.Intersects(from)
-            ? from : destination.Translate(new Vector(0, origin?.Y > destination.Y ? 12 : -12));
-        var fadeIn = previousViewport != viewport || origin is null || !clip.Intersects(start);
-        _selectionTarget = target;
         SelectionLayer.Clip = new RectangleGeometry(clip);
-        Canvas.SetLeft(SelectionHighlight, destination.X);
-        Canvas.SetTop(SelectionHighlight, destination.Y);
-        SelectionLayer.IsVisible = true;
-        target.Classes.Set("selectionSlideTarget", true);
         TimeSpan? firstFrame = null;
-        PositionHighlight(start, destination, fadeIn ? 0 : 1);
         root.RequestAnimationFrame(Advance);
 
         void Advance(TimeSpan frameTime)
@@ -339,7 +345,7 @@ public partial class WorkspaceSidebar : UserControl
                 return;
             }
             firstFrame ??= frameTime;
-            var fraction = (frameTime - firstFrame.Value).TotalMilliseconds / 225;
+            var fraction = (frameTime - firstFrame.Value).TotalMilliseconds / SelectionSlideMilliseconds;
             if (fraction >= 1)
             {
                 StopSelectionSlide();
@@ -348,30 +354,27 @@ public partial class WorkspaceSidebar : UserControl
 
             var progress = 1 - Math.Pow(1 - fraction, 3);
             double Interpolate(double a, double b) => a + (b - a) * progress;
-            PositionHighlight(new Rect(Interpolate(start.X, destination.X), Interpolate(start.Y, destination.Y),
-                Interpolate(start.Width, destination.Width), Interpolate(start.Height, destination.Height)),
-                destination, fadeIn ? progress : 1);
+            PositionHighlight(new Rect(Interpolate(origin.X, destination.X), Interpolate(origin.Y, destination.Y),
+                Interpolate(origin.Width, destination.Width), Interpolate(origin.Height, destination.Height)));
             root.RequestAnimationFrame(Advance);
         }
     }
 
-    private void PositionHighlight(Rect rect, Rect destination, double opacity)
+    private void PositionHighlight(Rect rect)
     {
         _selectionPosition = rect;
-        _selectionOffset.X = rect.X - destination.X;
-        _selectionOffset.Y = rect.Y - destination.Y;
+        _selectionOffset.X = rect.X;
+        _selectionOffset.Y = rect.Y;
         SelectionHighlight.Width = rect.Width;
         SelectionHighlight.Height = rect.Height;
-        SelectionHighlight.Opacity = opacity;
     }
 
     private void StopSelectionSlide()
     {
         _selectionAnimation++;
-        _selectionTarget?.Classes.Set("selectionSlideTarget", false);
-        _selectionTarget = null;
+        Classes.Set("selectionSliding", false);
         _selectionPosition = null;
-        SelectionLayer.IsVisible = false;
+        SelectionHighlight.Opacity = 0;
     }
 
     private void UndoSettle(object? sender, RoutedEventArgs args)

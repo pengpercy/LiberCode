@@ -52,7 +52,7 @@
                 <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
             </Style>
         </Style>
-        <Style Selector="Button.threadRow.selectionSlideTarget /template/ ContentPresenter">
+        <Style Selector=":is(UserControl).selectionSliding Button.threadRow.selected:not(.searchResult):not(.batch):not(.dragging) /template/ ContentPresenter">
             <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="TextBlock.threadTitle">
@@ -253,8 +253,8 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="40" />
             </Grid.RowDefinitions>
-            <Canvas x:Name="SelectionLayer" Grid.RowSpan="5" IsHitTestVisible="False" IsVisible="False">
-                <Border x:Name="SelectionHighlight" Background="{DynamicResource ActiveSessionRowBrush}" CornerRadius="6" />
+            <Canvas x:Name="SelectionLayer" Grid.RowSpan="5" IsHitTestVisible="False">
+                <Border x:Name="SelectionHighlight" Background="{DynamicResource ActiveSessionRowBrush}" CornerRadius="6" Opacity="0" />
             </Canvas>
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="11,10,11,8">
                 <Border Classes="searchField" Height="30" CornerRadius="7" Padding="8,0"
