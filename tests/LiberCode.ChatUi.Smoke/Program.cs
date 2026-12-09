@@ -328,6 +328,11 @@ if (only == "native-question-digit-focus")
     ChatControlChecks.T3QuestionDigitFocus();
     return 0;
 }
+if (only == "native-thread-details-refresh-ownership")
+{
+    ChatControlChecks.T3NativeThreadDetailsRefreshOwnership();
+    return 0;
+}
 if (only == "native-thread-details-reopen")
 {
     ChatControlChecks.T3NativeThreadDetailsReopen();
