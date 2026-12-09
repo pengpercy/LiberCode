@@ -298,6 +298,26 @@ if (only == "timeline-streaming-restore")
     ChatControlChecks.T3NativeStreamingRestoreHandoff();
     return 0;
 }
+if (only == "native-model-pick-persistence")
+{
+    ChatControlChecks.T3NativeModelPickPersistence();
+    return 0;
+}
+if (only == "native-question-digit-focus")
+{
+    ChatControlChecks.T3QuestionDigitFocus();
+    return 0;
+}
+if (only == "native-thread-details-reopen")
+{
+    ChatControlChecks.T3NativeThreadDetailsReopen();
+    return 0;
+}
+if (only == "native-queued-edit-metadata")
+{
+    ChatControlChecks.T3NativeQueuedEditMetadataBoundary();
+    return 0;
+}
 if (only == "native-ui-language-choices")
 {
     ChatControlChecks.T3NativeUiLanguageChoices();
