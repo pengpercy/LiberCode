@@ -4376,3 +4376,69 @@ ca9ffd2a1e625a10	apps/server/src/provider/providerCompatibility.test.ts	81	gap_c
 5c31969033269255	apps/server/src/provider/ModelManifest.test.ts	158	verified	ProviderModelManifestTests	Native verified manifest version acceptance, older rejection and last-good retention in Codex/Claude local model manifest.
 57083bfa19bfd674	apps/server/src/provider/ModelManifest.test.ts	185	verified	ProviderModelManifestTests	Native verified manifest version acceptance, older rejection and last-good retention in Codex/Claude local model manifest.
 8854b496d07fa632	apps/server/src/provider/ModelManifest.test.ts	212	verified	ProviderModelManifestTests	Native verified manifest version acceptance, older rejection and last-good retention in Codex/Claude local model manifest.
+e69e081f95cb05ec	apps/mobile/src/components/ui/FilePreviewSession.test.tsx	158	gap_confirmed	-	Native local open errors not progressive signed gallery indexing.
+caa0f613b25680fa	apps/mobile/src/components/ui/FilePreviewSession.test.tsx	193	gap_confirmed	-	Native local open errors not progressive signed gallery indexing.
+e9b367b5f7f6b69c	apps/mobile/src/components/ui/FilePreviewSession.test.tsx	225	partial_verified	-	Native local open errors not progressive signed gallery indexing.
+406d8a7d02d3f9ed	apps/mobile/src/lib/filePreview.test.ts	577	partial_verified	T3NativePreviewMetadataPresentationTests	Native pure preview type and badge classification differ from mobile signed gallery and playback contracts.
+40364288c582eefe	apps/mobile/src/lib/filePreview.test.ts	586	partial_verified	T3NativePreviewMetadataPresentationTests	Native pure preview type and badge classification differ from mobile signed gallery and playback contracts.
+a7b07328ff3c53a6	apps/mobile/src/lib/filePreview.test.ts	596	partial_verified	-	Native pure preview type and badge classification differ from mobile signed gallery and playback contracts.
+867c32c75ba3d216	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	30	gap_confirmed	-	Native rerenders document styled text; no mounted virtual full-file selection or inspector find context.
+9046c463b9c87c4f	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	88	partial_verified	-	Native rerenders document styled text; no mounted virtual full-file selection or inspector find context.
+378bd44243bedf8c	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	120	gap_confirmed	-	Native rerenders document styled text; no mounted virtual full-file selection or inspector find context.
+34880d04f0d5ac6e	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	33	gap_confirmed	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
+25c875ea29845bd7	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	42	gap_confirmed	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
+ec515e9f1be13db8	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	53	partial_verified	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
+8ddada252b0514af	apps/mobile/src/lib/modelOptions.test.ts	305	gap_confirmed	-	Native unavailable placeholder but no T3 configured project/organization policy reason.
+35d084e284ebc44b	apps/mobile/src/lib/modelOptions.test.ts	459	gap_confirmed	-	Native unavailable placeholder but no T3 configured project/organization policy reason.
+bcc91249c5e24f3e	apps/mobile/src/lib/modelOptions.test.ts	465	partial_verified	-	Native unavailable placeholder but no T3 configured project/organization policy reason.
+76c0a816bcaea9c6	packages/client-runtime/src/composerModelMentions.test.ts	38	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+0969dcf33006942a	packages/client-runtime/src/composerModelMentions.test.ts	42	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+83749b1a5c52866d	packages/client-runtime/src/composerModelMentions.test.ts	46	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+5bee523a6a392fec	packages/client-runtime/src/composerModelMentions.test.ts	58	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+960e53a4320f14cc	packages/client-runtime/src/composerModelMentions.test.ts	64	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+097d0ac9482a5b7b	packages/client-runtime/src/composerModelMentions.test.ts	70	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+0549babb5907d188	packages/client-runtime/src/composerModelMentions.test.ts	84	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+498ca91dc5cad5f5	apps/server/src/orchestration-v2/modelSwitch.test.ts	37	gap_confirmed	-	Native Started and previous state drive divider, no exact T3 pre-start or fork seed contract.
+b060c26068b4ab4d	apps/server/src/orchestration-v2/modelSwitch.test.ts	55	partial_verified	-	Native Started and previous state drive divider, no exact T3 pre-start or fork seed contract.
+6160006b9efa67db	apps/server/src/provider/Drivers/ClaudeExecutable.test.ts	41	gap_confirmed	-	Native resolves standalone executable/PATH but no managed launcher unwrap or exact replacement watcher.
+2b5fd01ad4e34ea9	apps/server/src/provider/Drivers/ClaudeExecutable.test.ts	54	gap_confirmed	-	Native resolves standalone executable/PATH but no managed launcher unwrap or exact replacement watcher.
+1f7c2a0bcb3c9031	apps/server/src/provider/Drivers/ClaudeExecutable.test.ts	64	gap_confirmed	-	Native resolves standalone executable/PATH but no managed launcher unwrap or exact replacement watcher.
+80a192b94a1cba46	apps/server/src/provider/Drivers/ClaudeExecutable.test.ts	121	partial_verified	-	Native resolves standalone executable/PATH but no managed launcher unwrap or exact replacement watcher.
+b7cfd586bea40306	apps/server/src/provider/Drivers/ClaudeMaintenance.test.ts	150	gap_confirmed	-	Native existing app model advisory only, no Claude native stable/latest feed or full fetch-body scope.
+0b27d2ceab2b3535	apps/server/src/provider/Drivers/ClaudeMaintenance.test.ts	244	partial_verified	-	Native existing app model advisory only, no Claude native stable/latest feed or full fetch-body scope.
+fa10415211a6871f	apps/server/src/provider/Drivers/ClaudeHome.test.ts	53	partial_verified	-	Native clears inherited scope/effort variables, not identical T3 settings-off launch bundle.
+8a70ce00ba851967	apps/server/src/provider/claudeUsageLimits.test.ts	9	gap_confirmed	-	Native turn limit reset conversion; no Claude enterprise/session account windows.
+887a626fd6f54778	apps/server/src/provider/claudeUsageLimits.test.ts	96	gap_confirmed	-	Native turn limit reset conversion; no Claude enterprise/session account windows.
+6b2578cf15dac814	apps/server/src/provider/claudeUsageLimits.test.ts	129	partial_verified	-	Native turn limit reset conversion; no Claude enterprise/session account windows.
+4d71e51a5abf84d8	apps/server/src/provider/claudeResetCredits.test.ts	40	gap_confirmed	-	No native Claude reset credit offer/presentation.
+eae1a2f170a5d3e9	apps/mobile/src/features/settings/settings-search.test.ts	41	partial_verified	-	Native ranking but no exact mobile search category/haptic schema.
+43e43ca81f1b2692	apps/mobile/src/features/settings/scheduled-task-editor-state.test.ts	23	partial_verified	-	Native per-editor snapshot and cancellation without mobile route retained draft.
+c19a2a1b30094c56	apps/mobile/src/features/settings/scheduled-task-editor-state.test.ts	59	partial_verified	-	Native per-editor snapshot and cancellation without mobile route retained draft.
+05222246afa58faf	apps/mobile/src/features/settings/scheduledTaskDraft.test.ts	20	gap_confirmed	-	Native UI handles integer interval, local separate webhook settings and project checkout reset; differs from mobile serializer.
+c31b68f4022ce3bc	apps/mobile/src/features/settings/scheduledTaskDraft.test.ts	33	partial_verified	-	Native UI handles integer interval, local separate webhook settings and project checkout reset; differs from mobile serializer.
+04a997427c98ba4c	apps/mobile/src/features/settings/scheduledTaskDraft.test.ts	52	partial_verified	-	Native UI handles integer interval, local separate webhook settings and project checkout reset; differs from mobile serializer.
+135a97f852af8d11	apps/mobile/src/features/settings/scheduledTaskDraft.test.ts	56	gap_confirmed	-	Native UI handles integer interval, local separate webhook settings and project checkout reset; differs from mobile serializer.
+31343d95cd4815a5	apps/mobile/src/features/settings/scheduledTaskDraft.test.ts	66	partial_verified	-	Native UI handles integer interval, local separate webhook settings and project checkout reset; differs from mobile serializer.
+a3f9301c0bfe866c	apps/mobile/src/features/settings/scheduledTaskDraft.test.ts	109	gap_confirmed	-	Native UI handles integer interval, local separate webhook settings and project checkout reset; differs from mobile serializer.
+edd1a3ce1eb7fc8c	apps/mobile/src/features/settings/scheduledTaskDraft.test.ts	154	partial_verified	-	Native UI handles integer interval, local separate webhook settings and project checkout reset; differs from mobile serializer.
+375fadef7301d8a2	apps/mobile/src/features/settings/autoSettleSettingsSync.test.ts	18	gap_confirmed	-	No global multi-environment defaults propagation.
+0cfac2fa1fa4a031	apps/mobile/src/features/settings/SettingsScheduledTasksRouteScreen.test.tsx	222	platform_specific	-	React pre-commit race; native reads current ViewModel directly.
+9cdb30b33ed872e4	apps/desktop/src/electron/ElectronTheme.test.ts	33	partial_verified	-	Native system/explicit theme overrides but no Electron Linux portal watcher.
+9f077743e229345e	apps/desktop/src/electron/ElectronTheme.test.ts	48	partial_verified	-	Native system/explicit theme overrides but no Electron Linux portal watcher.
+707d939e6e9d465b	apps/desktop/src/electron/ElectronTheme.test.ts	63	partial_verified	-	Native system/explicit theme overrides but no Electron Linux portal watcher.
+4c7149467a107834	apps/desktop/src/electron/ElectronWindow.test.ts	94	partial_verified	-	Native typed main lifetime property, no Electron auxiliary fallback registry.
+d715c8af0b22171d	apps/desktop/src/snapShot/ActiveWindow.test.ts	43	gap_confirmed	-	No global frontmost macOS window parsing or geometry filtering.
+2953485d3cdfae4c	apps/desktop/src/snapShot/ActiveWindow.test.ts	73	gap_confirmed	-	No global frontmost macOS window parsing or geometry filtering.
+30ba9a562ac471f9	apps/desktop/src/snapShot/ActiveWindow.test.ts	152	gap_confirmed	-	No global frontmost macOS window parsing or geometry filtering.
+7d88c517c1d413cc	apps/server/src/provider/ModelManifest.test.ts	250	verified	ProviderModelManifestTests	Native disabled model manifest setting prevents fetch, already-proven injected reader.
+ad249067dbe0de73	apps/server/src/provider/AcpRegistryProbe.test.ts	163	partial_verified	-	Native grouped ACP options, not T3 probe lifecycle.
+ffa45129fa7575b4	apps/server/src/provider/AntigravityProvider.test.ts	294	partial_verified	-	Native installed/unchecked separate from account/catalog, not same protocol initialization.
+770c19d19da0f858	apps/server/src/provider/CodexChatGptModels.test.ts	6	partial_verified	-	Native model page preserves names/order, no direct selected-profile token path.
+92bfdea7466d975b	apps/server/src/provider/CodexProvider.test.ts	149	partial_verified	-	Native effort and speed catalog metadata; does not fabricate high-speed default. No T3 preferred-default ranking.
+8dc8f36dada2f9b6	apps/server/src/provider/CodexProvider.test.ts	222	partial_verified	T3CodexStandardTierProjectionTests	Native effort and speed catalog metadata; does not fabricate high-speed default. No T3 preferred-default ranking.
+fbd750cf3af4d398	apps/server/src/provider/CodexProvider.test.ts	271	gap_confirmed	-	Native effort and speed catalog metadata; does not fabricate high-speed default. No T3 preferred-default ranking.
+36a5e37f0f523118	apps/server/src/provider/KiroProvider.test.ts	188	gap_confirmed	-	No template agent option on each model.
+2eea01e880c2eebb	apps/server/src/provider/ProviderRegistry.test.ts	3157	partial_verified	-	Native unknown Claude rows retained by overlay, not T3 registry exact contract.
+6505bfa41bce6965	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	78	gap_confirmed	-	No provider-bucket dedup retry cost, model inference or rate pricing.
+daeb55c47a8c11c1	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	142	gap_confirmed	-	No provider-bucket dedup retry cost, model inference or rate pricing.
+9d5c93a757398d7b	apps/server/src/provider/Drivers/antigravityUsageReader.test.ts	170	gap_confirmed	-	No provider-bucket dedup retry cost, model inference or rate pricing.
