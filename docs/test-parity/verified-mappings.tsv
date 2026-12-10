@@ -877,7 +877,7 @@ a3679c8602f8d74e	apps/web/src/components/desktopUpdate.logic.test.ts	44	gap_conf
 6f1d14560a6a855e	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	42	partial_verified	native-diff-disclosure	暂不可见原生文件重新出现后保留精确范围内的选择；未实现目录和分页。
 0213ea385fc4db04	apps/web/src/components/diffs/diffFileTree.logic.test.ts	6	partial_verified	native-diff-refresh	新增文件只新增对应本机行，保持未变文件实例和展开，不含目录节点父先子后。
 efb6d996c7aeb108	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	72	verified	native-diff-reading-position	原生 Diff 重开时各会话和 checkout 恢复自己的滚动位置，不借其他范围的位置。
-63d6b37b4bae09ca	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	87	gap_confirmed		恢复像素偏移，不是文件、侧别和行号跨几何变化定位。
+63d6b37b4bae09ca	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	87	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.T3NativeDiffReadingPosition.cs:T3NativeDiffReadingPosition	Native inspector remount restores the same file and addition line after earlier rows change geometry; thread isolation and pixel fallback retained. Does not exercise the web diff widget or review-thread estimates.
 e40e9136bbb60a48	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	92	gap_confirmed	-	仅识别 TAR 类型，没有树与标签规范化。
 65c7c498124c7d67	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	150	gap_confirmed	-	无附件 SQLite 表/列预览。
 d8269f42e6908797	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	210	partial_verified	T3SvgAttachmentPolicyTests	已发送的静态 SVG 可预览，非草稿 data URL 处理。

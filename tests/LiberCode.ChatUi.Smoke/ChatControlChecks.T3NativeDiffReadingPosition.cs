@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
@@ -44,6 +45,36 @@ internal static partial class ChatControlChecks
             workspace.ActiveThread = second;
             scroll = Mount();
             Require(Math.Abs(scroll.Offset.Y - 240) < 1, "remount restores the second position without borrowing the first");
+
+            workspace.ActiveThread = first;
+            scroll = Mount();
+            var anchorNumber = 48;
+            var top = LineTop(scroll, anchorNumber);
+            scroll.Offset = new Vector(0, scroll.Offset.Y + top - 5);
+            Pump(160);
+            var originalTop = LineTop(scroll, anchorNumber);
+            Require(originalTop is >= 3 and <= 7, "the addition line is at the top of the original viewport");
+
+            // Add layout before the remembered file, as another expanded diff arrives.
+            // It shifts the visible line's pixel offset without changing the file or line.
+            window.Content = null;
+            workspace.InspectorDiffFiles.Insert(0, new DiffFileGroupViewModel(
+                new GitFileDiffEntry("M", "prior.txt", 16, 0,
+                    Enumerable.Range(1, 16).Select(i => new GitFileDiffLine(i.ToString(), "+", "Earlier file")).ToArray()),
+                expanded: true));
+            scroll = Mount();
+            Require(Math.Abs(LineTop(scroll, anchorNumber) - originalTop) < 3,
+                "remount after diff geometry changes restores the same visible file line");
+
+            static double LineTop(ScrollViewer scroll, int number)
+            {
+                var row = scroll.GetVisualDescendants().OfType<Grid>().Single(candidate =>
+                    candidate.ColumnDefinitions.Count == 3 && candidate.DataContext is DiffLine line &&
+                    line.Number == number.ToString() &&
+                    candidate.GetVisualAncestors().OfType<StackPanel>().Any(parent =>
+                        parent.Name == "DiffChangeFileRow" && parent.DataContext is DiffFileGroupViewModel { RelativePath: "fixture.txt" }));
+                return (row.TranslatePoint(default, scroll) ?? throw new InvalidOperationException("Missing diff line bounds.")).Y;
+            }
         }
         finally { window.Close(); }
 

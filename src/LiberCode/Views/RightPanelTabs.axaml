@@ -253,7 +253,7 @@
                                             CommandParameter="{Binding}" />
                                     <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
-                                            <Grid ColumnDefinitions="3,38,*" MinHeight="21">
+                                            <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21">
                                                 <Border Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
                                                 <Border Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
                                                 <Border Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
