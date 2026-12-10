@@ -9142,3 +9142,9 @@ b27832ed2626fd22	apps/server/src/serviceLauncher.test.ts	508	gap_confirmed		没�
 9119923d873fc3ee	apps/server/src/serviceLauncher.test.ts	704	partial_verified		ScheduledWorkerLease 提供互斥或租约；没有 T3 launcher 持续等候另一个 home 所有者释放后重启服务的生命周期。
 cb2048523f95b33b	apps/server/src/serviceLauncher.test.ts	1118	gap_confirmed		MacAppUpdateInstaller 回滚的是旧应用 bundle，而非迁移失败后恢复数据库普通路径和符号链接形态。
 84387b45d8fb2bfd	apps/server/src/serviceLauncher.test.ts	1485	gap_confirmed		桌面更新没有 T3 服务迁移前数据库快照及试运行，因而无停止发生在备份中间时跳过试运行的流程。
+f80cff53ae5039fc	apps/server/src/cloud/bootService.test.ts	728	gap_confirmed		桌面可禁用定时 worker；没有针对一个 T3 home 暂停服务完成维护，并分别在失败后恢复或拒绝的事务。
+098b43115c20534a	apps/server/src/cloud/bootService.test.ts	790	partial_verified		桌面 Linux worker 操作会检查自有单元是否匹配；不覆盖 T3 从另一 home 请求时拒绝重启与覆写处于运行的服务。
+a2612d04d44f3106	apps/server/src/cloud/bootService.test.ts	932	gap_confirmed		桌面定时 worker 重装和应用 bundle 升级未共享 T3 的待远端更新状态，因此无重启时保留该状态的服务分支。
+08a9a93639e66461	apps/server/src/cloud/bootService.test.ts	1167	gap_confirmed		ScheduledWorkerRegistration plist 固定绝对 app 可执行路径；无升级后的 runtime 目录插入 LaunchAgent PATH 的步骤。
+072747f265095d6d	apps/server/src/cloud/bootService.test.ts	1189	partial_verified		ScheduledWorkerRegistration 不把调用时项目环境写入 plist；无根据项目或包管理器来源重组并测试 PATH。
+4d05c304423918ef	apps/server/src/cloud/bootService.test.ts	1247	partial_verified		ScheduledWorkerRegistration 在 launchctl 卸载错误后确认服务确实不存在可继续，未运行 T3 安装状态用例。
