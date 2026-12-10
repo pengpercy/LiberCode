@@ -10068,3 +10068,17 @@ adec049fda6a1aad	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	158	veri
 8c1d19342b7dbc06	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	171	partial_verified		本机下载流写到目标文件；未实现按已有字节位置续传的测试矩阵。
 67c23e4ff57f80f7	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	194	gap_confirmed		本机未实现续传，也未找到 T3 对已下载前段与目标发布包进行匹配的路径。
 050a33fa2fac045d	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	203	gap_confirmed		本机未实现 T3 差分下载的固定重试上限和只续传本次有所有权的前缀。
+ae03257cac657006	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	359	partial_verified		本机动态编排会等待临时 MCP 工具注册后提交请求；未映射 T3 恢复的 SDK 会话对所有 MCP server 首次就绪的条件。
+c90bad847f3f7b49	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	516	partial_verified		本机 ClaudeLiveQuery 只复用匹配的空闲进程，未证明 T3 把凭证及跟踪目录变更纳入缓存失效的组合。
+a4662b5943a8d803	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	560	partial_verified		本机支持运行时 MCP 设置和可复用会话；未映射 T3 用户 server 与 skill 开关共同决定重开会话的合同。
+eabf93f57a8dc490	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1203	partial_verified		本机检测自定义 settings 与选择器配置冲突；未映射 T3 对运行配置多层合并的优先级。
+10e0a977a7570046	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1234	partial_verified		本机接受 provider 启动参数；未映射 T3 自动解析不同 settings 文件入参的测试矩阵。
+3bb696826c4d295c	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1271	partial_verified		本机启动可传自定义参数；未映射 T3 解析缺失系统提示词文件并报告的合同。
+e950fd7a36214b05	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	3003	partial_verified		本机可经 stdin 更新编排 MCP 工具，但亦有按引导模式设置 MCP 启动配置的路径；未证明 T3 transport 的不变式。
+25981afb75900592	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	4234	gap_confirmed		未找到本机通过 T3 SDK 从配置的 home 读取缓存 managed policy 的路径。
+a2b8e30469641a29	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	4625	gap_confirmed		未找到本机归一自定义 home 并只叠加项目层、不读默认用户配置的同一 SDK 规则。
+d5a83cff3a2bbae8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	4679	gap_confirmed		未映射 T3 对自定义设置缺失、不可读、损坏和策略无法解析的区分。
+853b9519e4075548	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5778	gap_confirmed		本机未把 Claude MCP ui 资源注册为原生工具 app，并代理该资源调用。
+3bb5cae3802baee0	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5832	gap_confirmed		本机没有 MCP ui 资源读取失败后回退普通工具渲染的同一条路径。
+c61ce0a033c9a79b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6073	gap_confirmed		未映射 Claude MCP ui 资源装载超时时保留普通工具行的合同。
+7ffacc4102da4135	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10237	partial_verified		本机在复用 Claude 会话时可以施加模型与运行设置；未验证 T3 从默认模式回退后只有切换 API model 才重新协商的组合。
