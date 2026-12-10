@@ -3851,3 +3851,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:7635. Confirm exact recorded branch and missing path before non-force removal under the repository gate; do not perform a global prune or delete the branch.
 - Real disposable repositories cover an unrelated stale registration, no remaining managed workspace, preserved branch, and idempotent repeated cleanup.
+
+### W554: Resolve worktree project aliases with the actual Git root and prefix
+
+- Supplements already mapped GitVcsDriverCore.test.ts:573 without counting a new case. Tracked Git project aliases keep their intended subtree; nonexistent content is still rejected before add.
+- Disposable Linux aliases cover the repo root and nested tracked project, preserve the original project identity and data, and leave explicit custom-layout behavior untouched.

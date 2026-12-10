@@ -268,6 +268,39 @@ public sealed class ProjectParityTests : IDisposable
         Assert.Equal(2, (await git.ListWorktreesAsync(repository, timeout.Token)).Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ManagedWorktreeFromATrackedAliasPreservesTheRequestedSubtree(bool nested)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var repository = await RepositoryAsync(Path.Combine(_root, "repository"));
+        var child = Directory.CreateDirectory(Path.Combine(repository, "nested project")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(child, "subtree.txt"), "tracked");
+        await GitAsync(repository, "add", "--", "nested project/subtree.txt");
+        await GitAsync(repository, "commit", "-qm", "track nested project");
+        var alias = Path.Combine(_root, "project alias");
+        Directory.CreateSymbolicLink(alias, nested ? child : repository);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "worktrees"));
+        ManagedProjectWorktree? result = null;
+        var failure = await Record.ExceptionAsync(async () =>
+            result = await manager.CreateAsync(alias, new(), null, "fixture-tracked-alias", null, timeout.Token));
+        Assert.True(failure is null && result is not null,
+            "A tracked project reached through a symlink uses Git's physical root and prefix.");
+        var worktree = result!;
+        var checkout = Assert.Single(worktree.Checkouts);
+        Assert.Equal(repository, checkout.Source);
+        Assert.Equal(alias, worktree.ProjectRoot);
+        Assert.Equal(nested ? Path.Combine(checkout.Path, "nested project") : checkout.Path, worktree.ProjectPath);
+        Assert.True(File.Exists(Path.Combine(worktree.ProjectPath, nested ? "subtree.txt" : "tracked.txt")));
+        await manager.RemoveAsync(worktree, new(), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        Assert.True(Directory.Exists(alias));
+        Assert.True(File.Exists(Path.Combine(child, "subtree.txt")));
+    }
+
     [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {
