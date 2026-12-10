@@ -395,6 +395,38 @@ public sealed class CodexLiveAppServerTests
     }
 
     [Fact]
+    public async Task UnrelatedFailedScopeKeepsExistingWarmCodexProcess()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var request = fixture.Request("owner-a", "pipe-a");
+        var first = await fixture.RunAsync(driver, request);
+        Assert.Equal(ProviderStreamEventKind.Completed, first[^1].Kind);
+        var native = Assert.Single(first, item => item.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        var originalPid = int.Parse(Assert.Single(fixture.Pids()));
+
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), "native-b");
+        var failTurn = Path.Combine(fixture.Root, "fail-turn");
+        await File.WriteAllTextAsync(failTurn, "503");
+        var other = fixture.Request("owner-b", "pipe-b") with { CodexThreadReuseScope = "fixture-scope-b" };
+        var failed = await fixture.RunAsync(driver, other);
+        Assert.Equal(ProviderStreamEventKind.Error, failed[^1].Kind);
+        var pids = fixture.Pids();
+        Assert.Equal(2, pids.Length);
+        Assert.Equal(originalPid, int.Parse(pids[0]));
+        await AssertReapedAsync(int.Parse(pids[1]));
+
+        File.Delete(failTurn);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), native);
+        var returned = await fixture.RunAsync(driver, request with { ResumeSessionId = native, RequireExactResume = true });
+        Assert.Equal(ProviderStreamEventKind.Completed, returned[^1].Kind);
+        Assert.True(fixture.Pids().SequenceEqual(pids), "The resumed original turn should not start a third process.");
+        var resumed = Assert.Single(fixture.Frames(), frame => Method(frame) == "thread/resume");
+        Assert.Equal(native, resumed.GetProperty("params").GetProperty("threadId").GetString());
+    }
+
+    [Fact]
     public async Task KnownNativeIdCannotCrossAppOwnerOrAccountEvenAfterItsProcessExits()
     {
         if (OperatingSystem.IsWindows()) return;

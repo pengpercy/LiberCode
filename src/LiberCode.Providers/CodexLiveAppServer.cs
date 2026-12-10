@@ -140,7 +140,12 @@ public sealed partial class CodexCliDriver : IDisposable
                     loaded.Timer?.Dispose();
                     old = loaded;
                 }
-                else if (scope is not null) old = TakeIdleLocked();
+                // A different conversation with a different launch scope cannot
+                // use this slot. Keep the parked process until that turn proves
+                // it has a replacement, without relaxing any reuse boundary.
+                else if (scope is not null && _liveIdle is { } parked &&
+                    (parked.Scope == scope || parked.Owner == owner))
+                    old = TakeIdleLocked();
                 if (old is not null && Stopwatch.GetElapsedTime(old.IdleSince) < _liveIdleLimit &&
                     old.Scope == scope && old.Connection.CanReuse &&
                     (old.Proof != NativeLoadSettlement.Retained || old.Connection.IsThreadLoaded(nativeId)) &&
