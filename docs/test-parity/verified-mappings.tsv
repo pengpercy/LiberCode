@@ -9195,3 +9195,8 @@ e5c3be106d665f49	scripts/build-desktop-artifact.test.ts	366	gap_confirmed		原�
 ed37bf1e80c8ea97	scripts/build-desktop-artifact.test.ts	418	gap_confirmed		LiberCode 依赖由 NuGet 配置，不读取 pnpm allowBuilds，也不检查其中 file: tarball 白名单。
 3db121e1e11f85bc	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	845	partial_verified	AcpPlanModeWireTests.SelectsNativePlanModeBeforePrompt	OpenCode Plan 的实际 ACP stdio 会在仅声明 modes 时先发送 session/set_mode；不证明任意注册代理的已存模式恢复。
 5457a0f11256c046	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	861	partial_verified	AcpPlanModeWireTests.SelectsNativePlanModeBeforePrompt	OpenCode Plan 根据已声明配置 ID 发送指定值并等待响应，其余注册代理已存模式行为未覆盖。
+081a91334eec16ff	scripts/build-desktop-artifact.test.ts	839	partial_verified		MacAppUpdateInstaller 验证 bundle 签名与预期身份后才替换；不运行 T3 预览包信任判定的入口或夹具。
+d3e45700bab820c7	scripts/build-desktop-artifact.test.ts	890	gap_confirmed		原生 macOS 打包有签名，无 Clerk passkey 配置派生流程。
+171bfe6fedb18ed9	scripts/build-desktop-artifact.test.ts	905	gap_confirmed		原生 macOS 打包没有 T3 内置浏览器依赖方域名归一化及其 WebAuthn entitlement 生成。
+a3e1fc3aba99d004	scripts/build-desktop-artifact.test.ts	935	gap_confirmed		原生 bundle 打包不提供 T3 浏览器 passkey 配置，也没有按 provisioning profile 中的对应权限打开能力。
+c32ae5a670c695ca	scripts/build-desktop-artifact.test.ts	1002	gap_confirmed		Windows 原生打包未实现 T3 在 Windows 与非 Windows 系统之间选择的两套签名钩子。
