@@ -702,9 +702,12 @@ public sealed partial class MainWindowViewModel
         return roots.Length > 0 && WorkspaceFilePreviewRoute.Resolve(file.FullPath, root, roots).Kind == WorkspaceFilePreviewKind.File;
     }
 
+    private int _inspectorOpenFileRequest;
+
     [RelayCommand]
-    private void OpenFileInRightPanel(InlineFileReference file)
+    private async Task OpenFileInRightPanelAsync(InlineFileReference file)
     {
+        var request = ++_inspectorOpenFileRequest;
         if (!IsStaticPreview)
         {
             var roots = InspectorLocalPreviewRoots(InspectorWorkingDirectory);
@@ -713,6 +716,11 @@ public sealed partial class MainWindowViewModel
                 : WorkspaceFilePreviewRoute.Resolve(file.FullPath, InspectorWorkingDirectory, roots);
             if (route.Kind == WorkspaceFilePreviewKind.Explorer)
             {
+                if (IsRightPanelOpen && IsFilesTab && IsInspectorTextEditing)
+                {
+                    await BackToInspectorFileTreeAsync();
+                    return;
+                }
                 ShowFileTree();
                 SelectInspectorTab("Files");
                 return;
@@ -723,6 +731,17 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             file = file with { FullPath = full };
+            if (IsRightPanelOpen && IsFilesTab && IsInspectorTextEditing &&
+                ActiveInspectorFile is { } editing && editing != file)
+            {
+                var editKey = CaptureInspectorEditKey();
+                if (!await FlushInspectorTextBeforeCloseAsync(editing) || request != _inspectorOpenFileRequest ||
+                    !IsRightPanelOpen || !IsFilesTab || ActiveInspectorFile != editing || CaptureInspectorEditKey() != editKey)
+                    return;
+                var root = InspectorWorkingDirectory;
+                if (WorkspaceFilePreviewRoute.Resolve(file.FullPath, root, InspectorLocalPreviewRoots(root)).Kind !=
+                    WorkspaceFilePreviewKind.File) return;
+            }
         }
 
         // Reselect by path, updating the target line without adding a duplicate tab.

@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -46,6 +46,33 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (switchFlush)
+            {
+                const string pending = "first file pending before opening another file";
+                editor.Text = pending;
+                var switched = false;
+                var savedWhenSwitched = false;
+                void WatchSelection(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.ActiveInspectorFile) || vm.ActiveInspectorFile?.FullPath != neighbor || switched)
+                        return;
+                    switched = true;
+                    savedWhenSwitched = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchSelection;
+                try
+                {
+                    vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(neighbor), neighbor, null, "", ""));
+                    Await(() => switched, "opening another local file changes the actual native selection");
+                }
+                finally { vm.PropertyChanged -= WatchSelection; }
+                Require(savedWhenSwitched, "opening another file flushes the previous draft before switching selection");
+                Require(File.ReadAllText(neighbor) == "untouched", "the destination file is not modified by the previous editor");
+                Await(() => vm.InspectorFileText.Contains("untouched", StringComparison.Ordinal),
+                    "the newly selected file shows its own content");
+                return;
+            }
 
             if (backFlush)
             {

@@ -32,7 +32,7 @@ public sealed partial class MainWindowViewModel
                     is not null)
             {
                 if (StillCurrent())
-                    OpenFileInRightPanel(new InlineFileReference(Path.GetFileName(full), full, null, "", ""));
+                    await OpenFileInRightPanelAsync(new InlineFileReference(Path.GetFileName(full), full, null, "", ""));
                 return;
             }
         }

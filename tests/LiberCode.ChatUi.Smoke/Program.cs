@@ -578,6 +578,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only == "inspector-switch-flush")
+{
+    ChatControlChecks.InspectorExistingTextSave(switchFlush: true);
+    return 0;
+}
 if (only == "inspector-back-flush")
 {
     ChatControlChecks.InspectorExistingTextSave(backFlush: true);
