@@ -8549,3 +8549,15 @@ c5113f94ccd2b89e	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
 b8af76b640aa6449	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3429	partial_verified		CodexLiveAppServer 用锁和槽位身份校验避免旧计时器误释放已租用连接；无挂起的后台工作检查后复查忙状态的同序列。
 2e17f39f7aacb5f3	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3552	partial_verified		CodexAppServer 提前退场时发错误并释放连接；不写 T3 的统一会话错误、重试提示和启动阶段状态。
 e8b11ce4080607ea	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4543	partial_verified		RentLiveAsync 按归属和原生线程复用连接，无 T3 只使错误线程失效并重连而保留共享实例兄弟缓存的区分。
+9476e7e9c7cd1ebb	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4106	partial_verified		CodexLiveAppServer 按归属和加载证明跨轮复用连接；无同一运行时多线程并附、事件广播或逐线程分离的生命周期。
+f34f18e2e2e8a535	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4396	partial_verified		TryUnloadCodexThreadAsync 可确认卸载单线程，不支持共享运行时父子同时附着时只分离父并保留活跃子线程。
+063906a0753ec681	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4664	gap_confirmed		CodexAppServer 只按当前原生线程 ID 留置或取消订阅，无在父线程分离时维持已附着子线程的加载与下一轮续接。
+7eb3914febb2e880	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4685	partial_verified		CodexLiveAppServer 提供空闲关闭连接及单线程卸载；无保持共享运行时存活时同时空闲卸载父和未附着子线程的约定。
+34e580a8a0e951fe	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4758	partial_verified		MarkWakeDelivered 记录父线程取得子任务结果，ExpireLive 独立回收连接；无按已交付归档闲置子线程及失败回退卸载的联动。
+ffba28fd4d71de04	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4921	partial_verified		ExpireLive 按归属移除闲置连接并停止进程；无在仍存活的共享会话中为单线程记录脱离后只更新仍附着线程的投影。
+172f1e4b1c759dbb	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	5288	partial_verified		ReleaseLiveAsync 为空闲连接计时，但未联动监听状态以维持附着线程或在停止监听后回收。
+86841078d10dca45	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	5374	partial_verified		CodexLiveAppServer 缓存空闲连接并计时清退；无共享会话中保留监听线程、停止后按线程卸载且不打断另一线程。
+99f40ece1430cc03	apps/server/src/orchestration-v2/RunExecutionService.test.ts	4128	partial_verified		ConversationPreview 直接更新未结束轮次的流式回复；无按段暂存、空闲定时发布以及最终快照淘汰延迟追加。
+773a0fc5670af22e	apps/server/src/orchestration-v2/RunExecutionService.test.ts	4273	partial_verified		ConversationPreview 在内存合并文本后保存最终回复；无 T3 对大量细增量仅持久化最终消息与轮次项、限定提交次数的契约。
+67f337d9aeafd864	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2914	partial_verified		ConversationPreview 与 InterruptNative 标记本轮活跃子任务中断；未按根完成后的流退出原因将其标为失败并保留先前已停止状态。
+60feab6b13740764	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2992	partial_verified		CodexAppServer 取消时停止连接并读取启动轮次 ID；无在停止完成后收到迟到启动时按线程及轮次 ID 执行对应中断。
