@@ -9200,3 +9200,9 @@ d3e45700bab820c7	scripts/build-desktop-artifact.test.ts	890	gap_confirmed		原�
 171bfe6fedb18ed9	scripts/build-desktop-artifact.test.ts	905	gap_confirmed		原生 macOS 打包没有 T3 内置浏览器依赖方域名归一化及其 WebAuthn entitlement 生成。
 a3e1fc3aba99d004	scripts/build-desktop-artifact.test.ts	935	gap_confirmed		原生 bundle 打包不提供 T3 浏览器 passkey 配置，也没有按 provisioning profile 中的对应权限打开能力。
 c32ae5a670c695ca	scripts/build-desktop-artifact.test.ts	1002	gap_confirmed		Windows 原生打包未实现 T3 在 Windows 与非 Windows 系统之间选择的两套签名钩子。
+b02c96aa5ebd123d	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	463	partial_verified		AcpClientDriver 的 Antigravity 有同轮跟进及终止协调；未验证提示完成后由包装命令送来的后台输出按 T3 的 agy 识别规则继续。
+d5f3a90b1ec1bf13	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	533	gap_confirmed		本机 ACP 在提示终止后关闭该轮授权；没有 T3 在 agy 提示已结束后为仍活跃后台请求继续弹卡的会话生命周期。
+e8205300c642603a	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1248	partial_verified		LiberCode 注册 ACP v2 由实例显式预览选项决定；没有 T3 为 Claude Agent 默认设置 v2 并按实例环境覆盖的同一启动规则。
+ecbc1deb14d7cf1b	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1942	gap_confirmed		桌面注册 ACP 以 prompt 完成结果收尾；未发现 Copilot 专用 assistant.idle 提前结束前景且保留异步 shell 的兼容层。
+56a3708a01720cf8	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2250	gap_confirmed		注册 ACP 通用输出解析没有 Hermes 包装进程结束后自动恢复其父回复的专用生命周期。
+f5d4dac3715373da	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3202	gap_confirmed		没有 T3 注册 Claude 的 Stop 拒绝后保活子活动、再接受重试的完整原生后台行为。
