@@ -9628,3 +9628,17 @@ fdbcf817f000eed4	apps/server/src/peer/handoff/HandoffGit.test.ts	873	gap_confirm
 d0692cc0882cb040	apps/server/src/peer/handoff/HandoffGit.test.ts	976	partial_verified		本机保护嵌套仓库和不匹配 checkout；未验证 T3 handoff 拒绝各种不可传输仓库内容的矩阵。
 2e9a39c2fcfafc18	apps/server/src/peer/handoff/HandoffGit.test.ts	1461	partial_verified		本机发布有明确 hooks 策略及分支防漂移；没有 T3 handoff 全程不调用 hooks、撤销也保留漂移引用的组合。
 87d1044e6e2b133f	apps/server/src/peer/handoff/HandoffGit.test.ts	1729	gap_confirmed		本机不搬运另一环境的 Git 对象，因此没有 SHA-256 仓库中所有跟踪文件删除的传输场景。
+7eec6927aa7484a6	apps/server/src/peer/RemoteDelegation.test.ts	1080	partial_verified		本机 DelegationCoordinator 可在子任务结束后通知父任务；未跨两个 T3 环境转发并唤醒父会话。
+90059b592ddc191a	apps/server/src/peer/RemoteDelegation.test.ts	1217	gap_confirmed		没有 T3 peer 委派观察协议，未验证多种远端观察权限限制。
+287c8d9545e20c83	apps/server/src/peer/RemoteDelegation.test.ts	1327	gap_confirmed		没有 T3 跨环境委派 beta 开关和不阻止已在远端运行任务结束的双向状态。
+aaa78d4b0c48c6be	apps/server/src/peer/RemoteDelegation.test.ts	1373	partial_verified		本机委派可用父任务模型上下文；未覆盖只指定远端环境时按 link 能力继承。
+95e0706fc710fa80	apps/server/src/peer/RemoteDelegation.test.ts	1419	gap_confirmed		本机委派不认识 T3 peer link 权限等级，未根据 link 保留或收紧父任务 agent mode。
+d137d8c327664d0b	apps/server/src/peer/RemoteDelegation.test.ts	1451	partial_verified		本机 provider route 绑定实例与 driver；未运行代理指定另一远端 driver 时不落到父实例的协议夹具。
+d559f771a4dcc8d4	apps/server/src/peer/RemoteDelegation.test.ts	1480	gap_confirmed		本机持久化委派记录不等于 T3 peer follower，未恢复重启后还运行中的远端任务观察。
+f0961d0546372b6a	apps/server/src/peer/RemoteDelegation.test.ts	1513	gap_confirmed		没有 T3 peer link 撤销导致远端委派失败的观察协议。
+d0ee77718e3e55f2	apps/server/src/peer/RemoteDelegation.test.ts	1574	partial_verified		本机委派按其子线程和已登记运行出结果；未验证 T3 多轮远端记录只归集该轮最后完整回复。
+62a73424e487ff96	apps/server/src/peer/RemoteDelegation.test.ts	1625	gap_confirmed		没有 T3 远端委派在子端再等待自己的任务并在其答案之后返回的远端生命周期。
+70318177f1a19483	apps/server/src/peer/RemoteDelegation.test.ts	1667	partial_verified		本机委派有线程及调用者上下文保护；未验证 T3 相同键在不同 provider session 中成为两个远端任务。
+d0ec349c9c794008	apps/server/src/peer/RemoteDelegation.test.ts	1702	partial_verified		本机委派可报告失败终态；未运行 T3 failed remote run 优先显示本轮错误而不误用较早回复的对照。
+e53ceafa4565c00f	apps/server/src/peer/RemoteDelegation.test.ts	1741	gap_confirmed		没有 T3 远端失败任务按完整分页活动流读取失败结果的 follower。
+baa14646f7d922bb	apps/server/src/peer/RemoteDelegation.test.ts	1826	gap_confirmed		本机读取自己的委派结果不执行 T3 远端成功结果的 tail probe 校验。
