@@ -9318,3 +9318,15 @@ b432cb52d19b6a10	apps/server/src/ws.test.ts	1725	gap_confirmed		桌面没有 T3 
 af3e03142886ef8c	apps/server/src/ws.test.ts	3710	partial_verified		桌面可呈现本机 reasoning 流；未跑 T3 在压缩之前保留最终 reasoning delta、并在 WS replay 重现的同一时序。
 452cd9bd0949a6b3	apps/server/src/ws.test.ts	3803	partial_verified		桌面 ReadOnlyReplay 仅判定游标；无 mid-turn WS 断开再按 afterSequence 续传并与旧投影一致的端到端。
 dc7d772d9585ae98	apps/server/src/ws.test.ts	6072	gap_confirmed		桌面可直接读取本机线程不等于 T3 服务器按目标切片请求并维持兼容全量 projection API。
+1a4e5df338229ae8	apps/server/src/ws.test.ts	447	partial_verified		本机只读投影可恢复连续增量；没有丢弃未知消息后发送同步标记并接上实时尾段的 WS 线程端到端。
+00bb44c6e66a9405	apps/server/src/ws.test.ts	452	gap_confirmed		没有 T3 WS shell replay 消息类型和实时同步协定；不能用桌面本机历史读取代替。
+5e5ec43ec23dd506	apps/server/src/ws.test.ts	1051	partial_verified		本机能按父子线程关系投影已知后台活动；无过滤 WS 事件后将嵌套子线程唤醒送到根客户端的同一通道。
+d6d19c376376c45a	apps/server/src/ws.test.ts	1816	partial_verified		桌面 provider 检测可写入更新后的本机目录；没有 T3 WS 发现过程保留初始配置并等待客户端确认的协议。
+2c70ea652bc45040	apps/server/src/ws.test.ts	2136	gap_confirmed		桌面无 subscribeServerConfig 的 discoveryUpdated 增量事件和可选的服务器能力协商。
+961bc9a710584bdc	apps/server/src/ws.test.ts	2285	gap_confirmed		本机权限变更不走 WS；没有快照读取期间的访问变更随后按顺序交付的服务入口。
+f44dad06345296f3	apps/server/src/ws.test.ts	2409	gap_confirmed		桌面通过本机设置查看 provider 配置；不存在 T3 按客户端按需模式省略工作区快照的选择。
+0dd931a012dfd683	apps/server/src/ws.test.ts	2837	gap_confirmed		桌面更新 provider 状态无 checkStampsUpdated WS 增量订阅，因此无不重发目录的同一协议。
+f721767e27078bd8	apps/server/src/ws.test.ts	3413	partial_verified		ReadOnlyReplay 对过期游标要求快照并有本机夹具；未实现 T3 WS 的 scope 分流及 HTTP 快照 fallback。
+d3e3ef7bcc03058e	apps/server/src/ws.test.ts	4167	partial_verified		本机重放遇缺口拒绝提交部分前缀、可重新接快照；无服务器重放读取期间保留窗口推进的并发集成。
+6ad5d0db4fe83e1c	apps/server/src/ws.test.ts	4252	partial_verified		本机纯计划器按已知 floor 与 head 计算；未覆盖 T3 每 scope 已知 highWater 虽低于全局剪枝边界却可跳过快照的规则。
+e0c2479da90f0a74	apps/server/src/ws.test.ts	5334	gap_confirmed		桌面不传送 T3 ServerConfig 引导及编辑 WS 帧，没有紧凑形式和旧客户端的 RX 字节及语义对照。
