@@ -12,6 +12,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private int _detailsRefreshVersion;
+    private int _detailsBranchPickerVersion;
 
     public ObservableCollection<string> DetailsBranches { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
@@ -78,6 +79,7 @@ public sealed partial class MainWindowViewModel
 
     private async Task LoadThreadDetailsGitAndPrAsync(string root, int version)
     {
+        var pickerVersion = Volatile.Read(ref _detailsBranchPickerVersion);
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
@@ -97,15 +99,10 @@ public sealed partial class MainWindowViewModel
             Dispatcher.UIThread.Post(() =>
             {
                 if (!TryPublishThreadDetailsGitAvailability(version, true)) return;
-                DetailsBranchName = branch;
-                // These counts are local worktree changes, not a diff against the upstream.
-                DetailsCompareRefLabel = trackingBranch is null ? UiText.T("仅工作树") :
-                    string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                        UiText.T("工作树 · 上游 {0}"), trackingBranch);
+                if (pickerVersion == _detailsBranchPickerVersion)
+                    ApplyDetailsBranchSnapshot(branch, branches, trackingBranch);
                 DetailsAddedLabel = $"+{added:N0}";
                 DetailsRemovedLabel = $"-{removed:N0}";
-                DetailsBranches.Clear();
-                foreach (var b in branches) DetailsBranches.Add(b);
             });
 
             var (prs, _) = await _inspectorGitHub.GetRecentPullRequestsAsync(root, timeout.Token);
@@ -117,6 +114,42 @@ public sealed partial class MainWindowViewModel
             });
         }
         catch { }
+    }
+
+    internal async Task RefreshDetailsBranchPickerAsync()
+    {
+        if (IsStaticPreview || CurrentProject is not { IsRemote: false } project) return;
+        var root = InspectorWorkingDirectory;
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
+        var version = ++_detailsBranchPickerVersion;
+        var detailsVersion = _detailsRefreshVersion;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
+            if (string.IsNullOrWhiteSpace(branch)) return;
+            var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
+            var upstream = await _gitWorkspace.GetTrackingBranchAsync(root, branch, timeout.Token);
+            if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
+                ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
+                ApplyDetailsBranchSnapshot(branch, branches, upstream);
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
+        {
+            // Keep the last observed choices if the checkout is temporarily unavailable.
+        }
+    }
+
+    private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, string? trackingBranch)
+    {
+        DetailsBranchName = branch;
+        // These counts are local worktree changes, not a diff against the upstream.
+        DetailsCompareRefLabel = trackingBranch is null ? UiText.T("仅工作树") :
+            string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("工作树 · 上游 {0}"), trackingBranch);
+        if (DetailsBranches.SequenceEqual(branches)) return;
+        DetailsBranches.Clear();
+        foreach (var candidate in branches) DetailsBranches.Add(candidate);
     }
 
     private void RebuildVisibleDetailsPullRequests()

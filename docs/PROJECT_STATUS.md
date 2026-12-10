@@ -3881,3 +3881,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements diffFileActions.test.ts:38 without counting a new case. A file name repeated in a nested project and its repository parent keeps separate expansion state and row identity.
 - Real preview fixture removes only the outside change and refreshes; the unchanged nested row remains expanded and opens the original file.
+
+### W560: Refresh branch choices when opening the native picker
+
+- GitVcsDriverCore.test.ts:664 is test-backed for the native picker. Open the real flyout after an external local branch switch; it displays the newly current branch and keeps the previous local choice.
+- The flyout refresh uses local branch/status reads only; stale project results and older branch reads do not replace newer choices.

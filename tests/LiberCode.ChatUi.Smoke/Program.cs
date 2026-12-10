@@ -74,6 +74,11 @@ if (only == "native-live-diff-comparison-base")
     ChatControlChecks.LiveDiffComparisonBase();
     return 0;
 }
+if (only == "native-live-branch-picker-refresh")
+{
+    ChatControlChecks.LiveBranchPickerRefresh();
+    return 0;
+}
 if (only == "native-thread-details-actual-upstream")
 {
     ChatControlChecks.ThreadDetailsActualUpstream();
