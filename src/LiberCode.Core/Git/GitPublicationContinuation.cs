@@ -27,7 +27,7 @@ public sealed partial class GitQuickPublication
                 !await MatchesReceiptAsync(identity, reviewed, token)) return GitQuickPublicationStatus.Stale;
             using var locked = journal.TryLock(identity, create: false);
             if (locked?.Read() != reviewed) return GitQuickPublicationStatus.Stale;
-            if (reviewed.Pushed) return GitQuickPublicationStatus.AlreadyPushed;
+            if (reviewed.Pushed) return await CheckConfirmedDestinationAsync(reviewed, isCurrent, token);
 
             // Reconcile at the confirmed endpoint before writing. A dead
             // connection is not proof the earlier push failed.
@@ -54,6 +54,20 @@ public sealed partial class GitQuickPublication
         {
             return pushing ? GitQuickPublicationStatus.PushUnconfirmed : GitQuickPublicationStatus.ReceiptUnavailable;
         }
+    }
+
+    // A durable receipt proves a previous write, not the branch's present state.
+    // Confirmed receipt checks are read-only and never reuse permission to retry.
+    private static async Task<GitQuickPublicationStatus> CheckConfirmedDestinationAsync(
+        GitQuickPublicationReceipt receipt, Func<bool> isCurrent, CancellationToken token)
+    {
+        if (!isCurrent()) return GitQuickPublicationStatus.Stale;
+        var observed = await ReadPublishedHeadAsync(receipt, token);
+        if (!isCurrent()) return GitQuickPublicationStatus.Stale;
+        if (!observed.Available) return GitQuickPublicationStatus.RemoteUnverified;
+        if (observed.Commit is null) return GitQuickPublicationStatus.ConfirmedDestinationMissing;
+        return string.Equals(observed.Commit, receipt.Commit, StringComparison.OrdinalIgnoreCase)
+            ? GitQuickPublicationStatus.AlreadyPushed : GitQuickPublicationStatus.ConfirmedDestinationChanged;
     }
 
     private static async Task<(bool Available, string? Commit)> ReadPublishedHeadAsync(GitQuickPublicationReceipt receipt,

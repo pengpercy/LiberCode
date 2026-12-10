@@ -399,8 +399,10 @@ public sealed partial class MainWindowViewModel
                 if (!MatchesView()) return;
                 if (receipt.Pushed)
                 {
-                    DetailsGitFeedback = DescribeQuickPublication(GitQuickPublicationStatus.AlreadyPushed,
-                        receipt.Branch, receipt.Remote, receipt.Destination);
+                    DetailsGitFeedback = GitPublicationText("正在核对已确认的远端分支…", "Checking the previously confirmed remote branch…");
+                    var checkedStatus = await _detailsPublication.ResumePushConfirmedAsync(receipt, MatchesView, _hostLifetime.Token);
+                    if (!MatchesView()) return;
+                    DetailsGitFeedback = DescribeQuickPublication(checkedStatus, receipt.Branch, receipt.Remote, receipt.Destination);
                     return;
                 }
                 if (!await reviewPush(receipt) || !MatchesView()) return;
@@ -455,6 +457,11 @@ public sealed partial class MainWindowViewModel
             GitQuickPublicationStatus.AlreadyPushed => GitPublicationText(
                 $"已确认远端收到此提交，未重复推送：{route}。",
                 $"This commit is already confirmed as pushed; nothing was sent again: {route}."),
+            GitQuickPublicationStatus.ConfirmedDestinationMissing => GitPublicationText(
+                $"远端已没有此前确认的分支：{route}。未重新推送。", $"The previously confirmed remote branch is gone: {route}. Nothing was pushed."),
+            GitQuickPublicationStatus.ConfirmedDestinationChanged => GitPublicationText(
+                $"远端分支已不在此前确认的提交上：{route}。未重新推送。",
+                $"The remote branch no longer points to the previously confirmed commit: {route}. Nothing was pushed."),
             _ => DescribeQuickPublication(status)
         };
     }

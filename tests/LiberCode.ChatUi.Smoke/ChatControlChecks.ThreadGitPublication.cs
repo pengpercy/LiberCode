@@ -135,6 +135,15 @@ internal static partial class ChatControlChecks
                 "Duplicate push feedback names the exact same local and remote branches.");
             Require(Git(remote, "rev-parse", "refs/heads/review") == published,
                 "already confirmed publication keeps its bare destination at the same commit");
+            Git(remote, "update-ref", "-d", "refs/heads/review");
+            ClickMenu("DetailsResumePushButton");
+            WaitUntil(() => workspace.DetailsGitFeedback is
+                "远端已没有此前确认的分支：fixture → disposable/review。未重新推送。" or
+                "The previously confirmed remote branch is gone: fixture → disposable/review. Nothing was pushed.",
+                "removed confirmed destination is reported instead of claiming the branch is current");
+            Require(Git(remote, "for-each-ref", "refs/heads/review") == "" &&
+                Git(checkout, "rev-parse", "HEAD") == published, "checking the saved publication never re-creates the removed branch");
+            Git(remote, "update-ref", "refs/heads/review", published);
             if (!OperatingSystem.IsWindows())
             {
                 var hook = Path.Combine(checkout, ".git", "hooks", "pre-push");

@@ -6,7 +6,8 @@ namespace LiberCode.Core.Git;
 public enum GitQuickPublicationStatus
 {
     Ready, NoStagedChanges, TargetUnavailable, Stale, WorkspaceChanged, IndexBusy, CommitFailed,
-    CommittedWithoutPush, CommittedPushUnconfirmed, PushUnconfirmed, Pushed, ReceiptUnavailable, RemoteUnverified, AlreadyPushed
+    CommittedWithoutPush, CommittedPushUnconfirmed, PushUnconfirmed, Pushed, ReceiptUnavailable, RemoteUnverified, AlreadyPushed,
+    ConfirmedDestinationMissing, ConfirmedDestinationChanged
 }
 
 public sealed record GitQuickPublicationResult(GitQuickPublicationStatus Status, GitQuickPublicationPlan? Plan = null);
@@ -178,7 +179,9 @@ public sealed partial class GitQuickPublication
                 {
                     // A second click on either old entry is not authority to
                     // blindly retransmit a potentially completed first push.
-                    return prior.Pushed ? GitQuickPublicationStatus.AlreadyPushed : GitQuickPublicationStatus.PushUnconfirmed;
+                    return prior.Pushed
+                        ? await CheckConfirmedDestinationAsync(prior, isCurrent, token)
+                        : GitQuickPublicationStatus.PushUnconfirmed;
                 }
                 tracking!.Write(receipt);
             }
