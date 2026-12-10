@@ -8418,3 +8418,16 @@ bb5f2ef0c4e27747	apps/web/src/versionSkew.test.ts	11	gap_confirmed		T3 按识别
 c203dfee27157d73	apps/web/src/browserFaviconLogic.test.ts	34	gap_confirmed		T3 只存限定大小的非空 PNG data URL；ProjectFavicon.cs:14–15、47–64 读取本地多格式图像，不存储或校验浏览器图标 data URL。
 aae8bc1b76d93e34	apps/web/src/speech/browserPcmCapture.browser.test.ts	5	partial_verified		冻结 :20–37 选择指定麦克风、取消未答授权并关掉迟到轨道；ComposerMediaCapture.RecordAndTranscribeAsync 可取消本机录音并释放进程，但无浏览器设备选择和迟到授权流。
 95d9f0065724bb0f	apps/web/src/state/managedPolicy.test.ts	21	gap_confirmed		冻结 :21–25 将组织锁定路径投影成配置键、环境变量名及提示；ProviderSettingsViewModel 直接载入 BinaryPath，未见组织锁定字段投影。
+7f909d89eafb7112	apps/server/src/process/externalLauncher.test.ts	167	partial_verified		冻结 :179–205 模拟系统启动，按服务端主目录展开路径并按编辑器生成定位参数；InspectorPanelsViewModel:514–546 可打开本地路径，但直接传递全路径，无相同展开或定位规则。
+f937089cc67039dc	apps/server/src/process/externalLauncher.test.ts	347	partial_verified		冻结 :360–420 按项目、文件和行列选择不同编辑器参数；ThreadDetailsViewModel 和 RightPanelTabs 把目录或文件交给同一 OpenPathInConfiguredEditor，无窗口模式和行列分流。
+2b1908040252e6ad	apps/server/src/process/externalLauncher.test.ts	499	partial_verified		OpenPathInConfiguredEditor 在 Windows 经系统文件关联打开路径；没有为已安装编辑器选择指定入口并保留文件行列位置的分支。
+fac9ec988e4c9ca1	apps/server/src/process/externalLauncher.test.ts	568	partial_verified		ThreadDetailsViewModel.OpenWorkspaceInFinder 在 Windows 用资源管理器打开已有目录；不是 T3 的默认 shell 处理器路径，特殊字符的字面路径也未实机核实。
+974682cd67ba020f	apps/server/src/orchestration-v2/RunFinalizationService.test.ts	69	partial_verified		ConversationPreview 在 TurnSettlementWrite.PersistAsync 后完成回合并更新侧栏；没有 T3 的独立慢显示刷新仍能后台完成且不阻塞下一轮的同链路证据。
+75d29eecbd40c1c1	apps/server/src/orchestration-v2/RunFinalizationService.test.ts	94	gap_confirmed		T3 按有效分支及运行状态选择后台刷新并保留已知 PR；LoadRichGitHubInspectorAsync 只提供检查器快照读取，未见相同回合收尾策略。
+764a1158565d9cc1	apps/web/src/connection/storage.test.ts	35	partial_verified		LoadProviderDevices 在设备 JSON 损坏时返回空列表；不隔离保存原文本或回写带版本的空目录。
+eda20857f40860fa	apps/web/src/connection/storage.test.ts	52	partial_verified		SqliteOrchestrationEngine.ReadSetting 上抛读取错误，LoadProviderDevices 仅捕获 JSON 错误；原生设置表恢复测试未覆盖目录读返回同一注入错误实例。
+018b8874e81235e5	apps/web/src/connection/storage.test.ts	67	partial_verified		ProviderDevicesChanged 序列化整个设备列表，WriteSettings 事务覆盖同一键；无写前读取最新目录、合并移除/禁用及双视图。
+b13b106f06644b60	scripts/check-changed.test.ts	377	gap_confirmed		T3 先格式化变更文件再检查，缓存格式化后状态；原生 CI 只跑固定 .NET 测试，本地增量基于固定修订和构建产物。
+d25e08cb70491c5f	scripts/check-changed.test.ts	408	gap_confirmed		T3 先格式化后重建计划，纳入期间新增的文件；原生 CI 和本地增量没有此阶段。
+43e1bc23d7eefb77	scripts/check-changed.test.ts	85	gap_confirmed		冻结 :85–108 按变更路径决定是否启动编译好的应用；build/scripts/test-chat-controls.sh 固定构建并运行控制回放，无按文件选择启动。
+c3e042327a77fda9	scripts/check-changed.test.ts	269	platform_specific		冻结 :269–283 测试 Windows 的 TypeScript 检查启动器；原生 package.win.ps1 是打包入口，ci.yml 的 .NET 测试不依赖该启动器。
