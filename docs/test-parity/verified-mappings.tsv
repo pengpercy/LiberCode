@@ -8715,3 +8715,15 @@ c989b237f2217e45	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 02315167885fef06	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1960	partial_verified		DelegationCoordinator 按轮次中断原生子代理并防止晚到更新重开；无根轮结算前批量终结归属节点并保持其他轮次不变的同状态。
 905f433fba15459e	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2707	partial_verified		ConversationPreview 有归属门控及原生子项清理，但无摄取失败按提供方中断回执和后台状态修复终态。
 b130cf1488d1b1fd	apps/server/src/orchestration-v2/RunExecutionService.test.ts	797	gap_confirmed		ProviderTurnRequest 无结构化线程应用摘要字段；历史交接不是对应安全键、文本和更新时间的投影。
+18471a350db25aaf	apps/server/src/orchestration-v2/runtimeLayer.test.ts	1905	partial_verified		TryRunNextQueuedPrompt 按各线程标识检查活动、结算和队列；无双线程命令锁屏障及独立启动顺序断言。
+1b8772557c3daedd	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2023	partial_verified		ConversationPreview 结算前等待可选检查点，超时继续且本线程队列受结算标签保护；无独立 outbox 失败事件才放行的持久化契约。
+fd653bcc20fec00c	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7417	partial_verified		ComposerQueueRecovery 恢复后保留用户排队并需手动启动；无按最新运行标识只取消暂停的自动消息、用户队列存在则拒绝结算的状态。
+194a50f1f8403907	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7811	partial_verified		TryRunNextQueuedPrompt 无活动轮次时只领取及启动一个队列项；未覆盖前轮终态后普通消息和自动通知的两种轮次投影。
+469b34ffb75e5d6f	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8012	partial_verified		ConversationPreview 在限额时暂停队列，普通失败可以推进；无普通提供方失败后持久化暂挂队首并仅在显式恢复后继续。
+908246ff15e84f08	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8418	partial_verified		SqliteComposerQueue 保存模型选择，自动运行采用会话级限额门禁；无仅门控受限提供方的队首且移除后可独立恢复其他项。
+0e84c1047925248d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9148	partial_verified		ConversationPreview 停止或中断后保留 SQLite 积压手动继续；无未开始运行仍为 queued 且 queueHeld 以及恢复扫描不生成轮项的组合投影。
+3d9585a251cab9b0	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9200	partial_verified		ConversationPreview 停止后不自动开积压，并按队首恢复；无优先续跑和显式恢复配套的持久运行序号及消息排序。
+135687276f533696	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10070	gap_confirmed		ComposerQueueEditing 只保存文本并保留原模型；无在编辑后按新实例、模型及选项启动这一轮而保留下一个原选择。
+6e0e3f03e3407544	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10160	partial_verified		ComposerQueueEditing 支持文本、保留原附件及取消；未支持替换模型和附件、引用感知清理及各执行项取消投影。
+bbc7d6167718261a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12919	partial_verified		TryRunNextQueuedPrompt 有人工启动和审阅门控，但不在领取前按项目禁用实例重新写入暂挂。
+640464bb2237cd96	apps/server/src/orchestration-v2/runtimeLayer.test.ts	13006	partial_verified		RunQueuedPrompt 对需人工启动且模型或提供方不可用的项可保留队列；无项目禁用范围及实例专属拒绝状态。
