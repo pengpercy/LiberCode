@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using LiberCode.Contracts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,6 +16,7 @@ public sealed partial class MainWindowViewModel
     private WorkspaceTextSnapshot? _inspectorEditSnapshot;
     private CancellationTokenSource? _inspectorEditCancellation;
     private CancellationTokenSource? _inspectorAutosaveCancellation;
+    private FileSystemWatcher? _inspectorWriteAccessWatcher;
     private static readonly TimeSpan InspectorAutosaveDelay = TimeSpan.FromMilliseconds(500);
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
@@ -121,10 +123,12 @@ public sealed partial class MainWindowViewModel
             CaptureInspectorEditKey() != key || _inspectorEditSnapshot is not { } snapshot ||
             _inspectorEditCancellation is not { } cancel) return;
         StopInspectorTextAutosave();
+        StopInspectorWriteAccessWatch();
         var submitted = InspectorTextDraft;
         IsSavingInspectorText = true;
         InspectorTextSaveStatus = "";
         var reschedule = false;
+        var waitForAccess = false;
         try
         {
             var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, submitted, cancel.Token);
@@ -152,6 +156,11 @@ public sealed partial class MainWindowViewModel
                 case WorkspaceTextSaveOutcome.Changed:
                     ReportInspectorTextConflict();
                     break;
+                case WorkspaceTextSaveOutcome.ReadOnly:
+                    InspectorTextSaveStatus = GitPublicationText(
+                        "文件只读，草稿待保存。", "The file is read-only; your draft is pending.");
+                    waitForAccess = true;
+                    break;
                 default:
                     InspectorTextSaveStatus = GitPublicationText("无法保存此文件。", "Could not save this file.");
                     break;
@@ -164,8 +173,61 @@ public sealed partial class MainWindowViewModel
             {
                 IsSavingInspectorText = false;
                 if (reschedule) ScheduleInspectorTextAutosave();
+                else if (waitForAccess) WatchInspectorWriteAccess(snapshot, key, cancel.Token);
             }
         }
+    }
+
+    private void WatchInspectorWriteAccess(WorkspaceTextSnapshot snapshot, InspectorEditKey key, CancellationToken token)
+    {
+        StopInspectorWriteAccessWatch();
+        if (token.IsCancellationRequested) return;
+        try
+        {
+            var folder = Path.GetDirectoryName(snapshot.FilePath);
+            if (folder is null) return;
+            var watch = new FileSystemWatcher(folder) { NotifyFilter = NotifyFilters.Attributes | NotifyFilters.Security };
+            _inspectorWriteAccessWatcher = watch;
+
+            void Probe()
+            {
+                if (_inspectorWriteAccessWatcher != watch || token.IsCancellationRequested ||
+                    !IsInspectorTextEditing || CaptureInspectorEditKey() != key)
+                    return;
+                try
+                {
+                    if (File.GetAttributes(snapshot.FilePath).HasFlag(FileAttributes.ReadOnly))
+                        return;
+                    StopInspectorWriteAccessWatch();
+                    ScheduleInspectorTextAutosave();
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // A later access event or a manual save can retry.
+                }
+            }
+
+            watch.Changed += (_, args) =>
+            {
+                if (string.Equals(args.FullPath, snapshot.FilePath,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    Dispatcher.UIThread.Post(Probe);
+            };
+            watch.EnableRaisingEvents = true;
+            // The mode can change before the watcher is installed.
+            Probe();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StopInspectorWriteAccessWatch();
+        }
+    }
+
+    private void StopInspectorWriteAccessWatch()
+    {
+        var watch = _inspectorWriteAccessWatcher;
+        _inspectorWriteAccessWatcher = null;
+        watch?.Dispose();
     }
 
     private void ReportInspectorTextConflict() => InspectorTextSaveStatus = GitPublicationText(
@@ -197,6 +259,7 @@ public sealed partial class MainWindowViewModel
     private void ResetInspectorTextEdit(bool keepDraft)
     {
         StopInspectorTextAutosave();
+        StopInspectorWriteAccessWatch();
         if (_inspectorEditKey is { } key)
         {
             if (keepDraft && _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text)

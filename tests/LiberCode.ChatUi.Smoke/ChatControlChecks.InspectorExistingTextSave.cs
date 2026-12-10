@@ -10,7 +10,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -43,6 +43,43 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (readonlyRetry)
+            {
+                var originalAttributes = File.GetAttributes(target);
+                var accessStatus = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                bool PendingAccess() => accessStatus.Text?.Contains("只读", StringComparison.Ordinal) == true ||
+                    accessStatus.Text?.Contains("read-only", StringComparison.OrdinalIgnoreCase) == true;
+                File.SetAttributes(target, originalAttributes | FileAttributes.ReadOnly);
+                try
+                {
+                    editor.Text = "pending until writable";
+                    Await(() => PendingAccess() || accessStatus.Text is "无法保存此文件。" or "Could not save this file.",
+                        "save is paused for a read-only current file");
+                    Require(File.ReadAllText(target) == "旧内容\n" && editor.Text == "pending until writable",
+                        "the read-only file stays intact and the draft remains in the editor");
+                }
+                finally { File.SetAttributes(target, originalAttributes); }
+                Await(() => File.ReadAllText(target) == "pending until writable",
+                    "restoring write access saves the same pending draft automatically");
+                Await(() => accessStatus.Text is "已保存。" or "Saved.", "the save accessStatus clears pending access");
+                Require(editor.IsEffectivelyVisible, "access recovery does not retire the editor");
+
+                File.SetAttributes(target, originalAttributes | FileAttributes.ReadOnly);
+                try
+                {
+                    editor.Text = "another pending draft";
+                    Await(PendingAccess, "a second draft can wait on write access");
+                }
+                finally { File.SetAttributes(target, originalAttributes); }
+                File.WriteAllText(target, "external edit during permission recovery", utf8Bom);
+                Await(() => accessStatus.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                    accessStatus.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                    "access recovery does not override a content conflict");
+                Require(File.ReadAllText(target) == "external edit during permission recovery" &&
+                    editor.Text == "another pending draft", "existing content and draft survive the conflict");
+                return;
+            }
 
             if (closeTab)
             {

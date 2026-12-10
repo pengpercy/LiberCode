@@ -4,7 +4,7 @@ using System.Text;
 namespace LiberCode.Core.Preview;
 
 public sealed record WorkspaceTextSnapshot(string Root, string FilePath, string Identity, string Digest, bool Utf8Bom, string Text);
-public enum WorkspaceTextSaveOutcome { Saved, Changed, Unavailable }
+public enum WorkspaceTextSaveOutcome { Saved, Changed, Unavailable, ReadOnly }
 
 /// <summary>Reads and conditionally saves an existing, bounded UTF-8 text file in one local checkout.</summary>
 public static class WorkspaceTextEdit
@@ -52,6 +52,8 @@ public static class WorkspaceTextEdit
             if (encoded.Length + preamble.Length > MaximumBytes) return WorkspaceTextSaveOutcome.Unavailable;
             var current = await ReadAsync(snapshot.FilePath, snapshot.Root, token).ConfigureAwait(false);
             if (!Matches(snapshot, current)) return WorkspaceTextSaveOutcome.Changed;
+            if (File.GetAttributes(snapshot.FilePath).HasFlag(FileAttributes.ReadOnly))
+                return WorkspaceTextSaveOutcome.ReadOnly;
             if (!CanWriteExisting(snapshot.FilePath)) return WorkspaceTextSaveOutcome.Unavailable;
 
             var folder = Path.GetDirectoryName(snapshot.FilePath)!;
@@ -66,6 +68,8 @@ public static class WorkspaceTextEdit
 
             current = await ReadAsync(snapshot.FilePath, snapshot.Root, token).ConfigureAwait(false);
             if (!Matches(snapshot, current)) return WorkspaceTextSaveOutcome.Changed;
+            if (File.GetAttributes(snapshot.FilePath).HasFlag(FileAttributes.ReadOnly))
+                return WorkspaceTextSaveOutcome.ReadOnly;
             if (!CanWriteExisting(snapshot.FilePath)) return WorkspaceTextSaveOutcome.Unavailable;
             token.ThrowIfCancellationRequested();
             if (OperatingSystem.IsWindows()) File.Replace(temp, snapshot.FilePath, null);
@@ -90,7 +94,6 @@ public static class WorkspaceTextEdit
 
     private static bool CanWriteExisting(string path)
     {
-        if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly)) return false;
         // An atomic rename only needs directory access. Check the actual
         // selected file's write access too, without truncating or touching it.
         using var handle = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);

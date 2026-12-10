@@ -17,7 +17,7 @@ public sealed class WorkspaceTextEditTests
             var snapshot = await WorkspaceTextEdit.ReadAsync(path, folder.FullName);
             Assert.NotNull(snapshot);
             var refused = await WorkspaceTextEdit.SaveAsync(snapshot!, "user draft");
-            Assert.Equal(WorkspaceTextSaveOutcome.Unavailable, refused);
+            Assert.Equal(WorkspaceTextSaveOutcome.ReadOnly, refused);
             Assert.Equal("current contents", await File.ReadAllTextAsync(path));
             Assert.Single(folder.EnumerateFiles());
 
