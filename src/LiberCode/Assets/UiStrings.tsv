@@ -1996,3 +1996,6 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 差异内容尚未加载。	Diff content has not loaded yet.
 更改对比目标	Change comparison target
 搜索 Git 引用…	Search Git refs…
+没有匹配的 Git 引用。	No matching Git refs.
+正在读取 Git 引用…	Reading Git refs…
+无法读取 Git 引用。	Could not read Git refs.

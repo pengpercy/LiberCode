@@ -8,6 +8,7 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<DiffBaseOwner, GitDiffBaseReference> _diffBases = new();
     private DiffBaseOwner? _diffPickerOwner;
     private int _diffPickerRequest;
+    private CancellationTokenSource? _diffPickerLoad;
     private IReadOnlyList<GitDiffBaseReference> _diffBaseReferences = [];
 
     internal IReadOnlyList<GitDiffBaseReference> DiffBaseReferences => _diffBaseReferences;
@@ -21,6 +22,7 @@ public sealed partial class MainWindowViewModel
         var request = _diffPickerRequest;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        _diffPickerLoad = timeout;
         try
         {
             var choices = await _gitWorkspace.ListDiffBaseReferencesAsync(owner.Directory, timeout.Token);
@@ -33,11 +35,18 @@ public sealed partial class MainWindowViewModel
         {
             return false;
         }
+        finally
+        {
+            if (_diffPickerLoad == timeout) _diffPickerLoad = null;
+        }
     }
 
     internal void InvalidateDiffBasePicker()
     {
         _diffPickerRequest++;
+        var load = _diffPickerLoad;
+        _diffPickerLoad = null;
+        load?.Cancel();
         _diffPickerOwner = null;
         _diffBaseReferences = [];
     }

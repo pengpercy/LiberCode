@@ -3971,3 +3971,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - DiffPanel.browser.test.tsx:516, partial: after opening the pick list, search local/remote-tracking branch names and press Enter to use the first matching base. Native comparison reads worktree changes from the actual merge base without switching or fetching any branch.
 - A real disposable repository distinguishes the chosen base from HEAD, verifies untracked rows and original checkout remain intact, then switches back to the working-tree comparison.
+
+### W578: Cancel comparison choices when the picker closes
+
+- DiffPanel.browser.test.tsx:676, partial: the opened native picker owns its ref read. Closing it cancels the active process instead of presenting old choices. Loading, empty search, and read failure have distinct messages.
+- File-only Git test proves the unchanged diff panel does not read refs, opening starts the correct local command, closing kills it, and reopening loads the current local and remote-tracking refs.

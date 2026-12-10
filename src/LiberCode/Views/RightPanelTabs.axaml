@@ -141,6 +141,8 @@
                                     <Flyout Placement="BottomEdgeAlignedLeft">
                                         <StackPanel Width="270" Spacing="6" x:DataType="vm:MainWindowViewModel">
                                             <TextBox Name="DiffCompareSearchBox" PlaceholderText="{local:UiString '搜索 Git 引用…'}" />
+                                            <TextBlock Name="DiffComparePickerStatus" Classes="muted" Margin="3,1"
+                                                       TextWrapping="Wrap" IsVisible="False" />
                                             <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
                                                 <ItemsControl Name="DiffCompareChoices">
                                                     <ItemsControl.ItemTemplate>

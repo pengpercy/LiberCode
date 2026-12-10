@@ -38,24 +38,50 @@ public partial class RightPanelTabs : UserControl
     {
         if (DiffCompareTargetButton.Flyout is not Flyout { Content: StackPanel panel } flyout ||
             panel.Children.OfType<TextBox>().SingleOrDefault() is not { } search ||
+            panel.Children.OfType<TextBlock>().SingleOrDefault() is not { } status ||
             panel.Children.OfType<ScrollViewer>().SingleOrDefault()?.Content is not ItemsControl choices) return;
 
+        var opening = 0;
+        var ready = false;
         void RefreshChoices()
         {
+            if (!ready) return;
             var query = search.Text?.Trim() ?? "";
-            choices.ItemsSource = _workspace?.DiffBaseReferences.Where(item =>
-                item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var matches = _workspace?.DiffBaseReferences.Where(item =>
+                item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(100).ToArray() ?? [];
+            choices.ItemsSource = matches;
+            status.IsVisible = matches.Length == 0;
+            if (matches.Length == 0) status.Text = UiText.T("没有匹配的 Git 引用。");
         }
 
         flyout.Opened += async (_, _) =>
         {
+            var current = ++opening;
+            ready = false;
             choices.ItemsSource = Array.Empty<GitDiffBaseReference>();
+            status.Text = UiText.T("正在读取 Git 引用…");
+            status.IsVisible = true;
             search.Text = "";
             search.Focus();
-            if (_workspace is { } workspace && await workspace.OpenDiffBasePickerAsync() &&
-                ReferenceEquals(_workspace, workspace)) RefreshChoices();
+            if (_workspace is not { } workspace) return;
+            var loaded = await workspace.OpenDiffBasePickerAsync();
+            if (current != opening || !ReferenceEquals(_workspace, workspace)) return;
+            if (!loaded)
+            {
+                status.Text = UiText.T("无法读取 Git 引用。");
+                return;
+            }
+            ready = true;
+            RefreshChoices();
         };
-        flyout.Closed += (_, _) => _workspace?.InvalidateDiffBasePicker();
+        flyout.Closed += (_, _) =>
+        {
+            ++opening;
+            ready = false;
+            choices.ItemsSource = Array.Empty<GitDiffBaseReference>();
+            status.IsVisible = false;
+            _workspace?.InvalidateDiffBasePicker();
+        };
         search.TextChanged += (_, _) => RefreshChoices();
         search.KeyDown += (_, args) =>
         {
