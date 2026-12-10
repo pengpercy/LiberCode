@@ -10128,3 +10128,4 @@ f68a6d71e98747a9	packages/effect-acp/src/protocol.test.ts	735	partial_verified		
 f0b8dd207339c24d	packages/provider-pi/src/server/mcpInjection.test.ts	152	gap_confirmed		未找到本机生成及原子写入 T3 Pi 扩展文件防止并发读取半文件的流程。
 6b344c035b076538	packages/provider-pi/src/server/rollback.test.ts	66	partial_verified		本机可在已知会话身份和历史锚点下续接 Pi；未映射 T3 的 checkpoint 回滚选择表。
 63587b6225735dd0	apps/server/src/git/sharedCheckoutGuard.test.ts	166	partial_verified	ChatControlChecks.ThreadSharedCheckoutGuard	真实桌面切分支命令对本地受管多仓任务使用已登记的 checkout；测试覆盖父目录不是仓库但子仓库被占用，远程与外部跟踪目录仍未映射。
+17967eb2ca070a53	apps/server/src/git/sharedCheckoutGuard.test.ts	214	partial_verified	ChatControlChecks.ThreadSharedCheckoutGuard	真实本地 Git 桌面夹具覆盖登记文件夹共享 checkout 时的运行线程拒绝切分支，以及线程空闲后允许；T3 多线程提示组合仍未全量复刻。

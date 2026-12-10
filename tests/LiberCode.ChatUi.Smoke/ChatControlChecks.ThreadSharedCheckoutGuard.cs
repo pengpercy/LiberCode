@@ -77,6 +77,24 @@ internal static partial class ChatControlChecks
                     workspace.DetailsGitFeedback.Contains("Managed task fixture", StringComparison.Ordinal),
                 "a running managed task blocks the checkout of one repository inside its multi-repo folder");
 
+            SetRow(owner with { Status = ThreadStatus.Idle });
+            var trackedRoot = dir.CreateSubdirectory("tracked-project").FullName;
+            var tracked = new ProjectOption("tracked-fixture", "Tracked folder project", "Local", trackedRoot,
+                configuration: new ProjectConfiguration { Folders = [new TrackedProjectFolder(Path.Combine(trackedRoot, "missing"), "missing"), new TrackedProjectFolder(nested, "tracked source")] });
+            workspace.Projects.Add(tracked);
+            var trackedThread = engine.CreateThread(tracked.Id, tracked.Name, "Tracked source busy", model);
+            SetRow(trackedThread with { Status = ThreadStatus.Running });
+            Git(repo, "branch", "tracked-next");
+            Switch("tracked-next");
+            Require(Git(repo, "branch", "--show-current") == "fixture" &&
+                    workspace.DetailsGitFeedback.Contains("Tracked source busy", StringComparison.Ordinal),
+                "a running local thread protects a checkout shared by its registered tracked folder");
+
+            SetRow(trackedThread with { Status = ThreadStatus.Idle });
+            Switch("tracked-next");
+            Require(Git(repo, "branch", "--show-current") == "tracked-next",
+                "an idle tracked-folder thread does not keep the checkout locked");
+
             void Switch(string branch = "next")
             {
                 var operation = workspace.SwitchDetailsBranchCommand.ExecuteAsync(branch);
