@@ -3876,3 +3876,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: diffFileActions.test.ts:38. Compare tracked and untracked names in repository coordinates for deduplication; preserve their own scope for display and preview.
 - Real nested project fixture keeps a changed root file and new project file with the same displayed name. Only the project file opens in Files.
+
+### W559: Keep diff row identity and disclosure tied to the file scope
+
+- Supplements diffFileActions.test.ts:38 without counting a new case. A file name repeated in a nested project and its repository parent keeps separate expansion state and row identity.
+- Real preview fixture removes only the outside change and refreshes; the unchanged nested row remains expanded and opens the original file.

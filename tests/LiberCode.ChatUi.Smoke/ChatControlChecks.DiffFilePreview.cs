@@ -69,6 +69,18 @@ internal static partial class ChatControlChecks
             Require(workspace.IsDiffTab && workspace.ActiveInspectorFile is null,
                 "unavailable previews leave the Files panel closed");
 
+            var outsideNotes = workspace.InspectorDiffFiles.Single(row => row.RelativePath == "notes.txt" && !row.OffersFilePreview);
+            var insideNotes = workspace.InspectorDiffFiles.Single(row => row.RelativePath == "notes.txt" && row.OffersFilePreview);
+            if (outsideNotes.IsExpanded) workspace.ToggleDiffFileExpandedCommand.Execute(outsideNotes);
+            if (!insideNotes.IsExpanded) workspace.ToggleDiffFileExpandedCommand.Execute(insideNotes);
+            File.WriteAllText(Path.Combine(root, "notes.txt"), "unchanged\n");
+            workspace.RefreshDiffFilesCommand.Execute(null);
+            Wait(() => !workspace.InspectorDiffFiles.Any(row => row.RelativePath == "notes.txt" && !row.OffersFilePreview),
+                "the changed repository-only row disappeared from the real Git refresh");
+            var remaining = workspace.InspectorDiffFiles.Single(row => row.RelativePath == "notes.txt" && row.OffersFilePreview);
+            Require(ReferenceEquals(insideNotes, remaining) && remaining.IsExpanded,
+                "Removing a same-spelled outer diff row keeps the nested file's expansion and identity.");
+
             Preview("frontend/Dockerfile", tracked);
             workspace.SelectInspectorTabCommand.Execute("Diff");
             Preview("notes.txt", untracked);

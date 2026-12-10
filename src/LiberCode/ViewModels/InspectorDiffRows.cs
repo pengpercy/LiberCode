@@ -9,7 +9,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private readonly record struct DiffDisclosureScope(string? Conversation, string Directory, string CompareRef);
-    private readonly record struct DiffDisclosureKey(DiffDisclosureScope Scope, string Path);
+    private readonly record struct DiffDisclosureKey(DiffDisclosureScope Scope, string Path, bool ProjectRelative);
 
     private DiffDisclosureScope? _diffProjectionScope;
     private readonly Dictionary<DiffDisclosureKey, bool> _diffDisclosures = new();
@@ -51,7 +51,7 @@ public sealed partial class MainWindowViewModel
             !string.Equals(conversation, ComposerContextId, StringComparison.Ordinal)) return;
 
         // Window-only, just explicit choices; cache the exact path even while it is absent.
-        var key = new DiffDisclosureKey(scope, row.RelativePath);
+        var key = new DiffDisclosureKey(scope, row.RelativePath, row.PathIsWorkingDirectoryRelative);
         const int capacity = 512;
         if (_diffDisclosures.Count == capacity && !_diffDisclosures.ContainsKey(key))
             _diffDisclosures.Remove(_diffDisclosures.Keys.First());
@@ -71,8 +71,8 @@ public sealed partial class MainWindowViewModel
         }
 
         var existing = InspectorDiffFiles
-            .GroupBy(row => row.RelativePath, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => new Queue<DiffFileGroupViewModel>(group), StringComparer.Ordinal);
+            .GroupBy(row => (row.RelativePath, row.PathIsWorkingDirectoryRelative))
+            .ToDictionary(group => group.Key, group => new Queue<DiffFileGroupViewModel>(group));
         var firstSnapshot = InspectorDiffFiles.Count == 0;
         var desired = new DiffFileGroupViewModel[entries.Count];
         for (var i = 0; i < entries.Count; i++)
@@ -83,11 +83,11 @@ public sealed partial class MainWindowViewModel
             var previewPath = entry.Status != "D" && !entry.IsGitLink && pathRoot is not null &&
                 WorkspaceFilePreviewRoute.Resolve(entry.RelativePath, pathRoot, [directory]) is
                     { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved } ? resolved : null;
-            var previous = existing.TryGetValue(entry.RelativePath, out var matching) && matching.TryDequeue(out var row)
+            var previous = existing.TryGetValue((entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : null;
             var expanded = previous?.IsExpanded ??
-                (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath), out var remembered)
+                (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
             desired[i] = previous is not null && Matches(previous, entry, previewPath)
                 ? previous
