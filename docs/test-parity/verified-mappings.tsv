@@ -8705,3 +8705,13 @@ ea30a8974b84c8cb	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.te
 2f275b6fc7eaf2e7	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	1501	partial_verified		ConversationPreview 区分完成后继续与中断后取消子项；无按中断和主动停止分别保留或丢弃兄弟结果、且只预约一次后续交付的状态。
 b827ed71673e967a	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	5036	partial_verified		CodexLiveAppServer 有本机运行及原生会话归属；无独占运行时在关联环境设置变更后关闭并重开一次的契约。
 6dd85bea54f19b8b	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	5114	partial_verified		TimelineWorkspace.RequireTurnWorkspacePath 在发送前拒绝非目录路径；未验证同一错误类型和不写任何会话投影的组合。
+9ed45cbefac7e9a5	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	2520	partial_verified		原生工具清单不提供浏览器预览能力；不是按用户关闭设置动态投影为不可用并保留其他会话能力。
+b2832fd4ff38ff44	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	2578	gap_confirmed		原生清单没有全局浏览器开启、项目关闭时的项目级覆盖结果。
+c5df42d79e11eccc	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	5162	gap_confirmed		ExecutionEnvironmentRoute 约束登记设备路由，InspectorPreview 独立；无项目设备与浏览器能力分别授权及项目缺失时不授予的会话投影。
+11093214944cf84c	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	5185	gap_confirmed		RegisteredRemoteAcp 约束执行目标；无组织总开关关闭时对全局、项目与缺项目分别不提供设备工具的同结果。
+bd2d0e37c4344fbe	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	5222	gap_confirmed		ReleaseLiveAsync 对空闲连接设计时；没有无事件时按还存在的进程绑定待办跨多轮保活、清空后关闭一次。
+fae5ff6f6b034c35	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1211	partial_verified		ConversationPreview 发送前校验环境及归属并区分取消失败；无仅活动尝试条件写入后的多节点失败投影与刷新。
+c989b237f2217e45	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2104	partial_verified		ConversationPreview 取消归属匹配的活跃轮次和子任务；没有先持久化已领取效果取消、再通知独立工作器退出的双阶段契约。
+02315167885fef06	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1960	partial_verified		DelegationCoordinator 按轮次中断原生子代理并防止晚到更新重开；无根轮结算前批量终结归属节点并保持其他轮次不变的同状态。
+905f433fba15459e	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2707	partial_verified		ConversationPreview 有归属门控及原生子项清理，但无摄取失败按提供方中断回执和后台状态修复终态。
+b130cf1488d1b1fd	apps/server/src/orchestration-v2/RunExecutionService.test.ts	797	gap_confirmed		ProviderTurnRequest 无结构化线程应用摘要字段；历史交接不是对应安全键、文本和更新时间的投影。
