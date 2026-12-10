@@ -10,7 +10,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave()
+    internal static void InspectorExistingTextSave(bool autosave = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -43,6 +43,31 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (autosave)
+            {
+                editor.Text = "first draft";
+                Pump(80);
+                editor.Text = "latest draft 😀";
+                Pump(120);
+                Require(File.ReadAllText(target) == "旧内容\n", "the debounce does not publish an intermediate draft");
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                var pending = feedback.Text?.Contains("待保存", StringComparison.Ordinal) == true ||
+                              feedback.Text?.Contains("pending", StringComparison.OrdinalIgnoreCase) == true;
+                Await(() => File.ReadAllText(target) == "latest draft 😀", "coalesced edits persist without clicking Save");
+                Await(() => feedback.Text is "已保存。" or "Saved.", "the native pending marker clears after the write");
+                Require(pending && editor.IsEffectivelyVisible && editor.Text == "latest draft 😀",
+                    "autosave reports pending and doesn't close the native editor");
+
+                editor.Text = "newer draft";
+                File.WriteAllText(target, "external replacement", utf8Bom);
+                Await(() => feedback.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                            feedback.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                    "autosave reports external revisions instead of overwriting");
+                Require(File.ReadAllText(target) == "external replacement" && editor.Text == "newer draft",
+                    "autosave preserves both the external revision and the unsaved draft");
+                return;
+            }
             const string changed = "改好的内容 😀\n第二行\n";
             editor.Text = changed;
             Require(File.ReadAllText(target) == "旧内容\n", "the file stays unchanged before an explicit save");

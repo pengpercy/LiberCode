@@ -13,6 +13,8 @@ public sealed partial class MainWindowViewModel
     private InspectorEditKey? _inspectorEditKey;
     private WorkspaceTextSnapshot? _inspectorEditSnapshot;
     private CancellationTokenSource? _inspectorEditCancellation;
+    private CancellationTokenSource? _inspectorAutosaveCancellation;
+    private static readonly TimeSpan InspectorAutosaveDelay = TimeSpan.FromMilliseconds(500);
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
     private bool _canEditInspectorText;
@@ -45,6 +47,7 @@ public sealed partial class MainWindowViewModel
                 _inspectorEditSnapshot = draft.Snapshot;
                 InspectorTextDraft = draft.Draft;
                 IsInspectorTextEditing = true;
+                ScheduleInspectorTextAutosave();
                 return;
             }
 
@@ -64,29 +67,89 @@ public sealed partial class MainWindowViewModel
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
     }
 
+    partial void OnInspectorTextDraftChanged(string value) => ScheduleInspectorTextAutosave();
+
+    private void ScheduleInspectorTextAutosave()
+    {
+        if (!IsInspectorTextEditing || IsSavingInspectorText ||
+            _inspectorEditSnapshot is not { } snapshot || _inspectorEditCancellation is not { } edit) return;
+        StopInspectorTextAutosave();
+        if (InspectorTextDraft == snapshot.Text)
+        {
+            InspectorTextSaveStatus = "";
+            return;
+        }
+        var delay = CancellationTokenSource.CreateLinkedTokenSource(edit.Token);
+        _inspectorAutosaveCancellation = delay;
+        InspectorTextSaveStatus = GitPublicationText("待保存…", "Save pending…");
+        _ = RunInspectorTextAutosaveAsync(delay);
+    }
+
+    private async Task RunInspectorTextAutosaveAsync(CancellationTokenSource owner)
+    {
+        var token = owner.Token;
+        try
+        {
+            await Task.Delay(InspectorAutosaveDelay, token);
+            if (_inspectorAutosaveCancellation != owner || token.IsCancellationRequested) return;
+            _inspectorAutosaveCancellation = null;
+            await SaveInspectorTextCoreAsync(closeEditor: false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (_inspectorAutosaveCancellation == owner) _inspectorAutosaveCancellation = null;
+            owner.Dispose();
+        }
+    }
+
+    private void StopInspectorTextAutosave()
+    {
+        var owner = _inspectorAutosaveCancellation;
+        _inspectorAutosaveCancellation = null;
+        owner?.Cancel();
+        // The scheduled continuation owns disposal.
+    }
+
     [RelayCommand]
-    private async Task SaveInspectorTextAsync()
+    private Task SaveInspectorTextAsync() => SaveInspectorTextCoreAsync(closeEditor: true);
+
+    private async Task SaveInspectorTextCoreAsync(bool closeEditor)
     {
         if (!IsInspectorTextEditing || IsSavingInspectorText || _inspectorEditKey is not { } key ||
             CaptureInspectorEditKey() != key || _inspectorEditSnapshot is not { } snapshot ||
             _inspectorEditCancellation is not { } cancel) return;
+        StopInspectorTextAutosave();
+        var submitted = InspectorTextDraft;
         IsSavingInspectorText = true;
         InspectorTextSaveStatus = "";
+        var reschedule = false;
         try
         {
-            var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, InspectorTextDraft, cancel.Token);
+            var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, submitted, cancel.Token);
             if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
             switch (outcome)
             {
-                case WorkspaceTextSaveOutcome.Saved:
+                case WorkspaceTextSaveOutcome.Saved when closeEditor:
                     ResetInspectorTextEdit(keepDraft: false);
                     OnActiveInspectorFileChanged(ActiveInspectorFile);
                     InspectorTextSaveStatus = GitPublicationText("已保存。", "Saved.");
                     break;
+                case WorkspaceTextSaveOutcome.Saved:
+                    var updated = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, cancel.Token);
+                    if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
+                    if (updated is null || updated.Text != submitted)
+                    {
+                        ReportInspectorTextConflict();
+                        break;
+                    }
+                    _inspectorEditSnapshot = updated;
+                    _inspectorEditDrafts.Remove(key);
+                    InspectorTextSaveStatus = GitPublicationText("已保存。", "Saved.");
+                    reschedule = InspectorTextDraft != submitted;
+                    break;
                 case WorkspaceTextSaveOutcome.Changed:
-                    InspectorTextSaveStatus = GitPublicationText(
-                        "磁盘上的文件已变更，未覆盖。你的草稿仍在编辑器中。",
-                        "The file changed on disk and was not overwritten. Your draft is still in the editor.");
+                    ReportInspectorTextConflict();
                     break;
                 default:
                     InspectorTextSaveStatus = GitPublicationText("无法保存此文件。", "Could not save this file.");
@@ -96,9 +159,17 @@ public sealed partial class MainWindowViewModel
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         finally
         {
-            if (_inspectorEditCancellation == cancel) IsSavingInspectorText = false;
+            if (_inspectorEditCancellation == cancel)
+            {
+                IsSavingInspectorText = false;
+                if (reschedule) ScheduleInspectorTextAutosave();
+            }
         }
     }
+
+    private void ReportInspectorTextConflict() => InspectorTextSaveStatus = GitPublicationText(
+        "磁盘上的文件已变更，未覆盖。你的草稿仍在编辑器中。",
+        "The file changed on disk and was not overwritten. Your draft is still in the editor.");
 
     [RelayCommand]
     private void CancelInspectorTextEdit()
@@ -110,6 +181,7 @@ public sealed partial class MainWindowViewModel
 
     private void ResetInspectorTextEdit(bool keepDraft)
     {
+        StopInspectorTextAutosave();
         if (_inspectorEditKey is { } key)
         {
             if (keepDraft && _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text)
