@@ -8869,3 +8869,15 @@ cd981713080df61c	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	
 57415b6f1a679026	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9754	partial_verified		AntigravityPromptFollowUp 支持关联引导回执；无 ACP 通用引导元数据及明确拒绝后补普通发送与已停止不补的分流。
 6afc1838204fbde9	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9894	gap_confirmed		AntigravityPromptFollowUp 不带应用摘要变化与送达账本，不能在引导拒绝后保留变更至下轮。
 37d325d8b7ce7bb1	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9370	gap_confirmed		ProviderTurnRequest 和 AcpPreviewTurn 无应用摘要字段及按会话去重、跳命令、失败后保留送达回执。
+e7c74e23b1e486b5	apps/server/src/process/externalLauncher.test.ts	121	gap_confirmed		OpenPullRequestExternal 委托当前操作系统打开 URL，无 WSL 识别、Windows 路径转换与主机浏览器回退。
+c591d3845e75f0a0	apps/server/src/process/externalLauncher.test.ts	211	partial_verified		原生 URL 和编辑器入口走系统关联，不显式筛外部应用环境；ProviderLaunchEnvironment 的过滤只用于提供方进程。
+460e268cced929a2	apps/server/src/process/externalLauncher.test.ts	258	partial_verified		AppImageChildEnvironment 清理用于 ProviderSetup 和 InteractivePtySession，外部浏览器和编辑器入口未接入。
+9bfc43f3695a28e3	apps/server/src/process/externalLauncher.test.ts	674	partial_verified		RevealPathInSystemFileManager 在 Windows 固定使用 Explorer；未根据替代文件管理器或查询失败回退及验证路径参数。
+da165729f3c4b8f1	apps/server/src/process/externalLauncher.test.ts	752	partial_verified		RevealPathInSystemFileManager 在 Linux 打开父目录，无 D-Bus 选中特定文件、相应路径编码或 WSLg 分流。
+ab9c877b118e2d9d	apps/web/src/remoteOpen.test.ts	93	gap_confirmed		OpenPathInConfiguredEditor 只开本地路径，无合并显式登录名及主机别名生成单一用户名的远程编辑器链接。
+79f83c90f4cb390b	apps/server/src/terminal/Manager.test.ts	837	partial_verified		TerminalCanvas 单次写入完整粘贴，InteractivePtySession 同步写；无跨片段门控与成功、取消、超时、关闭分别释放等待输入。
+03cdc80819e01a40	apps/server/src/terminal/Manager.test.ts	892	partial_verified		TerminalCanvas 普通文本直接发送，InteractivePtySession 单次释放锁；无普通多段写入跨段门控并不加括号地放行后续输入。
+07dcad759c1c68ad	apps/server/src/terminal/Manager.test.ts	948	gap_confirmed		InteractivePtySession 串行写入，不按起始模式和长度缓冲、更短输入优先或关闭超时丢弃暂存。
+23e1a581c5e05bdc	apps/server/src/terminal/Manager.test.ts	1231	partial_verified		InteractivePtySession 关闭时释放终端并清理本地进程树；没有 Linux 和 Windows 分别断言关闭阶段顺序。
+8338542f632b25bb	apps/server/src/terminal/Manager.test.ts	1254	gap_confirmed		InteractivePtySession 支持显式释放，但无按前台进程组识别活跃 shell 子进程并在轮次结算保留终端。
+abdf013d2b971644	apps/server/src/terminal/Manager.test.ts	2218	gap_confirmed		InspectorViewModel 按工作目录或 SSH 计划创建终端，没有提供方实例缺失前拒绝且带实例标识的终端错误。
