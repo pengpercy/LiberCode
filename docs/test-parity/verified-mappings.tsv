@@ -8477,3 +8477,15 @@ ad8981fb62cc33a3	apps/server/src/vcs/GitVcsDriver.test.ts	1379	partial_verified	
 dd4966a6bcd69c6b	apps/server/src/terminal/Manager.test.ts	2302	partial_verified		InteractivePtySession 释放时解绑回调并清理活进程；无在管理器关闭时对已关终端等待宽限后升级清理并核验监听器归零。
 eed0f9078ba3b36f	apps/server/src/vcs/GitVcsDriver.test.ts	1910	gap_confirmed		冻结 :1929–1935 要求命名引用复用原提交、保留既有目标且缺源不创建；ConversationCheckpoint.CaptureAsync 只读取提交并返回元数据，不复制引用。
 fd06fb18491fa686	apps/server/src/vcs/GitVcsDriver.test.ts	1940	partial_verified		T3 排除指定路径后比较待捕获内容，只有内容不变时复用检查点；CaptureAsync 核验干净提交与工作区身份，不能按路径比较未提交文件。
+5eddf8a78e566c7a	apps/server/src/vcs/GitVcsDriverCore.test.ts	5527	partial_verified		GitRollbackPreflight 保留路径尾部空格，GitCommitPreparation 按仓库根列已暂存文件；不从嵌套目录按传入路径选择工作树文件并提交。
+601ce2849df2ca52	apps/server/src/vcs/GitVcsDriverCore.test.ts	7856	partial_verified		GitCommitPreparation 仅读已暂存索引副本，GitQuickPublication 使用整份确认快照；无按工作树路径预览与提交后保留未选暂存项的事务。
+9c40260c1f40abd3	apps/server/src/vcs/GitVcsDriverCore.test.ts	7910	partial_verified		GitCommitPreparation 在合并标记或未合并索引存在时拒绝；原生测试覆盖标记与索引不变，不覆盖选文件事务的全部检出位置、编码和工作树不变量。
+2f8df4ee1a3f4b35	apps/server/src/vcs/GitVcsDriverCore.test.ts	8045	partial_verified		GitCommitPreparation 按操作标记拒绝准备普通提交；无选文件提交入口及同名分支存在时仍保留当前提交和操作标记的联合断言。
+0111e25c1b3629f2	apps/server/src/vcs/GitVcsDriverCore.test.ts	8125	gap_confirmed		T3 提交指定文件时保留其他文件的未合并状态；GitCommitPreparation 发现任何未合并项即拒绝。
+a553c42c9aa98d2c	apps/server/src/vcs/GitVcsDriverCore.test.ts	8195	partial_verified		GitQuickPublication 用普通索引副本，失败不替换原索引；不支持拆分索引，现有拒绝测试未核验两种索引中的指定文件字节。
+b20ff2229bc1bfcd	apps/server/src/vcs/GitVcsDriverCore.test.ts	8236	partial_verified		GitCommitPreparation 只读已暂存索引并绑定已有提交，ThreadDetailsViewModel 不自动暂存；无首次提交遭钩子拒绝后仅保留未跟踪文件的事务。
+1f0178d86487169b	apps/server/src/vcs/GitVcsDriverCore.test.ts	8461	partial_verified		WorktreeManager 可解析本地可见的基准提交，ManagedProjectWorktrees 将其钉入计划；无按指定远端分支刷新并同时用同一新提交作为审查基准的契约。
+b529b774d1a2fae9	apps/server/src/vcs/GitVcsDriverCore.test.ts	1924	partial_verified		GitWorkspaceService 读取本地分支和差异时不获取远端，但无 T3 自动获取间隔置零仍返回配置上游引用的状态契约。
+4d61d846f032eba2	apps/server/src/vcs/GitVcsDriverCore.test.ts	9482	partial_verified		GitWorkspaceService 每次重新列举并限制未跟踪文件数；无失败后递增退避、目录变化即时失效及恢复分支行数统计。
+1792167a27ab522a	apps/server/src/vcs/GitVcsDriver.test.ts	1688	gap_confirmed		T3 在首次提交前恢复原文件、清理新增且保留目录外暂存；GitRollbackPreflight 要求可解析 HEAD，ConversationCheckpoint 只读不恢复。
+81aaa5ecc67e2233	apps/server/src/vcs/GitVcsDriver.test.ts	1810	gap_confirmed		T3 恢复主仓与嵌套子模块并清理检查点引用；ConversationCheckpoint.PreviewAsync 只做单检出预检，无递归恢复或引用清理。
