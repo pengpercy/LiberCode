@@ -9124,3 +9124,9 @@ be3946ba610b7cea	apps/web/src/browser/ServerBrowserSurface.browser.test.tsx	206	
 79d0a0b5e1d06245	apps/server/src/cloud/bootService.test.ts	1016	gap_confirmed		ScheduledWorkerRegistration 的后台服务平台是 macOS/Linux；未发现 Windows Task Scheduler 的服务注册、停止状态和卸载。
 5299593ae56684d7	apps/server/src/cloud/bootService.test.ts	1070	gap_confirmed		未发现通过 Windows 计划任务结束后台服务并从禁用状态重新启用启动的流程。
 e484d845f45275d0	apps/server/src/cloud/bootService.test.ts	1156	partial_verified		桌面 LaunchAgent 指向已解析的 app 可执行文件；没有 T3 在继承 PATH 改变后重新判断已安装服务仍是当前版本的匹配器。
+57b251d7903bde8b	scripts/build-desktop-artifact.test.ts	481	gap_confirmed		LiberCode 发布是原生 .NET 应用，无 Electron ASAR 或把 Cursor 包平台组件移到 ASAR 外的打包阶段。
+50f5309ae22d691a	scripts/build-desktop-artifact.test.ts	557	partial_verified		原生发布按 RID 分别构建；没有 T3 对 Windows 专用 node-pty 库做 ASAR 解包及排除异架构库的步骤。
+beec9d4c4f5076b8	scripts/build-desktop-artifact.test.ts	623	gap_confirmed		原生包无 ASAR；相关 .NET 打包路径不验证 T3 的 Windows ASAR 外置原生库清单。
+6529d2521f84b09a	scripts/build-desktop-artifact.test.ts	655	gap_confirmed		Linux 使用 .NET/本机 PTY 辅助程序及 AppImage，不内嵌 T3 Linux node-pty CLI 归档。
+3647f3d740557b9d	scripts/build-desktop-artifact.test.ts	704	gap_confirmed		Windows 发布不是 T3 的 Electron sidecar 包，未发现声明 WSL runtime 缺失即拒绝归档的检查。
+4516e3003b6df7cb	scripts/build-desktop-artifact.test.ts	1036	gap_confirmed		Linux 打包脚本生成 AppImage；没有将 T3 CLI 归档原样复制并并列写 SHA-256 的入口。
