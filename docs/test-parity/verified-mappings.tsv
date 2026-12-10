@@ -9984,3 +9984,20 @@ eedc5890ec58c45a	apps/web/src/state/sourceControlActions.test.ts	135	partial_ver
 943bfdac4bb526d3	apps/web/src/state/sourceControlActions.test.ts	169	partial_verified		本机源控制和编排有不同入口；未映射 T3 要求二者分别具备授权的客户端分派合同。
 29c8eef8d456a3be	apps/web/src/state/use-orchestration-command.test.ts	43	partial_verified		本机编排按目标线程工作；没有 T3 web 命令从目标环境单独选择 grant 的同一客户端接口。
 285b2f09f7f7f524	apps/web/src/reactCompilerCoverage.test.ts	40	platform_specific		React 编译范围验收仅适用于 T3 web 组件；Avalonia 不运行 React 编译器。
+dbaf6b803c5fb3d8	packages/contracts/src/acpRegistry.test.ts	37	partial_verified		本机有 ACP 注册目录和受管分发；未映射 T3 卸载请求对 agent ID 的规范化与验证。
+932aec2b92131852	packages/contracts/src/device.test.ts	17	platform_specific		本机不使用 Expo 或 Simlock 设备主机设定，不能对应其字段敏感属性声明。
+d9516a230c1d932c	packages/contracts/src/orchestrationV2.test.ts	265	partial_verified		本机持久化线程及 provider 选择；未映射 T3 旧 capability snapshot 缺少 runtimePolicy 时的结构解码。
+ca2eae5eacc3cb01	packages/contracts/src/orchestrationV2.test.ts	589	partial_verified		本机有绑定对话历史的会话恢复点；未证明 T3 的工作区回滚选取表在原生流程等价。
+fee434b4ce0090ed	packages/contracts/src/providerInstance.test.ts	9	gap_confirmed		本机配置有凭证处理，但未映射该 T3 外部凭证引用结构及其隐式敏感标记。
+f28a346e44b50bd9	packages/contracts/src/providerSetup.test.ts	9	partial_verified		本机有独立 provider 登录状态；未映射浏览客户端忽略较新服务端认证分支的兼容性合同。
+29a8e0ae6ba2789b	packages/contracts/src/providerSetup.test.ts	34	partial_verified		本机部分 provider URL 有 HTTP/HTTPS 验证；未证明 T3 的所有登录动作 URL 共用同一 schema 合同。
+0ddbdd3ecc627d2b	packages/contracts/src/pullRequest.test.ts	146	partial_verified		本机有托管平台的 PR 查询；未映射在主机端将 me 和 @Me 解析为已认证账号的筛选合同。
+e83b82b3eacfe159	packages/contracts/src/rpc.test.ts	10	gap_confirmed		本机未暴露 T3 资产和附件上传 WS RPC 结果，不能对应其各自服务路由的限制。
+1ea77a0a1e8af4da	packages/contracts/src/rpc.test.ts	44	gap_confirmed		本机编排是绑定本地进程的 JSON-RPC；不实现 T3 公共 dispatchCommand 的内部命令 schema 边界。
+33cc9d6d521f195a	packages/contracts/src/rpc.test.ts	73	partial_verified		本机工作树管理可从配置和默认值选择路径；与 T3 WS RPC 省略目录参数的请求合同不同。
+424e5e60c997a71b	packages/contracts/src/scheduledTask.test.ts	25	gap_confirmed		本机调度接口未映射 T3 Webhook 去重模板语法及非法模板拒绝矩阵。
+8e7eb67e2794f7f0	packages/contracts/src/settings.test.ts	80	gap_confirmed		未找到本机以 T3 旧版可解码格式保存外部凭证引用的结构。
+0f16c012bdc88f95	packages/contracts/src/settings.test.ts	240	gap_confirmed		本机 SSH 环境配置不对应 T3 远程设备主机对象的旧版解码与唯一 ID 校验。
+ff10710e965ad392	packages/contracts/src/settings.test.ts	294	partial_verified		本机项目配置对工作树脚本有独立批准；未映射 T3 API 按脚本字段决定 settings scope 的规则。
+7d90a3004b80f79e	packages/shared/src/nodeRuntime.test.ts	72	partial_verified		本机部分 provider 启动会定位可执行文件；未证明保留 T3 Node 启动别名路径的合同。
+58b676b9c201ef83	packages/shared/src/nodeRuntime.test.ts	89	gap_confirmed		未找到本机与 T3 standalone Node 启动检查同等的别名回指判定。
