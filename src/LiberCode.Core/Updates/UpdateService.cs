@@ -192,6 +192,10 @@ public sealed class UpdateService : IDisposable
             using (var response = await OpenDownloadAsync(asset.DownloadUrl, restrictRedirects: package is not null, transferToken).ConfigureAwait(false))
             {
                 response.EnsureSuccessStatusCode();
+                // This request has no Range. Do not publish partial or empty
+                // success responses as complete files, even without size metadata.
+                if (response.StatusCode != HttpStatusCode.OK)
+                    throw new IOException("The update response did not contain a complete file.");
                 watchdog.Change(idleLimit, Timeout.InfiniteTimeSpan);
                 var totalBytes = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
                 if (asset.Size > 0 && response.Content.Headers.ContentLength is > 0 and var declaredLength && declaredLength != asset.Size)

@@ -10063,9 +10063,9 @@ e0a700618fa429d5	apps/desktop/src/wsl/DesktopWslEnvironment.test.ts	157	gap_conf
 1278ca574482cda5	apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts	134	gap_confirmed		未找到对 T3 旧版连接目录多种成员的迁移入口。
 25d60badb2c56589	apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts	251	gap_confirmed		未找到本机连接目录保留不可解密旧目录同时创建新目录的流程。
 db97bb78e376e0a6	apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts	304	gap_confirmed		未找到本机在保存新 T3 连接目录时保留无法解码原文件的流程。
-14f79096bf1bf8f5	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	147	verified		UpdateServiceTests.UpdateDownloadTimesOutAfterSixtySecondsWithoutHeaders：离线假时钟推进后实测 59.999 秒不终止，第 60 秒取消请求、抛出明确超时且不发布文件。
-adec049fda6a1aad	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	158	verified		UpdateServiceTests.UpdateDownloadWithRegularChunksLivesBeyondTheIdleLimit：离线每 30 秒一块数据、模拟持续 180 秒，超时随收到数据续期且成品字节一致。
-8c1d19342b7dbc06	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	171	partial_verified		本机下载流写到目标文件；未实现按已有字节位置续传的测试矩阵。
+14f79096bf1bf8f5	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	147	verified	UpdateServiceTests.UpdateDownloadTimesOutAfterSixtySecondsWithoutHeaders	UpdateServiceTests.UpdateDownloadTimesOutAfterSixtySecondsWithoutHeaders：离线假时钟推进后实测 59.999 秒不终止，第 60 秒取消请求、抛出明确超时且不发布文件。
+adec049fda6a1aad	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	158	verified	UpdateServiceTests.UpdateDownloadWithRegularChunksLivesBeyondTheIdleLimit	UpdateServiceTests.UpdateDownloadWithRegularChunksLivesBeyondTheIdleLimit：离线每 30 秒一块数据、模拟持续 180 秒，超时随收到数据续期且成品字节一致。
+8c1d19342b7dbc06	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	171	partial_verified	UpdateServiceTests.UpdateDownloadRejectsSuccessWithoutACompleteFile	Native full-download regression rejects unsolicited 206 and bodyless 204, keeps the previous file, and leaves no partial asset. Does not yet request a Range or resume a stalled partial.
 67c23e4ff57f80f7	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	194	gap_confirmed		本机未实现续传，也未找到 T3 对已下载前段与目标发布包进行匹配的路径。
 050a33fa2fac045d	apps/desktop/src/electron/ElectronHttpExecutor.test.ts	203	gap_confirmed		本机未实现 T3 差分下载的固定重试上限和只续传本次有所有权的前缀。
 ae03257cac657006	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	359	partial_verified		本机动态编排会等待临时 MCP 工具注册后提交请求；未映射 T3 恢复的 SDK 会话对所有 MCP server 首次就绪的条件。

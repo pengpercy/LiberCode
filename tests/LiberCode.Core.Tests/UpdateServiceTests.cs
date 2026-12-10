@@ -316,6 +316,36 @@ public sealed class UpdateServiceTests
     }
 
 
+    [Theory]
+    [InlineData(HttpStatusCode.PartialContent)]
+    [InlineData(HttpStatusCode.NoContent)]
+    public async Task UpdateDownloadRejectsSuccessWithoutACompleteFile(HttpStatusCode status)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-update-incomplete-response-");
+        try
+        {
+            var asset = new GitHubReleaseAssetDto("fixture.zip", "https://fixture.invalid/update", 0, null);
+            var target = Path.Combine(directory.FullName, asset.Name);
+            byte[] prior = [1, 2, 3, 4, 5, 6];
+            await File.WriteAllBytesAsync(target, prior);
+            using var updater = new UpdateService(new ControlledDownloadHandler(_ =>
+            {
+                var payload = status == HttpStatusCode.PartialContent ? new byte[] { 3, 4 } : [];
+                var content = new ByteArrayContent(payload);
+                if (status == HttpStatusCode.PartialContent)
+                    content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(2, 3, 6);
+                return Task.FromResult(new HttpResponseMessage(status) { Content = content });
+            }), downloadTime: new DownloadClock());
+
+            var error = await Record.ExceptionAsync(() => updater.DownloadAssetAsync(asset, directory.FullName));
+            Assert.True(error is IOException { Message: "The update response did not contain a complete file." },
+                "A new file download must reject HTTP 206 or 204 before replacing the cached file.");
+            Assert.Equal(prior, await File.ReadAllBytesAsync(target));
+            Assert.Equal(target, Assert.Single(directory.EnumerateFiles()).FullName);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task UpdateDownloadTimesOutAfterSixtySecondsWithoutHeaders()
     {
