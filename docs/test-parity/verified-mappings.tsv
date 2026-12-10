@@ -9154,3 +9154,9 @@ a2612d04d44f3106	apps/server/src/cloud/bootService.test.ts	932	gap_confirmed		�
 be2e4aa434640dbd	scripts/build-desktop-artifact.test.ts	786	gap_confirmed		原生单文件发布无 Node sidecar 和 T3 压缩包依赖解析；没有解包 sidecar 后检查 Node 模块可解析的发布阶段。
 df06dc39e616d3e7	scripts/build-desktop-artifact.test.ts	805	partial_verified		Linux 打包按 x86_64 与 aarch64 分流；没有扫描所有 ASAR 外置 ELF、识别并拒绝混入的其他架构库。
 0e7fe499c62ed7e3	scripts/build-desktop-artifact.test.ts	823	gap_confirmed		macOS 打包原生 .app，不含 T3 JavaScript server bundle；没有相同的运行前模块解析验证。
+28af7da35f818e02	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	246	platform_specific		Relay 在更新时间限内仍排入部分状态转换的 iOS Live Activity 作业；桌面工作状态显示无 APNs 发送队列。
+d68686e1afb0da05	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	290	platform_specific		APNs relay 对仅有时间戳变化的更新应用节流时间窗；本机聊天状态没有该移动投递协议。
+6712086b77953082	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	320	platform_specific		通知权限仍有时停用移动 Live Activity 会同时关闭活动并排入 iOS 提醒；LiberCode 无相应设备登记和关闭队列。
+6df5658b657f5eaf	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	382	platform_specific		APNs relay 用移动设备通知权限决定不排提醒；桌面窗口提示与该 OS 权限及 relay 队列不是同一机制。
+e48455dc472675d2	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	424	platform_specific		iOS 活动无法投递时用 APNs 提示输入和批准；LiberCode 桌面批准界面没有手机 fallback。
+60970ffe48469e3a	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	479	platform_specific		移动推送绑定最新发布线程而不是过期聚合行；桌面没有该移动通知投影。
