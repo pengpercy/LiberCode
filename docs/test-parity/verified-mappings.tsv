@@ -9061,3 +9061,21 @@ d2196a19009f3b16	apps/server/src/vcs/GitVcsDriverCore.test.ts	5929	partial_verif
 3451eabe75f51be9	apps/server/src/vcs/GitVcsDriverCore.test.ts	6142	partial_verified		GitQuickPublication 设无提示保护；不是后台上游状态获取时的完整非交互环境。
 85482cb4d9f8e3c0	apps/server/src/vcs/GitVcsDriverCore.test.ts	7510	partial_verified		ManagedProjectWorktrees 有边界清理并保留外部数据，但拒绝强制移除；无同一移除工作树与登记而保留连接目标的合同。
 548a95e166b259a4	apps/server/src/vcs/GitVcsDriverCore.test.ts	4778	partial_verified		WorktreeManager 有字面修订边界；未证明冻结两个差异入口对看似选项的引用都拒绝且文件不变。
+a4a56e3f89cc8388	apps/server/src/pullRequest/PullRequestService.test.ts	120	gap_confirmed		PullRequestDetail 无维护者可改字段，也无只更新此布尔值再读回。
+ccef12b8445036f7	apps/server/src/pullRequest/PullRequestService.test.ts	848	gap_confirmed		GitPublicationPullRequests 处理创建，HasMergedHeadAsync 识别已有合并；无按主机能力选择去除代理署名的合并动作。
+913e06f9d876c3dd	apps/server/src/pullRequest/PullRequestService.test.ts	1000	gap_confirmed		PublishedHeadChanged 保护发布和创建 PR；无合并和审阅共同核验预期头、拒绝过短或过期引用并返回现头。
+4e7da3efce67b2a1	apps/server/src/pullRequest/PullRequestService.test.ts	1038	gap_confirmed		GitHubSourceControlService 提供状态快照；无确认前只刷新、确认后按主机合并时间发布结算。
+cb3a2afbe8ef7c94	apps/server/src/pullRequest/PullRequestService.test.ts	1093	gap_confirmed		WorktreeManager 删除本机分支；没有按主机、查看者及堆叠状态决定 PR 分支删除的结果。
+234d1a4137c3418b	apps/server/src/pullRequest/PullRequestService.test.ts	1238	partial_verified		GitHubSourceControlService 返回读取错误；没有限流后暂停新读、复用错误且人工动作仍独立可用。
+24b31ea66387413a	apps/server/src/pullRequest/PullRequestService.test.ts	2811	gap_confirmed		ComposerPullRequests 仅检出范围的建议快照；无提交或凭据变化时失效的托管差异成员缓存。
+bdb103e4394c8ed5	apps/server/src/pullRequest/PullRequestService.test.ts	3041	gap_confirmed		ComposerPullRequests 保存单个仓库快照；无法在 PR 变更或推送后按已知仓库失效兄弟检出数据而不重扫。
+ca4d3ad8a5aa957c	apps/server/src/pullRequest/PullRequestService.test.ts	3242	partial_verified		ComposerPullRequests 按项目和检出取快照；无过滤读取观察到配置变化时清除完整性但保留相同项目关联。
+7ee546040ed71a45	apps/server/src/pullRequest/PullRequestService.test.ts	3440	gap_confirmed		PullRequestListProjection 只呈现列表；无堆叠操作不等无关发现且同仓多个检出一起刷新。
+5f86677c2a865034	apps/server/src/pullRequest/PullRequestService.test.ts	3544	partial_verified		GitHubSourceControlService 识别新旧 Azure 域名；无每类动作和失效通知保持规范化仓库、PR 号及缓存别名范围。
+28edd540770ad272	apps/server/src/pullRequest/PullRequestService.test.ts	3714	partial_verified		GitHubSourceControlService 识别旧 Azure 域；没有索引冷或陈旧时只刷新同组织新旧选择器。
+91c2417a8591d1e5	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	769	gap_confirmed		GitLabReviewService 只读审阅，无评论发布或单独传递正文。
+1f1f76ac2015a4a7	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1209	gap_confirmed		InspectorGitLab 加载已有条目，无行评论、总评与最终决定的顺序提交。
+3dab743ff9ce3734	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1304	gap_confirmed		GitLabReviewService 只复核检出及读条目；无按已审阅提交发布决定。
+42975327ee2054a3	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1327	gap_confirmed		GitReviewAnchor 仅定位本地差异，GitLabReviewService 只读校验；无头变化后拒绝发布行评论的结果。
+1e46d2750470b095	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1599	gap_confirmed		GitLabReviewService 读取标签，无对照项目后一次增量新增。
+66ae7ca376b0097a	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1662	gap_confirmed		GitLabReviewService 只读标签，无无需额外查询的增量移除。
