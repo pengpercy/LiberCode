@@ -9943,3 +9943,12 @@ a96dfb55f8a09ab6	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	304	part
 cc3be374ac8c357c	apps/server/src/mcp/toolkits/previewControls/handlers.test.ts	26	gap_confirmed		本机预览没有映射 T3 preview control 服务的全局开关与项目覆盖组合。
 8b8d01971e50d440	apps/server/src/mcp/toolkits/preview/tools.test.ts	19	gap_confirmed		本机没有 T3 preview toolkit，无法对应其 provider 兼容对象 schema 检查。
 e88de5a9c29d0fc8	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1544	gap_confirmed		本机有 PR 工作流；未找到此 toolkit 通过同一调用回复并解决指定审查线程的入口。
+ad53003e21d22e87	apps/server/src/mcp/toolkits/issues/handlers.test.ts	213	gap_confirmed		未找到本机 T3 issue toolkit 读取 Linear URL 或单次请求预算下的路径。
+90b61d2ac1e07528	apps/server/src/mcp/toolkits/issues/handlers.test.ts	348	gap_confirmed		本机没有 T3 issue toolkit 入口，未映射该类凭证的 issues capability 守卫。
+6ab03ae7849eda91	apps/server/src/mcp/toolkits/issues/handlers.test.ts	375	gap_confirmed		未找到按 issue URL 创建带源 agent 及 token 线程归属的链接。
+ad0bdc17d78a9209	apps/server/src/mcp/toolkits/issues/handlers.test.ts	409	gap_confirmed		未找到 T3 issue toolkit 从其他项目借用 tracker 且只允许读取的作用域机制。
+346d4aa37d7e33b7	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	64	gap_confirmed		本机无此 workflow toolkit；未映射针对同一调用者的运行只读访问与变更限制。
+2a05ad7bca86b8f6	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	99	gap_confirmed		本机无此 workflow toolkit；未映射 hook 路径只向具备授权的调用者展示的规则。
+e086bddde41e40f6	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	113	gap_confirmed		本机无此 workflow toolkit；未映射按管理员配置上限批准 workflow 启动的守卫。
+932cfd1a3c89b588	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	138	gap_confirmed		本机无此 workflow toolkit；未映射服务端拒绝在缺用户交互客户端时派发相关请求的规则。
+ae05e5bb25437d6a	apps/server/src/mcp/toolkits/orchestrator/tools.test.ts	7	gap_confirmed		本机编排工具未暴露 t3_thread_update，未找到按动作校验重命名和重新生成标题字段的 schema。
