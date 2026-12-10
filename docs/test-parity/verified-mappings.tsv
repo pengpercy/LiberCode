@@ -9025,3 +9025,21 @@ a9cbeaa1dfbea233	apps/server/src/vcs/GitVcsDriverCore.test.ts	7013	partial_verif
 821b370a046ebe52	apps/server/src/vcs/GitVcsDriverCore.test.ts	7174	partial_verified		WorktreeManager 初始化递归子模块；未验证恢复半克隆及本机编辑不变。
 c0b91c21456f80e9	apps/server/src/vcs/GitVcsDriverCore.test.ts	7459	partial_verified		ManagedProjectWorktrees 拒绝清含本地数据的布局；无成功移除后只清残留链接并保留外部目标和普通文件的行为。
 75f5e7c32d45dbb2	apps/server/src/vcs/GitVcsDriverCore.test.ts	7609	partial_verified		ManagedProjectWorktrees 复核源仓及检出身份；未验证从不归属仓库移除拒绝并保留注册的同一场景。
+d9b9d584a6317b96	apps/server/src/vcs/GitVcsDriverCore.test.ts	7559	partial_verified		RemoveWorktreeCoreAsync 非强制失败不做额外清理；未验证忽略的连接点及未跟踪草稿并存时失败仍保留链接。
+f23a80494e03fd06	apps/server/src/vcs/GitVcsDriverCore.test.ts	7588	partial_verified		RemoveValidatedWorktreeAsync 按公共目录确认再删，仍取仓库根执行；未覆盖自目标目录发起移除时切安全目录并清注册。
+87d96a96c27ee038	apps/server/src/vcs/GitVcsDriverCore.test.ts	7635	gap_confirmed		RemoveWorktreeCoreAsync 只移除并按退出码返回；无未注册或已不存在目标仍成功及顺带清过期注册。
+f69a6667ab0b90e0	apps/server/src/vcs/GitVcsDriverCore.test.ts	7665	partial_verified		GitLocalPublicationPush 处理发布上游；无普通与受限获取配置按需仅追加一个映射及重复设定不变。
+7d91c1561d47c360	apps/server/src/vcs/GitVcsDriverCore.test.ts	7729	gap_confirmed		WorktreeMutationQueue 是进程内排队；无外部配置锁失败后重试并持久化预期值。
+9e21a41fbba7b1bd	apps/server/src/vcs/GitVcsDriverCore.test.ts	7801	partial_verified		GitRepositoryKey 规范化配置仓库标识；无跨 SSH/HTTPS 变体复用同一远端、独立 fork 保留且列表无重复。
+55e64b7a9212b561	apps/server/src/vcs/GitVcsDriverCore.test.ts	8098	partial_verified		GitSelectiveStage 按字面操作片段，GitCommitPreparation 只预览暂存；无未跟踪字面路径先隔离预览再按文件提交。
+c7006aecfe670789	apps/server/src/vcs/GitVcsDriverCore.test.ts	8410	partial_verified		GitCommitPreparation 读私有索引副本并重验原索引；不在预览纳入未暂存改动且拒绝拆分索引。
+3dcfb4ade82714c3	apps/server/src/vcs/GitVcsDriverCore.test.ts	8441	gap_confirmed		CaptureIdentityAsync 需要现有 HEAD；无未首次提交时预览初始文件但不建原索引，以及选择首次提交。
+9904a5766c7399da	apps/server/src/vcs/GitVcsDriverCore.test.ts	8566	partial_verified		WorktreeManager 可按指定基准建工作树；未把跟踪 ref 等内容投影到 Changes 和领先统计并保留原基准。
+e3c7637a735b206d	apps/server/src/vcs/GitVcsDriverCore.test.ts	8895	partial_verified		GitPublicationWorkflow 区分远端与基分支；未证明发布保留本地和远端基准并记基准来源供 Changes 使用。
+db75d60423208203	apps/server/src/vcs/GitVcsDriverCore.test.ts	9357	partial_verified		GitQuickPublication 计划及回执有明确目标；未覆盖指定次远端时设置上游并保证默认远端无该分支。
+90e1ddec7260226a	apps/server/src/vcs/GitVcsDriverCore.test.ts	9393	gap_confirmed		GitQuickPublication 对发布远端和跟踪上游不同直接拒绝；不支持选择单独发布远端同时保留原跟踪上游。
+2d2ba788f79b5edd	apps/server/src/vcs/GitVcsDriverCore.test.ts	9473	gap_confirmed		ProjectMachine 通用进程包装无 Windows Git 长路径配置叠加。
+27305725e7707e93	apps/server/src/vcs/GitVcsDriverCore.test.ts	2126	partial_verified		ProjectMachine 取消时清理进程树；无普通停止不应答后仍无迟到副作用的超时夹具。
+9b0f3fa84ff00c96	apps/server/src/vcs/GitVcsDriverCore.test.ts	2164	gap_confirmed		GitWorkspaceService 部分异常路径会转入标准错误；未见只保留退出码和诊断长度而不带参数或原始错误的边界。
+9b05a175a866fc29	apps/server/src/vcs/GitVcsDriverCore.test.ts	1256	gap_confirmed		GitWorkspaceService 有独立差异查询；未见当前分支拉取结果同时保证不扫描工作树的契约。
+d68162ae724233f5	apps/server/src/vcs/GitVcsDriverCore.test.ts	1191	gap_confirmed		WorktreeMutationQueue 串行工作树修改；无状态获取退出后才启动拉取并保持顺序的共同调度。
