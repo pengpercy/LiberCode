@@ -15,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -37,12 +37,12 @@ internal static partial class ChatControlChecks
             var vm = new MainWindowViewModel(engine) { ActiveThread = thread };
             workspace = vm;
             RightPanelTabs inspector;
-            if (tabFlush)
+            if (tabFlush || hideFlush)
             {
                 var main = new MainWindow { Width = 1180, Height = 690, DataContext = vm };
                 window = main;
                 inspector = main.FindControl<RightPanelTabs>("Inspector")!;
-                vm.SelectInspectorTabCommand.Execute("Diff");
+                if (tabFlush) vm.SelectInspectorTabCommand.Execute("Diff");
             }
             else
             {
@@ -59,6 +59,33 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (hideFlush)
+            {
+                const string pending = "flush before closing the inspector";
+                editor.Text = pending;
+                var hidden = false;
+                var savedWhenHidden = false;
+                void WatchPanel(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.IsRightPanelOpen) || vm.IsRightPanelOpen || hidden) return;
+                    hidden = true;
+                    savedWhenHidden = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchPanel;
+                try
+                {
+                    var closeInspector = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && AutomationProperties.GetName(button) is "关闭右侧检查器" or "Close right sidebar");
+                    Click(window, closeInspector, settleMs: 0);
+                    Await(() => hidden, "the actual close-inspector button hides the panel");
+                }
+                finally { vm.PropertyChanged -= WatchPanel; }
+                Require(savedWhenHidden && !vm.IsInspectorTextEditing,
+                    "closing the inspector saves the pending edit before its editor disappears");
+                Require(File.ReadAllText(neighbor) == "untouched", "closing the inspector changes no adjacent record");
+                return;
+            }
 
             if (tabFlush)
             {

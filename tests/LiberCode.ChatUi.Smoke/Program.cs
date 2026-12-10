@@ -578,6 +578,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only == "inspector-hide-flush")
+{
+    ChatControlChecks.InspectorExistingTextSave(hideFlush: true);
+    return 0;
+}
 if (only == "inspector-tab-flush")
 {
     ChatControlChecks.InspectorExistingTextSave(tabFlush: true);

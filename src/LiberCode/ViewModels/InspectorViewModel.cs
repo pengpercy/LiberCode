@@ -655,7 +655,22 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void ToggleRightPanel()
+    private async Task ToggleRightPanelAsync()
+    {
+        var request = ++_inspectorOpenFileRequest;
+        if (IsRightPanelOpen && IsFilesTab && IsFileViewerVisible && IsInspectorTextEditing &&
+            ActiveInspectorFile is { } active)
+        {
+            var key = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
+                key != CaptureInspectorEditKey() || active != ActiveInspectorFile || !IsRightPanelOpen || !IsFilesTab)
+                return;
+            if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
+        }
+        ToggleRightPanelCore();
+    }
+
+    private void ToggleRightPanelCore()
     {
         IsRightPanelOpen = !IsRightPanelOpen;
         if (!IsRightPanelOpen)

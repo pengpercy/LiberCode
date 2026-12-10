@@ -251,7 +251,7 @@ public sealed partial class MainWindowViewModel
         // predecessor is only used when the removed tab was the final slot.
         ActiveRightPanelTab = _panelOrder.Count == 0 ? "" : _panelOrder[Math.Min(index, _panelOrder.Count - 1)];
         if (_panelOrder.Count == 0 && IsRightPanelOpen)
-            ToggleRightPanel();
+            ToggleRightPanelCore();
     }
 
     [RelayCommand]
