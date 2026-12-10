@@ -9869,3 +9869,13 @@ be934ccf659c6ff9	packages/client-runtime/src/state/resumeThread.test.ts	60	parti
 ca3224e36de8cc58	packages/client-runtime/src/state/resumeThread.test.ts	77	partial_verified		本机有独立的队列恢复入口；未用 T3 在无需续轮时直接恢复 held queue 的分支验证。
 f65e0bde116b8cab	apps/server/src/orchestration-v2/ProjectCommands.test.ts	87	partial_verified		本机项目绑定校验工作区归属；未验证 T3 活跃项目已经持有根路径时拒绝另一项目的命令入口。
 3bfa863b2588158f	apps/server/src/orchestration-v2/ProjectCommands.test.ts	123	partial_verified		桌面项目有持久创建和更新；不存在 T3 的服务命令同时规定创建必须不存在、其他操作必须存在的测试入口。
+67bc2f96df337bd4	apps/server/src/issue/linkedThreads.test.ts	12	gap_confirmed		桌面可展示本机线程；没有 T3 关联到同一 issue 的全部线程按最新活动排序的查询。
+dd176652142f3ba4	apps/server/src/orchestration-v2/WorktreeBranchSync.test.ts	20	partial_verified		本机工作树管理保留根分支与 detached 状态；未验证 T3 对共享工作树分支名冲突的同步矩阵。
+c9fee60792760cd0	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	140	partial_verified		本机 edit fork 可保留之前的可见对话；未验证首次发送才在 Claude SDK 中原生分叉的桥。
+bf997145b7787747	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	282	partial_verified		Composer edit fork 会选择本机可见边界；未实现按选定 Codex app-server native turn boundary 新建原生分叉。
+34c98226d2eb7ac7	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	462	gap_confirmed		桌面可另开本机 fork，但没有 Claude 原生 fork 的 SDK 回退到 fork-local 轮次。
+b4acc8d749bedb5d	apps/server/src/orchestration-v2/testkit/ThreadMergeBack.integration.test.ts	249	gap_confirmed		桌面交接可附接可见历史；无将两个并行 sibling fork 增量合并回原生 provider 线程的流程。
+a14e04ad847f092b	apps/server/src/provider/CodexThreadRevert.test.ts	45	partial_verified		本机可用持久 turn 锚点核对 Codex 历史；无通过 app-server newest-first 分页定位原生 revert 边界的服务。
+2fd840d6d8c8fab7	apps/server/src/provider/CodexThreadRevert.test.ts	78	gap_confirmed		本机本地编辑恢复不调用 Codex thread revert，不计算跨页保留轮的下一轮作为 revert 边界。
+cdb294560c9070d3	apps/server/src/provider/CodexThreadRevert.test.ts	111	partial_verified		本机在历史锚点缺失时拒绝无依据原生续接；未验证该情况对 T3 Codex revert 请求的专用拒绝。
+321c6f7b9b3d5f66	apps/server/src/provider/CodexThreadRevert.test.ts	129	gap_confirmed		本机没实现跨页 Codex 原生 rewind，不能验证最早已知轮及重试只保留更老轮次的组合。
