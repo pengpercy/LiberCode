@@ -9496,3 +9496,14 @@ f2023fcf3fa659b9	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	176	gap_confirm
 7950494c7cfa3840	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	228	gap_confirmed		没有 T3 portal request/Response 路径关联与提前应答迁移。
 a82211ba9c60d436	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	246	partial_verified		本机截图失败返回失败值，并不绕过系统选择器；没有 T3 portal 拒绝后抑制扩展或选择器 fallback 的具体链路。
 9e51239b480262df	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	256	gap_confirmed		桌面没有带 Registry 的 portal 注册协商，也未区分旧版缺能力和明确拒绝。
+125198052880a844	apps/desktop/src/snapShot/CaptureShortcutConfig.test.ts	36	gap_confirmed		本机不编辑桌面环境截图快捷键配置，无先只读预览、用户批准变化及保留文件备份的写入入口。
+376868d55a5cbd21	apps/desktop/src/snapShot/CaptureShortcutConfig.test.ts	51	gap_confirmed		没有 T3 在配置预览后锁定原始内容、外部编辑时拒绝覆盖的快捷键修改流程。
+bfa0059c93e9c540	apps/desktop/src/snapShot/CaptureShortcutConfig.test.ts	58	gap_confirmed		桌面不会更改 compositor dotfiles；不解析或展示其符号链接写入目标。
+cd1d8d833145c385	apps/desktop/src/snapShot/CaptureShortcutConfig.test.ts	68	gap_confirmed		没有 Niri 配置编辑或无效语法时拒绝应用的 T3 路径。
+3ddf23fc279af5c1	apps/desktop/src/snapShot/CaptureShortcutConfig.test.ts	75	gap_confirmed		本机使用可用外部截图工具，不检查 Hyprland 未改 .conf 的全局按键冲突。
+925915ba07cdba2b	apps/desktop/src/snapShot/CaptureShortcutConfig.test.ts	112	gap_confirmed		无 Niri include 配置树快捷键冲突探查，因而没有双文件均不改动的预览合同。
+bcf59a238b495b5b	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	69	gap_confirmed		桌面不安装 T3 的 Hyprland 专用截图辅助程序，未验证其离线路径及能力探测。
+02474bce065d4392	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	77	gap_confirmed		本机不管理所发现截图工具的安装，未提供只更新或移除专用 helper 的操作。
+6c76a06680f1db16	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	89	gap_confirmed		桌面不会在截图前自动升级 T3 helper，因此没有旧文件修复的入口。
+9a5046070726dbbb	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	97	gap_confirmed		本机截图不解析 Hyprland 正在使用的配置语言和用户快捷键。
+11ad5e3836897836	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	119	gap_confirmed		本机区域截图获得 PNG，不查询逐窗口可访问性元数据，也没有通过已安装 helper 聚焦窗口。
