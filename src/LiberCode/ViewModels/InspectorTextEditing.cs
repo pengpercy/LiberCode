@@ -253,7 +253,8 @@ public sealed partial class MainWindowViewModel
     {
         if (IsSavingInspectorText) return;
         ResetInspectorTextEdit(keepDraft: false);
-        InspectorTextSaveStatus = "";
+        // Cancel discards only unsaved edits; any completed autosave is now the preview source.
+        ReloadInspectorFilePreview(ActiveInspectorFile);
     }
 
     private void ResetInspectorTextEdit(bool keepDraft)

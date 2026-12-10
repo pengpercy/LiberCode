@@ -10,7 +10,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -23,7 +23,7 @@ internal static partial class ChatControlChecks
             const string project = "save-fixture";
             engine.WriteSetting($"project.location:{project}", root);
             var thread = engine.CreateThread(project, "Fixture", "Save an existing file", Selection);
-            var target = Path.Combine(root, " plan.txt");
+            var target = Path.Combine(root, cancelAfterAutosave ? "README.md" : " plan.txt");
             var neighbor = Path.Combine(root, "plan.txt");
             var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
             File.WriteAllText(target, "旧内容\n", utf8Bom);
@@ -43,6 +43,29 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (cancelAfterAutosave)
+            {
+                const string committed = "# Kept from autosave";
+                const string pending = "# Discard this latest draft";
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                editor.Text = committed;
+                Await(() => feedback.Text is "已保存。" or "Saved." && !vm.IsSavingInspectorText,
+                    "the first Markdown edit finishes autosave while the editor remains open");
+                Require(File.ReadAllText(target) == committed && editor.IsEffectivelyVisible,
+                    "the committed Markdown content is on disk before returning to preview");
+                editor.Text = pending;
+                var cancel = inspector.FindControl<Button>("CancelInspectorTextEdit")!;
+                Click(window, cancel, settleMs: 0);
+                Await(() => !vm.IsInspectorTextEditing, "Cancel returns to the existing file preview");
+                Pump(650);
+                Require(File.ReadAllText(target) == committed && vm.ActiveInspectorFile?.FullPath == target,
+                    "Cancel keeps the saved text and never writes the discarded draft");
+                Require(vm.InspectorFileText.Contains(committed, StringComparison.Ordinal) &&
+                    !vm.InspectorFileText.Contains(pending, StringComparison.Ordinal) && string.IsNullOrEmpty(feedback.Text),
+                    "the Markdown file preview shows the last autosaved text after leaving the editor");
+                return;
+            }
 
             if (readonlyRetry)
             {

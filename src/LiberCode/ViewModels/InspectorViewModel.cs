@@ -532,6 +532,11 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
         ResetInspectorTextEdit(keepDraft: true);
+        ReloadInspectorFilePreview(value);
+    }
+
+    private void ReloadInspectorFilePreview(InlineFileReference? value)
+    {
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";

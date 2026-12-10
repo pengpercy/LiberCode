@@ -558,6 +558,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only == "inspector-cancel-after-autosave")
+{
+    ChatControlChecks.InspectorExistingTextSave(cancelAfterAutosave: true);
+    return 0;
+}
 if (only == "inspector-text-readonly-retry")
 {
     ChatControlChecks.InspectorExistingTextSave(readonlyRetry: true);
