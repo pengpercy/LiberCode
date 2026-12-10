@@ -13,6 +13,8 @@ public sealed record GitLabInspectorRow(GitLabReviewItem Item)
     public string Kind => UiText.T(Item.Kind == GitLabReviewKind.Issue ? "GitLab 议题" : "合并请求");
     public string Labels => string.Join(" · ", Item.Labels);
     public string Owner => string.Join(", ", Item.Assignees);
+    public bool ShowForkBadge => Item.IsCrossRepository;
+    public string ForkBadge => UiText.T("来自派生仓库");
     public string Badge => Item.Draft ? UiText.T("草稿") : Item.NeedsTriage ? UiText.T("待分类") : "";
 }
 

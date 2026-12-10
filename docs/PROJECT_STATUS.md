@@ -3826,3 +3826,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: terminal Manager.test.ts:2073. A default native PTY does not inherit an unrelated tmux or Zellij session marker. User configuration and ordinary environment remain.
 - An inert shell on a real Linux PTY records child variables, including the preserved configuration and independent TERM; the desktop environment remains unchanged.
+
+### W549: Mark cross-project GitLab merge requests without widening read scope
+
+- Original parity rework: GitLabSourceControlProvider.git.test.ts:21. Mark a fork only if its source project ID is known and differs from the already verified target. No extra read or external request.
+- Mocked GitLab transport and native controls verify the badge on the cross-project row only; existing project consent, triage and stale-origin protections remain.

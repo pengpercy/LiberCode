@@ -11,6 +11,8 @@ public enum GitLabReviewKind { Issue, MergeRequest }
 public sealed record GitLabReviewItem(GitLabReviewKind Kind, int Number, string Title, string Url,
     IReadOnlyList<string> Labels, IReadOnlyList<string> Assignees, IReadOnlyList<string> Reviewers, bool Draft)
 {
+    public bool IsCrossRepository { get; init; }
+
     public bool NeedsTriage => Kind == GitLabReviewKind.Issue
         ? Assignees.Count == 0 || Labels.Count == 0
         : !Draft && Reviewers.Count == 0;
@@ -152,9 +154,13 @@ public sealed class GitLabReviewService
                 throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
             var title = Clean(Text(row, "title"), 280);
             if (title.Length == 0) throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+            var sourceProject = merge ? Number(row, "source_project_id") : 0;
             rows.Add(new(kind, (int)iid, title, url, Strings(row, "labels", null),
                 Strings(row, "assignees", "username"), merge ? Strings(row, "reviewers", "username") : [],
-                merge && Property(row, "draft").ValueKind == JsonValueKind.True));
+                merge && Property(row, "draft").ValueKind == JsonValueKind.True)
+            {
+                IsCrossRepository = sourceProject > 0 && sourceProject != project
+            });
         }
         return rows;
     }

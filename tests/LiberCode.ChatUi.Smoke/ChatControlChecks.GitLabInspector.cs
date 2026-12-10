@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    private static void GitLabInspectorReadOnly()
+    internal static void GitLabInspectorReadOnly()
     {
         if (!OperatingSystem.IsLinux()) return;
         using var folder = new GitLabSmokeFolder();
@@ -47,11 +47,18 @@ internal static partial class ChatControlChecks
             token.Text = "glpat-smoke-fake";
             Pump(70);
             ClickButton("ReadGitLabProjectButton");
-            WaitFor(() => workspace.GitLabRows.Count == 2);
+            WaitFor(() => workspace.GitLabRows.Count == 3);
             Require(token.Text == "" &&
                 handler.Requests.Count == 3 && handler.Requests.All(request => request.Method == HttpMethod.Get &&
                     request.Host == "gitlab.com" && request.Token == "glpat-smoke-fake"),
                 "actual load reads only exact GitLab project via GET with a one-read token");
+
+            var forkBadges = inspector.GetVisualDescendants().OfType<TextBlock>()
+                .Where(label => label.IsEffectivelyVisible && label.Text is "来自派生仓库" or "From a fork")
+                .ToArray();
+            Require(forkBadges.Length == 1 && forkBadges[0].DataContext is GitLabInspectorRow { Reference: "!4" } &&
+                    handler.Requests.Count == 3,
+                "The GitLab inspector labels only the confirmed cross-project merge request without more requests");
 
             inspector.FindControl<CheckBox>("GitLabOnlyTriageToggle")!.IsChecked = true;
             Pump(70);
@@ -132,8 +139,11 @@ internal static partial class ChatControlChecks
                       "assignees":[],"labels":["bug"]}]
                     """,
                 3 => """
-                    [{"project_id":8,"target_project_id":8,"iid":4,"title":"Already assigned review","state":"opened",
+                    [{"project_id":8,"target_project_id":8,"source_project_id":9,"iid":4,"title":"Already assigned review","state":"opened",
                       "web_url":"https://gitlab.com/demo/view/-/merge_requests/4","assignees":[],"labels":[],
+                      "reviewers":[{"username":"fixture-reviewer"}],"draft":false},
+                     {"project_id":8,"target_project_id":8,"source_project_id":8,"iid":5,"title":"Same repository review","state":"opened",
+                      "web_url":"https://gitlab.com/demo/view/-/merge_requests/5","assignees":[],"labels":[],
                       "reviewers":[{"username":"fixture-reviewer"}],"draft":false}]
                     """,
                 _ => throw new InvalidOperationException("Unexpected request.")
