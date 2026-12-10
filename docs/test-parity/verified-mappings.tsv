@@ -8443,3 +8443,15 @@ c3e042327a77fda9	scripts/check-changed.test.ts	269	platform_specific		冻结 :26
 3a4f8a741340bdac	apps/mobile/src/persistence/mobile-storage.test.ts	59	platform_specific		T3 复用 Expo SecureStore 移动设备标识且不回写；ProviderDevicesViewModel 加载的是桌面主机配置，无移动标识。
 de167779a42e4e0f	apps/server/src/persistence/DatabaseStorage.test.ts	40	gap_confirmed		冻结 :44–70 断言 SQLite 按批回收空闲页、保留数据并记录指标；SqliteOrchestrationEngine 启用 WAL，未见相同在线回收及指标。
 a49ada688c349b10	apps/server/src/vcs/GitVcsDriver.test.ts	2158	partial_verified		冻结 :2160–2171 为两次 Git 调用逐次记录成功和耗时；GitWorkspaceService.RunGitAsync 有本机命令结果出口，无按操作计数和耗时聚合。
+15c28baa26780f80	apps/server/src/terminal/Manager.test.ts	633	partial_verified		冻结 :653–674 要求同检出 Git 发布挂起时先打开终端；InspectorViewModel.ToggleTerminal 不等待独立发布流程，但无同检出并行先后断言。
+ba3d8bf07908d020	apps/server/src/terminal/Manager.test.ts	678	partial_verified		冻结 :681–691 并行及后续打开共用线程默认终端且只启动一次；ToggleTerminal 按需复用可显示标签，无按线程和默认 ID 对并发打开去重。
+48a969a2b3fd64b7	apps/server/src/terminal/Manager.test.ts	1079	gap_confirmed		CreateDetachedTerminal 从本地新建入口创建标签及会话，无按未知终端 ID 恢复订阅与首发运行快照的契约。
+e1a46de2ce46cc97	apps/server/src/terminal/Manager.test.ts	1929	partial_verified		InteractivePtySession 在 Linux 启动前可改选默认 shell；选中的启动路径失败后会清理并抛错，不重试候选并返回运行状态。
+bdab0e20d562dfd2	apps/server/src/terminal/Manager.test.ts	2283	gap_confirmed		T3 将待清除的提供方变量视为集合，改顺序或加重复项不重启；RunInTerminalAsync 复用选中标签，但无按该集合判定同一终端的入口。
+4a597a0c8c3eee67	apps/server/src/terminal/Manager.test.ts	2669	gap_confirmed		T3 清空线程历史要等被逐出终端的延迟写入排空，重开不得恢复已删内容；TerminalTab 的屏幕及回滚缓冲为内存状态，无该持久化时序。
+8674d1ec43efc09d	apps/server/src/terminal/Manager.test.ts	2073	gap_confirmed		ApplyTerminalEnvironment 设置终端标识、尺寸和语言后备；普通交互启动无 T3 的宿主运行时变量过滤、线程标识覆盖及终端复用器优先级。
+e2b564a276d8b154	apps/server/src/terminal/Manager.test.ts	2113	partial_verified		AppImageChildEnvironment.StripInherited 与对应测试覆盖清理运行时标记和挂载路径段；ProviderSetup 接入，InteractivePtySession Linux 启动未应用。
+942f41aff60283b1	apps/server/src/process/externalLauncher.test.ts	826	gap_confirmed		T3 候选发现排除同名系统服务并保留有效 Zed；ThreadDetails.axaml:93–101 没有 Zed 候选发现或消歧。
+83c8f497374f7209	apps/server/src/process/externalLauncher.test.ts	930	gap_confirmed		T3 区分 Kiro 的 macOS 应用、Homebrew 及独立 CLI 入口；ThreadDetails.axaml 无 Kiro 编辑器入口，现有提供方发现测试不等价。
+e504e0bd667df46e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6914	partial_verified		冻结 :7004–7014 在结束时终结空输出前台工具并保留起始时间，退出码只在终态显示；AcpClientDriver 只按显式终态完成工具。
+32b728ce6a0faf6a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7703	partial_verified		冻结 :7874–7888、7924–7930 立即投影已完成子任务一次且排空不重开；AgentOrchestration 能投影受管子会话终态，无同一 ACP 关联和排空去重。
