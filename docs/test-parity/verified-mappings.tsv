@@ -9468,3 +9468,11 @@ d72127f40c106573	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 a2cf2ac2214a14ab	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3662	gap_confirmed		本机可展示 app-server 失败，未实现在用户 MCP server 启动失败时按需附上线程内登录提示的 T3 分支。
 462c0ca23f732084	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	9681	partial_verified		本机 Codex 会使用已验证线程续接；没有 T3 因 MCP 资源读取失败重新加载原线程并重试读取的组合。
 1d6f1378b6cbe0b1	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	9810	gap_confirmed		桌面本机投影可显示被动 MCP 活动；无 Codex 轮为捕获 MCP app 资源保持未结束的 T3 生命周期。
+322326bc0f737bb2	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	191	partial_verified		桌面 CodexAppServer 构造运行模式下的请求参数；未覆盖 T3 每个 runtime mode 的同一策略对象矩阵。
+087001af71e8eebb	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	238	partial_verified		桌面传递受管工作区边界；未验证 T3 只在可写 sandbox 下将同线程额外目录加入许可。
+f840d33ff8f2e303	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1660	partial_verified		本机编排工具有独立可读名称及批准类别；尚未覆盖 T3 依据 来源 server 和自有调用标识呈现审批归属。
+6df05628edf3790a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1784	partial_verified		桌面可把原生批准与当前请求关联并显示给用户；未验证 T3 自有 MCP 工具在多个模式下婉拒自动处理的呈现分支。
+e1897f33c0597684	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1892	partial_verified		本机按当前请求 ID 回应批准；未覆盖 T3 MCP access approval 不同运行模式及 turn ID 类型矩阵。
+b86a807c6b86b940	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3775	partial_verified		桌面可处理原生 session 范围批准结果；未验证后续相同命令由 T3 路径不再弹卡的完整跨轮行为。
+baa804fcdf9908cc	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	5893	partial_verified		桌面可解析 provider 的批准拒绝及相关信息；没有验证 T3 把 Auto-review 拒绝及审核者理由投影为同一结果。
+36998986f1c11ffa	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	8315	partial_verified		CodexLiveAppServer 停止使用 ProviderProcess.Stop，未覆盖 T3 后代命令整组停止和停止状态优先的集成夹具。
