@@ -17,6 +17,7 @@ public sealed record GitFileDiffEntry(
 {
     public bool PathIsWorkingDirectoryRelative { get; init; }
     public bool IsGitLink { get; init; }
+    public bool IsBinary { get; init; }
     public bool OmitsDisplayedLines { get; init; }
 }
 
@@ -247,6 +248,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var currentStatus = "M";
         var currentLines = new List<GitFileDiffLine>();
         var omitsLines = false;
+        var isBinary = false;
         var inHunk = false;
         var added = 0;
         var removed = 0;
@@ -266,7 +268,8 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         {
             if (currentPath is null) return;
             entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
-                { OmitsDisplayedLines = omitsLines });
+                { OmitsDisplayedLines = omitsLines, IsBinary = isBinary });
+            isBinary = false;
             omitsLines = false;
             inHunk = false;
             currentPath = null;
@@ -295,6 +298,9 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                 else if (line.StartsWith("rename from ", StringComparison.Ordinal)) currentStatus = "R";
                 else if (currentStatus == "R" && line.StartsWith("rename to ", StringComparison.Ordinal))
                     currentPath = GitPatchPath.ForDisplay(line["rename to ".Length..]);
+                else if (line == "GIT binary patch" || (line.StartsWith("Binary files ", StringComparison.Ordinal) &&
+                    line.EndsWith(" differ", StringComparison.Ordinal)))
+                    isBinary = true;
                 continue;
             }
 

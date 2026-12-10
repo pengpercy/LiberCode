@@ -21,10 +21,11 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public ChangedFileKind ChangeKind { get; }
     internal string? PreviewPath { get; }
     public bool OffersFilePreview => PreviewPath is not null;
+    public bool IsBinary { get; }
     [ObservableProperty]
     private bool _isShown = true;
 
-    public bool OffersUnstagedHunks => Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
+    public bool OffersUnstagedHunks => !IsBinary && Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
     public string AddedLabel => $"+{AddedLines}";
     public string RemovedLabel => $"-{RemovedLines}";
     public string StatusIconKey => Status switch
@@ -46,6 +47,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null)
     {
         Status = entry.Status;
+        IsBinary = entry.IsBinary;
         RelativePath = entry.RelativePath;
         PreviewPath = previewPath;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);

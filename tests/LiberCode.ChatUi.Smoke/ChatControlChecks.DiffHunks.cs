@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false)
+    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false, bool binaryNotice = false)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         var sandbox = Directory.CreateTempSubdirectory("libercode-diff-hunks-ui-");
@@ -28,16 +28,18 @@ internal static partial class ChatControlChecks
             Git("config", "user.email", "fixture@example.invalid");
             Git("config", "user.name", "Fixture");
             Git("config", "commit.gpgsign", "false");
-            var file = Path.Combine(root, "change[1].txt");
+            var file = Path.Combine(root, binaryNotice ? "binary.dat" : "change[1].txt");
             var baseline = Enumerable.Range(1, 35).Select(i => $"Line {i}").ToArray();
-            File.WriteAllText(file, string.Join('\n', baseline) + "\n");
+            if (binaryNotice) File.WriteAllBytes(file, [0, 1, 0, 2]);
+            else File.WriteAllText(file, string.Join('\n', baseline) + "\n");
             Git("add", "--", ".");
             Git("commit", "-m", "fixture");
             var before = Git("rev-parse", "HEAD");
             var edit = (string[])baseline.Clone();
             edit[3] = "not staged";
             edit[23] = "stage this";
-            File.WriteAllText(file, string.Join('\n', edit) + "\n");
+            if (binaryNotice) File.WriteAllBytes(file, [0, 1, 0, 3]);
+            else File.WriteAllText(file, string.Join('\n', edit) + "\n");
             if (truncatedTracked)
                 File.AppendAllLines(file, Enumerable.Range(1, 280).Select(i => $"Extra line {i}"));
             if (oversizedUntracked)
@@ -72,6 +74,21 @@ internal static partial class ChatControlChecks
                 return;
             }
             Wait(() => workspace.InspectorDiffFiles.Count == 1, "the actual diff inspection loads the file");
+            if (binaryNotice)
+            {
+                var row = workspace.InspectorDiffFiles.Single();
+                Require(row.RelativePath == "binary.dat" && row.Lines.Count == 0 &&
+                    row is { AddedLines: 0, RemovedLines: 0 }, "native binary entry keeps zero text statistics");
+                Pump(100);
+                var label = inspector.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(text =>
+                    text.IsEffectivelyVisible && (text.Text?.Contains("不显示文本差异", StringComparison.Ordinal) == true ||
+                    text.Text?.Contains("No text diff", StringComparison.Ordinal) == true));
+                Require(label is not null, "the binary file's native diff explicitly says there is no text diff");
+                Require(!row.OffersUnstagedHunks, "the binary file does not offer text hunk staging");
+                Require(File.ReadAllBytes(file).SequenceEqual(new byte[] { 0, 1, 0, 3 }),
+                    "inspecting the binary file does not touch its bytes");
+                return;
+            }
             if (truncatedTracked)
             {
                 var row = workspace.InspectorDiffFiles.Single();

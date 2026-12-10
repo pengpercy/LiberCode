@@ -113,7 +113,8 @@ public sealed partial class MainWindowViewModel
 
     private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath)
     {
-        if (row.Status != entry.Status || !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
+        if (row.Status != entry.Status || row.IsBinary != entry.IsBinary ||
+            !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
             row.AddedLines != entry.AddedLines ||
             row.RemovedLines != entry.RemovedLines || row.Lines.Count != entry.Lines.Count)
             return false;
