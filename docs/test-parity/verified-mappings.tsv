@@ -8953,3 +8953,21 @@ e5b4e6759add4ab5	apps/server/src/orchestration-v2/runtimeLayer.test.ts	3490	part
 e66a426828e0b656	apps/server/src/orchestration-v2/runtimeLayer.test.ts	3552	partial_verified		RemoveThreads 按 ID 去重并归档或删除；无命令序号、过期更新拒绝与生命周期摘要增量。
 2160d286b9929ff4	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7000	partial_verified		WorkspaceViewModel 阻止归档活动轮；无拒绝手动结算时保留启动及未结算字段的动作。
 c7aef4fa84cf1d63	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7066	gap_confirmed		ConversationPreview 轮次完成会更新线程状态，但未记录代理申请延后结算并在完成事件后写入覆盖。
+bb2f6acf1982e8c4	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4170	gap_confirmed		PullRequestListProjection 对快照去重排序；无线程级监视启停、重挂链接、保存检查及唤醒状态。
+e208f56771049dce	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4356	partial_verified		WorkspaceViewModel.SetSettled 更新状态并清休眠；无同时结束多个 PR 监视、持久保留及撤销结算后恢复启动。
+4f2378c410223c08	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4528	partial_verified		WorkspaceViewModel 保存自动结算开关及时间；无暂挂自动唤醒在宽限内阻止、到期后只取消该项。
+8c36afacf612a3b9	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4574	gap_confirmed		WorkspaceProjects 的归档只影响会话可见性；无归档结束 PR 监视、拒绝再开且解除归档不复活。
+2f071f3ae5535158	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4631	gap_confirmed		GitHubSourceControlService 读取快照；无临时失败保留监视、永久失败清除及恢复后只通知一次。
+e84eda87f92f5d5f	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4802	gap_confirmed		PullRequestListProjection 按开关和检查分组；不在合并后移除监视并只发一次包含短提交及分支的通知。
+069783c68a68f9fa	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4884	gap_confirmed		GitHubSourceControlService 可读合并状态，但未按所属会话代理是否成功合并决定静默结束或通知。
+f2fa5fc3e2e90be3	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5050	gap_confirmed		GitHubSourceControlService 只返当前状态；无 PR 关闭、重开、再合并时按每次结束持久去重。
+d64793b0398b90ef	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5163	partial_verified		GitHubSourceControlService 投影 CI 名称、状态和结论；无监视启动基线及仅报告新增失败。
+72e0701c1b16fd0e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5303	gap_confirmed		原生查询和列表投影不按线程持久化基线，也不重启静默载入后只报告变化。
+73e09975270e97e9	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5418	gap_confirmed		PullRequestListProjection 无把多个 PR 变化合为同一空闲线程通知并一次唤醒。
+1f76bccba08e4a24	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5545	gap_confirmed		GitHubSourceControlService 未持久化检查和审批待办，无法在重启或重新订阅后恢复且成功仅报告一次。
+6b06c11e03d9faac	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5679	partial_verified		InspectorPanelsViewModel 把空检查显示为未报告；无按提交只通知一次及区分从未有检查与后来读空。
+e0bd4cda69fc5214	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5784	gap_confirmed		InspectorPanelsViewModel 只刷新检查器快照；无远端变更订阅及唤醒去重。
+9adfae591004e946	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5903	gap_confirmed		InspectorPanelsViewModel 界面读列表；无开启监视先建立检查基线再在通过时唤醒。
+105ced03c2d35b46	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6033	gap_confirmed		InspectorPreview 只呈现请求返回列表；无无检查时到期仅报一次且恢复安静节奏。
+0ffbc7caa401ede2	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6141	gap_confirmed		InspectorPreview 不持久化合并队列移除标识，不支持跨重启去重并分别记录新移除。
+b1141dac9d168d02	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6239	partial_verified		InspectorPanelsViewModel 能显示排序评论；无分页部分失败时保留游标、齐页后合并新评论只通知一次。
