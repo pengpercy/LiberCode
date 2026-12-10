@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.38
+
+### 中文
+
+- 修复安装 0.1.37 后「关于」仍显示 0.1.36、应用反复提示更新的问题。应用程序集和发布包统一使用仓库根目录的 `VERSION`。
+- macOS 上如果 0.1.37 无法在应用内安装此更新，请先退出 LiberCode，从此发布下载对应架构的 0.1.38 DMG，将其中的 `LiberCode.app` 拖到原安装目录并选择替换，再重新打开应用。
+
+### English
+
+- Fix the About screen showing 0.1.36 and repeated update prompts after installing 0.1.37. The application assembly and release packages now use the repository's root `VERSION` file.
+- If the in-app update from 0.1.37 cannot install on macOS, quit LiberCode, download the 0.1.38 DMG for your Mac from this release, replace `LiberCode.app` in its current installation folder, then reopen it.
+
 ## 0.1.37
 
 ### 中文

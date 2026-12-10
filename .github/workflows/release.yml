@@ -12,11 +12,20 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Output version string
+      - name: Checkout sources
+        uses: actions/checkout@v7
+      - name: Verify release tag matches VERSION
         id: version
         env:
           TAG: ${{ github.ref_name }}
-        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(cat VERSION)
+          if [[ -z "$version" || "$TAG" != "v$version" ]]; then
+            printf 'Release tag %s does not match VERSION (%s).\n' "$TAG" "$version" >&2
+            exit 1
+          fi
+          printf 'Release tag %s matches VERSION (%s).\n' "$TAG" "$version"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version

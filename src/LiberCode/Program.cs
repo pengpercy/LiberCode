@@ -16,6 +16,12 @@ sealed partial class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--version"])
+        {
+            Console.WriteLine(AppVersionProvider.GetCurrentVersion(typeof(Program).Assembly));
+            return;
+        }
+
         if (ProjectLifecycleProcess.TryRunMacLauncher(args, out var projectActionExit))
         {
             Environment.ExitCode = projectActionExit;

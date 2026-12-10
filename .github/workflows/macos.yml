@@ -99,6 +99,34 @@ jobs:
             xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
             xcrun stapler staple "$dmg"
           done
+      - name: Read version from each packaged executable
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          cd build
+          verify_version() {
+            local name=$1 directory=$2 actual
+            actual=$("$directory/LiberCode.app/Contents/MacOS/LiberCode" --version)
+            if [[ "$actual" != "$VERSION" ]]; then
+              printf '%s reported %s, expected %s.\n' "$name" "$actual" "$VERSION" >&2
+              return 1
+            fi
+            printf '%s reports application version %s\n' "$name" "$actual" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          verify_dmg() (
+            mount=$(mktemp -d "$RUNNER_TEMP/libercode-dmg.XXXXXX")
+            hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$1"
+            trap 'hdiutil detach "$mount"' EXIT
+            verify_version "$1" "$mount"
+          )
+
+          for runtime in osx-arm64 osx-x64; do
+            zip="LiberCode_$VERSION.$runtime.zip"
+            extracted=$(mktemp -d "$RUNNER_TEMP/libercode-zip.XXXXXX")
+            ditto -x -k "$zip" "$extracted"
+            verify_version "$zip" "$extracted"
+            verify_dmg "LiberCode_$VERSION.$runtime.dmg"
+          done
       - name: Upload Apple Silicon packages
         uses: actions/upload-artifact@v7
         with:
