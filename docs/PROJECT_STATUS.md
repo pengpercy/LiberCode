@@ -3901,3 +3901,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: terminal Manager.test.ts:2329. Bash does not use login flags on Linux; Zsh uses nopromptsp. Preserve exact SHELL and the established behavior for unknown configured shells.
 - An actual Linux PTY launches inert fixture executables that record their arguments; no user profile is loaded and no other platform is claimed.
+
+### W564: Display the configured branch before the first Git commit
+
+- Supplements GitVcsDriverCore.test.ts:691 without counting a new case. Native current-branch lookup distinguishes a missing commit from a valid symbolic branch in a newly initialized checkout.
+- Real Git verifies the configured branch before and after the first commit and retains the detached HEAD behavior.

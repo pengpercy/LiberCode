@@ -348,6 +348,24 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task AnUnbornCheckoutReportsItsConfiguredBranchWithoutCreatingHead()
+    {
+        var repository = Directory.CreateDirectory(Path.Combine(_root, "new checkout")).FullName;
+        await GitAsync(repository, "init", "-q", "-b", "initial-project-branch");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var workspace = new GitWorkspaceService();
+        Assert.True(await workspace.GetCurrentBranchAsync(repository, timeout.Token) == "initial-project-branch",
+            "An empty Git checkout reports its configured branch before the first commit.");
+        Assert.Null(await new WorktreeManager().ResolveCommitAsync(repository, "HEAD", timeout.Token));
+
+        await GitAsync(repository, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "first commit");
+        Assert.Equal("initial-project-branch", await workspace.GetCurrentBranchAsync(repository, timeout.Token));
+        await GitAsync(repository, "checkout", "--detach", "HEAD");
+        Assert.Equal("HEAD", await workspace.GetCurrentBranchAsync(repository, timeout.Token));
+    }
+
+    [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {
         var project = await RepositoryAsync(Path.Combine(_root, "root"));

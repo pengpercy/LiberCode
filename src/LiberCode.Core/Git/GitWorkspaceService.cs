@@ -126,7 +126,13 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<string?> GetCurrentBranchAsync(string workingDirectory, CancellationToken ct = default)
     {
         var (code, stdout, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--abbrev-ref", "HEAD"], ct);
-        return code == 0 ? stdout.Trim() : null;
+        if (code == 0) return stdout.Trim();
+        // Before the first commit HEAD has a branch name but no commit to resolve.
+        const string heads = "refs/heads/";
+        var (symbolicCode, symbolicOutput, _) = await RunGitAsync(workingDirectory, ["symbolic-ref", "--quiet", "HEAD"], ct);
+        var reference = symbolicOutput.TrimEnd('\r', '\n');
+        return symbolicCode == 0 && reference.StartsWith(heads, StringComparison.Ordinal) &&
+            reference.Length > heads.Length && !reference.Any(char.IsControl) ? reference[heads.Length..] : null;
     }
 
     public async Task<IReadOnlyList<string>> ListLocalBranchesAsync(string workingDirectory, CancellationToken ct = default)
