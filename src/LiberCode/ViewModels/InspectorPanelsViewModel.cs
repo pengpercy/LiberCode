@@ -1,3 +1,4 @@
+using LiberCode.Core.Processes;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -393,7 +394,8 @@ public sealed partial class MainWindowViewModel
         if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _)) return;
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            if (OperatingSystem.IsLinux()) OpenLinuxDesktopResource(url);
+            else Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch { }
     }
@@ -537,6 +539,8 @@ public sealed partial class MainWindowViewModel
                 Process.Start(new ProcessStartInfo("open", $"-R \"{fullPath}\"") { UseShellExecute = false });
             else if (OperatingSystem.IsWindows())
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{fullPath}\"") { UseShellExecute = false });
+            else if (OperatingSystem.IsLinux())
+                OpenLinuxDesktopResource(Path.GetDirectoryName(Path.GetFullPath(fullPath)) ?? Path.GetFullPath(fullPath));
             else
                 Process.Start(new ProcessStartInfo("xdg-open", Path.GetDirectoryName(fullPath) ?? fullPath) { UseShellExecute = false });
         }
@@ -558,12 +562,43 @@ public sealed partial class MainWindowViewModel
                 };
                 Process.Start(new ProcessStartInfo("open", $"-a \"{app}\" \"{fullPath}\"") { UseShellExecute = false });
             }
+            else if (OperatingSystem.IsLinux())
+            {
+                OpenLinuxDesktopResource(Path.GetFullPath(fullPath));
+            }
             else
             {
                 Process.Start(new ProcessStartInfo(fullPath) { UseShellExecute = true });
             }
         }
         catch { }
+    }
+
+    private static void OpenLinuxDesktopResource(string resource)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var start = new ProcessStartInfo { UseShellExecute = false };
+        AppImageChildEnvironment.StripInherited(start.Environment, linux: true);
+        start.Environment.TryGetValue("PATH", out var path);
+        // Process.Start may search the parent's PATH for a bare executable
+        // name. Resolve from the cleaned child PATH, never from the mount.
+        var candidates = (path ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
+            .Concat(new[] { "/usr/bin", "/bin" });
+        foreach (var directory in candidates)
+        {
+            if (!Path.IsPathFullyQualified(directory)) continue;
+            var executable = Path.Combine(directory, "xdg-open");
+            try
+            {
+                const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+                if (!File.Exists(executable) || (File.GetUnixFileMode(executable) & execute) == 0) continue;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            start.FileName = executable;
+            start.ArgumentList.Add(resource);
+            using var launched = Process.Start(start);
+            return;
+        }
     }
 
     public void MentionRelativePathInComposer(string relativePath)

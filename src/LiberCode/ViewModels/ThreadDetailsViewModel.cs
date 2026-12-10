@@ -181,6 +181,8 @@ public sealed partial class MainWindowViewModel
                     Process.Start(new ProcessStartInfo("open", $"\"{root}\"") { UseShellExecute = false });
                 else if (OperatingSystem.IsWindows())
                     Process.Start(new ProcessStartInfo("explorer.exe", $"\"{root}\"") { UseShellExecute = false });
+                else if (OperatingSystem.IsLinux())
+                    OpenLinuxDesktopResource(Path.GetFullPath(root));
                 else
                     Process.Start(new ProcessStartInfo("xdg-open", $"\"{root}\"") { UseShellExecute = false });
             }

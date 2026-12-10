@@ -8871,7 +8871,7 @@ cd981713080df61c	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	
 37d325d8b7ce7bb1	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9370	gap_confirmed		ProviderTurnRequest 和 AcpPreviewTurn 无应用摘要字段及按会话去重、跳命令、失败后保留送达回执。
 e7c74e23b1e486b5	apps/server/src/process/externalLauncher.test.ts	121	gap_confirmed		OpenPullRequestExternal 委托当前操作系统打开 URL，无 WSL 识别、Windows 路径转换与主机浏览器回退。
 c591d3845e75f0a0	apps/server/src/process/externalLauncher.test.ts	211	partial_verified		原生 URL 和编辑器入口走系统关联，不显式筛外部应用环境；ProviderLaunchEnvironment 的过滤只用于提供方进程。
-460e268cced929a2	apps/server/src/process/externalLauncher.test.ts	258	partial_verified		AppImageChildEnvironment 清理用于 ProviderSetup 和 InteractivePtySession，外部浏览器和编辑器入口未接入。
+460e268cced929a2	apps/server/src/process/externalLauncher.test.ts	258	partial_verified	ChatControlChecks.AppImageDesktopLaunch	Real Linux native file reveal, editor handoff and browser launch choose host xdg-open from cleaned PATH; temporary fixture proves AppImage markers and mount paths do not leak, while DISPLAY and the exact argument survive. Native editor uses the OS association, not the T3 dedicated code executable.
 9bfc43f3695a28e3	apps/server/src/process/externalLauncher.test.ts	674	partial_verified		RevealPathInSystemFileManager 在 Windows 固定使用 Explorer；未根据替代文件管理器或查询失败回退及验证路径参数。
 da165729f3c4b8f1	apps/server/src/process/externalLauncher.test.ts	752	partial_verified		RevealPathInSystemFileManager 在 Linux 打开父目录，无 D-Bus 选中特定文件、相应路径编码或 WSLg 分流。
 ab9c877b118e2d9d	apps/web/src/remoteOpen.test.ts	93	gap_confirmed		OpenPathInConfiguredEditor 只开本地路径，无合并显式登录名及主机别名生成单一用户名的远程编辑器链接。
