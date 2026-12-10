@@ -81,22 +81,26 @@ internal static partial class ChatControlChecks
             Require(ReferenceEquals(insideNotes, remaining) && remaining.IsExpanded,
                 "Removing a same-spelled outer diff row keeps the nested file's expansion and identity.");
 
-            Preview("frontend/Dockerfile", tracked);
+            Preview("frontend/Dockerfile", tracked, fromTitle: true);
             workspace.SelectInspectorTabCommand.Execute("Diff");
             Preview("notes.txt", untracked);
 
-            void Preview(string relative, string expected)
+            void Preview(string relative, string expected, bool fromTitle = false)
             {
                 var row = workspace.InspectorDiffFiles.Single(value => value.RelativePath == relative && value.OffersFilePreview);
                 Pump(100);
-                var button = inspector.GetVisualDescendants().OfType<Button>()
-                    .SingleOrDefault(value => value.Name == "OpenDiffFilePreviewButton" && value.DataContext == row);
+                var button = fromTitle
+                    ? inspector.GetVisualDescendants().OfType<Button>().Single(candidate => candidate.DataContext == row &&
+                        candidate.Content is TextBlock label && label.Text == relative)
+                    : inspector.GetVisualDescendants().OfType<Button>()
+                        .SingleOrDefault(value => value.Name == "OpenDiffFilePreviewButton" && value.DataContext == row);
                 Require(button is { IsVisible: true, IsEnabled: true }, "diff row exposes an in-app file preview action");
                 button!.BringIntoView();
                 Pump(60);
                 Click(window!, button!, settleMs: 0);
                 Wait(() => workspace.IsFilesTab && workspace.ActiveInspectorFile?.FullPath == expected,
-                    "diff preview opens the exact file in the native Files tab");
+                    fromTitle ? "The changed file title opens the exact in-project file in the native preview."
+                        : "diff preview opens the exact file in the native Files tab");
             }
 
             string Git(params string[] args)

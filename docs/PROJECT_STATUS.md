@@ -3891,3 +3891,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Native GitVcsDriverCore.test.ts:142 boundary: the Files project may not be a Git checkout; the Diff surface shows unavailable rather than misrepresenting it as clean.
 - A real disposable plain directory is untouched and renders neither a false HEAD label nor invented changes.
+
+### W562: Open the in-project changed file from its name in Diff
+
+- Native diff file primary action follows the in-workspace side of DiffPanel.browser.test.tsx:294. Title click opens the same scoped native preview, while the disclosure arrow still expands inline.
+- A real Git/Avalonia fixture tests title and explicit icon separately. Out-of-scope and deleted entries do not initiate any external open.

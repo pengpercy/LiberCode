@@ -15,6 +15,15 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<DiffDisclosureKey, bool> _diffDisclosures = new();
 
     [RelayCommand]
+    private Task OpenPrimaryDiffFileAsync(DiffFileGroupViewModel? row)
+    {
+        if (row is { OffersFilePreview: true }) return OpenDiffFilePreviewAsync(row);
+        // Deleted or out-of-scope files still offer their inline diff only.
+        ToggleDiffFileExpanded(row);
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
     private async Task OpenDiffFilePreviewAsync(DiffFileGroupViewModel? row)
     {
         if (row?.PreviewPath is not { } full || _diffProjectionScope is not { } scope) return;

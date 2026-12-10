@@ -227,7 +227,7 @@
                                                                   Stroke="{Binding StatusBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <Button Grid.Column="2" Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileExpandedCommand}"
+                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPrimaryDiffFileCommand}"
                                                     CommandParameter="{Binding}">
                                                 <TextBlock Text="{Binding RelativePath}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                             </Button>
