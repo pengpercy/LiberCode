@@ -50,7 +50,17 @@ public sealed partial class MainWindowViewModel
         {
             if (_inspectorEditDrafts.TryGetValue(key, out var draft))
             {
-                _inspectorEditSnapshot = draft.Snapshot;
+                // A write may already have reached the file before this editor was retired.
+                // Only adopt the current snapshot when it has exactly the retained draft.
+                var current = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, cancel.Token);
+                if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
+                if (current is not null && current.Text == draft.Draft)
+                {
+                    _inspectorEditSnapshot = current;
+                    _inspectorEditDrafts.Remove(key);
+                }
+                else
+                    _inspectorEditSnapshot = draft.Snapshot;
                 InspectorTextDraft = draft.Draft;
                 IsInspectorTextEditing = true;
                 ScheduleInspectorTextAutosave();

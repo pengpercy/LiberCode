@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -46,6 +46,57 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (rejoinCompletedSave)
+            {
+                const string committed = "committed during inspector switch";
+                var wrote = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var calls = 0;
+                Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer = DelayFirstReceiptAsync;
+                typeof(MainWindowViewModel).GetField("_writeInspectorText",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, writer);
+                try
+                {
+                    editor.Text = committed;
+                    Await(() => wrote.Task.IsCompleted && File.ReadAllText(target) == committed && vm.IsSavingInspectorText,
+                        "the first write reaches disk before its completion reaches the editor");
+                    var other = engine.CreateThread(project, "Fixture", "Switch away temporarily", Selection);
+                    vm.ActiveThread = other;
+                    Require(!vm.IsInspectorTextEditing, "leaving the original thread shelves its draft");
+                    release.TrySetResult();
+                    Pump(80);
+
+                    vm.ActiveThread = thread;
+                    vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                    Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "reopening the original file joins its existing edit scope");
+                    Click(window, edit!);
+                    Await(() => editor.IsEffectivelyVisible && editor.Text == committed, "the reopened editor shows the committed draft");
+                    Pump(700);
+                    var notice = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                    Require(calls == 1 && string.IsNullOrEmpty(notice.Text),
+                        "rejoining a draft already present on disk does not retry it or report a false conflict");
+                    editor.Text = "new edit after rejoining";
+                    Await(() => File.ReadAllText(target) == "new edit after rejoining",
+                        "the next edit saves against the actual current snapshot");
+                    Require(calls == 2, "only a genuinely new edit writes again");
+                }
+                finally { release.TrySetResult(); }
+                return;
+
+                async Task<WorkspaceTextSaveOutcome> DelayFirstReceiptAsync(WorkspaceTextSnapshot snapshot,
+                    string content, CancellationToken token)
+                {
+                    var first = ++calls == 1;
+                    var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                    if (first)
+                    {
+                        wrote.TrySetResult();
+                        await release.Task;
+                    }
+                    return outcome;
+                }
+            }
 
             if (switchFlush)
             {
