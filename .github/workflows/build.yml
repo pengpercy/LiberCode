@@ -16,115 +16,10 @@ env:
 
 jobs:
   windows:
-    name: Windows (${{ matrix.runtime }})
-    runs-on: windows-2022
-    strategy:
-      matrix:
-        runtime: [win-x64, win-arm64]
-    steps:
-      - name: Checkout sources
-        uses: actions/checkout@v7
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 11.0.x
-      - name: Cache NuGet packages
-        uses: actions/cache@v5
-        with:
-          path: .nuget/packages
-          key: nuget-windows-${{ matrix.runtime }}-${{ hashFiles('src/**/*.csproj') }}
-          restore-keys: |
-            nuget-windows-${{ matrix.runtime }}-
-            nuget-${{ matrix.runtime }}-
-      - name: Publish and package
-        shell: pwsh
-        env:
-          RUNTIME: ${{ matrix.runtime }}
-        run: |
-          $runtime = $env:RUNTIME
-          $packages = @($runtime)
-          if ($runtime -eq 'win-x64') { $packages += 'win7-x64' }
-
-          foreach ($package in $packages) {
-            $output = Join-Path $env:RUNNER_TEMP "libercode/$package"
-            $publishOptions = @(
-              '-c', 'Release', '-r', $runtime, '-o', 'build/LiberCode',
-              '--artifacts-path', "$output/compile", '--self-contained',
-              '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true'
-            )
-            if ($package -eq 'win7-x64') { $publishOptions += '-p:Win7Compat=true' }
-
-            dotnet publish src/LiberCode/LiberCode.csproj @publishOptions
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-            $symbols = New-Item -ItemType Directory -Path "$output/symbols"
-            Get-ChildItem build/LiberCode | Where-Object { $_.Extension -in '.pdb', '.dbg', '.dSYM' } |
-              Move-Item -Destination $symbols.FullName
-
-            $env:RUNTIME = $package
-            ./build/scripts/package.win.ps1
-            Move-Item build/LiberCode "$output/publish"
-          }
-      - name: Upload package
-        uses: actions/upload-artifact@v7
-        with:
-          name: package.${{ matrix.runtime }}
-          path: build/LiberCode_${{ inputs.version }}.${{ matrix.runtime }}.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-      - name: Upload Windows 7 package
-        if: matrix.runtime == 'win-x64'
-        uses: actions/upload-artifact@v7
-        with:
-          name: package.win7-x64
-          path: build/LiberCode_${{ inputs.version }}.win7-x64.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-
-  windows-version:
-    name: Verify application version (${{ matrix.arch }})
-    needs: windows
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - arch: x64
-            os: windows-2022
-            pattern: package.win*x64
-            runtimes: win-x64 win7-x64
-          - arch: arm64
-            os: windows-11-arm
-            pattern: package.win-arm64
-            runtimes: win-arm64
-    steps:
-      - name: Download Windows packages
-        uses: actions/download-artifact@v8
-        with:
-          pattern: ${{ matrix.pattern }}
-          path: packages
-          merge-multiple: true
-      - name: Read version from each packaged executable
-        shell: pwsh
-        timeout-minutes: 5
-        env:
-          RUNTIMES: ${{ matrix.runtimes }}
-        run: |
-          foreach ($runtime in $env:RUNTIMES.Split(' ')) {
-            $name = "LiberCode_${env:VERSION}.$runtime.zip"
-            $destination = Join-Path $env:RUNNER_TEMP "libercode-version-$runtime"
-            Expand-Archive -LiteralPath "packages/$name" -DestinationPath $destination
-            $executable = Join-Path $destination 'LiberCode/LiberCode.exe'
-            $output = Join-Path $destination 'version.txt'
-            $process = Start-Process -FilePath $executable -ArgumentList '--version' `
-              -RedirectStandardOutput $output -NoNewWindow -Wait -PassThru
-            $actual = ([string](Get-Content -LiteralPath $output -Raw)).Trim()
-            if ($process.ExitCode -ne 0 -or $actual -cne $env:VERSION) {
-              throw "$name reported '$actual' (exit $($process.ExitCode)), expected '${env:VERSION}'."
-            }
-            "$name reports application version $actual" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          }
+    name: Windows
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ inputs.version }}
 
   linux:
     name: Linux (${{ matrix.runtime }})
@@ -151,13 +46,43 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
+      - name: Fingerprint the Linux build environment
+        if: github.ref_type == 'tag'
+        id: toolchain
+        shell: bash
+        run: |
+          bash ./build/scripts/package.linux.sh --prepare-appimage-tools
+          sdk=$(dotnet --version)
+          fingerprint=$(
+            {
+              dpkg-query -W -f='${Package}\t${Version}\n' | LC_ALL=C sort
+              sha256sum build/appimagetool "$RUNNER_TEMP/libercode-appimage-runtime" | cut -d' ' -f1
+            } | sha256sum | cut -d' ' -f1
+          )
+          printf 'key=%s-%s\n' "$sdk" "$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Cache Linux release packages
+        if: github.ref_type == 'tag'
+        id: packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            build/LiberCode-${{ inputs.version }}.linux.*.AppImage
+            build/LiberCode_${{ inputs.version }}-1_*.deb
+            build/LiberCode-${{ inputs.version }}-1.*.rpm
+          key: >-
+            libercode-package-${{ inputs.version }}-${{ matrix.runtime }}-${{ steps.toolchain.outputs.key }}-${{
+            hashFiles('src/**', 'VERSION', 'global.json', 'NuGet.Config', '.github/workflows/build.yml',
+            'build/scripts/package.linux.sh', 'build/resources/_common/**', 'build/resources/appimage/**',
+            'build/resources/deb/**', 'build/resources/rpm/**') }}
       - name: Cache NuGet packages
+        if: steps.packages.outputs.cache-hit != 'true'
         uses: actions/cache@v5
         with:
           path: .nuget/packages
           key: nuget-${{ matrix.runtime }}-${{ hashFiles('src/**/*.csproj') }}
           restore-keys: nuget-${{ matrix.runtime }}-
       - name: Publish and package
+        if: steps.packages.outputs.cache-hit != 'true'
         shell: bash
         env:
           RUNTIME: ${{ matrix.runtime }}

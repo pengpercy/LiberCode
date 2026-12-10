@@ -39,7 +39,31 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
+      - name: Fingerprint the macOS build and signing inputs
+        if: github.ref_type == 'tag'
+        id: toolchain
+        shell: bash
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+          NOTARIZATION_TEAM: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          sdk=$(dotnet --version)
+          signing=$(printf '%s\0' "$MACOS_CERT_P12_BASE64" "$MACOS_CODESIGN_IDENTITY" "$NOTARIZATION_TEAM" | shasum -a 256 | cut -d' ' -f1)
+          printf 'key=%s-%s-%s-%s\n' "$ImageOS" "$ImageVersion" "$sdk" "$signing" >> "$GITHUB_OUTPUT"
+      - name: Cache macOS release packages
+        if: github.ref_type == 'tag'
+        id: packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            build/LiberCode_${{ inputs.version }}.osx-*.zip
+            build/LiberCode_${{ inputs.version }}.osx-*.dmg
+          key: >-
+            libercode-package-${{ inputs.version }}-macos-${{ steps.toolchain.outputs.key }}-${{
+            hashFiles('src/**', 'VERSION', 'global.json', 'NuGet.Config', '.github/workflows/macos.yml', 'build/scripts/package.osx-app.sh', 'build/resources/app/**') }}
       - name: Cache NuGet packages
+        if: steps.packages.outputs.cache-hit != 'true'
         uses: actions/cache@v5
         with:
           path: .nuget/packages
@@ -48,6 +72,7 @@ jobs:
             nuget-macos-
             nuget-osx-arm64-
       - name: Publish both architectures
+        if: steps.packages.outputs.cache-hit != 'true'
         run: |
           for runtime in osx-arm64 osx-x64; do
             output="$RUNNER_TEMP/libercode-macos/$runtime"
@@ -58,6 +83,7 @@ jobs:
               -exec mv {} "$output/symbols/" \;
           done
       - name: Import signing certificate
+        if: steps.packages.outputs.cache-hit != 'true'
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -78,6 +104,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$MACOS_KEYCHAIN_PASSWORD" "$keychain"
           security find-identity -v -p codesigning
       - name: Package ZIPs and DMGs
+        if: steps.packages.outputs.cache-hit != 'true'
         env:
           CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
         run: |
@@ -86,6 +113,7 @@ jobs:
             RUNTIME="$runtime" bash ./build/scripts/package.osx-app.sh
           done
       - name: Notarize and staple DMGs
+        if: steps.packages.outputs.cache-hit != 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
