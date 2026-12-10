@@ -9169,3 +9169,9 @@ c2f47d69f1d4c861	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	951	platfo
 42e3de9e6badda98	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	547	platform_specific		APNs relay 在投递无内容的活动终止作业时重查设备设置和活动状态；本机桌面状态无对应移动终止作业。
 16836c056796fc08	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	809	platform_specific		移动 Live Activity token 更新后丢掉过期 APNs 作业；LiberCode 没有该移动登记和投递链路。
 670ffa980dfd5fbd	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	1034	platform_specific		移动 relay 重放新可见的已完成活动时不附带提醒；桌面没有 iOS Live Activity 的 APNs 重放类型。
+94de6ecc49bd4a54	apps/server/src/serviceLauncher.test.ts	415	gap_confirmed		Windows 不使用 LiberCode 后台注册实现；无重注册计划任务同时保留 CLI 禁用状态。
+cd64df18d3ae48ac	apps/server/src/serviceLauncher.test.ts	541	gap_confirmed		桌面 worker 由安装路径及本地启用标记控制，不从缺失的 T3 服务状态恢复已安装运行时。
+13dc24b6c6db0c46	apps/server/src/serviceLauncher.test.ts	566	gap_confirmed		没有 T3 launcher 旧安装记录解析；不执行无写入、无启动的该格式拒绝流程。
+1dfa4e2d1890f1d4	apps/server/src/serviceLauncher.test.ts	775	partial_verified		本机更新及 worker 有各自的互斥；无保留待更新状态、等 T3 home 所有者变化再试运行及恢复另一所有者写入的组合。
+46819e4e8053c155	apps/server/src/serviceLauncher.test.ts	1004	gap_confirmed		桌面 bundle 回滚和后台注册不是同一事务；无服务单元重载失败后保留提交并在再次启动时重试。
+6481223945f1db82	apps/server/src/serviceLauncher.test.ts	1416	partial_verified		ScheduledWorkerLease 可阻止重复运行；没有 T3 launcher 持锁、用 IPC 停止服务器和写标记的整套协议。
