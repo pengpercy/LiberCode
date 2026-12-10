@@ -9926,3 +9926,14 @@ d74be81417bbc180	apps/server/src/mcp/OrchestratorMcpService.test.ts	4084	partial
 879fcb2d601320f8	apps/server/src/mcp/OrchestratorMcpService.test.ts	4223	gap_confirmed		本机支持 allProjects；未找到 T3 对应的 snoozed 状态及其全项目筛选。
 14703263dd4cf688	apps/server/src/mcp/OrchestratorMcpService.test.ts	4278	partial_verified		本机先按 cursor 分页再序列化页内线程；未证明 T3 服务端只为这些项读取或构建 shell 的调用边界。
 70ea69801efb231f	apps/server/src/mcp/OrchestratorMcpService.test.ts	4381	partial_verified		本机区分运行中排队与空闲启动；未逐项覆盖该表的中止与队列转移形状。
+3cfc9433f261b53b	apps/server/src/mcp/OrchestratorMcpService.activity.test.ts	124	partial_verified		本机线程读取关联 mailbox 最新 run 并序列化状态；未对齐 T3 shell 字段和调用者错误组合。
+658ed61eb0ae4ae3	apps/server/src/mcp/OrchestratorMcpService.activity.test.ts	360	partial_verified		本机支持分段文本读取；使用字符串长度和 Substring，未确认 T3 对 Unicode 补充字符的分页保护。
+84733de8456c4d07	apps/server/src/mcp/OrchestratorMcpService.activity.test.ts	536	partial_verified		本机默认选择最新项目和单项文本上限；未使用 T3 整页响应预算选择项目。
+4ab641a79cb51f7e	apps/server/src/mcp/OrchestratorMcpService.activity.test.ts	665	partial_verified		本机支持 cursor、limit 和文本分页；未证明 MCP 客户端输出字节预算总能满足。
+53d583b4d60bd8e8	apps/server/src/mcp/OrchestratorMcpService.activity.test.ts	793	partial_verified		本机支持同主机跨项目列出、读取和发送线程；与 T3 的其余回执与错误组合未映射。
+87c10e31d95a0cf9	apps/server/src/mcp/OrchestratorMcpService.schedules.test.ts	73	gap_confirmed		本机调度服务有删除和保存接口；没有对应 T3 MCP 编辑不会重建并发删除任务的验证路径。
+b20e2acb883303a0	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	226	partial_verified		本机在受管工作树入口检查配置批准；未找到 T3 handoff 根据线程模式延后执行布局的合同。
+f8d7f75d0b5e8ae0	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	244	gap_confirmed		本机未映射 T3 handoff 的受限线程保留待执行 setup 阶段。
+097c244748dc4703	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	259	partial_verified		本机受管工作树可执行预批准布局；缺该 T3 tool 及线程模式端到端路径。
+bf77c93141b7b849	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	282	gap_confirmed		本机工作树布局要求批准；未对齐 T3 handoff 把管理员上限与调用者模式合并后的行为。
+a96dfb55f8a09ab6	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	304	partial_verified		本机拒绝未批准的创建布局，不自动批准；未验证 T3 handoff 文件和工作树副作用的其余合同。
