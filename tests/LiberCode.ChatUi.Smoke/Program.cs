@@ -19,6 +19,11 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-sidebar-menu-space")
+{
+    ChatControlChecks.T3NativeSidebarRenameFocus(activateWithSpace: true);
+    return 0;
+}
 if (only == "native-context-menu-keyboard")
 {
     ChatControlChecks.T3NativeContextMenuKeyboard();
@@ -830,6 +835,7 @@ if (only is null or "sidebar-title")
 {
     ChatControlChecks.T3SidebarStableNavigation();
     ChatControlChecks.T3NativeSidebarRenameFocus();
+    ChatControlChecks.T3NativeSidebarRenameFocus(activateWithSpace: true);
     ChatControlChecks.SidebarTitleForeground();
 }
 if (only is null) ChatControlChecks.T3TimelineWheelRouting();

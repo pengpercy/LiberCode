@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
@@ -11,7 +12,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void T3NativeSidebarRenameFocus()
+    internal static void T3NativeSidebarRenameFocus(bool activateWithSpace = false)
     {
         var seed = new InMemoryOrchestrationEngine();
         var alpha = seed.CreateThread("rename-focus-fixture", "Fixture", "Alpha fixture", Selection);
@@ -49,8 +50,25 @@ internal static partial class ChatControlChecks
             var rename = menu.Items.OfType<MenuItem>()
                 .Single(item => item.Header is string label && label is "重命名" or "Rename");
             Require(rename.IsEnabled, "the actual sidebar popup exposes the rename action");
-            menu.Close();
-            rename.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            if (activateWithSpace)
+            {
+                var activations = 0;
+                rename.Click += (_, _) => activations++;
+                Require(rename.Focus(), "the real sidebar menu has a focusable Rename action");
+                Pump(60);
+                var host = TopLevel.GetTopLevel(rename)
+                    ?? throw new InvalidOperationException("The real sidebar popup has no input host.");
+                host.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                host.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+                Pump(145);
+                Require(!menu.IsOpen && activations == 1,
+                    "Space activates the actual focused sidebar action and closes its menu exactly once");
+            }
+            else
+            {
+                menu.Close();
+                rename.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
 
             var input = ((Grid)button.Parent!).Children.OfType<TextBox>().Single();
             Pump(220);
