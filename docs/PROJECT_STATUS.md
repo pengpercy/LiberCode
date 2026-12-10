@@ -3996,3 +3996,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - terminalInput.test.ts:6 is verified on Linux. Actual native key events for Ctrl+Space and layout-resolved Ctrl+@ each deliver one NUL byte; ordinary input and AltGr are not intercepted.
 - The smoke test uses a disposable non-shell subprocess that reports each actual byte, with Ctrl+A, literal @ and Tab control cases.
+
+### W583: Copy an in-project diff path relative to that project
+
+- diffFileActions.test.ts:64, partial: native Changes projects a safely resolved in-workspace absolute file into a relative clipboard path. Raw Git paths still identify rows and out-of-scope previews stay unavailable.
+- A disposable nested project proves the actual clipboard receives src/index.ts and Files opens the same existing file. No broader cross-platform parser claim.

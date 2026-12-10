@@ -100,7 +100,8 @@ public sealed partial class MainWindowViewModel
                     ? remembered : firstSnapshot && i == 0);
             desired[i] = previous is not null && Matches(previous, entry, previewPath)
                 ? previous
-                : new DiffFileGroupViewModel(entry, expanded, previewPath);
+                : new DiffFileGroupViewModel(entry, expanded, previewPath,
+                    previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'));
         }
 
         var keep = desired.ToHashSet();

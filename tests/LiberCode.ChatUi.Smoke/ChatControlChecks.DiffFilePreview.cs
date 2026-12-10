@@ -1,3 +1,5 @@
+using LiberCode.Core.Git;
+using Avalonia.Input.Platform;
 using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
@@ -84,6 +86,34 @@ internal static partial class ChatControlChecks
             Preview("frontend/Dockerfile", tracked, fromTitle: true);
             workspace.SelectInspectorTabCommand.Execute("Diff");
             Preview("notes.txt", untracked);
+
+            workspace.SelectInspectorTabCommand.Execute("Diff");
+            const BindingFlags instancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
+            var expectedRequest = (int)typeof(MainWindowViewModel).GetField("_workspaceRequest", instancePrivate)!.GetValue(workspace)!;
+            var rowsRequest = typeof(MainWindowViewModel).GetField("_diffRowsRequest", instancePrivate)!;
+            Wait(() => (int)rowsRequest.GetValue(workspace)! == expectedRequest &&
+                !workspace.IsDiffLoading && workspace.InspectorDiffFiles.Count > 0,
+                "the exact refreshed native diff is ready for an absolute-path snapshot");
+            var source = Path.Combine(Directory.CreateDirectory(Path.Combine(nested, "src")).FullName, "index.ts");
+            File.WriteAllText(source, "export const fixture = 1;");
+            var entry = new GitFileDiffEntry("A", source, 1, 0, [new("1", "+", "export const fixture = 1;")]);
+            var apply = typeof(MainWindowViewModel).GetMethod("ApplyInspectorDiffRows", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            apply.Invoke(workspace, [nested, "HEAD", new[] { entry }, root]);
+            Pump(100);
+            var absoluteRow = workspace.InspectorDiffFiles.Single(item => item.RelativePath == source && item.OffersFilePreview);
+            var visual = inspector.GetVisualDescendants().OfType<StackPanel>().Single(item =>
+                item.Name == "DiffChangeFileRow" && ReferenceEquals(item.DataContext, absoluteRow));
+            var copy = visual.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "CopyDiffWorkspacePathButton" ||
+                item.Tag is string path && path == source);
+            copy.BringIntoView();
+            Pump(70);
+            Click(window!, copy);
+            var clipboard = window!.Clipboard ?? throw new InvalidOperationException("Headless clipboard is unavailable.");
+            var actual = clipboard.TryGetTextAsync();
+            Wait(() => actual.IsCompleted, "the native clipboard returns the copied path");
+            Require(actual.GetAwaiter().GetResult() == "src/index.ts",
+                "The absolute in-workspace diff copies a path relative to the active project.");
+            Preview(source, source);
 
             void Preview(string relative, string expected, bool fromTitle = false)
             {

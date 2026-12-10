@@ -16,6 +16,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
 {
     public string Status { get; }
     public string RelativePath { get; }
+    public string ClipboardPath { get; }
     public int AddedLines { get; }
     public int RemovedLines { get; }
     public IReadOnlyList<DiffLine> Lines { get; }
@@ -52,11 +53,12 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines))]
     private bool _isExpanded;
 
-    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null)
+    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null)
     {
         Status = entry.Status;
         IsBinary = entry.IsBinary;
         RelativePath = entry.RelativePath;
+        ClipboardPath = workspacePath ?? RelativePath;
         PreviewPath = previewPath;
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
