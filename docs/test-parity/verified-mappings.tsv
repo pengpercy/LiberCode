@@ -10018,3 +10018,19 @@ a10d062f0ff69924	apps/desktop/src/window/ContextMenuImage.test.ts	105	platform_s
 7b621d1fb3a2088c	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	252	gap_confirmed		未找到本机为 AppImage 深链接复用当前挂载的 Linux 分派入口。
 281e0d05dd369391	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	264	gap_confirmed		未找到同一 Linux URI 处理器在非 AppImage 下选取当前进程可执行文件的后备流程。
 cdb8f2424b16f1f3	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	282	gap_confirmed		本机未实现这条启动登记流程，因而没有可对应的失败后继续启动测试。
+c1e1380afc47f2bf	apps/desktop/src/app/DesktopCliShim.test.ts	83	gap_confirmed		本机没有 T3 AppImage CLI shim 为挂载运行时标注来源的入口。
+0ae989368d8e3839	apps/desktop/src/app/DesktopCliShim.test.ts	94	gap_confirmed		本机清理部分本地 provider 子进程，但没有 T3 shim 管理整个 AppImage 挂载会话的实现。
+548aafab70596527	apps/desktop/src/app/DesktopCliShim.test.ts	142	gap_confirmed		未发现本机 AppImage CLI shim 在安装环境中保留 T3 home 的合同。
+2c15a71e70f731c2	apps/desktop/src/app/DesktopCliShim.test.ts	156	platform_specific		本机不使用 Electron 桌面可执行程序通过该 shim 启动单独 JS 后端的布局。
+efbf094330463d46	apps/desktop/src/electron/ElectronShell.test.ts	27	partial_verified		本机有外部编辑器打开入口；未对应 T3 ElectronShell 派发远端 SSH 编辑器深链接的合同。
+19ec8e7f80493abc	apps/desktop/src/electron/ElectronShell.test.ts	43	partial_verified		本机可以通过外部编辑器打开路径；未证明等价于 ElectronShell 打开绝对文件深链接。
+c973d71d58627f8e	apps/desktop/src/electron/ElectronShell.test.ts	64	partial_verified		本机外部编辑器与通用 URL 使用不同入口；未映射 T3 编辑器链接的绝对路径校验矩阵。
+601065011cd34f06	apps/desktop/src/electron/ElectronShell.test.ts	92	partial_verified		本机没有同一 ElectronShell editor deeplink 解析器；未证明与 T3 区分不同形状的拒绝规则一致。
+6031ceb67e21728c	apps/desktop/src/electron/ElectronShell.test.ts	110	partial_verified		本机部分 URL 入口有明确协议限制；无法映射 T3 ElectronShell openExternal 在所有上下文的守卫。
+5ddfbf8d3770213b	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	231	platform_specific		本机不通过 T3 Electron 主后端启动参数产生此 scoped bootstrap token。
+67fa81fcaf721253	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	347	gap_confirmed		本机没有 T3 WSL 内运行时缓存和应用后端组合的启动入口。
+bd86f051f654fb12	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	427	gap_confirmed		未找到本机为 T3 WSL 运行时按打包归档内容变更缓存标识的实现。
+47a4cf7d7fdf639e	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	469	gap_confirmed		未找到本机 WSL 后端归档预备失败时改用挂载运行时的流程。
+7c8d079baa3ff2a3	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	502	platform_specific		本机没有 Electron primary 与 WSL 后端并行初始化共享此 bootstrap token 的架构。
+a523a68752be1e3d	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	517	gap_confirmed		本机未映射 T3 每次 WSL 后端启动绑定专属 readiness probe 的流程。
+4fa089af13ce3b05	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	555	gap_confirmed		未发现本机 Windows 与 WSL 后端跨重启共享 T3 host scope 的持久化形状。
