@@ -3991,3 +3991,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - fileSaveCoordinator.test.ts:49, partial: the native SelectThread action awaits the existing guarded file flush when it retires the active file editor. Conflicts keep the original editor open.
 - A disposable file proves the draft is on disk before the sidebar changes the active conversation, and a real intervening write is preserved at the same path without discarding the native draft.
+
+### W582: Send genuine Linux terminal NUL key chords
+
+- terminalInput.test.ts:6 is verified on Linux. Actual native key events for Ctrl+Space and layout-resolved Ctrl+@ each deliver one NUL byte; ordinary input and AltGr are not intercepted.
+- The smoke test uses a disposable non-shell subprocess that reports each actual byte, with Ctrl+A, literal @ and Tab control cases.

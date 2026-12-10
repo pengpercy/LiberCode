@@ -440,10 +440,15 @@ public sealed class TerminalCanvas : Control
             return;
         }
 
-        // Ctrl+A..Z control codes (Ctrl+C, Ctrl+D, Ctrl+L, Ctrl+R, Ctrl+U, Ctrl+W, etc.)
-        if (mods == KeyModifiers.Control && e.Key is >= Key.A and <= Key.Z)
+        // Use the layout-provided symbol for Ctrl+@ rather than treating
+        // the US keyboard's Shift+2 as an at sign on every layout.
+        var ctrlNul = OperatingSystem.IsLinux() &&
+            (mods == KeyModifiers.Control && e.Key == Key.Space ||
+             (mods == KeyModifiers.Control || mods == (KeyModifiers.Control | KeyModifiers.Shift)) && e.KeySymbol == "@");
+        // Ctrl+A..Z continue to produce their existing control bytes.
+        if (ctrlNul || (mods == KeyModifiers.Control && e.Key is >= Key.A and <= Key.Z))
         {
-            var ctrlByte = (byte)(e.Key - Key.A + 1);
+            var ctrlByte = ctrlNul ? (byte)0 : (byte)(e.Key - Key.A + 1);
             _scrollOffset = 0;
             _selStart = _selEnd = null;
             _boundSession.SendBytes([ctrlByte]);
