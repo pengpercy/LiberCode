@@ -9550,3 +9550,16 @@ fbd2cbd6f4382458	apps/server/src/workspace/WorkspaceFileSystem.test.ts	660	gap_c
 3010d552b5c052e5	packages/client-runtime/src/state/filesystem.test.ts	15	gap_confirmed		没有 T3 客户端远程授权记录与 offline catalog 结合保留文件 grant 的机制。
 b4cde0dde240d3c9	packages/client-runtime/src/state/filesystem.test.ts	35	partial_verified		桌面本机读取取决于工作区归属，不能代表 T3 无 grant 远程会话不推断文件访问。
 78ea307c9fa1d9c5	packages/client-runtime/src/state/filesystem.test.ts	49	gap_confirmed		本机不协商 T3 旧版服务器的 filesystem:read 与 orchestration grant 回退。
+7021bf4130a26935	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	77	partial_verified		本机 CLI 可用实例配置目录并验证续接；未验证 T3 将该目录现有会话原生分叉的 distinct 行为。
+e44e50571af03b8a	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	147	partial_verified		本机 Claude 可按身份续接，历史导入另有界限；未覆盖 T3 状态探测超出输出限制时仍可续接的真实 SDK 夹具。
+071af9ebef41d07c	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	176	partial_verified		本机 Claude 可按轮刷新自有 MCP 参数并安全续接；无 T3 等候原注册停滞后重开 query 的同一组合。
+5e1efaaf5b448d10	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	241	gap_confirmed		桌面未暴露 T3 启动检查逐份读取 Claude 许可配置后才决定策略可用的 SDK 接口。
+346101e511b86706	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	270	partial_verified		ClaudeCliDriver 对本机初始化有启动超时；未运行 T3 SDK 启动一直不完成及再次初始化的计时。
+741c91cd8340deaa	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	346	partial_verified		ProviderProcess.Stop 结束活动 CLI 进程树；未实证超出正常子进程树的遗留后台任务可收束。
+b0f15f2f4ffb1f4e	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	394	partial_verified		本机停止当前进程树；未覆盖 T3 追踪并清理原生 CLI 单独进程组的部署场景。
+98f850a3cae5bdc2	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	428	gap_confirmed		未发现本机周期记录已脱离原进程树但属于该 Claude 的任务并在会话关闭时收束。
+f7a910df1def2f1d	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	466	gap_confirmed		当前本机以进程对象结束进程树，未维护 T3 的跨 polling PID 身份历史来识别替换进程。
+4bf0705d3de5efbe	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	497	gap_confirmed		桌面 Claude 没有 T3 对所有工作中 CLI 共享读取一次系统进程表的轮询。
+f4e0d40e46529183	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	616	partial_verified		本机驱动与 SDK 会话租约释放会停止其进程；未验证 T3 服务器意外退出时的原生子进程退出关联。
+73b3a57ffb850609	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	650	partial_verified		本机通过 ProcessStartInfo.WorkingDirectory 设运行目录；不同于 T3 在子进程内进入目录并保留错误区分。
+a1af7718fd298b23	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	681	gap_confirmed		桌面有会话和轮次关联，但无 T3 给每个 CLI 后代进程登记线程身份并计入 agent 直到退出。
