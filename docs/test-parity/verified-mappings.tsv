@@ -9567,7 +9567,7 @@ a1af7718fd298b23	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRu
 a0ec744e5cbcc1ff	apps/server/src/cloud/selfUpdate.test.ts	241	gap_confirmed		桌面有用户更新设置；无 T3 受管策略关闭所有服务自更新的相同入口。
 76a8ec3f04b4848b	apps/server/src/cloud/selfUpdate.test.ts	267	partial_verified		本机选择官方桌面发布及匹配安装包；未覆盖 T3 服务器用户更新只切 stable、不使用 nightly 的请求规则。
 79682384c71d9b81	apps/server/src/cloud/selfUpdate.test.ts	299	gap_confirmed		本机更新本来就在桌面；没有服务端遇到 desktop-managed 更新时把它交给桌面客户端的协定。
-83d31550632694ea	apps/server/src/cloud/selfUpdate.test.ts	323	partial_verified		桌面更新状态禁用并发下载或安装；未验证 T3 服务器独立请求间只允许一个活动更新的状态。
+83d31550632694ea	apps/server/src/cloud/selfUpdate.test.ts	323	partial_verified	UpdatePackageTests.CompetingReleaseInTheSameCacheFailsWhileFirstTransferIsHeld; native-update-competing-download	模拟 HTTP 和真实临时缓存验证：同一更新缓存的不同发行版不排队，立即报告正在下载。现有下载不受影响，可在结束后重试；同包请求继续共用已验证缓存。未覆盖 T3 服务 launcher。
 731d5e27326abe15	apps/server/src/cloud/selfUpdate.test.ts	343	partial_verified		桌面先准备和验证更新，等退出批准再交换；没有 T3 把 runtime 暂存后不请求服务 launcher 重启的同一状态。
 e6f331b6df1d3935	apps/server/src/cloud/selfUpdate.test.ts	356	gap_confirmed		桌面有本机更新进度；未实现 T3 服务器进度订阅关闭时准备继续的合同。
 7d2937be95794f56	apps/server/src/cloud/selfUpdate.test.ts	469	gap_confirmed		桌面更新管理 app bundle，未清理 T3 home pinned runtime 目录。

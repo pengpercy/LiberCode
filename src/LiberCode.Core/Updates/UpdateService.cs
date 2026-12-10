@@ -67,10 +67,18 @@ public sealed record AvailableUpdate(
     string ReleasePageUrl,
     GitHubReleaseAssetDto? MatchedAsset);
 
+public sealed class UpdateDownloadAlreadyInProgressException() :
+    InvalidOperationException("Another official update download is already in progress.")
+{
+}
+
 public sealed class UpdateService : IDisposable
 {
     private const string DefaultReleaseRepository = "pengpercy/LiberCode";
     private static readonly SemaphoreSlim OfficialTransfer = new(1, 1);
+    private sealed record OfficialTransferSelection(string Directory, GitHubReleaseAssetDto Asset, string Repository);
+    private static readonly Dictionary<string, (OfficialTransferSelection Selection, int Users)> OfficialSelections =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     private readonly HttpClient _apiClient;
     private readonly HttpClient _downloadClient;
@@ -146,18 +154,45 @@ public sealed class UpdateService : IDisposable
         if (!AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset ||
             UpdatePackage.ForRelease(update.Version, asset.Name) is not { } package)
             throw new ArgumentException("The update asset must match the verified official release.", nameof(update));
-        await OfficialTransfer.WaitAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDirectory));
+        var cacheRoot = Path.GetDirectoryName(directory) ?? directory;
+        var selection = new OfficialTransferSelection(directory, asset, _repoSlug);
+        lock (OfficialSelections)
+        {
+            if (OfficialSelections.TryGetValue(cacheRoot, out var active) &&
+                (active.Selection.Asset != asset || active.Selection.Repository != _repoSlug ||
+                 !OfficialSelections.Comparer.Equals(active.Selection.Directory, directory)))
+                throw new UpdateDownloadAlreadyInProgressException();
+            OfficialSelections[cacheRoot] = (selection, active.Users + 1);
+        }
+
         try
         {
-            var cached = await FindVerifiedCachedAssetAsync(update, destinationDirectory, ct).ConfigureAwait(false);
-            if (cached is not null)
+            // Requests for exactly the same verified artifact can still share
+            // the cached copy rather than downloading it a second time.
+            await OfficialTransfer.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                progress?.Report(100);
-                return cached;
+                var cached = await FindVerifiedCachedAssetAsync(update, directory, ct).ConfigureAwait(false);
+                if (cached is not null)
+                {
+                    progress?.Report(100);
+                    return cached;
+                }
+                return await DownloadAssetCoreAsync(asset, directory, progress, ct, package).ConfigureAwait(false);
             }
-            return await DownloadAssetCoreAsync(asset, destinationDirectory, progress, ct, package).ConfigureAwait(false);
+            finally { OfficialTransfer.Release(); }
         }
-        finally { OfficialTransfer.Release(); }
+        finally
+        {
+            lock (OfficialSelections)
+            {
+                var current = OfficialSelections[cacheRoot];
+                if (current.Users == 1) OfficialSelections.Remove(cacheRoot);
+                else OfficialSelections[cacheRoot] = (current.Selection, current.Users - 1);
+            }
+        }
     }
 
     public Task<string> DownloadAssetAsync(GitHubReleaseAssetDto asset, string destinationDirectory,

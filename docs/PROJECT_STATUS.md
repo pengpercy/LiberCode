@@ -4001,3 +4001,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - diffFileActions.test.ts:64, partial: native Changes projects a safely resolved in-workspace absolute file into a relative clipboard path. Raw Git paths still identify rows and out-of-scope previews stay unavailable.
 - A disposable nested project proves the actual clipboard receives src/index.ts and Files opens the same existing file. No broader cross-platform parser claim.
+
+### W584: Refuse competing downloads in the same official installer cache
+
+- selfUpdate.test.ts:323, partial: a different official release is rejected promptly while a download in that installer cache owns the selection. Same-artifact callers still share a verified on-disk result.
+- Local fake HTTP holds a live official download and verifies no other release starts until the owner finishes. The native update card reports the busy case without changing the existing installation or leaving stale error copy after retry.
