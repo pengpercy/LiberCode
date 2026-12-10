@@ -3806,3 +3806,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:573. Git resolves the physical current directory and verifies it is a tree in HEAD; both native entry points reject before Git worktree add; explicit custom layouts retain their existing behavior.
 - A real disposable repository with an intercepted Git command proves no add or persistence occurred; the same folder succeeds once committed. Linux exercises a literal symlink alias.
+
+### W545: Preserve literal file URIs carrying explicit editor anchors
+
+- Original parity rework: editorPreferences.test.ts:55. URI fragment positions take precedence without consuming a literal colon suffix.
+- Regression covers matching the correct known file, rejecting a same-stem distractor, escaped spaces/colons, and keeping line and column separate.

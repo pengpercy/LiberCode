@@ -101,6 +101,24 @@ public sealed class T3FileLinksTests
     public void WindowsHomeSpellingIsCaseInsensitive(string cwd, string target) =>
         Assert.Equal(target, MarkdownFileLinks.ResolvePathLinkTarget("~/notes.md:3", cwd));
 
+    [Theory]
+    [InlineData("file:///work/read%20me.md", "/work/read me.md", null, null)]
+    [InlineData("file:///work/report.txt:12#L5C3", "/work/report.txt:12", 5, 3)]
+    [InlineData("file:///work/report.txt%3A12#L5C3", "/work/report.txt:12", 5, 3)]
+    public void FileUriWithAnExplicitAnchorKeepsTheLiteralFilePath(string href, string expectedPath, int? line, int? column)
+    {
+        var parsed = MarkdownFileLinks.Parse(href);
+        Assert.True(parsed == new MarkdownFilePosition(expectedPath, line, column),
+            "A file URI keeps its literal pathname separately from the explicit anchor.");
+        var intended = new InlineFileReference(expectedPath.Split('/')[^1], expectedPath, null, "", "");
+        var other = new InlineFileReference("report.txt", "/work/report.txt", null, "", "");
+        var range = line.HasValue ? FormattableString.Invariant($"L{line}") : null;
+        Assert.Equal(intended with { LineRange = range, Column = column },
+            TranscriptMarkdown.ResolveFileReference(href, [other, intended]));
+        if (line.HasValue)
+            Assert.Null(TranscriptMarkdown.ResolveFileReference(href, [other]));
+    }
+
     [Fact]
     public void RealReferencedFileConsumerUsesOnlyOneDecodeAndRejectsSharesAndUnknownReferences()
     {
