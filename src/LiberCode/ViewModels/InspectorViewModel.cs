@@ -124,6 +124,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     internal void AppendLifecycleText(string line) => AppendLine(line);
     internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
 
+    internal Task WaitForStartupAsync(CancellationToken token)
+    {
+        Task? startup = _ptySession is { } pty ? pty : _session;
+        return startup?.WaitAsync(token) ?? Task.CompletedTask;
+    }
+
     internal PreviewTerminalOwner? PinLocalPreviewOwner()
     {
         if (_disposed || RemoteHost is not null || LifecycleRoute is not null || WorkingDirectory is null) return null;
@@ -815,6 +821,7 @@ public sealed partial class MainWindowViewModel
     private void SplitTerminalRight()
     {
         EnsureTerminal();
+        if (_pendingTerminalWorktree is not null && ActiveTerminal is null) return;
         if (SecondaryTerminal is null)
             SecondaryTerminal = CreateDetachedTerminal();
         IsTerminalSplitHorizontal = true;
@@ -825,6 +832,7 @@ public sealed partial class MainWindowViewModel
     private void SplitTerminalDown()
     {
         EnsureTerminal();
+        if (_pendingTerminalWorktree is not null && ActiveTerminal is null) return;
         if (SecondaryTerminal is null)
             SecondaryTerminal = CreateDetachedTerminal();
         IsTerminalSplitHorizontal = false;

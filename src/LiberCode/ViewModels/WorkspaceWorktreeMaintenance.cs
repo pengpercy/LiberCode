@@ -40,7 +40,7 @@ public sealed partial class MainWindowViewModel
         Threads.Where(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath == path);
 
     private async Task<ThreadWorkspaceTarget> RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token,
-        bool suppressAutomaticRestore = false)
+        bool suppressAutomaticRestore = false, Func<ThreadWorkspaceTarget, CancellationToken, Task>? whenReady = null)
     {
         var target = CaptureThreadWorkspaceTarget(thread);
         if (target.Path is not { } path || !target.IsWorktree)
@@ -94,6 +94,7 @@ public sealed partial class MainWindowViewModel
 
             RequireTurnWorkspacePath(thread, target);
             SetTimelineWorkspace(target, ThreadWorkspacePhase.Unknown);
+            if (whenReady is not null) await whenReady(target, token);
             return target;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

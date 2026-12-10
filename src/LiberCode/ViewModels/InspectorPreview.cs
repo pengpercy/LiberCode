@@ -1,3 +1,5 @@
+using LiberCode.Core.Terminal;
+using LiberCode.Core.Projects;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -296,8 +298,87 @@ public sealed partial class MainWindowViewModel
         EnsureTerminal();
     }
 
+    private sealed record PendingTerminalWorktree(ProjectActionRoute Owner, CancellationTokenSource Cancellation);
+    private PendingTerminalWorktree? _pendingTerminalWorktree;
+
+    private bool TryRestoreTerminalWorktree()
+    {
+        if (IsStaticPreview || ActiveThread is not { } thread || _archivedThreads.Contains(thread.ThreadId))
+            return false;
+        var owner = CurrentInteractiveTerminalRoute();
+        if (owner.Host is not null) return false;
+        // Restore may create the directory before Git has finished checking out
+        // its files. Another open must still wait for the in-progress restore.
+        if (_pendingTerminalWorktree is { } current && current.Owner.Matches(owner)) return true;
+        if (Directory.Exists(owner.Checkout)) return false;
+        var target = CaptureThreadWorkspaceTarget(thread);
+        if (target is not { Host: null, IsWorktree: true, Path: { } path } ||
+            !ProjectWorkspace.PathComparer.Equals(path, owner.Checkout) || PersistentEngine is not { } store)
+            return false;
+        try
+        {
+            if (store.ReadManagedWorktree(path) is not { } record || !target.AllowsManagedWorktree(record))
+                return false;
+        }
+        catch (System.Data.Common.DbException)
+        {
+            ShowInspectorFeedback("无法准备当前会话的工作区。");
+            return true;
+        }
+
+        _pendingTerminalWorktree?.Cancellation.Cancel();
+
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        cancellation.CancelAfter(TimeSpan.FromMinutes(3));
+        var request = new PendingTerminalWorktree(owner, cancellation);
+        _pendingTerminalWorktree = request;
+        ActiveTerminal = null;
+        _ = RestoreAndOpenTerminalAsync(thread, request);
+        return true;
+    }
+
+    private async Task RestoreAndOpenTerminalAsync(ThreadRecord thread, PendingTerminalWorktree request)
+    {
+        try
+        {
+            await RestoreWorktreeBeforeTurnAsync(thread, request.Cancellation.Token, whenReady: async (target, token) =>
+            {
+                var terminal = await Dispatcher.UIThread.InvokeAsync<TerminalTab?>(() =>
+                {
+                    if (!ReferenceEquals(_pendingTerminalWorktree, request) ||
+                        !request.Owner.Matches(CurrentInteractiveTerminalRoute()) ||
+                        (!IsTerminalOpen && !(IsRightPanelOpen && IsInspectorTerminal)) ||
+                        !Directory.Exists(target.Path))
+                        return null;
+                    var opened = CreateDetachedTerminal();
+                    ActiveTerminal = opened;
+                    return opened;
+                }, DispatcherPriority.Normal, token);
+                if (terminal is null) return;
+                // A restored checkout stays leased until the actual PTY startup
+                // finishes. Never hand the shell a different working directory.
+                try { await terminal.WaitForStartupAsync(token); }
+                catch (TerminalLaunchException) { /* The terminal presents the startup failure. */ }
+            });
+        }
+        catch (OperationCanceledException) when (request.Cancellation.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException
+            or ArgumentException or System.ComponentModel.Win32Exception or System.Data.Common.DbException)
+        {
+            if (ReferenceEquals(_pendingTerminalWorktree, request) &&
+                request.Owner.Matches(CurrentInteractiveTerminalRoute()))
+                ShowInspectorFeedback("无法准备当前会话的工作区。");
+        }
+        finally
+        {
+            if (ReferenceEquals(_pendingTerminalWorktree, request)) _pendingTerminalWorktree = null;
+            request.Cancellation.Dispose();
+        }
+    }
+
     private void EnsureTerminal()
     {
+        if (TryRestoreTerminalWorktree()) return;
         var host = CurrentProject?.Configuration.RemoteHost;
         bool CanReuse(TerminalTab item) => CanShowActionTerminal(item) &&
             (item.InteractiveRoute is not null || item.RemoteHost == host);
