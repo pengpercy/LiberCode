@@ -9136,3 +9136,9 @@ ea723433b3df2dcc	apps/server/src/serviceLauncher.test.ts	608	partial_verified		M
 fc9dc3085e542242	apps/server/src/serviceLauncher.test.ts	1028	partial_verified		更新后的桌面应用没有按期确认启动时会恢复旧 bundle；不执行 T3 的服务试运行或恢复其启动环境。
 1fa97466b15e228c	apps/server/src/serviceLauncher.test.ts	1401	gap_confirmed		桌面应用更新不会创建 T3 服务迁移数据库快照；没有按数据库副本空间决定是否继续保留服务器运行的门槛。
 382695c6cbb1152e	apps/server/src/serviceLauncher.test.ts	1535	gap_confirmed		Mac bundle 替换备份不是数据库克隆；没有按文件系统克隆与完整复制分别估算数据库备份空间。
+9bfc97e1f243d804	apps/server/src/serviceLauncher.test.ts	369	gap_confirmed		LinuxScheduledWorkerRegistration 渲染桌面 worker 的 systemd 单元；不读取可选 service.env 或合并其字面值、继承值与受管理键。
+719debbf655c947c	apps/server/src/serviceLauncher.test.ts	444	partial_verified		LinuxScheduledWorkerRegistration 处理用户单元目录，但不执行在管理器环境变化后重新指向实际已加载服务单元的 T3 更新。
+b27832ed2626fd22	apps/server/src/serviceLauncher.test.ts	508	gap_confirmed		没有 T3 服务版本目录及历史安装记录格式；桌面 worker 注册不采纳该记录来启动旧运行时。
+9119923d873fc3ee	apps/server/src/serviceLauncher.test.ts	704	partial_verified		ScheduledWorkerLease 提供互斥或租约；没有 T3 launcher 持续等候另一个 home 所有者释放后重启服务的生命周期。
+cb2048523f95b33b	apps/server/src/serviceLauncher.test.ts	1118	gap_confirmed		MacAppUpdateInstaller 回滚的是旧应用 bundle，而非迁移失败后恢复数据库普通路径和符号链接形态。
+84387b45d8fb2bfd	apps/server/src/serviceLauncher.test.ts	1485	gap_confirmed		桌面更新没有 T3 服务迁移前数据库快照及试运行，因而无停止发生在备份中间时跳过试运行的流程。
