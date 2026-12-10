@@ -120,7 +120,8 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 
     public async Task<GitDiffSummary> GetDiffSummaryAsync(string workingDirectory, CancellationToken ct = default)
     {
-        var (code, stdout, _) = await RunGitAsync(workingDirectory, ["diff", "--numstat", "HEAD"], ct);
+        var (code, stdout, _) = await ReadDiffFromHeadAsync(workingDirectory,
+            ["diff", "--numstat", "--no-ext-diff", "--no-textconv"], [], ct);
         if (code != 0)
             return new GitDiffSummary(0, 0, []);
 
@@ -161,11 +162,42 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         // Blank context must still carry its diff marker so native line numbers do not drift.
         string[] baseArgs = ["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
-            "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>()), "HEAD"];
-        var args = relativePath is null ? baseArgs : [.. baseArgs, "--", relativePath];
-        var (_, stdout, _) = await _machine.RunAsync(workingDirectory, "git", args, ct,
-            environment: new Dictionary<string, string> { ["LC_ALL"] = "C" });
+            "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
+        var (_, stdout, _) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
+            relativePath is null ? [] : [relativePath], ct);
         return stdout;
+    }
+
+    private async Task<(int ExitCode, string StdOut, string StdErr)> ReadDiffFromHeadAsync(string directory,
+        string[] options, string[] paths, CancellationToken ct)
+    {
+        var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0" };
+        Task<(int ExitCode, string StdOut, string StdErr)> Git(string[] args, string? input = null) =>
+            _machine.RunAsync(directory, "git", args, ct, input, environment);
+        Task<(int ExitCode, string StdOut, string StdErr)> Diff(string baseline) =>
+            Git([.. options, baseline, "--", .. paths]);
+
+        var head = await Diff("HEAD");
+        if (head.ExitCode == 0) return head;
+        // An unborn branch has staged files but no HEAD tree. Generate the
+        // empty tree's ID without writing an object, in the repo's own format.
+        if (await ReadUnbornBranchAsync() is not { } branch) return head;
+        var empty = await Git(["hash-object", "-t", "tree", "--stdin"], "");
+        var tree = empty.StdOut.TrimEnd('\r', '\n');
+        if (empty.ExitCode != 0 || tree.Length is not (40 or 64) || !tree.All(char.IsAsciiHexDigit))
+            return head;
+        var preview = await Diff(tree);
+        return await ReadUnbornBranchAsync() == branch ? preview : await Diff("HEAD");
+
+        async Task<string?> ReadUnbornBranchAsync()
+        {
+            var symbolic = await Git(["symbolic-ref", "--quiet", "HEAD"]);
+            var reference = symbolic.StdOut.TrimEnd('\r', '\n');
+            if (symbolic.ExitCode != 0 || !reference.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+                reference.Any(char.IsControl)) return null;
+            var existing = await Git(["show-ref", "--verify", "--quiet", reference]);
+            return existing.ExitCode == 1 ? reference : null;
+        }
     }
 
     public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default) =>

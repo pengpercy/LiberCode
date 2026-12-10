@@ -259,6 +259,46 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.DoesNotContain('\t', row.Content);
     }
 
+    [Theory]
+    [InlineData("sha1")]
+    [InlineData("sha256")]
+    public async Task UnbornWorkspaceDiffIncludesStagedFilesWithoutChangingItsIndex(string objectFormat)
+    {
+        const string name = "first staged file.txt";
+        const string untracked = "separate draft.txt";
+        var root = _checkout.FullName;
+        var tracked = Path.Combine(root, name);
+        await Git("init", "-b", "first/topic", $"--object-format={objectFormat}");
+        await File.WriteAllTextAsync(tracked, "staged version\n");
+        await Git("add", "--", name);
+        await File.WriteAllTextAsync(tracked, "worktree version\n");
+        await File.WriteAllTextAsync(Path.Combine(root, untracked), "private draft\n");
+        var index = Path.Combine(root, ".git", "index");
+        var original = await File.ReadAllBytesAsync(index);
+        var indexTime = File.GetLastWriteTimeUtc(index);
+
+        var service = new GitWorkspaceService();
+        var entries = await service.GetWorkspaceFileDiffsAsync(root);
+        Assert.True(entries.Any(row => row.RelativePath == name),
+            "The working-tree diff must include staged files before the first commit.");
+        var first = Assert.Single(entries, row => row.RelativePath == name);
+        Assert.Equal(("A", 1, 0), (first.Status, first.AddedLines, first.RemovedLines));
+        Assert.Equal("worktree version", Assert.Single(first.Lines).Content);
+        Assert.Equal("private draft", Assert.Single(Assert.Single(entries, row => row.RelativePath == untracked).Lines).Content);
+        var patch = await service.GetUnifiedDiffAsync(root, name);
+        Assert.Contains("+worktree version", patch);
+        Assert.DoesNotContain("staged version", patch);
+        Assert.DoesNotContain("private draft", patch);
+        var summary = await service.GetDiffSummaryAsync(root);
+        Assert.Equal((1, 0), (summary.AddedLines, summary.RemovedLines));
+        Assert.Equal(name, Assert.Single(summary.Files).RelativePath);
+
+        Assert.Equal(original, await File.ReadAllBytesAsync(index));
+        Assert.Equal(indexTime, File.GetLastWriteTimeUtc(index));
+        var head = await ProjectMachine.Local.RunAsync(root, "git", ["rev-parse", "--verify", "--quiet", "HEAD"], CancellationToken.None);
+        Assert.Equal(1, head.ExitCode);
+    }
+
     [Fact]
     public async Task WorkspaceDiffOmitsUnbornNestedRepositoryAndKeepsOtherChanges()
     {
