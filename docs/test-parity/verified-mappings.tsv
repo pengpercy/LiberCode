@@ -9833,3 +9833,17 @@ f0375a35988faea4	apps/server/src/orchestration-v2/ProjectionStore.test.ts	6604	p
 48cd637d889e2e0a	apps/server/src/orchestration-v2/ProjectionStore.test.ts	8973	gap_confirmed		本机没有 T3 秘密卡记录的服务 SQL 查询，只在当前本机请求上下文处理等待。
 81b77894080a1d71	apps/server/src/orchestration-v2/ProjectionControlReads.test.ts	206	partial_verified		本机运行状态认识根线程及轮次；未覆盖 T3 没有 attempt 反向关联仍找出活跃根轮的双存储用例。
 4a01efa9cb3cab6b	apps/server/src/orchestration-v2/ProjectionControlReads.test.ts	228	partial_verified		本机控制与回复绑定具体请求；未验证 T3 各控制和回复只读其持久目标、不读取任何无关记录的矩阵。
+3e8f2d6a14620ec0	apps/server/src/peer/handoff/ThreadHandoff.test.ts	482	gap_confirmed		桌面会话交接不跨 peer 打包；没有途中断开后继续原移动请求的生命周期。
+d0643c2d11a195d1	apps/server/src/peer/handoff/ThreadHandoff.test.ts	527	gap_confirmed		本机不搬运线程及工作；无目的端导入回执丢失后继续原 transfer 的重试。
+6fb27d6974426bf2	apps/server/src/peer/handoff/ThreadHandoff.test.ts	619	gap_confirmed		本机可以导入历史，但不跨环境移动非 Git 线程及其文件。
+fca24aa13aacfaac	apps/server/src/peer/handoff/ThreadHandoff.test.ts	682	gap_confirmed		桌面交接上下文不把项目跟踪仓库的未提交编辑打包发送。
+0d3bcb7706966322	apps/server/src/peer/handoff/ThreadHandoff.test.ts	729	partial_verified		本机工作树相关操作核查归属；没有跨环境 handoff 仅从任务自有仓库转移的入口。
+bdb6d8297979f60d	apps/server/src/peer/handoff/ThreadHandoff.test.ts	799	gap_confirmed		无 T3 在受限 peer link 迁入的线程保持限制直到目标用户接受的状态。
+673edc93311d876c	apps/server/src/peer/handoff/ThreadHandoff.test.ts	838	gap_confirmed		无 T3 限制来源未接受之前禁止再次迁移的状态机制。
+35c590432f39d42e	apps/server/src/peer/handoff/ThreadHandoff.test.ts	881	gap_confirmed		本机不发远端线程移动请求；因对端拒绝解开源线程的合同不存在。
+544b114dd41fd3f8	apps/server/src/peer/handoff/ThreadHandoff.test.ts	945	gap_confirmed		没有丢失导入回执、安全重试仍被拒绝时释放原源线程的跨机状态。
+0d19d9a6cc357455	apps/server/src/peer/handoff/ThreadHandoff.test.ts	994	gap_confirmed		本机不支持 Agent 发起跨机转移等待用户确认及轮结束的事务。
+5564e49e2ee6f0aa	apps/server/src/orchestration-v2/ThreadDeletion.test.ts	137	partial_verified		桌面结束本地委派及接收终态按归属过滤；未验证 T3 删除时取消活跃任务、处理迟到子结果而不复活 run 的同一组合。
+5b5cd7d16405bd1e	apps/server/src/orchestration-v2/ThreadDeletion.test.ts	228	partial_verified		本机删除及资源清理各有状态；无 T3 在保留先前删除时间时排队 provider 与资源清理的服务事务。
+f858cf754b2996b0	apps/server/src/orchestration-v2/ThreadImportService.test.ts	100	partial_verified		WorkspaceSessionImport 可读本机原生历史并按身份导入；未对齐 T3 imported history 事件的精确一次合同。
+bf00f2381344efd8	apps/server/src/orchestration-v2/ThreadImportService.test.ts	155	partial_verified		本机可加载只读导入会话，并单独处理继续动作；未运行 T3 继续失败后仍确认此前导入成功的服务用例。
