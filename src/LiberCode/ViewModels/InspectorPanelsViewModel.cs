@@ -635,6 +635,9 @@ public sealed partial class MainWindowViewModel
             RedirectStandardError = redirectOutput
         };
         AppImageChildEnvironment.StripInherited(start.Environment, linux: true);
+        // A GUI Electron application must not start as a Node.js process
+        // just because the launcher inherited an Electron CLI setting.
+        start.Environment.Remove("ELECTRON_RUN_AS_NODE");
         start.Environment.TryGetValue("PATH", out var path);
         // Process.Start may search the parent's PATH for a bare executable
         // name. Resolve from the cleaned child PATH, never from the mount.
