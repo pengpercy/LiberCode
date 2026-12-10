@@ -9822,3 +9822,14 @@ cdf5511202dff13a	packages/provider-pi/src/server/mcpExtensionSource.test.ts	613	
 c4e390fe4cd1df62	packages/provider-pi/src/server/mcpExtensionSource.test.ts	689	gap_confirmed		本机有原生输入长度控制；无 T3 针对 Pi 扩展的上下文使用上限且保留工具及对话的同一行为。
 aec94fe82faa9b8b	packages/provider-pi/src/server/mcpExtensionSource.test.ts	714	gap_confirmed		本机发送 Pi prompt 及附件，不额外由 T3 MCP 扩展将已选技能各加载一次并保留正文布局。
 12fc754f72ac325c	packages/provider-pi/src/server/mcpExtensionSource.test.ts	740	partial_verified		本机识别少量原生 Pi 命令并将普通内容交给原生进程；未验证 T3 扩展保留未知技能引用和 native skill 命令的组合。
+f07dd6488dcf95d6	apps/server/src/orchestration-v2/ProjectionStore.test.ts	958	partial_verified		本机 SQLite 提供按线程读取的接口；未验证 T3 控制投影读取窄记录及 prompt 时完全不压缩。
+5a3fcf2507710063	apps/server/src/orchestration-v2/ProjectionStore.test.ts	1688	partial_verified		本机队列按 claim 和终态保护顺序；未覆盖 T3 SQL readiness 跳过 held 而不超越 active run 的多状态谓词。
+5e935b8c2dffe7d9	apps/server/src/orchestration-v2/ProjectionStore.test.ts	3204	partial_verified		本机写入新结算后可运行已批准的项目 settle 动作；动作在持久化完成后开始，并非 T3 与状态在同一写事务入队。
+2932a00ce576c840	apps/server/src/orchestration-v2/ProjectionStore.test.ts	3728	gap_confirmed		本机可恢复部分活动记录；没有 T3 SQL 选择无 run 且未结束的 provider-native 子代理的入口。
+268e8b08d83e1513	apps/server/src/orchestration-v2/ProjectionStore.test.ts	3794	partial_verified		本机可从活动和已结算状态派生显示；没有 T3 命令读取时精确跳过已完轮的已完叶节点。
+f0375a35988faea4	apps/server/src/orchestration-v2/ProjectionStore.test.ts	6604	partial_verified		本机元数据与 provider 状态可以按线程查询；未执行 T3 bounded projection 限定其可操作 provider 状态的服务回归。
+0865341873e5c8ed	apps/server/src/orchestration-v2/ProjectionStore.test.ts	7085	partial_verified		本机队列及线程数据各有索引；未核实 T3 长线程启动只按索引取 deferred commands、可路由任务和 fork 的组合。
+8d795d9c88eca448	apps/server/src/orchestration-v2/ProjectionStore.test.ts	8263	partial_verified		桌面有队列恢复及受管工作区状态；未实现 T3 只选择存在 runtime 恢复条件的服务器查询。
+48cd637d889e2e0a	apps/server/src/orchestration-v2/ProjectionStore.test.ts	8973	gap_confirmed		本机没有 T3 秘密卡记录的服务 SQL 查询，只在当前本机请求上下文处理等待。
+81b77894080a1d71	apps/server/src/orchestration-v2/ProjectionControlReads.test.ts	206	partial_verified		本机运行状态认识根线程及轮次；未覆盖 T3 没有 attempt 反向关联仍找出活跃根轮的双存储用例。
+4a01efa9cb3cab6b	apps/server/src/orchestration-v2/ProjectionControlReads.test.ts	228	partial_verified		本机控制与回复绑定具体请求；未验证 T3 各控制和回复只读其持久目标、不读取任何无关记录的矩阵。
