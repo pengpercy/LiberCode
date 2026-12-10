@@ -8501,3 +8501,15 @@ e8c470f5e4fd2910	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 554424ea19ac37b7	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2564	gap_confirmed		T3 在慢标题任务未结束时启动轮次；WorkspaceViewModel 同步从提示生成标题，无共享效果工作器的防饥饿调度。
 556bae62ad00e1c1	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2812	gap_confirmed		T3 重复准备关闭只写一条待处理续跑意图并保留源轮次；App.axaml.cs 退出仅处理诊断、链接及附件清理，无续跑记录。
 84d82bf51bb92949	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2890	partial_verified		ResumeQueuedThreadMessages 以邮箱和提供方就绪为门槛，但未像 T3 在恢复阶段允许领清理任务同时延迟续跑。
+de5a38c126131dd3	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1648	partial_verified		ConversationPreview 在准备让出后重验内存所有权和取消令牌；无中断先持久化后按尝试原子拒绝运行事件及 outbox 的门槛。
+34193d9e88621fc7	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1780	gap_confirmed		T3 只在持久化中断请求及结果配对后接受写入；ConversationPreview 按内存所有权和取消令牌过滤输入，无该配对守卫。
+27ba381206ea77e4	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1881	partial_verified		SqliteOrchestrationEngine 按会话及 DeliveryRunId 防重复结算，不按当前尝试和最近运行序号守卫提供方线程结束后的写入。
+cf57fafc88225ab7	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2330	partial_verified		ThreadMailbox 状态改变时唤醒指定运行的等待者；无取消效果后唤醒认领者并执行同线程终端清理的发件箱契约。
+6854432e0aef22f9	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2165	partial_verified		TryRunNextQueuedPrompt 认领提示后重查关闭状态，关闭时不启动；无重读已认领终端清理效果的持久化取消状态。
+0a961f5db234c92c	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2987	partial_verified		RecoverInterruptedLocalRuns 恢复中断计划，队列可保留已认领提示待复核；不同于在同一事务取消过期运行及关联效果且重跑计数归零。
+9f30824e8786be4c	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2636	partial_verified		DelegationCoordinator 先持久化子树取消状态再发信号；没有 T3 将长期不返回的停止效果标记失败后仍启动同线程下一轮的调度。
+3ca4ad1640690c75	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2720	partial_verified		TryRunNextQueuedPrompt 按线程检查活动运行并可派发其他线程；不保证所有有限并发 worker 均被启动任务占用时另一线程仍能开始。
+16818a4df86b711e	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2938	partial_verified		DelegationCoordinator 启动时将活跃委派记为中断不重放；WorkspaceProjects 只清理进程内终端，无同一恢复事务取消效果并重新领取清理。
+5e8ed80ed0358f0f	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3070	partial_verified		DelegationCoordinator 可持久化中断或按运行范围中断原生子代理；无恢复中同时结算父子根与流式进度并移出恢复集合的投影。
+0e36cf5920431dfa	apps/server/src/orchestration-v2/RunExecutionService.test.ts	972	partial_verified		ConversationGitCheckpoint 将绑定超时转为空，ConversationPreview 仍继续；未复现带运行标识和原因的结构化告警与范围基线。
+09dce11b56111148	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1119	partial_verified		ConversationPreview 在本机 Codex 发送前等待检出身份；不同于先完成并行范围基线，正式检查点在轮次结算时捕获。
