@@ -9968,3 +9968,19 @@ dd3431eed1892d79	apps/server/src/mcp/toolkits/core.test.ts	820	gap_confirmed		�
 129b6fbb8cc7ab6f	apps/server/src/mcp/toolkits/core.test.ts	887	partial_verified		本机委派有 WaitAsync 和 not found；未映射 T3 Claude 运行启动前背景任务的时间标记。
 2266baa351ccba0b	apps/server/src/mcp/toolkits/core.test.ts	947	gap_confirmed		未找到本机编排工具对应 workflow stop 的目标发现和 capability 前置核对。
 a92cd31e6e58b1f7	apps/server/src/mcp/toolkits/core.test.ts	1050	gap_confirmed		本机未映射 T3 预备上传对象的 MCP 丢弃入口及所有者核对。
+b909664ae5ecff52	apps/web/src/browser/browserTargetResolver.test.ts	13	gap_confirmed		本机未找到用已认证 relay gateway 解析浏览目标的路径。
+201f630dce05e884	apps/web/src/browser/browserTargetResolver.test.ts	21	platform_specific		T3 浏览器在未建立到目标环境的路由时拒绝本机 URL，属于 web 客户端连接合同；桌面无该 resolver。
+4c6ab8871e4f5ac8	apps/web/src/browser/browserTargetResolver.test.ts	38	gap_confirmed		本机未映射 T3 从远程环境主机推导可打开开发服务 URL 的 resolver。
+a21a415415ab7ecd	apps/web/src/browser/browserTargetResolver.test.ts	46	platform_specific		该项要求 web 客户端与环境共享 loopback 连接；桌面无相同客户端到后端桥接。
+b116c6c89b33fed8	apps/web/src/browser/browserTargetResolver.test.ts	61	gap_confirmed		本机原生桌面未映射 T3 desktop bridge 对 WSL 或主后端预览地址的分支。
+66dda296f08a76e9	apps/web/src/editorPreferences.test.ts	42	partial_verified		本机支持打开首选外部编辑器；未映射 T3 按目标环境授权并在拒绝时保留偏好的组合。
+c6893e6a256f8977	apps/web/src/hooks/useRightPanelSurfaceClose.browser.test.tsx	137	partial_verified		本机右面板切换和关闭独立；未映射确认未完成时切换线程且取消或权限撤回后两组会话均保留的用例表。
+06d599079f58c24f	apps/web/src/lib/addProjectToMachine.test.ts	6	gap_confirmed		未找到 T3 添加项目时跨环境 read/write 文本且按 UTF-8 尺寸恢复 BOM 的对应流程。
+e5b328864a82c531	apps/web/src/lib/chunkReloadGuard.test.ts	44	platform_specific		React 动态资源块报错后的重载判定，只适用于 T3 web/Electron 资源加载。
+3a82b673a0e2dec4	apps/web/src/lib/runtime.test.ts	20	platform_specific		原生运行时不使用 T3 relay 浏览端 exporter 或 desktop bridge 的初始化时序。
+ea8a72b78eeb6ca2	apps/web/src/speech/requestMicrophone.test.ts	26	platform_specific		该项在 Linux Electron 浏览器 MediaDevices 执行一次重试；桌面没有同一浏览器 API。
+eedc5890ec58c45a	apps/web/src/state/sourceControlActions.test.ts	135	partial_verified		本机 PR 操作从选定项目与执行机取得上下文；未对齐 T3 的目标环境权限分派。
+71bfc6c79a39f02c	apps/web/src/state/sourceControlActions.test.ts	144	partial_verified		本机支持 PR 工作树准备；未核对 T3 的线程归属与任务 scope 组合矩阵。
+943bfdac4bb526d3	apps/web/src/state/sourceControlActions.test.ts	169	partial_verified		本机源控制和编排有不同入口；未映射 T3 要求二者分别具备授权的客户端分派合同。
+29c8eef8d456a3be	apps/web/src/state/use-orchestration-command.test.ts	43	partial_verified		本机编排按目标线程工作；没有 T3 web 命令从目标环境单独选择 grant 的同一客户端接口。
+285b2f09f7f7f524	apps/web/src/reactCompilerCoverage.test.ts	40	platform_specific		React 编译范围验收仅适用于 T3 web 组件；Avalonia 不运行 React 编译器。
