@@ -3931,3 +3931,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Native implementation of the GitVcsDriverCore.test.ts:1458 query behavior. Case-insensitive search finds Greek sigma variants while retaining the exact local branch name.
 - Real Git and the actual flyout textbox verify filtered choices and restoring the full list. No additional remote requests.
+
+### W570: Keep an in-flight local pull from being redirected by the branch picker
+
+- Original parity rework: GitVcsDriverCore.test.ts:1400. The same native checkout will not accept a competing branch selection while its explicit pull is running.
+- Real Git fixture uses a disposable file-only remote and a process gate. Only the intended branch advances; the selector works again after the operation.

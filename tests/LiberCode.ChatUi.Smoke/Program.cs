@@ -49,6 +49,11 @@ if (only == "native-appimage-desktop-launch")
     ChatControlChecks.AppImageDesktopLaunch();
     return 0;
 }
+if (only == "native-pull-keeps-selected-branch")
+{
+    ChatControlChecks.PullKeepsSelectedBranch();
+    return 0;
+}
 if (only == "native-pull-current-upstream")
 {
     ChatControlChecks.PullCurrentUpstream();

@@ -12,6 +12,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private int _detailsRefreshVersion;
+    private readonly HashSet<string> _detailsPullCheckouts = new(ProjectWorkspace.PathComparer);
     private int _detailsBranchPickerVersion;
 
     public ObservableCollection<string> DetailsBranches { get; } = [];
@@ -251,9 +252,17 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            var result = await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, BusyCheckouts,
-                MatchesView, _hostLifetime.Token);
+            var checkout = await _gitWorkspace.GetRepositoryRootAsync(root, _hostLifetime.Token);
+            bool PullInProgress() => checkout is not null && _detailsPullCheckouts.Contains(checkout);
+            bool CanSwitch() => MatchesView() && !PullInProgress();
+            var result = PullInProgress() ? new GitBranchSwitchResult(false, WorkspaceChanged: true)
+                : await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, BusyCheckouts, CanSwitch, _hostLifetime.Token);
             if (!MatchesView()) return;
+            if (result.WorkspaceChanged && PullInProgress())
+            {
+                DetailsGitFeedback = UiText.T("此工作区正在拉取，完成后再切换分支。");
+                return;
+            }
             if (result.Switched)
             {
                 DetailsBranchName = branch;
@@ -432,10 +441,31 @@ public sealed partial class MainWindowViewModel
     {
         var root = InspectorWorkingDirectory;
         if (!Directory.Exists(root)) return;
-        DetailsGitFeedback = UiText.T("正在拉取…");
-        var (ok, err) = await RunQuickGitAsync(root, ["pull"]);
-        DetailsGitFeedback = ok ? UiText.T("拉取成功。") : err;
-        RefreshThreadDetails();
+        string? checkout = null;
+        var acquired = false;
+        bool MatchesView() => CurrentProject is { IsRemote: false } &&
+            ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
+        try
+        {
+            checkout = await _gitWorkspace.GetRepositoryRootAsync(root, _hostLifetime.Token);
+            if (!MatchesView() || checkout is null) return;
+            acquired = _detailsPullCheckouts.Add(checkout);
+            if (!acquired) return;
+            DetailsGitFeedback = UiText.T("正在拉取…");
+            var (ok, err) = await RunQuickGitAsync(checkout, ["pull"]);
+            if (!MatchesView()) return;
+            DetailsGitFeedback = ok ? UiText.T("拉取成功。") : err;
+            RefreshThreadDetails();
+        }
+        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            if (MatchesView()) DetailsGitFeedback = UiText.T("无法启动 git。");
+        }
+        finally
+        {
+            if (acquired) _detailsPullCheckouts.Remove(checkout!);
+        }
     }
 
     private static async Task<(bool Ok, string Message)> RunQuickGitAsync(string root, string[] args)
