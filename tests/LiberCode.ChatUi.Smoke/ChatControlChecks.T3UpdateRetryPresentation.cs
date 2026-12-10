@@ -8,7 +8,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void T3UpdateRetryPresentation(bool cancelBeforeReady = false)
+    internal static void T3UpdateRetryPresentation(bool cancelBeforeReady = false, bool httpFailure = false)
     {
         if (RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64) ||
             !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) return;
@@ -25,6 +25,31 @@ internal static partial class ChatControlChecks
         try
         {
             Pump(160);
+            if (httpFailure)
+            {
+                SetUpdatePhase(workspace, "Available");
+                var attempts = 0;
+                Func<AvailableUpdate, string, IProgress<double>?, CancellationToken, Task<string>> transfer =
+                    (offer, directory, progress, token) => ++attempts == 1
+                        ? Task.FromException<string>(new HttpRequestException("PRIVATE-FIXTURE: untrusted detail", null,
+                            System.Net.HttpStatusCode.GatewayTimeout))
+                        : Task.FromResult("inert-verified-retry");
+                typeof(LiberCode.ViewModels.MainWindowViewModel).GetField("_getOrDownloadUpdateAsset",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(workspace, transfer);
+                workspace.DownloadUpdateCommand.Execute(null);
+                Pump(160);
+                Require(workspace.UpdateCanDownload && !workspace.UpdateCanOpenDownload &&
+                    workspace.UpdateStatusText.Contains("HTTP 504", StringComparison.Ordinal) &&
+                    !workspace.UpdateStatusText.Contains("PRIVATE-FIXTURE", StringComparison.Ordinal),
+                    "the official update retry shows the HTTP status but not raw error text");
+                workspace.DownloadUpdateCommand.Execute(null);
+                Pump(160);
+                Require(attempts == 2 && workspace.UpdateCanOpenDownload &&
+                    !workspace.UpdateStatusText.Contains("504", StringComparison.Ordinal),
+                    "a completed retry clears the previous HTTP status");
+                return;
+            }
+
             if (cancelBeforeReady)
             {
                 SetUpdatePhase(workspace, "Available");

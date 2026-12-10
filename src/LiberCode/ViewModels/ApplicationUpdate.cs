@@ -23,6 +23,7 @@ public sealed partial class MainWindowViewModel
     private CancellationTokenSource? _updateDownload;
     private string? _downloadedUpdatePath;
     private double _updateDownloadProgress;
+    private int? _updateDownloadHttpStatus;
     private DateTimeOffset? _lastUpdateCheck;
     private bool _automaticUpdatePreferencesLoaded;
     private bool _automaticallyDownloadAppUpdates;
@@ -89,6 +90,8 @@ public sealed partial class MainWindowViewModel
             UpdatePhase.Ready => ManualPackageDescription,
             UpdatePhase.Installing => "正在准备安装。验证完成后将正常退出并重新打开 LiberCode。",
             UpdatePhase.CheckFailed => "暂时无法检查更新，请稍后重试。",
+            UpdatePhase.DownloadFailed when _updateDownloadHttpStatus is { } status => string.Format(
+                UiText.T("下载未完成（HTTP {0}）。可重试，现有安装未更改。"), status),
             UpdatePhase.DownloadFailed => "下载未完成。可重试，现有安装未更改。",
             _ => "尚未检查软件更新。"
         }));
@@ -302,6 +305,8 @@ public sealed partial class MainWindowViewModel
         catch (OperationCanceledException) when (download.IsCancellationRequested) { SetUpdatePhase(UpdatePhase.Available); }
         catch (Exception exception)
         {
+            _updateDownloadHttpStatus = exception is HttpRequestException { StatusCode: { } status } &&
+                (int)status is >= 400 and <= 599 ? (int)status : null;
             AppDiagnostics.Event("update.download_failed", exception);
             SetUpdatePhase(UpdatePhase.DownloadFailed);
         }
@@ -480,6 +485,7 @@ public sealed partial class MainWindowViewModel
     private void SetUpdatePhase(UpdatePhase phase)
     {
         _updatePhase = phase;
+        if (phase != UpdatePhase.DownloadFailed) _updateDownloadHttpStatus = null;
         _updateOpenFailed = false;
         _updateInstallNotice = null;
         NotifyUpdate();

@@ -1140,6 +1140,7 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 下载完成。可显示文件，并按系统提示安装。	Download complete. Show the file and follow the system prompts.
 暂时无法检查更新，请稍后重试。	Couldn’t check for updates. Try again shortly.
 下载未完成。可重试，现有安装未更改。	Download didn’t finish. You can retry; your current installation hasn’t changed.
+下载未完成（HTTP {0}）。可重试，现有安装未更改。	Download didn’t finish (HTTP {0}). You can retry; your current installation hasn’t changed.
 暂时无法打开下载文件，可重新下载或前往发布页。	Couldn’t open the downloaded file. Try downloading again or visit the release page.
 软件更新	Software Update
 正在下载更新	Downloading update
