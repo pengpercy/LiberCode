@@ -28,7 +28,7 @@ public sealed partial class MainWindowViewModel
     private bool _isDetailsGitAvailable;
 
     [ObservableProperty]
-    private string _detailsCompareRefLabel = "对比 origin/main";
+    private string _detailsCompareRefLabel = "";
 
     [ObservableProperty]
     private string _detailsAddedLabel = "+0";
@@ -89,6 +89,7 @@ public sealed partial class MainWindowViewModel
 
             var branches = await ListLocalBranchesAsync(root, timeout.Token);
             var diffs = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
+            var trackingBranch = await _gitWorkspace.GetTrackingBranchAsync(root, branch, timeout.Token);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
 
@@ -96,7 +97,10 @@ public sealed partial class MainWindowViewModel
             {
                 if (!TryPublishThreadDetailsGitAvailability(version, true)) return;
                 DetailsBranchName = branch;
-                DetailsCompareRefLabel = $"{UiText.T("对比")} origin/{branch}";
+                // These counts are local worktree changes, not a diff against the upstream.
+                DetailsCompareRefLabel = trackingBranch is null ? UiText.T("仅工作树") :
+                    string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                        UiText.T("工作树 · 上游 {0}"), trackingBranch);
                 DetailsAddedLabel = $"+{added:N0}";
                 DetailsRemovedLabel = $"-{removed:N0}";
                 DetailsBranches.Clear();

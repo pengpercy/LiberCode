@@ -118,6 +118,27 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         return code == 0 ? stdout.Trim() : null;
     }
 
+    public async Task<string?> GetTrackingBranchAsync(string workingDirectory, string branch, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsControl)) return null;
+        var localRef = "refs/heads/" + branch;
+        var (code, stdout, _) = await RunGitAsync(workingDirectory,
+            ["for-each-ref", "--format=%(refname)%09%(upstream)", localRef], ct);
+        if (code != 0) return null;
+        var ownRow = localRef + '\t';
+        foreach (var line in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!line.StartsWith(ownRow, StringComparison.Ordinal)) continue;
+            var reference = line[ownRow.Length..].TrimEnd('\r');
+            if (reference.Any(char.IsControl)) return null;
+            foreach (var prefix in new[] { "refs/remotes/", "refs/heads/" })
+                if (reference.StartsWith(prefix, StringComparison.Ordinal) && reference.Length > prefix.Length)
+                    return reference[prefix.Length..];
+            return null;
+        }
+        return null;
+    }
+
     public async Task<GitDiffSummary> GetDiffSummaryAsync(string workingDirectory, CancellationToken ct = default)
     {
         var (code, stdout, _) = await ReadDiffFromHeadAsync(workingDirectory,
