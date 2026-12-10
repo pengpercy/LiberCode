@@ -9917,3 +9917,12 @@ cf2750fb4eeb0d37	apps/server/src/mcp/OrchestratorMcpService.test.ts	2518	partial
 7d980a329d414a89	apps/server/src/mcp/OrchestratorMcpService.test.ts	3024	partial_verified		本机优先选同驱动父实例并回退可用候选；未验证 T3 健康及项目范围交集。
 c180494452f1ac27	apps/server/src/mcp/OrchestratorMcpService.test.ts	3435	partial_verified		本机按父线程核对任务归属，创建时对模式有检查；未对齐读取已绑定任务的当前线程模式合同。
 f74a4cf8773afd4c	apps/server/src/mcp/OrchestratorMcpService.test.ts	3460	gap_confirmed		本机有请求收据与创建时模式限制，未证明重放前按现有子线程的当前模式重新核对。
+4623fa63a76505ca	apps/server/src/mcp/OrchestratorMcpService.test.ts	3593	partial_verified		本机调度支持工作区策略；未确认与 T3 项目默认分支的来源与持久化形状相同。
+2e617505e770c3a1	apps/server/src/mcp/OrchestratorMcpService.test.ts	3632	partial_verified		本机工作区可选择基准，但未证明 T3 在无远程时解析默认分支的全部表项。
+4351c4b8a3494439	apps/server/src/mcp/OrchestratorMcpService.test.ts	3692	gap_confirmed		本机保留部分父选择与 effort，但未承接 provider-specific options 的继承、覆盖和显式清除合同。
+9353942481e0b73e	apps/server/src/mcp/OrchestratorMcpService.test.ts	3913	partial_verified		本机创建时核对子任务模式；未对齐 T3 针对 agent 原生模式的单独判定。
+bd74a93eca788c8d	apps/server/src/mcp/OrchestratorMcpService.test.ts	4035	partial_verified		本机不宣称不可强制的限制可用；未对齐按目标 provider 的所支持模式自动收窄继承值。
+d74be81417bbc180	apps/server/src/mcp/OrchestratorMcpService.test.ts	4084	partial_verified		本机等待入口按绑定运行、目标与已有回执核对；未证明与 T3 在目标读取之前检查能力的顺序一致。
+879fcb2d601320f8	apps/server/src/mcp/OrchestratorMcpService.test.ts	4223	gap_confirmed		本机支持 allProjects；未找到 T3 对应的 snoozed 状态及其全项目筛选。
+14703263dd4cf688	apps/server/src/mcp/OrchestratorMcpService.test.ts	4278	partial_verified		本机先按 cursor 分页再序列化页内线程；未证明 T3 服务端只为这些项读取或构建 shell 的调用边界。
+70ea69801efb231f	apps/server/src/mcp/OrchestratorMcpService.test.ts	4381	partial_verified		本机区分运行中排队与空闲启动；未逐项覆盖该表的中止与队列转移形状。
