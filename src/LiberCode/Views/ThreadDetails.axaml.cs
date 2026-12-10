@@ -18,7 +18,10 @@ public partial class ThreadDetails : UserControl
             branchFlyout.Opened += (_, _) =>
             {
                 if (DataContext is MainWindowViewModel workspace)
+                {
+                    workspace.DetailsBranchSearch = "";
                     _ = workspace.RefreshDetailsBranchPickerAsync();
+                }
             };
         AttachedToVisualTree += (_, _) =>
         {

@@ -15,6 +15,18 @@ public sealed partial class MainWindowViewModel
     private int _detailsBranchPickerVersion;
 
     public ObservableCollection<string> DetailsBranches { get; } = [];
+    public IReadOnlyList<string> VisibleDetailsBranches
+    {
+        get
+        {
+            var query = DetailsBranchSearch.Trim();
+            return DetailsBranches.Where(branch => branch.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches))]
+    private string _detailsBranchSearch = "";
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
     private List<PullRequestItemViewModel> _allDetailsPullRequests = [];
 
@@ -150,6 +162,7 @@ public sealed partial class MainWindowViewModel
         if (DetailsBranches.SequenceEqual(branches)) return;
         DetailsBranches.Clear();
         foreach (var candidate in branches) DetailsBranches.Add(candidate);
+        OnPropertyChanged(nameof(VisibleDetailsBranches));
     }
 
     private void RebuildVisibleDetailsPullRequests()

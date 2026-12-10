@@ -3926,3 +3926,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: CodexAdapterV2.test.ts:4495. Only confirmed same-thread/same-turn stopped hook entries may describe a stopped operation, without changing unrelated failures or carrying the reason to the next turn.
 - Offline synthetic App Server frames exercise both completed and interrupted turns, wrong scopes, warning-only data, failure handling and the next turn; no hook is executed.
+
+### W569: Search local branch choices without changing their Git identities
+
+- Native implementation of the GitVcsDriverCore.test.ts:1458 query behavior. Case-insensitive search finds Greek sigma variants while retaining the exact local branch name.
+- Real Git and the actual flyout textbox verify filtered choices and restoring the full list. No additional remote requests.

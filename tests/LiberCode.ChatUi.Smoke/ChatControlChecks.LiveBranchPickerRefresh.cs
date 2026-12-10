@@ -22,6 +22,8 @@ internal static partial class ChatControlChecks
             Git("init", "-qb", "fixture-main");
             Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
                 "commit.gpgsign=false", "commit", "-qm", "fixture", "--allow-empty");
+            Git("branch", "feature/ΟΣΑ");
+
             workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
             Require(AddLocalProjectFixture(workspace, checkout.FullName) is null, "local fixture is selected");
             var details = new ThreadDetails { DataContext = workspace };
@@ -37,6 +39,19 @@ internal static partial class ChatControlChecks
                 workspace.DetailsBranches.Contains("fixture-external"),
                 "Opening the branch picker refreshes the checkout changed outside the app.");
             Require(workspace.DetailsBranches.Contains("fixture-main"), "the previous branch remains selectable");
+            var picker = (branch.Flyout as Flyout)?.Content as StackPanel;
+            var search = picker?.Children.OfType<TextBox>().SingleOrDefault();
+            var choices = picker?.Children.OfType<ScrollViewer>().SingleOrDefault()?.Content as ItemsControl;
+            Require(search is not null && choices is not null,
+                "The native branch picker exposes a search box for exact local branch identities.");
+            foreach (var query in new[] { "feature/ΟΣ", "feature/οσ", "feature/ος" })
+            {
+                search!.Text = query;
+                Await(() => choices!.Items.Cast<string>().SequenceEqual(new[] { "feature/ΟΣΑ" }),
+                    "The actual picker finds the Greek branch with uppercase, ordinary and final sigma.");
+            }
+            search!.Text = "";
+            Await(() => choices!.Items.Cast<string>().Contains("fixture-main"), "clearing the query shows the full local list");
             branch.Flyout.Hide();
         }
         finally
