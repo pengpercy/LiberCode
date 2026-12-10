@@ -9175,3 +9175,9 @@ cd64df18d3ae48ac	apps/server/src/serviceLauncher.test.ts	541	gap_confirmed		桌�
 1dfa4e2d1890f1d4	apps/server/src/serviceLauncher.test.ts	775	partial_verified		本机更新及 worker 有各自的互斥；无保留待更新状态、等 T3 home 所有者变化再试运行及恢复另一所有者写入的组合。
 46819e4e8053c155	apps/server/src/serviceLauncher.test.ts	1004	gap_confirmed		桌面 bundle 回滚和后台注册不是同一事务；无服务单元重载失败后保留提交并在再次启动时重试。
 6481223945f1db82	apps/server/src/serviceLauncher.test.ts	1416	partial_verified		ScheduledWorkerLease 可阻止重复运行；没有 T3 launcher 持锁、用 IPC 停止服务器和写标记的整套协议。
+63e09e13907909ab	apps/server/src/cloud/bootService.test.ts	61	partial_verified		桌面生成 launchd plist 和 systemd 参数；没有从 plist、任务 XML 等服务描述反向读回 T3 launcher 路径的同一解析器。
+25ebf97de00de34f	apps/server/src/cloud/bootService.test.ts	585	gap_confirmed		桌面 worker 状态限于启用及注册；不按多代 T3 launcher 协议报告已安装运行时版本。
+f87567b415e44256	apps/server/src/cloud/bootService.test.ts	610	gap_confirmed		支持应用 bundle 的失败回滚，未发现卸载较新 T3 服务后重新安装较旧 CLI 并恢复完整服务状态的流程。
+7ee736db3940d837	apps/server/src/cloud/bootService.test.ts	632	gap_confirmed		本机更新分阶段确认；不存在停止 T3 服务期间检测新版本已完成并保留新版服务状态的并发场景。
+6bc187dee12acea0	apps/server/src/cloud/bootService.test.ts	868	gap_confirmed		桌面应用更新批准退出后由助手进程处理；没有对仍运行的 T3 服务排队重启并保持原调用者存活的 IPC 流程。
+5d873cf7abb5b4b2	apps/server/src/cloud/bootService.test.ts	1107	gap_confirmed		桌面后台注册未实现 Windows Task Scheduler 服务，因而没有服务内部安装与重启的该系统交接。
