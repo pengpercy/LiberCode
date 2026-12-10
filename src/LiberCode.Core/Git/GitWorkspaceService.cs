@@ -18,6 +18,9 @@ public sealed record GitFileDiffEntry(
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
+public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle);
+public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, string? BlockingThreadTitle = null,
+    bool WorkspaceChanged = false);
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
@@ -47,6 +50,28 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
         var root = output.TrimEnd('\r', '\n');
         return code == 0 && _machine.IsAbsolute(root) ? root : null;
+    }
+
+    public async Task<GitBranchSwitchResult> SwitchBranchWhenIdleAsync(string directory, string branch,
+        Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct = default)
+    {
+        if (await GetRepositoryRootAsync(directory, ct) is not { } checkout)
+            return new(false);
+        var busy = readBusy().ToArray();
+        foreach (var thread in busy)
+        {
+            if (!_machine.IsAbsolute(thread.WorkingDirectory)) continue;
+            if (_machine.SamePath(checkout, thread.WorkingDirectory) ||
+                await GetRepositoryRootAsync(thread.WorkingDirectory, ct) is { } threadCheckout &&
+                _machine.SamePath(checkout, threadCheckout))
+                return new(false, BlockingThreadTitle: thread.ThreadTitle);
+        }
+        // A provider can start while Git is resolving another checkout. Stop
+        // rather than use an older snapshot of which threads own the workspace.
+        if (!stillSelected() || !busy.SequenceEqual(readBusy()))
+            return new(false, WorkspaceChanged: true);
+        var (code, _, error) = await RunGitAsync(directory, ["checkout", branch], ct);
+        return new(code == 0, error.TrimEnd());
     }
 
     internal async Task<string?> GetCommonGitDirectoryAsync(string directory, CancellationToken token)

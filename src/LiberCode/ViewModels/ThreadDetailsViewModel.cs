@@ -1,3 +1,4 @@
+using LiberCode.Contracts;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using Avalonia.Threading;
@@ -185,20 +186,49 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task SwitchDetailsBranchAsync(string? branch)
     {
-        if (string.IsNullOrWhiteSpace(branch) || branch == DetailsBranchName) return;
+        if (string.IsNullOrWhiteSpace(branch) || branch == DetailsBranchName || IsStaticPreview ||
+            CurrentProject is not { IsRemote: false }) return;
         var root = InspectorWorkingDirectory;
         if (!Directory.Exists(root)) return;
         DetailsGitFeedback = "";
-        var (ok, err) = await RunQuickGitAsync(root, ["checkout", branch]);
-        if (ok)
+
+        IReadOnlyList<GitBusyCheckout> BusyCheckouts() => Threads
+            .Where(thread => (HasArchiveBlockingRun(thread) || thread.Status == ThreadStatus.Waiting) &&
+                Projects.Any(project => project.Id == thread.ProjectId && !project.IsRemote))
+            .Select(thread => new GitBusyCheckout(ComposerDirectory(thread), thread.Title))
+            .ToArray();
+
+        bool MatchesView() => CurrentProject is { IsRemote: false } &&
+            LiberCode.Core.Projects.ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
+
+        try
         {
-            DetailsBranchName = branch;
-            DetailsGitFeedback = "";
-            RefreshThreadDetails();
+            var result = await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, BusyCheckouts,
+                MatchesView, _hostLifetime.Token);
+            if (!MatchesView()) return;
+            if (result.Switched)
+            {
+                DetailsBranchName = branch;
+                DetailsGitFeedback = "";
+                RefreshThreadDetails();
+            }
+            else if (result.BlockingThreadTitle is { } title)
+            {
+                DetailsGitFeedback = string.Format(UiText.T("线程“{0}”仍在此工作区运行，未切换分支。"), title);
+            }
+            else if (result.WorkspaceChanged)
+            {
+                DetailsGitFeedback = UiText.T("工作区状态已变更，未切换分支。请重试。");
+            }
+            else
+            {
+                DetailsGitFeedback = string.IsNullOrWhiteSpace(result.Error) ? UiText.T("切换分支失败。") : result.Error;
+            }
         }
-        else
+        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            DetailsGitFeedback = string.IsNullOrWhiteSpace(err) ? UiText.T("切换分支失败。") : err;
+            if (MatchesView()) DetailsGitFeedback = UiText.T("切换分支失败。");
         }
     }
 
