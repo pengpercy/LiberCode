@@ -8657,3 +8657,15 @@ beebe072382e5efa	apps/server/src/git/GitManager.test.ts	2457	partial_verified		E
 624b04436abc593f	apps/server/src/git/GitManager.test.ts	2620	partial_verified		原生写入前重验检出，测试拒绝其他分支的准备结果；没有生成说明中切换分支后两分支及空索引均不变的场景。
 89cb37e3b4f2a051	apps/server/src/git/GitManager.test.ts	4557	partial_verified		WorktreeManager 按 Git 公共目录串行工作树修改；未见覆盖本地 PR 检出、切换分支和提交的共同互斥。
 f4164c92b53a9fba	apps/server/src/git/GitManager.test.ts	5830	partial_verified		GitPublicationPullRequests 根据已推送回执及标题准备独立 PR；无只按已提交差异生成描述且验证 HEAD、索引和脏工作区原样保留的联合证据。
+59c3cab3fbf2769b	apps/server/src/git/GitManager.test.ts	2394	partial_verified		GitQuickPublication 在当前检出向确认上游提交推送并保存回执；不在流程中创建特性分支、生成文案或同步返回创建 PR 操作。
+b506da857ca3fb5b	apps/server/src/git/GitManager.test.ts	2490	partial_verified		ReadTargetAsync 缺上游即拒绝，ThreadDetailsViewModel 单独确认创建 PR；不会在同一流程为无上游领先分支设置上游并创建。
+38e0bb6acfc6d719	apps/server/src/git/GitManager.test.ts	3540	partial_verified		GitPublicationPullRequests 要求成功推送回执且远端头匹配；不在创建 PR 同一步自动推送未发布或领先分支。
+e6027c282d758a05	apps/server/src/git/GitManager.test.ts	3917	partial_verified		GitPublicationPullRequests 拒绝头基相同，ReadTargetAsync 拒绝不同推送远端；无保留旧基分支向 fork 发布并使用跨仓头选择器的流程。
+0b1033385a39bb54	apps/server/src/git/GitManager.test.ts	4063	gap_confirmed		GitPublicationPullRequests 核对基分支和头提交，但标题取提交主题且正文为空；不基于远端新基线生成差异及模板。
+2c6129a1197375f0	apps/server/src/git/GitManager.test.ts	4234	gap_confirmed		GitPublicationPullRequests 只创建同仓 GitHub PR，无跨仓来源投影和 GitLab 子组路径。
+2987a6c698d9f5e9	apps/server/src/git/GitManager.test.ts	4318	partial_verified		GitPublicationWorkflow 可核对不同推送库和明确基库；桌面 PreparePullRequestAsync 仍从同库回执取值，不会自动选择 fork 对应上游。
+fdb06d380a5801bf	apps/server/src/git/GitManager.test.ts	4453	gap_confirmed		GitHubSourceControlService 读取 GitHub 元数据，WorktreeManager 使用已解析本地基准；没有 TanStack Source 拉取引用的独立选择及检出。
+a517a8f8b1c6d724	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3329	partial_verified		ThreadCommunication 可复用稳定请求标识的送达回执；未覆盖目标轮完结后重放已接受引导并保留原消息和轮次身份。
+ef58e3f7924093f6	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3621	gap_confirmed		T3 后来的自动消息可引导并让早先显式排队项留队；ThreadCommunication 忙或积压时统一排队。
+7cc7e3bdd49be534	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2069	partial_verified		ComposerFollowUpRouting 权限范围不匹配时不重启而排队；未投影等待引导标记及编辑、提位被拒后的不变性。
+178e017d48d5142f	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2648	partial_verified		ComposerSubmissionValidator 检查展开后长度；未覆盖多个派发路径均拒绝且队列、事件水位和运行状态保持不变的联合测试。
