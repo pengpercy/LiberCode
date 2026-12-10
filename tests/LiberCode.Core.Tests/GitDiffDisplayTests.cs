@@ -336,6 +336,32 @@ public sealed class GitDiffDisplayTests : IDisposable
             ["config", "--get", "diff.suppressBlankEmpty"], CancellationToken.None)).StdOut.Trim());
     }
 
+    [Fact]
+    public async Task StructuredWorkspaceDiffUsesTheActualFileNameForAQuotedRename()
+    {
+        if (OperatingSystem.IsWindows()) return; // Quoted filenames are not legal on Windows.
+        await SetupMetadataFixture();
+        const string oldName = "早先 \"quoted\".txt";
+        const string newName = "新文件夹/ b/后来 \"quoted\".txt";
+        const string other = "café notes.md";
+        var text = string.Join('\n', Enumerable.Range(1, 20).Select(n => $"common fixture {n}")) + "\n";
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, oldName), text);
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, other), "draft\n");
+        await Git("add", "--", oldName, other);
+        await Git("commit", "-m", "base paths");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_checkout.FullName, newName))!);
+        await Git("mv", "--", oldName, newName);
+        await File.AppendAllTextAsync(Path.Combine(_checkout.FullName, newName), "new content\n");
+        await File.AppendAllTextAsync(Path.Combine(_checkout.FullName, other), "more\n");
+
+        var entries = await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName);
+        var moved = Assert.Single(entries, row => row.Status == "R");
+        Assert.Equal(newName, moved.RelativePath);
+        Assert.Equal(1, moved.AddedLines);
+        Assert.True(File.Exists(Path.Combine(_checkout.FullName, moved.RelativePath)));
+        Assert.Single(entries, row => row.RelativePath == other && row.AddedLines == 1);
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");
