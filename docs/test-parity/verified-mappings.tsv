@@ -9482,3 +9482,17 @@ a0aea7e336678d17	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 d16bd0486e33a6da	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	945	partial_verified		本机 can_use_tool 控制请求可产生用户批准卡；未验证该命令在 T3 独立策略测试中的决策路由完全相同。
 3dc87b2fa6416476	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	4876	partial_verified		本机 Plan 模式拒绝不允许的工具动作；尚未核对 T3 审批为 never 时不询问而拒绝写入的完整模式矩阵。
 5333e28b3af79d5a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6788	partial_verified		ClaudeNativeSteer 观察 SDK 的 control_cancel_request 并撤销对应开放请求；未逐项验证 T3 卡片撤回后仍保持同一会话的状态。
+330b854d0a6a58e6	apps/desktop/src/snapShot/DesktopSnapShot.test.ts	747	partial_verified		ComposerMediaInput 拒绝同一草稿并发截图并在结束后释放；不含 T3 全局快捷键突发与落地状态矩阵。
+7e55dd038d737b65	apps/desktop/src/snapShot/DesktopSnapShot.test.ts	1220	gap_confirmed		本机调用系统截图工具；没有 T3 在读状态时识别撤回 macOS 权限并按恢复事件重注册快捷键。
+a8339cbdd8a04883	apps/desktop/src/snapShot/DesktopSnapShot.test.ts	1301	partial_verified		本机无可用截图工具时不会启动捕获；未验证 T3 的 Snapshots 功能禁用状态覆盖所有入口。
+9948b12a95d590e7	apps/desktop/src/snapShot/DesktopSnapShot.test.ts	1393	gap_confirmed		桌面不维护 T3 portal 快捷键批准会话，无法对外观变更和键位变更分别保留或退役。
+dff383edc49ce3f9	apps/desktop/src/snapShot/DesktopSnapShot.test.ts	1448	gap_confirmed		本机不暴露 T3 全局截图快捷键状态接口，没有初始化完成前排队读取。
+e8b53444f91e00e6	apps/desktop/src/snapShot/DesktopSnapShot.test.ts	1475	gap_confirmed		没有 T3 快捷键设置写入等待原生权限询问结束的异步工作流。
+7ef0fdb4b376f33c	apps/desktop/src/snapShot/DesktopSnapShot.test.ts	1509	partial_verified		ComposerMediaCapture 在受控临时路径处理截图并清理；没有 T3 macOS 的不发布权限自检流程。
+7ebb8014883c06dd	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	164	gap_confirmed		桌面 Linux 选择现有截图工具；未按 KDE 环境是否受沙箱约束选择 KWin 原生实现。
+f2023fcf3fa659b9	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	176	gap_confirmed		没有 T3 Linux 截图 portal 版本、目标和扩展能力的选择矩阵。
+3cdec1850c48a61e	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	192	gap_confirmed		本机截图由子进程执行，未持有跨 compositor 捕获的 portal 连接。
+32c5b43112350cea	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	217	gap_confirmed		不直接协商截图 portal 版本或 v1 不可用效果。
+7950494c7cfa3840	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	228	gap_confirmed		没有 T3 portal request/Response 路径关联与提前应答迁移。
+a82211ba9c60d436	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	246	partial_verified		本机截图失败返回失败值，并不绕过系统选择器；没有 T3 portal 拒绝后抑制扩展或选择器 fallback 的具体链路。
+9e51239b480262df	apps/desktop/src/snapShot/LinuxSnapShot.test.ts	256	gap_confirmed		桌面没有带 Registry 的 portal 注册协商，也未区分旧版缺能力和明确拒绝。
