@@ -9521,3 +9521,14 @@ b929f0468302a3de	apps/desktop/src/snapShot/PortalCaptureShortcut.test.ts	211	gap
 39c419f5d3bd25f8	apps/desktop/src/snapShot/RegionSnapShot.test.ts	47	partial_verified		ComposerMediaCapture 处理失败退出，并不使用 T3 截图助手的请求回复协议。
 712fcb6a40e0e343	apps/desktop/src/snapShot/SnapShotAccessibilityProcess.test.ts	44	gap_confirmed		本机截图不运行可访问性提取进程，未覆盖 Zoom 触发辅助进程退出后父应用保活的同一链路。
 f6e59cc40da360e5	apps/desktop/src/snapShot/SnapShotAccessibilityProcess.test.ts	55	gap_confirmed		本机截图工具按需启动，没有截图时替换退出的常驻可访问性 helper。
+51899de5fe108533	apps/desktop/src/snapShot/captureConfigEdit.test.ts	53	gap_confirmed		本机不会编辑 compositor 截图快捷键配置，没有 T3 的畸形配置解析与拒绝写入。
+1a52e90c9ef10f82	apps/desktop/src/snapShot/captureConfigEdit.test.ts	77	gap_confirmed		桌面不安装全局截图快捷键，因而没有检查并保留既有 legacy 绑定的编辑行为。
+7c8bb655741ca032	apps/desktop/src/snapShot/captureConfigEdit.test.ts	85	gap_confirmed		本机无该快捷键配置生成器，不解析并拒绝 T3 认为含糊或不安全的快捷键输入。
+5c29d178a3c03cbe	apps/server/src/terminal/NodePtyAdapter.test.ts	76	partial_verified		WindowsConPtyTransport 从原生进程创建结果拿到 PID，不需要 shell 输出；未运行 T3 node-pty 延迟 PID 夹具。
+4057ac6a41a6a30b	apps/server/src/terminal/NodePtyAdapter.test.ts	111	partial_verified		本机 ConPTY 启动失败释放资源；未验证 T3 Node helper 已启动后退出的同一启动分支。
+a93c27096113618f	apps/server/src/terminal/NodePtyAdapter.test.ts	131	partial_verified		本机 Completion 保存退出终态便于迟到等待者读取；没有 T3 node-pty exit listener 订阅取消的接口。
+a06f6d992aa1764c	apps/server/src/terminal/NodePtyAdapter.test.ts	148	gap_confirmed		本机不使用 Node spawn-helper，不会在修复探测超时后再次修复其执行环境。
+78c98675ed228a28	apps/server/src/terminal/NodePtyAdapter.test.ts	190	partial_verified		本机 VT 屏幕处理清屏与切换；没有 T3 Windows ConPTY 只重写首次 clear 且保留后续清屏的 adapter 行为。
+03834d9708c42ed3	apps/server/src/terminal/nodePtyConsoleList.test.ts	36	gap_confirmed		WindowsConPtyTransport 不调用 Node 控制台列表 helper 的请求回复。
+b94dba0398516cee	apps/server/src/terminal/nodePtyConsoleList.test.ts	45	gap_confirmed		没有以 Node 控制台 helper 关闭未回复作为 shell PID fallback 的路径。
+5bb737b8d5f9247a	apps/server/src/terminal/nodePtyFlushDataAndCleanUp.test.ts	97	partial_verified		本机终端退出观察等待读取完成；未运行 T3 socket 在停滞计时器到期后仍可取缓冲数据的同一场景。
