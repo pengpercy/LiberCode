@@ -9181,3 +9181,9 @@ f87567b415e44256	apps/server/src/cloud/bootService.test.ts	610	gap_confirmed		�
 7ee736db3940d837	apps/server/src/cloud/bootService.test.ts	632	gap_confirmed		本机更新分阶段确认；不存在停止 T3 服务期间检测新版本已完成并保留新版服务状态的并发场景。
 6bc187dee12acea0	apps/server/src/cloud/bootService.test.ts	868	gap_confirmed		桌面应用更新批准退出后由助手进程处理；没有对仍运行的 T3 服务排队重启并保持原调用者存活的 IPC 流程。
 5d873cf7abb5b4b2	apps/server/src/cloud/bootService.test.ts	1107	gap_confirmed		桌面后台注册未实现 Windows Task Scheduler 服务，因而没有服务内部安装与重启的该系统交接。
+07098ceaa8ad1903	apps/server/src/cloud/bootService.test.ts	361	gap_confirmed		桌面 Linux worker 未管理 logind lingering；没有先判断管理员要求、且不写单元或验证 runtime 的 T3 前置路径。
+61f5dfccfed6b4fc	apps/server/src/cloud/bootService.test.ts	391	partial_verified		LinuxScheduledWorkerRegistration 会注册用户定时单元；没有先启用 lingering 再修复停用或停止的 T3 服务生命周期。
+749969ed3b9a8d16	apps/server/src/cloud/bootService.test.ts	413	gap_confirmed		桌面 worker 没有识别 logind 不认识用户并用 lingering 拉起不可达的用户服务管理器。
+15841410ff844567	apps/server/src/cloud/bootService.test.ts	428	gap_confirmed		桌面不会管理 lingering，因此没有专门针对 root/sudo 情形跳过该操作的前置检查。
+4ed35ca0d54f3b2c	apps/server/src/cloud/bootService.test.ts	444	gap_confirmed		LinuxScheduledWorkerRegistration 调用当前用户 systemd；未实现等待 lingering 唤起用户管理器的有界探针循环。
+5691aaa12fb88a99	apps/server/src/cloud/bootService.test.ts	482	partial_verified		桌面注册有 systemd 单元验证及错误返回；未覆盖 T3 对多条先决命令的失败诊断、且在该失败发生前不安装的矩阵。
