@@ -196,6 +196,10 @@ public sealed class InteractivePtySession : IDisposable
     internal static void ApplyTerminalEnvironment(ProcessStartInfo psi, int cols, int rows)
     {
         AppImageChildEnvironment.StripInherited(psi.Environment, OperatingSystem.IsLinux());
+        // This PTY is independent of whichever multiplexer launched the GUI.
+        // Keep ordinary user configuration, but do not claim an unrelated session.
+        foreach (var key in new[] { "TMUX", "TMUX_PANE", "ZELLIJ", "ZELLIJ_SESSION_NAME" })
+            psi.Environment.Remove(key);
         psi.Environment["TERM"] = "xterm-256color";
         psi.Environment["COLORTERM"] = "truecolor";
         psi.Environment["TERM_PROGRAM"] = "LiberCode";

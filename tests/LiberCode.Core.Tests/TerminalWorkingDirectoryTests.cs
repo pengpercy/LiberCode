@@ -42,6 +42,51 @@ public sealed class TerminalWorkingDirectoryTests
     }
 
     [Fact]
+    public async Task StandaloneLinuxTerminalDoesNotInheritAnotherMultiplexerSession()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/bin/sh")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-terminal-multiplexer-");
+        var shell = Path.Combine(root.FullName, "fixture-shell");
+        var values = new Dictionary<string, string>
+        {
+            ["HOME"] = root.FullName,
+            ["SHELL"] = shell,
+            ["TMUX"] = "/fixture/tmux/socket,123,0",
+            ["TMUX_PANE"] = "%3",
+            ["ZELLIJ"] = "0",
+            ["ZELLIJ_SESSION_NAME"] = "existing",
+            ["ZELLIJ_CONFIG_DIR"] = "/fixture/keep-zellij-config",
+            ["LC_FIXTURE_TERMINAL_KEEP"] = "keep",
+        };
+        var previous = values.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
+        try
+        {
+            await File.WriteAllTextAsync(shell, """
+                #!/bin/sh
+                printf '%s\n' "${TMUX-unset}" "${TMUX_PANE-unset}" "${ZELLIJ-unset}" "${ZELLIJ_SESSION_NAME-unset}" \
+                    "$ZELLIJ_CONFIG_DIR" "$LC_FIXTURE_TERMINAL_KEEP" "$TERM" > fixture-environment.txt
+                """);
+            File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var (name, value) in values) Environment.SetEnvironmentVariable(name, value);
+            using var terminal = new InteractivePtySession("multiplexer-scope", root.FullName);
+            _ = await terminal.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            var marker = Path.Combine(root.FullName, "fixture-environment.txt");
+            Assert.True(File.Exists(marker), "the inert fixture reached the actual PTY shell");
+            var child = await File.ReadAllLinesAsync(marker);
+            Assert.True(child.SequenceEqual(new[]
+                { "unset", "unset", "unset", "unset", "/fixture/keep-zellij-config", "keep", "xterm-256color" }),
+                "A standalone terminal does not inherit another tmux or Zellij session.");
+            Assert.Equal(values["TMUX"], Environment.GetEnvironmentVariable("TMUX"));
+            Assert.Equal(values["ZELLIJ_SESSION_NAME"], Environment.GetEnvironmentVariable("ZELLIJ_SESSION_NAME"));
+        }
+        finally
+        {
+            foreach (var (name, value) in previous) Environment.SetEnvironmentVariable(name, value);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void InteractiveTerminalRejectsMissingCheckout()
     {
         // Old code reaches the system PTY utility. In the fixture its only

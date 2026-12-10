@@ -3821,3 +3821,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:2220. Resolve the selected Git commit before making worktree storage; both native modes offer the same retry guidance without exposing the ref or repository.
 - Disposable real Git fixture verifies no planned state, storage, or branch is left, and that retrying the same branch from an existing base succeeds.
+
+### W548: Keep standalone terminal sessions independent from the desktop parent
+
+- Original parity rework: terminal Manager.test.ts:2073. A default native PTY does not inherit an unrelated tmux or Zellij session marker. User configuration and ordinary environment remain.
+- An inert shell on a real Linux PTY records child variables, including the preserved configuration and independent TERM; the desktop environment remains unchanged.
