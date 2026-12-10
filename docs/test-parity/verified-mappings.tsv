@@ -9679,3 +9679,15 @@ a48c5c4e6d51b6eb	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.tes
 954e63681d3381f6	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	746	partial_verified		本机验证认证和触发准入；尚无 T3 错签名洪泛使用独立配额而不影响合法调度的同一限流矩阵。
 f69bb7a04d89ffd0	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	767	partial_verified		本机释放 dispatch 和会话占用；没有 T3 将远端 relay claim 与持久 replay key 一起释放用于再投递的合同。
 33d323867a81ef36	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	827	partial_verified		本机签名、时间范围和过滤都是条件，但没有验证 T3 在远端交付上的同一执行顺序。
+6b9ff6db00151ea5	apps/server/src/serverSettings.test.ts	201	partial_verified		桌面 ProviderSetup 先按实际 provider 校验设置；不提供 T3 可安装秘密后端类型的 loaded-kind 检查。
+cb1fe684514ca7bb	apps/server/src/serverSettings.test.ts	508	gap_confirmed		本机 provider 密钥按实例读取；未实现 T3 全量设置变更时统一只读取一次秘密的缓存合同。
+d8d1c907852d0617	apps/server/src/serverSettings.test.ts	628	partial_verified		桌面 provider 和 webhook 等分别隔离存储，未实现 T3 用同一生命周期并列管理环境、主机 token 和配额密钥。
+627a204eb7f5982a	apps/server/src/serverSettings.test.ts	788	gap_confirmed		本机正常设置将 provider 密钥分开保存，未发现对应 T3 从旧 settings 格式装载时自动迁移明文凭据的通用步骤。
+e1dc593f63a4aa4b	apps/server/src/serverSettings.test.ts	840	partial_verified		本机托管 Git 状态读取不会把真实秘密写进项目数据；没有 T3 源控制设置只返回已配置标记的客户端接口。
+e6aba7b93e77105b	apps/server/src/serverSettings.test.ts	1103	partial_verified		桌面在安装或检测时校验 provider 配置；未验证 T3 保留的秘密在发送地址变化时自动解除关联。
+5d873b3da90e6129	apps/server/src/serverSettings.test.ts	1235	gap_confirmed		本机密钥按实例绑定，没有 T3 移除共享秘密后端时批量解除所有引用字段的操作。
+e01b7a209858864d	apps/server/src/serverSettings.test.ts	1322	gap_confirmed		本机没有 T3 服务设置中可持秘密引用字段的统一 schema 注册及遍历。
+aee9e154a0553330	apps/server/src/serverSettings.test.ts	1338	partial_verified		本机支持隔离几类秘密存储；未覆盖服务环境级和逐项目 MCP server 秘密统一存储的 T3 路径。
+32c9d0cbaa9eb477	apps/server/src/serverSettings.test.ts	1408	gap_confirmed		本机 MCP 工具调用与 T3 用户自设 MCP OAuth client secret 的服务端设置是不同入口。
+5eb536669c0102b0	apps/server/src/serverSettings.test.ts	1448	gap_confirmed		未发现 T3 MCP server 改名或变量名变化自动移动相应秘密的桌面流程。
+3126b83bcc325c2f	apps/server/src/serverSettings.test.ts	1683	partial_verified		ProviderSettingsViewModel 在配置写入失败后尝试还原上一次本机 provider 密钥；未执行 T3 设置文件提交失败的服务端测试。
