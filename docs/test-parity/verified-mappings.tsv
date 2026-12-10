@@ -8781,7 +8781,7 @@ b3f9bd735a1b03d2	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 f696a8faa719999d	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11327	partial_verified		ComposerStopPresentation 有等待停止状态，CodexAppServer 取消会停止连接；不在未确认后继续等待直到完成或卸载并只投影一次中断。
 3133f16e1c10c3dc	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3985	gap_confirmed		ConversationPreview 附通用移交文本，CodexAppServer 将输入送入新轮；无原生压缩完成后恢复带键上下文的阶段。
 ba5ded966d09a861	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4141	gap_confirmed		CodexAppServer 确认轮次终态及连接留存，但不判定压缩是否保留上下文；不恢复本身不是等价。
-0e6d0caddf16d9b6	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4495	partial_verified		CodexAppServer 匹配线程及轮次通知，终态使用通用失败字段；无钩子说明按归属和状态过滤的跨事件投影。
+0e6d0caddf16d9b6	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4495	partial_verified	CodexLiveAppServerTests.ScopedStoppedCodexHookExplainsOnlyTheOwningTurn	离线实际 App Server 传输验证同线程同轮的停止条目可说明已停止动作，过滤 warning、失败终态、外线程、外轮和无轮次，并且下一轮不继承；不运行钩子、不回显来源文件、不声明 T3 DTO 等价。
 b7bdb8279c944467	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10360	partial_verified		CodexAppServer 投影当前轮子任务及容量失败，不在容量重试跨轮保留迟到结果及按五种父轮状态续跑。
 8ff6d4055030a618	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10586	partial_verified		ProviderOrchestration 读取子任务模型但无子任务单独推理字段；不能按来源留空或用子项明确配置。
 b40ac60b5d8852ba	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11572	gap_confirmed		CodexAppServer 匹配首个原生完成即结束；无合并同一目标多个续跑轮为同一尝试、仅最后结算。

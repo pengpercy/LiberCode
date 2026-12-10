@@ -391,6 +391,39 @@ public sealed class CodexLiveAppServerTests
         }
     }
 
+    [Theory]
+    [InlineData("stopped", true, false)]
+    [InlineData("completed-turn", true, true)]
+    [InlineData("wrong-thread", false, false)]
+    [InlineData("wrong-turn", false, false)]
+    [InlineData("unscoped", false, false)]
+    [InlineData("warning", false, false)]
+    [InlineData("failed", false, false)]
+    public async Task ScopedStoppedCodexHookExplainsOnlyTheOwningTurn(string mode, bool expected, bool completed)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var marker = Path.Combine(fixture.Root, "hook-mode");
+        await File.WriteAllTextAsync(marker, mode);
+        var request = fixture.Request("owner-a", "pipe-a", resume: "native-fixture") with { RequireExactResume = true };
+        var events = await fixture.RunAsync(driver, request);
+        var activity = events.Where(item => item.ToolName == "codex_hook_stop").ToArray();
+        Assert.True(activity.Length == (expected ? 1 : 0),
+            "Only a matching stopped Codex hook explains its owning turn.");
+        if (expected)
+            Assert.Contains("Save a checkpoint before compacting.", activity[0].Text);
+        Assert.DoesNotContain(events, item => item.Text.Contains("unrelated diagnostic", StringComparison.Ordinal));
+        Assert.Equal(completed ? ProviderStreamEventKind.Completed : ProviderStreamEventKind.Error, events[^1].Kind);
+        if (expected && !completed)
+            Assert.Contains("Save a checkpoint before compacting.", events[^1].Text);
+
+        File.Delete(marker);
+        var next = await fixture.RunAsync(driver, request with { Prompt = "new turn after the fixture" });
+        Assert.Equal(ProviderStreamEventKind.Completed, next[^1].Kind);
+        Assert.DoesNotContain(next, item => item.ToolName == "codex_hook_stop");
+    }
+
     [Fact]
     public async Task IdleExpiryReleasesTheServerWithoutForgettingTheNativeConversation()
     {
@@ -687,6 +720,24 @@ public sealed class CodexLiveAppServerTests
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
+                          if [ -f "$CODEX_HOME/hook-mode" ]; then
+                            hook_mode=$(cat "$CODEX_HOME/hook-mode")
+                            hook_thread="$native"
+                            hook_turn="\"turn-$turn\""
+                            hook_status=interrupted
+                            hook_entry=stop
+                            case "$hook_mode" in
+                              wrong-thread) hook_thread=other-fixture ;;
+                              wrong-turn) hook_turn='"other-turn"' ;;
+                              unscoped) hook_turn=null ;;
+                              warning) hook_entry=warning ;;
+                              failed) hook_status=failed ;;
+                              completed-turn) hook_status=completed ;;
+                            esac
+                            printf '{"method":"hook/completed","params":{"threadId":"%s","turnId":%s,"run":{"id":"checkpoint-hook","status":"stopped","eventName":"preCompact","source":"project","entries":[{"kind":"warning","text":"unrelated diagnostic"},{"kind":"%s","text":"Save a checkpoint before compacting."}]}}}\n' "$hook_thread" "$hook_turn" "$hook_entry"
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"%s"}}}\n' "$native" "$turn" "$hook_status"
+                            continue
+                          fi
                           if [ -f "$CODEX_HOME/close-event-stream" ]; then
                             printf '%s\n' 'PRIVATE-FIXTURE: inert stderr' >&2
                             if [ "$(cat "$CODEX_HOME/close-event-stream")" = 'stay-alive' ]; then

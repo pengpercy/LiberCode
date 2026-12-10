@@ -3921,3 +3921,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements OrchestratorMcpService.activity.test.ts:536 without incrementing the count. Native cursor windows and byte limits are unchanged; small pages no longer construct the whole transcript.
 - Actual .NET JSON-RPC regression observes at most five indexed reads for two bounded requests over a 4,096-turn fixture, while preserving exact positions and total.
+
+### W568: Show a terminal Codex hook stop only for the owning turn
+
+- Original parity rework: CodexAdapterV2.test.ts:4495. Only confirmed same-thread/same-turn stopped hook entries may describe a stopped operation, without changing unrelated failures or carrying the reason to the next turn.
+- Offline synthetic App Server frames exercise both completed and interrupted turns, wrong scopes, warning-only data, failure handling and the next turn; no hook is executed.

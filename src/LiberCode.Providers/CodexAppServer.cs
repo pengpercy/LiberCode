@@ -338,6 +338,7 @@ public sealed partial class CodexCliDriver
             }
             var retry = new CodexProviderRetry();
             var fileChanges = new Dictionary<string, string>(StringComparer.Ordinal);
+            string? stoppedHookReason = null;
             while ((earlyFrames.TryDequeue(out var early) ? early : await output.ReadAsync(ct)) is { } line)
             {
                 var frame = Parse(line);
@@ -437,6 +438,12 @@ public sealed partial class CodexCliDriver
                         yield return orchestration;
                     }
                 if (!matchesThread) continue;
+                if (method == "hook/completed")
+                {
+                    if (eventTurn == turnId && HasCurrentAuth() && ReadStoppedHookReason(body.Field("run")) is { } reason)
+                        stoppedHookReason = reason;
+                    continue;
+                }
                 if (method == "error" && eventTurn == turnId)
                 {
                     limitEvidence.ObserveError(body);
@@ -489,9 +496,17 @@ public sealed partial class CodexCliDriver
                     if (result.Text("status") == "failed" && retry.Fail(turnError) is { } failedRetry)
                         yield return new(ProviderStreamEventKind.ProviderRetryUpdated, "", ProviderRetry: failedRetry);
                     var reportedUsage = HasCurrentAuth() ? tokens.Report(completed) : null;
+                    var eligibleHook = HasCurrentAuth() && result.Text("status") is ("interrupted" or "completed")
+                        ? stoppedHookReason : null;
+                    if (eligibleHook is not null)
+                        yield return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted,
+                            eligibleHook, "codex_hook_stop", ActivityId: "codex-hook-stop:" + turnId, Activity: ActivityKind.Tool)
+                        {
+                            ToolDisplayName = "Codex 钩子停止了操作"
+                        };
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
-                        : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ??
+                        : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ?? eligibleHook ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
                             UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage);
                     if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
@@ -923,6 +938,19 @@ public sealed partial class CodexCliDriver
             approvals.Cancel(id);
         if (turnId is not null && frame.Text("method") == "turn/completed" && body.Text("threadId") == threadId &&
             body.Field("turn").Text("id") == turnId) approvals.Close();
+    }
+
+    private static string? ReadStoppedHookReason(JsonElement run)
+    {
+        if (run.Text("status") != "stopped" || run.Field("entries") is not { ValueKind: JsonValueKind.Array } entries)
+            return null;
+        foreach (var entry in entries.EnumerateArray().Take(32))
+        {
+            if (entry.Text("kind") != "stop" || entry.Text("text") is not { Length: > 0 and <= 4096 } text) continue;
+            var bounded = TimelineToolOutput.RetainTail(text, maxCharacters: 512, maxLines: 4)?.Trim();
+            if (!string.IsNullOrWhiteSpace(bounded)) return bounded;
+        }
+        return null;
     }
 
     internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
