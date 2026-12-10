@@ -9879,3 +9879,17 @@ a14e04ad847f092b	apps/server/src/provider/CodexThreadRevert.test.ts	45	partial_v
 2fd840d6d8c8fab7	apps/server/src/provider/CodexThreadRevert.test.ts	78	gap_confirmed		本机本地编辑恢复不调用 Codex thread revert，不计算跨页保留轮的下一轮作为 revert 边界。
 cdb294560c9070d3	apps/server/src/provider/CodexThreadRevert.test.ts	111	partial_verified		本机在历史锚点缺失时拒绝无依据原生续接；未验证该情况对 T3 Codex revert 请求的专用拒绝。
 321c6f7b9b3d5f66	apps/server/src/provider/CodexThreadRevert.test.ts	129	gap_confirmed		本机没实现跨页 Codex 原生 rewind，不能验证最早已知轮及重试只保留更老轮次的组合。
+4c3bc207568bdf97	apps/server/src/mcp/toolkits/project/handlers.test.ts	352	partial_verified		本机委派核对 adapter 能否强制限制并拒绝不可用模式；没有 T3 服务端下调继承模式后启动的完整合同。
+7eae151cc2efedea	apps/server/src/mcp/toolkits/project/handlers.test.ts	408	partial_verified		本机子任务继承部分运行上下文；没有 T3 项目 launch 继承该线程逐个工具覆盖的入口。
+bd3548acfdddfcc5	apps/server/src/mcp/toolkits/project/handlers.test.ts	444	partial_verified		本机 ResolveSelection 在模型不在目标目录且不同于已知父选择时拒绝；未对齐 T3 别名与按项目的 provider snapshot。
+ecb8df3614c44e2e	apps/server/src/mcp/toolkits/project/handlers.test.ts	533	partial_verified		本机委派有父作用域和权限上限；未覆盖 T3 full-access client 可在 launch 为 agent 自选模式的服务分支。
+88d33f6f08ac9fb2	apps/server/src/mcp/toolkits/project/handlers.test.ts	616	partial_verified		本机委派支持 clientRequestId 去重；未在 T3 项目 launch 同一请求重放首个 handler 回执的入口验证。
+4b3c8a883372883e	apps/server/src/mcp/toolkits/project/handlers.test.ts	654	partial_verified		桌面本机工作树验证项目归属；没有 T3 模块仅绑定已有且属于项目的 checkout 的同一 launch API。
+d9771b25e12755bc	apps/server/src/mcp/toolkits/project/handlers.test.ts	761	partial_verified		本机创建工作树前会确认 base commit；未验证 T3 base ref 无提交时整个 launch 连线程都不创建。
+b729187b556aca99	apps/server/src/mcp/toolkits/project/handlers.test.ts	938	partial_verified		本机子任务拒绝不支持的链接环境；未提供 T3 linked environment 客户端受限导入线程的规则。
+d1a9c1ea4a546216	apps/server/src/mcp/toolkits/project/handlers.test.ts	1041	gap_confirmed		本机 project 删除没有 T3 agent force 请求保护内置 scratch 项目的 MCP 服务入口。
+4efb4c49f3cc2b83	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	65	partial_verified		本机委派有权限范围核对；未运行 T3 限制命令发现用户已提高该线程模式时拒绝且不写入的合同。
+f7a4597ecf39a6f4	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	102	partial_verified		桌面分叉用本机上下文；未覆盖 T3 限制调用者拒绝分叉已提高模式的源线程。
+71a2f6751a063750	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	200	partial_verified		本机委派不超父模式；没有 T3 服务器对用户自有线程及模式更改均检查 ceiling 的同一入口。
+f88a26aab6b8517a	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	245	partial_verified		本机委派在具体作用域解析模式；未验证 T3 调度锁内将 MCP 模式上限重新收紧。
+a94c39e0d291ec5c	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	277	partial_verified		本机按 adapter 及运行作用域拒绝不支持的模式；未覆盖 T3 线程超过 ceiling 持续拒绝每一轮直到降低。
