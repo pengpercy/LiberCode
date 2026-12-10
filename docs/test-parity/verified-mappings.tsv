@@ -8669,3 +8669,15 @@ a517a8f8b1c6d724	apps/server/src/orchestration-v2/SteeringCompletion.integration
 ef58e3f7924093f6	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3621	gap_confirmed		T3 后来的自动消息可引导并让早先显式排队项留队；ThreadCommunication 忙或积压时统一排队。
 7cc7e3bdd49be534	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2069	partial_verified		ComposerFollowUpRouting 权限范围不匹配时不重启而排队；未投影等待引导标记及编辑、提位被拒后的不变性。
 178e017d48d5142f	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2648	partial_verified		ComposerSubmissionValidator 检查展开后长度；未覆盖多个派发路径均拒绝且队列、事件水位和运行状态保持不变的联合测试。
+80964be554d88ba4	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	332	partial_verified		PendingAgentResults 按终态、唤醒标记及回执过滤；无按前序运行预留及回滚状态控制父线程待办的投影。
+07bea84754c29d7a	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	394	partial_verified		StopPreviewTurn 与 DelegationCoordinator 取消子树并抑制迟到唤醒；无原运行及唤醒运行两组的 stopped/disposed 与结果隔离记录。
+4d28e803f19f8e3b	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	540	partial_verified		AgentOrchestration 汇总待交付结果并按持久化回执去重；无接受上一通知时只认领同批项、推进代次而不确认结果的状态。
+cdcfbb16820a3177	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	809	gap_confirmed		MarkWakeDelivered 仅记录已送达布尔值；无以不同命令标识重复确认或处置并保留原确认人与时间的幂等生命周期。
+7457f9b1865a3dfe	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	961	partial_verified		PendingAgentResults 排除已交付项并构造剩余结果提示；不在逐项确认时改写持久化排队唤醒或全确认后取消运行及根。
+b5ef1831dc59f611	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	1028	partial_verified		ConversationPreview 随父回复保存任务回执并去重；没有读取后并发结算与确认、接受、唤醒策略更新的事务合并。
+f0f892edb3a4a631	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	1748	partial_verified		PendingAgentResults 保留未交付子结果，ContinueAfterAgentUpdate 可唤醒；无父线程完成后仍保留待办名册直至逐项交付的投影。
+eb6f7e129a4e3fe8	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	1855	partial_verified		DelegationCoordinator 从独立委派表恢复；PendingAgentResults 仍读父线程完整轮次，无按预留消息标识有界恢复。
+dfd027dab10f3bb5	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	1925	partial_verified		ConversationPreview 可同时保存检查点及已送达任务；无收尾读写间较新检查点先提交时保留其时间和检查点并合并回执的竞态保证。
+34b12dfb8299bb85	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	2690	partial_verified		AgentOrchestration 等待活跃子项并处理结果；不以子线程排入的确切跟进轮次为门槛并独立预约父线程唤醒。
+6aba480df9ac1f07	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	2728	partial_verified		DelegationCoordinator 有子线程归属和结果送达标记；未覆盖子任务结束后新跟进独立归属、重启续跑仍按此次跟进隔离。
+704813b7ab53b8b6	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	3102	partial_verified		SqliteOrchestrationEngine 有本机限额恢复状态及领取方法，但未将续跑投影为父级的独立子任务跟进。
