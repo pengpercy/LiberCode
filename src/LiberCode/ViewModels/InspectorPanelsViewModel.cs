@@ -454,6 +454,11 @@ public sealed partial class MainWindowViewModel
 
         try
         {
+            if (!Directory.Exists(root))
+            {
+                Dispatcher.UIThread.Post(PublishUnavailable);
+                return;
+            }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, timeout.Token);
@@ -470,12 +475,7 @@ public sealed partial class MainWindowViewModel
                 IsDiffLoading = false;
                 if (!snapshot.IsAvailable)
                 {
-                    DiffCompareRef = "";
-                    DiffTotalAddedLabel = "";
-                    DiffTotalRemovedLabel = "";
-                    _diffRowsRequest = request;
-                    ApplyInspectorDiffRows(root, "unavailable", [], null);
-                    InspectorWorkspaceStatus = UiText.T("无法读取此目录的 Git 差异。");
+                    PublishUnavailable();
                     return;
                 }
                 DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : "HEAD";
@@ -494,14 +494,21 @@ public sealed partial class MainWindowViewModel
                 InspectorWorkspaceStatus = string.Join(" ", status);
             });
         }
-        catch (Exception error)
+        catch (Exception)
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (request != _workspaceRequest) return;
-                IsDiffLoading = false;
-                InspectorWorkspaceStatus = error.Message;
-            });
+            Dispatcher.UIThread.Post(PublishUnavailable);
+        }
+
+        void PublishUnavailable()
+        {
+            if (request != _workspaceRequest) return;
+            IsDiffLoading = false;
+            DiffCompareRef = "";
+            DiffTotalAddedLabel = "";
+            DiffTotalRemovedLabel = "";
+            _diffRowsRequest = request;
+            ApplyInspectorDiffRows(root, "unavailable", [], null);
+            InspectorWorkspaceStatus = UiText.T("无法读取此目录的 Git 差异。");
         }
     }
 

@@ -3911,3 +3911,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplemental native tool boundary for OrchestratorMcpService.activity.test.ts:665, without a new case count. The wait summary clips on a whole scalar and leaves the archived reply intact.
 - Actual in-memory .NET JSON-RPC tool runs short and long replies; a positioned read still retrieves the omitted emoji and exact suffix after the bounded preview.
+
+### W566: Clear stale native Diff rows when the checkout disappears
+
+- Supplements the existing GitVcsDriverCore.test.ts:142 native unavailability evidence; a vanished checkout never publishes old rows or raw launch details, and old request generations cannot clear a new view.
+- Real disposable Git and Avalonia fixture displays a new file, removes the temporary checkout, and observes the explicit unavailable state with no stale rows.
