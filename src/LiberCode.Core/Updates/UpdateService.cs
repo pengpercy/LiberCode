@@ -180,6 +180,56 @@ public sealed class UpdateService : IDisposable
         // a previously downloaded copy when the app is closing.
         var stagingPath = Path.Combine(destinationDirectory, $".libercode-update-{Guid.NewGuid():N}.partial");
 
+        try
+        {
+            await using (var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                16 * 1024, useAsync: true))
+            {
+                try
+                {
+                    await DownloadAssetSegmentAsync(asset, package is not null, output, progress, ct).ConfigureAwait(false);
+                }
+                catch (TimeoutException) when (package is not null && !ct.IsCancellationRequested &&
+                    output.Position > 0 && output.Position < asset.Size)
+                {
+                    // Only resume this attempt's private staged prefix. It must
+                    // still pass the full release digest and container checks.
+                    await DownloadAssetSegmentAsync(asset, true, output, progress, ct).ConfigureAwait(false);
+                }
+            }
+
+            // Close the HTTP response and staged stream before publishing.
+            ct.ThrowIfCancellationRequested();
+            if (asset.Digest is not null)
+            {
+                if (!TryReadSha256(asset.Digest, out var expected)) throw new IOException("The release integrity digest is invalid.");
+                await using var source = File.OpenRead(stagingPath);
+                var actual = await SHA256.HashDataAsync(source, ct).ConfigureAwait(false);
+                if (!CryptographicOperations.FixedTimeEquals(expected, actual))
+                    throw new IOException("The update digest does not match release metadata.");
+                if (package is { } published && !published.MatchesContainer(source, ct))
+                    throw new IOException("The downloaded package does not match its release platform.");
+            }
+            ct.ThrowIfCancellationRequested();
+            if (package is not null && (!IsPlainCacheDirectory(destinationDirectory) || IsUnsafeExistingEntry(targetPath)))
+                throw new IOException("The update cache path changed before publication.");
+            File.Move(stagingPath, targetPath, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(stagingPath); }
+            catch (IOException) { /* Best effort; the staged file is never a finished asset. */ }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        progress?.Report(100.0);
+        return targetPath;
+    }
+
+    private async Task DownloadAssetSegmentAsync(GitHubReleaseAssetDto asset, bool official, FileStream output,
+        IProgress<double>? progress, CancellationToken ct)
+    {
+        var from = output.Position;
         var idleLimit = TimeSpan.FromSeconds(60);
         using var stalled = new CancellationTokenSource();
         using var transfer = CancellationTokenSource.CreateLinkedTokenSource(ct, stalled.Token);
@@ -189,21 +239,26 @@ public sealed class UpdateService : IDisposable
 
         try
         {
-            using (var response = await OpenDownloadAsync(asset.DownloadUrl, restrictRedirects: package is not null, transferToken).ConfigureAwait(false))
+            using (var response = await OpenDownloadAsync(asset.DownloadUrl, official, from, transferToken).ConfigureAwait(false))
             {
                 response.EnsureSuccessStatusCode();
-                // This request has no Range. Do not publish partial or empty
-                // success responses as complete files, even without size metadata.
-                if (response.StatusCode != HttpStatusCode.OK)
+                if (from == 0 && response.StatusCode != HttpStatusCode.OK)
                     throw new IOException("The update response did not contain a complete file.");
+                if (from > 0 && (response.StatusCode != HttpStatusCode.PartialContent ||
+                    response.Content.Headers.ContentRange is not { } range ||
+                    !string.Equals(range.Unit, "bytes", StringComparison.OrdinalIgnoreCase) ||
+                    range.From != from || range.To != asset.Size - 1 || range.Length != asset.Size))
+                    throw new IOException("The update response range does not match the requested suffix.");
+
                 watchdog.Change(idleLimit, Timeout.InfiniteTimeSpan);
                 var totalBytes = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
-                if (asset.Size > 0 && response.Content.Headers.ContentLength is > 0 and var declaredLength && declaredLength != asset.Size)
+                if (asset.Size > 0 && response.Content.Headers.ContentLength is { } declaredLength &&
+                    declaredLength != asset.Size - from)
                     throw new IOException("The update content length does not match release metadata.");
+
                 await using var input = await response.Content.ReadAsStreamAsync(transferToken).ConfigureAwait(false);
-                await using var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true);
                 var buffer = new byte[16 * 1024];
-                long downloaded = 0;
+                var downloaded = from;
                 int read;
                 while ((read = await input.ReadAsync(buffer, transferToken).ConfigureAwait(false)) > 0)
                 {
@@ -220,37 +275,13 @@ public sealed class UpdateService : IDisposable
                     throw new IOException("The update download ended before its expected length.");
             }
 
-            // Release the response and both streams before the commit boundary.
-            // Closing a response can itself deliver cancellation.
+            // A cancellation raised while closing the response still wins.
             transferToken.ThrowIfCancellationRequested();
-            if (asset.Digest is not null)
-            {
-                if (!TryReadSha256(asset.Digest, out var expected)) throw new IOException("The release integrity digest is invalid.");
-                await using var source = File.OpenRead(stagingPath);
-                var actual = await SHA256.HashDataAsync(source, ct).ConfigureAwait(false);
-                if (!CryptographicOperations.FixedTimeEquals(expected, actual))
-                    throw new IOException("The update digest does not match release metadata.");
-                if (package is { } published && !published.MatchesContainer(source, ct))
-                    throw new IOException("The downloaded package does not match its release platform.");
-            }
-            ct.ThrowIfCancellationRequested();
-            if (package is not null && (!IsPlainCacheDirectory(destinationDirectory) || IsUnsafeExistingEntry(targetPath)))
-                throw new IOException("The update cache path changed before publication.");
-            File.Move(stagingPath, targetPath, overwrite: true);
         }
         catch (OperationCanceledException error) when (stalled.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             throw new TimeoutException("Update download made no progress for 60 seconds.", error);
         }
-        finally
-        {
-            try { File.Delete(stagingPath); }
-            catch (IOException) { /* Best effort; the staged file is never a finished asset. */ }
-            catch (UnauthorizedAccessException) { }
-        }
-
-        progress?.Report(100.0);
-        return targetPath;
     }
 
     public static bool TryReadSha256(string? digest, out byte[] bytes)
@@ -277,12 +308,15 @@ public sealed class UpdateService : IDisposable
         IsOfficialGithubPath(asset.DownloadUrl,
             $"/{DefaultReleaseRepository}/releases/download/{update.TagName}/{asset.Name}");
 
-    private async Task<HttpResponseMessage> OpenDownloadAsync(string rawUri, bool restrictRedirects, CancellationToken ct)
+    private async Task<HttpResponseMessage> OpenDownloadAsync(string rawUri, bool restrictRedirects,
+        long from, CancellationToken ct)
     {
         var uri = new Uri(rawUri, UriKind.Absolute);
         for (var attempt = 0; ; attempt++)
         {
-            var result = await _downloadClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (from > 0) request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(from, null);
+            var result = await _downloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!restrictRedirects) return result;
             // Only official HTTPS release-storage hops are allowed. They can carry
             // short-lived query tokens; never include that URL in application diagnostics.

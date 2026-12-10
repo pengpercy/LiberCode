@@ -346,6 +346,80 @@ public sealed class UpdateServiceTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("bad-range")]
+    [InlineData("bad-prefix")]
+    public async Task OfficialUpdateResumesOnlyTheNewlyWrittenPrefix(string shape)
+    {
+        var clock = new DownloadClock();
+        using var stalled = new DownloadChunks();
+        var root = Directory.CreateTempSubdirectory("libercode-update-resume-");
+        try
+        {
+            const string name = "LiberCode-1.2.3.linux.x86_64.AppImage";
+            const string github = "https://github.com/pengpercy/LiberCode/releases";
+            const int prefixLength = 21;
+            var payload = new byte[64];
+            "\u007fELF"u8.CopyTo(payload);
+            payload[4] = 2; payload[5] = 1; payload[6] = 1;
+            payload[8] = (byte)'A'; payload[9] = (byte)'I'; payload[10] = 2;
+            payload[18] = 0x3e; payload[52] = 64;
+            var digest = "sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload));
+            var candidate = new AvailableUpdate(new Version(1, 2, 3), "v1.2.3", "", github + "/tag/v1.2.3",
+                new(name, github + "/download/v1.2.3/" + name, payload.Length, digest));
+            var directory = root.CreateSubdirectory("1.2.3").FullName;
+            var target = Path.Combine(directory, name);
+            byte[] prior = [9, 8, 7];
+            await File.WriteAllBytesAsync(target, prior);
+
+            var ranges = new List<string?>();
+            using var updater = new UpdateService(new RangeRecordingHandler(request =>
+            {
+                ranges.Add(request.Headers.Range?.ToString());
+                if (ranges.Count == 1)
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stalled) };
+                var suffix = new ByteArrayContent(payload[prefixLength..]);
+                suffix.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(
+                    shape == "bad-range" ? prefixLength - 1 : prefixLength, payload.Length - 1, payload.Length);
+                return new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = suffix };
+            }), downloadTime: clock);
+            var running = updater.GetOrDownloadOfficialAssetAsync(candidate, directory);
+            await stalled.WaitForReadAsync();
+            for (var i = 0; i < prefixLength; i++)
+            {
+                stalled.Deliver(i == 0 && shape == "bad-prefix" ? (byte)4 : payload[i]);
+                await stalled.WaitForReadAsync();
+            }
+            Assert.Equal(prior, await File.ReadAllBytesAsync(target));
+            clock.Advance(TimeSpan.FromSeconds(60));
+            string? result = null;
+            var error = await Record.ExceptionAsync(async () => { result = await running.WaitAsync(IdleTestDeadline); });
+            Assert.True(ranges.SequenceEqual(new string?[] { null, $"bytes={prefixLength}-" }),
+                "A verified stalled download must ask once for only its newly written suffix.");
+            if (shape == "valid")
+            {
+                Assert.Null(error);
+                Assert.Equal(target, result);
+                Assert.Equal(payload, await File.ReadAllBytesAsync(target));
+            }
+            else
+            {
+                var rejected = Assert.IsType<IOException>(error);
+                Assert.Contains(shape == "bad-range" ? "range" : "digest", rejected.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Equal(prior, await File.ReadAllBytesAsync(target));
+            }
+            Assert.Equal(target, Assert.Single(Directory.EnumerateFiles(directory)));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    private sealed class RangeRecordingHandler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(response(request));
+    }
+
     [Fact]
     public async Task UpdateDownloadTimesOutAfterSixtySecondsWithoutHeaders()
     {
@@ -524,6 +598,7 @@ public sealed class UpdateServiceTests
                 {
                     _disposed = true;
                     Due = null;
+                    if (ReferenceEquals(clock._timer, this)) clock._timer = null;
                 }
             }
             public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
