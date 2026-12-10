@@ -97,5 +97,23 @@ internal static class GitPatchPath
         return decoded.Any(char.IsControl) || decoded.Contains('\uFFFD') ? token : decoded;
     }
 
+    internal static string? TryReadRepeatedPath(string pair)
+    {
+        // These are non-rename records: Git repeats the same path with only
+        // the a/ and b/ side differing. Splitting in the middle preserves real
+        // spaces (including " b/") and Git's escapes for control characters.
+        int middle = pair.Length / 2;
+        if (pair.Length % 2 == 0 || pair[middle] != ' ') return null;
+        var left = pair[..middle];
+        var right = pair[(middle + 1)..];
+        if (left.StartsWith("a/", StringComparison.Ordinal) && right.StartsWith("b/", StringComparison.Ordinal) &&
+            left.AsSpan(2).SequenceEqual(right.AsSpan(2)))
+            return right[2..];
+        if (left.StartsWith("\"a/", StringComparison.Ordinal) && right.StartsWith("\"b/", StringComparison.Ordinal) &&
+            left.AsSpan(3).SequenceEqual(right.AsSpan(3)))
+            return GitPatchPath.ForDisplay("\"" + right[3..]);
+        return null;
+    }
+
     private static bool IsOctal(char value) => value is >= '0' and <= '7';
 }

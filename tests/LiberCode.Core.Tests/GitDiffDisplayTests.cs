@@ -383,6 +383,24 @@ public sealed class GitDiffDisplayTests : IDisposable
         }, row.Lines);
     }
 
+    [Fact]
+    public async Task StructuredWorkspaceDiffPreservesTheRepeatedPathOfATrackedFile()
+    {
+        await SetupMetadataFixture();
+        var name = OperatingSystem.IsWindows() ? "notes b/中文 文件.txt" : "notes b/中文 \"文件\".txt";
+        var path = Path.Combine(_checkout.FullName, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "before\n");
+        await Git("add", "--", name);
+        await Git("commit", "-m", "add tracked file");
+        await File.WriteAllTextAsync(path, "after\n");
+
+        var row = Assert.Single(await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName));
+        Assert.Equal(name, row.RelativePath);
+        Assert.Equal((1, 1), (row.AddedLines, row.RemovedLines));
+        Assert.True(File.Exists(Path.Combine(_checkout.FullName, row.RelativePath)));
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");

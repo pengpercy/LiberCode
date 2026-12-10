@@ -160,23 +160,7 @@ public static class UnifiedDiffParser
         line.Length == prefix.Length + 6 && line.StartsWith(prefix, StringComparison.Ordinal) &&
         line[prefix.Length..].All(ch => ch is >= '0' and <= '7') ? line[prefix.Length..] : null;
 
-    private static string SingleFilePath(string pair)
-    {
-        // These are non-rename records: Git repeats the same path with only
-        // the a/ and b/ side differing. Splitting in the middle preserves real
-        // spaces (including " b/") and Git's escapes for control characters.
-        int middle = pair.Length / 2;
-        if (pair.Length % 2 == 0 || pair[middle] != ' ') return pair;
-        var left = pair[..middle];
-        var right = pair[(middle + 1)..];
-        if (left.StartsWith("a/", StringComparison.Ordinal) && right.StartsWith("b/", StringComparison.Ordinal) &&
-            left.AsSpan(2).SequenceEqual(right.AsSpan(2)))
-            return right[2..];
-        if (left.StartsWith("\"a/", StringComparison.Ordinal) && right.StartsWith("\"b/", StringComparison.Ordinal) &&
-            left.AsSpan(3).SequenceEqual(right.AsSpan(3)))
-            return GitPatchPath.ForDisplay("\"" + right[3..]);
-        return pair;
-    }
+    private static string SingleFilePath(string pair) => GitPatchPath.TryReadRepeatedPath(pair) ?? pair;
 
     private static void ParseHunkHeader(string header, out int oldStart, out int newStart)
     {

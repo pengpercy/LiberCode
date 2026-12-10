@@ -281,8 +281,9 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
                 Flush();
-                var bIdx = line.IndexOf(" b/", StringComparison.Ordinal);
-                currentPath = bIdx >= 0 ? line[(bIdx + 3)..] : line[11..];
+                var paths = line["diff --git ".Length..];
+                var bIdx = paths.IndexOf(" b/", StringComparison.Ordinal);
+                currentPath = GitPatchPath.TryReadRepeatedPath(paths) ?? (bIdx >= 0 ? paths[(bIdx + 3)..] : paths);
                 currentStatus = "M";
                 continue;
             }
