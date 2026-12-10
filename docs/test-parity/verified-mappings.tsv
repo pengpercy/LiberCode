@@ -9700,3 +9700,11 @@ aee9e154a0553330	apps/server/src/serverSettings.test.ts	1338	partial_verified		�
 7f23f0f66df256a2	apps/web/src/components/settings/mcpServerForm.logic.test.ts	45	gap_confirmed		未发现 T3 MCP OAuth client 表单将已注册条目更新且保留已有秘密的实现。
 a5d54949b797dc76	apps/web/src/components/settings/mcpServerForm.logic.test.ts	65	gap_confirmed		没有 T3 浏览器表单针对 MCP 导入缺少秘密值的提示流程。
 f3ff47d5f938c786	apps/web/src/components/settings/mcpServerForm.logic.test.ts	74	gap_confirmed		本机设定自身工具连接，不按 T3 MCP 表单处理带环境变量模板的 server URL。
+b3001e1819d74838	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	1844	partial_verified		本机在部分 ACP 入口可呈现用户输入；未对齐 T3 registry elicitation 的不同请求类型及终态矩阵。
+d3c25190aa6c429c	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5381	partial_verified		本机批准可等待用户选择并响应终止；未验证 T3 等待批准期间暂停空闲超时再恢复的时钟合同。
+572e089837f5a65e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5706	partial_verified		本机未启用未声明的 ACP 请求能力；未逐项验证 T3 client 文件服务 flavor 未 opt-in 时的 method-not-found 错误。
+95214ca86e39d039	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5797	partial_verified		本机审批按已知选择种类响应；未验证 T3 所有未知权限信息都不派生终端执行许可的运行时矩阵。
+5aa0d06678a124ba	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5924	gap_confirmed		本机未启用 T3 MCP-over-ACP transport；不涉及从停滞 SSE 响应中停止代理调用的清理。
+1724b42f1d159cd5	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6540	partial_verified		本机审批可携带目标信息；未验证 T3 累积已知编辑和较早工具调用后对不同目录编辑仍询问。
+99c346a30b4af49d	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6617	partial_verified		本机决定与对应请求绑定；未验证 T3 编辑事件更新读不到时回到请求用户批准的全部类型。
+d89f079366cfcb09	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7218	partial_verified		本机提示终止及断连会关闭挂起审批；未运行 T3 interrupt 时取消该轮所有权限请求的集成。
