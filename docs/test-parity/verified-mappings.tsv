@@ -9642,3 +9642,16 @@ d0ee77718e3e55f2	apps/server/src/peer/RemoteDelegation.test.ts	1574	partial_veri
 d0ec349c9c794008	apps/server/src/peer/RemoteDelegation.test.ts	1702	partial_verified		本机委派可报告失败终态；未运行 T3 failed remote run 优先显示本轮错误而不误用较早回复的对照。
 e53ceafa4565c00f	apps/server/src/peer/RemoteDelegation.test.ts	1741	gap_confirmed		没有 T3 远端失败任务按完整分页活动流读取失败结果的 follower。
 baa14646f7d922bb	apps/server/src/peer/RemoteDelegation.test.ts	1826	gap_confirmed		本机读取自己的委派结果不执行 T3 远端成功结果的 tail probe 校验。
+8a243a14e70aa776	apps/server/src/peer/RemoteDelegation.test.ts	1962	gap_confirmed		本机没有远端线程或 peer link 消失时的 follower 终态映射。
+10a359241f8a3af2	apps/server/src/peer/RemoteDelegation.test.ts	2000	partial_verified		本机可取消已登记委派并立即写入终态，不涉及远端 link 已不存在但保持本机取消的协议。
+9ef47e33858fcd27	apps/server/src/peer/RemoteDelegation.test.ts	2028	partial_verified		本机 CancelChildren 按父线程结束子任务；没有跨环境把父端 Stop 转发给远端运行。
+5bec67029140a3c7	apps/server/src/peer/RemoteDelegation.test.ts	2059	gap_confirmed		本机取消任务靠可达本地运行者；不为仅在远端运行的任务排队发送 Stop。
+24cfc98926f7ea54	apps/server/src/peer/RemoteDelegation.test.ts	2100	gap_confirmed		无远端 follower 重复缺陷后结算该委派并唤醒父端的错误门槛。
+9f37d1146dc8b232	apps/server/src/peer/RemoteDelegation.test.ts	2170	partial_verified		本机父任务取消会遍历已登记子树；未验证 T3 已有结果的远端任务中正运行跟进也被停止。
+4700e2d699a137a4	apps/server/src/peer/RemoteDelegation.test.ts	2231	gap_confirmed		没有跨环境在父原轮已经结束后仍创建远端跟进任务的合同。
+296ad8032888425d	apps/server/src/peer/RemoteDelegation.test.ts	2348	gap_confirmed		本机没有远端跟进从对端排队到真正启动才改变本机状态的同步。
+2e040fa6edaf485d	apps/server/src/peer/RemoteDelegation.test.ts	2358	gap_confirmed		没有远端启动时刻映射为本机跟进任务 Running 的 follower。
+d5be345ed19e0f8c	apps/server/src/peer/RemoteDelegation.test.ts	2389	gap_confirmed		未覆盖远端一个跟进结束而下一条仍排队时分开结算每个任务。
+da3f037178b11a4f	apps/server/src/peer/RemoteDelegation.test.ts	2403	gap_confirmed		本机委派不可将 T3 远端跟进再次等待其子任务后的回复作为同一远端结果。
+0726967ce7537333	apps/server/src/peer/RemoteDelegation.test.ts	2428	gap_confirmed		无 peer 暂时不可达后恢复，再送父 Stop 给远端委派的持久请求。
+8f35aad120e85d05	apps/server/src/peer/RemoteDelegation.test.ts	2466	gap_confirmed		无跨机器委派取消在远端不可达并重启后仍重发的持久队列。
