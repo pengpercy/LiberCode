@@ -14,6 +14,39 @@ public sealed class ThreadCommunicationTests
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "test-model", "");
 
     [Fact]
+    public async Task McpThreadReadBeforePositionPagesBackwardWithoutRepeatingMessages()
+    {
+        var (server, threadId, scope) = CreateOutputBudgetReader(6, "ข้อความ😀", "Earlier messages");
+        using var coordinator = scope;
+        using var newest = await CallAsync(server, "t3_thread_read", new { threadId, limit = 4 });
+        Assert.Equal(new[] { 8, 9, 10, 11 }, Positions(newest.RootElement));
+
+        var cursor = newest.RootElement.GetProperty("earlierPosition").GetInt32();
+        using var middle = await CallAsync(server, "t3_thread_read", new { threadId, beforePosition = cursor, limit = 4 });
+        Assert.Equal(new[] { 4, 5, 6, 7 }, Positions(middle.RootElement));
+        cursor = middle.RootElement.GetProperty("earlierPosition").GetInt32();
+        using var oldest = await CallAsync(server, "t3_thread_read", new { threadId, beforePosition = cursor, limit = 4 });
+        Assert.Equal(new[] { 0, 1, 2, 3 }, Positions(oldest.RootElement));
+        Assert.Equal(JsonValueKind.Null, oldest.RootElement.GetProperty("earlierPosition").ValueKind);
+    }
+
+    [Fact]
+    public async Task McpThreadReadUsesBothExclusivePositionsAndTakesTheNewestWithinThem()
+    {
+        var (server, threadId, scope) = CreateOutputBudgetReader(6, "message", "Bounded range");
+        using var coordinator = scope;
+        using var inside = await CallAsync(server, "t3_thread_read",
+            new { threadId, beforePosition = 9, afterPosition = 2, limit = 3 });
+        Assert.Equal(new[] { 6, 7, 8 }, Positions(inside.RootElement));
+        using var narrow = await CallAsync(server, "t3_thread_read",
+            new { threadId, beforePosition = 9, afterPosition = 7, limit = 3 });
+        Assert.Equal(new[] { 8 }, Positions(narrow.RootElement));
+    }
+
+    private static int[] Positions(JsonElement page) =>
+        page.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("position").GetInt32()).ToArray();
+
+    [Fact]
     public async Task McpThreadReadLatestPageKeepsNewestItemsWithinTheOutputBudget()
     {
         var content = new string('港', 1500);

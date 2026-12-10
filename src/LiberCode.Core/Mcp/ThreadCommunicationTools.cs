@@ -123,11 +123,14 @@ public sealed partial class OrchestratorMcpServer
         var limit = ReadInt(args, "limit", 20, 1, 100);
         var maxChars = ReadInt(args, "maxCharsPerItem", 2500, 1, 12000);
         var offset = ReadInt(args, "textOffset", 0, 0, int.MaxValue);
-        var forward = Field(args, "afterPosition").ValueKind == JsonValueKind.Number;
+        var hasBefore = Field(args, "beforePosition").ValueKind == JsonValueKind.Number;
+        var before = ReadInt(args, "beforePosition", int.MaxValue, 0, int.MaxValue);
+        var forward = !hasBefore && Field(args, "afterPosition").ValueKind == JsonValueKind.Number;
         var newest = itemId is null && !forward;
+        var range = items.Where(item => item.Position > cursor && item.Position < before);
         var requested = itemId is not null ? items.Where(item => item.Id == itemId)
-            : forward ? items.Where(item => item.Position > cursor).Take(limit)
-            : items.TakeLast(limit).Reverse();
+            : forward ? range.Take(limit)
+            : range.TakeLast(limit).Reverse();
 
         // Measure the serialized JSON, including escapes, not just characters in each message.
         const int maxResponseBytes = 30_000;
@@ -168,7 +171,8 @@ public sealed partial class OrchestratorMcpServer
             json.WriteEndArray();
             if (page.Count > 0) json.WriteNumber("nextPosition", page[^1].Position);
             else json.WriteNull("nextPosition");
-            json.WriteBoolean("hasMore", itemId is null && page.Count > 0 && page[^1].Position < items.Length - 1);
+            json.WriteBoolean("hasMore", itemId is null && (hasBefore ? items.Length - 1 >= before
+                : forward && page.Count > 0 && page[^1].Position < items.Length - 1));
             if (itemId is null && page.Count > 0 && page[0].Position > 0)
                 json.WriteNumber("earlierPosition", page[0].Position);
             else
