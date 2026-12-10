@@ -9187,3 +9187,6 @@ f87567b415e44256	apps/server/src/cloud/bootService.test.ts	610	gap_confirmed		�
 15841410ff844567	apps/server/src/cloud/bootService.test.ts	428	gap_confirmed		桌面不会管理 lingering，因此没有专门针对 root/sudo 情形跳过该操作的前置检查。
 4ed35ca0d54f3b2c	apps/server/src/cloud/bootService.test.ts	444	gap_confirmed		LinuxScheduledWorkerRegistration 调用当前用户 systemd；未实现等待 lingering 唤起用户管理器的有界探针循环。
 5691aaa12fb88a99	apps/server/src/cloud/bootService.test.ts	482	partial_verified		桌面注册有 systemd 单元验证及错误返回；未覆盖 T3 对多条先决命令的失败诊断、且在该失败发生前不安装的矩阵。
+372a5d007f9cc70a	apps/server/src/cloud/bootService.test.ts	819	gap_confirmed		桌面 worker 直接安装自有用户单元，不把整笔 T3 服务安装交给 systemd 而继续保留当前服务运行。
+e510faae01e44c60	apps/server/src/cloud/bootService.test.ts	1212	partial_verified		桌面 LaunchAgent 使用固定 app 可执行路径且不写项目 PATH；没有从项目子目录启动后算出并排除项目路径的同一流程。
+c2b475423938bfeb	apps/server/src/serviceLauncher.test.ts	1197	gap_confirmed		桌面 bundle 备份不对 T3 服务数据库做试运行前快照，未覆盖数据库恢复到最终状态的路径或存储形态。
