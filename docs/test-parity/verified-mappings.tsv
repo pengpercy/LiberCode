@@ -9937,3 +9937,9 @@ f8d7f75d0b5e8ae0	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	244	gap_
 097c244748dc4703	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	259	partial_verified		本机受管工作树可执行预批准布局；缺该 T3 tool 及线程模式端到端路径。
 bf77c93141b7b849	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	282	gap_confirmed		本机工作树布局要求批准；未对齐 T3 handoff 把管理员上限与调用者模式合并后的行为。
 a96dfb55f8a09ab6	apps/server/src/mcp/toolkits/worktree/handlers.test.ts	304	partial_verified		本机拒绝未批准的创建布局，不自动批准；未验证 T3 handoff 文件和工作树副作用的其余合同。
+1ad6b6d6162488d9	apps/server/src/mcp/toolkits/preview/handlers.test.ts	51	gap_confirmed		桌面有文件和对话预览；未找到 T3 工具单次调用打开浏览器 tab 并导航到开发服务的实现。
+3e6cee0cff6b0eef	apps/server/src/mcp/toolkits/preview/handlers.test.ts	109	gap_confirmed		未找到 T3 录制认领并对重叠或重复认领返回同一保留记录的服务。
+5651600f4dd16b46	apps/server/src/mcp/toolkits/preview/handlers.test.ts	151	gap_confirmed		未找到 T3 录制上传完成校验及只允许认领完整记录的合同。
+cc3be374ac8c357c	apps/server/src/mcp/toolkits/previewControls/handlers.test.ts	26	gap_confirmed		本机预览没有映射 T3 preview control 服务的全局开关与项目覆盖组合。
+8b8d01971e50d440	apps/server/src/mcp/toolkits/preview/tools.test.ts	19	gap_confirmed		本机没有 T3 preview toolkit，无法对应其 provider 兼容对象 schema 检查。
+e88de5a9c29d0fc8	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1544	gap_confirmed		本机有 PR 工作流；未找到此 toolkit 通过同一调用回复并解决指定审查线程的入口。
