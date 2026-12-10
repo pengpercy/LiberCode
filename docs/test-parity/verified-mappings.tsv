@@ -9248,3 +9248,15 @@ afaecc53e0901585	apps/server/src/orchestration-v2/ProviderTurnStartService.test.
 4a6299bbaa872db8	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2453	partial_verified		桌面以恢复与设置作为发送前置；没有 T3 的跨流程 workspace lease 启动协调矩阵。
 888a45de19b6426e	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2542	partial_verified		桌面恢复与同 VM 的维护互斥；未覆盖上游所有重叠恢复入口及 provider 工作等待。
 6996c8683814efa8	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2608	partial_verified		本机获得维护互斥后重新捕获并比较线程工作区；不复查 T3 持久化 provider startup 快照。
+d0e312527612f4df	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2641	partial_verified		桌面发送前多次核对工作区与线程目标，取消会停止恢复；没有 T3 对租约丢失及不同启动边界的同一组合。
+6af544ab576e1a86	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2702	partial_verified		本机 provider 运行按线程隔离，工作树维护另有互斥；未验证 T3 同 checkout 在待办轮期间启动另一 provider 的行为。
+bd826be6f1e8540a	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2765	gap_confirmed		本机显示 provider 会话启动进度；未发现 T3 自动重试 session-open 时持久化 run 一直保持 starting 的状态合同。
+4799e874b75d9cec	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2780	partial_verified		检测可返回 SignedOut 并显示登录要求；与 T3 服务自动重试分类和 run 状态不是同一入口。
+4f952ef78522e444	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2808	partial_verified		桌面需要原生会话时有严格续接，无法确认则不另建；未覆盖另一客户端持有原生线程的 T3 锁冲突。
+304f2ddd6e5decde	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	522	partial_verified		桌面存在定时触发与线程路由及当前 provider 可用性检查；未验证 T3 绑定自动化在更换 provider 后仍使用当前实例的同一流程。
+c5bac47a7ac0621d	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	706	partial_verified		多个线程的 provider 工作可独立运行；没有运行 T3 并发首次 launch 的存储及工作区预配置夹具。
+8925b256b699bc35	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	755	partial_verified		桌面区分本机命令分派和引导；未验证 T3 对维护命令同时禁止进入引导与重启消息的组合。
+0b51050df9fab612	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1440	partial_verified		桌面发送前验证有效项目和 provider；没有已接受 launch 的持久准备重试令牌与实例禁用状态联动。
+3735ef83e70c6376	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1786	gap_confirmed		桌面没有 T3 服务端分配 launch 后按同一命令身份重放已接受回执的入口。
+c613574b89386e76	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1854	gap_confirmed		未发现服务端已接受 launch 重放，不能验证 provider 后来禁用时仍交付原回执且不再入队。
+4517b175eccd0169	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1925	partial_verified		桌面有每线程发送及工作区互斥；没有 T3 通过命令 ID 约束并行首次 launch 只建一个线程的同一入口。
