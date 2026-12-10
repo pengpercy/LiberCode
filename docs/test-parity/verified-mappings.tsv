@@ -8935,3 +8935,21 @@ cd8d0041f9588d18	apps/mobile-nitro/src/features/voice/environmentTranscriber.tes
 aee1423c25863d78	apps/mobile-nitro/src/features/devices/deviceStreamDocument.test.ts	9	platform_specific		InspectorLocalWeb 是桌面拥有的本机预览，无按 iOS、Android 查看端和设备组合选择 WebView 基址。
 9a2d796401da90c8	apps/mobile-nitro/src/features/connection/connectDeviceApproval.test.ts	15	gap_confirmed		SettingsDevicePairing 只投影当前邀请；无串行提示、重试或稍后及移除后再加入的队列。
 8ecafd1c53f42108	apps/mobile/src/features/connection/connectDeviceApproval.test.ts	41	gap_confirmed		SettingsDevicePairing 没有对重复配对提示去重且失败者先于下一项重试的队列。
+c9891a675bed26e6	apps/server/src/orchestration-v2/runtimeLayer.test.ts	528	gap_confirmed		DeleteThread 不清绑定调度；ScheduledTaskService.Delete 只按显式任务标识删除，无归档保留且删除只清仍绑定任务及投递的联动。
+5a3a6f4312e924ed	apps/server/src/orchestration-v2/runtimeLayer.test.ts	885	partial_verified		RenameThread 和 DeleteProjects 共锁及事务，但无先等线程更新再规划强删、并保留更新后标题和删除标记。
+f2e7a9b51a12f774	apps/server/src/orchestration-v2/runtimeLayer.test.ts	1273	gap_confirmed		ConversationCheckpoint 只预检一次；无五次尝试后持久化回滚失败、下一次请求清除。
+e49315649566800d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	1301	gap_confirmed		ConversationCheckpoint 只预览 Git，ConversationContextHandoff 消费既有裁剪历史；无非 Git 会话反复回退且保留检查点运行关联。
+b31617d2a5a4a517	apps/server/src/orchestration-v2/runtimeLayer.test.ts	1523	partial_verified		GitRollbackPreflight 只允许 Ready 或 AlreadyAtCheckpoint；无拒绝时事件不变且后续队列为空、就绪时同步持久化的编排证据。
+4e80c4320a75b099	apps/server/src/orchestration-v2/runtimeLayer.test.ts	1729	partial_verified		ComposerNativeFollowUp 有忙时引导边界；无按当前运行解析送达意图并在结算后只发一个启动效果的组合投影。
+acc1f2fdea7cbad3	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2148	partial_verified		ComposerProviderQuestions 保存未决卡片，AgentOrchestration 可唤醒父线程；无一个协调线程锁忙时另一个因子项提问及时唤醒。
+3b2c6939167923cc	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2372	gap_confirmed		回合结束清理提问，当前问题为内存对象；无启动或关闭重整时筛选可重建问题并保留待答。
+16f4af09a524b436	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2553	partial_verified		ComposerProviderQuestions 通过 TryAnswer 回答当前运行并核验归属；无提供方退出后仍答且只持久化一次。
+37e8107e30a53c30	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2694	gap_confirmed		ComposerProviderQuestions 校验本地归属和取消；无源会话迁移中拒答但继续待答且无新运行。
+bf6cbcae3b22b6d3	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2748	partial_verified		ProviderUserQuestion 按题保留附件标识、名称和大小；无异步回答变成一条合成消息且保留附件 MIME 的同场景。
+4ac89930793c769d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2789	partial_verified		ComposerProviderQuestions 清理可取消本地问题；无直接关闭或结算都产生取消请求、同步取消节点与条目的持久投影。
+c4a895da00cabc02	apps/server/src/orchestration-v2/runtimeLayer.test.ts	2932	gap_confirmed		MessageActions 只有从回复分叉；无回合并和忙目标拒绝而不阻后队列。
+50a0d8a16d9bc122	apps/server/src/orchestration-v2/runtimeLayer.test.ts	3191	partial_verified		WorkspaceSessionImport 可显式读外部历史并报告失败；无归档命令或读取投影前惰性迁移旧历史的行为。
+e5b4e6759add4ab5	apps/server/src/orchestration-v2/runtimeLayer.test.ts	3490	partial_verified		WorkspaceViewModel 和 SQLite 删除显式线程及关联记录；无追踪代理谱系删除归档后代但保留无关同族。
+e66a426828e0b656	apps/server/src/orchestration-v2/runtimeLayer.test.ts	3552	partial_verified		RemoveThreads 按 ID 去重并归档或删除；无命令序号、过期更新拒绝与生命周期摘要增量。
+2160d286b9929ff4	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7000	partial_verified		WorkspaceViewModel 阻止归档活动轮；无拒绝手动结算时保留启动及未结算字段的动作。
+c7aef4fa84cf1d63	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7066	gap_confirmed		ConversationPreview 轮次完成会更新线程状态，但未记录代理申请延后结算并在完成事件后写入覆盖。
