@@ -8597,3 +8597,15 @@ eeff367b5d13554a	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.tes
 62f42b30dc8edf40	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	718	partial_verified		ScheduledWebhooks 容量不足时在写回执前返回；无多条排队满额后释放预占、容量恢复再处理的同一路径。
 13556c489b1ff5a4	apps/server/src/scheduledTasks/webhookTemplate.test.ts	79	gap_confirmed		T3 按表单字段和正文生成模板且报告缺项；ScheduledWebhooks 使用固定已存提示，无同类模板输出。
 b450f538c0d2964f	apps/server/src/scheduledTasks/webhookTemplate.test.ts	107	gap_confirmed		T3 模板对重复值取首项并保留普通数据语义；ScheduledWebhooks 不实现此类模板输入投影。
+5dfd256426860d4a	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	1993	partial_verified		ImportedCheckpoint 可在端点和路径匹配时建立导入锚，ProviderHandoff.Plan 在末尾锚不附上下文；未验证冻结 Claude 端到端运行。
+74f3011379ace08f	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	1996	gap_confirmed		ProviderHandoff 可构造无会话摘要，但 ConversationPreview 在要求续接不匹配时中止；无导入 Claude 续接失败后自动新建并重送历史。
+474e15ec87e0502c	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	2499	partial_verified		AcpClientDriver 区分精确续接与新会话；无法确认原会话则结束，无同一运行自动重建、结算并记录替换。
+c490649d637e9374	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	2545	gap_confirmed		AcpPreviewTurn 未获续接确认就结束，无加载传输故障后新建替代会话并持久化替换。
+6fb8cf13aa2ced08	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	4758	partial_verified		ScheduledTasks 可独立新建会话并阻止忙目标；无同一任务线程开启新的原生上下文，同时保留仍有后台工作的旧上下文。
+006c0ab674aca39a	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	4850	partial_verified		ScheduledTasks 支持新建或复用目标线程；无同一线程中隔离定时原生上下文、保留人工会话及失效时跨运行恢复的策略。
+a8e1a2c1625b72c2	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5001	partial_verified		ScheduledTasks 可创建或复用目标线程，ConversationPreview 从显式新上下文查已验证会话；定时提交不标 FreshContextRequested，无法覆盖逐次新建再人工续接最新定时会话。
+c37aed8164141b94	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5095	partial_verified		ContinueAfterAgentUpdate 从父线程最近开始的轮次选模型；未按原始委派父运行锁定自然会话并绕过期间的定时独立会话。
+16bebdc9687d0906	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3915	partial_verified		ConversationPreview 按队首先后启动并即时规划上下文；尚无两个排队 Codex 轮次结算后 Claude 获得完整有序历史的同场景证据。
+c8463bc63f8d173a	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5499	partial_verified		MessageActions 支持分叉，ConversationPreview 按历史移交；未覆盖即时、排队、取消后均保留继承顺序，以及切回仅补新轮次。
+209201a1a2efcb07	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5654	partial_verified		ProviderHandoffPlanner 以已确认会话锚与本地历史做增量移交，无失败及取消后按提示是否落地撤销回执或调整覆盖区间的同路径。
+15c01b6ed220abd4	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5826	partial_verified		RetainExactSession 可保留中断后的会话身份，但无法据此确认提示已送达，无提示被丢弃触发的定向补送。
