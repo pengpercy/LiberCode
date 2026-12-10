@@ -9806,3 +9806,19 @@ d9f3e7120bbf2f59	packages/effect-acp/src/client.test.ts	1030	partial_verified		�
 92147edae776352f	packages/effect-acp/src/client.test.ts	1137	partial_verified		本机能够区分 RPC 响应和相邻通知；未验证 Grok 扩展通知与主提示响应在同一批到达的场景。
 c250d2e70e3b874d	packages/effect-acp/src/client.test.ts	1233	partial_verified		本机 ACP v2 把异常 stopReason 投影为轮错误；未验证 T3 把带错误的 idle 原样映射为 prompt 结果。
 9a29128edf19109d	packages/effect-acp/src/client.test.ts	1264	gap_confirmed		本机 ACP v2 不提供 MCP-over-ACP 四种事件回调转发。
+c79f12e0fbfb95c2	packages/provider-pi/src/server/mcpExtensionSource.test.ts	78	gap_confirmed		桌面原生 Pi 构造输入和附件；不生成 T3 MCP 扩展的工具指导段落。
+7b0f5469d2a50012	packages/provider-pi/src/server/mcpExtensionSource.test.ts	99	gap_confirmed		本机不为 Pi prompt sections 动态注册 T3 MCP guidance section。
+cb16d44748556631	packages/provider-pi/src/server/mcpExtensionSource.test.ts	154	partial_verified		本机 Pi 可投影原生工具输出；未实现 T3 MCP 扩展将截图和脚本结果组合、同时消除结构化内容重复。
+8c9cbdd311a63b70	packages/provider-pi/src/server/mcpExtensionSource.test.ts	209	gap_confirmed		本机 Pi 不注入 T3 MCP gateway 或其 direct/bridge 可发现性设置。
+14cda5bea5335cd8	packages/provider-pi/src/server/mcpExtensionSource.test.ts	264	gap_confirmed		没有 T3 MCP 扩展在模型切换或老会话工具树载入后恢复 gateway 声明的机制。
+81bcbd7d23e6ab5e	packages/provider-pi/src/server/mcpExtensionSource.test.ts	293	gap_confirmed		本机 Pi 不管理 T3 MCP 工具 canonical names 与其代理重复注册。
+d9c18c422f1ef5cd	packages/provider-pi/src/server/mcpExtensionSource.test.ts	361	partial_verified		本机可转发原生工具事件及批准；未覆盖 T3 在扩展加载模式变化时仍提供可执行工具集合的合同。
+26bbaf3eb90a3675	packages/provider-pi/src/server/mcpExtensionSource.test.ts	405	gap_confirmed		桌面不生成 T3 Pi MCP 工具 JSON schema，未补齐缺失的 properties 对象。
+436d2b12857ace20	packages/provider-pi/src/server/mcpExtensionSource.test.ts	416	gap_confirmed		本机不改写 Pi 工具声明 transcript，无法对齐隐藏 alias 的去重策略。
+02d67d75bde50e3d	packages/provider-pi/src/server/mcpExtensionSource.test.ts	449	partial_verified		本机 Pi 限于完全访问普通会话并可以呈现扩展询问；没有 T3 对已核验工作区内置编辑单独自动决定的逻辑。
+55aa95a270170b53	packages/provider-pi/src/server/mcpExtensionSource.test.ts	506	partial_verified		桌面可显示原生扩展批准；未覆盖 T3 对工具标注读写在不同运行模式分别决定的适配层。
+4ee42e895879fb1c	packages/provider-pi/src/server/mcpExtensionSource.test.ts	551	gap_confirmed		本机未接入 T3 Pi tool discovery gateway，无法在发现公开且执行仍受控两段分别验证。
+cdf5511202dff13a	packages/provider-pi/src/server/mcpExtensionSource.test.ts	613	partial_verified		本机可显示扩展确认描述；未运行 T3 长输入只显示片段时确认身份仍覆盖完整差异的合同。
+c4e390fe4cd1df62	packages/provider-pi/src/server/mcpExtensionSource.test.ts	689	gap_confirmed		本机有原生输入长度控制；无 T3 针对 Pi 扩展的上下文使用上限且保留工具及对话的同一行为。
+aec94fe82faa9b8b	packages/provider-pi/src/server/mcpExtensionSource.test.ts	714	gap_confirmed		本机发送 Pi prompt 及附件，不额外由 T3 MCP 扩展将已选技能各加载一次并保留正文布局。
+12fc754f72ac325c	packages/provider-pi/src/server/mcpExtensionSource.test.ts	740	partial_verified		本机识别少量原生 Pi 命令并将普通内容交给原生进程；未验证 T3 扩展保留未知技能引用和 native skill 命令的组合。
