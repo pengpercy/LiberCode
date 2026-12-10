@@ -88,7 +88,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            var branches = await ListLocalBranchesAsync(root, timeout.Token);
+            var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var diffs = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
             var trackingBranch = await _gitWorkspace.GetTrackingBranchAsync(root, branch, timeout.Token);
             var added = diffs.Sum(d => d.AddedLines);
@@ -117,30 +117,6 @@ public sealed partial class MainWindowViewModel
             });
         }
         catch { }
-    }
-
-    private static async Task<IReadOnlyList<string>> ListLocalBranchesAsync(string root, CancellationToken ct)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo("git")
-            {
-                WorkingDirectory = root,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            psi.ArgumentList.Add("branch");
-            psi.ArgumentList.Add("--format=%(refname:short)");
-            using var proc = Process.Start(psi);
-            if (proc is null) return [];
-            var output = await proc.StandardOutput.ReadToEndAsync(ct);
-            await proc.WaitForExitAsync(ct);
-            if (proc.ExitCode != 0) return [];
-            return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-        catch { return []; }
     }
 
     private void RebuildVisibleDetailsPullRequests()

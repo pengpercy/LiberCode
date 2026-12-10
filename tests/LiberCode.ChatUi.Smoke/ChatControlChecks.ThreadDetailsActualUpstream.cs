@@ -30,6 +30,11 @@ internal static partial class ChatControlChecks
             Git("branch", "--set-upstream-to=team/review/named", "topic/fixture");
             File.WriteAllText(Path.Combine(repo, "notes.txt"), "after\n");
 
+            var other = root.CreateSubdirectory("other local checkout").FullName;
+            GitAt(other, "init", "-qb", "other-repository-only");
+            GitAt(other, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "-c", "commit.gpgsign=false", "commit", "-qm", "local fixture", "--allow-empty");
+
             var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine(), staticPreview: true);
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
             var version = typeof(MainWindowViewModel).GetField("_detailsRefreshVersion", hidden)!;
@@ -41,6 +46,17 @@ internal static partial class ChatControlChecks
             Require(workspace.DetailsCompareRefLabel.Contains("team/review/named", StringComparison.Ordinal) &&
                 !workspace.DetailsCompareRefLabel.Contains("origin/", StringComparison.Ordinal),
                 "Thread details shows the real qualified tracking branch instead of inventing origin");
+            var previousDirectory = Environment.GetEnvironmentVariable("GIT_DIR");
+            try
+            {
+                Environment.SetEnvironmentVariable("GIT_DIR", Path.Combine(other, ".git"));
+                Refresh();
+                Require(workspace.DetailsBranchName == "topic/fixture" &&
+                    workspace.DetailsBranches.SequenceEqual(new[] { "topic/fixture" }),
+                    "Thread details and the branch picker both stay in the selected local checkout.");
+            }
+            finally { Environment.SetEnvironmentVariable("GIT_DIR", previousDirectory); }
+
             Git("branch", "--unset-upstream", "topic/fixture");
             Refresh();
             Require(workspace.IsDetailsGitAvailable &&
@@ -55,9 +71,11 @@ internal static partial class ChatControlChecks
                 Pump(120);
             }
 
-            void Git(params string[] args)
+            void Git(params string[] args) => GitAt(repo, args);
+
+            void GitAt(string directory, params string[] args)
             {
-                var process = ProjectMachine.Local.RunAsync(repo, "git", args, deadline.Token, environment:
+                var process = ProjectMachine.Local.RunAsync(directory, "git", args, deadline.Token, environment:
                     new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "file", ["GIT_CONFIG_NOSYSTEM"] = "1",
                         ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null" });
                 Complete(process);

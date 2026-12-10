@@ -3866,3 +3866,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:2197. Classify the Git discovery error and report a safe specific instruction for an ordinary folder instead of raw Git output.
 - Real local plain and missing directory fixtures verify no storage is created and existing file content remains untouched.
+
+### W557: Keep the native branch picker bound to the selected checkout
+
+- Original parity rework: GitVcsDriverCore.test.ts:645. Read branch names through the same checkout-bound Git runner as the branch and worktree counts.
+- Disposable native fixture uses two local Git repositories and verifies that an inherited GIT_DIR does not mix their branch lists. No network or external connector runs.

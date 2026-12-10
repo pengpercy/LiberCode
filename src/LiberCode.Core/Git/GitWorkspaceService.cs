@@ -128,6 +128,18 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         return code == 0 ? stdout.Trim() : null;
     }
 
+    public async Task<IReadOnlyList<string>> ListLocalBranchesAsync(string workingDirectory, CancellationToken ct = default)
+    {
+        // Use the same project-bound Git environment as current-branch and diff reads.
+        const string heads = "refs/heads/";
+        var (code, output, _) = await RunGitAsync(workingDirectory,
+            ["for-each-ref", "--format=%(refname)", heads], ct);
+        return code == 0 ? output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line => line.StartsWith(heads, StringComparison.Ordinal) && line.Length > heads.Length)
+            .Select(line => line[heads.Length..]).ToArray() : [];
+    }
+
     public async Task<string?> GetTrackingBranchAsync(string workingDirectory, string branch, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsControl)) return null;

@@ -9044,7 +9044,7 @@ db75d60423208203	apps/server/src/vcs/GitVcsDriverCore.test.ts	9357	partial_verif
 9b05a175a866fc29	apps/server/src/vcs/GitVcsDriverCore.test.ts	1256	gap_confirmed		GitWorkspaceService 有独立差异查询；未见当前分支拉取结果同时保证不扫描工作树的契约。
 d68162ae724233f5	apps/server/src/vcs/GitVcsDriverCore.test.ts	1191	gap_confirmed		WorktreeMutationQueue 串行工作树修改；无状态获取退出后才启动拉取并保持顺序的共同调度。
 bc2149a5da446f95	apps/server/src/vcs/GitVcsDriverCore.test.ts	412	gap_confirmed		WorktreeManager 只设可选锁关闭；无按检出预查索引锁后跳过清理滤镜、保存锁并在解锁后恢复。
-f6b42fa38da72b86	apps/server/src/vcs/GitVcsDriverCore.test.ts	645	partial_verified		ProjectMachine 清除继承仓库定位，现有合成 rev-parse 确认归属；未覆盖本地状态与引用列表的双用户读面。
+f6b42fa38da72b86	apps/server/src/vcs/GitVcsDriverCore.test.ts	645	partial_verified	native-thread-details-actual-upstream / ChatControlChecks.ThreadDetailsActualUpstream	两个真实本地 Git 临时仓验证继承 GIT_DIR 时当前分支、分支选项和工作树状态仍来自所选项目，不混入另一仓；不声明 T3 序列化结果等价。
 7859aa843629830c	apps/server/src/vcs/GitVcsDriverCore.test.ts	973	gap_confirmed		GitPullDetailsAsync 单独拉取后刷新；没有 Pull 认领排队的状态任务并让原等待者直接完成。
 630094d6f7154b39	apps/server/src/vcs/GitVcsDriverCore.test.ts	1049	gap_confirmed		GitWorkspaceService 本地读、WorktreeMutationQueue 排变更；无拉取分流后让回所认领的状态刷新且目标仅刷新一次。
 12436cca8995136d	apps/server/src/vcs/GitVcsDriverCore.test.ts	1302	partial_verified	ChatControlChecks.PullCurrentUpstream	Native pull of a known ordinary or custom-mapped Git upstream advances the branch and its exact tracking ref despite an unrelated lock. The real filesystem-only fixture preserves the unrelated lock; native does not use T3 typed pull statuses.
