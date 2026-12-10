@@ -196,7 +196,9 @@ jobs:
           done
           mkdir "$verification/rpm"
           for rpm in LiberCode-*.rpm; do
-            rpm2cpio "$rpm" | (cd "$verification/rpm" && cpio -idm --quiet --no-absolute-filenames)
+            # The installed /usr/bin shortcut targets /opt; only unpack the application for this check.
+            rpm2cpio "$rpm" | (cd "$verification/rpm" &&
+              cpio -id --quiet --no-absolute-filenames './opt/LiberCode/*' 'opt/LiberCode/*')
             verify_version "$rpm" "$verification/rpm/opt/LiberCode/LiberCode"
           done
       - name: Upload packages
