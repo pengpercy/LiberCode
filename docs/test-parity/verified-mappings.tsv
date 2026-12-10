@@ -9372,3 +9372,12 @@ cdca75221b412618	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	596	
 13c448916e70a58c	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1089	partial_verified		桌面有 WorktreeRepositorySelection 解析布局内仓库；未验证单一嵌入 repo 的 T3 MCP PR 创建入口。
 562df8fb571f7cc0	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1116	partial_verified		本机发布会验证远端并解释无可用地址；不是 T3 MCP 从无远端项目目录开始创建 PR 的合同。
 5af51c0f4f2e7974	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1673	gap_confirmed		桌面审阅读取可见 PR 元数据；没有 MCP 按阅读时提交头固定并发布批准的动作。
+e2c20a46e5208882	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	297	gap_confirmed		无根据远端仓库查找结果发起 clone 的桌面入口，因此无 SSH 认证拒绝后重试 HTTPS。
+4fe79e4bac0609b2	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	309	gap_confirmed		桌面没有 T3 对 Azure SSH clone 失败后按原仓库重新选择 HTTPS 传输的路径。
+9c012f9a4c38505e	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	326	gap_confirmed		未实现 T3 clone 协议回退，无法核验不应回退的错误矩阵。
+ea57ada330c7b0e8	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	371	gap_confirmed		没有 GitHub clone HTTPS 认证失败后尝试 SSH 的桌面工作流。
+8d7707d08cd133f3	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	388	gap_confirmed		无 clone HTTPS 到 SSH 回退；未覆盖 T3 的不该重试场景。
+d9fdd41b0cd7e138	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	421	partial_verified		桌面 Git 诊断有缩减敏感参数的边界；没有 T3 clone 错误中对查询值的同一脱敏测试。
+ac08fe18f0b6fabe	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	539	partial_verified		桌面远端解析及诊断有安全校验；未验证 T3 序列化返回带凭据信息的 URL 时对查询与 userinfo 的完整处理。
+b3079971bfb30ac5	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	645	gap_confirmed		GitQuickPublication 按项目 Git 配置选择现有发布远端，不实现认证拒绝后改写自动选择传输的 T3 发布重试。
+1aa177f445f5a919	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1891	partial_verified		桌面以 provider 能力及运行模式约束原生轮；未验证 T3 从 agent 代发 launch 时逐级限制所请求模式的同一入口。
