@@ -3946,3 +3946,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements the scoped pull behavior mapped to GitVcsDriverCore.test.ts:1400 without adding an equivalence count. A view switch clears progress from the old checkout, but changing the same checkout still preserves its latest feedback.
 - Real file-only Git fixture switches projects during a gated pull and verifies the new view gets neither the old progress nor its eventual completion.
+
+### W573: Name the reviewed branch when refusing a stale push
+
+- Original parity rework: GitVcsDriverCore.test.ts:8718. Confirming a review from an old branch never mutates Git and names the branch the user reviewed. The existing backend checks remain active.
+- Real native confirmation against a disposable local bare remote verifies staged and committed data plus remote refs are unchanged.

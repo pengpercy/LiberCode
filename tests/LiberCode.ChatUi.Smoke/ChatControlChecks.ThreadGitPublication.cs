@@ -84,6 +84,22 @@ internal static partial class ChatControlChecks
 
             Click(owner, entry, settleMs: 0);
             review = FindReview();
+            Git(checkout, "checkout", "-qb", "another-branch");
+            var wrongBranchAccept = review.GetVisualDescendants().OfType<Button>()
+                .Single(x => x.Classes.Contains("gitPublicationConfirm"));
+            Click(review, wrongBranchAccept, settleMs: 0);
+            WaitUntil(() => workspace.DetailsGitFeedback is
+                "分支“fixture”当前未检出，未推送。" or "Branch fixture is no longer checked out. Nothing was pushed.",
+                "Stale push review names the branch it refused to publish.");
+            Require(Git(checkout, "rev-parse", "HEAD") == before &&
+                Git(checkout, "diff", "--cached", "--name-only") == "file.txt" &&
+                Git(remote, "rev-parse", "refs/heads/review") == before &&
+                Git(remote, "for-each-ref", "refs/heads/another-branch") == "",
+                "the stale review leaves staged files, commits and the disposable remote untouched");
+            Git(checkout, "checkout", "-q", "fixture");
+
+            Click(owner, entry, settleMs: 0);
+            review = FindReview();
             Git(checkout, "config", "branch.fixture.merge", "refs/heads/changed");
             var accept = review.GetVisualDescendants().OfType<Button>().Single(x => x.Classes.Contains("gitPublicationConfirm"));
             Click(review, accept, settleMs: 0);

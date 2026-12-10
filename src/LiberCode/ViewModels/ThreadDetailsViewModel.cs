@@ -342,6 +342,21 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             if (!await confirm(plan) || !MatchesView()) return;
+            const string heads = "refs/heads/";
+            var reviewedBranch = plan.Branch.StartsWith(heads, StringComparison.Ordinal) ? plan.Branch[heads.Length..] : plan.Branch;
+            var symbolic = await ProjectMachine.Local.RunAsync(plan.Checkout, "git", ["symbolic-ref", "--quiet", "HEAD"],
+                _hostLifetime.Token);
+            if (!MatchesView()) return;
+            // Read the full ref; a branch and tag can share a short name.
+            if (symbolic.ExitCode == 1 || symbolic.ExitCode == 0 &&
+                !string.Equals(heads + reviewedBranch, symbolic.StdOut.TrimEnd('\r', '\n'), StringComparison.Ordinal))
+            {
+                DetailsGitFeedback = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    GitPublicationText("分支“{0}”当前未检出，未推送。", "Branch {0} is no longer checked out. Nothing was pushed."),
+                    reviewedBranch);
+                RefreshThreadDetails();
+                return;
+            }
             DetailsGitFeedback = includeCommit ? UiText.T("正在提交并推送…") : UiText.T("正在推送…");
             var status = await _detailsPublication.ExecuteConfirmedAsync(plan, MatchesView, _hostLifetime.Token);
             if (!MatchesView()) return;
