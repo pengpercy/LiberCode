@@ -9116,3 +9116,5 @@ f53453ca5b0d3511	packages/source-control-gitlab/src/server/GitLabPullRequestCli.
 a24fa4dc39c73541	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	378	partial_verified		ComposerMediaInput 支持取消正在进行的本机录音并按草稿归属丢弃迟到结果，但没有远端录音授权撤回事件。
 7b783cb18cc01090	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	558	gap_confirmed		本机录音没有浏览器跨窗口语音授权记录；无撤回后拒绝旧偏好写入的同一流程。
 2f4eadb5f652647f	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	593	gap_confirmed		LiberCode 只走本机 Whisper 转写，没有 OpenRouter 云音频路径及限定到设备和模型的授权。
+5d3aba1e0cf23493	apps/web/src/components/device/DeviceStreamView.browser.test.tsx	122	gap_confirmed		桌面 ZoomImageCanvas 捕获本机图像拖动；没有设备串流中按指针归属发出一次远端触摸结束事件的控件。
+be3946ba610b7cea	apps/web/src/browser/ServerBrowserSurface.browser.test.tsx	206	gap_confirmed		未发现服务器浏览器串流输入控件；桌面窗口隐藏时不存在先释放已转发按键和鼠标再暂停该串流的流程。
