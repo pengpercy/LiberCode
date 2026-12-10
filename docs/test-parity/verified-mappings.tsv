@@ -9340,3 +9340,11 @@ c3ba62937e724330	apps/server/src/ws.test.ts	4499	partial_verified		桌面可扫�
 f1d20d735a0a72bd	apps/server/src/ws.test.ts	5195	partial_verified		桌面可追踪已登记工作树归属；没有 T3 RPC 同时枚举活跃及归档线程 ID 的合同。
 7cf413354c306843	apps/server/src/ws.test.ts	6542	partial_verified		本机线程搜索读取本地内容；无 T3 server 查询从注册表补技能、同时保留客户端显式技能的两种远端搜索。
 f63bd8247fd0b1e3	apps/server/src/ws.test.ts	6805	gap_confirmed		桌面 Git 状态可直接由本机读取；没有 WS vcs.refreshStatus 带 omitResult 时省略完整状态载荷的选项。
+82d7f3d739ad9360	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	131	partial_verified		桌面 GitHub 仓库元数据读取失败不使用不可信响应作为合并证据；未覆盖 T3 的对外仓库查找错误文本合同。
+0e7215ae62d0a1b2	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	141	gap_confirmed		本机项目以已存在 checkout 为主，未找到 T3 根据仓库查找结果克隆并先创建目标父目录入口。
+612c4a392827fa24	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	189	gap_confirmed		诊断能分类 git clone 子进程，但没有 T3 clone 流的 stderr 进度和失败文本转发实现。
+17e563b71d521d63	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	477	partial_verified		桌面远端地址解析及诊断有输入检查；未验证 T3 clone 结果返回去掉凭据后的远端 URL。
+5087e85d2c09c4ad	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	508	gap_confirmed		本机没有 T3 clone 失败时只移除该 Git 进程写入目录的所有权追踪。
+989126a9ccf7c374	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	560	gap_confirmed		本机工作树路径校验与 clone 目标探查不同；无 T3 clone 保留探查异常而不是当作路径缺失的入口。
+ef046d4e2f7566ee	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	592	partial_verified		桌面发布会解析并使用目标远端；没有 T3 ensureRemote 返回名称后由该合同传给 publish 的接口。
+922ed3ef4a1e0b0b	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	690	gap_confirmed		桌面发布依赖可核验提交头；未发现无提交时添加远端并返回 remote_added 的 T3 状态。
