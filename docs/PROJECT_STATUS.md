@@ -3801,3 +3801,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - 右键已打开的本机文件标题可在编辑器中打开，Linux VS Code 会定位引用原有行列；已有冒号路径不被误作定位参数。
 - 明暗主题通过真实预览上下文和无联网 VS Code 替身检验 argv。冻结第 167 行仍为部分等价，不计服务器主目录展开。
+
+### W544: Refuse untracked worktree project folders before mutation
+
+- Original parity rework: GitVcsDriverCore.test.ts:573. Git resolves the physical current directory and verifies it is a tree in HEAD; both native entry points reject before Git worktree add; explicit custom layouts retain their existing behavior.
+- A real disposable repository with an intercepted Git command proves no add or persistence occurred; the same folder succeeds once committed. Linux exercises a literal symlink alias.

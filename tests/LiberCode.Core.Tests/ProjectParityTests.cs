@@ -76,6 +76,68 @@ public sealed class ProjectParityTests : IDisposable
         Assert.True(File.Exists(Path.Combine(externalPath, "tracked.txt")));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RefusesUntrackedWorktreeProjectsBeforeGitAdd(bool managed, bool aliased)
+    {
+        if (aliased && OperatingSystem.IsWindows()) return;
+        var repository = await RepositoryAsync(Path.Combine(_root, "repository"));
+        var nested = Directory.CreateDirectory(Path.Combine(repository, "local folder")).FullName;
+        File.WriteAllText(Path.Combine(nested, "local.txt"), "untracked");
+        var source = aliased ? Path.Combine(_root, "project alias") : nested;
+        if (aliased) Directory.CreateSymbolicLink(source, nested);
+        var storage = Path.Combine(_root, "worktrees");
+        var addAttempts = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "add" }))
+                Interlocked.Increment(ref addAttempts);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        const string branch = "fixture-untracked-project";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var manager = new WorktreeManager(machine);
+        var managedWorktrees = new ManagedProjectWorktrees(storage, machine);
+        var planned = false;
+        string error;
+        if (managed)
+        {
+            error = (await Assert.ThrowsAsync<IOException>(() => managedWorktrees.CreateAsync(source,
+                new(), null, branch, null, timeout.Token, _ => planned = true))).Message;
+        }
+        else
+        {
+            var result = await manager.CreateWorktreeAsync(source, branch, worktreesRoot: storage, ct: timeout.Token);
+            Assert.False(result.Success);
+            error = result.ErrorMessage ?? "";
+        }
+        Assert.True(addAttempts == 0 && !planned,
+            "An untracked project directory is rejected before worktree add or persistence.");
+        Assert.Contains(source, error);
+        Assert.Contains(repository, error);
+        Assert.False(Directory.Exists(storage));
+        Assert.Null(await manager.ResolveCommitAsync(repository, "refs/heads/" + branch, timeout.Token));
+
+        await GitAsync(repository, "add", "--", "local folder/local.txt");
+        await GitAsync(repository, "commit", "-qm", "track package");
+        if (managed)
+        {
+            var created = await managedWorktrees.CreateAsync(nested, new(), null, branch, null, timeout.Token);
+            Assert.True(File.Exists(Path.Combine(created.ProjectPath, "local.txt")));
+            await managedWorktrees.RemoveAsync(created, new(), true, timeout.Token);
+        }
+        else
+        {
+            var created = await manager.CreateWorktreeAsync(source, branch, worktreesRoot: storage, ct: timeout.Token);
+            Assert.True(created.Success, created.ErrorMessage);
+            Assert.True(File.Exists(Path.Combine(created.WorktreePath, "local.txt")));
+        }
+        Assert.Equal(1, addAttempts);
+    }
+
     [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {

@@ -35,6 +35,9 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         if (git.ExitCode != 0 || location.Length < 2) return new(false, repoRoot, branchName, git.StdErr.Trim());
         var gitRoot = location[0].TrimEnd('\r');
         var relativeProject = location[1].TrimEnd('\r');
+        if (relativeProject.Length > 0 &&
+            !await IsTrackedProjectDirectoryAsync(repoRoot, ct))
+            return new(false, repoRoot, branchName, UntrackedProjectDirectoryMessage(repoRoot, gitRoot));
         // Linked checkouts share refs and registration metadata. Serialize the
         // whole validated add/initialization/rollback on that common directory.
         var admission = await AdmitMutationAsync(gitRoot, ct);
@@ -177,6 +180,16 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         ct.ThrowIfCancellationRequested();
         return await RunGitAsync(repoRoot, ["branch", "-D", "--", branch], ct);
     }
+
+    internal async Task<bool> IsTrackedProjectDirectoryAsync(string directory, CancellationToken ct)
+    {
+        // Git interprets ./ relative to the physical working directory, including symlink aliases.
+        var result = await RunGitAsync(directory, ["cat-file", "-t", "HEAD:./"], ct);
+        return result.ExitCode == 0 && result.StdOut.Trim() == "tree";
+    }
+
+    internal static string UntrackedProjectDirectoryMessage(string directory, string? repository) =>
+        $"Cannot create a worktree from '{directory}': it is not tracked by Git repository '{repository ?? "an ancestor folder"}'.";
 
     public async Task<string?> ResolveCommitAsync(string repoRoot, string reference, CancellationToken ct)
     {

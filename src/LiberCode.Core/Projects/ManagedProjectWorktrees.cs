@@ -33,8 +33,15 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         var prefix = await _workspace.GetRepositoryPrefixAsync(project, token);
         var projectRepository = prefix is null ? null : project;
         if (prefix is { Length: > 0 })
+        {
+            if (file?.WorktreeLayout is null && !await _git.IsTrackedProjectDirectoryAsync(project, token))
+            {
+                var repositoryRoot = await _workspace.GetRepositoryRootAsync(project, token);
+                throw new IOException(WorktreeManager.UntrackedProjectDirectoryMessage(project, repositoryRoot));
+            }
             foreach (var segment in prefix.Split('/', StringSplitOptions.RemoveEmptyEntries))
                 projectRepository = _machine.Parent(projectRepository!)!;
+        }
         var folders = (await ProjectWorkspace.ListFoldersAsync(_machine, project, configuration, file, token))
             .Where(folder => folder.Exists && folder.Source != "workspace").ToArray();
         var eligible = folders.Where(folder => folder.IsRepository && !_machine.PathComparer.Equals(folder.Path, projectRepository))
