@@ -8431,3 +8431,15 @@ b13b106f06644b60	scripts/check-changed.test.ts	377	gap_confirmed		T3 先格式�
 d25e08cb70491c5f	scripts/check-changed.test.ts	408	gap_confirmed		T3 先格式化后重建计划，纳入期间新增的文件；原生 CI 和本地增量没有此阶段。
 43e1bc23d7eefb77	scripts/check-changed.test.ts	85	gap_confirmed		冻结 :85–108 按变更路径决定是否启动编译好的应用；build/scripts/test-chat-controls.sh 固定构建并运行控制回放，无按文件选择启动。
 c3e042327a77fda9	scripts/check-changed.test.ts	269	platform_specific		冻结 :269–283 测试 Windows 的 TypeScript 检查启动器；原生 package.win.ps1 是打包入口，ci.yml 的 .NET 测试不依赖该启动器。
+9d28a71c8810e5ee	apps/server/src/vcs/GitVcsDriver.test.ts	877	gap_confirmed		冻结 :905–920 捕获普通文件与已有提交的嵌套仓库，排除未提交嵌套项并保持原索引；ConversationCheckpoint.CaptureAsync 只记录干净检出的提交，无该快照。
+5a9e04ca2f0bf198	apps/server/src/vcs/GitVcsDriver.test.ts	966	gap_confirmed		冻结 :973–982 捕获未跟踪文件且保留共享索引视图；ConversationCheckpoint 不生成 Git 快照，GitSelectiveStage 的拆分索引拒绝路径不覆盖该行为。
+364e4fd7f5ac171b	apps/server/src/vcs/GitVcsDriver.test.ts	986	partial_verified		GitRollbackPreflight 在工作区状态读取前拒绝外部滤镜配置，CaptureAsync 只记已有提交；未覆盖 T3 的文件处理失败类型、索引内容不变且目标引用不存在的联合断言。
+903f7162281dbff7	apps/server/src/vcs/GitVcsDriver.test.ts	1013	gap_confirmed		ReadIdentityAsync 要求检出根目录，CaptureAsync 只绑定已有提交；不支持跳过被忽略的子项目同时记录允许的同级子项目新文件。
+30607cb7ef442541	apps/server/src/vcs/GitVcsDriver.test.ts	2093	partial_verified		GitRollbackPreflight.InspectAsync 检查已记录的提交对象，非零结果统一投影为 CheckpointMissing；未像 T3 区分不可读取对象与引用不存在。
+253148393f77aa0b	apps/server/src/vcs/GitVcsDriver.test.ts	2109	partial_verified		GitRollbackPreflightTests 覆盖缺失提交；原生未实现 T3 专用引用及伴随警告仍识别为缺失引用的同场景断言。
+5165511697f97b4a	apps/mobile/src/connection/storage.test.ts	37	platform_specific		T3 从损坏的新 Expo SecureStore 目录回退旧数据并迁移键；原生 LoadProviderDevices 从桌面 SQLite 读设备，损坏 JSON 只返回空列表。
+772ea8b250831766	apps/web/src/connection/storage.test.ts	93	platform_specific		T3 IndexedDB 关闭后并发读取共享重开，作用域只关替换连接；SqliteOrchestrationEngine.GetThread 为读取单独建立和释放连接，无浏览器重开协议。
+98a27428a78c7a43	apps/mobile/src/persistence/mobile-storage.test.ts	42	platform_specific		T3 并发首读共享移动设备标识且只持久化一次；ProviderDevicesViewModel 整理已配置主机，无移动安装身份初始化。
+3a4f8a741340bdac	apps/mobile/src/persistence/mobile-storage.test.ts	59	platform_specific		T3 复用 Expo SecureStore 移动设备标识且不回写；ProviderDevicesViewModel 加载的是桌面主机配置，无移动标识。
+de167779a42e4e0f	apps/server/src/persistence/DatabaseStorage.test.ts	40	gap_confirmed		冻结 :44–70 断言 SQLite 按批回收空闲页、保留数据并记录指标；SqliteOrchestrationEngine 启用 WAL，未见相同在线回收及指标。
+a49ada688c349b10	apps/server/src/vcs/GitVcsDriver.test.ts	2158	partial_verified		冻结 :2160–2171 为两次 Git 调用逐次记录成功和耗时；GitWorkspaceService.RunGitAsync 有本机命令结果出口，无按操作计数和耗时聚合。
