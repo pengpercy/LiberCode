@@ -9148,3 +9148,9 @@ a2612d04d44f3106	apps/server/src/cloud/bootService.test.ts	932	gap_confirmed		�
 08a9a93639e66461	apps/server/src/cloud/bootService.test.ts	1167	gap_confirmed		ScheduledWorkerRegistration plist 固定绝对 app 可执行路径；无升级后的 runtime 目录插入 LaunchAgent PATH 的步骤。
 072747f265095d6d	apps/server/src/cloud/bootService.test.ts	1189	partial_verified		ScheduledWorkerRegistration 不把调用时项目环境写入 plist；无根据项目或包管理器来源重组并测试 PATH。
 4d05c304423918ef	apps/server/src/cloud/bootService.test.ts	1247	partial_verified		ScheduledWorkerRegistration 在 launchctl 卸载错误后确认服务确实不存在可继续，未运行 T3 安装状态用例。
+3db8659904b9a7bf	scripts/build-desktop-artifact.test.ts	679	gap_confirmed		LiberCode Linux AppImage 按目标架构打包本机应用，不解析 T3 嵌入 WSL 归档中的 node-pty 预编译动态库。
+0ac867eaf1dd82c0	scripts/build-desktop-artifact.test.ts	722	gap_confirmed		原生 Unix PTY 使用自身 broker；没有 Windows 包中嵌入 Linux 归档缺失 node-pty 时的发布拒绝逻辑。
+62f83c8e55ffaad6	scripts/build-desktop-artifact.test.ts	747	gap_confirmed		原生 Windows 发布无 ASAR 或 Electron sidecar 文件清单；不执行缺一外置库即拒绝的同一验证。
+be2e4aa434640dbd	scripts/build-desktop-artifact.test.ts	786	gap_confirmed		原生单文件发布无 Node sidecar 和 T3 压缩包依赖解析；没有解包 sidecar 后检查 Node 模块可解析的发布阶段。
+df06dc39e616d3e7	scripts/build-desktop-artifact.test.ts	805	partial_verified		Linux 打包按 x86_64 与 aarch64 分流；没有扫描所有 ASAR 外置 ELF、识别并拒绝混入的其他架构库。
+0e7fe499c62ed7e3	scripts/build-desktop-artifact.test.ts	823	gap_confirmed		macOS 打包原生 .app，不含 T3 JavaScript server bundle；没有相同的运行前模块解析验证。
