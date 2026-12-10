@@ -86,6 +86,42 @@ public sealed class TerminalWorkingDirectoryTests
         }
     }
 
+    [Theory]
+    [InlineData("bash", "0")]
+    [InlineData("zsh", "2|-o|nopromptsp")]
+    public async Task LinuxPtyUsesTheSelectedShellsNativeStartupArguments(string executableName, string arguments)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/bin/sh")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-terminal-args-");
+        var home = Environment.GetEnvironmentVariable("HOME");
+        var selected = Environment.GetEnvironmentVariable("SHELL");
+        try
+        {
+            var shell = Path.Combine(root.FullName, executableName);
+            var marker = Path.Combine(root.FullName, "terminal-args.txt");
+            await File.WriteAllTextAsync(shell, """
+                #!/bin/sh
+                { printf '%s\n' "$SHELL" "$#"; for arg do printf '%s\n' "$arg"; done; } > terminal-args.txt
+                """);
+            File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("HOME", root.FullName);
+            Environment.SetEnvironmentVariable("SHELL", shell);
+            using var terminal = new InteractivePtySession("shell-arguments-fixture", root.FullName);
+            _ = await terminal.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(File.Exists(marker), "the known-shell fixture starts on the actual Linux PTY");
+            var lines = await File.ReadAllLinesAsync(marker);
+            Assert.Equal(shell, lines[0]);
+            Assert.True(lines.Skip(1).SequenceEqual(arguments.Split('|')),
+                "Linux launches Bash without login arguments and Zsh with nopromptsp.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", home);
+            Environment.SetEnvironmentVariable("SHELL", selected);
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void InteractiveTerminalRejectsMissingCheckout()
     {

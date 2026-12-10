@@ -3896,3 +3896,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Native diff file primary action follows the in-workspace side of DiffPanel.browser.test.tsx:294. Title click opens the same scoped native preview, while the disclosure arrow still expands inline.
 - A real Git/Avalonia fixture tests title and explicit icon separately. Out-of-scope and deleted entries do not initiate any external open.
+
+### W563: Use the matching startup flags for Bash and Zsh on Linux
+
+- Original parity rework: terminal Manager.test.ts:2329. Bash does not use login flags on Linux; Zsh uses nopromptsp. Preserve exact SHELL and the established behavior for unknown configured shells.
+- An actual Linux PTY launches inert fixture executables that record their arguments; no user profile is loaded and no other platform is claimed.

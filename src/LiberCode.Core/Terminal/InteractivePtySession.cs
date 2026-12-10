@@ -157,7 +157,15 @@ public sealed class InteractivePtySession : IDisposable
             psi.ArgumentList.Add("-q");
             psi.ArgumentList.Add("-f");
             psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add("SHELL=" + quotedShell + " exec " + quotedShell + " -l");
+            // Match the native Linux session defaults for these standard shells.
+            // Unknown configured shells retain the existing login behavior.
+            var shellArguments = Path.GetFileName(shell) switch
+            {
+                "bash" => "",
+                "zsh" => " -o nopromptsp",
+                _ => " -l"
+            };
+            psi.ArgumentList.Add("SHELL=" + quotedShell + " exec " + quotedShell + shellArguments);
             psi.ArgumentList.Add("/dev/null");
             ApplyTerminalEnvironment(psi, cols, rows);
             psi.Environment["SHELL"] = "/bin/sh";
