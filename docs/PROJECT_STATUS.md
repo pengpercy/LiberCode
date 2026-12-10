@@ -3846,3 +3846,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:6336. Use Git to validate, not rewrite, a supplied branch name; native worktree record and actual checkout agree on case and dots.
 - Disposable real Git exercise covers the formerly conflicting lossy spelling, exact-name conflict, cleanup, and rejecting invalid names before planning.
+
+### W553: Remove only the stale registration of a vanished managed checkout
+
+- Original parity rework: GitVcsDriverCore.test.ts:7635. Confirm exact recorded branch and missing path before non-force removal under the repository gate; do not perform a global prune or delete the branch.
+- Real disposable repositories cover an unrelated stale registration, no remaining managed workspace, preserved branch, and idempotent repeated cleanup.

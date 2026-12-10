@@ -9027,7 +9027,7 @@ c0b91c21456f80e9	apps/server/src/vcs/GitVcsDriverCore.test.ts	7459	partial_verif
 75f5e7c32d45dbb2	apps/server/src/vcs/GitVcsDriverCore.test.ts	7609	partial_verified		ManagedProjectWorktrees 复核源仓及检出身份；未验证从不归属仓库移除拒绝并保留注册的同一场景。
 d9b9d584a6317b96	apps/server/src/vcs/GitVcsDriverCore.test.ts	7559	partial_verified		RemoveWorktreeCoreAsync 非强制失败不做额外清理；未验证忽略的连接点及未跟踪草稿并存时失败仍保留链接。
 f23a80494e03fd06	apps/server/src/vcs/GitVcsDriverCore.test.ts	7588	partial_verified		RemoveValidatedWorktreeAsync 按公共目录确认再删，仍取仓库根执行；未覆盖自目标目录发起移除时切安全目录并清注册。
-87d96a96c27ee038	apps/server/src/vcs/GitVcsDriverCore.test.ts	7635	gap_confirmed		RemoveWorktreeCoreAsync 只移除并按退出码返回；无未注册或已不存在目标仍成功及顺带清过期注册。
+87d96a96c27ee038	apps/server/src/vcs/GitVcsDriverCore.test.ts	7635	partial_verified	ProjectParityTests.RemovingAMissingManagedCheckoutClearsOnlyItsOwnRegistration	真实 Git 验证缺失的受管工作树只清理自己的陈旧登记，保留分支和其他工作树登记；重复清理无副作用。与上游全仓 prune 的合同不同。
 f69a6667ab0b90e0	apps/server/src/vcs/GitVcsDriverCore.test.ts	7665	partial_verified		GitLocalPublicationPush 处理发布上游；无普通与受限获取配置按需仅追加一个映射及重复设定不变。
 7d91c1561d47c360	apps/server/src/vcs/GitVcsDriverCore.test.ts	7729	gap_confirmed		WorktreeMutationQueue 是进程内排队；无外部配置锁失败后重试并持久化预期值。
 9e21a41fbba7b1bd	apps/server/src/vcs/GitVcsDriverCore.test.ts	7801	partial_verified		GitRepositoryKey 规范化配置仓库标识；无跨 SSH/HTTPS 变体复用同一远端、独立 fork 保留且列表无重复。

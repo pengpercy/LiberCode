@@ -242,6 +242,33 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovingAMissingManagedCheckoutClearsOnlyItsOwnRegistration()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var storage = Path.Combine(_root, "managed");
+        var manager = new ManagedProjectWorktrees(storage);
+        var git = new GitWorkspaceService();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var owned = await manager.CreateAsync(repository, new(), null, "fixture-managed", null, timeout.Token);
+        var other = Path.Combine(_root, "unrelated worktree");
+        await GitAsync(repository, "worktree", "add", "-b", "fixture-unrelated", "--", other);
+        // Only disposable fixtures are removed out of band; both Git registrations are left intact.
+        Directory.Delete(owned.ProjectPath, recursive: true);
+        Directory.Delete(other, recursive: true);
+        Assert.Equal(3, (await git.ListWorktreesAsync(repository, timeout.Token)).Count);
+
+        await manager.RemoveAsync(owned, new(), true, timeout.Token);
+        var remaining = await git.ListWorktreesAsync(repository, timeout.Token);
+        Assert.True(remaining.All(entry => entry.Branch != "fixture-managed"),
+            "Removing a vanished managed worktree clears its stale Git registration.");
+        Assert.Contains(remaining, entry => entry.Branch == "fixture-unrelated");
+        Assert.NotNull(await new WorktreeManager().ResolveCommitAsync(repository, "refs/heads/fixture-managed", timeout.Token));
+        Assert.False(Directory.Exists(owned.Root));
+        await manager.RemoveAsync(owned, new(), true, timeout.Token);
+        Assert.Equal(2, (await git.ListWorktreesAsync(repository, timeout.Token)).Count);
+    }
+
+    [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {
         var project = await RepositoryAsync(Path.Combine(_root, "root"));
