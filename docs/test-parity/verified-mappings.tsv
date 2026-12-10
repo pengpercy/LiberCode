@@ -10111,3 +10111,19 @@ a46583efe58a8a44	packages/provider-cursor/src/server/adapter.test.ts	2620	gap_co
 b4387a04dc50feef	packages/provider-acp/src/server/clientTerminals.test.ts	155	partial_verified		本机 terminal 能关闭且 provider 进程支持终止；未映射 ACP client terminal 句柄在释放后拒绝使用。
 b61d57b81808677e	packages/provider-acp/src/server/clientTerminals.test.ts	187	gap_confirmed		本机没有对应 ACP wait_for_exit API，未映射后台子进程仍持有输出管道时的退出回执。
 502ba59c5d2caefe	packages/provider-acp/src/server/clientTerminals.test.ts	228	partial_verified		本机 provider 有限定的优雅关闭等待；未对应 ACP client terminal 等满默认五秒后升级停止的规则。
+cfabc59de38e297e	packages/effect-acp/src/errors.test.ts	12	partial_verified		本机解析 ACP 扩展并有独立错误提示；未验证 T3 schema cause 与公开错误之间的保留和隐藏合同。
+fb88c20a8c93f0c9	packages/effect-acp/src/protocol.test.ts	278	partial_verified		本机 ACP 读取器会随进程和取消退出；未证明 reader 回调抛错时与 T3 transport 关联终态一致。
+9829cf8d845bd1d5	packages/effect-acp/src/protocol.test.ts	314	gap_confirmed		未找到本机 ACP 写入对可选 logOutgoing 逐通知记录的对应机制。
+b314c500076519e4	packages/effect-acp/src/protocol.test.ts	466	partial_verified		本机 ACP 支持 JSON-RPC 协议错误；未映射 T3 typed failure、打断和内部异常的完整错误模型。
+1df1711fe071d55a	packages/effect-acp/src/protocol.test.ts	590	partial_verified		本机发送路径等待写入；未证明 T3 response acknowledgement 对 stdout 写入完成设有相同单独时序门。
+63f291ed0b437fe9	packages/effect-acp/src/protocol.test.ts	629	partial_verified		本机 ACP2 启动及运行处理写入失败；未对应 T3 共用排队的当前、等待和后续全部 response 状态。
+f68a6d71e98747a9	packages/effect-acp/src/protocol.test.ts	735	partial_verified		本机处理 ACP 流结束；未映射 T3 在进程仍存在而输入结束时同时失败待完成和未来 request。
+2d64483b5884bf5f	packages/effect-acp/src/protocol.test.ts	767	partial_verified		本机 ACP 有本地异常和执行错误投影；未证明覆盖 T3 表对每种子进程终止、输入变换和输出缺陷的类型。
+4abdd69fb8caf18d	packages/provider-acp-registry/src/server/AcpRegistryRuntimeCoordinator.test.ts	12	partial_verified		本机检测 provider 与运行是独立操作；未找到 foreground 启动中断同一 ACP 注册后台探测的协调器。
+61cc90b8cd6be954	packages/provider-acp-registry/src/server/AcpRegistryRuntimeCoordinator.test.ts	88	partial_verified		本机按 provider 流程显示登录入口；未映射 T3 ACP URL 认证要求匹配用户同意的协调器。
+3b6501ce343a0bcd	packages/provider-acp-registry/src/server/mcpTransport.test.ts	13	gap_confirmed		本机未落实 T3 vendored Command Code 专用 HTTP MCP transport 的选择规则。
+8eade55f49260946	packages/provider-acp-registry/src/server/mcpTransport.test.ts	29	partial_verified		本机支持本地 ACP stdio 与编排桥接；未对齐 T3 不同注册 provider 的 transport 决策矩阵。
+7fd701fc30b54a1c	packages/provider-pi/src/server/mcpInjection.test.ts	35	partial_verified		本机有 Pi 启动参数和能力探测；未映射 T3 每次注入的 permission bridge 与可用时注入 MCP 的扩展组合。
+575a058ee03d7578	packages/provider-pi/src/server/mcpInjection.test.ts	99	partial_verified		本机 Pi 探测在隔离目录尽量避免用户扩展；未对应 T3 无人文本生成时固定禁用用户扩展及工具的入口。
+f0b8dd207339c24d	packages/provider-pi/src/server/mcpInjection.test.ts	152	gap_confirmed		未找到本机生成及原子写入 T3 Pi 扩展文件防止并发读取半文件的流程。
+6b344c035b076538	packages/provider-pi/src/server/rollback.test.ts	66	partial_verified		本机可在已知会话身份和历史锚点下续接 Pi；未映射 T3 的 checkpoint 回滚选择表。
