@@ -70,6 +70,8 @@ public sealed partial class MainWindowViewModel
         if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
         {
+            StopStructuredDiff();
+            IsDiffLoading = false;
             ActiveInspectorFile = null;
             _liveFiles = [];
             _liveDiffLines = [];
@@ -178,12 +180,18 @@ public sealed partial class MainWindowViewModel
         else
         {
             ++_workspaceRequest; // Any already-in-flight result can no longer publish.
+            StopStructuredDiff();
             IsDiffLoading = false;
         }
     }
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "Diff")
+        {
+            StopStructuredDiff();
+            IsDiffLoading = false;
+        }
         if (value != "Preview") ClearLiveLocalWeb(clearChoices: true);
         if (value != "GitLab") ResetGitLabPanel();
         if (value.Length > 0 && !_panelOrder.Contains(value))

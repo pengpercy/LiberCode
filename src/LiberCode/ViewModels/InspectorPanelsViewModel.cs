@@ -451,11 +451,11 @@ public sealed partial class MainWindowViewModel
             CloseInspectorTab(tab);
     }
 
-    private async Task LoadStructuredDiffAsync(string root, int request, GitDiffBaseReference? basis)
+    private async Task LoadStructuredDiffAsync(string root, int request, GitDiffBaseReference? basis, CancellationToken cancelled)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (request == _workspaceRequest) IsDiffLoading = true;
+            if (!cancelled.IsCancellationRequested && request == _workspaceRequest) IsDiffLoading = true;
         });
 
         try
@@ -465,7 +465,8 @@ public sealed partial class MainWindowViewModel
                 Dispatcher.UIThread.Post(PublishUnavailable);
                 return;
             }
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancelled);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
             var entries = snapshot.Entries;
@@ -477,7 +478,7 @@ public sealed partial class MainWindowViewModel
 
             Dispatcher.UIThread.Post(() =>
             {
-                if (request != _workspaceRequest) return;
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
                 IsDiffLoading = false;
                 if (!snapshot.IsAvailable)
                 {
@@ -500,6 +501,7 @@ public sealed partial class MainWindowViewModel
                 InspectorWorkspaceStatus = string.Join(" ", status);
             });
         }
+        catch (OperationCanceledException) when (cancelled.IsCancellationRequested) { }
         catch (Exception)
         {
             Dispatcher.UIThread.Post(PublishUnavailable);
@@ -507,7 +509,7 @@ public sealed partial class MainWindowViewModel
 
         void PublishUnavailable()
         {
-            if (request != _workspaceRequest) return;
+            if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
             IsDiffLoading = false;
             DiffCompareRef = basis?.Label ?? "";
             DiffTotalAddedLabel = "";

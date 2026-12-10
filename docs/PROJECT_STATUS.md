@@ -3976,3 +3976,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - DiffPanel.browser.test.tsx:676, partial: the opened native picker owns its ref read. Closing it cancels the active process instead of presenting old choices. Loading, empty search, and read failure have distinct messages.
 - File-only Git test proves the unchanged diff panel does not read refs, opening starts the correct local command, closing kills it, and reopening loads the current local and remote-tracking refs.
+
+### W579: Stop in-flight native diff reads when Changes is hidden
+
+- DiffPanel.browser.test.tsx:539 keeps its existing partial classification. Closing or leaving the native surface now cancels in-flight Git work, while replacing a diff cancels its older request. Cancellation is not published as unavailable.
+- A disposable local repository gates the actual diff process. The UI hides while it is running, verifies the process stops without releasing the gate, and opens again to read the latest worktree.

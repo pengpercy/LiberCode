@@ -8,6 +8,7 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<DiffBaseOwner, GitDiffBaseReference> _diffBases = new();
     private DiffBaseOwner? _diffPickerOwner;
     private int _diffPickerRequest;
+    private CancellationTokenSource? _structuredDiffLoad;
     private CancellationTokenSource? _diffPickerLoad;
     private IReadOnlyList<GitDiffBaseReference> _diffBaseReferences = [];
 
@@ -70,7 +71,26 @@ public sealed partial class MainWindowViewModel
 
     private void QueueStructuredDiff(string directory, int request)
     {
+        StopStructuredDiff();
         var basis = _diffBases.GetValueOrDefault(new(ComposerContextId, directory));
-        _ = Task.Run(() => LoadStructuredDiffAsync(directory, request, basis));
+        var load = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _structuredDiffLoad = load;
+        _ = CollectAsync();
+        async Task CollectAsync()
+        {
+            try { await Task.Run(() => LoadStructuredDiffAsync(directory, request, basis, load.Token)); }
+            finally
+            {
+                if (ReferenceEquals(_structuredDiffLoad, load)) _structuredDiffLoad = null;
+                load.Dispose();
+            }
+        }
+    }
+
+    private void StopStructuredDiff()
+    {
+        var old = _structuredDiffLoad;
+        _structuredDiffLoad = null;
+        old?.Cancel();
     }
 }

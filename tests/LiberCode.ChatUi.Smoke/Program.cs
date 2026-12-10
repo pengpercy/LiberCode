@@ -151,6 +151,11 @@ if (only == "native-diff-refresh")
     ChatControlChecks.T3NativeDiffRefresh();
     return 0;
 }
+if (only == "native-diff-cancel-on-hide")
+{
+    ChatControlChecks.DiffCancelOnHide();
+    return 0;
+}
 if (only == "native-diff-base-deferred")
 {
     ChatControlChecks.DiffBaseDeferred();
