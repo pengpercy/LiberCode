@@ -9113,3 +9113,6 @@ a4b9e2a921ca3a4e	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	
 a117c684b89745fe	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1366	gap_confirmed		GitLabReviewService 只读 MR，无提交请求修改的写入动作及对应上游拒绝结果呈现。
 19c9de66a64b9ac2	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1514	gap_confirmed		GitLabReviewService 没有 MR 详情中的合并与标签权限投影，也没有按需读取下游检查的同一查询。
 f53453ca5b0d3511	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1765	gap_confirmed		桌面 GitLab 审阅只读快照不暴露 fork 维护者编辑开关或按当前用户和分支状态判断开关可编辑性。
+a24fa4dc39c73541	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	378	partial_verified		ComposerMediaInput 支持取消正在进行的本机录音并按草稿归属丢弃迟到结果，但没有远端录音授权撤回事件。
+7b783cb18cc01090	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	558	gap_confirmed		本机录音没有浏览器跨窗口语音授权记录；无撤回后拒绝旧偏好写入的同一流程。
+2f4eadb5f652647f	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	593	gap_confirmed		LiberCode 只走本机 Whisper 转写，没有 OpenRouter 云音频路径及限定到设备和模型的授权。
