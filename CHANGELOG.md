@@ -4,27 +4,27 @@
 
 ### 中文
 
-- 修复安装 0.1.37 后「关于」仍显示 0.1.36、应用反复提示更新的问题。应用程序集和发布包统一使用仓库根目录的 `VERSION`。
+- 修复安装 0.1.37 后「关于」仍显示 0.1.36、应用反复提示更新的问题。应用程序集和发布包统一使用仓库根目录的 `VERSION`，发布流水线会校验安装包中的版本。
 - macOS 上如果 0.1.37 无法在应用内安装此更新，请先退出 LiberCode，从此发布下载对应架构的 0.1.38 DMG，将其中的 `LiberCode.app` 拖到原安装目录并选择替换，再重新打开应用。
+- 修复切换会话时侧栏选中背景闪动，改进可见会话的范围选择和时间线定位。修复流式回复时的自动滚动，改进会话内查找的匹配高亮和结果提示。
+- Markdown 表格可复制为适合粘贴到聊天里的等宽文本，中文、日文和表情字符按显示宽度对齐。改进代码块复制、Markdown 文件链接和中日文转录的空格处理。
+- 排队消息的编辑失效时，可将内容恢复为本地草稿。改进输入框对引号、文件引用和技能补全的处理，并避免会话切换时把草稿恢复到其他会话。
+- 差异和拉取请求面板会保留阅读位置，差异文件的展开状态按会话、工作目录和比较基准记录。修复差异中的行号偏移、过期的 Git 刷新结果和文件搜索结果，并按自然顺序显示文件名。
+- 终端支持双击选词、三击选行和 `Ctrl` 加方向键，改进终端与输入框之间的焦点切换，防止切换终端时粘贴到其他会话。
+- 改进模型别名查找、推理等级和提供方状态提示。OpenCode 2.x 服务器会显示明确的模型目录兼容提示。改进 Claude API 错误提示、Pi 工具执行结果以及 Antigravity 命令失败的显示。
+- 设置搜索可以查找已配置的快捷键，移除提供方实例前需要确认。重新导入时可补齐符合条件的已有会话历史，并改进间隔定时任务和应用更新说明的展示。
 
 ### English
 
-- Fix the About screen showing 0.1.36 and repeated update prompts after installing 0.1.37. The application assembly and release packages now use the repository's root `VERSION` file.
+- Fix the About screen showing 0.1.36 and repeated update prompts after installing 0.1.37. The application assembly and release packages now use the repository's root `VERSION` file, and the release workflow checks the packaged version.
 - If the in-app update from 0.1.37 cannot install on macOS, quit LiberCode, download the 0.1.38 DMG for your Mac from this release, replace `LiberCode.app` in its current installation folder, then reopen it.
-
-## 0.1.37
-
-### 中文
-
-- 优化会话侧栏和消息时间线的选择、定位与搜索，改进 Markdown 表格与代码块复制，以及排队消息的编辑与草稿恢复。
-- 改进文件树检索，保留差异和 PR 面板的阅读位置，并优化终端的焦点切换与文本选择。
-- 改进模型查找、推理等级展示、提供方状态与错误提示，并优化设置搜索、本地会话导入和更新说明。
-
-### English
-
-- Improve selection, navigation, and search in the conversation sidebar and timeline, along with copying Markdown tables and code blocks, editing queued messages, and recovering drafts.
-- Improve file tree search, retain reading positions in diff and pull request panels, and refine terminal focus and text selection.
-- Improve model search, reasoning-level labels, and provider status and error messages, along with settings search, local session imports, and update notes.
+- Eliminate the sidebar highlight flash when switching conversations. Improve range selection among visible conversations, timeline navigation, streaming scroll follow, and in-conversation search highlights and feedback.
+- Copy Markdown tables as aligned monospace text for chat, with display widths accounted for in Chinese, Japanese, and emoji. Improve code block copying, Markdown file links, and spacing in Chinese and Japanese transcripts.
+- Recover expired queued edits as local drafts. Improve handling of quoted text, file references, and skill suggestions in the composer, and keep draft recovery scoped to the original conversation.
+- Retain reading positions in diff and pull request panels and remember which diff files are expanded per conversation, working directory, and comparison ref. Fix diff line offsets and stale Git and file-search results, and sort file names naturally.
+- Double-click to select a word and triple-click to select a line in the terminal. Improve `Ctrl`+arrow handling and focus switching between the terminal and composer, and keep pending pastes scoped to their original terminal session.
+- Improve model alias lookup, reasoning levels, and provider status messages. Show a catalog compatibility message for OpenCode 2.x servers. Improve how Claude API errors, Pi tool results, and failed Antigravity commands are displayed.
+- Find configured shortcuts through Settings search and confirm before removing a provider instance. Refresh eligible imported conversation histories, and improve how interval schedules and app update notes are displayed.
 
 ## 0.1.36
 
