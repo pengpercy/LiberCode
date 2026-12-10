@@ -362,6 +362,27 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.Single(entries, row => row.RelativePath == other && row.AddedLines == 1);
     }
 
+    [Fact]
+    public async Task StructuredWorkspaceDiffKeepsSourceLinesThatLookLikeHeaders()
+    {
+        await SetupMetadataFixture();
+        var tracked = Path.Combine(_checkout.FullName, "literal.txt");
+        await File.WriteAllTextAsync(tracked, "-- original source marker\nunchanged\n");
+        await Git("add", "--", "literal.txt");
+        await Git("commit", "-m", "add literal source");
+        await File.WriteAllTextAsync(tracked, "++ new source marker\nunchanged\n");
+
+        var row = Assert.Single(await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName));
+        Assert.Equal("literal.txt", row.RelativePath);
+        Assert.Equal((1, 1), (row.AddedLines, row.RemovedLines));
+        Assert.Equal(new[]
+        {
+            new GitFileDiffLine("1", "-", "-- original source marker"),
+            new GitFileDiffLine("1", "+", "++ new source marker"),
+            new GitFileDiffLine("2", " ", "unchanged")
+        }, row.Lines);
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");

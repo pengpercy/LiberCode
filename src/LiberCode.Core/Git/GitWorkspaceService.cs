@@ -247,6 +247,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var currentStatus = "M";
         var currentLines = new List<GitFileDiffLine>();
         var omitsLines = false;
+        var inHunk = false;
         var added = 0;
         var removed = 0;
         var oldLine = 0;
@@ -267,6 +268,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
                 { OmitsDisplayedLines = omitsLines });
             omitsLines = false;
+            inHunk = false;
             currentPath = null;
             currentStatus = "M";
             currentLines.Clear();
@@ -285,23 +287,19 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                 continue;
             }
             if (currentPath is null) continue;
-            if (line.StartsWith("new file mode ", StringComparison.Ordinal)) { currentStatus = "A"; continue; }
-            if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) { currentStatus = "D"; continue; }
-            if (line.StartsWith("rename from ", StringComparison.Ordinal)) { currentStatus = "R"; continue; }
-            if (currentStatus == "R" && line.StartsWith("rename to ", StringComparison.Ordinal))
+            if (!inHunk && !line.StartsWith("@@ ", StringComparison.Ordinal))
             {
-                // The rename metadata has one path, unlike the ambiguous two-path diff header.
-                currentPath = GitPatchPath.ForDisplay(line["rename to ".Length..]);
+                if (line.StartsWith("new file mode ", StringComparison.Ordinal)) currentStatus = "A";
+                else if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) currentStatus = "D";
+                else if (line.StartsWith("rename from ", StringComparison.Ordinal)) currentStatus = "R";
+                else if (currentStatus == "R" && line.StartsWith("rename to ", StringComparison.Ordinal))
+                    currentPath = GitPatchPath.ForDisplay(line["rename to ".Length..]);
                 continue;
             }
-            if (line.StartsWith("index ", StringComparison.Ordinal) ||
-                line.StartsWith("--- ", StringComparison.Ordinal) ||
-                line.StartsWith("+++ ", StringComparison.Ordinal) ||
-                line.StartsWith("similarity index ", StringComparison.Ordinal))
-                continue;
 
             if (line.StartsWith("@@ ", StringComparison.Ordinal))
             {
+                inHunk = true;
                 var parts = line.Split(' ');
                 if (parts.Length >= 3)
                 {
