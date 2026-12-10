@@ -8513,3 +8513,15 @@ cf57fafc88225ab7	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	
 5e8ed80ed0358f0f	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	3070	partial_verified		DelegationCoordinator 可持久化中断或按运行范围中断原生子代理；无恢复中同时结算父子根与流式进度并移出恢复集合的投影。
 0e36cf5920431dfa	apps/server/src/orchestration-v2/RunExecutionService.test.ts	972	partial_verified		ConversationGitCheckpoint 将绑定超时转为空，ConversationPreview 仍继续；未复现带运行标识和原因的结构化告警与范围基线。
 09dce11b56111148	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1119	partial_verified		ConversationPreview 在本机 Codex 发送前等待检出身份；不同于先完成并行范围基线，正式检查点在轮次结算时捕获。
+27e5cd0c4ddb0f0d	apps/server/src/orchestration-v2/RunExecutionService.test.ts	108	partial_verified		CodexAppServer 按原生线程和轮次校验通知，不提供跨驱动的根运行、尝试及消息归属投影。
+6cd84db76eb017db	apps/server/src/orchestration-v2/RunExecutionService.test.ts	201	partial_verified		ConversationPreview 和 DelegationCoordinator 按父线程及轮次隔离子任务；没有根轮结束后按工作流登记和父链接纳成员的规则。
+3eaba0f4b883e0d0	apps/server/src/orchestration-v2/RunExecutionService.test.ts	492	partial_verified		CodexAppServer 以线程和轮次过滤过期帧；没有同一逻辑运行和提供方线程下按独立尝试过滤旧事件的通用路由。
+ec40f75acf7fb10b	apps/server/src/orchestration-v2/RunExecutionService.test.ts	889	partial_verified		Pi 原生压缩识别裁剪后的指令，但拒绝带附件的请求；冻结 Codex 用例将同类请求交普通提示路径。
+10b6f23f1ebf4463	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1384	partial_verified		AgentOrchestration 管理已知本机子会话并可等待子任务；未见根轮结束后仍从归属的原生子会话接纳新成员和消息的迁移规则。
+d597ef16d9238ee6	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1663	gap_confirmed		T3 在根运行丢失所有权后排空已排队的子消息再拒绝新消息；ConversationPreview 失去运行所有权即退出流，无该子线程排空窗口。
+167b2c47d295999d	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1746	partial_verified		ConversationPreview 分别记录完成、子代理和工具事件，不把排队的后台项清除作为根轮结束后的订阅释放条件。
+83ef760b5f04ea7f	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1868	partial_verified		ChildConversationState 按父轮次、提供方及活跃状态隔离子项显示，不转交活跃子项及挂起事件或因此释放旧订阅。
+536a5eb84daaa5a9	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1927	partial_verified		ConversationPreview 结算时按轮次中断原生子代理，无根运行中断后结束接收并丢弃后续后台完成事件的同序列契约。
+0d24922dfd85c220	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1940	gap_confirmed		T3 预载前轮后台项标识并在本轮结算后接收它的完成；DelegationCoordinator 只区分当前轮次，无跨轮预载。
+33b9f8b30e212aaf	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2404	partial_verified		ConversationPreview 在结算时中断本轮原生子项；无 T3 工作区交接下整组节点和摄取的收尾投影及根轮结果约束。
+a152f0a7dd6f944e	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2542	partial_verified		ConversationPreview 用运行所有权守卫旧轮结算及子任务清理；没有 T3 在尝试级别同时断言空事件和空副作用的证据。
