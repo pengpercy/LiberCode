@@ -282,6 +282,10 @@ public sealed partial class MainWindowViewModel
             if (!MatchesView()) return;
             DetailsGitFeedback = DescribeQuickPublication(status);
             RefreshThreadDetails();
+            if (plan.Staged is not null && IsRightPanelOpen && IsDiffTab &&
+                status is GitQuickPublicationStatus.Pushed or GitQuickPublicationStatus.AlreadyPushed
+                    or GitQuickPublicationStatus.CommittedWithoutPush or GitQuickPublicationStatus.CommittedPushUnconfirmed)
+                RefreshDiffFiles();
         }
         catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
         finally { _detailsPublicationPending = false; }

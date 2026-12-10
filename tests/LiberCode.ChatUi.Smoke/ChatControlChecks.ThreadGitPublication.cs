@@ -63,6 +63,10 @@ internal static partial class ChatControlChecks
             Put("file.txt", "staged");
             Git(checkout, "add", "file.txt");
             Put("private.txt", "unstaged");
+            workspace.SelectInspectorTabCommand.Execute("Diff");
+            WaitUntil(() => workspace.InspectorDiffFiles.Any(row => row.RelativePath == "file.txt") &&
+                workspace.InspectorDiffFiles.Any(row => row.RelativePath == "private.txt"),
+                "the open diff initially shows the staged and unrelated untracked files");
 
             Click(owner, entry, settleMs: 0);
             var review = FindReview();
@@ -101,6 +105,9 @@ internal static partial class ChatControlChecks
             Require(published != before && Git(remote, "show", $"{published}:file.txt") == "staged" &&
                     Git(remote, "diff-tree", "--no-commit-id", "--name-only", "-r", published) == "file.txt",
                 "actual accepted dialog publishes only the staged file to the displayed ref");
+            WaitUntil(() => workspace.InspectorDiffFiles.All(row => row.RelativePath != "file.txt") &&
+                workspace.InspectorDiffFiles.Any(row => row.RelativePath == "private.txt"),
+                "the open diff removes only the committed file without a manual refresh");
             if (!OperatingSystem.IsWindows())
             {
                 var hook = Path.Combine(checkout, ".git", "hooks", "pre-push");
