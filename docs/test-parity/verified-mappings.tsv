@@ -8561,3 +8561,15 @@ ffba28fd4d71de04	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
 773a0fc5670af22e	apps/server/src/orchestration-v2/RunExecutionService.test.ts	4273	partial_verified		ConversationPreview 在内存合并文本后保存最终回复；无 T3 对大量细增量仅持久化最终消息与轮次项、限定提交次数的契约。
 67f337d9aeafd864	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2914	partial_verified		ConversationPreview 与 InterruptNative 标记本轮活跃子任务中断；未按根完成后的流退出原因将其标为失败并保留先前已停止状态。
 60feab6b13740764	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2992	partial_verified		CodexAppServer 取消时停止连接并读取启动轮次 ID；无在停止完成后收到迟到启动时按线程及轮次 ID 执行对应中断。
+714911a1b20e37a6	apps/server/src/vcs/GitVcsDriver.test.ts	127	gap_confirmed		T3 的 Linux 测试要求独立启动器且 Git 父进程不是服务；ProjectMachine.RunProcessAsync 经 .NET Process.Start 启动，无相同独立启动器和断言。
+acef40355e43b8f3	apps/server/src/vcs/GitVcsDriver.test.ts	1537	partial_verified		GitRollbackPreflight 读取检出标识后另查 HEAD，ConversationCheckpoint 只记录已有提交；无单次查询快照及未出生 HEAD 的对应输出。
+53b95e7614eba65b	apps/server/src/vcs/GitVcsDriver.test.ts	190	partial_verified		GitCommitPreparation 在 finally 清理只读审阅索引副本；无捕获暂存快照、按操作清理对象包、保留并发引用并重试的事务。
+2aca044b55aecd0a	apps/server/src/vcs/GitVcsDriver.test.ts	399	gap_confirmed		ConversationCheckpoint 只绑定已有提交，不发布快照或移动引用；无发布中断后回收临时对象、保留引用并重试。
+d1f18885d16fdf91	apps/server/src/vcs/GitVcsDriver.test.ts	349	gap_confirmed		T3 让快照中的 LFS 对象进入默认或配置存储并清理暂存目录；原生只绑定提交，GitRollbackPreflight 拒绝外部过滤器，不生成或迁移对象。
+c6fda212c5d0579b	apps/server/src/vcs/GitVcsDriver.test.ts	845	partial_verified		GitRollbackPreflight 区分共享目录和链接工作树管理目录；不捕获未跟踪文件，也不覆盖快照隔离发布后保留原索引。
+c51740df55e0f6f7	apps/server/src/vcs/GitVcsDriver.test.ts	509	gap_confirmed		ConversationCheckpoint 绑定干净 HEAD；GitCommitPreparation 的索引副本只供一次核对，无按条件复用或重建并得到相同暂存树。
+9e38e371859adbd8	apps/server/src/vcs/GitVcsDriver.test.ts	1439	partial_verified		ConversationCheckpoint 和 GitRollbackPreflight 不写用户索引并拒绝掩盖改动的标记；不支持不同索引状态下连续捕获两个工作区及保持原索引的组合输出。
+d67cf815a31481aa	apps/server/src/vcs/GitVcsDriver.test.ts	925	gap_confirmed		T3 快照对不可读已跟踪文件保留索引版本、跳过未跟踪不可读项且捕获其他改动；原生只绑定干净提交。
+0ce881f97c1d1720	apps/server/src/vcs/GitVcsDriver.test.ts	1052	gap_confirmed		T3 根忽略规则有 CRLF 空行仍捕获新建未忽略文件；ConversationCheckpoint 不捕获未跟踪文件。
+fada97aba0f09fb9	apps/server/src/vcs/GitVcsDriver.test.ts	1079	gap_confirmed		冻结用例连续捕获稀疏检出的内容变化而保持原索引和未展开文件；CaptureAsync 只记录干净 HEAD。
+e378f95f39d4e28b	apps/server/src/vcs/GitVcsDriver.test.ts	1188	gap_confirmed		T3 捕获同大小同时间戳的内容改动且不写原索引；原生预检只读 Git 状态，检查点只绑定已有提交。
