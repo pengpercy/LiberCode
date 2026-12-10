@@ -8757,15 +8757,25 @@ ec14f1cc28ed9b49	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 da78949d97cce183	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1340	partial_verified		CodexAppServer 线程启动超时会清理连接；无共享事件流同时失败、下一次打开返回退役错误的双层行为。
 553d3d0e9adc8697	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1402	partial_verified		CodexAppServer 的 turn/start 有截止，原生路径不做上游前置 config/read；未覆盖两种无响应的同一矩阵。
 cf086716cf8e15a9	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2111	gap_confirmed		CodexAppServer 确认已知会话身份，但总构造至少一项文本；无仅限旧会话的无提示原生恢复。
-cbb179e40de08f34	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2186	gap_confirmed		ComposerNativeFollowUp 要求活动选择一致，CodexNativeSteerFrame 只传文字；无线档位调整失败仍引导的回退契约。
+cbb179e40de08f34	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2186	gap_confirmed		ComposerNativeFollowUp 要求活动选择一致，CodexNativeSteerFrame 只传文字；无服务档位调整失败仍引导的回退契约。
 8d52c700734bab13	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2281	partial_verified		CodexNativeSteerFrame 按编号和轮次匹配回执，失败保留草稿；无等客户端消息标识被原生实际记录并区分停止丢弃及拒绝。
 c690f231edbe3df8	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2922	gap_confirmed		StopPreviewTurn 校验当前轮并取消；无已回执但仍在排队时等待原生启动再发中断。
 7b1f60a4fa4718d4	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3026	partial_verified		CodexAppServer 取消时停连接并在启动应答后保存轮次；无启动等待取消但原生已接受时保留轮次供定向停止。
 139b85ecf6254d91	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3125	gap_confirmed		ComposerSuggestions 提供本机候选，无原生根轮完成后按每线程开关决定取样并持续不取样的策略。
 645ea59cf1ed33f3	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3234	partial_verified		RecommendedComposerPromptDraft 可把本机目标建议填入空稿；未将原生成功轮次取样的清理文本作为绑定线程及运行的推荐事件。
 6c9599de0098b764	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3338	gap_confirmed		CodexAppServer 待答请求绑定当前回合，ConversationPreview 结算时清除；不支持已完成轮仍可回答。
-fb86711be1c0483d	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3479	partial_verified		ProviderUserQuestion 以原问题标识序列化回答，现有 CodexUserQuestionWireTests 覆盖普通标识；仍缺保留首尾空格的精确运行证据。
+fb86711be1c0483d	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3479	verified	CodexUserQuestionWireTests.CodexQuestionUsesDedicatedRpcExactlyOnce(padded-native-id)	Linux 合成 Codex RPC 夹具保留原生问题标识两端空格；裁剪键被拒，回复只出现一次且使用原标识，选项和正常轮次收尾均核对。未调用真实提供方。
 484f23f03c72021a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4245	gap_confirmed		ComposerSuggestions 的原生压缩入口只面向本机 Pi，无 Codex 同条目运行到完成并结算的生命周期。
 a0e3def74da5db53	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4836	partial_verified		CodexAppServer 能恢复会话并传轮次力度；无恢复和原生分叉携带相同线程级推理参数的路径。
 96c03f517a2ee8ca	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10292	partial_verified		DelegationCoordinator 接收原生状态，AgentOrchestration 有本地唤醒；未覆盖原生子项迟到完成后投影结果并正文唤醒一次。
 eb5fad371422ccd4	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10505	partial_verified		AgentOrchestration 门控活跃时不唤醒，DelegationCoordinator 按当前轮处理；无上轮子结果在下一轮活跃时仍投影而不追加续跑的契约。
+650fe96cef841915	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	7083	partial_verified		CodexAppServer 按命令项身份投影结果，但无按逐命令停止或撤销决定后台续跑并保留两项结果。
+c0e7b379f54b294d	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	7564	gap_confirmed		CodexAppServer 根轮完成即退出流，StopPreviewTurn 针对本轮；不支持已完成轮次的独立后台命令中断及其结果。
+e24b222600addbf9	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	7633	gap_confirmed		原生停止需要当前轮归属，不能只凭会话停止已完成轮遗留的后台命令且保留轮次终态。
+a9e16d75ae0d386b	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	8018	partial_verified		CodexAppServer 投影命令与轮次中断；未覆盖中断确认前后启动的命令先标记结束、再发布轮次终态并抑制迟到更新。
+8cdfaf4bdacad524	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	8507	gap_confirmed		ConversationGitCheckpoint 只读预览，InterruptNative 仅改变结算状态；无线程回滚使父轮已完后的原生子轮中断。
+78a6ffcf08549af0	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	8633	partial_verified		StopPreviewTurn 请求本地取消并更新子项；无停止后继续读通知、处理迟到子轮且不投影其状态的窗口。
+cad4e33ec610436a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10976	gap_confirmed		CodexAppServer 有普通续接，ConversationCheckpoint.PreviewAsync 只读 Git 边界；没有源线程解归档再回退并保留原生身份的结果。
+b3f9bd735a1b03d2	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11094	gap_confirmed		ThreadFork 通过新本地线程保留历史片段，不重写原生线程；无重复回退时保持导入历史及稳定的原生控制边界。
+56b0c988640b072c	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11248	partial_verified		MessageActions 支持本地历史分叉，CodexAppServer 支持续接；没有先取消原生归档再分叉并保留来源轮次。
+f696a8faa719999d	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11327	partial_verified		ComposerStopPresentation 有等待停止状态，CodexAppServer 取消会停止连接；不在未确认后继续等待直到完成或卸载并只投影一次中断。
