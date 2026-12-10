@@ -3916,3 +3916,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements the existing GitVcsDriverCore.test.ts:142 native unavailability evidence; a vanished checkout never publishes old rows or raw launch details, and old request generations cannot clear a new view.
 - Real disposable Git and Avalonia fixture displays a new file, removes the temporary checkout, and observes the explicit unavailable state with no stale rows.
+
+### W567: Materialize only the requested window of native conversation history
+
+- Supplements OrchestratorMcpService.activity.test.ts:536 without incrementing the count. Native cursor windows and byte limits are unchanged; small pages no longer construct the whole transcript.
+- Actual .NET JSON-RPC regression observes at most five indexed reads for two bounded requests over a 4,096-turn fixture, while preserving exact positions and total.

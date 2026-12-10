@@ -109,6 +109,47 @@ public sealed class ThreadCommunicationTests
         page.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("position").GetInt32()).ToArray();
 
     [Fact]
+    public async Task McpThreadReadOnlyVisitsTheRequestedWindowOfLargeLocalHistory()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var seed = engine.CreateThread("p", "Project", "Large local history", _model);
+        var history = new CountedHistory(4_096);
+        var thread = seed with { Turns = history };
+        using var coordinator = new DelegationCoordinator(engine, (_, _) => throw new InvalidOperationException());
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [],
+            new(thread, "source-run", Path.GetTempPath()), new(
+                _ => Task.FromResult<IReadOnlyList<ThreadRecord>>(new[] { thread }),
+                (_, _) => throw new InvalidOperationException(), new ThreadMailbox(engine)));
+
+        using var latest = await CallAsync(server, "t3_thread_read", new { threadId = thread.ThreadId, limit = 3 });
+        Assert.Equal(new[] { 8_189, 8_190, 8_191 }, Positions(latest.RootElement));
+        using var forward = await CallAsync(server, "t3_thread_read",
+            new { threadId = thread.ThreadId, afterPosition = 99, limit = 2 });
+        Assert.Equal(new[] { 100, 101 }, Positions(forward.RootElement));
+        Assert.Equal(8_192, forward.RootElement.GetProperty("thread").GetProperty("itemCount").GetInt32());
+        Assert.True(history.Reads is > 0 and <= 5,
+            "A bounded thread page does not materialize the rest of the conversation.");
+    }
+
+    private sealed class CountedHistory(int count) : IReadOnlyList<ChatTurnRecord>
+    {
+        public int Reads { get; private set; }
+        public int Count => count;
+        public ChatTurnRecord this[int index]
+        {
+            get
+            {
+                if (index < 0 || index >= count) throw new ArgumentOutOfRangeException(nameof(index));
+                Reads++;
+                return new("turn-" + index, "user", "assistant", "fixture", "model", "", "", [], []);
+            }
+        }
+
+        public IEnumerator<ChatTurnRecord> GetEnumerator() => Enumerable.Range(0, Count).Select(index => this[index]).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
     public async Task McpThreadReadLatestPageKeepsNewestItemsWithinTheOutputBudget()
     {
         var content = new string('港', 1500);

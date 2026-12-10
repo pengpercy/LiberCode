@@ -107,17 +107,7 @@ public sealed partial class OrchestratorMcpServer
 
     private string ReadThread(JsonElement args, ThreadRecord thread, ThreadDelivery? latest)
     {
-        var items = thread.Turns.SelectMany((turn, i) =>
-        {
-            var delivery = turn.Execution?.DeliveryRunId;
-            var userId = delivery is null ? turn.TurnId + ":user" : "message:" + delivery["delivery:".Length..];
-            var assistantId = (delivery ?? turn.TurnId) + ":assistant";
-            return new[]
-            {
-                new ThreadTextItem(2 * i, userId, "user_message", turn.UserMessage, turn.Execution?.SenderThreadId),
-                new ThreadTextItem(2 * i + 1, assistantId, "assistant_message", turn.AssistantMarkdown, null)
-            };
-        }).ToArray();
+        var itemCount = (int)Math.Min((long)thread.Turns.Count * 2, int.MaxValue);
         var itemId = Text(args, "itemId");
         var cursor = ReadInt(args, "afterPosition", -1, -1, int.MaxValue);
         var limit = ReadInt(args, "limit", 20, 1, 100);
@@ -127,10 +117,54 @@ public sealed partial class OrchestratorMcpServer
         var before = ReadInt(args, "beforePosition", int.MaxValue, 0, int.MaxValue);
         var forward = !hasBefore && Field(args, "afterPosition").ValueKind == JsonValueKind.Number;
         var newest = itemId is null && !forward;
-        var range = items.Where(item => item.Position > cursor && item.Position < before);
-        var requested = itemId is not null ? items.Where(item => item.Id == itemId)
-            : forward ? range.Take(limit)
-            : range.TakeLast(limit).Reverse();
+        var requested = SelectItems();
+
+        IEnumerable<ThreadTextItem> SelectItems()
+        {
+            if (itemId is not null)
+            {
+                // Exact item retrieval keeps the existing order and IDs.
+                for (var i = 0; i < thread.Turns.Count && i < (itemCount + 1L) / 2; i++)
+                {
+                    var turn = thread.Turns[i];
+                    var position = 2 * i;
+                    var delivery = turn.Execution?.DeliveryRunId;
+                    var userId = delivery is null ? turn.TurnId + ":user" : "message:" + delivery["delivery:".Length..];
+                    var assistantId = (delivery ?? turn.TurnId) + ":assistant";
+                    if (userId == itemId)
+                        yield return new(position, userId, "user_message", turn.UserMessage, turn.Execution?.SenderThreadId);
+                    if (position + 1 < itemCount && assistantId == itemId)
+                        yield return new(position + 1, assistantId, "assistant_message", turn.AssistantMarkdown, null);
+                }
+                yield break;
+            }
+
+            // A page needs only the requested slice, even for a long saved thread.
+            var exclusiveEnd = Math.Min(before, itemCount);
+            if (cursor >= exclusiveEnd - 1) yield break;
+            if (forward)
+            {
+                for (var pos = cursor + 1; pos < exclusiveEnd && pos - cursor <= limit; pos++)
+                    yield return ItemAt(pos);
+            }
+            else
+            {
+                for (var pos = exclusiveEnd - 1; pos > cursor && exclusiveEnd - pos <= limit; pos--)
+                    yield return ItemAt(pos);
+            }
+        }
+
+        ThreadTextItem ItemAt(int position)
+        {
+            var turn = thread.Turns[position / 2];
+            var delivery = turn.Execution?.DeliveryRunId;
+            if (position % 2 == 0)
+            {
+                var id = delivery is null ? turn.TurnId + ":user" : "message:" + delivery["delivery:".Length..];
+                return new(position, id, "user_message", turn.UserMessage, turn.Execution?.SenderThreadId);
+            }
+            return new(position, (delivery ?? turn.TurnId) + ":assistant", "assistant_message", turn.AssistantMarkdown, null);
+        }
 
         // Measure the serialized JSON, including escapes, not just characters in each message.
         const int maxResponseBytes = 30_000;
@@ -182,7 +216,7 @@ public sealed partial class OrchestratorMcpServer
             else json.WriteNull("nextPosition");
             // No returned cursor means there is no next page to follow.
             json.WriteBoolean("hasMore", itemId is null && page.Count > 0 &&
-                (hasBefore ? items.Length - 1 >= before : forward && page[^1].Position < items.Length - 1));
+                (hasBefore ? itemCount - 1 >= before : forward && page[^1].Position < itemCount - 1));
             if (itemId is null && page.Count > 0 && page[0].Position > 0)
                 json.WriteNumber("earlierPosition", page[0].Position);
             else
@@ -253,7 +287,7 @@ public sealed partial class OrchestratorMcpServer
         json.WriteBoolean("settled", thread.IsSettled);
         json.WriteBoolean("pinned", thread.IsPinned);
         json.WriteString("parentThreadId", delegations.FindByChild(thread.ThreadId)?.ParentThreadId);
-        json.WriteNumber("itemCount", thread.Turns.Count * 2);
+        json.WriteNumber("itemCount", thread.Turns.Count * 2L);
         json.WriteEndObject();
     }
 
