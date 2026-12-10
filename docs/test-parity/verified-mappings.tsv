@@ -9893,3 +9893,17 @@ f7a4597ecf39a6f4	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	102	
 71a2f6751a063750	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	200	partial_verified		本机委派不超父模式；没有 T3 服务器对用户自有线程及模式更改均检查 ceiling 的同一入口。
 f88a26aab6b8517a	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	245	partial_verified		本机委派在具体作用域解析模式；未验证 T3 调度锁内将 MCP 模式上限重新收紧。
 a94c39e0d291ec5c	apps/server/src/orchestration-v2/DispatchModeLimit.test.ts	277	partial_verified		本机按 adapter 及运行作用域拒绝不支持的模式；未覆盖 T3 线程超过 ceiling 持续拒绝每一轮直到降低。
+f0af098d3abe050d	apps/server/src/mcp/OrchestratorMcpService.test.ts	91	gap_confirmed		本机保存 DelegatedTaskRecord 完成状态；没有 T3 终态确认失败后签发新命令 ID 的流程。
+e15990e821be0687	apps/server/src/mcp/OrchestratorMcpService.test.ts	268	partial_verified		DelegationCoordinator 恢复时将未结束任务标记 Interrupted；未对齐切断后视为仍在工作、等待 continuation 完成的规则。
+18df7490c0ca70b5	apps/server/src/mcp/OrchestratorMcpService.test.ts	428	partial_verified		本机结果记录按任务 ID 读取；未证明无新报告时从同任务的先前 run 回溯。
+46d8bb480d959278	apps/server/src/mcp/OrchestratorMcpService.test.ts	534	partial_verified		本机父线程可等待子任务更新；未对齐只在子任务仍活动时发出的结束本轮提示。
+0f850256391b63ff	apps/server/src/mcp/OrchestratorMcpService.test.ts	675	partial_verified		本机 Cancel 和 CancelChildren 支持父链上的子树取消；未验证两种孤立续跑历史的定位与回收。
+2c99ebce718f3881	apps/server/src/mcp/OrchestratorMcpService.test.ts	885	gap_confirmed		本机 Cancel 支持任务作用域核对；未找到 T3 对已变化子任务模式上限的同契约判定。
+c0d20f97cb604961	apps/server/src/mcp/OrchestratorMcpService.test.ts	1183	gap_confirmed		本机递归取消后代；未找到 T3 在取消前按所有后代当前模式上限拒绝的合同。
+a049b78a2dcf3c86	apps/server/src/mcp/OrchestratorMcpService.test.ts	1193	partial_verified		本机按父线程作用域停止委派任务；未证明 T3 调用者运行模式的完整过滤条件。
+25b46c5fcab10261	apps/server/src/mcp/OrchestratorMcpService.test.ts	1320	partial_verified		WaitAsync 等待转换到终态或超时；与 T3 此表的全部唤醒组合未建立逐项等价。
+1f26085314c01fc9	apps/server/src/mcp/OrchestratorMcpService.test.ts	1489	partial_verified		本机 WaitAsync 超时仍返回任务记录和标记；未对齐 T3 多任务预算耗尽后返回句柄的形状。
+05261d00f5c5641a	apps/server/src/mcp/OrchestratorMcpService.test.ts	1702	partial_verified		本机委派入口按 adapter 能力核对；未对齐 T3 按 provider 推导完整 capability 目录的合同。
+1cfb6f6c3e64dbc9	apps/server/src/mcp/OrchestratorMcpService.test.ts	2002	gap_confirmed		本机模型目录与编排查找的形状不同；未找到跳过 legacy 后前八项和固定项的组合。
+b7eb6d6114b46bb4	apps/server/src/mcp/OrchestratorMcpService.test.ts	2029	partial_verified		本机模型目录有独立匹配逻辑；未证明编排搜索按词全部命中并对每个 provider 单独限额。
+142062ed3620872f	apps/server/src/mcp/OrchestratorMcpService.test.ts	2066	gap_confirmed		未发现编排模型搜索将预组合重音字符与组合附加符视作同一输入的钩子。
