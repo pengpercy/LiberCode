@@ -8727,3 +8727,15 @@ fd653bcc20fec00c	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7417	part
 6e0e3f03e3407544	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10160	partial_verified		ComposerQueueEditing 支持文本、保留原附件及取消；未支持替换模型和附件、引用感知清理及各执行项取消投影。
 bbc7d6167718261a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12919	partial_verified		TryRunNextQueuedPrompt 有人工启动和审阅门控，但不在领取前按项目禁用实例重新写入暂挂。
 640464bb2237cd96	apps/server/src/orchestration-v2/runtimeLayer.test.ts	13006	partial_verified		RunQueuedPrompt 对需人工启动且模型或提供方不可用的项可保留队列；无项目禁用范围及实例专属拒绝状态。
+29b7936c5d0ef46d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8829	partial_verified		AgentOrchestration 可在结算后自动续轮，但优先取上一已开始运行的模型；未在派发时同步采用等待期间的新模型和推理选项。
+75bff1d99df8cfbc	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8938	partial_verified		ThreadCommunication 接收时将模型写入回执，ConversationPreview 按持久选择启动；不继承等待后才更换的线程选择。
+5c3d11da4edd591a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9060	gap_confirmed		ScheduledTasks 使用计划指定模型并拒绝忙或积压目标；无先排队、后按目标线程的新选择启动并同步尝试。
+0fcf42d42392b527	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9308	partial_verified		ThreadCommunication 遇积压将新消息排在尾，TryRunNextQueuedPrompt 按首项启动；未覆盖结算暂停与即时发送并发的投影。
+8925e2a529c5b25a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9622	partial_verified		ComposerQueueRecovery 按队序恢复并要求人工启动，已领取项待复核；无启动状态决定取消或回到队首并保留运行节点的重整事件。
+2aa77ec92b800139	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9929	gap_confirmed		ConversationPreview 普通失败可尝试下条提示，委派唤醒单独处理；无失败后优先启动提供方唤醒而暂挂其他队列项的组合。
+c4156ea2e133242c	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10889	partial_verified		WorkspaceViewModel 保存休眠时刻，ConversationUsageLimit 单独处理限额；无按消息来源区分休眠拒绝且受限时例外的矩阵。
+a1b244dd65bf5305	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12005	partial_verified		ConversationUsageLimit 的已核验恢复可一次领取；无对中断或限额源轮统一优先手动续跑一次并投影空正文通知的契约。
+e83ce89001945332	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8582	partial_verified		原生按最近失败轮次与当前选择暂停队列；未覆盖另一提供方完成后仍独立保留暂停直到恢复并按原选择启动。
+752bfca3df2f9f4f	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8716	partial_verified		ThreadCommunication 随队列保存当时的模型；无按监视更新来源绑定原先或当前提供方会话并同步各执行项投影。
+4f97772447492f27	apps/server/src/orchestration-v2/runtimeLayer.test.ts	709	partial_verified		SentAttachmentStore 管理已发送附件及临时文件；无按历史或分叉引用清理排队编辑中被移除的附件且保留共用对象。
+acd8ff3767c4314e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4087	partial_verified		InspectorPreview 显示仓库议题，但未持久绑定到会话、按议题规范化去重以及从会话摘要解绑。
