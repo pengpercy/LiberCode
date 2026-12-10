@@ -9691,3 +9691,12 @@ aee9e154a0553330	apps/server/src/serverSettings.test.ts	1338	partial_verified		�
 32c9d0cbaa9eb477	apps/server/src/serverSettings.test.ts	1408	gap_confirmed		本机 MCP 工具调用与 T3 用户自设 MCP OAuth client secret 的服务端设置是不同入口。
 5eb536669c0102b0	apps/server/src/serverSettings.test.ts	1448	gap_confirmed		未发现 T3 MCP server 改名或变量名变化自动移动相应秘密的桌面流程。
 3126b83bcc325c2f	apps/server/src/serverSettings.test.ts	1683	partial_verified		ProviderSettingsViewModel 在配置写入失败后尝试还原上一次本机 provider 密钥；未执行 T3 设置文件提交失败的服务端测试。
+97d79ea40ae1c377	apps/server/src/serverSettings.test.ts	557	gap_confirmed		本机 provider 密钥有独立文件；无 T3 架构从旧内联环境变量恢复已脱敏变量的多版本迁移矩阵。
+835bbaa30ee545b1	apps/server/src/serverSettings.test.ts	1544	gap_confirmed		本机可用应用内设置保存 provider；未实现 T3 从 settings.json 粘贴 MCP server 后脱敏展示。
+675e31f8f36ffa3c	apps/server/src/serverSettings.test.ts	1649	gap_confirmed		桌面没有 T3 退役的 Bitbucket/GitHub 设置键以及加载时迁移秘密的服务设置 schema。
+50233f6b2ac477d1	apps/server/src/serverSettings.test.ts	2128	partial_verified		本机 provider 探测和配置路径分离；没有核验 T3 管理设置与锁定 Codex pin 一起更新时的拒绝分支。
+5b05f241c91a3dfd	apps/server/src/serverSettings.test.ts	2284	partial_verified		本机按实例保存密钥；不是 T3 将某个环境变量隐藏后仍保留其独立秘密值的设置模型。
+6af37c1029d423e3	apps/web/src/components/settings/mcpServerForm.logic.test.ts	17	gap_confirmed		桌面没有 T3 MCP server 表单保留未编辑字段和改名时迁移旧秘密的入口。
+7f23f0f66df256a2	apps/web/src/components/settings/mcpServerForm.logic.test.ts	45	gap_confirmed		未发现 T3 MCP OAuth client 表单将已注册条目更新且保留已有秘密的实现。
+a5d54949b797dc76	apps/web/src/components/settings/mcpServerForm.logic.test.ts	65	gap_confirmed		没有 T3 浏览器表单针对 MCP 导入缺少秘密值的提示流程。
+f3ff47d5f938c786	apps/web/src/components/settings/mcpServerForm.logic.test.ts	74	gap_confirmed		本机设定自身工具连接，不按 T3 MCP 表单处理带环境变量模板的 server URL。
