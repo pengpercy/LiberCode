@@ -1,0 +1,83 @@
+using System.Reflection;
+using System.Text;
+using Avalonia.Controls;
+using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void InspectorExistingTextSave()
+    {
+        var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
+        SqliteOrchestrationEngine? engine = null;
+        MainWindowViewModel? workspace = null;
+        Window? window = null;
+        try
+        {
+            engine = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "test.db"));
+            var root = fixture.CreateSubdirectory("checkout").FullName;
+            const string project = "save-fixture";
+            engine.WriteSetting($"project.location:{project}", root);
+            var thread = engine.CreateThread(project, "Fixture", "Save an existing file", Selection);
+            var target = Path.Combine(root, " plan.txt");
+            var neighbor = Path.Combine(root, "plan.txt");
+            var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            File.WriteAllText(target, "旧内容\n", utf8Bom);
+            File.WriteAllText(neighbor, "untouched");
+
+            var vm = new MainWindowViewModel(engine) { ActiveThread = thread };
+            workspace = vm;
+            var inspector = new RightPanelTabs { DataContext = vm };
+            window = new Window { Width = 810, Height = 585, DataContext = vm, Content = inspector };
+            window.Show();
+            vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+            Await(() => vm.InspectorFileText.Contains("旧内容", StringComparison.Ordinal), "existing text is visible in the real file preview");
+            var edit = inspector.FindControl<Button>("EditInspectorText");
+            Require(edit is { IsEffectivelyVisible: true, IsEnabled: true }, "an existing local text file offers native editing");
+            Click(window, edit!);
+            var editor = inspector.FindControl<TextBox>("InspectorTextEditor");
+            var save = inspector.FindControl<Button>("SaveInspectorText");
+            Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
+            Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+            const string changed = "改好的内容 😀\n第二行\n";
+            editor.Text = changed;
+            Require(File.ReadAllText(target) == "旧内容\n", "the file stays unchanged before an explicit save");
+            Click(window, save!);
+            Await(() => File.ReadAllText(target) == changed, "native save updates the existing selected path");
+            Require(File.ReadAllBytes(target).AsSpan().StartsWith(utf8Bom.Preamble) &&
+                    File.ReadAllText(neighbor) == "untouched", "native save preserves encoding and does not trim a filename into its neighbor");
+
+            Await(() => edit!.IsEffectivelyVisible && edit.IsEnabled && !editor.IsEffectivelyVisible,
+                "the saved file returns to the view state");
+            Click(window, edit!);
+            Await(() => editor.IsEffectivelyVisible && editor.Text == changed, "the saved file can be edited again");
+            editor.Text = "user draft";
+            File.WriteAllText(target, "agent wrote a newer version", utf8Bom);
+            Click(window, save!);
+            var status = inspector.FindControl<TextBlock>("InspectorTextSaveStatus");
+            Await(() => status?.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                         status?.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                "a pending local edit reports a newer disk revision");
+            Require(File.ReadAllText(target) == "agent wrote a newer version" && editor.Text == "user draft",
+                "saving a stale draft does not overwrite the newer file or erase the draft");
+        }
+        finally
+        {
+            window?.Close();
+            if (workspace is not null)
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, []);
+            engine?.Dispose();
+            fixture.Delete(recursive: true);
+        }
+
+        static void Await(Func<bool> predicate, string description)
+        {
+            for (var i = 0; i < 100 && !predicate(); i++) Pump(25);
+            Require(predicate(), description);
+        }
+    }
+}

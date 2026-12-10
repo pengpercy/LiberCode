@@ -6,7 +6,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private enum InspectorTextFailure { None, Binary, InvalidEncoding }
-    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0);
+    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0, bool IsUtf8 = true);
 
     private static readonly UnicodeEncoding StrictLittleEndianUtf16 = new(false, true, true);
     private static readonly UnicodeEncoding StrictBigEndianUtf16 = new(true, true, true);
@@ -21,7 +21,11 @@ public sealed partial class MainWindowViewModel
             bufferSize: 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var length = stream.Length;
         var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
-        return DecodeInspectorText(buffer.AsSpan(0, Math.Min(read, byteLimit)), read > byteLimit) with { Bytes = length };
+        var bytes = buffer.AsSpan(0, Math.Min(read, byteLimit));
+        var utf8 = !bytes.StartsWith(StrictLittleEndianUtf16.Preamble) &&
+            !bytes.StartsWith(StrictBigEndianUtf16.Preamble) &&
+            !bytes.StartsWith(StrictBigEndianUtf32.Preamble);
+        return DecodeInspectorText(bytes, read > byteLimit) with { Bytes = length, IsUtf8 = utf8 };
     }
 
     private static InspectorTextSnapshot DecodeInspectorText(ReadOnlySpan<byte> bytes, bool truncated)

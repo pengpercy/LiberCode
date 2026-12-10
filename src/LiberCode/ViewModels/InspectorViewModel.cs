@@ -531,6 +531,9 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
+        ResetInspectorTextEdit(keepDraft: true);
+        CanEditInspectorText = false;
+        InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
         InspectorDelimitedSummary = "";
         if (IsStaticPreview) return;
@@ -568,6 +571,7 @@ public sealed partial class MainWindowViewModel
         StyledTextDocument? richText = null;
         string text = "";
         var delimitedSummary = "";
+        var canEditText = false;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -589,7 +593,11 @@ public sealed partial class MainWindowViewModel
                 else if (preview.Failure == InspectorTextFailure.None && DelimitedPreviewReader.DelimiterFor(full) is { } delimiter)
                     (text, delimitedSummary) = FormatDelimitedInspectorText(preview, delimiter);
                 else
+                {
                     text = FormatInspectorText(preview);
+                    canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
+                        WorkspaceFilePreviewRoute.Resolve(full, root, [root]).Kind == WorkspaceFilePreviewKind.File;
+                }
             }
             else text = UiText.T("无法读取当前项目文件");
         }
@@ -607,6 +615,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
             InspectorImage = image;

@@ -543,6 +543,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only == "inspector-existing-text-save")
+{
+    ChatControlChecks.InspectorExistingTextSave();
+    return 0;
+}
 if (only == "thread-shared-checkout-guard")
 {
     ChatControlChecks.ThreadSharedCheckoutGuard();

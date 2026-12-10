@@ -1,0 +1,130 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Core.Preview;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    private sealed record InspectorEditKey(string Owner, string Root, string Path);
+    private sealed record InspectorEditDraft(WorkspaceTextSnapshot Snapshot, string Draft);
+
+    private readonly Dictionary<InspectorEditKey, InspectorEditDraft> _inspectorEditDrafts = [];
+    private InspectorEditKey? _inspectorEditKey;
+    private WorkspaceTextSnapshot? _inspectorEditSnapshot;
+    private CancellationTokenSource? _inspectorEditCancellation;
+
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
+    private bool _canEditInspectorText;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
+    private bool _isInspectorTextEditing;
+    [ObservableProperty] private bool _isSavingInspectorText;
+    [ObservableProperty] private string _inspectorTextDraft = "";
+    [ObservableProperty] private string _inspectorTextSaveStatus = "";
+
+    public bool CanStartInspectorTextEdit => CanEditInspectorText && !IsInspectorTextEditing;
+
+    private InspectorEditKey? CaptureInspectorEditKey() =>
+        !IsStaticPreview && CurrentProject is { IsRemote: false } project && ActiveInspectorFile is { } file
+            ? new(ActiveThread?.ThreadId ?? project.Id, InspectorWorkingDirectory, file.FullPath)
+            : null;
+
+    [RelayCommand]
+    private async Task BeginInspectorTextEditAsync()
+    {
+        if (!CanStartInspectorTextEdit || _inspectorEditCancellation is not null ||
+            CaptureInspectorEditKey() is not { } key) return;
+        var cancel = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _inspectorEditCancellation = cancel;
+        _inspectorEditKey = key;
+        InspectorTextSaveStatus = "";
+        try
+        {
+            if (_inspectorEditDrafts.TryGetValue(key, out var draft))
+            {
+                _inspectorEditSnapshot = draft.Snapshot;
+                InspectorTextDraft = draft.Draft;
+                IsInspectorTextEditing = true;
+                return;
+            }
+
+            var snapshot = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, cancel.Token);
+            if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
+            if (snapshot is null)
+            {
+                InspectorTextSaveStatus = GitPublicationText(
+                    "此文件不是可编辑的本地 UTF-8 文本。", "This file is not editable local UTF-8 text.");
+                ResetInspectorTextEdit(keepDraft: false);
+                return;
+            }
+            _inspectorEditSnapshot = snapshot;
+            InspectorTextDraft = snapshot.Text;
+            IsInspectorTextEditing = true;
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+    }
+
+    [RelayCommand]
+    private async Task SaveInspectorTextAsync()
+    {
+        if (!IsInspectorTextEditing || IsSavingInspectorText || _inspectorEditKey is not { } key ||
+            CaptureInspectorEditKey() != key || _inspectorEditSnapshot is not { } snapshot ||
+            _inspectorEditCancellation is not { } cancel) return;
+        IsSavingInspectorText = true;
+        InspectorTextSaveStatus = "";
+        try
+        {
+            var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, InspectorTextDraft, cancel.Token);
+            if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
+            switch (outcome)
+            {
+                case WorkspaceTextSaveOutcome.Saved:
+                    ResetInspectorTextEdit(keepDraft: false);
+                    OnActiveInspectorFileChanged(ActiveInspectorFile);
+                    InspectorTextSaveStatus = GitPublicationText("已保存。", "Saved.");
+                    break;
+                case WorkspaceTextSaveOutcome.Changed:
+                    InspectorTextSaveStatus = GitPublicationText(
+                        "磁盘上的文件已变更，未覆盖。你的草稿仍在编辑器中。",
+                        "The file changed on disk and was not overwritten. Your draft is still in the editor.");
+                    break;
+                default:
+                    InspectorTextSaveStatus = GitPublicationText("无法保存此文件。", "Could not save this file.");
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        finally
+        {
+            if (_inspectorEditCancellation == cancel) IsSavingInspectorText = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelInspectorTextEdit()
+    {
+        if (IsSavingInspectorText) return;
+        ResetInspectorTextEdit(keepDraft: false);
+        InspectorTextSaveStatus = "";
+    }
+
+    private void ResetInspectorTextEdit(bool keepDraft)
+    {
+        if (_inspectorEditKey is { } key)
+        {
+            if (keepDraft && _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text)
+                _inspectorEditDrafts[key] = new(snapshot, InspectorTextDraft);
+            else if (!keepDraft)
+                _inspectorEditDrafts.Remove(key);
+        }
+        _inspectorEditKey = null;
+        _inspectorEditSnapshot = null;
+        var cancellation = _inspectorEditCancellation;
+        _inspectorEditCancellation = null;
+        cancellation?.Cancel();
+        cancellation?.Dispose();
+        IsSavingInspectorText = false;
+        IsInspectorTextEditing = false;
+        InspectorTextDraft = "";
+    }
+}

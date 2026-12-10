@@ -347,9 +347,21 @@
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileName}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" FontSize="10.5" IsVisible="{Binding !!ActiveInspectorFile?.FileSizeLabel}" />
                             </StackPanel>
-                            <Button Grid.Column="2" Name="CopyInspectorContents" Classes="ghost tool" Height="24"
-                                    Content="{local:UiString '复制内容'}" AutomationProperties.Name="{local:UiString '复制内容'}"
-                                    IsEnabled="{Binding !CopyingInspectorContents}" Click="CopyInspectorFile" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
+                                        IsVisible="{Binding CanStartInspectorTextEdit}" />
+                                <Button Name="SaveInspectorText" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '保存'}" Command="{Binding SaveInspectorTextCommand}"
+                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
+                                <Button Name="CancelInspectorTextEdit" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '取消'}" Command="{Binding CancelInspectorTextEditCommand}"
+                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
+                                <Button Name="CopyInspectorContents" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '复制内容'}" AutomationProperties.Name="{local:UiString '复制内容'}"
+                                        IsEnabled="{Binding !CopyingInspectorContents}" IsVisible="{Binding !IsInspectorTextEditing}"
+                                        Click="CopyInspectorFile" />
+                            </StackPanel>
                             <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24"
                                     ToolTip.Tip="{local:UiString '关闭文件'}" AutomationProperties.Name="{local:UiString '关闭文件'}"
                                     Command="{Binding CloseFileCommand}" CommandParameter="{Binding ActiveInspectorFile}">
@@ -365,6 +377,13 @@
                             <TextBlock Name="InspectorCopyStatus" Classes="muted" TextWrapping="Wrap"
                                        Text="{Binding InspectorCopyFeedback}" IsVisible="{Binding !!InspectorCopyFeedback}"
                                        AutomationProperties.LiveSetting="Polite" />
+
+                            <TextBlock Name="InspectorTextSaveStatus" Classes="muted" TextWrapping="Wrap"
+                                       Text="{Binding InspectorTextSaveStatus}" IsVisible="{Binding !!InspectorTextSaveStatus}"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <TextBox Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
+                                     MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
+                                     IsReadOnly="{Binding IsSavingInspectorText}" IsVisible="{Binding IsInspectorTextEditing}" />
 
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
@@ -382,6 +401,7 @@
                                                 IsVisible="{Binding CanOpenInspectorPdf}" />
                                     </StackPanel>
                                     <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
+                                        <Panel IsVisible="{Binding !IsInspectorTextEditing}">
                                         <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
                                             Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
                                             FontSize="12" TextWrapping="Wrap" />
@@ -395,6 +415,7 @@
                                                 </Grid>
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        </Panel>
                                     </Panel>
                                 </Panel>
                             </Border>

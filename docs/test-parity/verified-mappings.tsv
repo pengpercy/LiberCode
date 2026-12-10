@@ -9539,7 +9539,7 @@ f4e89852eae14742	apps/desktop/src/ipc/methods/fileDrag.test.ts	18	partial_verifi
 378b81908aacf4d2	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	122	gap_confirmed		无 T3 根据工作区所有权保留另一 checkout 中的 Antigravity 会话 DB 的删除入口。
 7528c730f495ff93	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	143	gap_confirmed		本机未定义 Antigravity 多工作区文件清理；没有识别共享会话 DB 并保留的分支。
 3454d4df351245b5	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	166	gap_confirmed		桌面不将 Antigravity 的原生会话文件搬到退役目录及异步清扫。
-bfe923f471cc5272	apps/server/src/workspace/WorkspaceFileSystem.test.ts	446	gap_confirmed		桌面工作区预览可读取已存在文件；无 T3 编辑 API 覆盖文件并跳过工作区复扫描的服务流程。
+bfe923f471cc5272	apps/server/src/workspace/WorkspaceFileSystem.test.ts	446	partial_verified	ChatControlChecks.InspectorExistingTextSave	真实桌面里编辑现有本地 UTF-8 文件：保留空白文件名和 BOM、相邻文件不变、磁盘修改后的草稿不会覆盖新内容。暂非 T3 自动保存与完整无扫描合同。
 c83c3c1d50980a82	apps/server/src/workspace/WorkspaceFileSystem.test.ts	413	partial_verified		桌面本机预览只读取受管工作区；不实现 T3 远端工作区写请求及拒绝流程。
 a0894e510742ba08	apps/server/src/workspace/WorkspaceFileSystem.test.ts	430	gap_confirmed		本机预览没有 T3 服务写入 API；无该 API 对绝对路径参数的拒绝合同。
 6688153200da0a2a	apps/server/src/workspace/WorkspaceFileSystem.test.ts	493	partial_verified		本机对预览读取限制持有工作区，未验证上游写入根外拒绝的服务端合同。
