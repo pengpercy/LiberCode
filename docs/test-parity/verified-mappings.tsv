@@ -9613,3 +9613,18 @@ ab79a5b7b91a1f9e	apps/server/src/peer/handoff/HandoffGit.test.ts	1377	partial_ve
 f21e4c74fff9f641	apps/server/src/peer/handoff/HandoffGit.test.ts	1604	gap_confirmed		没有 T3 handoff bundle 接收前取基底及拒绝超限包的流程。
 5a09179472841d30	apps/server/src/peer/handoff/HandoffGit.test.ts	1654	gap_confirmed		桌面交接不计算非 origin remote 已具备对象或由该远端取回 base 的传输差。
 092390d313e8c485	apps/server/src/peer/handoff/HandoffGit.test.ts	1694	partial_verified		本机发布支持按配置识别 fork、remote 与上游；不搬运只由跟踪 fork remote 提供的提交。
+d83e7fabeae80f59	apps/server/src/peer/handoff/HandoffGit.test.ts	170	partial_verified		本机可创建受管 sparse checkout；没有搬运不含 .gitmodules 的 orphan gitlink 工作树。
+b988be9d13aaf79c	apps/server/src/peer/handoff/HandoffGit.test.ts	224	partial_verified		本机验证嵌套 checkout 位置和现存文件；不验证 T3 handoff pack 对未初始化的 orphan gitlink 拒绝。
+d03c3e1cdcfe0b7c	apps/server/src/peer/handoff/HandoffGit.test.ts	246	partial_verified		本机工作树可初始化递归 submodule 并清理失败项；没有迁移其 pins 与共享配置不变的跨机回滚。
+81401d1f04680d68	apps/server/src/peer/handoff/HandoffGit.test.ts	340	partial_verified		本机清理有 submodule 和变更保护；未运行 T3 handoff 在子目录及忽略设置下仍拒绝所有脏 submodule 的情形。
+5bea89df4ab0094b	apps/server/src/peer/handoff/HandoffGit.test.ts	393	gap_confirmed		本机交接不导出暂存区，不区分 stage 与工作区中 submodule pin 更新或删除。
+0d259269934dcab4	apps/server/src/peer/handoff/HandoffGit.test.ts	479	gap_confirmed		没有 handoff bundle pack/apply，以及拒绝其中 submodule LFS 指针的入口。
+bd8b51206c4813f6	apps/server/src/peer/handoff/HandoffGit.test.ts	521	gap_confirmed		本机没有传输过程中识别准确 LFS 指针而接受仅引用其文本的较大文件。
+8b9399fb6f98707f	apps/server/src/peer/handoff/HandoffGit.test.ts	556	partial_verified		本机清理不应移除未整合数据；未覆盖跨机 handoff 中的未推送 submodule pins 和接收异常回滚。
+090cba5cdf77aec0	apps/server/src/peer/handoff/HandoffGit.test.ts	676	gap_confirmed		桌面不搬运未提交的首次 submodule 增加。
+e8b06b51c49c02f8	apps/server/src/peer/handoff/HandoffGit.test.ts	712	partial_verified		本机工作树有 submodule 初始化策略；不处理 handoff 到禁用 submodule 的工作树时拒绝传输未提交修改。
+3b48dfecdb2cd68c	apps/server/src/peer/handoff/HandoffGit.test.ts	748	gap_confirmed		没有跨目标的 Git handoff，不实现该传输对新增改动 submodule 来源的信任门控。
+fdbcf817f000eed4	apps/server/src/peer/handoff/HandoffGit.test.ts	873	gap_confirmed		本机 Git 操作为本机 checkout；没有 handoff 接收端解析相对 submodule 远端与保护 checkout 的组合。
+d0692cc0882cb040	apps/server/src/peer/handoff/HandoffGit.test.ts	976	partial_verified		本机保护嵌套仓库和不匹配 checkout；未验证 T3 handoff 拒绝各种不可传输仓库内容的矩阵。
+2e9a39c2fcfafc18	apps/server/src/peer/handoff/HandoffGit.test.ts	1461	partial_verified		本机发布有明确 hooks 策略及分支防漂移；没有 T3 handoff 全程不调用 hooks、撤销也保留漂移引用的组合。
+87d1044e6e2b133f	apps/server/src/peer/handoff/HandoffGit.test.ts	1729	gap_confirmed		本机不搬运另一环境的 Git 对象，因此没有 SHA-256 仓库中所有跟踪文件删除的传输场景。
