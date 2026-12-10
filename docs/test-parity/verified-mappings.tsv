@@ -9791,3 +9791,18 @@ bbbb76d2cdff2c5f	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.
 9fd9ad411424d81d	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	3965	gap_confirmed		本机以原生提示终止决定轮结果；未覆盖 T3 一直因运行命令保持而由多种结尾结束的状态机。
 416cccf0e2c66a30	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4109	partial_verified		本机从已知运行模式选 ACP mode，缺声明会拒绝；未验证 T3 不应用超出线程权限天花板的既存 pick。
 8801f082fda6ace7	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4129	partial_verified		本机每轮按当时交互和运行模式启动；没有 T3 同会话离开 Plan 后保留当前权限模式的切换组合。
+4417906c82bdebb0	packages/effect-acp/src/client.test.ts	119	partial_verified		本机 stdio 使用 UTF-8 文本读写及有界帧读取；没有 T3 应用 stdout transform 且片段重组后解析的同一 hook。
+a5a4774d99359c47	packages/effect-acp/src/client.test.ts	148	gap_confirmed		桌面 ACP 无可注入 stdout transform，没有将 transform 错误保留同时不记被拒原文的合同。
+5f6db59098aa950d	packages/effect-acp/src/client.test.ts	188	gap_confirmed		桌面本机可过滤已知通知，但不将 transformed session updates 装入 T3 handler 和 raw notification 双出口。
+33a177b4a5b77720	packages/effect-acp/src/client.test.ts	244	partial_verified		本机早退出会失败本轮；没有 T3 可复用空闲 ACP client 拒绝之后每类请求与通知的同一生命周期。
+99e7dd21f4063648	packages/effect-acp/src/client.test.ts	286	partial_verified		本机合成 stdio 验证协商、prompt 与事件；未覆盖 T3 客户端通用请求和权限处理全序列。
+f0c9d1ccb5ab398c	packages/effect-acp/src/client.test.ts	412	partial_verified		本机可用 provider 启动环境；未按 T3 registry auth 扩展 schema 保留并解析这类字段。
+346467d0d4b12b5e	packages/effect-acp/src/client.test.ts	435	gap_confirmed		未发现本机给新登记 ACP notification handler 重放此前缓冲通知的通用 API。
+9771fd90cf98b33e	packages/effect-acp/src/client.test.ts	520	partial_verified		本机使用固定整数 JSON-RPC id 并核对当前请求；没有 T3 动态 int32 分配范围及与扩展请求不碰撞的验证。
+0d49ff85f7d7234d	packages/effect-acp/src/client.test.ts	609	partial_verified		本机有 v1、legacy v1 和 v2 启动区分，并检查协议号；未运行 T3 对多版本使用的完整 legacy wire 矩阵。
+c9cca9719ebefa7c	packages/effect-acp/src/client.test.ts	880	gap_confirmed		本机未实现依据已协商能力选择是否向 ACP v2 agent 发 session/delete 的调用。
+8b5fc108ead96865	packages/effect-acp/src/client.test.ts	973	partial_verified		本机 JSON-RPC 匹配当前预期 id；未运行 T3 同时发行相同载荷的并行通用 RPC，要求分别保留精确 id。
+d9f3e7120bbf2f59	packages/effect-acp/src/client.test.ts	1030	partial_verified		本机可对启动期间未知请求回复拒绝并继续；不是 T3 handler 失败逐请求回应的通用运行时。
+92147edae776352f	packages/effect-acp/src/client.test.ts	1137	partial_verified		本机能够区分 RPC 响应和相邻通知；未验证 Grok 扩展通知与主提示响应在同一批到达的场景。
+c250d2e70e3b874d	packages/effect-acp/src/client.test.ts	1233	partial_verified		本机 ACP v2 把异常 stopReason 投影为轮错误；未验证 T3 把带错误的 idle 原样映射为 prompt 结果。
+9a29128edf19109d	packages/effect-acp/src/client.test.ts	1264	gap_confirmed		本机 ACP v2 不提供 MCP-over-ACP 四种事件回调转发。
