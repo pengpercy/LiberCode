@@ -8645,3 +8645,15 @@ abc7ea6de25a3e41	apps/server/src/orchestration-v2/SteeringCompletion.integration
 aca9acecc5741509	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3451	partial_verified		ComposerViewModel 可提位且忙时不启动队首；无因技能需独立轮次而直接置首及重复提位的后续运行提示。
 a7c20f35c01be542	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3494	partial_verified		PromoteQueuedPrompt 只持久化重排，不停止压缩上下文的轮次，也不触发指定项优先运行。
 371be996d61d2b2f	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3580	partial_verified		ThreadGoals 存取本机目标，未将清除当前轮目标与停止提供方轮次及后续目标命令连动。
+156ca044e1e1258d	apps/server/src/git/GitManager.test.ts	936	partial_verified		RefreshThreadDetails 以刷新版本拒绝旧结果；没有上游分支变化驱使进行中的 PR 查询缓存失效的契约。
+41ee118432022063	apps/server/src/git/GitManager.test.ts	987	gap_confirmed		GitHubSourceControlService 每次读近期 PR 列表，无按分支终态和提交维护的查询缓存或定期复查窗口。
+22da596a9dbda1dd	apps/server/src/git/GitManager.test.ts	2167	partial_verified		GitQuickPublication 提交审阅过的暂存索引；未覆盖未暂存工作树、策略化标题生成和提交后只提示推送的组合。
+4e724f66e44530ad	apps/server/src/git/GitManager.test.ts	2217	partial_verified		GitCommitPreparation 只读已有暂存索引并可辨识无变更；无按手写或生成说明不同暂存次数并在工作树回退时保持原索引的事务。
+60a4a4c47d928098	apps/server/src/git/GitManager.test.ts	2300	partial_verified		GitCommitPreparation 在独立索引副本预览，重验实时索引；不覆盖生成说明失败时的并发暂存保留及 HEAD 和未暂存差异联合验证。
+8aed24a465cccbf6	apps/server/src/git/GitManager.test.ts	2347	partial_verified		GitQuickPublication 提交确认索引，GitSelectiveStage 独立暂存；无把指定未暂存文件纳入同一步提交及其余文件只读保留的事务。
+beebe072382e5efa	apps/server/src/git/GitManager.test.ts	2457	partial_verified		ExecuteConfirmedAsync 拒绝已经换分支的计划，但不自动创建功能分支，也不覆盖切换时取消创建并保留原未提交文件。
+5da557c27bdbbdf8	apps/server/src/git/GitManager.test.ts	2580	partial_verified		GitQuickPublication 拒绝变更分支，测试核验两端提交不变；未在同夹具覆盖两种失败动作及此后正确分支仅推送。
+2ad335a495545235	apps/server/src/git/GitManager.test.ts	2541	partial_verified		GitQuickPublication 仅推送时不提交，现有测试检查 HEAD 和暂存不变；缺未跟踪目录保持及各步骤状态断言。
+624b04436abc593f	apps/server/src/git/GitManager.test.ts	2620	partial_verified		原生写入前重验检出，测试拒绝其他分支的准备结果；没有生成说明中切换分支后两分支及空索引均不变的场景。
+89cb37e3b4f2a051	apps/server/src/git/GitManager.test.ts	4557	partial_verified		WorktreeManager 按 Git 公共目录串行工作树修改；未见覆盖本地 PR 检出、切换分支和提交的共同互斥。
+f4164c92b53a9fba	apps/server/src/git/GitManager.test.ts	5830	partial_verified		GitPublicationPullRequests 根据已推送回执及标题准备独立 PR；无只按已提交差异生成描述且验证 HEAD、索引和脏工作区原样保留的联合证据。
