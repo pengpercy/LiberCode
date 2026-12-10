@@ -9449,3 +9449,16 @@ f92a6e2fd96bd279	apps/server/src/preview/ServerBrowser.test.ts	1082	gap_confirme
 6cee0737bd27264f	apps/server/src/preview/ServerBrowser.test.ts	3073	gap_confirmed		不运行 T3 服务器浏览器；没有重启后删除上次运行下载而保留 profile 的清理。
 224148e011710ae7	apps/server/src/preview/ServerBrowser.test.ts	3391	gap_confirmed		没有远端 desktop viewer 断连及控制恢复协议。
 577b3a4c6317c3bd	apps/server/src/preview/ServerBrowser.test.ts	3829	gap_confirmed		无 T3 服务器浏览器容量池，不能覆盖浏览器或会话启动失败后释放槽位。
+99539e1401240839	apps/server/src/preview/ServerBrowser.test.ts	747	gap_confirmed		本机静态预览不执行页面脚本；没有在无响应脚本运行时停止并继续浏览器导航的控制。
+2253dd31f1f915c8	apps/server/src/preview/ServerBrowser.test.ts	1110	gap_confirmed		桌面只读预览只有本地账面归属，不提供服务器浏览器多标签及 provider 目标选择。
+0f0e4b4068560806	apps/server/src/preview/ServerBrowser.test.ts	1794	gap_confirmed		没有可暂停 screencast 同时保留未观看空闲 browser tab 的服务端回收策略。
+14c852c3811d5df8	apps/server/src/preview/ServerBrowser.test.ts	1872	gap_confirmed		桌面静态预览没有远端控制与顺序合成释放已按键鼠标的暂停行为。
+8e367f863ca364cf	apps/server/src/preview/ServerBrowser.test.ts	2262	gap_confirmed		桌面预览本来就是静态只读；无 T3 同一串流由服务拒绝 viewer 控制、输入及 viewport 变更的接口。
+a5605621f088cf6d	apps/server/src/preview/ServerBrowser.test.ts	2306	gap_confirmed		没有 T3 浏览器阻塞停止与迟到响应条件下继续返回快照的运行状态。
+a66b888a17d893c1	apps/server/src/preview/ServerBrowser.test.ts	2464	gap_confirmed		桌面无服务器 guest 控制接管与等待旧操作结束、撤销旧快照引用的握手。
+dde316883ae729c4	apps/server/src/preview/ServerBrowser.test.ts	2783	gap_confirmed		桌面预览不监听 Chromium 请求帧，不判断未知帧请求是不是主导航。
+45d733374d28ea24	apps/server/src/preview/ServerBrowser.test.ts	2817	gap_confirmed		桌面不转发该浏览器串流输入，不提供对应事件排序。
+3b8f0a716029c804	apps/server/src/preview/ServerBrowser.test.ts	2914	gap_confirmed		桌面可复制本地静态文本，但没有按当前浏览器控制者限制远端 clipboard 的合同。
+837998c1124d4ee0	apps/server/src/preview/ServerBrowser.test.ts	2951	gap_confirmed		桌面本机附件不走服务器 guest 下载队列，无 controller 保存、接收及 agent 查看列表的流程。
+805ea2ca29db1525	apps/server/src/preview/ServerBrowser.test.ts	3094	gap_confirmed		静态预览不执行页面文件选择器；没有把选择交给远端控制者并消费上传的通道。
+73826902d9862198	apps/server/src/preview/ServerBrowser.test.ts	3889	gap_confirmed		没有服务器浏览器空闲槽位回收机制，不能选择最长时间未被观看的 agent tab。
