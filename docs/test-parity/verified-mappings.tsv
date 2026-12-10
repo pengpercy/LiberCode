@@ -8573,3 +8573,15 @@ d67cf815a31481aa	apps/server/src/vcs/GitVcsDriver.test.ts	925	gap_confirmed		T3 
 0ce881f97c1d1720	apps/server/src/vcs/GitVcsDriver.test.ts	1052	gap_confirmed		T3 根忽略规则有 CRLF 空行仍捕获新建未忽略文件；ConversationCheckpoint 不捕获未跟踪文件。
 fada97aba0f09fb9	apps/server/src/vcs/GitVcsDriver.test.ts	1079	gap_confirmed		冻结用例连续捕获稀疏检出的内容变化而保持原索引和未展开文件；CaptureAsync 只记录干净 HEAD。
 e378f95f39d4e28b	apps/server/src/vcs/GitVcsDriver.test.ts	1188	gap_confirmed		T3 捕获同大小同时间戳的内容改动且不写原索引；原生预检只读 Git 状态，检查点只绑定已有提交。
+4d855abb4708d9e7	apps/server/src/vcs/GitVcsDriver.test.ts	1218	gap_confirmed		T3 通过两检查点及 reflog 回退计算本地创作路径；GitWorkspaceService 只按相对 HEAD 计算改动，无相应归属。
+1a30a3f390ae6d05	apps/server/src/vcs/GitVcsDriver.test.ts	1729	gap_confirmed		T3 在检查点与 HEAD 同内容时仍恢复后来改动的跳过跟踪文件；原生预检拒绝掩盖变更的索引标记且不恢复文件。
+1d0f3081513bacc1	apps/server/src/serverSettings.test.ts	1891	partial_verified		BindDefaultPermission 使用本机显式选择或内置默认；无组织默认层，也不在改回组织默认时省略本地记录。
+9453a3c3a124db81	apps/server/src/serverSettings.test.ts	1910	gap_confirmed		BindDefaultPermission 直接绑定本机值；无组织锁定覆盖到用户与项目视图并保持原持久化值的投影。
+0cdc938722cb7bb1	apps/server/src/serverSettings.test.ts	1960	gap_confirmed		原生有项目及提供方独立设置，没有托管锁定记录与项目部分覆盖逐键比较的入口。
+77d6b2a3e7487065	apps/server/src/serverSettings.test.ts	1991	partial_verified		BoundSubmittedPermissions 对本次执行取上限而不重写默认；无统一压低服务与项目默认显示且保留底层存储值的组织配置层。
+f6a5048b8344dc06	apps/server/src/serverSettings.test.ts	2062	gap_confirmed		SaveProviderInstance 校验本机实例配置；无保留既有配置但阻止组织禁止驱动启用、默认文本模型仅回退允许驱动的契约。
+dc2b022b6c3b540f	apps/server/src/serverSettings.test.ts	2173	gap_confirmed		ProviderSetup 使用用户实例路径和启动配置；无读取时叠加固定字段、拒绝锁定编辑并分开持久化用户原值的组织设置层。
+8005d5135f71fa7f	apps/server/src/serverSettings.test.ts	1505	gap_confirmed		ProjectConfiguration 没有项目级 MCP 配置或覆盖单条时保留自动拉取和其他条目的局部更新。
+3b53077b8ef5a6c1	apps/server/src/serverSettings.test.ts	2363	gap_confirmed		ProviderSettingsViewModel 读取、校验用户配置；无组织策略覆盖已存启动设置并拒写受管字段的契约。
+75261de6d148e58a	apps/server/src/vcs/GitVcsDriver.test.ts	1752	gap_confirmed		T3 稀疏恢复普通及手动跳过的文件且保持排除目录缺失；ConversationCheckpoint.PreviewAsync 只核验，不写工作树。
+aacfc6eb48b56111	apps/server/src/serverSettings.test.ts	285	gap_confirmed		T3 的 OTLP 地址在客户端显示为脱敏值，原样提交保留配置；ProviderSettingsViewModel 有独立凭据逻辑，无相应字段或脱敏往返。
