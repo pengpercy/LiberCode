@@ -9282,3 +9282,9 @@ e2d97051f12bbe40	apps/server/src/storageCleanup.test.ts	1266	partial_verified		�
 51183d45b94287ac	apps/server/src/storageCleanup.test.ts	1276	gap_confirmed		未发现桌面受管工作树清理会递归删除已反初始化 submodule 的仓库数据。
 dd794232ecf1bdcf	apps/server/src/storageCleanup.test.ts	1366	partial_verified		本机清理保护本地数据及未追踪内容；没有覆盖 T3 对嵌套 submodule 文件应用当前保留规则的同一递归路径。
 f6a2542cb8b363f2	apps/server/src/storageCleanup.test.ts	1410	partial_verified		本机通常不清理未整合提交；没有实证 T3 对反初始化 submodule 仍保留未推送历史的生命周期。
+7db78867dacd20a8	apps/server/src/storageCleanup.test.ts	1023	partial_verified		本机清理考虑已集成和未推动的变更，但没有 T3 对已合并任务文件夹的嵌入仓库以及当前线程 PR 联动的自动夹具。
+e849da9ff7e03e89	apps/server/src/storageCleanup.test.ts	1553	gap_confirmed		无 T3 根据父请求已合并状态清扫独立子代理工作树的专用策略；本机按该受管工作树自身证据判断。
+944ec408aa091631	apps/server/src/storageCleanup.test.ts	2686	partial_verified		本机受管清理须核对分支与持有 checkout；没有 T3 允许仅在提交均可由分支到达后自动移除 detached 工作树的路径。
+ae64b32c01363556	apps/server/src/storageCleanup.test.ts	2714	partial_verified		桌面自动清理保护未跟踪及忽略文件；不提供 T3 对 any-local、uncommitted、tracked 三策略及回收字节的同一矩阵。
+0e7e9d286cd924f5	apps/server/src/storageCleanup.test.ts	2914	gap_confirmed		桌面受管工作树清理不回收 T3 服务轮转日志；没有按 home 或 logs 为符号链接区别清理的策略。
+d9d467ef8ce0110b	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	625	partial_verified		桌面 ACP 注册检测可报告 SignedOut 并列出认证方式；未执行对应 T3 runtime 预检的协议夹具。
