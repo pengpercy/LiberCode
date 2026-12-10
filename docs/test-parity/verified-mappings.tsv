@@ -9306,3 +9306,15 @@ ec15f2efe3b5005e	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 6a87559f3172128d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	8240	gap_confirmed		没有 T3 原生撤回及中断空输出时保留已撤回头的组合。
 b9cea558fcbc0625	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12130	gap_confirmed		本机被动事件不是 T3 Claude Monitor 带后续唤醒分类的协议，未发现同等事件标记。
 f794be0db306e2d5	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13965	partial_verified		本机仍可处理 Claude 控制批准帧并绑定请求；未验证被保持的唤醒轮在 echo 前处理批准的同一条件。
+db61899f525526b6	apps/server/src/ws.test.ts	456	partial_verified		桌面可缓冲并投影本机流内容；没有 WS 订阅的 replay 合并、同步标记和随后实时尾段的协定。
+e644e81c651d8d3e	apps/server/src/ws.test.ts	524	gap_confirmed		桌面线程存储无 T3 WS shell 分组订阅；未实现每线程只取一次但保持每项 sequence 的服务器路径。
+f8fc5e3fc584e1fd	apps/server/src/ws.test.ts	683	partial_verified		ReadOnlyReplay 能按游标、历史下界与头部判定；没有 shell replay 过滤后由 synchronized 帧认证 highWater。
+bff193c803932f49	apps/server/src/ws.test.ts	1286	gap_confirmed		未发现服务器广播同一个活动对象并针对每个 WS 客户去重事件体的实现。
+5d9367dd4de23fb5	apps/server/src/ws.test.ts	1384	partial_verified		桌面有项目工作区归属与路径核对；没有 WS shell enrichment 只查最新工作区根所属项目。
+dce2678a40d439a8	apps/server/src/ws.test.ts	1470	partial_verified		桌面按线程状态显示并能隐藏部分条目；无 T3 shell snapshot 按请求过滤闲置子线程及更早已结算项的接口。
+b432cb52d19b6a10	apps/server/src/ws.test.ts	1725	gap_confirmed		桌面没有 T3 针对有帧和无帧客户端协商 WebSocket 压缩的服务传输。
+7f4884b9997e71c4	apps/server/src/ws.test.ts	3483	gap_confirmed		桌面软删除及清理不等于 WS 历史重放；无 resume 时只发送删除事件及忽略更早活动的同一流。
+6da1edf756ab67ae	apps/server/src/ws.test.ts	3538	partial_verified		桌面本机有 text delta 呈现，不需要服务器订阅选择加入；没有 T3 WS 仅 opt-in 发增量的接口。
+af3e03142886ef8c	apps/server/src/ws.test.ts	3710	partial_verified		桌面可呈现本机 reasoning 流；未跑 T3 在压缩之前保留最终 reasoning delta、并在 WS replay 重现的同一时序。
+452cd9bd0949a6b3	apps/server/src/ws.test.ts	3803	partial_verified		桌面 ReadOnlyReplay 仅判定游标；无 mid-turn WS 断开再按 afterSequence 续传并与旧投影一致的端到端。
+dc7d772d9585ae98	apps/server/src/ws.test.ts	6072	gap_confirmed		桌面可直接读取本机线程不等于 T3 服务器按目标切片请求并维持兼容全量 projection API。
