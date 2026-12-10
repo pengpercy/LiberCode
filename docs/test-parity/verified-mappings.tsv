@@ -8815,3 +8815,21 @@ b32cee33616143b5	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 45bc2e483263cdd8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9654	partial_verified		ClaudeLiveQuery 按范围、会话与健康情况淘汰进程；未用外部记录新增来换进程同时保留原会话。
 b6dc7b7a1ce66e28	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9668	partial_verified		ClaudeLiveQuery 有暖连接复用；未区分文件记录滞后、仅记账追加或后台忙时保留同一进程。
 926668ca63152c3b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10762	gap_confirmed		ConversationPreview 投影收到的计划事件；无按线程或兼容任务目录恢复持久任务并忽略内部或不可读项。
+4f6aafbcb06c095a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	11598	partial_verified		ProviderOrchestration 按任务标识投影状态，ClaudeLiveQuery 只记见过后台活动；无逐任务待等标记及名单转移。
+461b05d53b3bcd54	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	11749	partial_verified		ClaudeLiveQuery 识别初始原生标识并防非预期唤醒占暖连接；没有采纳新标识后重绑待等任务、匹配完成并自动续轮。
+c06aeab1f77a42f3	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	11915	partial_verified		ClaudeLiveQuery 观察会话和后台活动，StreamingDrivers 绑定取消；无按采纳身份跟踪并在中断后清除对应待办列表。
+f2538b5b9d5bc14c	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12464	gap_confirmed		ClaudeLiveQuery 见后台活动不保留查询；不按定时唤醒是否重新安排更新完成阻塞。
+8ffa78ef63140684	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12530	gap_confirmed		ClaudeLiveQuery 不追踪定时唤醒归属；无用户轮先完成仍保留未触发唤醒及阻塞状态。
+644eca53411bfa81	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12639	partial_verified		ClaudeLiveQuery 识别后台通知及轮次空闲，以单一标记拒绝停放；不会按下一工具轮已吸收通知来清名单并取消独立唤醒。
+6f3df414ba51e976	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12964	gap_confirmed		AgentOrchestration 等待本机委派；ClaudeLiveQuery 无原生定时唤醒停止回执及解除等待的转换。
+55ad11ee465d5b0d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13009	gap_confirmed		StopPreviewTurn 处理活动本机运行；无只剩原生定时待办时关闭 Claude 并清等待的状态。
+ae4da674ff4bed82	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13045	partial_verified		ClaudeLiveQuery.Stop 和本机令牌可终止查询；未等待 SDK 停止确认并纳入最后工具结果后再关闭。
+517c66091c40da55	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13191	partial_verified		StreamingDrivers 取消并清理查询，ConversationPreview 投影中断；未对未确认的原生停止独立超时并只发一次中断终态。
+f94c73349fac2913	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13250	gap_confirmed		ClaudeLiveQuery 见后台活动不保留进程；不能在已结算后保留名册且拒绝换会话直至显式停止。
+f8631373a6a35f04	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13435	partial_verified		StreamingDrivers 报告异常退出，ConversationPreview 禁止静默替代未核验会话；无检测会话已消失后在下一轮定向新建的路径。
+04184935e6f653a3	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13480	partial_verified		StreamingDrivers 拒绝当下未确认的精确续接；无跨提供方会话携带明确缺失证据来拒绝后续续接。
+cf388e392dae6af2	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	14084	partial_verified		ClaudeLiveQuery 处理撤回并关闭审批；未覆盖审批和问答撤回均在结算前发布请求、节点与卡片终态。
+db4b96bb5f4779ef	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17003	gap_confirmed		AgentOrchestration 单项停止只针对非原生委派，不支持单独停止原生子项并让兄弟继续。
+d9c1a7276e23a063	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	18233	gap_confirmed		DelegationCoordinator 不单独取消原生子项；无等待原生确认后按工作流取消成员而让根轮和查询保留。
+a11484779f91a812	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	18590	partial_verified		ConversationPreview 结算时中断本轮原生子项；无按根错误和中断分别投影工作流成员树且保留可复用线程。
+17eaba5ffa57f699	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19456	partial_verified		ClaudeLiveQuery.DisposeCoreAsync 停止进程、取消寿命并释放输出；未验证 SDK 生成器悬挂读取随作用域关闭的同场景。
