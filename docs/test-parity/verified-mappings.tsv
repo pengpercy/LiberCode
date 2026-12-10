@@ -9655,3 +9655,15 @@ d5be345ed19e0f8c	apps/server/src/peer/RemoteDelegation.test.ts	2389	gap_confirme
 da3f037178b11a4f	apps/server/src/peer/RemoteDelegation.test.ts	2403	gap_confirmed		本机委派不可将 T3 远端跟进再次等待其子任务后的回复作为同一远端结果。
 0726967ce7537333	apps/server/src/peer/RemoteDelegation.test.ts	2428	gap_confirmed		无 peer 暂时不可达后恢复，再送父 Stop 给远端委派的持久请求。
 8f35aad120e85d05	apps/server/src/peer/RemoteDelegation.test.ts	2466	gap_confirmed		无跨机器委派取消在远端不可达并重启后仍重发的持久队列。
+a4dde2af5782ce31	apps/server/src/relay/AgentAwarenessRelay.test.ts	122	gap_confirmed		桌面本机没有将活跃工作与启动后完成的轮次投递给 T3 awareness relay 的入口。
+da09f3b486dc69af	apps/server/src/relay/AgentAwarenessRelay.test.ts	340	partial_verified		桌面可显示本机委派活动或审批提示；没有子任务等批准时发布父线程需注意给远端 relay。
+826923e3d5956490	apps/server/src/relay/AgentAwarenessRelay.test.ts	384	gap_confirmed		未发现 T3 对已经完成而等待人类动作的子活动发一次远端提醒的队列。
+02f1ad9924ebed2e	apps/server/src/relay/AgentAwarenessRelay.test.ts	457	partial_verified		本机能显示等待用户的状态；没有子任务秘密卡导致父线程向 relay 发布输入等待的路由。
+149232fe6826b5b3	apps/server/src/relay/AgentAwarenessRelay.test.ts	517	gap_confirmed		无远端 awareness 发布器，不合并其排队线程变化或在发布中变脏时再次推送。
+40820d4320548c00	apps/server/src/relay/AgentAwarenessRelay.test.ts	581	gap_confirmed		本机线程结算更新侧边栏等状态；不会向 T3 relay 发布对应的 tombstone 协议事件。
+20cf212f5d88e064	apps/server/src/relay/AgentAwarenessRelay.test.ts	627	gap_confirmed		没有远端 awareness 通知随续轮间隙暂留并最终只发布一次的队列。
+4df29dc22a498ac3	apps/server/src/relay/AgentAwarenessRelay.test.ts	654	gap_confirmed		没有远端提醒延迟期间线程结算后仍发布完成的分支。
+877a2aa703b63c0a	apps/server/src/relay/AgentAwarenessRelay.test.ts	684	gap_confirmed		本机无 relay 完成事件失败重试，不跟踪结算后的远端投递。
+5dc7e6c5eb75f19a	apps/server/src/relay/AgentAwarenessRelay.test.ts	717	gap_confirmed		没有 T3 relay link 拒绝后停止发布直至重新关联的发布状态。
+f44bce1359cb4514	apps/server/src/relay/AgentAwarenessRelay.test.ts	750	gap_confirmed		没有按 relay 退避值暂停线程状态发布并在恢复时合并一次投递。
+5a33a7479a9584dd	apps/server/src/relay/AgentAwarenessRelay.test.ts	783	gap_confirmed		无 T3 awareness relay 在启动时追上状态并在成功后停止轮询的入口。
