@@ -8525,3 +8525,15 @@ d597ef16d9238ee6	apps/server/src/orchestration-v2/RunExecutionService.test.ts	16
 0d24922dfd85c220	apps/server/src/orchestration-v2/RunExecutionService.test.ts	1940	gap_confirmed		T3 预载前轮后台项标识并在本轮结算后接收它的完成；DelegationCoordinator 只区分当前轮次，无跨轮预载。
 33b9f8b30e212aaf	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2404	partial_verified		ConversationPreview 在结算时中断本轮原生子项；无 T3 工作区交接下整组节点和摄取的收尾投影及根轮结果约束。
 a152f0a7dd6f944e	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2542	partial_verified		ConversationPreview 用运行所有权守卫旧轮结算及子任务清理；没有 T3 在尝试级别同时断言空事件和空副作用的证据。
+4c52730d58dde245	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2557	gap_confirmed		T3 旧尝试失去结算权但仍有未配对停止时，只写关联请求的中断结果；ConversationPreview 仅保存仍拥有运行的一般中断，无旧尝试单独补写机制。
+c387ae8bbba27948	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2581	partial_verified		ConversationPreview 重查内存归属并停止过期结算；无同一事务拒绝过期终态同时回滚检查点意图的机制。
+336bd20c5aa6db7e	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2599	partial_verified		ConversationPreview 保存 Interrupted 或 Cancelled 轮次，没有独立中断结果字段及优先保存用户停止原因的规则。
+19b9c3fafad5109a	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2678	partial_verified		CodexAppServer 将启动拒绝转为异常，ConversationPreview 写诊断和失败轮次；不将目标拒绝原文保存为对应的结构化终态。
+5bc24d1099910c11	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2632	partial_verified		OwnsProviderRun 阻止过期结算，PR 快照由 InspectorPreview 另行加载，没有只为当前根取消刷新且忽略子和过期终态的钩子。
+77f1c6dad5e1a5a7	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2654	partial_verified		ConversationPreview 记录流异常并置为 Failed，但流失败后不在同一收尾流程刷新 PR 快照。
+1e6238b7258967ca	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2817	partial_verified		ConversationPreview 将流异常标为失败并停止活动提示；未在此路径逐项结束根命令及刷新 PR。
+0917aa1ee00f0814	apps/server/src/orchestration-v2/RunExecutionService.test.ts	2872	partial_verified		ConversationPreview 按异常和取消原因区分 Failed 与 Interrupted；未投影已释放会话的中断仍保留失败并刷新 PR 的组合结果。
+39e9994510a61957	apps/server/src/orchestration-v2/RunExecutionService.test.ts	3150	partial_verified		ConversationPreview 失去轮次所有权时退出；仍持有时将取消归类为中断并结算，无关机中断后完全交给重启恢复的零写入约束。
+3cfb4d95078ac526	apps/server/src/orchestration-v2/RunExecutionService.test.ts	3162	partial_verified		ConversationPreview 在异步准备后重查轮次归属；无应用上下文读取期间流先结束时先记录失败、刷新 PR 且不启动的同序列契约。
+49e8328c23162175	apps/server/src/orchestration-v2/RunExecutionService.test.ts	4080	partial_verified		ConversationPreview 可投影原生子任务，但结算时中断本轮未终结子任务；不支持根失败后让标记继续的子任务运行并接收完成。
+063c07e856decec8	apps/server/src/orchestration-v2/RunExecutionService.test.ts	4420	partial_verified		ConversationPreview 区分子任务活动和根回复，但无根结算之后空闲刷新子任务文本且不重开根文本的路径。
