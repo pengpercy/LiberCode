@@ -185,16 +185,21 @@ public sealed class UpdateService : IDisposable
             await using (var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                 16 * 1024, useAsync: true))
             {
-                try
+                const int maxRetries = 3;
+                for (var attempt = 0; ; attempt++)
                 {
-                    await DownloadAssetSegmentAsync(asset, package is not null, output, progress, ct).ConfigureAwait(false);
-                }
-                catch (TimeoutException) when (package is not null && !ct.IsCancellationRequested &&
-                    output.Position > 0 && output.Position < asset.Size)
-                {
-                    // Only resume this attempt's private staged prefix. It must
-                    // still pass the full release digest and container checks.
-                    await DownloadAssetSegmentAsync(asset, true, output, progress, ct).ConfigureAwait(false);
+                    try
+                    {
+                        await DownloadAssetSegmentAsync(asset, package is not null, output, progress, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (TimeoutException) when (package is not null && !ct.IsCancellationRequested &&
+                        attempt < maxRetries && output.Position < asset.Size)
+                    {
+                        // An untouched staging file retries with no Range. Only
+                        // this transfer's own bytes can become the next prefix.
+                        await Task.Delay(TimeSpan.FromSeconds(2 << attempt), _downloadTime, ct).ConfigureAwait(false);
+                    }
                 }
             }
 

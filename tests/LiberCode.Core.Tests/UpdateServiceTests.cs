@@ -392,7 +392,10 @@ public sealed class UpdateServiceTests
                 await stalled.WaitForReadAsync();
             }
             Assert.Equal(prior, await File.ReadAllBytesAsync(target));
+            Assert.Equal(TimeSpan.FromSeconds(60), await clock.WaitForCreatedTimerAsync());
             clock.Advance(TimeSpan.FromSeconds(60));
+            Assert.Equal(TimeSpan.FromSeconds(2), await clock.WaitForCreatedTimerAsync());
+            clock.Advance(TimeSpan.FromSeconds(2));
             string? result = null;
             var error = await Record.ExceptionAsync(async () => { result = await running.WaitAsync(IdleTestDeadline); });
             Assert.True(ranges.SequenceEqual(new string?[] { null, $"bytes={prefixLength}-" }),
@@ -412,6 +415,79 @@ public sealed class UpdateServiceTests
             Assert.Equal(target, Assert.Single(Directory.EnumerateFiles(directory)));
         }
         finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OfficialUpdateRetriesWithBackoffWithoutAdoptingAnExistingFile(bool cancelInBackoff)
+    {
+        var clock = new DownloadClock();
+        var pending = Channel.CreateUnbounded<(string? Range, CancellationToken Token)>();
+        using var cancel = new CancellationTokenSource();
+        var root = Directory.CreateTempSubdirectory("libercode-update-retry-cap-");
+        try
+        {
+            const string name = "LiberCode-1.2.3.linux.x86_64.AppImage";
+            const string github = "https://github.com/pengpercy/LiberCode/releases";
+            var candidate = new AvailableUpdate(new Version(1, 2, 3), "v1.2.3", "", github + "/tag/v1.2.3",
+                new(name, github + "/download/v1.2.3/" + name, 64, "sha256:" + new string('0', 64)));
+            var directory = root.CreateSubdirectory("1.2.3").FullName;
+            var target = Path.Combine(directory, name);
+            var unrelated = Path.Combine(directory, "unrelated.partial");
+            byte[] previous = [9, 8, 7];
+            byte[] independent = [5, 4, 3, 2];
+            await File.WriteAllBytesAsync(target, previous);
+            await File.WriteAllBytesAsync(unrelated, independent);
+
+            using var updater = new UpdateService(new StalledRequestHandler(async (request, token) =>
+            {
+                pending.Writer.TryWrite((request.Headers.Range?.ToString(), token));
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException("The fake transport should be cancelled before receiving headers.");
+            }), downloadTime: clock);
+            var result = updater.GetOrDownloadOfficialAssetAsync(candidate, directory, ct: cancel.Token);
+            for (var attempt = 0; attempt < 4; attempt++)
+            {
+                var request = await pending.Reader.ReadAsync().AsTask().WaitAsync(IdleTestDeadline);
+                Assert.Null(request.Range);
+                Assert.Equal(TimeSpan.FromSeconds(60), await clock.WaitForCreatedTimerAsync());
+                clock.Advance(TimeSpan.FromSeconds(60));
+                Assert.True(request.Token.IsCancellationRequested);
+                if (attempt == 3) break;
+
+                var delay = clock.WaitForCreatedTimerAsync();
+                var next = await Task.WhenAny(result, delay);
+                if (next == result) _ = result.Exception;
+                Assert.True(ReferenceEquals(next, delay) && !result.IsCompleted,
+                    "An official update with no owned prefix schedules a bounded retry.");
+                var expected = TimeSpan.FromSeconds(2 << attempt);
+                Assert.Equal(expected, await delay);
+                Assert.False(pending.Reader.TryPeek(out _));
+                if (cancelInBackoff)
+                {
+                    cancel.Cancel();
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => result.WaitAsync(IdleTestDeadline));
+                    break;
+                }
+                clock.Advance(expected - TimeSpan.FromMilliseconds(1));
+                Assert.False(pending.Reader.TryPeek(out _));
+                clock.Advance(TimeSpan.FromMilliseconds(1));
+            }
+            if (!cancelInBackoff)
+                await Assert.ThrowsAsync<TimeoutException>(() => result.WaitAsync(IdleTestDeadline));
+            Assert.False(pending.Reader.TryPeek(out _));
+            Assert.Equal(previous, await File.ReadAllBytesAsync(target));
+            Assert.Equal(independent, await File.ReadAllBytesAsync(unrelated));
+            Assert.Equal(new[] { target, unrelated }.Order(), Directory.EnumerateFiles(directory).Order());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    private sealed class StalledRequestHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> response)
+        : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => response(request, ct);
     }
 
     private sealed class RangeRecordingHandler(Func<HttpRequestMessage, HttpResponseMessage> response) : HttpMessageHandler
@@ -550,14 +626,17 @@ public sealed class UpdateServiceTests
         private readonly object _gate = new();
         private TimeSpan _now;
         private Timer? _timer;
+        private readonly Channel<TimeSpan> _createdTimers = Channel.CreateUnbounded<TimeSpan>();
+        public Task<TimeSpan> WaitForCreatedTimerAsync() => _createdTimers.Reader.ReadAsync().AsTask().WaitAsync(IdleTestDeadline);
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             lock (_gate)
             {
-                if (_timer is not null) throw new InvalidOperationException("Only one download watchdog is expected.");
+                if (_timer is { Due: not null }) throw new InvalidOperationException("Only one active update timer is expected.");
                 _timer = new Timer(this, callback, state);
                 _timer.Change(dueTime, period);
+                _createdTimers.Writer.TryWrite(dueTime);
                 return _timer;
             }
         }
