@@ -8450,8 +8450,18 @@ e1a46de2ce46cc97	apps/server/src/terminal/Manager.test.ts	1929	partial_verified	
 bdab0e20d562dfd2	apps/server/src/terminal/Manager.test.ts	2283	gap_confirmed		T3 将待清除的提供方变量视为集合，改顺序或加重复项不重启；RunInTerminalAsync 复用选中标签，但无按该集合判定同一终端的入口。
 4a597a0c8c3eee67	apps/server/src/terminal/Manager.test.ts	2669	gap_confirmed		T3 清空线程历史要等被逐出终端的延迟写入排空，重开不得恢复已删内容；TerminalTab 的屏幕及回滚缓冲为内存状态，无该持久化时序。
 8674d1ec43efc09d	apps/server/src/terminal/Manager.test.ts	2073	gap_confirmed		ApplyTerminalEnvironment 设置终端标识、尺寸和语言后备；普通交互启动无 T3 的宿主运行时变量过滤、线程标识覆盖及终端复用器优先级。
-e2b564a276d8b154	apps/server/src/terminal/Manager.test.ts	2113	partial_verified		AppImageChildEnvironment.StripInherited 与对应测试覆盖清理运行时标记和挂载路径段；ProviderSetup 接入，InteractivePtySession Linux 启动未应用。
+e2b564a276d8b154	apps/server/src/terminal/Manager.test.ts	2113	verified	AppImageChildEnvironmentTests.NormalLinuxTerminalStartInfoScrubsInheritedAppImageRuntimeOnly	Linux 交互启动的生产环境构造清除 AppImage 四个标记及挂载路径，保留普通 PATH、库、XDG 和自定义变量；纯合成启动参数回归，不涵盖实际 AppImage 启动、远程或自定义终端。
 942f41aff60283b1	apps/server/src/process/externalLauncher.test.ts	826	gap_confirmed		T3 候选发现排除同名系统服务并保留有效 Zed；ThreadDetails.axaml:93–101 没有 Zed 候选发现或消歧。
 83c8f497374f7209	apps/server/src/process/externalLauncher.test.ts	930	gap_confirmed		T3 区分 Kiro 的 macOS 应用、Homebrew 及独立 CLI 入口；ThreadDetails.axaml 无 Kiro 编辑器入口，现有提供方发现测试不等价。
 e504e0bd667df46e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6914	partial_verified		冻结 :7004–7014 在结束时终结空输出前台工具并保留起始时间，退出码只在终态显示；AcpClientDriver 只按显式终态完成工具。
 32b728ce6a0faf6a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7703	partial_verified		冻结 :7874–7888、7924–7930 立即投影已完成子任务一次且排空不重开；AgentOrchestration 能投影受管子会话终态，无同一 ACP 关联和排空去重。
+fd734f4cc815dfcb	apps/server/src/terminal/Manager.test.ts	1158	partial_verified		T3 只关本线程空闲 shell 及已选动作；RunProjectSettleActions 按线程关闭登记的 StopOnSettle 动作，未辨别普通空闲 shell 或更新同一终端标记。
+08d1fd8e5acaed5f	apps/server/src/terminal/Manager.test.ts	1276	gap_confirmed		T3 用退避探测稳定子进程并在退出后五秒内清除活动；InteractivePtySession 只读取输出和等待所拥有的会话进程，没有子进程活动探测。
+35948443310c1efd	apps/server/src/terminal/Manager.test.ts	1359	gap_confirmed		CloseTerminal 和 Resize 分开关闭标签和调整视口；无空闲查询超时后同线程仍可调整大小且不关闭终端的契约。
+a5a426572950d3dd	apps/server/src/terminal/Manager.test.ts	1389	partial_verified		RunProjectLifecycleActionAsync 发布退出码并释放取消句柄；不依据设置终端的分段提示符重绘来判断空闲、刷新历史并关闭终端。
+c73a8e66462eb2c5	apps/server/src/terminal/Manager.test.ts	1980	gap_confirmed		T3 向 Windows 终端 Path 追加受管 ACP 目录并保留键大小写；AcpRegistryCatalog 只生成独立 ProviderLaunch，WindowsConPtyTransport 未接入。
+a43da103eb60db8f	apps/server/src/terminal/Manager.test.ts	2044	partial_verified		WindowsConPtyTransport 使用系统目录的绝对 cmd.exe 路径，未复现 T3 自定义、独立 PowerShell 与内置 PowerShell 回退的顺序。
+818e09fad2138ca3	apps/server/src/process/externalLauncher.test.ts	558	gap_confirmed		T3 路径解析遵循 WSL 挂载并保留重映射盘符；InspectorPanelsViewModel.cs:514–525 直接使用本地路径，无挂载转换。
+6b3b397b4c38b0b4	apps/server/src/process/externalLauncher.test.ts	608	partial_verified		InspectorPanelsViewModel 支持在 Windows 定位本地文件，Linux 只打开父目录；未提供从 WSL 经发行版 UNC 路径定位文件。
+3ec57b4b027323e7	apps/server/src/terminal/Manager.test.ts	2329	partial_verified		冻结 :2331–2346 核对平台和 shell 的登录参数；MacPtyTransport 支持 Bash 登录，WindowsConPtyTransport 固定 CMD，未复现相同参数矩阵。
+3e67d9f453dedee4	apps/server/src/terminal/Manager.test.ts	2351	gap_confirmed		冻结 :2367–2384 在取消首次附加后保留启动，重附加复用同一 PID；AttachPtyAsync 在页签释放后清理迟到 PTY，无独立可重附加状态。
