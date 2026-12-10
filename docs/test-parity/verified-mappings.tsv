@@ -9719,3 +9719,15 @@ e48abcc854cf5697	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	
 9b8d9964547b609f	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	565	partial_verified		本机同线程 claim 及去重可阻止后来项超车；未运行 T3 中断的发送完成后才启动下一项的移动调度夹具。
 47773910540f0533	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	594	partial_verified		本机队列可分线程独立保存及处理；未覆盖 T3 移动独立线程并发发送的调度时序。
 2c0c89945740ae0d	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	637	gap_confirmed		桌面本机队列没有移动端关联环境重连中断 transport backoff 后自动马上重新送出的状态。
+604cac1abe40204b	apps/mobile/src/state/thread-task-permissions.test.ts	304	partial_verified		本机审批回复关联当前请求而非普通用户消息；未验证 T3 移动消费批准输入后不会排入父线程。
+f8d9d2daff04a55a	apps/mobile/src/state/thread-task-permissions.test.ts	328	gap_confirmed		本机处理已定线程草稿，不存在移动跨环境 grant 误用于只读目标的排队路由。
+d7a3d13f2c796461	apps/mobile/src/state/thread-task-permissions.test.ts	337	partial_verified		本机原生可单独处理 compact；尚未对齐移动陈旧线程发送前自动 compact 与保留/新会话跳过条件。
+b93a9c3df9713479	apps/mobile/src/state/thread-task-permissions.test.ts	414	gap_confirmed		桌面有分支会话选项；未用移动的 /side 命令从当前任务启动 side chat 而不发送到已有线程。
+cba1c70e56b31e6c	apps/mobile/src/state/thread-task-permissions.test.ts	516	partial_verified		本机发送前检查草稿所有者和当前路由；未验证 T3 移动保留的回调触发时重新检查 grant。
+fa1d5d7d226a4ecb	apps/mobile/src/state/thread-task-permissions.test.ts	534	partial_verified		本机可排队原生提示并持久保存草稿；没有 T3 移动 goal 命令以线程设置排队且原草稿保留的同一入口。
+32c7f346b3c19615	apps/mobile/src/state/thread-task-permissions.test.ts	558	partial_verified		本机在提交前检查可用权限及路由；没有移动 operate grant 作为队列调用时的附加核对。
+928227397b034d3d	apps/mobile/src/state/thread-task-permissions.test.ts	566	partial_verified		本机只回应已绑定的审批请求；不在移动环境授权和批准目标环境之间再次比较。
+1177b953bfdc7d76	apps/mobile/src/state/thread-task-permissions.test.ts	580	partial_verified		本机可保持编辑中的附加图片；未覆盖移动选项替换图片答案时把图片移回草稿、只发送所选文本。
+0f4579312395fdfa	apps/mobile/src/state/thread-task-permissions.test.ts	648	partial_verified		本机问题输入状态检查未能对齐 T3 移动已有仅图片答案时拒绝带条件的选项采纳。
+93e88ffc3b83d635	apps/mobile/src/state/thread-task-permissions.test.ts	705	partial_verified		本机在不能发送时可保留草稿，未覆盖移动远端 grant 撤销则阻止提交、仍可编辑现有答案。
+ba1339db9e4d0b0e	apps/mobile/src/state/thread-task-permissions.test.ts	739	partial_verified		本机有项目和 provider 可用性判定；尚未覆盖多个移动目的地动态切换时项目启用与 provider 可用性的组合。
