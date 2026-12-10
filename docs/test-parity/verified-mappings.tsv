@@ -9425,3 +9425,15 @@ fd36c40a2d28a67a	apps/desktop/src/preview/Manager.test.ts	2126	gap_confirmed		�
 5248f4560fc726e2	apps/desktop/src/preview/Manager.test.ts	2377	partial_verified		本机静态预览对可读文件和归属做检查；无 T3 Chromium 已保存录制被符号链接或替换后重新验证读取的路径。
 3511be69eda12ad9	apps/desktop/src/preview/Manager.test.ts	2402	partial_verified		本机预览可在读取前核对文件大小；未覆盖 Chromium 录制文件请求上限及应用上限的取值组合。
 20168df65099830e	apps/desktop/src/preview/Manager.test.ts	2431	gap_confirmed		桌面没有 T3 浏览器录制产物目录和限制该目录内文件显露的 IPC。
+3b068684dfece204	apps/desktop/src/preview/DesktopBrowserHost.test.ts	248	gap_confirmed		本机静态预览没有可附着到后启动服务器的 guest 浏览器标签。
+91538ddaef9c14af	apps/desktop/src/preview/DesktopBrowserHost.test.ts	326	gap_confirmed		无 T3 DesktopBrowserHost 的 relay 生命周期，不能验证已释放 relay 的迟到回复被丢弃。
+b51360b02957d1c7	apps/desktop/src/preview/DesktopBrowserHost.test.ts	399	gap_confirmed		本机可显示静态快照，但无对活动 Chromium guest 按页面一次排队一张截图的调度器。
+21ce6d9893a6740b	apps/desktop/src/preview/DesktopBrowserHost.test.ts	418	gap_confirmed		静态预览没有 Chromium guest 客户端绘制足够细节后截图或限时回退。
+704fb9ca2fdf6a16	apps/desktop/src/preview/DesktopBrowserHost.test.ts	447	gap_confirmed		本机不驱动因窗口不绘制而暂停的 Chromium guest；没有唤醒等待帧的流程。
+9f7cb6d61d5e999d	apps/desktop/src/preview/DesktopBrowserHost.test.ts	532	partial_verified		本机预览切换所有者会丢弃迟到结果；未覆盖真实浏览器导航中断待截图的 Chromium guest 场景。
+b58d6033211532f4	apps/desktop/src/preview/DesktopBrowserHost.test.ts	557	gap_confirmed		静态预览无活动 Chromium guest 焦点模拟和不可见时节流。
+ff6ea8ee1d290836	apps/desktop/src/preview/DesktopBrowserHost.test.ts	588	gap_confirmed		无 Chromium guest 执行中命令与浏览器焦点保活的状态合同。
+d7d0d5d81ae390d8	apps/desktop/src/preview/DesktopBrowserHost.test.ts	609	gap_confirmed		桌面没有 agent 控制的浏览器 guest，因此不会按 turn 暂停区间保活页面焦点。
+0600c95322505b65	apps/desktop/src/preview/DesktopBrowserHost.test.ts	635	gap_confirmed		本机静态预览无 Chromium screencast，不能用串流结束来控制焦点保活。
+0de4fedebe1b8600	apps/desktop/src/preview/DesktopBrowserHost.test.ts	713	gap_confirmed		桌面不维护不可见浏览器 guest 的绘制状态；无只在截图等待期间保持绘制的策略。
+c95819a3b101337e	apps/desktop/src/preview/DesktopBrowserHost.test.ts	844	gap_confirmed		本机读取附件不是浏览器 guest 下载；没有人类下载与复制均成功后才转发的 T3 事件流程。
