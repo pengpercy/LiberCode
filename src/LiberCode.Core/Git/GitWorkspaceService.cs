@@ -25,6 +25,7 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
 {
     public bool OmitsDisplayedLines => Entries.Any(entry => entry.OmitsDisplayedLines);
     public bool UsesEmptyTree { get; init; }
+    public bool IsAvailable { get; init; } = true;
 }
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
@@ -200,16 +201,16 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default) =>
         (await ReadUnifiedDiffAsync(workingDirectory, relativePath, repositoryRelative: false, ct)).Patch;
 
-    private async Task<(string Patch, bool UsesEmptyTree)> ReadUnifiedDiffAsync(
+    private async Task<(string Patch, bool UsesEmptyTree, bool IsAvailable)> ReadUnifiedDiffAsync(
         string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct)
     {
         // Blank context must still carry its diff marker so native line numbers do not drift.
         string[] baseArgs = ["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
             "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
-        var (_, stdout, _, usesEmptyTree) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
+        var (code, stdout, _, usesEmptyTree) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
             relativePath is null ? [] : [relativePath], ct);
-        return (stdout, usesEmptyTree);
+        return (stdout, usesEmptyTree, code == 0);
     }
 
     private async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree)> ReadDiffFromHeadAsync(string directory,
@@ -256,7 +257,8 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
         var omitsOversizedUntracked = false;
         var entries = new List<GitFileDiffEntry>();
-        var (rawDiff, usesEmptyTree) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct);
+        var (rawDiff, usesEmptyTree, isAvailable) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct);
+        if (!isAvailable) return new([], false) { IsAvailable = false };
         ParseMultiFileUnifiedDiff(rawDiff, entries);
 
         // Also include untracked workspace files (matching T3 Diff's green [+] files).

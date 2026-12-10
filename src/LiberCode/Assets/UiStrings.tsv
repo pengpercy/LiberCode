@@ -1986,3 +1986,4 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 拉取前分支已切换，请重试。	The branch changed before the pull started. Please retry.
 本地改动会被覆盖，未切换分支。请先提交或储藏改动，再重试。	Switching branches would overwrite local changes. Commit or stash them, then try again.
 来自派生仓库	From a fork
+无法读取此目录的 Git 差异。	Git diff is unavailable for this folder.

@@ -3886,3 +3886,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - GitVcsDriverCore.test.ts:664 is test-backed for the native picker. Open the real flyout after an external local branch switch; it displays the newly current branch and keeps the previous local choice.
 - The flyout refresh uses local branch/status reads only; stale project results and older branch reads do not replace newer choices.
+
+### W561: Distinguish an unavailable Git diff from a clean checkout
+
+- Native GitVcsDriverCore.test.ts:142 boundary: the Files project may not be a Git checkout; the Diff surface shows unavailable rather than misrepresenting it as clean.
+- A real disposable plain directory is untouched and renders neither a false HEAD label nor invented changes.

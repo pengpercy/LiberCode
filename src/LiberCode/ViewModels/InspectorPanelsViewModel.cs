@@ -468,6 +468,16 @@ public sealed partial class MainWindowViewModel
             {
                 if (request != _workspaceRequest) return;
                 IsDiffLoading = false;
+                if (!snapshot.IsAvailable)
+                {
+                    DiffCompareRef = "";
+                    DiffTotalAddedLabel = "";
+                    DiffTotalRemovedLabel = "";
+                    _diffRowsRequest = request;
+                    ApplyInspectorDiffRows(root, "unavailable", [], null);
+                    InspectorWorkspaceStatus = UiText.T("无法读取此目录的 Git 差异。");
+                    return;
+                }
                 DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : "HEAD";
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
