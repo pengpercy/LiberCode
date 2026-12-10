@@ -9731,3 +9731,13 @@ fa1d5d7d226a4ecb	apps/mobile/src/state/thread-task-permissions.test.ts	534	parti
 0f4579312395fdfa	apps/mobile/src/state/thread-task-permissions.test.ts	648	partial_verified		本机问题输入状态检查未能对齐 T3 移动已有仅图片答案时拒绝带条件的选项采纳。
 93e88ffc3b83d635	apps/mobile/src/state/thread-task-permissions.test.ts	705	partial_verified		本机在不能发送时可保留草稿，未覆盖移动远端 grant 撤销则阻止提交、仍可编辑现有答案。
 ba1339db9e4d0b0e	apps/mobile/src/state/thread-task-permissions.test.ts	739	partial_verified		本机有项目和 provider 可用性判定；尚未覆盖多个移动目的地动态切换时项目启用与 provider 可用性的组合。
+1cff00617d6886f7	apps/mobile/src/lib/composerAttachmentFiles.test.ts	27	partial_verified		本机附件以保存的文件身份与归属恢复；没有移动设备草稿附件路径 rebase 的接口。
+175c22db4e1ebaaf	apps/mobile/src/lib/openExternalUrl.test.ts	21	partial_verified		本机用原生方式打开 provider 登录链接并避免向用户反馈原始秘密；未验证移动保留认证 URL 及日志约束。
+d758b98286c87364	apps/mobile/src/lib/openExternalUrl.test.ts	39	partial_verified		本机按使用场景限制外部链接；未覆盖 T3 移动统一放行 web、mail、phone 的 scheme 集。
+2aeb35e210c664f1	apps/mobile/src/state/attachments.test.ts	50	gap_confirmed		本机用 SQLite/文件存储附件，不在远程环境执行 mint 与删除的成对调用。
+e55637c9ef817910	apps/mobile/src/state/queries.filesystem.test.ts	77	gap_confirmed		桌面本机文件搜索没有远端移动文件 grant 加载后才显示匹配的查询状态。
+8062a286198ca658	apps/mobile/src/state/thread-outbox-removal.test.ts	94	partial_verified		本机按队列及关联记录释放附件；没有移动环境级清理只释放同一远程环境已排队附件。
+c90e80930c801cdc	apps/mobile/src/state/thread-provider-switching.test.ts	30	partial_verified		原生续接身份可影响本机 provider 切换；未验证移动会话不能 handoff 时完全保持原 provider 的状态路径。
+4f1ba8abcf36fa70	apps/web/src/components/files/projectFilesQueryState.refresh.test.tsx	120	partial_verified		本机根据持有工作区决定读取内容；无浏览器客户端 read 权限未加载时禁止显示乐观缓存的同一机制。
+a3b4691610836e3a	packages/client-runtime/src/state/attachments.test.ts	59	partial_verified		本机附件准备可取消并清理自己产生的文件；没有远端 transfer 被中断后删除该次 mint 的协议。
+b973faab4da66345	packages/client-runtime/src/state/attachments.test.ts	89	gap_confirmed		本机不申请远端 minted ID，因此没有失败交付后为上层保留 ID 供重试或释放的合同。
