@@ -8465,3 +8465,15 @@ a43da103eb60db8f	apps/server/src/terminal/Manager.test.ts	2044	partial_verified	
 6b3b397b4c38b0b4	apps/server/src/process/externalLauncher.test.ts	608	partial_verified		InspectorPanelsViewModel 支持在 Windows 定位本地文件，Linux 只打开父目录；未提供从 WSL 经发行版 UNC 路径定位文件。
 3ec57b4b027323e7	apps/server/src/terminal/Manager.test.ts	2329	partial_verified		冻结 :2331–2346 核对平台和 shell 的登录参数；MacPtyTransport 支持 Bash 登录，WindowsConPtyTransport 固定 CMD，未复现相同参数矩阵。
 3e67d9f453dedee4	apps/server/src/terminal/Manager.test.ts	2351	gap_confirmed		冻结 :2367–2384 在取消首次附加后保留启动，重附加复用同一 PID；AttachPtyAsync 在页签释放后清理迟到 PTY，无独立可重附加状态。
+b5cd09471165d7db	apps/server/src/process/externalLauncher.test.ts	305	gap_confirmed		冻结 :317–341 校验 MIME 探测不继承图形显示变量；RightPanelTabs 显示固定候选，InspectorPanelsViewModel 只在明确打开时使用系统入口，无 MIME 探测。
+ae53681e64df765f	apps/server/src/process/externalLauncher.test.ts	427	partial_verified		冻结 :438–495 只为编辑器补桌面会话环境并异常回退；InspectorPanelsViewModel 分开处理 URL 和文件路径，但 Linux 没有读取会话环境或实现上述回退。
+841ded4f8c2f8c86	apps/server/src/process/externalLauncher.test.ts	872	gap_confirmed		ThreadDetails.axaml 与 RightPanelTabs.axaml 只列固定候选，没有从带版本号的 macOS 应用包发现 WebStorm。
+6c48234b23f6e5d1	apps/server/src/process/externalLauncher.test.ts	1110	gap_confirmed		原生编辑器菜单没有在 PATH 为空时从 Windows 用户安装目录发现 Devin 并展示为候选。
+2fe32c9a67c75a68	apps/server/src/terminal/Manager.test.ts	537	partial_verified		CreateDetachedTerminal 使用当前工作目录；RunInTerminalAsync 在工作树维护中拒发命令，但未在打开或附加时恢复缺失工作树和子目录并持有租约直至启动。
+e0b892b42089dc74	apps/server/src/terminal/Manager.test.ts	2706	gap_confirmed		T3 关闭中断后重开的终端仍可持久化新输出；CloseTerminal 释放页签，TerminalTab 只有内存输出缓冲，无该重挂写入。
+ad8981fb62cc33a3	apps/server/src/vcs/GitVcsDriver.test.ts	1379	partial_verified		CaptureAsync 记录同一干净检出的提交，Fingerprint 包含分支；不按切换前后采样重建落点基线或生成只含新分支新增文件的差异。
+11c2a9f932aeee4d	apps/server/src/vcs/GitVcsDriver.test.ts	1584	gap_confirmed		GitRollbackPreflight.InspectAsync 只读核验根检出，拒绝脏工作区；无空快照限目录恢复、保留外部暂存和忽略文件及报告部分恢复的效果。
+09d89d9484f51ab0	apps/server/src/terminal/Manager.test.ts	1097	partial_verified		TerminalCanvas 校验粘贴输入归属，InteractivePtySession 跳过已退出进程；无按预期 PID 拒绝关闭或重开后的旧粘贴块并返回指定错误。
+dd4966a6bcd69c6b	apps/server/src/terminal/Manager.test.ts	2302	partial_verified		InteractivePtySession 释放时解绑回调并清理活进程；无在管理器关闭时对已关终端等待宽限后升级清理并核验监听器归零。
+eed0f9078ba3b36f	apps/server/src/vcs/GitVcsDriver.test.ts	1910	gap_confirmed		冻结 :1929–1935 要求命名引用复用原提交、保留既有目标且缺源不创建；ConversationCheckpoint.CaptureAsync 只读取提交并返回元数据，不复制引用。
+fd06fb18491fa686	apps/server/src/vcs/GitVcsDriver.test.ts	1940	partial_verified		T3 排除指定路径后比较待捕获内容，只有内容不变时复用检查点；CaptureAsync 核验干净提交与工作区身份，不能按路径比较未提交文件。
