@@ -8444,7 +8444,7 @@ c3e042327a77fda9	scripts/check-changed.test.ts	269	platform_specific		冻结 :26
 de167779a42e4e0f	apps/server/src/persistence/DatabaseStorage.test.ts	40	gap_confirmed		冻结 :44–70 断言 SQLite 按批回收空闲页、保留数据并记录指标；SqliteOrchestrationEngine 启用 WAL，未见相同在线回收及指标。
 a49ada688c349b10	apps/server/src/vcs/GitVcsDriver.test.ts	2158	partial_verified		冻结 :2160–2171 为两次 Git 调用逐次记录成功和耗时；GitWorkspaceService.RunGitAsync 有本机命令结果出口，无按操作计数和耗时聚合。
 15c28baa26780f80	apps/server/src/terminal/Manager.test.ts	633	partial_verified		冻结 :653–674 要求同检出 Git 发布挂起时先打开终端；InspectorViewModel.ToggleTerminal 不等待独立发布流程，但无同检出并行先后断言。
-ba3d8bf07908d020	apps/server/src/terminal/Manager.test.ts	678	partial_verified		冻结 :681–691 并行及后续打开共用线程默认终端且只启动一次；ToggleTerminal 按需复用可显示标签，无按线程和默认 ID 对并发打开去重。
+ba3d8bf07908d020	apps/server/src/terminal/Manager.test.ts	678	partial_verified	ChatControlChecks.ConversationTerminalReuse	Native drawer binds a reusable default terminal to the conversation, checkout and host. Repeated opens for either conversation reuse its own UI session, even in an identical checkout. Fixture is process-free and does not count backend spawn calls.
 48a969a2b3fd64b7	apps/server/src/terminal/Manager.test.ts	1079	gap_confirmed		CreateDetachedTerminal 从本地新建入口创建标签及会话，无按未知终端 ID 恢复订阅与首发运行快照的契约。
 e1a46de2ce46cc97	apps/server/src/terminal/Manager.test.ts	1929	partial_verified		InteractivePtySession 在 Linux 启动前可改选默认 shell；选中的启动路径失败后会清理并抛错，不重试候选并返回运行状态。
 bdab0e20d562dfd2	apps/server/src/terminal/Manager.test.ts	2283	gap_confirmed		T3 将待清除的提供方变量视为集合，改顺序或加重复项不重启；RunInTerminalAsync 复用选中标签，但无按该集合判定同一终端的入口。

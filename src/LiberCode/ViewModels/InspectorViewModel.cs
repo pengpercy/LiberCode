@@ -38,6 +38,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public string? WorkingDirectory { get; }
     public string? RemoteHost { get; }
     internal ProjectActionRoute? LifecycleRoute { get; private init; }
+    internal ProjectActionRoute? InteractiveRoute { get; set; }
     public VtScreenBuffer ScreenBuffer { get; } = new(110, 32);
 
     public string? TransportDescription => LifecycleRoute is not null
@@ -852,6 +853,7 @@ public sealed partial class MainWindowViewModel
         }
         else
             terminal = new TerminalTab(id, title, initial, IsStaticPreview ? null : cwd) { DisplayNumber = number };
+        terminal.InteractiveRoute = CurrentInteractiveTerminalRoute();
         Terminals.Add(terminal);
         return terminal;
     }
@@ -1009,8 +1011,16 @@ public sealed partial class MainWindowViewModel
         SyncPreviewProject();
         if (ActiveTerminal is { } active && !CanShowActionTerminal(active))
             ActiveTerminal = Terminals.LastOrDefault(CanShowActionTerminal);
+        if (SecondaryTerminal is { } secondary && !CanShowActionTerminal(secondary))
+        {
+            SecondaryTerminal = null;
+            IsTerminalSplitHorizontal = false;
+            IsTerminalSplitVertical = false;
+        }
         if (switchedThread && Terminals.LastOrDefault(tab => tab.LifecycleRoute is not null && CanShowActionTerminal(tab)) is { } owned)
             ActiveTerminal = owned;
+        if (switchedThread && ActiveTerminal is null)
+            IsTerminalOpen = false;
         OnPropertyChanged(nameof(CurrentProjectActions));
         if (switchedThread)
         {

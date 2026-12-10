@@ -42,7 +42,8 @@ public sealed partial class MainWindowViewModel
             var title = UiText.T("Linux PTY 终端");
             var terminal = new TerminalTab($"terminal-{_nextTerminal++}", $"{title} {number}", $"{title} · {source.Checkout}", plan)
             {
-                DisplayNumber = number
+                DisplayNumber = number,
+                InteractiveRoute = CurrentInteractiveTerminalRoute()
             };
             Terminals.Add(terminal);
             ActiveTerminal = terminal;

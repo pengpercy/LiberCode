@@ -299,8 +299,11 @@ public sealed partial class MainWindowViewModel
     private void EnsureTerminal()
     {
         var host = CurrentProject?.Configuration.RemoteHost;
-        if (ActiveTerminal is { } active && active.RemoteHost == host && CanShowActionTerminal(active)) return;
-        if (Terminals.LastOrDefault(item => item.RemoteHost == host && CanShowActionTerminal(item)) is { } matching)
+        bool CanReuse(TerminalTab item) => CanShowActionTerminal(item) &&
+            (item.InteractiveRoute is not null || item.RemoteHost == host);
+
+        if (ActiveTerminal is { } active && CanReuse(active)) return;
+        if (Terminals.LastOrDefault(CanReuse) is { } matching)
             ActiveTerminal = matching;
         else
             CreateTerminal();
