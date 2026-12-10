@@ -9104,3 +9104,6 @@ bee225bae6087695	packages/source-control-gitlab/src/server/GitLabPullRequestCli.
 82732fc1542bb458	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	471	gap_confirmed		GitLabReviewService 无远端合并、自动合并或变基写入流程，未覆盖合并提交头随变基更新。
 b8a5d3936ef152ff	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	548	gap_confirmed		桌面发布有本地头变化保护；GitLab 审阅没有按已审提交固定合并，也未覆盖变基前检测远端头变化。
 57157407b99669c4	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1739	gap_confirmed		本地分支管理不等于 GitLab 源分支删除；无对打开的 MR、默认分支与源头已变动分别拒绝的远端动作。
+1b74d0abdc725455	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	395	partial_verified		ComposerMediaCapture 使用本地录音与 Whisper 进程，不发给会话环境；未使用 T3 的 Apple Speech 桥或选择逻辑。
+a4b9e2a921ca3a4e	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	487	gap_confirmed		ComposerMediaCapture 仅识别配置的本地 Whisper 模型文件；没有按浏览器德语、硬件级别与基准选择及下载语音模型。
+28a2040e197ef6e9	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	522	gap_confirmed		桌面只识别事先配置的 Whisper 文件；没有下载完成后把新模型设为活动模型的会话设置流程。
