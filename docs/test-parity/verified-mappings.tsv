@@ -9094,3 +9094,7 @@ f023931832277887	apps/mobile/src/native/nativeWebSocket.ios.test.ts	82	platform_
 5ce0cb15506a2fe3	apps/mobile/src/lib/permissionStatusAtom.test.ts	54	platform_specific		Expo AppState 前台转换驱动权限 atom 重读与卸载清理；没有对应桌面移植入口。
 501d434ed12f4a49	apps/mobile/src/lib/protectedData.test.ts	81	platform_specific		覆盖 iOS 锁屏冷启动的三种原生检查情形，并在激活后复用同一 mobile runtime；桌面不使用这个系统门控。
 77c5a3d5aeb65d6f	apps/mobile/src/widgets/useSubscriptionUsage.test.ts	109	platform_specific		原生小组件安装、前台和移动环境目录状态共同控制刷新时机；桌面用量视图不是同一模块。
+5f91bafd8f0095ff	apps/mobile/src/features/agent-awareness/liveActivityPreferences.test.ts	123	platform_specific		移动端系统 Live Activity 偏好连接到 Connect；桌面同名运行中状态仅为聊天界面显示，不创建移动链接。
+7f458a9ddc62f129	apps/mobile/src/features/agent-awareness/remoteRegistration.test.ts	357	platform_specific		系统 Live Activity 推送令牌变化后重新向移动中继登记；桌面工作状态没有该推送接口。
+ad8b3079813cb7ba	apps/mobile/src/features/agent-awareness/remoteRegistration.test.ts	423	platform_specific		移动云登录就绪后登记本机 APNs 设备；桌面没有移动 APNs 注册。
+b98c3a55c34ea715	apps/mobile/src/features/agent-awareness/remoteRegistration.test.ts	510	platform_specific		移动推送令牌变化后，APNs 注册队列从一次登录查询错误恢复；桌面无此设备注册队列。
