@@ -360,7 +360,7 @@ public sealed partial class MainWindowViewModel
             DetailsGitFeedback = includeCommit ? UiText.T("正在提交并推送…") : UiText.T("正在推送…");
             var status = await _detailsPublication.ExecuteConfirmedAsync(plan, MatchesView, _hostLifetime.Token);
             if (!MatchesView()) return;
-            DetailsGitFeedback = DescribeQuickPublication(status);
+            DetailsGitFeedback = DescribeQuickPublication(status, plan.Branch, plan.Remote, plan.RemoteBranch);
             RefreshThreadDetails();
             if (plan.Staged is not null && IsRightPanelOpen && IsDiffTab &&
                 status is GitQuickPublicationStatus.Pushed or GitQuickPublicationStatus.AlreadyPushed
@@ -399,14 +399,15 @@ public sealed partial class MainWindowViewModel
                 if (!MatchesView()) return;
                 if (receipt.Pushed)
                 {
-                    DetailsGitFeedback = DescribeQuickPublication(GitQuickPublicationStatus.AlreadyPushed);
+                    DetailsGitFeedback = DescribeQuickPublication(GitQuickPublicationStatus.AlreadyPushed,
+                        receipt.Branch, receipt.Remote, receipt.Destination);
                     return;
                 }
                 if (!await reviewPush(receipt) || !MatchesView()) return;
                 DetailsGitFeedback = GitPublicationText("正在核对远端并续推…", "Checking the remote before resuming…");
                 var outcome = await _detailsPublication.ResumePushConfirmedAsync(receipt, MatchesView, _hostLifetime.Token);
                 if (!MatchesView()) return;
-                DetailsGitFeedback = DescribeQuickPublication(outcome);
+                DetailsGitFeedback = DescribeQuickPublication(outcome, receipt.Branch, receipt.Remote, receipt.Destination);
                 RefreshThreadDetails();
                 return;
             }
@@ -441,6 +442,22 @@ public sealed partial class MainWindowViewModel
     }
 
     internal static string GitPublicationText(string chinese, string english) => UiText.IsEnglish ? english : chinese;
+
+    private static string DescribeQuickPublication(GitQuickPublicationStatus status, string branch, string remote,
+        string destination)
+    {
+        static string ShortBranch(string value) => value.StartsWith("refs/heads/", StringComparison.Ordinal)
+            ? value["refs/heads/".Length..] : value;
+        var route = $"{ShortBranch(branch)} → {remote}/{ShortBranch(destination)}";
+        return status switch
+        {
+            GitQuickPublicationStatus.Pushed => GitPublicationText($"推送成功：{route}。", $"Push succeeded: {route}."),
+            GitQuickPublicationStatus.AlreadyPushed => GitPublicationText(
+                $"已确认远端收到此提交，未重复推送：{route}。",
+                $"This commit is already confirmed as pushed; nothing was sent again: {route}."),
+            _ => DescribeQuickPublication(status)
+        };
+    }
 
     private static string DescribeQuickPublication(GitQuickPublicationStatus status) => status switch
     {

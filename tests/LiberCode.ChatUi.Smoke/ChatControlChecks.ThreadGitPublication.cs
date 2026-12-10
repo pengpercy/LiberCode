@@ -117,6 +117,8 @@ internal static partial class ChatControlChecks
             WaitUntil(() => workspace.DetailsGitFeedback.Contains("推送成功") ||
                 workspace.DetailsGitFeedback.Contains("Pushed", StringComparison.OrdinalIgnoreCase) ||
                 workspace.DetailsGitFeedback.Contains("Push succeeded", StringComparison.OrdinalIgnoreCase), "accepted review reports completed push");
+            Require(workspace.DetailsGitFeedback is "推送成功：fixture → disposable/review。" or
+                "Push succeeded: fixture → disposable/review.", "Successful push names the reviewed local and remote branches.");
             var published = Git(remote, "rev-parse", "refs/heads/review");
             Require(published != before && Git(remote, "show", $"{published}:file.txt") == "staged" &&
                     Git(remote, "diff-tree", "--no-commit-id", "--name-only", "-r", published) == "file.txt",
@@ -124,6 +126,15 @@ internal static partial class ChatControlChecks
             WaitUntil(() => workspace.InspectorDiffFiles.All(row => row.RelativePath != "file.txt") &&
                 workspace.InspectorDiffFiles.Any(row => row.RelativePath == "private.txt"),
                 "the open diff removes only the committed file without a manual refresh");
+            ClickMenu("DetailsResumePushButton");
+            WaitUntil(() => workspace.DetailsGitFeedback.Contains("未重复推送") ||
+                workspace.DetailsGitFeedback.Contains("nothing was sent again", StringComparison.Ordinal),
+                "the already confirmed push is not presented as a new upload");
+            Require(workspace.DetailsGitFeedback is "已确认远端收到此提交，未重复推送：fixture → disposable/review。" or
+                "This commit is already confirmed as pushed; nothing was sent again: fixture → disposable/review.",
+                "Duplicate push feedback names the exact same local and remote branches.");
+            Require(Git(remote, "rev-parse", "refs/heads/review") == published,
+                "already confirmed publication keeps its bare destination at the same commit");
             if (!OperatingSystem.IsWindows())
             {
                 var hook = Path.Combine(checkout, ".git", "hooks", "pre-push");

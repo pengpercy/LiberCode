@@ -3951,3 +3951,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:8718. Confirming a review from an old branch never mutates Git and names the branch the user reviewed. The existing backend checks remain active.
 - Real native confirmation against a disposable local bare remote verifies staged and committed data plus remote refs are unchanged.
+
+### W574: Show exactly which Git branch was published
+
+- GitVcsDriverCore.test.ts:8655 now has executable local coverage of distinguishing a new push from an already-confirmed publication, and identifying both branches. Still partial: the native flow requires a configured upstream.
+- A disposable bare repository verifies the pushed commit and unchanged destination when reopening the confirmed push. Feedback displays only the reviewed branch names and remote alias, not its endpoint.
