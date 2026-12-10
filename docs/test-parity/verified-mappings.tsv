@@ -9575,3 +9575,11 @@ ea08e7325ca0b535	apps/server/src/cloud/selfUpdate.test.ts	477	gap_confirmed		无
 5dc9151e89f2c746	apps/server/src/cloud/selfUpdate.test.ts	485	gap_confirmed		桌面本机更新不会按已停止服务的 LaunchAgent 程序路径筛选 runtime 保留项。
 fac657eff0f4b6cb	apps/server/src/cloud/selfUpdate.test.ts	499	gap_confirmed		桌面 app 更新不管理外部启动的 T3 未受管服务 runtime。
 2bb99f5a76f8dadb	apps/server/src/cloud/selfUpdate.test.ts	508	gap_confirmed		本机 app 更新验证签名、架构及版本；不提供 T3 按数据库迁移兼容性跨发布轨道的服务器选择。
+94d59431a2777b48	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	279	partial_verified		本机批准绑定具体运行时请求且用原生协议回复；未覆盖 T3 记录反馈并禁止派发父轮的编排命令合同。
+39b20fbc170f0ebc	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	415	gap_confirmed		桌面有 provider 会话租约，未发现更改某线程的工具覆盖后等待当前工作完成再更换原生会话的独立入口。
+611be9ca2721fb7a	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	991	partial_verified		桌面有本机计划呈现及执行入口；未覆盖 T3 在命令投影省略计划时仍实现已提出计划的数据回退。
+ae3050f0ad52e50d	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1045	partial_verified		本机委派停止按本地子任务归属；未验证 T3 仅被停止已结算轮的后台工作收尾且一次。
+588ea9804d15df14	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1239	gap_confirmed		本机用户问答不等于 T3 委派子任务询问后唤醒父运行恰好一次的服务协议。
+b84811dd8224d425	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1572	gap_confirmed		未发现 T3 子任务询问唤醒的过期检查和漏终态事件处理的本机对应路径。
+7a150eb68e0a2e8b	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1795	partial_verified		本机历史导入认识 provider/会话身份；未核验同一原生会话不同 provider 记录在 T3 导入矩阵中保持独立。
+b49fd1383fcc3764	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1951	partial_verified		本机委派保存明确的父任务和工作回执；未运行 T3 子任务从开始、完成到跟进均不读父线程历史的服务测试。
