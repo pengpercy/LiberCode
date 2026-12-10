@@ -38,6 +38,7 @@ internal static partial class ChatControlChecks
         MainWindowViewModel? workspace = null;
         Task? pull = null;
         Task? delayedSwitch = null;
+        Task? switchedViewPull = null;
         try
         {
             Git(root, "init", "--bare", "-qb", "main", remote);
@@ -104,6 +105,23 @@ internal static partial class ChatControlChecks
             acceptedPull.GetAwaiter().GetResult();
             Require(File.Exists(signal) && Git(checkout, "rev-parse", "HEAD") == target,
                 "after branch selection the local pull uses the selected branch without changing its confirmed commit");
+
+            File.Delete(signal);
+            File.Delete(release);
+            switchedViewPull = workspace.GitPullDetailsCommand.ExecuteAsync(null);
+            Await(() => File.Exists(signal), "the second observed pull is running");
+            Require(workspace.DetailsGitFeedback is "正在拉取…" or "Pulling…",
+                "the owner sees its own in-progress pull");
+            Require(AddLocalProjectFixture(workspace, maker) is null, "a different local checkout is selected");
+            Await(() => workspace.IsDetailsGitAvailable && workspace.DraftProject?.Location == maker,
+                "the other local checkout is visible");
+            Pump(100);
+            Require(workspace.DetailsGitFeedback == "",
+                "Switching local checkouts clears the previous checkout's Git feedback.");
+            File.WriteAllText(release, "resume");
+            Await(() => switchedViewPull.IsCompleted, "the old checkout pull safely finishes after changing views");
+            switchedViewPull.GetAwaiter().GetResult();
+            Require(workspace.DetailsGitFeedback == "", "another checkout never inherits the old checkout's completion");
         }
         finally
         {
@@ -111,6 +129,7 @@ internal static partial class ChatControlChecks
             File.WriteAllText(switchRelease, "resume");
             if (delayedSwitch is not null) Await(() => delayedSwitch.IsCompleted, "the fixture branch switch releases before temporary cleanup");
             if (pull is not null) Await(() => pull.IsCompleted, "the fixture pull releases before temporary cleanup");
+            if (switchedViewPull is not null) Await(() => switchedViewPull.IsCompleted, "the second fixture pull releases before cleanup");
             foreach (var (key, value) in saved) Environment.SetEnvironmentVariable(key, value);
             if (workspace is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration",
                 BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, null);

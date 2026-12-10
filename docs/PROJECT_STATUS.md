@@ -3941,3 +3941,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements GitVcsDriverCore.test.ts:1400 without incrementing the count. The native branch switch and pull share checkout ownership in both directions, leaving other checkouts independent.
 - Real file-only Git fixture gates both command orderings and confirms the selection and requested pull become available again after completion.
+
+### W572: Keep native Git feedback on the checkout it belongs to
+
+- Supplements the scoped pull behavior mapped to GitVcsDriverCore.test.ts:1400 without adding an equivalence count. A view switch clears progress from the old checkout, but changing the same checkout still preserves its latest feedback.
+- Real file-only Git fixture switches projects during a gated pull and verifies the new view gets neither the old progress nor its eventual completion.

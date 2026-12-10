@@ -288,6 +288,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             RefreshTimelineHistoryAfterRevision(newValue);
         if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
             QueueThreadFind(preserveSelection: true);
+        RefreshDetailsGitFeedbackScope();
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
         RefreshSideConversationPresentation();

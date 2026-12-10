@@ -12,6 +12,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private int _detailsRefreshVersion;
+    private string? _detailsGitFeedbackCheckout;
     private readonly HashSet<string> _detailsPullCheckouts = new(ProjectWorkspace.PathComparer);
     private readonly HashSet<string> _detailsSwitchCheckouts = new(ProjectWorkspace.PathComparer);
     private int _detailsBranchPickerVersion;
@@ -64,8 +65,18 @@ public sealed partial class MainWindowViewModel
         ? UiText.T("收起")
         : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("再显示 {0} 个"), Math.Max(0, _allDetailsPullRequests.Count - 1));
 
+    private void RefreshDetailsGitFeedbackScope()
+    {
+        var checkout = IsStaticPreview || CurrentProject is not { IsRemote: false }
+            ? null : InspectorWorkingDirectory;
+        if (ProjectWorkspace.PathComparer.Equals(_detailsGitFeedbackCheckout, checkout)) return;
+        _detailsGitFeedbackCheckout = checkout;
+        DetailsGitFeedback = "";
+    }
+
     public void RefreshThreadDetails()
     {
+        RefreshDetailsGitFeedbackScope();
         var version = ++_detailsRefreshVersion;
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
