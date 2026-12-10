@@ -9079,3 +9079,9 @@ ca4d3ad8a5aa957c	apps/server/src/pullRequest/PullRequestService.test.ts	3242	par
 42975327ee2054a3	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1327	gap_confirmed		GitReviewAnchor 仅定位本地差异，GitLabReviewService 只读校验；无头变化后拒绝发布行评论的结果。
 1e46d2750470b095	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1599	gap_confirmed		GitLabReviewService 读取标签，无对照项目后一次增量新增。
 66ae7ca376b0097a	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1662	gap_confirmed		GitLabReviewService 只读标签，无无需额外查询的增量移除。
+524f32c4eb486257	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	670	gap_confirmed		GitLabReviewService 只读 MR；无基于合并提交创建撤销分支、应用撤销并打开 MR 的组合动作。
+9418d78d36acf7e6	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1410	gap_confirmed		GitLabReviewService 读取 MR 快照；无分页查找自己的反应并移除，也无空页终止规则。
+d9890f5342ea8972	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1854	gap_confirmed		GitLabReviewService 从 MR 解析已列出的审阅者用户名；无读取项目成员并标记已请求状态的候选列表。
+b95433d8dddfc03b	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1878	gap_confirmed		GitLabReviewService 无项目用户查询；不能将菜单查询交由 GitLab 并合并当前审阅者状态。
+3593225c3fd01e01	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1903	gap_confirmed		GitLabReviewService 无审阅者写入入口；不支持在保留其他审阅者的同时添加一人。
+2535371b1151d73c	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1923	gap_confirmed		GitLabReviewService 无审阅者写入入口；不支持只移除指定审阅者并保留其余人。
