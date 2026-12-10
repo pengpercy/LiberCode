@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
 using Avalonia.Media;
@@ -20,6 +22,8 @@ internal static partial class ChatControlChecks
         var engine = new InMemoryOrchestrationEngine();
         var prior = engine.CreateThread("sidebar-fixture", "Fixture", "First conversation", Selection);
         var current = engine.CreateThread("sidebar-fixture", "Fixture", "Second conversation", Selection);
+        var settled = engine.CreateThread("sidebar-fixture", "Fixture", "Settled conversation", Selection) with { IsSettled = true };
+        engine = new InMemoryOrchestrationEngine([prior, current, settled]);
         var vm = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = current };
         var sidebar = new WorkspaceSidebar { DataContext = vm };
         var window = new Window { Width = 440, Height = 740, Content = sidebar };
@@ -39,12 +43,9 @@ internal static partial class ChatControlChecks
             Require(Surface(unselected).Background is not ISolidColorBrush other || other.Color != selectedBackground,
                 "the current conversation retains its existing selected background");
 
-            window.MouseMove(Center(unselected, window));
-            Pump(100);
-            Require(TitleColor(unselected) == foreground, "hover restores the full T3 foreground on an inactive card");
-            window.MouseMove(default);
-            Pump(100);
-            Require(TitleColor(unselected) == receded, "leaving the row restores the read inactive foreground");
+            CheckPointerStates(unselected);
+            CheckPointerStates(selected);
+            CheckPointerStates(Row(settled.ThreadId));
             vm.MarkUnread(prior);
             Pump(100);
             Require(TitleColor(Row(prior.ThreadId)) == foreground, "an unread inactive card stays bright like T3");
@@ -65,14 +66,12 @@ internal static partial class ChatControlChecks
             Require(vm.ActiveThread?.ThreadId == current.ThreadId && highlight.Opacity == 1,
                 "the sliding highlight is visible as soon as selection changes");
             Near(offset.Y, from, "the highlight starts at the previous selection");
-            for (var frame = 0; frame < 5 && offset.Y == from; frame++)
-            {
-                Dispatcher.UIThread.RunJobs();
-                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            }
+            // A busy conversation layout can exceed the whole slide duration before Loaded runs.
+            Thread.Sleep(180);
+            Dispatcher.UIThread.RunJobs();
             var moving = offset.Y;
             Require(highlight.Opacity == 1 && moving > Math.Min(from, to) && moving < Math.Max(from, to),
-                $"the highlight is between the two rows, saw {moving} at opacity {highlight.Opacity}");
+                $"the highlight still moves on its first frame after a slow layout, saw {moving} at opacity {highlight.Opacity}");
             Require(Transparent(Surface(Row(current.ThreadId)).Background),
                 "the destination row stays transparent while the highlight slides");
 
@@ -85,12 +84,29 @@ internal static partial class ChatControlChecks
                 "the sliding highlight hands back to the selected row at the end");
         }
         finally { window.Close(); }
-        Console.WriteLine("Sidebar titles: T3 active/read/unread/hover foregrounds and existing selection");
+        Console.WriteLine("Sidebar rows: steady hover and press colors, immediate selection slide and clean retargeting");
+
+        void CheckPointerStates(Button button)
+        {
+            var title = TitleColor(button);
+            var background = BackgroundColor(button);
+            var point = Center(button, window);
+            window.MouseMove(point);
+            Require(button.IsPointerOver && TitleColor(button) == title && BackgroundColor(button) == background,
+                "moving onto a session row leaves its title and background unchanged");
+            window.MouseDown(point, MouseButton.Left);
+            Require(button.Classes.Contains(":pressed") && TitleColor(button) == title &&
+                BackgroundColor(button) == background && vm.ActiveThread?.ThreadId == current.ThreadId,
+                "holding the mouse down leaves the session colors and selection unchanged");
+            window.MouseMove(default, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(default, MouseButton.Left);
+        }
         Button Row(string id) => sidebar.GetVisualDescendants().OfType<Button>().Single(x =>
             x.IsEffectivelyVisible && x.Classes.Contains("threadRow") &&
             x.DataContext is ThreadRow row && row.Thread.ThreadId == id);
         static Color TitleColor(Button button) => ((ISolidColorBrush)button.GetVisualDescendants().OfType<TextBlock>()
-            .Single(text => text.Classes.Contains("threadTitle")).Foreground!).Color;
+            .Single(text => text.Classes.Contains("threadTitle") || text.Classes.Contains("settledTitle")).Foreground!).Color;
+        static Color BackgroundColor(Button button) => (Surface(button).Background as ISolidColorBrush)?.Color ?? Colors.Transparent;
         static ContentPresenter Surface(Button button) => button.GetVisualChildren().OfType<ContentPresenter>().Single();
     }
 }

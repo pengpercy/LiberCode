@@ -19,6 +19,9 @@ public sealed class TimelineFollowPolicy
     public TimelineFollowMode Mode { get; private set; } = TimelineFollowMode.FollowingEnd;
     public string? AnchorKey { get; private set; }
 
+    public TimelineViewportPosition? Peek(string? threadId) =>
+        threadId is null ? null : _positions.GetValueOrDefault(threadId);
+
     public TimelineViewportPosition? Open(string? threadId)
     {
         ThreadId = threadId;

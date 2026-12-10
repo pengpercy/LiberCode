@@ -156,7 +156,7 @@ public sealed partial class MainWindowViewModel
         HighlightSearchResult(row ?? SearchResults.FirstOrDefault());
     }
 
-    internal void HighlightSearchResult(SidebarSearchRow? result)
+    private void HighlightSearchResult(SidebarSearchRow? result)
     {
         if (result is null) return;
         _highlightedSearchThread = result.Row.Thread.ThreadId;
@@ -190,7 +190,7 @@ public sealed partial class MainWindowViewModel
     {
         if (!SearchResults.Contains(result) || !IsInSidebarSearchScope(result.Row.Thread)) return;
         HighlightSearchResult(result);
-        SelectThread(result.Row.Thread);
+        SelectSidebarThread(result.Row);
         if (result.Message is { } match)
             OpenThreadFindAt(SearchQuery, match, result.Query.LiteralQuery);
     }

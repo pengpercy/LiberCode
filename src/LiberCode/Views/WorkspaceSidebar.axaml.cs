@@ -20,7 +20,9 @@ namespace LiberCode.Views;
 
 public partial class WorkspaceSidebar : UserControl
 {
-    private const double SelectionSlideMilliseconds = 180;
+    private const double SelectionSlideMilliseconds = 140;
+    private const double SelectionSlideFirstFrameMilliseconds = 1000d / 60;
+    private const double SelectionSlideMaximumFrameMilliseconds = 1000d / 30;
     private PointerPressedEventArgs? _dragStart;
     private Point _pressLocation;
     private ThreadRecord? _dragging;
@@ -83,11 +85,6 @@ public partial class WorkspaceSidebar : UserControl
             ThreadSearchList.ContainerFromIndex(workspace.SearchResults.IndexOf(row))?.BringIntoView();
             args.Handled = true;
         }
-    }
-
-    private void HighlightThreadSearchRow(object? sender, PointerEventArgs args)
-    {
-        if (sender is Button { DataContext: SidebarSearchRow row }) Workspace?.HighlightSearchResult(row);
     }
 
     private void InitializeSearchRow(object? sender, RoutedEventArgs args)
@@ -281,10 +278,9 @@ public partial class WorkspaceSidebar : UserControl
         if (_dragging is not null || sender is not Button { DataContext: ThreadRow row } target || Workspace is not { } workspace)
             return;
 
-        var previous = FindSessionRow(workspace.ActiveThread?.ThreadId);
         if (!row.IsSelected && !row.IsBatchSelected && !DesktopWindowChrome.PrefersReducedMotion() &&
             target.FindAncestorOfType<ScrollContentPresenter>() is { } viewport &&
-            previous?.FindAncestorOfType<ScrollContentPresenter>() == viewport &&
+            FindSessionRow(viewport, workspace.ActiveThread?.ThreadId) is { } previous &&
             (_selectionPosition ?? SelectionBounds(previous)) is { } origin &&
             SelectionBounds(viewport) is { } clip && clip.Intersects(origin))
         {
@@ -294,14 +290,14 @@ public partial class WorkspaceSidebar : UserControl
             PositionHighlight(origin);
             SelectionHighlight.Opacity = 1;
             Classes.Set("selectionSliding", true);
-            workspace.SelectThreadCommand.Execute(row.Thread);
+            workspace.SelectSidebarThread(row);
             Dispatcher.UIThread.Post(() => SlideSelection(row.Thread.ThreadId, origin, viewport, revision),
                 DispatcherPriority.Loaded);
             return;
         }
 
         StopSelectionSlide();
-        workspace.SelectThreadCommand.Execute(row.Thread);
+        workspace.SelectSidebarThread(row);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -310,8 +306,8 @@ public partial class WorkspaceSidebar : UserControl
         base.OnDetachedFromVisualTree(e);
     }
 
-    private Button? FindSessionRow(string? threadId) => threadId is null ? null
-        : this.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
+    private static Button? FindSessionRow(ScrollContentPresenter viewport, string? threadId) => threadId is null ? null
+        : viewport.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
             button.IsEffectivelyVisible && button.Classes.Contains("threadRow") &&
             button.DataContext is ThreadRow row && row.Thread.ThreadId == threadId);
 
@@ -322,8 +318,7 @@ public partial class WorkspaceSidebar : UserControl
     {
         if (revision != _selectionAnimation) return;
         if (Workspace?.ActiveThread?.ThreadId != threadId ||
-            FindSessionRow(threadId) is not { } target || TopLevel.GetTopLevel(this) is not { } root ||
-            target.FindAncestorOfType<ScrollContentPresenter>() != viewport ||
+            FindSessionRow(viewport, threadId) is not { } target || TopLevel.GetTopLevel(this) is not { } root ||
             SelectionBounds(target) is not { } destination || SelectionBounds(viewport) is not { } clip ||
             origin == destination || !clip.Intersects(origin) || !clip.Intersects(destination))
         {
@@ -332,7 +327,11 @@ public partial class WorkspaceSidebar : UserControl
         }
 
         SelectionLayer.Clip = new RectangleGeometry(clip);
-        TimeSpan? firstFrame = null;
+        // Move as soon as the new row is arranged. Time spent laying out the
+        // conversation before the first animation frame must not consume the slide.
+        var elapsed = SelectionSlideFirstFrameMilliseconds;
+        PositionAt(elapsed / SelectionSlideMilliseconds);
+        TimeSpan? previousFrame = null;
         root.RequestAnimationFrame(Advance);
 
         void Advance(TimeSpan frameTime)
@@ -344,19 +343,26 @@ public partial class WorkspaceSidebar : UserControl
                 StopSelectionSlide();
                 return;
             }
-            firstFrame ??= frameTime;
-            var fraction = (frameTime - firstFrame.Value).TotalMilliseconds / SelectionSlideMilliseconds;
-            if (fraction >= 1)
+            // Keep the slide visible even when subsequent transcript frames are slow.
+            if (previousFrame is { } previous)
+                elapsed += Math.Min((frameTime - previous).TotalMilliseconds, SelectionSlideMaximumFrameMilliseconds);
+            previousFrame = frameTime;
+            if (elapsed >= SelectionSlideMilliseconds)
             {
                 StopSelectionSlide();
                 return;
             }
 
+            PositionAt(elapsed / SelectionSlideMilliseconds);
+            root.RequestAnimationFrame(Advance);
+        }
+
+        void PositionAt(double fraction)
+        {
             var progress = 1 - Math.Pow(1 - fraction, 3);
             double Interpolate(double a, double b) => a + (b - a) * progress;
             PositionHighlight(new Rect(Interpolate(origin.X, destination.X), Interpolate(origin.Y, destination.Y),
                 Interpolate(origin.Width, destination.Width), Interpolate(origin.Height, destination.Height)));
-            root.RequestAnimationFrame(Advance);
         }
     }
 

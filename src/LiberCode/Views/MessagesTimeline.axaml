@@ -52,6 +52,14 @@
         <Style Selector="TextBlock.handoffEndpoint.handoffClaude">
             <Setter Property="Foreground" Value="#D97757" />
         </Style>
+        <Style Selector="Grid#ConversationOpening.skeletonPulse">
+            <Style.Animations>
+                <Animation Duration="0:0:1.15" IterationCount="Infinite" PlaybackDirection="Alternate">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.96" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.54" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
     </UserControl.Styles>
     <UserControl.Resources>
         <DataTemplate x:Key="RunInterruptionTemplate" x:DataType="vm:RunInterruptionPresentation">
@@ -170,9 +178,10 @@
                           VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
                 <!-- Keep pending UI outside ItemsSource and the virtualizing panel. -->
                 <Grid RowDefinitions="Auto,Auto,Auto" MaxWidth="736">
+                <Border x:Name="ConversationOpeningExtent" Height="0" IsHitTestVisible="False" />
                 <ItemsControl x:Name="TurnList" ItemsSource="{Binding ActiveTurns}" MaxWidth="736">
                     <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.6" /></ItemsPanelTemplate>
+                        <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.25" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ChatTurnViewModel">
@@ -420,6 +429,116 @@
                     </ContentControl>
                 </Grid>
             </ScrollViewer>
+            <Grid x:Name="ConversationOpening" MaxWidth="736" Margin="12,20,26,40"
+                  VerticalAlignment="Stretch" ClipToBounds="True" IsVisible="False" IsHitTestVisible="False">
+                <StackPanel VerticalAlignment="Bottom" Spacing="24">
+                    <!-- Group 1 (visible on taller viewports) -->
+                    <StackPanel Spacing="12">
+                        <Border HorizontalAlignment="Right" Width="280" Padding="15,12" CornerRadius="12"
+                                Background="{DynamicResource SubtleSurfaceBrush}">
+                            <Border Height="9" Width="196" HorizontalAlignment="Left" CornerRadius="4.5"
+                                    Background="{DynamicResource ControlHoverBrush}" />
+                        </Border>
+                        <StackPanel Spacing="9">
+                            <Grid ColumnDefinitions="86*,14*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="72*,28*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="48*,52*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Group 2 (with work summary + code card placeholder) -->
+                    <StackPanel Spacing="12">
+                        <Border HorizontalAlignment="Right" Width="376" Padding="15,12" CornerRadius="12"
+                                Background="{DynamicResource SubtleSurfaceBrush}">
+                            <StackPanel Spacing="8">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource ControlHoverBrush}" />
+                                <Border Height="9" Width="220" HorizontalAlignment="Left" CornerRadius="4.5"
+                                        Background="{DynamicResource ControlHoverBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Spacing="9">
+                            <Border Height="8" Width="148" HorizontalAlignment="Left" CornerRadius="4" Opacity="0.65"
+                                    Background="{DynamicResource SubtleSurfaceBrush}" />
+                            <Grid ColumnDefinitions="92*,8*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="78*,22*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Border CornerRadius="8" Padding="14,12" Margin="0,2"
+                                    Background="{DynamicResource SubtleSurfaceBrush}">
+                                <StackPanel Spacing="8">
+                                    <Border Height="8" Width="260" HorizontalAlignment="Left" CornerRadius="4"
+                                            Background="{DynamicResource ControlHoverBrush}" />
+                                    <Border Height="8" Width="340" Margin="14,0,0,0" HorizontalAlignment="Left" CornerRadius="4"
+                                            Background="{DynamicResource ControlHoverBrush}" />
+                                    <Border Height="8" Width="210" Margin="14,0,0,0" HorizontalAlignment="Left" CornerRadius="4"
+                                            Background="{DynamicResource ControlHoverBrush}" />
+                                </StackPanel>
+                            </Border>
+                            <Grid ColumnDefinitions="58*,42*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Group 3 -->
+                    <StackPanel Spacing="12">
+                        <Border HorizontalAlignment="Right" Width="264" Padding="15,12" CornerRadius="12"
+                                Background="{DynamicResource SubtleSurfaceBrush}">
+                            <Border Height="9" Width="172" HorizontalAlignment="Left" CornerRadius="4.5"
+                                    Background="{DynamicResource ControlHoverBrush}" />
+                        </Border>
+                        <StackPanel Spacing="9">
+                            <Grid ColumnDefinitions="84*,16*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="94*,6*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="44*,56*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Group 4 (bottommost, anchored near composer) -->
+                    <StackPanel Spacing="12">
+                        <Border HorizontalAlignment="Right" Width="352" Padding="15,12" CornerRadius="12"
+                                Background="{DynamicResource SubtleSurfaceBrush}">
+                            <StackPanel Spacing="8">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource ControlHoverBrush}" />
+                                <Border Height="9" Width="196" HorizontalAlignment="Left" CornerRadius="4.5"
+                                        Background="{DynamicResource ControlHoverBrush}" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Spacing="9">
+                            <Border Height="8" Width="164" HorizontalAlignment="Left" CornerRadius="4" Opacity="0.65"
+                                    Background="{DynamicResource SubtleSurfaceBrush}" />
+                            <Grid ColumnDefinitions="95*,5*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="88*,12*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="72*,28*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="46*,54*">
+                                <Border Height="9" CornerRadius="4.5" Background="{DynamicResource SubtleSurfaceBrush}" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock Text="{local:UiString '正在显示会话…'}" AutomationProperties.LiveSetting="Polite"
+                           Width="1" Height="1" Opacity="0" />
+            </Grid>
         </Grid>
         <Border Grid.Row="1" Grid.Column="1" x:Name="ScrollLatest" Classes="card" IsVisible="False" CornerRadius="14"
                 BoxShadow="0 2 7 0 #30000000" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,6">
