@@ -9360,3 +9360,15 @@ b908c9d6c552db32	packages/source-control-github/src/server/GitHubPullRequestApi.
 551cb5cd48d89242	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2291	gap_confirmed		本机审阅呈现不提供 T3 评论发布；无 GraphQL 文档和评论正文变量的组合。
 81116e6cd60b75be	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2568	gap_confirmed		没有 GitHub 评论表态写入口，未验证确认评论属于该 PR 后才表态。
 da614d296001c2cb	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	3042	gap_confirmed		桌面可读取托管标签，没有逐个 URL 编码后删除 GitHub PR 标签的动作。
+b5387041aa8b31de	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	283	gap_confirmed		桌面可显示已有关联 PR；没有 MCP 工具按 URL 把 PR 关联至调用线程及记 agent 来源。
+28715a44c322b4dd	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	337	gap_confirmed		本机 PR 发布从已知 repo/分支生成目标，不接收该 MCP 的 URL 与显式目标字段并处理冲突。
+5bb29a8959058f3e	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	376	gap_confirmed		未提供 T3 的 URL 目标 MCP 入口；没有其不完整 PR URL 参数矩阵。
+6e4493a140f54f7a	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	395	gap_confirmed		桌面没有自建 forge 的 MCP PR 链接入口，未验证主机正确但 URL 不是 PR 时的同一判定。
+cdca75221b412618	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	596	gap_confirmed		本机没有按各 PR 所属仓库选择项目并写入评审指南的 MCP 动作。
+9f28230fe44fd0fa	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	919	gap_confirmed		本机发布前校验本地提交头，未提供绑定指定远端提交头的 MCP PR merge。
+535bffb288cb280d	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	946	gap_confirmed		未提供 T3 堆叠 PR 合并；没有在已知层级逐层固定提交头的动作。
+63bd99692bd55b99	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1007	gap_confirmed		本机可读取托管状态，但没有为重新触发的检查重新开启已结算 watcher 的 MCP 路径。
+15e42e29f31bccdc	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1047	partial_verified		GitPublicationPullRequests 可从当前发布目标创建 PR；无 MCP 在用户关闭展示后仍写线程关联的生命周期。
+13c448916e70a58c	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1089	partial_verified		桌面有 WorktreeRepositorySelection 解析布局内仓库；未验证单一嵌入 repo 的 T3 MCP PR 创建入口。
+562df8fb571f7cc0	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1116	partial_verified		本机发布会验证远端并解释无可用地址；不是 T3 MCP 从无远端项目目录开始创建 PR 的合同。
+5af51c0f4f2e7974	apps/server/src/mcp/toolkits/pullRequests/handlers.test.ts	1673	gap_confirmed		桌面审阅读取可见 PR 元数据；没有 MCP 按阅读时提交头固定并发布批准的动作。
