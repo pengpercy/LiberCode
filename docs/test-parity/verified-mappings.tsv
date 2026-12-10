@@ -9847,3 +9847,13 @@ bdb6d8297979f60d	apps/server/src/peer/handoff/ThreadHandoff.test.ts	799	gap_conf
 5b5cd7d16405bd1e	apps/server/src/orchestration-v2/ThreadDeletion.test.ts	228	partial_verified		本机删除及资源清理各有状态；无 T3 在保留先前删除时间时排队 provider 与资源清理的服务事务。
 f858cf754b2996b0	apps/server/src/orchestration-v2/ThreadImportService.test.ts	100	partial_verified		WorkspaceSessionImport 可读本机原生历史并按身份导入；未对齐 T3 imported history 事件的精确一次合同。
 bf00f2381344efd8	apps/server/src/orchestration-v2/ThreadImportService.test.ts	155	partial_verified		本机可加载只读导入会话，并单独处理继续动作；未运行 T3 继续失败后仍确认此前导入成功的服务用例。
+b81dd25002e58bf9	apps/server/src/orchestration-v2/RunFinalizationQueue.test.ts	126	partial_verified		本机 checkpoint 捕获有界且可失败；没有 T3 以 capture 失败阻塞下一轮、而只在后续状态查询失败时允许启动的队列矩阵。
+f0d218860ebba583	apps/server/src/orchestration-v2/RunFinalizationQueue.test.ts	156	gap_confirmed		本机捕获是可选并限制时间，不具备 T3 运行到捕获半途的下一轮按 effect outbox 排在捕获后的合同。
+227becbbf7a985bb	apps/server/src/orchestration-v2/RunFinalizationQueue.test.ts	223	partial_verified		桌面可只回退对话并保留文件变更；未验证 T3 在活跃 checkpoint capture 中也可立即 claim 的同一路径。
+b41fc528b9a235e4	apps/server/src/orchestration-v2/RunFinalizationQueue.test.ts	231	partial_verified		本机回退文件前会核对快照及 checkout；没有 T3 带 restoreFiles 的操作在运行中 capture 后排队。
+84c1946565906a2c	apps/server/src/orchestration-v2/ThreadMessageIntake.test.ts	65	partial_verified		本机问题可关联本地附件；未实现 T3 question upload 先领取再把可读路径传给服务命令。
+98efb46dd0a2f05b	apps/server/src/orchestration-v2/ThreadMessageIntake.test.ts	103	partial_verified		本机防止不确定历史状态下丢弃待查的 claim；未证实 T3 dispatch 可能已接受时保留其上传副本的服务器合同。
+5bfbf379d970bc6d	apps/server/src/orchestration-v2/ThreadMessageIntake.test.ts	140	gap_confirmed		桌面不存在 T3 guest message intake 拥有的上传解析入口。
+e01c4501752fcc88	apps/server/src/orchestration-v2/ThreadMessageIntake.test.ts	194	partial_verified		本机保存未发送草稿的附带文件，不具备 T3 根据 provider management 权限拒绝排队 logout 但仍保留附件的同一流程。
+dbec2580a139a9f9	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1619	partial_verified		本机运行 settle 动作前核对状态与项目归属；未覆盖 T3 延迟事件发出前线程状态变动的服务矩阵。
+8a41eb87e60382d2	apps/server/src/project/WorktreeSetupTracker.test.ts	76	partial_verified		本机项目设置使用可取消的终端进程；没有 T3 bootstrap fiber 中断返回是否真在运行的接口。
