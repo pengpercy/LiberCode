@@ -9230,3 +9230,9 @@ e0727c02e2a1f1db	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1021	
 eaed292827307ebc	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1059	partial_verified		Antigravity 先等待原会话续接响应并确认空闲才发送提示；未覆盖 T3 session/load 与重放空闲时间的相同组合。
 8eb04932873ae9f8	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1092	partial_verified		Kiro 在个别场景允许设置未公布的显式模型；通用 ACP 模型预检仍以代理公告为准，非 T3 统一设置未公告模型。
 abd52e93d864527b	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1129	partial_verified		本机 ACP 启动设置有限时，缺 initialize 结果不会继续 new；未验证 T3 的具体初始化超时呈现。
+33ffb50e7f627f44	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	393	partial_verified		桌面 ProviderLaunchEnvironment 清理继承的启动变量；未按 T3 spawner 的 extendEnv 缺省配置执行完整子进程环境矩阵。
+3e12b7d0ce9b1778	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	418	partial_verified		桌面注册 ACP 可呈现认证方式供明确选择；未验证显式选择与默认 agent-managed 优先级等同于 T3 的选择器。
+a14f0911286f8f19	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	429	gap_confirmed		桌面 ACP v1 通过 stdio 提供 orchestrator，v2 预览拒绝该启动集成；没有连接上能力选择的 MCP-over-ACP。
+791b73490e87789d	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	470	gap_confirmed		桌面 ACP 会话初始化不按代理缺省 transport 公告转换用户 HTTP MCP server；不存在 T3 的该分支。
+02df7d6676a20a9d	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	529	gap_confirmed		桌面 ACP v2 是预览路径；未暴露完整 session 删除与 provider 管理接口。
+34c786b23c66e524	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	581	partial_verified		桌面有显式认证入口与重新检查实例，但未覆盖 T3 同一 ACP v2 runtime 先 typed auth 再重试 session 创建的组合。
