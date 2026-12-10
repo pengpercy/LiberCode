@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using LiberCode.Contracts;
-using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 
 namespace LiberCode.ChatUi.Smoke;
@@ -11,9 +12,12 @@ internal static partial class ChatControlChecks
     {
         var dir = Directory.CreateTempSubdirectory("libercode-checkout-guard-");
         MainWindowViewModel? workspace = null;
+        SqliteOrchestrationEngine? engine = null;
         try
         {
-            var repo = dir.CreateSubdirectory("repo").FullName;
+            var taskScope = dir.CreateSubdirectory("task-container").FullName;
+            var repo = Directory.CreateDirectory(Path.Combine(taskScope, "repo")).FullName;
+            var tools = Directory.CreateDirectory(Path.Combine(taskScope, "tools")).FullName;
             var nested = Directory.CreateDirectory(Path.Combine(repo, "src")).FullName;
             var separate = Path.Combine(dir.FullName, "separate");
             Git(repo, "init", "-b", "fixture");
@@ -26,7 +30,7 @@ internal static partial class ChatControlChecks
             Git(repo, "branch", "next");
             Git(repo, "worktree", "add", "-b", "separate", separate);
 
-            var engine = new InMemoryOrchestrationEngine();
+            engine = new SqliteOrchestrationEngine(Path.Combine(dir.FullName, "fixture.db"));
             workspace = new MainWindowViewModel(engine);
             Require(AddLocalProjectFixture(workspace, repo) is null, "disposable checkout is selected");
             var nestedProject = new ProjectOption("nested-fixture", "Nested", "Local", nested);
@@ -55,9 +59,27 @@ internal static partial class ChatControlChecks
             Require(Git(repo, "branch", "--show-current") == "next",
                 "an active sibling worktree does not lock a different checkout");
 
-            void Switch()
+            Git(repo, "checkout", "fixture");
+            Git(tools, "init", "-b", "fixture-tools");
+            var managed = new ProjectOption("managed-fixture", "Managed multi-repository task", "Local", taskScope);
+            workspace.Projects.Add(managed);
+            engine.WriteManagedWorktree(managed.Id, new ManagedProjectWorktree(taskScope, taskScope, taskScope,
+                "fixture", "fixture",
+                [
+                    new ManagedCheckout(repo, repo, Git(repo, "rev-parse", "HEAD"), "none", null),
+                    new ManagedCheckout(tools, tools, "", "none", null),
+                ], []));
+            var owner = engine.CreateThread(managed.Id, managed.Name, "Managed task fixture", model);
+            SetRow(owner with { Status = ThreadStatus.Running });
+            Git(repo, "branch", "managed-next");
+            Switch("managed-next");
+            Require(Git(repo, "branch", "--show-current") == "fixture" &&
+                    workspace.DetailsGitFeedback.Contains("Managed task fixture", StringComparison.Ordinal),
+                "a running managed task blocks the checkout of one repository inside its multi-repo folder");
+
+            void Switch(string branch = "next")
             {
-                var operation = workspace.SwitchDetailsBranchCommand.ExecuteAsync("next");
+                var operation = workspace.SwitchDetailsBranchCommand.ExecuteAsync(branch);
                 var timeout = Stopwatch.StartNew();
                 while (!operation.IsCompleted && timeout.Elapsed < TimeSpan.FromSeconds(8)) Pump(10);
                 Require(operation.IsCompleted, "the branch-switch command completed");
@@ -79,6 +101,7 @@ internal static partial class ChatControlChecks
         {
             if (workspace is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(workspace, null);
+            engine?.Dispose();
             dir.Delete(recursive: true);
         }
 

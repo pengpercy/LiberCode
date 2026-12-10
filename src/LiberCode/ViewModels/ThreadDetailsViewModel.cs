@@ -192,11 +192,23 @@ public sealed partial class MainWindowViewModel
         if (!Directory.Exists(root)) return;
         DetailsGitFeedback = "";
 
-        IReadOnlyList<GitBusyCheckout> BusyCheckouts() => Threads
-            .Where(thread => (HasArchiveBlockingRun(thread) || thread.Status == ThreadStatus.Waiting) &&
-                Projects.Any(project => project.Id == thread.ProjectId && !project.IsRemote))
-            .Select(thread => new GitBusyCheckout(ComposerDirectory(thread), thread.Title))
-            .ToArray();
+        IReadOnlyList<GitBusyCheckout> BusyCheckouts()
+        {
+            var busy = new List<GitBusyCheckout>();
+            foreach (var thread in Threads.Where(thread => HasArchiveBlockingRun(thread) || thread.Status == ThreadStatus.Waiting))
+            {
+                if (!Projects.Any(project => project.Id == thread.ProjectId && !project.IsRemote)) continue;
+                var directory = ComposerDirectory(thread);
+                busy.Add(new(directory, thread.Title));
+                // A task container can own several checkouts without itself
+                // being a Git checkout. Use its registered paths, not a
+                // broader path prefix that would include unrelated repos.
+                if (PersistentEngine?.ReadManagedWorktree(directory) is { Host: null or "" } task)
+                    foreach (var checkout in task.Checkouts)
+                        busy.Add(new(checkout.Path, thread.Title));
+            }
+            return busy;
+        }
 
         bool MatchesView() => CurrentProject is { IsRemote: false } &&
             LiberCode.Core.Projects.ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
