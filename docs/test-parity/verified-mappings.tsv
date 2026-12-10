@@ -8833,3 +8833,21 @@ db4b96bb5f4779ef	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 d9c1a7276e23a063	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	18233	gap_confirmed		DelegationCoordinator 不单独取消原生子项；无等待原生确认后按工作流取消成员而让根轮和查询保留。
 a11484779f91a812	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	18590	partial_verified		ConversationPreview 结算时中断本轮原生子项；无按根错误和中断分别投影工作流成员树且保留可复用线程。
 17eaba5ffa57f699	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	19456	partial_verified		ClaudeLiveQuery.DisposeCoreAsync 停止进程、取消寿命并释放输出；未验证 SDK 生成器悬挂读取随作用域关闭的同场景。
+0629bd09923e67fc	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	450	gap_confirmed		AcpClientDriver 配置重定向并直接启动，不按平台选择自有 ACP 进程的分离标志。
+436145aee1c4c26b	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	1152	partial_verified		AcpClientDriver 可由有限用量和错误证据改写终态；无通用结果检查、持久化损坏会话及与停止竞态的状态。
+6500346dd0ead887	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	1328	gap_confirmed		AcpClientDriver 对响应直接生成终态；无可恢复结果失败驱动一次补送、第二次失败终止及重试标记。
+4be59a4a749fe1ea	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	1447	partial_verified		AcpClientDriver 按 RPC 标识分首提示及跟进，未覆盖同方法回放 FIFO、旧提示取消但不结束当前跟进。
+875f740c7b9a14cd	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2301	partial_verified		AcpClientDriver 只在支持驱动用特定原生模式；未覆盖同一会话按不同模式标识往返同时更新提示指令。
+360d3ffab74761bd	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2592	partial_verified		AcpClientDriver 区分响应错误与无结果退出；未覆盖主动取消后按退出情况分流及悬置工具结算。
+1a56b2d8e8bdfd8d	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2625	partial_verified		AcpPreviewTurn 投影压缩更新，无仅成功时标记下次普通提示补注且斜杠命令不消耗标记的规则。
+13d5c034a99e1516	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2694	gap_confirmed		AcpPreviewTurn 可投影压缩，Composer 对原生压缩范围校验只面向 Pi；无确认重新加载的 ACP 目标命令。
+f66a6d0c72d3424f	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2735	partial_verified		AcpPreviewTurn 会在未确认旧会话时于发送前结束不新建；未把重开失败分类为可恢复会话而区别提示拒绝。
+566bb51b14db3e7d	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	4665	partial_verified		AcpPreviewTurn 有标识时只走续接并核验身份及空闲；无独立持久线程启动、读回放快照且后续恢复不重复请求的完整契约。
+ef795c2e99402470	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	4932	partial_verified		AcpPreviewTurn 无续接标识时可新建并投影身份；无目标耗尽强制换身份而保留规范线程及提升版本的恢复。
+a65cda530ac5f78f	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5022	partial_verified		AcpPreviewTurn 续接核验失败时不新建；不对应旧标识失效后创建一个替代身份并拒绝旧标识后续声明。
+013802c1e6c27e75	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5120	partial_verified		AcpPreviewTurn 每轮新建并清理进程；无持久运行时异常退出后新实例按启动、恢复及运行顺序投影。
+c906e4f0da63c353	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5218	gap_confirmed		AcpPreviewTurn 有启动与回执截止，无按同会话有效进展刷新且超时后可继续下一轮的静默期限。
+94839f21dd541df0	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5255	gap_confirmed		AcpPreviewTurn 无按主机睡眠排除已达期限时间的提示静默计时。
+8b83e49bf4f87e2a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5307	partial_verified		AcpClientDriver 会结束启动计时并能投影工具终态，未按工具活动暂停及重置空闲期限。
+20f92d14f2b3167e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5345	gap_confirmed		AcpPreviewTurn 发送单次提示并不在不确定时重发；无明确忙碌拒绝后的延迟重试。
+50ebf28e157396d6	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5422	partial_verified		AcpClientDriver 在结果前退出发错误并清理连接；无替代提示独立静默超时且后续轮完成的组合。
