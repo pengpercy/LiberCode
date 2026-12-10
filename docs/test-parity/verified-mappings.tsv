@@ -9414,3 +9414,14 @@ ea88b932af0ab287	apps/desktop/src/preview/Manager.test.ts	1803	gap_confirmed		�
 b92ffbfe9b830708	apps/desktop/src/preview/Manager.test.ts	1859	gap_confirmed		没有 Chromium 预览的人类输入所有权或最后一次输入决定的空闲截止。
 545ae6d59c9c81bb	apps/desktop/src/preview/Manager.test.ts	1984	gap_confirmed		桌面静态预览不创建画中画 guest，没有关闭启动中的画中画并继续新开的管理器。
 c1842f5e20e47b01	apps/desktop/src/preview/Manager.test.ts	2059	gap_confirmed		桌面不运行 DOM 或 iframe，未实现子框架导航时继续元素选择。
+679402be9d4abb8f	apps/desktop/src/preview/Manager.test.ts	52	partial_verified		桌面本机静态预览验证可读地址且不交给 Chromium guest；没有脚本弹窗按可加固 scheme 返回窗口的入口。
+dfc03b0ba3ab02ba	apps/desktop/src/preview/Manager.test.ts	61	partial_verified		桌面静态读取有地址范围及内容限制；未运行 T3 对页面不能原地打开的本地和 inline scheme 的 Chromium 导航测试。
+a0c6a6a1838fe72f	apps/desktop/src/preview/Manager.test.ts	636	gap_confirmed		静态预览不执行页面脚本；没有中断占用 Chromium 事件循环页面后再导航的浏览器管理器。
+86b5ec67dc518f74	apps/desktop/src/preview/Manager.test.ts	1221	gap_confirmed		桌面静态预览不管理 Chromium debugger，因此不会自动重挂已断开的调试会话。
+5d03f1c6141a970d	apps/desktop/src/preview/Manager.test.ts	1362	gap_confirmed		无 Chromium guest 视频帧捕获，不会按录制生命周期解除浏览器节流。
+df54959eabc563fd	apps/desktop/src/preview/Manager.test.ts	1691	gap_confirmed		桌面未实现多会话预览录制，不为并发录制分别发放 tab frame。
+dfaeb7fb7f5df4da	apps/desktop/src/preview/Manager.test.ts	1788	gap_confirmed		桌面没有 browser recording stream 供拥有发起帧的前端领取。
+fd36c40a2d28a67a	apps/desktop/src/preview/Manager.test.ts	2126	gap_confirmed		本机没有 DOM 选取器和与实时选取关联的 annotation send grant。
+5248f4560fc726e2	apps/desktop/src/preview/Manager.test.ts	2377	partial_verified		本机静态预览对可读文件和归属做检查；无 T3 Chromium 已保存录制被符号链接或替换后重新验证读取的路径。
+3511be69eda12ad9	apps/desktop/src/preview/Manager.test.ts	2402	partial_verified		本机预览可在读取前核对文件大小；未覆盖 Chromium 录制文件请求上限及应用上限的取值组合。
+20168df65099830e	apps/desktop/src/preview/Manager.test.ts	2431	gap_confirmed		桌面没有 T3 浏览器录制产物目录和限制该目录内文件显露的 IPC。
