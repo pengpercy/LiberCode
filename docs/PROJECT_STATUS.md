@@ -3811,3 +3811,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: editorPreferences.test.ts:55. URI fragment positions take precedence without consuming a literal colon suffix.
 - Regression covers matching the correct known file, rejecting a same-stem distractor, escaped spaces/colons, and keeping line and column separate.
+
+### W546: Explain a safe way to recover a blocked branch switch
+
+- Original parity rework: GitVcsDriverCore.test.ts:6462. A Git refusal to overwrite local work is shown as a localized actionable notice; no automatic stash or discard.
+- Real disposable Git fixture verifies branch and work remain untouched and the notice clears after an explicit stash and successful manual retry.

@@ -95,6 +95,26 @@ internal static partial class ChatControlChecks
             Require(Git(repo, "branch", "--show-current") == "tracked-next",
                 "an idle tracked-folder thread does not keep the checkout locked");
 
+            var edit = Path.Combine(repo, "README");
+            Git(repo, "checkout", "-b", "conflicting");
+            File.WriteAllText(edit, "conflicting branch");
+            Git(repo, "commit", "-am", "change readme");
+            Git(repo, "checkout", "tracked-next");
+            File.WriteAllText(edit, "unsaved local work");
+
+            Switch("conflicting");
+            Require(Git(repo, "branch", "--show-current") == "tracked-next" &&
+                    File.ReadAllText(edit) == "unsaved local work", "a blocked branch switch preserves HEAD and edits");
+            Require(workspace.DetailsGitFeedback is
+                    "本地改动会被覆盖，未切换分支。请先提交或储藏改动，再重试。" or
+                    "Switching branches would overwrite local changes. Commit or stash them, then try again.",
+                "A blocked branch switch shows localized guidance instead of a raw Git error");
+
+            Git(repo, "stash", "push", "--", "README");
+            Switch("conflicting");
+            Require(Git(repo, "branch", "--show-current") == "conflicting" && workspace.DetailsGitFeedback == "",
+                "the switch succeeds and clears the notice after the user puts changes aside");
+
             void Switch(string branch = "next")
             {
                 var operation = workspace.SwitchDetailsBranchCommand.ExecuteAsync(branch);

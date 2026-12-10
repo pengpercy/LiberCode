@@ -32,7 +32,7 @@ public sealed record GitCheckoutIdentity(string Repository, string RelativePath,
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
 public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle);
 public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, string? BlockingThreadTitle = null,
-    bool WorkspaceChanged = false);
+    bool WorkspaceChanged = false, bool LocalChangesWouldBeOverwritten = false);
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
@@ -82,7 +82,12 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         // rather than use an older snapshot of which threads own the workspace.
         if (!stillSelected() || !busy.SequenceEqual(readBusy()))
             return new(false, WorkspaceChanged: true);
-        var (code, _, error) = await RunGitAsync(directory, ["checkout", branch], ct);
+        var (code, _, error) = await _machine.RunAsync(directory, "git", ["checkout", branch], ct,
+            environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
+        if (code != 0 && error.Split('\n').Any(line =>
+                line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal) ||
+                line.StartsWith("error: The following untracked working tree files would be overwritten by checkout:", StringComparison.Ordinal)))
+            return new(false, LocalChangesWouldBeOverwritten: true);
         return new(code == 0, error.TrimEnd());
     }
 
