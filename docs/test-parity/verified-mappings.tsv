@@ -10034,3 +10034,19 @@ bd86f051f654fb12	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	42
 7c8d079baa3ff2a3	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	502	platform_specific		本机没有 Electron primary 与 WSL 后端并行初始化共享此 bootstrap token 的架构。
 a523a68752be1e3d	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	517	gap_confirmed		本机未映射 T3 每次 WSL 后端启动绑定专属 readiness probe 的流程。
 4fa089af13ce3b05	apps/desktop/src/backend/DesktopBackendConfiguration.test.ts	555	gap_confirmed		未发现本机 Windows 与 WSL 后端跨重启共享 T3 host scope 的持久化形状。
+47a80be6be76cc49	apps/desktop/src/backend/DesktopBackendManager.test.ts	223	platform_specific		本机不使用 Electron 后端管理器，未对应其 HTTP ready 与 stop 通知同一组等待者的时序。
+fa572ace41be5a91	apps/desktop/src/backend/DesktopBackendManager.test.ts	265	platform_specific		本机无成对 Electron 后端就绪轮询与启动身份核对合同。
+26270e0e2a6a1a76	apps/desktop/src/backend/DesktopBackendManager.test.ts	319	platform_specific		本机 provider 采用独立传输，不使用 Electron 后端 fd3 和 fd4 组合。
+6d07f22ce31d04ff	apps/desktop/src/backend/DesktopBackendManager.test.ts	443	gap_confirmed		本机未映射 T3 的 WSL 后端就绪及 Windows Tailscale 发布。
+9f4abeeb0204b08a	apps/desktop/src/backend/DesktopBackendManager.test.ts	562	platform_specific		本机没有 Electron DesktopBackendManager 的控制通道 ready 协议。
+cc409fc0476a3c37	apps/desktop/src/backend/DesktopBackendManager.test.ts	599	partial_verified		本机 provider 生命周期可以终止并排空输出；未映射 T3 后端停止期间待处理输出的核心测试。
+621107764527479e	apps/desktop/src/backend/DesktopBackendManager.test.ts	705	partial_verified		本机相应 provider 进程有启动和结束能力；未验证后端 teardown 收到新启动请求的重启时序。
+a4d96b9dfcac33b4	apps/desktop/src/backend/DesktopBackendManager.test.ts	766	platform_specific		本机不运行 T3 Electron 后端管理器及其状态目录争用通知。
+704a462af313bf18	apps/desktop/src/backend/DesktopBackendManager.test.ts	978	partial_verified		本机有子进程退出等待与超时；未映射 T3 应用退出后再等待单独 JS 后端的完整合同。
+0807c85f5c5cca2f	apps/desktop/src/shell/DesktopShellEnvironment.test.ts	543	partial_verified		本机 provider 从宿主环境读取 PATH；未映射登录 shell 补入 SSH_AUTH_SOCK 和 DO_NOT_TRACK 的组合。
+5e65498db64cbf77	apps/desktop/src/shell/DesktopShellEnvironment.test.ts	594	gap_confirmed		未找到本机启动时从登录 shell 补齐缺失 CA 信任变量的流程。
+fa2e4d1b4a4f1b88	apps/desktop/src/shell/DesktopShellEnvironment.test.ts	678	partial_verified		本机可从 PATH 及若干目录查找 provider；未对应登录 shell 探测超时后的第二次 PATH 恢复。
+7a1767c00e37953d	apps/desktop/src/shell/DesktopShellEnvironment.test.ts	781	gap_confirmed		未找到本机在 Windows 启动时从 PowerShell profile 合并环境的对应逻辑。
+3577d8215226ab37	apps/desktop/src/shell/DesktopShellEnvironment.test.ts	840	gap_confirmed		未找到本机 PowerShell profile 加载失败后标记启动准备未完成的状态。
+357bc7ccb17935d0	apps/desktop/src/shell/DesktopShellEnvironment.test.ts	864	gap_confirmed		未找到本机在 PowerShell 7 profile 首次探测超时或失败时恢复 PATH 的重试。
+aaa93da9541db47e	apps/desktop/src/shell/DesktopShellEnvironment.test.ts	919	gap_confirmed		未映射 T3 在 Windows 进程缺少 launcher 遥测开关时，从已保存用户环境应用 opt-out。
