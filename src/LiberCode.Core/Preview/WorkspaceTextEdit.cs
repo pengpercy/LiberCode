@@ -52,6 +52,7 @@ public static class WorkspaceTextEdit
             if (encoded.Length + preamble.Length > MaximumBytes) return WorkspaceTextSaveOutcome.Unavailable;
             var current = await ReadAsync(snapshot.FilePath, snapshot.Root, token).ConfigureAwait(false);
             if (!Matches(snapshot, current)) return WorkspaceTextSaveOutcome.Changed;
+            if (!CanWriteExisting(snapshot.FilePath)) return WorkspaceTextSaveOutcome.Unavailable;
 
             var folder = Path.GetDirectoryName(snapshot.FilePath)!;
             var temp = Path.Combine(folder, $".libercode-edit-{Guid.NewGuid():N}.partial");
@@ -65,6 +66,7 @@ public static class WorkspaceTextEdit
 
             current = await ReadAsync(snapshot.FilePath, snapshot.Root, token).ConfigureAwait(false);
             if (!Matches(snapshot, current)) return WorkspaceTextSaveOutcome.Changed;
+            if (!CanWriteExisting(snapshot.FilePath)) return WorkspaceTextSaveOutcome.Unavailable;
             token.ThrowIfCancellationRequested();
             if (OperatingSystem.IsWindows()) File.Replace(temp, snapshot.FilePath, null);
             else File.Move(temp, snapshot.FilePath, overwrite: true);
@@ -84,6 +86,15 @@ public static class WorkspaceTextEdit
                 catch (UnauthorizedAccessException) { }
             }
         }
+    }
+
+    private static bool CanWriteExisting(string path)
+    {
+        if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly)) return false;
+        // An atomic rename only needs directory access. Check the actual
+        // selected file's write access too, without truncating or touching it.
+        using var handle = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        return handle.CanWrite;
     }
 
     private static bool Matches(WorkspaceTextSnapshot expected, WorkspaceTextSnapshot? actual) =>
