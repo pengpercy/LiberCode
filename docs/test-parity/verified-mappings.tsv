@@ -9601,3 +9601,15 @@ be9bf239a248912e	infra/relay/src/agentActivity/FcmDeliveries.test.ts	377	platfor
 2354a9242d3b9d31	infra/relay/src/agentActivity/FcmDeliveries.test.ts	416	platform_specific		本机可显示 Unicode，但无 Android 通知载荷字节预算和分组路由编码。
 61365dce883434e3	infra/relay/src/agentActivity/FcmDeliveries.test.ts	448	platform_specific		桌面完成状态不送入 FCM，不能检测此前无关通知卡时继续发送快速完成提醒。
 141b9a517679f82a	infra/relay/src/agentActivity/FcmDeliveries.test.ts	464	platform_specific		本机不起 Android 推送批次；不能按单条 FCM 失败重试且继续其余条目。
+51db58f572a6da48	apps/server/src/peer/handoff/HandoffGit.test.ts	1154	gap_confirmed		本机会话上下文交接不是跨机器 Git 传输，不打包未推送提交及工作区编辑、删除和新增文件。
+51b7ebf4cfc525b0	apps/server/src/peer/handoff/HandoffGit.test.ts	1207	gap_confirmed		桌面会话交接不搬运 Git index，无法同时保留与工作区不一致的暂存版本。
+15661d0c0e254e22	apps/server/src/peer/handoff/HandoffGit.test.ts	1240	gap_confirmed		没有跨环境工作树打包，未传输强制纳入的忽略文件上未暂存编辑。
+98cedefae51f07be	apps/server/src/peer/handoff/HandoffGit.test.ts	1274	gap_confirmed		没有跨环境剪切工作区时处理被跟踪文件变目录而不带走忽略内容的专用流程。
+0acc6ba580c137f2	apps/server/src/peer/handoff/HandoffGit.test.ts	1296	gap_confirmed		本机不保存跨环境 Git move 的中断接收状态，未覆盖在重试时继承此前留下的引用。
+a1767ce525155e29	apps/server/src/peer/handoff/HandoffGit.test.ts	1338	partial_verified		桌面工作树发布和恢复会检查分支头变化；未验证 T3 handoff 目标分支移动时完全不修改接收端。
+ab79a5b7b91a1f9e	apps/server/src/peer/handoff/HandoffGit.test.ts	1377	partial_verified		本机工作树创建失败可回滚明确拥有的 Git 项；未覆盖 T3 推进落后目标分支后因后续步骤失败还原。
+2c3629a3d2edbba0	apps/server/src/peer/handoff/HandoffGit.test.ts	1426	gap_confirmed		本机交接只附加会话信息；没有从线程子目录搬运整个 Git 工作树及其内容。
+5cdba27ff6d980e9	apps/server/src/peer/handoff/HandoffGit.test.ts	1538	gap_confirmed		未发现跨机器应用只在另一 remote 可达提交并整体撤销的 Git handoff。
+f21e4c74fff9f641	apps/server/src/peer/handoff/HandoffGit.test.ts	1604	gap_confirmed		没有 T3 handoff bundle 接收前取基底及拒绝超限包的流程。
+5a09179472841d30	apps/server/src/peer/handoff/HandoffGit.test.ts	1654	gap_confirmed		桌面交接不计算非 origin remote 已具备对象或由该远端取回 base 的传输差。
+092390d313e8c485	apps/server/src/peer/handoff/HandoffGit.test.ts	1694	partial_verified		本机发布支持按配置识别 fork、remote 与上游；不搬运只由跟踪 fork remote 提供的提交。
