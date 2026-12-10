@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.39
+
+### 中文
+
+- **优化会话切换速度与交互手感**：点击侧栏会话时仅增量更新受影响的行，并将时间线容器重置延后至切换反馈上屏后执行，点击响应显著加快；修复切换时选中高亮滑动动画丢失或卡顿的问题，连续快速切换时从当前位置平滑接续。
+- **新增全可视区聊天骨架屏**：切换会话期间在聊天区展示覆盖整个可视区域的多组差异化骨架占位（包含提问气泡、工作摘要、多行正文及代码块卡片）并附带轻量呼吸动效（遵循系统减少动态效果设置），正文就绪后短暂淡入；打开新会话直接定位到最新消息，返回之前阅读到一半的会话仍恢复原阅读位置。
+- **优化 Markdown 渲染与本地图片缓存**：为 Markdown 中的本地图片预览增加基于路径、修改时间与文件大小的 LRU 缓存，避免切回会话时重复从磁盘解码缩放图片；修复虚拟化复用容器时误重渲旧会话正文的问题，跳过不可见与未变化内容的冗余渲染。
+- **精简左侧会话列表鼠标反馈**：去掉普通会话、已收尾会话与搜索结果行在鼠标悬停和按下时的背景与标题高亮，保留点击选中与键盘导航的清晰状态提示。
+- **修复 Linux AppImage 终端环境与 MCP 文本分页**：在 Linux AppImage 下启动内置终端时自动剥离继承自 AppImage 挂载目录的环境变量，避免遮蔽系统命令和库；修复 MCP 线程文本分页读取可能拆断表情符号等 Unicode 代理对的问题，并补充 `textTruncated` 字段。
+- **改进发布构建缓存与测试覆盖**：为 Windows、macOS 与 Linux 安装包加入按平台输入哈希区分的 CI 缓存，拆分 Windows 打包工作流以减少重复构建；同步合并 T3 对齐分支，补充 ACP、Codex 提问、工作树发布与线程通信等回归测试。
+
+### English
+
+- **Faster conversation switching and smoother sidebar motion**: Sidebar clicks now update only the affected rows and defer timeline container teardown until after the selection feedback paints, making clicks feel much snappier. Restore smooth selection-highlight sliding that continues cleanly from its current position during rapid switching.
+- **Full-viewport chat skeleton screen**: Show a multi-group, viewport-filling conversation skeleton (user bubbles, work summary bars, varied prose lines, and a code card placeholder) with a subtle breathing pulse (respecting reduced-motion preferences) while switching conversations, followed by a brief fade-in when the transcript is ready. Opening a conversation lands directly on the latest turn while returning to an earlier scroll position restores the exact reading anchor.
+- **Markdown rendering and local image caching**: Add an LRU preview cache keyed by path, modification time, and file size for local Markdown images so revisiting conversations avoids re-decoding images on the UI thread. Prevent virtualized container recycling from re-rendering the outgoing turn's Markdown and skip redundant renders for hidden or unchanged content.
+- **Cleaner sidebar row hover and press styling**: Remove background and title highlight changes on mouse hover and press for regular, settled, and search-result conversation rows while keeping selection and keyboard navigation indicators intact.
+- **Linux AppImage terminal isolation and MCP pagination fix**: Strip inherited AppImage mount environment variables when launching the integrated terminal on Linux so system tools and libraries are not shadowed. Preserve UTF-16 surrogate pairs (such as emoji) across MCP thread text pagination and include explicit `textTruncated` metadata.
+- **CI installer caching and parity test coverage**: Cache Windows, macOS, and Linux release installers by per-platform build input hash and split Windows packaging into a dedicated workflow while keeping version verification on every run. Merge the T3 parity branch with expanded regression coverage for ACP, Codex questions, worktree evidence, and thread communication.
+
 ## 0.1.38
 
 ### 中文
