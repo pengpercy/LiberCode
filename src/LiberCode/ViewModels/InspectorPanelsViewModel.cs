@@ -450,7 +450,8 @@ public sealed partial class MainWindowViewModel
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
-            var entries = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
+            var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, timeout.Token);
+            var entries = snapshot.Entries;
             var checkoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative)
                 ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token)
                 : null;
@@ -466,7 +467,9 @@ public sealed partial class MainWindowViewModel
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
                 ApplyInspectorDiffRows(root, DiffCompareRef, entries, checkoutRoot);
-                InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
+                InspectorWorkspaceStatus = snapshot.OmitsOversizedUntracked
+                    ? UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。")
+                    : entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
             });
         }
         catch (Exception error)

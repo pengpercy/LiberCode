@@ -288,6 +288,28 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.Equal(3, rows.Count);
     }
 
+    [Fact]
+    public async Task WorkspaceDiffOmitsOversizedUntrackedFileButKeepsTheOtherChanges()
+    {
+        await SetupMetadataFixture();
+        var tracked = Path.Combine(_checkout.FullName, "README.md");
+        await File.WriteAllTextAsync(tracked, "# original\n");
+        await Git("add", "--", "README.md");
+        await Git("commit", "-m", "add readme");
+        await File.WriteAllTextAsync(tracked, "# tracked change\n");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "ordinary.txt"), "new\n");
+        var oversized = Path.Combine(_checkout.FullName, "large.data");
+        using (var sparse = File.Create(oversized))
+            sparse.SetLength(257L * 1024 * 1024);
+
+        var rows = await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName);
+
+        Assert.DoesNotContain(rows, row => row.RelativePath == "large.data");
+        Assert.Contains(rows, row => row.RelativePath == "ordinary.txt" && row.AddedLines == 1);
+        Assert.Contains(rows, row => row.RelativePath == "README.md" && row.Lines.Any(line => line.Content == "# tracked change"));
+        Assert.Equal(257L * 1024 * 1024, new FileInfo(oversized).Length);
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");

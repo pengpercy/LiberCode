@@ -19,6 +19,8 @@ public sealed record GitFileDiffEntry(
     public bool IsGitLink { get; init; }
 }
 
+public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked);
+
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
@@ -159,8 +161,13 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         return stdout;
     }
 
-    public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default)
+    public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default) =>
+        (await GetWorkspaceFileDiffSnapshotAsync(workingDirectory, ct)).Entries;
+
+    public async Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory, CancellationToken ct = default)
     {
+        const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
+        var omitsOversizedUntracked = false;
         var entries = new List<GitFileDiffEntry>();
         var rawDiff = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct);
         ParseMultiFileUnifiedDiff(rawDiff, entries);
@@ -197,6 +204,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                 try
                 {
                     var fi = new FileInfo(full);
+                    if (fi.Exists && fi.Length > reviewUntrackedMaxBytes)
+                    {
+                        omitsOversizedUntracked = true;
+                        continue;
+                    }
                     if (fi.Exists && fi.Length <= 256 * 1024)
                     {
                         var text = await File.ReadAllTextAsync(full, ct);
@@ -217,7 +229,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             }
         }
 
-        return entries;
+        return new(entries, omitsOversizedUntracked);
     }
 
     private static void ParseMultiFileUnifiedDiff(string rawDiff, List<GitFileDiffEntry> entries)

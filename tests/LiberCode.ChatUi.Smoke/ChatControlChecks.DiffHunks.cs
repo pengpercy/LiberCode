@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void DiffHunks()
+    internal static void DiffHunks(bool oversizedUntracked = false)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         var sandbox = Directory.CreateTempSubdirectory("libercode-diff-hunks-ui-");
@@ -38,6 +38,12 @@ internal static partial class ChatControlChecks
             edit[3] = "not staged";
             edit[23] = "stage this";
             File.WriteAllText(file, string.Join('\n', edit) + "\n");
+            if (oversizedUntracked)
+            {
+                File.WriteAllText(Path.Combine(root, "ordinary.txt"), "new\n");
+                using var largest = File.Create(Path.Combine(root, "large.data"));
+                largest.SetLength(257L * 1024 * 1024);
+            }
             var originalIndex = File.ReadAllBytes(Path.Combine(root, ".git/index"));
 
             var engine = new InMemoryOrchestrationEngine();
@@ -51,6 +57,18 @@ internal static partial class ChatControlChecks
             window = new Window { Width = 640, Height = 690, Content = inspector };
             window.Show();
             workspace.SelectInspectorTabCommand.Execute("Diff");
+            if (oversizedUntracked)
+            {
+                Wait(() => !workspace.IsDiffLoading && workspace.InspectorDiffFiles.Count >= 2,
+                    "tracked and ordinary untracked changes load in the native Diff panel");
+                Require(workspace.InspectorDiffFiles.All(row => row.RelativePath != "large.data") &&
+                    workspace.InspectorDiffFiles.Any(row => row.RelativePath == "ordinary.txt"),
+                    "the actual diff does not show the oversized untracked file");
+                var notice = workspace.InspectorWorkspaceStatus;
+                Require(notice.Contains("256 MiB", StringComparison.Ordinal) && File.Exists(Path.Combine(root, "large.data")),
+                    "visible notice explains the omission without touching the actual file");
+                return;
+            }
             Wait(() => workspace.InspectorDiffFiles.Count == 1, "the actual diff inspection loads the file");
 
             ClickVisible(Control<Button>("OpenDiffHunksButton"));

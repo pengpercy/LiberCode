@@ -553,6 +553,11 @@ if (only == "diff-file-preview")
     ChatControlChecks.DiffFilePreview();
     return 0;
 }
+if (only == "diff-oversized-untracked")
+{
+    ChatControlChecks.DiffHunks(oversizedUntracked: true);
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();
