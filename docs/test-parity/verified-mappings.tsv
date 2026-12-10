@@ -9857,3 +9857,15 @@ b41fc528b9a235e4	apps/server/src/orchestration-v2/RunFinalizationQueue.test.ts	2
 e01c4501752fcc88	apps/server/src/orchestration-v2/ThreadMessageIntake.test.ts	194	partial_verified		本机保存未发送草稿的附带文件，不具备 T3 根据 provider management 权限拒绝排队 logout 但仍保留附件的同一流程。
 dbec2580a139a9f9	apps/server/src/orchestration-v2/ThreadSettlementService.test.ts	1619	partial_verified		本机运行 settle 动作前核对状态与项目归属；未覆盖 T3 延迟事件发出前线程状态变动的服务矩阵。
 8a41eb87e60382d2	apps/server/src/project/WorktreeSetupTracker.test.ts	76	partial_verified		本机项目设置使用可取消的终端进程；没有 T3 bootstrap fiber 中断返回是否真在运行的接口。
+1808cc8293db5c04	apps/server/src/peer/PeerThreadRelay.test.ts	122	gap_confirmed		本机可读持久线程；没有通过 T3 peer relay 传输其快照与活动项并随远端停止而结束的服务。
+6cd68b73bc51404a	apps/server/src/peer/PeerThreadRelay.test.ts	159	gap_confirmed		本机没有向 relay 客户端转发链接环境关闭流的协议。
+e30dc00a9259dd2d	apps/server/src/peer/PeerThreadRelay.test.ts	174	gap_confirmed		桌面无 T3 peer relay 会话范围的远程线程读取入口。
+567d920fba3ce3ec	apps/server/src/peer/PeerThreadRelay.test.ts	210	gap_confirmed		桌面读取本机线程不需要跨环境转发拒绝原因；没有 T3 的该服务通道。
+a424e7468460d4fd	apps/server/src/peer/PeerThreadRelay.test.ts	253	partial_verified		本机只读投影有类型和版本边界；未实现 relay 接收比自身新的环境时过滤不能透传的消息。
+ea5d54f5ebdeba74	apps/server/src/peer/PeerThreadRelay.test.ts	298	gap_confirmed		本机无 peer 线程 relay 的紧凑 wire 和 HTTP 压缩直播协商。
+fbc4884fc873da67	packages/client-runtime/src/state/resumeThread.test.ts	40	partial_verified		本机额度恢复可确认原生轮再处理等待项；未验证 T3 继续 limited run 后才恢复 held queue 的客户端排序。
+8669f0aec35e4e87	packages/client-runtime/src/state/resumeThread.test.ts	52	partial_verified		本机续接失败通常保留待处理队列；尚未运行 T3 continuation 失败不 resume 的同一调度。
+be934ccf659c6ff9	packages/client-runtime/src/state/resumeThread.test.ts	60	partial_verified		本机会在续接路由中使用选择的 provider 和模式；未证实 T3 模式变更先持久化再续轮的两步客户端操作。
+ca3224e36de8cc58	packages/client-runtime/src/state/resumeThread.test.ts	77	partial_verified		本机有独立的队列恢复入口；未用 T3 在无需续轮时直接恢复 held queue 的分支验证。
+f65e0bde116b8cab	apps/server/src/orchestration-v2/ProjectCommands.test.ts	87	partial_verified		本机项目绑定校验工作区归属；未验证 T3 活跃项目已经持有根路径时拒绝另一项目的命令入口。
+3bfa863b2588158f	apps/server/src/orchestration-v2/ProjectCommands.test.ts	123	partial_verified		桌面项目有持久创建和更新；不存在 T3 的服务命令同时规定创建必须不存在、其他操作必须存在的测试入口。
