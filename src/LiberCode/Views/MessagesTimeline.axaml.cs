@@ -740,6 +740,14 @@ public partial class MessagesTimeline : UserControl
         args.Handled = AnimateScrollInput(-args.Delta.Y * 50, 140);
     }
 
+    internal bool NavigatePageFromComposer(Key key) =>
+        IsEffectivelyVisible && MessageScroll.Viewport.Height > 0 && (key switch
+        {
+            Key.PageUp => AnimateScrollInput(-MessageScroll.Viewport.Height, 230),
+            Key.PageDown => AnimateScrollInput(MessageScroll.Viewport.Height, 230),
+            _ => false
+        });
+
     private void AnimateScrollKeys(object? sender, KeyEventArgs args)
     {
         if (args.KeyModifiers != KeyModifiers.None || HasNestedVerticalScroll(args.Source)) return;

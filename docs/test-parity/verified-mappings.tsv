@@ -770,7 +770,7 @@ f73e5657b2ac898d	apps/web/src/components/chat/markdownStreamBlocks.test.ts	67	ga
 605c374a2b7fd2bf	apps/web/src/components/chat/optimisticUserMessages.test.ts	44	partial_verified	ConversationPreview.cs	原生同一已准备回合更新到正式投影；没有独立客户端队列确认或媒体转接。
 b133cb68d7fe58e0	apps/web/src/components/chat/optimisticUserMessages.test.ts	61	partial_verified	MainWindowViewModel.cs	原生切换会话时换可见投影，但仍保留原会话的存续回合状态。
 30c0275567dfd816	apps/web/src/components/chat/optimisticUserMessages.test.ts	70	partial_verified	ConversationPreview.cs	原生迟到数据不会出现在非所属会话的视图，后台所属对象仍可更新，不是网页丢弃策略。
-56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	gap_confirmed		原生时间线 PageUp/Down 只处理自己子树；输入框到顶或底不会转交，滚轮边缘不是键盘路径。
+56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.ComposerPageBoundary.cs:ComposerPageBoundary	Actual native key input leaves PageUp/PageDown to the overflowing composer while it can scroll, then moves the conversation at the corresponding edge without changing focus. Browser event helper implementation is not shared.
 2dfb2582371ee58f	apps/web/src/components/chat/preparingComposerImages.browser.test.tsx	49	partial_verified	ComposerAttachmentImport	准备过程中保存草稿和阻止提前送出，但没有完成后续发。
 134de3d09d3ac9e9	apps/web/src/components/chat/preparingComposerImages.test.ts	24	partial_verified	ComposerAttachmentImport.cs; ComposerViewModel.cs	原生有准备和取消，期间拒绝发送；没有网页暂存后自动续发。
 9a21b85cf0e07ed8	apps/web/src/components/chat/preparingComposerImages.test.ts	65	gap_confirmed	-	原生校验所有权与显示进度，不等价网页对编辑和取消的待发监听结果。
