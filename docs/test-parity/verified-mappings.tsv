@@ -9583,3 +9583,8 @@ ae3050f0ad52e50d	apps/server/src/orchestration-v2/Orchestrator.control-reads.tes
 b84811dd8224d425	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1572	gap_confirmed		未发现 T3 子任务询问唤醒的过期检查和漏终态事件处理的本机对应路径。
 7a150eb68e0a2e8b	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1795	partial_verified		本机历史导入认识 provider/会话身份；未核验同一原生会话不同 provider 记录在 T3 导入矩阵中保持独立。
 b49fd1383fcc3764	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	1951	partial_verified		本机委派保存明确的父任务和工作回执；未运行 T3 子任务从开始、完成到跟进均不读父线程历史的服务测试。
+d2e247560765c943	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	88	partial_verified		本机对 provider 选择变化有按轮启用或不复用的判断；未覆盖 T3 运行中实例、更换模型后续轮及重启的完整命令矩阵。
+7444d9ca01e92322	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2669	partial_verified		本机有针对队列与元数据的读取路径；未运行 T3 长线程历史完全不被命令遍历的带观测夹具。
+6e1174ef70169a2e	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2674	partial_verified		本机工作区绑定与运行时身份分别记录；未核验 T3 运行中绑定新工作树仍保持原 provider session 的组合。
+45188c79979cbb8f	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2815	partial_verified		本机发送前在必要时等待工作树恢复及 setup；没有 T3 已接受 launch 正准备时把下一条消息作为持续队列等待的同一协议。
+fe64c64d8d8e28db	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2868	partial_verified		本机原生问题答复用已知请求 ID；未验证 T3 服务控制命令针对未知问题 ID 的同一结果。
