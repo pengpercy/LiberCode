@@ -16,6 +16,7 @@ public sealed record GitFileDiffEntry(
     IReadOnlyList<GitFileDiffLine> Lines)
 {
     public bool PathIsWorkingDirectoryRelative { get; init; }
+    public bool IsGitLink { get; init; }
 }
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
@@ -166,14 +167,31 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 
         // Also include untracked workspace files (matching T3 Diff's green [+] files).
         var (untrackedCode, untrackedOut, _) = await RunGitAsync(workingDirectory,
-            ["ls-files", "--others", "--exclude-standard"], ct);
-        if (untrackedCode == 0 && !string.IsNullOrWhiteSpace(untrackedOut))
+            ["ls-files", "--others", "--exclude-standard", "-z"], ct);
+        if (untrackedCode == 0 && untrackedOut.Length != 0)
         {
             var existing = new HashSet<string>(entries.Select(e => e.RelativePath), StringComparer.Ordinal);
-            foreach (var rel in untrackedOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var rel in untrackedOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
             {
                 if (existing.Contains(rel) || entries.Count >= 120) continue;
                 var full = Path.Combine(workingDirectory, rel);
+                if (!_machine.IsRemote && rel.EndsWith('/'))
+                {
+                    // Git emits an embedded repository as a directory entry. An unborn
+                    // repository has no commit to represent in a worktree review.
+                    var nestedPath = rel.TrimEnd('/');
+                    if (existing.Contains(nestedPath) || !Directory.Exists(full)) continue;
+                    var (code, output, _) = await RunGitAsync(full,
+                        ["rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}"], ct);
+                    var nested = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                    if (code != 0 || nested.Length != 2 ||
+                        !WorktreeManager.PathsMatch(full, nested[0].TrimEnd('\r'))) continue;
+                    var head = nested[1].Trim();
+                    if (head.Length is not (40 or 64) || !head.All(Uri.IsHexDigit)) continue;
+                    entries.Add(new GitFileDiffEntry("A", nestedPath, 1, 0, [new("", "+", "Subproject commit " + head)])
+                        { PathIsWorkingDirectoryRelative = true, IsGitLink = true });
+                    continue;
+                }
                 var lines = new List<GitFileDiffLine>();
                 var added = 0;
                 try

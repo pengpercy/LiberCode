@@ -80,7 +80,7 @@ public sealed partial class MainWindowViewModel
             var entry = entries[i];
             // Resolve each Git path against its own origin without widening the local preview scope.
             var pathRoot = entry.PathIsWorkingDirectoryRelative ? directory : checkoutRoot;
-            var previewPath = entry.Status != "D" && pathRoot is not null &&
+            var previewPath = entry.Status != "D" && !entry.IsGitLink && pathRoot is not null &&
                 WorkspaceFilePreviewRoute.Resolve(entry.RelativePath, pathRoot, [directory]) is
                     { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved } ? resolved : null;
             var previous = existing.TryGetValue(entry.RelativePath, out var matching) && matching.TryDequeue(out var row)

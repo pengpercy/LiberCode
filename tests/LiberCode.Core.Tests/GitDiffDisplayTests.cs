@@ -259,6 +259,35 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.DoesNotContain('\t', row.Content);
     }
 
+    [Fact]
+    public async Task WorkspaceDiffOmitsUnbornNestedRepositoryAndKeepsOtherChanges()
+    {
+        await SetupMetadataFixture();
+        var readme = Path.Combine(_checkout.FullName, "README.md");
+        await File.WriteAllTextAsync(readme, "# original\n");
+        await Git("add", "--", "README.md");
+        await Git("commit", "-m", "add tracked file");
+        await Git("init", "scaffold");
+        await Git("init", "committed");
+        await Git("-C", "committed", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", $"core.hooksPath={Path.Combine(_checkout.FullName, ".disabled-test-hooks")}",
+            "commit", "--allow-empty", "-m", "nested baseline");
+
+        await File.WriteAllTextAsync(readme, "# changed\n");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, " untracked.txt"), "untracked contents\n");
+        var rows = await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName);
+
+        Assert.DoesNotContain(rows, row => row.RelativePath.StartsWith("scaffold", StringComparison.Ordinal));
+        var tracked = Assert.Single(rows, row => row.RelativePath == "README.md");
+        Assert.Contains(tracked.Lines, line => line is { Marker: "+", Content: "# changed" });
+        var local = Assert.Single(rows, row => row.RelativePath == " untracked.txt");
+        Assert.Equal(new GitFileDiffLine("1", "+", "untracked contents"), Assert.Single(local.Lines));
+        var nested = Assert.Single(rows, row => row.RelativePath == "committed");
+        Assert.StartsWith("Subproject commit ", Assert.Single(nested.Lines).Content);
+        Assert.Equal((3, 1), (rows.Sum(row => row.AddedLines), rows.Sum(row => row.RemovedLines)));
+        Assert.Equal(3, rows.Count);
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");
