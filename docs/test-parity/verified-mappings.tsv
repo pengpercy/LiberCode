@@ -8899,3 +8899,21 @@ b833c10d9e08e0f0	packages/client-runtime/src/connection/registry.test.ts	1625	ga
 2fbe2790908c87f7	packages/client-runtime/src/connection/registry.test.ts	1866	gap_confirmed		原生每个 SSH 主机为单条登记；无非末条路线移除保留环境而末条路线移除才清缓存。
 29c1c7fbdccb7b81	packages/client-runtime/src/connection/registry.test.ts	1924	partial_verified		ProviderDevicesViewModel 按保存次序载入并去重主机，但无同环境的主备路线分组与顺序。
 857f0d61191305e8	packages/client-runtime/src/connection/registry.test.ts	1989	gap_confirmed		原生设备登记无置顶；不能跨平台协调保留 pin、不中断会话并在明确移除时清理。
+a15fcc1f7a1dfd4b	packages/client-runtime/src/connection/supervisor.test.ts	1079	gap_confirmed		RemoteProvider 只返回一次检查结果，ExecutionEnvironmentRoute 解析当前登记；无离线时替换静默连接及代次。
+c33d2dd06f1e6708	packages/client-runtime/src/connection/supervisor.test.ts	1096	partial_verified		RemoteProvider 有一次探测期限；无静默应答后的分段复查和连接代次恢复。
+9d7d3cda08ae4190	packages/client-runtime/src/connection/supervisor.test.ts	1121	gap_confirmed		ProviderSettingsViewModel 做独立提供方探测；无由前台事件驱动的连接探测、独立期限及维持会话。
+858b88cf865bcc60	packages/client-runtime/src/connection/supervisor.test.ts	1141	gap_confirmed		ProviderDevicesViewModel 添加设备时单次检测；无前台回来后在收到中间帧时继续既有探测且保留代次。
+4e7a4f7f7b573368	packages/client-runtime/src/connection/supervisor.test.ts	1166	partial_verified		CheckSshConnectionAsync 有超时；不覆盖恢复时只等待既有 LAN 会话指定窗口后切换代次。
+15306069728aed0c	packages/client-runtime/src/connection/supervisor.test.ts	1191	gap_confirmed		RemoteProvider 不维护此类中继连接；无返回前台后保留在既有连接十五秒等待的投影。
+961627ce6daa0e05	packages/client-runtime/src/connection/supervisor.test.ts	1214	partial_verified		DevicePairingSettings 显式重试可清旧快照；无前台探活失败即替换会话并推进代次。
+9b294ddaea98fe14	packages/client-runtime/src/connection/supervisor.test.ts	1250	gap_confirmed		DevicePairingSettings 只有显式重验；无首探慢、后探应答后保留旧连接。
+be011afb60cff645	packages/client-runtime/src/connection/supervisor.test.ts	1288	gap_confirmed		DevicePairingSettings 无探测计数、代次或同次前台激活连续两次超时后的自动替换。
+5890d01e461e6552	packages/client-runtime/src/connection/supervisor.test.ts	1564	gap_confirmed		ProviderDevicesViewModel 登记支持显式检查或取消，无 supervisor 保留并发唤醒中显式断开意图并释放一次的状态。
+dfcb8e1a8043d3d9	packages/client-runtime/src/connection/supervisor.test.ts	1617	gap_confirmed		ExecutionEnvironmentRoute 守住所选提供方和精确主机；无同环境路线竞争及 LAN 优先窗口。
+42aea532336c9b8c	packages/client-runtime/src/connection/supervisor.test.ts	1644	gap_confirmed		ExecutionEnvironmentRoute 不并行比较备用路线；无已应答替代路线胜过静默首选路线的结果。
+9b3bf31025c8ec95	packages/client-runtime/src/connection/supervisor.test.ts	1706	gap_confirmed		ConversationPreview 解析已选设备并不可用时要求改选；无首选 LAN 无响应只保留中继候选的顺序。
+aecc78e467a98a63	packages/client-runtime/src/connection/supervisor.test.ts	1724	gap_confirmed		ConversationPreview 对所选注册变化或不可用终止并提示；无转备用路线的自动选择契约。
+b47232d504147cb1	packages/client-runtime/src/connection/supervisor.test.ts	1807	gap_confirmed		ConversationPreview 无多候选预检均未应答后按顺序尝试的状态。
+279f172fd9783ab6	packages/client-runtime/src/connection/supervisor.test.ts	1823	gap_confirmed		ExecutionEnvironmentRoute 只解析一条显式路线；无多路线短暂错误与永久阻断合并并继续退避。
+de9bfbcd1bc2b862	packages/client-runtime/src/connection/supervisor.test.ts	1841	gap_confirmed		RequireExecutionRoute 复核登记一致性；无网络变化切回本地路线、替换代次及释放旧连接一次。
+e9da70561350f4bb	packages/client-runtime/src/connection/supervisor.test.ts	1880	gap_confirmed		ExecutionEnvironmentRoute 仅在选择时解析；无定时复检静默路线及网络唤醒后的切回。
