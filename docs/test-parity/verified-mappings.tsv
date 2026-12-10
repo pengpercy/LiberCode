@@ -9091,3 +9091,6 @@ e8dcb232616c4ead	apps/mobile/src/native/nativeWebSocket.ios.test.ts	72	platform_
 f023931832277887	apps/mobile/src/native/nativeWebSocket.ios.test.ts	82	platform_specific		Mobile Effect.fromWebSocket wrapper translates the Expo native close event to SocketCloseError; desktop does not use that wrapper.
 221ec7c869e6b0ae	apps/mobile/src/features/voice-input/voiceRecordingPermission.test.ts	30	platform_specific		Android permission Activity backgrounds Expo before returning; desktop recording has no Android AppState permission round-trip.
 2f62927619f71812	apps/mobile/src/widgets/useSubscriptionUsage.test.ts	146	platform_specific		Expo home-screen widget installation and app foreground flags gate subscription refresh; no corresponding LiberCode mobile widget.
+5ce0cb15506a2fe3	apps/mobile/src/lib/permissionStatusAtom.test.ts	54	platform_specific		Expo AppState 前台转换驱动权限 atom 重读与卸载清理；没有对应桌面移植入口。
+501d434ed12f4a49	apps/mobile/src/lib/protectedData.test.ts	81	platform_specific		覆盖 iOS 锁屏冷启动的三种原生检查情形，并在激活后复用同一 mobile runtime；桌面不使用这个系统门控。
+77c5a3d5aeb65d6f	apps/mobile/src/widgets/useSubscriptionUsage.test.ts	109	platform_specific		原生小组件安装、前台和移动环境目录状态共同控制刷新时机；桌面用量视图不是同一模块。
