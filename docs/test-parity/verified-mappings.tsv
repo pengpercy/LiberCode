@@ -9753,3 +9753,14 @@ eb62dd4d686caffd	apps/mobile/src/features/connection/pairing.test.ts	19	platform
 9d13d19f13a0d138	apps/mobile/src/features/voice-input/voiceDestination.test.ts	77	partial_verified		本机不上传音频且没有移动云语音 grant，不处理偏好写入失败后跨重启撤回。
 161ef83f1996979e	apps/mobile/src/features/voice-input/voiceDestination.test.ts	124	partial_verified		桌面固定用本机转写；没有移动端远程语音目标离线或重选后防重用曾有的授权。
 204023be8076050e	apps/mobile/src/state/thread-row-permissions.test.ts	45	gap_confirmed		本机没有移动线程行从 operate/triage/share/move 多种远程 grant 派生且保持对象稳定的合同。
+1cb0a4a5866754ae	apps/mobile-nitro/src/features/thread/mcpAppRelayDocument.test.ts	62	platform_specific		桌面只呈现本机被动 MCP 工具项，不运行 Nitro 移动 WebView 文档端口桥。
+01a3888b794f2a64	apps/mobile-nitro/src/features/thread/mcpAppRelayDocument.test.ts	87	platform_specific		无 Nitro 移动端口关联；不执行未验证移动端口关闭的同一生命周期。
+9641164e21f9a374	apps/mobile-nitro/src/features/thread/mcpAppRelayDocument.test.ts	107	platform_specific		桌面没有按 Nitro WebView 文档存活状态处理已确认的桥接消息。
+e15dcdfc3f8dda60	apps/mobile/src/features/threads/mcpAppRelayDocument.test.ts	61	platform_specific		本机没有 React Native MCP frame，不涉及缺端口文档的启动。
+337980927888e277	apps/mobile/src/features/threads/mcpAppRelayDocument.test.ts	86	platform_specific		桌面不建立 Expo 移动 MCP 端口桥，不能覆盖未确认端口的拒绝路径。
+6a57535f277534ed	apps/mobile/src/features/threads/mcpAppRelayDocument.test.ts	106	platform_specific		无移动 MCP WebView，未验证其有效文档结束后停止转发。
+df99d0d9630c3b04	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	70	gap_confirmed		本机 MCP 被动呈现不运行可导航 iframe；没有页面离开后中止活跃桥。
+c2fc5782599ebe54	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	162	gap_confirmed		桌面不提供 T3 MCP iframe bootstrap 消息与原宿主页面协议。
+134a709e1e1b9cc2	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	192	partial_verified		桌面可识别本机线程链接；没有 MCP frame 同环境导航时截获并在 T3 内打开的路径。
+8ed815be61f82f17	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	247	gap_confirmed		未开启 MCP 渲染的浏览器端口；不存在错误 document proof 对端口的关闭机制。
+ea1066edf91187dd	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	273	gap_confirmed		无 T3 MCP app frame 实际加载流程，未执行缺 bootstrap 时中止的同一生命周期。
