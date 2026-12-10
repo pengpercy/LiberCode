@@ -8797,3 +8797,21 @@ e05b9d7518a7003a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	
 8116f9e7bfec1a24	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3070	partial_verified		ProviderHandoff 接续可见历史，但未按失败、取消或中断区分部分回复标记、注入方式及回执去重。
 228b459e93744a81	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3706	partial_verified		ConversationPreview 支持同驱动跨实例继续，队列领取时应用新模型；未覆盖换账号后原生线程移交且无便携内容记录的观察。
 0adf6d02d33b1244	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	4153	partial_verified		AgentOrchestration 看本机委派是否活跃，ConversationPreview 可规划移交；未基于原生后台状态选择关闭旧会话或拒绝切换并保留。
+66bbfd0dc7635dd1	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	272	gap_confirmed		StreamingDrivers 验证并传递原生会话标识，不按 Claude 历史记录类别选择最后完成工具位置或跳过轮中引导。
+e981f07fa8deb839	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	309	partial_verified		StreamingDrivers 传原启动参数和追加目录；未做工作区描述、插件与目录分组或空插件参数的同输出。
+a99184669b1e3656	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1310	partial_verified		StreamingDrivers 按冷轮启动进程，ConversationPreview 消费阶段事件；没有安装门内启动及相同步骤投影。
+9be5f8f821d207c1	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1669	partial_verified		ProviderSetup.FindExecutable 在 Windows 按名称及 PATH 找可执行文件；不从 npm 命令入口定位包内原生二进制。
+e9f322578ffc0682	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1801	gap_confirmed		StreamingDrivers 处理 CLI 控制请求；无按请求关联处理 SDK 续接对话的压缩及取消结果。
+afa56289f8dc6b2a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	7475	gap_confirmed		StreamingDrivers 识别普通轮次完成；无续接对话在保留历史后正常完成且不生成动态工具行的投影。
+da5fdf0d4b95e216	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	2676	gap_confirmed		ClaudeLiveQuery.Scope 按当前工作目录限制复用；无工作区变动后从原目录和历史游标执行原生分叉。
+67a7e9dd309525f4	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	3169	partial_verified		StreamingDrivers 冷启动可按确认的 ResumeSessionId 续接；未覆盖新实例按前驱回合续接时保标题及省略新标识的 SDK 形状。
+613fc3dc553babfd	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	3181	partial_verified		StreamingDrivers 无恢复标识时不传续接参数；无已有提供方回合但原生无历史时显式预分配新会话及标题。
+b32cee33616143b5	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	3190	partial_verified		ImportedCheckpoint 核对导入锚，冷续传已识别原生标识；未覆盖导入首轮直接 SDK 续接且不另传新标识。
+7727516fbadb7bd1	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	3819	partial_verified		无可用 ClaudeLiveQuery 时可按确证标识冷续；无停止后的空 SDK 请求及缓冲、采纳标识和进程退出的组合。
+8d4f8dd0c13904a4	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	3909	partial_verified		ClaudeLiveQuery 拒绝与绑定标识不同的帧；无连续清空时更新当前标识、旧后台仍匹配且换进程后续最新会话。
+25f4b1e4d0b59e41	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	4008	gap_confirmed		ProviderAttachmentInput 仅序列化本轮附件；无按会话和压缩、失败等结果恢复保留附件字节及 PDF 页数。
+0896975edaa9627f	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9151	gap_confirmed		ComposerSuggestions 按输入触发提供桌面候选；无只为人工根线程启用 Claude 原生建议的谱系判定。
+20b2319635764008	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10307	partial_verified		StreamingDrivers 将 Claude 工具呈现为通用活动；无独立类型化计划待办在通用完成后保留并防重复。
+45bc2e483263cdd8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9654	partial_verified		ClaudeLiveQuery 按范围、会话与健康情况淘汰进程；未用外部记录新增来换进程同时保留原会话。
+b6dc7b7a1ce66e28	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9668	partial_verified		ClaudeLiveQuery 有暖连接复用；未区分文件记录滞后、仅记账追加或后台忙时保留同一进程。
+926668ca63152c3b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10762	gap_confirmed		ConversationPreview 投影收到的计划事件；无按线程或兼容任务目录恢复持久任务并忽略内部或不可读项。
