@@ -9260,3 +9260,13 @@ c5bac47a7ac0621d	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	70
 3735ef83e70c6376	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1786	gap_confirmed		桌面没有 T3 服务端分配 launch 后按同一命令身份重放已接受回执的入口。
 c613574b89386e76	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1854	gap_confirmed		未发现服务端已接受 launch 重放，不能验证 provider 后来禁用时仍交付原回执且不再入队。
 4517b175eccd0169	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1925	partial_verified		桌面有每线程发送及工作区互斥；没有 T3 通过命令 ID 约束并行首次 launch 只建一个线程的同一入口。
+56592e9261ce492c	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1981	partial_verified		桌面选择已登记工作树及发送目标，并有本机防重入；不具备 T3 preparing 消息持久受领后以当时工作树 base 恰好一次调度的同一合同。
+b2bc1bac2fee7fc9	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2060	gap_confirmed		桌面首次发送由本机调用管理，无 T3 在调用者离开后继续首消息已提交的服务器准备工作。
+e25256c2c433f089	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2144	partial_verified		SentAttachmentStore 会保存已发送附件字节；不运行 T3 shared intake 在 launch 结果遗失后保留原附件的路径。
+ec9af43813d18d8d	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2380	partial_verified		本机项目设置终端可停止，阻塞设置等待完成；未验证停止已跟踪 setup 后绝不放行 T3 provider 工作的全部条件。
+dc31b2be24bc66c6	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2481	partial_verified		本机自定义工作树需已批准布局命令；没有 T3 通过受限共享链接启动并按 Full access 决定是否取得工作树的同一交互。
+e758b84047c3b1e4	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2572	partial_verified		桌面项目布局执行受命令批准与路径校验约束；无 T3 agent 发起线程与父线程当前模式联合门控的同一入口。
+a6dc78706adbdce2	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2666	partial_verified		RunProjectSetupActionsAsync 重核本机生命周期批准；未满足 T3 服务器工作树启动的项目命令权限全流程。
+1d472de12a119b7b	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2714	partial_verified		本机生命周期进程使用终止令牌并可取消；没有 T3 并行 task folder setup 对应的取消协调。
+31440f8b4b4b334f	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2851	partial_verified		本机创建失败可清理精确拥有的分支和 checkout；未验证取消发生在 checkout 返回前时 T3 已 claim 分支的同一事务。
+8c7c71c49c35ec72	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	3016	partial_verified		桌面异步 setup 不阻塞调用方，终端记录退出码；未验证 T3 服务端异步 setup 释放时机及消息关联。
