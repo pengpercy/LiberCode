@@ -10001,3 +10001,20 @@ e83b82b3eacfe159	packages/contracts/src/rpc.test.ts	10	gap_confirmed		本机未�
 ff10710e965ad392	packages/contracts/src/settings.test.ts	294	partial_verified		本机项目配置对工作树脚本有独立批准；未映射 T3 API 按脚本字段决定 settings scope 的规则。
 7d90a3004b80f79e	packages/shared/src/nodeRuntime.test.ts	72	partial_verified		本机部分 provider 启动会定位可执行文件；未证明保留 T3 Node 启动别名路径的合同。
 58b676b9c201ef83	packages/shared/src/nodeRuntime.test.ts	89	gap_confirmed		未找到本机与 T3 standalone Node 启动检查同等的别名回指判定。
+063b249ce4d576e0	apps/desktop/src/ipc/methods/window.test.ts	99	platform_specific		本机没有 Electron 窗口与后端进程启动间的 bootstrap token IPC 合同。
+788d13b70f7f4e2d	apps/desktop/src/ipc/methods/window.test.ts	131	platform_specific		本机没有 T3 Electron 在后端 ready 后将 bootstrap token 交给当前窗口的通道。
+28a0302802b3153e	apps/desktop/src/ipc/methods/window.test.ts	198	gap_confirmed		未找到桌面按目标 WSL 发行版转换同一文件夹路径的功能。
+80097b1a58022387	apps/desktop/src/ipc/methods/window.test.ts	228	gap_confirmed		未找到本机在匹配的 WSL 后端才通过 wslpath 转换的分派。
+1e94ad991499f21b	apps/desktop/src/ipc/methods/window.test.ts	308	platform_specific		本机无 T3 Electron renderer Relay Telemetry 策略桥接。
+75f7fe6e7cb1efc2	apps/desktop/src/ipc/methods/window.test.ts	326	platform_specific		本机不使用 Electron 连接到 T3 managed policy 后的 relay tracing 入口。
+47d3cb5eae0d6990	apps/desktop/src/ipc/methods/window.test.ts	347	platform_specific		本机无 Electron renderer 调用主进程读取媒体的窗口身份限制合同。
+91e220389cb0c1bc	apps/desktop/src/ipc/methods/window.test.ts	454	partial_verified		本机有外部编辑器入口；未映射 T3 针对远端编辑器在 PATH 不可发现时的安装位置探测合同。
+39d0778f0961fb9f	apps/desktop/src/window/ContextMenuImage.test.ts	62	platform_specific		本机没有 Chromium iframe 图像上下文菜单的复制路径。
+9735a9c29a102644	apps/desktop/src/window/ContextMenuImage.test.ts	83	platform_specific		本机没有 Electron nativeImage 失败后由 Chromium 为剪贴板转码的路径。
+2562b24111779c29	apps/desktop/src/window/ContextMenuImage.test.ts	96	platform_specific		本机没有该 Electron iframe 复制入口及它的媒体 URL 输入验证。
+a10d062f0ff69924	apps/desktop/src/window/ContextMenuImage.test.ts	105	platform_specific		本机没有此 Chromium 图片复制的响应取消和大小合同。
+0667a426bdfb54e3	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	201	gap_confirmed		未找到本机同等的 AppImage 文件名恢复去重合同。
+7e9425177a09690a	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	222	gap_confirmed		未找到本机启动时写入 Linux URI 处理器、刷新 MIME 缓存和登记默认程序的组合。
+7b621d1fb3a2088c	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	252	gap_confirmed		未找到本机为 AppImage 深链接复用当前挂载的 Linux 分派入口。
+281e0d05dd369391	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	264	gap_confirmed		未找到同一 Linux URI 处理器在非 AppImage 下选取当前进程可执行文件的后备流程。
+cdb8f2424b16f1f3	apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts	282	gap_confirmed		本机未实现这条启动登记流程，因而没有可对应的失败后继续启动测试。
