@@ -9130,3 +9130,9 @@ beec9d4c4f5076b8	scripts/build-desktop-artifact.test.ts	623	gap_confirmed		原�
 6529d2521f84b09a	scripts/build-desktop-artifact.test.ts	655	gap_confirmed		Linux 使用 .NET/本机 PTY 辅助程序及 AppImage，不内嵌 T3 Linux node-pty CLI 归档。
 3647f3d740557b9d	scripts/build-desktop-artifact.test.ts	704	gap_confirmed		Windows 发布不是 T3 的 Electron sidecar 包，未发现声明 WSL runtime 缺失即拒绝归档的检查。
 4516e3003b6df7cb	scripts/build-desktop-artifact.test.ts	1036	gap_confirmed		Linux 打包脚本生成 AppImage；没有将 T3 CLI 归档原样复制并并列写 SHA-256 的入口。
+7c36b37f44e12ffc	apps/server/src/serviceLauncher.test.ts	161	gap_confirmed		MacAppUpdateInstaller 可返回本机更新失败；未发现长期运行的更新服务遇磁盘不足时保留流程并等待磁盘空间恢复。
+ea723433b3df2dcc	apps/server/src/serviceLauncher.test.ts	608	partial_verified		MacAppUpdateInstaller 保存旧 bundle 以便失败回滚；不重指向服务单元或保留运行时之外的有意降级。
+13a22c293331e6e3	apps/server/src/serviceLauncher.test.ts	968	partial_verified		Mac 应用替换用启动标记确认并可回滚；不等待 T3 服务试运行准备通知后重新写入及重载服务单元。
+fc9dc3085e542242	apps/server/src/serviceLauncher.test.ts	1028	partial_verified		更新后的桌面应用没有按期确认启动时会恢复旧 bundle；不执行 T3 的服务试运行或恢复其启动环境。
+1fa97466b15e228c	apps/server/src/serviceLauncher.test.ts	1401	gap_confirmed		桌面应用更新不会创建 T3 服务迁移数据库快照；没有按数据库副本空间决定是否继续保留服务器运行的门槛。
+382695c6cbb1152e	apps/server/src/serviceLauncher.test.ts	1535	gap_confirmed		Mac bundle 替换备份不是数据库克隆；没有按文件系统克隆与完整复制分别估算数据库备份空间。
