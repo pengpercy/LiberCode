@@ -126,7 +126,7 @@ public sealed partial class CodexCliDriver : IDisposable
     }
 
     private async ValueTask<CodexLiveConnection> RentLiveAsync(ProcessStartInfo start, string? scope,
-        string? owner, string? nativeId, bool local, CancellationToken ct)
+        string? owner, string? nativeId, bool local, CancellationToken ct, bool requireFresh = false)
     {
         IdleCodexLiveConnection? old = null;
         try
@@ -146,7 +146,7 @@ public sealed partial class CodexCliDriver : IDisposable
                 else if (scope is not null && _liveIdle is { } parked &&
                     (parked.Scope == scope || parked.Owner == owner))
                     old = TakeIdleLocked();
-                if (old is not null && Stopwatch.GetElapsedTime(old.IdleSince) < _liveIdleLimit &&
+                if (!requireFresh && old is not null && Stopwatch.GetElapsedTime(old.IdleSince) < _liveIdleLimit &&
                     old.Scope == scope && old.Connection.CanReuse &&
                     (old.Proof != NativeLoadSettlement.Retained || old.Connection.IsThreadLoaded(nativeId)) &&
                     (old.Owner == owner ? old.NativeId == nativeId :

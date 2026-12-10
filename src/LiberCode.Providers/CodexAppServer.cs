@@ -152,9 +152,16 @@ public sealed partial class CodexCliDriver
         string? scope, string? managedHome, long authEpoch, [EnumeratorCancellation] CancellationToken ct)
     {
         var reuseCandidate = scope is not null;
+        var nativeCompact = reuseCandidate && request.Launch?.Remote is null &&
+            !request.IsDelegated && request.Command is null && request.InteractionMode != InteractionMode.Plan &&
+            request.Attachments is not { Count: > 0 } &&
+            ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) &&
+            request.Prompt.AsSpan().Trim().SequenceEqual("/compact".AsSpan());
         var useRetainedBridge = reuseCandidate && CanRetainOrchestrator(request);
+        // Compact's reply does not carry a turn ID. A clean process ensures
+        // an older same-thread turn cannot be mistaken for this admission.
         var connection = await RentLiveAsync(start, scope, request.ConversationOwnerId, request.ResumeSessionId,
-            request.Launch?.Remote is null, ct);
+            request.Launch?.Remote is null, ct, requireFresh: nativeCompact);
         var process = connection.Process;
         var output = connection.Output;
         var writer = process.StandardInput;
@@ -563,6 +570,32 @@ public sealed partial class CodexCliDriver
 
         bool HasCurrentAuth() => managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch;
 
+        async Task<string> ReadCompactionTurnAsync(string threadId, Queue<string> buffered, CancellationToken token)
+        {
+            var waiting = new Queue<string>(buffered);
+            buffered.Clear();
+            while ((waiting.TryDequeue(out var queued) ? queued : await output.ReadAsync(token)) is { } line)
+            {
+                token.ThrowIfCancellationRequested();
+                var frame = Parse(line);
+                var method = frame.Text("method");
+                var body = frame.Field("params");
+                if (method == "turn/started" && frame.RpcId() is null && body.Text("threadId") == threadId &&
+                    body.Field("turn").Text("id") is { } turn && ProviderOrchestrationEvents.IsSessionId(turn))
+                {
+                    while (waiting.TryDequeue(out var remainder)) buffered.Enqueue(remainder);
+                    return turn;
+                }
+                if (method is not null && body.Text("threadId") == threadId)
+                {
+                    if (buffered.Count + waiting.Count >= 64)
+                        throw new IOException("Codex 返回压缩轮次 ID 前的消息过多。");
+                    buffered.Enqueue(line);
+                }
+            }
+            throw new EndOfStreamException("Codex 未返回上下文压缩轮次。");
+        }
+
         async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(CodexPolicy policy, Queue<string> earlyFrames)
         {
             using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -627,6 +660,20 @@ public sealed partial class CodexCliDriver
                     if (useRetainedBridge) connection.MarkLoaded(threadId);
                 }
                 Volatile.Write(ref activeThreadId, threadId);
+                if (nativeCompact)
+                {
+                    stage = "启动上下文压缩";
+                    if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
+                    var compactId = connection.RequestId();
+                    await SendAsync(writer, Request(compactId, "thread/compact/start",
+                        "{\"threadId\":" + Quote(threadId) + "}"), setupToken);
+                    await ReadReplyAsync(output, writer, approvals, compactId, setupToken, earlyFrames, redactProviderError: true);
+                    var compactTurn = await ReadCompactionTurnAsync(threadId, earlyFrames, setupToken);
+                    if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
+                    Volatile.Write(ref activeTurnId, compactTurn);
+                    return (threadId, compactTurn, null);
+                }
+
                 var effort = request.Selection.Effort.ToLowerInvariant();
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
                 var input = BuildInput(request);

@@ -332,6 +332,52 @@ public sealed class CodexLiveAppServerTests
         Assert.Single(fixture.Frames(), frame => Method(frame) == "thread/resume");
     }
 
+    [Theory]
+    [InlineData(" /compact ", false, true)]
+    [InlineData("/compact", true, false)]
+    [InlineData("Continue the work", false, false)]
+    public async Task CodexUsesNativeCompactionOnlyForTheAttachmentFreeExactCommand(
+        string prompt, bool attachment, bool native)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var path = Path.Combine(fixture.Root, "notes.txt");
+        await File.WriteAllTextAsync(path, "synthetic attachment\n");
+        var request = fixture.Request("owner-a", "pipe-a", resume: "native-fixture") with
+        {
+            Prompt = prompt,
+            RequireExactResume = true,
+            Attachments = attachment ? [new("notes.txt", "text/plain", path)] : []
+        };
+        var previousFrames = 0;
+        if (native)
+        {
+            var warm = await fixture.RunAsync(driver, request with { Prompt = "warm the same fixture session" });
+            Assert.Equal(ProviderStreamEventKind.Completed, warm[^1].Kind);
+            Assert.Single(fixture.Pids());
+            previousFrames = fixture.Frames().Length;
+        }
+        var events = await fixture.RunAsync(driver, request);
+        Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind);
+        var wire = fixture.Frames().Skip(previousFrames);
+        var actions = wire.Where(f => Method(f) is "thread/compact/start" or "turn/start").ToArray();
+        Assert.True(actions.Length == 1 && Method(actions[0]) == (native ? "thread/compact/start" : "turn/start"),
+            "An exact attachment-free compact request uses the native command rather than a prompt.");
+        var parameters = actions[0].GetProperty("params");
+        Assert.Equal("native-fixture", parameters.GetProperty("threadId").GetString());
+        if (native)
+        {
+            Assert.False(parameters.TryGetProperty("input", out _));
+            Assert.Equal(2, fixture.Pids().Distinct().Count());
+            Assert.Equal("compact-fixture", Assert.Single(events, e => e.Kind == ProviderStreamEventKind.SessionIdentity).NativeTurnId);
+        }
+        else if (attachment)
+        {
+            Assert.Contains("notes.txt", parameters.GetProperty("input").GetRawText(), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task IdleExpiryReleasesTheServerWithoutForgettingTheNativeConversation()
     {
@@ -615,6 +661,11 @@ public sealed class CodexLiveAppServerTests
                           native=native-fixture
                           if [ -f "$CODEX_HOME/native-id" ]; then native=$(cat "$CODEX_HOME/native-id"); fi
                           printf '{"id":%s,"result":{"thread":{"id":"%s"}}}\n' "$id" "$native" ;;
+                        *'"method":"thread/compact/start"'*)
+                          printf '%s\n' '{"method":"turn/started","params":{"threadId":"foreign-fixture","turn":{"id":"foreign-turn"}}}'
+                          printf '{"id":%s,"result":{}}\n' "$id"
+                          printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"compact-fixture","status":"inProgress"}}}\n' "$native"
+                          printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"compact-fixture","status":"completed"}}}\n' "$native" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
