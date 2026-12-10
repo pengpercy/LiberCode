@@ -9166,3 +9166,6 @@ e48455dc472675d2	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	424	platfo
 07f398ceab92a4ce	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	941	platform_specific		移动投递的基线不存在时抑制重放提醒；桌面状态重放不使用 APNs 投递基线。
 c2f47d69f1d4c861	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	951	platform_specific		APNs relay 观察进行中的活动完成并提醒；桌面结束状态不经由 APNs。
 9e0e5a66aa1716b6	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	1006	platform_specific		移动运行提醒尚未送达时保留完成提醒；桌面没有按 APNs 作业状态合并完成事件。
+42e3de9e6badda98	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	547	platform_specific		APNs relay 在投递无内容的活动终止作业时重查设备设置和活动状态；本机桌面状态无对应移动终止作业。
+16836c056796fc08	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	809	platform_specific		移动 Live Activity token 更新后丢掉过期 APNs 作业；LiberCode 没有该移动登记和投递链路。
+670ffa980dfd5fbd	infra/relay/src/agentActivity/ApnsDeliveries.test.ts	1034	platform_specific		移动 relay 重放新可见的已完成活动时不附带提醒；桌面没有 iOS Live Activity 的 APNs 重放类型。
