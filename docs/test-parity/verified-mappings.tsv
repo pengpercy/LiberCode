@@ -9588,3 +9588,16 @@ d2e247560765c943	apps/server/src/orchestration-v2/Orchestrator.control-reads.tes
 6e1174ef70169a2e	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2674	partial_verified		本机工作区绑定与运行时身份分别记录；未核验 T3 运行中绑定新工作树仍保持原 provider session 的组合。
 45188c79979cbb8f	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2815	partial_verified		本机发送前在必要时等待工作树恢复及 setup；没有 T3 已接受 launch 正准备时把下一条消息作为持续队列等待的同一协议。
 fe64c64d8d8e28db	apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts	2868	partial_verified		本机原生问题答复用已知请求 ID；未验证 T3 服务控制命令针对未知问题 ID 的同一结果。
+8d2cac42dec5028e	infra/relay/src/agentActivity/FcmDeliveries.test.ts	222	platform_specific		本机线程注意状态不是 Android FCM；没有跨排队作业把多个活动提醒合并到 overview 的投递。
+503c1211f517b367	infra/relay/src/agentActivity/FcmDeliveries.test.ts	256	platform_specific		本机可删除一个线程，但不保留另一个线程在移动 relay 中的提醒作业。
+ad1027d109723bea	infra/relay/src/agentActivity/FcmDeliveries.test.ts	277	platform_specific		没有 Android 登记重放与无提醒的 FCM 基线建立。
+eb283667a85fd300	infra/relay/src/agentActivity/FcmDeliveries.test.ts	291	platform_specific		没有 Android 跨环境通知分组，因此无 T3 排除不同种类不相关活动的同一分组。
+d825252255a9e045	infra/relay/src/agentActivity/FcmDeliveries.test.ts	311	platform_specific		桌面原生状态不投递 Android 设备，没有出队前用最新聚合替换旧运行状态。
+030493cafde7f446	infra/relay/src/agentActivity/FcmDeliveries.test.ts	332	platform_specific		桌面无 FCM 进行中通知设置；未覆盖停用持续活动但仍通知完成的 Android 行为。
+599fc33da85a5ecf	infra/relay/src/agentActivity/FcmDeliveries.test.ts	351	platform_specific		无 Android 客户端版本化通知身份字段，不发送该 per-device account hash。
+42444b85e420b61a	infra/relay/src/agentActivity/FcmDeliveries.test.ts	365	platform_specific		桌面没有移动投递注册、排队与删除旧通知任务的链路。
+be9bf239a248912e	infra/relay/src/agentActivity/FcmDeliveries.test.ts	377	platform_specific		无 Android ongoing notification 及停止发布某环境后终止通知的协议。
+2443f79bf3687433	infra/relay/src/agentActivity/FcmDeliveries.test.ts	390	platform_specific		本机界面状态不依赖 Android 通知许可；无关闭提醒后继续 FCM 进行中活动的组合。
+2354a9242d3b9d31	infra/relay/src/agentActivity/FcmDeliveries.test.ts	416	platform_specific		本机可显示 Unicode，但无 Android 通知载荷字节预算和分组路由编码。
+61365dce883434e3	infra/relay/src/agentActivity/FcmDeliveries.test.ts	448	platform_specific		桌面完成状态不送入 FCM，不能检测此前无关通知卡时继续发送快速完成提醒。
+141b9a517679f82a	infra/relay/src/agentActivity/FcmDeliveries.test.ts	464	platform_specific		本机不起 Android 推送批次；不能按单条 FCM 失败重试且继续其余条目。
