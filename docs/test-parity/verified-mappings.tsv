@@ -8609,3 +8609,15 @@ c37aed8164141b94	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integra
 c8463bc63f8d173a	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5499	partial_verified		MessageActions 支持分叉，ConversationPreview 按历史移交；未覆盖即时、排队、取消后均保留继承顺序，以及切回仅补新轮次。
 209201a1a2efcb07	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5654	partial_verified		ProviderHandoffPlanner 以已确认会话锚与本地历史做增量移交，无失败及取消后按提示是否落地撤销回执或调整覆盖区间的同路径。
 15c01b6ed220abd4	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5826	partial_verified		RetainExactSession 可保留中断后的会话身份，但无法据此确认提示已送达，无提示被丢弃触发的定向补送。
+a94346a107bcba62	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	646	partial_verified		MessageActions 支持回填旧提示或建立保留草稿的分叉，但不在原线程回滚重绑同一移交并保留历史仅一次。
+09964835f5b0c1ec	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	1592	partial_verified		ProviderHandoff.Plan 按会话锚发送后缀并限预算，没有注入回执的失败分型、容量触发会话替换及省略项标识判定。
+9431dc04dc50cb99	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	2214	partial_verified		Muse 支持确认旧会话缺失后替换；无 Claude 新旧尝试元数据兼容、替换首轮为空和随后复用且先投影移交的状态约束。
+ba76749ccbb0ceba	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	2447	partial_verified		Muse 要求替换后的新标识，返回原标识则不发送；未覆盖 Claude 替换失败、无替换记录以及结构化协议错误。
+6c3407d2bd712a78	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	2594	gap_confirmed		ConversationGitCheckpoint 只预览 Git 提交，ProviderHandoff 可摘要历史；无提供方回滚后按保留边界避免重复注入的流程。
+ac611f218fdccd9b	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	2922	partial_verified		ProviderHandoff 把历史附件投影为文本标签，本地消息可保留附件；不跟踪启动拒绝或丢失会话后未交付图片以便补送。
+234b9c106822243c	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	1009	partial_verified		ProviderHandoffPlanner 按持久轮次查找确切会话并限预算提供历史及附件标签；无冻结矩阵对容量、原生压缩、后台工作与写失败的联合断言。
+b61eda5baaa4413f	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3389	partial_verified		AcpClientDriver 还原识别的斜杠命令，ConversationPreview 可以在其参数内附摘要；无切换后首命令原样、下一条普通提示才移交的契约。
+20d6469979ea152b	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	4407	partial_verified		ClaudeLiveQuery 按作用域挂起与复用，但无空闲会话改运行模式、工作树或实例时保留后台工作的三种可观测场景。
+4252b567a4b78525	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	4529	partial_verified		ConversationPreview 记录新上下文边界并不恢复旧会话；未覆盖重启、队列和运行失效恢复均保持边界，切换不带更早轮次。
+54b0b6fb750cea2f	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3638	partial_verified		ComposerQueueRecovery 领取时应用待切换模型，ConversationPreview 规划交接；未验证冻结引导回执、旧轮至新轮的顺序与双轮投影。
+70b55ccd7902cc8c	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5261	gap_confirmed		InspectorPanelsViewModel 只投影选中 PR 的评论和排序；未见排队通知执行时按当前提供方与线程绑定并随会话替换更新的读出。
