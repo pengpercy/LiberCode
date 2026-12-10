@@ -3966,3 +3966,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - DiffPanel.browser.test.tsx:407, partial: the native per-file chevron has an accessible Expand/Collapse name; expanding a row with only counts shows a waiting hint rather than a blank body.
 - A deterministic native view fixture publishes metadata and then patch text. The first click is retained on the updated row and a second click closes the text. This does not add a server-side lazy fetch.
+
+### W577: Search native Changes comparison targets
+
+- DiffPanel.browser.test.tsx:516, partial: after opening the pick list, search local/remote-tracking branch names and press Enter to use the first matching base. Native comparison reads worktree changes from the actual merge base without switching or fetching any branch.
+- A real disposable repository distinguishes the chosen base from HEAD, verifies untracked rows and original checkout remain intact, then switches back to the working-tree comparison.

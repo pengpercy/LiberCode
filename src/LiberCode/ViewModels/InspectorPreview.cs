@@ -93,7 +93,7 @@ public sealed partial class MainWindowViewModel
         else if (surface == "Diff")
         {
             InspectorWorkspaceStatus = "正在读取工作区改动…";
-            _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
+            QueueStructuredDiff(root, request);
         }
         else if (surface is "PR" or "Linked")
         {

@@ -151,6 +151,11 @@ if (only == "native-diff-refresh")
     ChatControlChecks.T3NativeDiffRefresh();
     return 0;
 }
+if (only == "native-diff-base-search")
+{
+    ChatControlChecks.DiffBaseSearch();
+    return 0;
+}
 if (only == "native-diff-disclosure")
 {
     ChatControlChecks.T3NativeDiffDisclosure();

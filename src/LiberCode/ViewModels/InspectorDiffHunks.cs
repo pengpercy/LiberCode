@@ -133,7 +133,7 @@ public sealed partial class MainWindowViewModel
             {
                 ResetDiffHunkPanel(keepFeedback: true);
                 var refresh = ++_workspaceRequest;
-                _ = Task.Run(() => LoadStructuredDiffAsync(offer.Checkout, refresh));
+                QueueStructuredDiff(offer.Checkout, refresh);
             }
             else if (result == GitSelectiveStageResult.StaleOrUnsupported) ResetDiffHunkPanel(keepFeedback: true);
         }

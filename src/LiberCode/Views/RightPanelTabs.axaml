@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
-             xmlns:integrations="using:LiberCode.Core.Integrations"
+             xmlns:integrations="using:LiberCode.Core.Integrations" xmlns:git="using:LiberCode.Core.Git"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
@@ -134,7 +134,27 @@
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="{local:UiString '改动'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                             <TextBlock Text="{local:UiString '对比'}" Classes="muted" FontSize="12.5" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding DiffCompareRef}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />
+                            <Button x:Name="DiffCompareTargetButton" Classes="ghost" Padding="5,1"
+                                    AutomationProperties.Name="{local:UiString '更改对比目标'}">
+                                <TextBlock Text="{Binding DiffCompareRef}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <StackPanel Width="270" Spacing="6" x:DataType="vm:MainWindowViewModel">
+                                            <TextBox Name="DiffCompareSearchBox" PlaceholderText="{local:UiString '搜索 Git 引用…'}" />
+                                            <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                                <ItemsControl Name="DiffCompareChoices">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="git:GitDiffBaseReference">
+                                                            <Button Classes="ghost" Content="{Binding Label}" Click="SelectDiffBaseClick"
+                                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />

@@ -370,7 +370,7 @@ public sealed partial class MainWindowViewModel
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
-        _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
+        QueueStructuredDiff(root, request);
     }
 
     [RelayCommand]
@@ -451,7 +451,7 @@ public sealed partial class MainWindowViewModel
             CloseInspectorTab(tab);
     }
 
-    private async Task LoadStructuredDiffAsync(string root, int request)
+    private async Task LoadStructuredDiffAsync(string root, int request, GitDiffBaseReference? basis)
     {
         Dispatcher.UIThread.Post(() =>
         {
@@ -467,7 +467,7 @@ public sealed partial class MainWindowViewModel
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
-            var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, timeout.Token);
+            var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
             var entries = snapshot.Entries;
             var checkoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative)
                 ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token)
@@ -484,11 +484,11 @@ public sealed partial class MainWindowViewModel
                     PublishUnavailable();
                     return;
                 }
-                DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : "HEAD";
+                DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
-                var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"HEAD:{branch}";
+                var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
                 ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot);
                 var status = new List<string>(2);
                 if (snapshot.OmitsOversizedUntracked)
@@ -509,7 +509,7 @@ public sealed partial class MainWindowViewModel
         {
             if (request != _workspaceRequest) return;
             IsDiffLoading = false;
-            DiffCompareRef = "";
+            DiffCompareRef = basis?.Label ?? "";
             DiffTotalAddedLabel = "";
             DiffTotalRemovedLabel = "";
             _diffRowsRequest = request;

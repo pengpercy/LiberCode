@@ -2,6 +2,8 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
 
+public sealed record GitDiffBaseReference(string? FullName, string Label);
+
 public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyList<GitChangedFile> Files);
 
 public sealed record GitChangedFile(string Status, string RelativePath, int AddedLines, int RemovedLines);
@@ -147,6 +149,25 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             .Select(line => line[heads.Length..]).ToArray() : [];
     }
 
+    public async Task<IReadOnlyList<GitDiffBaseReference>> ListDiffBaseReferencesAsync(string workingDirectory,
+        CancellationToken ct = default)
+    {
+        var (code, output, _) = await RunGitAsync(workingDirectory,
+            ["for-each-ref", "--format=%(refname)%09%(symref)", "refs/heads/", "refs/remotes/"], ct);
+        if (code != 0) return [];
+        var refs = new List<GitDiffBaseReference>();
+        foreach (var raw in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = raw.TrimEnd('\r').Split('\t');
+            if (parts.Length != 2 || parts[1].Length != 0 || parts[0].Any(char.IsControl)) continue;
+            var prefix = parts[0].StartsWith("refs/heads/", StringComparison.Ordinal) ? "refs/heads/" :
+                parts[0].StartsWith("refs/remotes/", StringComparison.Ordinal) ? "refs/remotes/" : "";
+            if (prefix.Length != 0 && parts[0].Length > prefix.Length)
+                refs.Add(new(parts[0], parts[0][prefix.Length..]));
+        }
+        return refs;
+    }
+
     public async Task<string?> GetTrackingBranchAsync(string workingDirectory, string branch, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsControl)) return null;
@@ -208,12 +229,34 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         (await ReadUnifiedDiffAsync(workingDirectory, relativePath, repositoryRelative: false, ct)).Patch;
 
     private async Task<(string Patch, bool UsesEmptyTree, bool IsAvailable)> ReadUnifiedDiffAsync(
-        string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct)
+        string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct, string? diffBaseReference = null)
     {
         // Blank context must still carry its diff marker so native line numbers do not drift.
         string[] baseArgs = ["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
             "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
+        if (diffBaseReference is not null)
+        {
+            if (!(diffBaseReference.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+                  diffBaseReference.StartsWith("refs/remotes/", StringComparison.Ordinal)) ||
+                diffBaseReference.Any(char.IsControl)) return ("", false, false);
+            var env = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0", ["GIT_NO_LAZY_FETCH"] = "1" };
+            Task<(int ExitCode, string StdOut, string StdErr)> Git(string[] args) =>
+                _machine.RunAsync(workingDirectory, "git", args, ct, environment: env);
+            var exact = await Git(["check-ref-format", diffBaseReference]);
+            if (exact.ExitCode != 0) return ("", false, false);
+            var resolved = await Git(["rev-parse", "--verify", "--end-of-options", diffBaseReference + "^{commit}"]);
+            var tip = resolved.StdOut.TrimEnd('\r', '\n');
+            if (resolved.ExitCode != 0 || !IsObjectId(tip)) return ("", false, false);
+            var merge = await Git(["merge-base", "HEAD", tip]);
+            var baseline = merge.StdOut.TrimEnd('\r', '\n');
+            if (merge.ExitCode != 0 || !IsObjectId(baseline)) return ("", false, false);
+            var compared = await Git([.. baseArgs, baseline, "--", .. (relativePath is null ? Array.Empty<string>() : new[] { relativePath })]);
+            return (compared.StdOut, false, compared.ExitCode == 0);
+
+            static bool IsObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
+        }
+
         var (code, stdout, _, usesEmptyTree) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
             relativePath is null ? [] : [relativePath], ct);
         return (stdout, usesEmptyTree, code == 0);
@@ -258,12 +301,16 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default) =>
         (await GetWorkspaceFileDiffSnapshotAsync(workingDirectory, ct)).Entries;
 
-    public async Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory, CancellationToken ct = default)
+    public Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory, CancellationToken ct = default) =>
+        GetWorkspaceFileDiffSnapshotAsync(workingDirectory, diffBaseReference: null, ct);
+
+    public async Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory,
+        string? diffBaseReference, CancellationToken ct)
     {
         const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
         var omitsOversizedUntracked = false;
         var entries = new List<GitFileDiffEntry>();
-        var (rawDiff, usesEmptyTree, isAvailable) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct);
+        var (rawDiff, usesEmptyTree, isAvailable) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
         if (!isAvailable) return new([], false) { IsAvailable = false };
         ParseMultiFileUnifiedDiff(rawDiff, entries);
 

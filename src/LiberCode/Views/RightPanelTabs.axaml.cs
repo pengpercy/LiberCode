@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiberCode.Controls;
+using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 using Avalonia.Controls;
 
@@ -21,6 +22,7 @@ public partial class RightPanelTabs : UserControl
     public RightPanelTabs()
     {
         InitializeComponent();
+        WireDiffBasePicker();
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
@@ -30,6 +32,47 @@ public partial class RightPanelTabs : UserControl
             if (_workspace is not null)
                 _workspace.PropertyChanged += WorkspaceChanged;
         };
+    }
+
+    private void WireDiffBasePicker()
+    {
+        if (DiffCompareTargetButton.Flyout is not Flyout { Content: StackPanel panel } flyout ||
+            panel.Children.OfType<TextBox>().SingleOrDefault() is not { } search ||
+            panel.Children.OfType<ScrollViewer>().SingleOrDefault()?.Content is not ItemsControl choices) return;
+
+        void RefreshChoices()
+        {
+            var query = search.Text?.Trim() ?? "";
+            choices.ItemsSource = _workspace?.DiffBaseReferences.Where(item =>
+                item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+
+        flyout.Opened += async (_, _) =>
+        {
+            choices.ItemsSource = Array.Empty<GitDiffBaseReference>();
+            search.Text = "";
+            search.Focus();
+            if (_workspace is { } workspace && await workspace.OpenDiffBasePickerAsync() &&
+                ReferenceEquals(_workspace, workspace)) RefreshChoices();
+        };
+        flyout.Closed += (_, _) => _workspace?.InvalidateDiffBasePicker();
+        search.TextChanged += (_, _) => RefreshChoices();
+        search.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
+                choices.Items.Cast<GitDiffBaseReference>().FirstOrDefault() is not { } choice) return;
+            if (_workspace?.SelectDiffBase(choice) == true)
+            {
+                args.Handled = true;
+                flyout.Hide();
+            }
+        };
+    }
+
+    private void SelectDiffBaseClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: GitDiffBaseReference choice } && _workspace?.SelectDiffBase(choice) == true)
+            DiffCompareTargetButton.Flyout?.Hide();
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
