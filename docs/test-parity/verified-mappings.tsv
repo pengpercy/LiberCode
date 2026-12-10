@@ -8739,3 +8739,15 @@ e83ce89001945332	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8582	part
 752bfca3df2f9f4f	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8716	partial_verified		ThreadCommunication 随队列保存当时的模型；无按监视更新来源绑定原先或当前提供方会话并同步各执行项投影。
 4f97772447492f27	apps/server/src/orchestration-v2/runtimeLayer.test.ts	709	partial_verified		SentAttachmentStore 管理已发送附件及临时文件；无按历史或分叉引用清理排队编辑中被移除的附件且保留共用对象。
 acd8ff3767c4314e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4087	partial_verified		InspectorPreview 显示仓库议题，但未持久绑定到会话、按议题规范化去重以及从会话摘要解绑。
+7254b0316a523b5d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1171	partial_verified		StreamingDrivers 校验部分配置并传递启动参数；无读取追加文件、合并内联内容并按原指令之后的 SDK 顺序折叠。
+632db0d44f22eb69	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	2090	partial_verified		ProviderAttachmentInput 支持图片 MIME 和字节、非图路径及普通提示；PDF 只有路径，无原生文档块和带附件引导的块序。
+95eb1ce099af610e	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6440	partial_verified		ClaudeModelCatalog 保留云路由别名或报告的第一方 ID；无活动查询切换、自定义同名别名的固定值及切回清理的完整顺序。
+514e17231450240c	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6814	partial_verified		StreamingDrivers 将模型、力度和思考纳入启动配置，ClaudeLiveQuery 将它们纳入租约比较；不能针对后台仍活跃的进程热更新允许字段。
+e6a605087ad55ebd	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6961	gap_confirmed		ComposerNativeFollowUp.CurrentAdmission 要求选项完全匹配活动轮次；不支持引导时应用新的模型或推理设置。
+5b117b4a7ea685ad	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	7254	partial_verified		ClaudeLiveQuery.Scope 同时绑定模型与 CLI 文件身份；不对应 CLI 更新后相同模型保留进程、只换模型才开新版。
+64f1eb6d28739de8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12401	gap_confirmed		ClaudeLiveQuery.TryPark 看本地轮次结束和空闲确认，无识别未触发的会话内任务并保留会话的路径。
+4b384734dfa677ca	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12569	partial_verified		ClaudeLiveQuery.Observe 识别后台任务通知，但后台事件会使 TryPark 拒绝保温，未保留待唤醒会话至原生唤醒结束。
+02a03c098808d7e0	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12776	partial_verified		AgentOrchestration 按最近启动轮次选模型，ClaudeLiveQuery 比较复用选项；未在轮中改选后给存活会话热更新并驱动下一次唤醒。
+025ce69c112cbf1d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12801	gap_confirmed		原生把后台通知记为不可停放；没有收到空结果的空闲通知后提前唤醒并解除等待的路径。
+cf69bb07967eab8c	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12929	partial_verified		AgentOrchestration 有本地委派唤醒元数据，但 ClaudeLiveQuery 将未归属唤醒视为连接失效；无父轮失败后保留进程、一次续跑摘要的投影。
+df3a691b2f7d18e6	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	17369	partial_verified		ClaudeModelOptions 判断能力、ClaudeModelFlags 序列化开关；现有覆盖内置模型参数，不证明下载目录模型及力度组合。
