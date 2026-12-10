@@ -227,6 +227,44 @@ public sealed class CodexLiveAppServerTests
     }
 
     [Fact]
+    public async Task UnexpectedCodexEventStreamCloseReleasesProcessAndShowsSafeRetryGuidance()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var legacy = await Fixture.CreateAsync();
+        using var legacyDriver = new CodexCliDriver();
+        await File.WriteAllTextAsync(Path.Combine(legacy.Root, "close-event-stream"), "exit");
+        var failed = await legacy.RunAsync(legacyDriver, legacy.Request("owner-legacy", "pipe-one") with
+        {
+            CodexThreadReuseScope = null
+        });
+        var error = Assert.Single(failed, item => item.Kind == ProviderStreamEventKind.Error);
+        Assert.Contains("重试", error.Text);
+        Assert.DoesNotContain("PRIVATE-FIXTURE", error.Text);
+        Assert.DoesNotContain(failed, item => item.Kind == ProviderStreamEventKind.Completed);
+
+        using var scoped = await Fixture.CreateAsync();
+        using var scopedDriver = new CodexCliDriver();
+        var control = Path.Combine(scoped.Root, "close-event-stream");
+        await File.WriteAllTextAsync(control, "stay-alive");
+        var request = scoped.Request("owner-scoped", "pipe-one");
+        var interrupted = await scoped.RunAsync(scopedDriver, request);
+        Assert.Equal(ProviderStreamEventKind.Error, interrupted[^1].Kind);
+        Assert.Contains("重试", interrupted[^1].Text);
+        var session = Assert.Single(interrupted, item => item.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        Assert.Equal("native-fixture", session);
+        File.Delete(control);
+        var retried = await scoped.RunAsync(scopedDriver, request with
+        {
+            ResumeSessionId = session, RequireExactResume = true, Prompt = "explicit retry only"
+        });
+        Assert.Equal(ProviderStreamEventKind.Completed, retried[^1].Kind);
+        Assert.Equal(2, scoped.Pids().Distinct().Count());
+        Assert.Single(scoped.Frames(), frame => Method(frame) == "thread/start");
+        var resumed = Assert.Single(scoped.Frames(), frame => Method(frame) == "thread/resume");
+        Assert.Equal(session, resumed.GetProperty("params").GetProperty("threadId").GetString());
+    }
+
+    [Fact]
     public async Task UsagePersistsExactTurnCountersAndNeverImportsResumeReplay()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -548,6 +586,14 @@ public sealed class CodexLiveAppServerTests
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
+                          if [ -f "$CODEX_HOME/close-event-stream" ]; then
+                            printf '%s\n' 'PRIVATE-FIXTURE: inert stderr' >&2
+                            if [ "$(cat "$CODEX_HOME/close-event-stream")" = 'stay-alive' ]; then
+                              exec 1>&-
+                              exec sleep 12
+                            fi
+                            exit 73
+                          fi
                           if [ -f "$CODEX_HOME/usage" ]; then
                             usage=$(cat "$CODEX_HOME/usage")
                             totals='{"inputTokens":110,"cachedInputTokens":40,"outputTokens":22,"reasoningOutputTokens":4}'

@@ -509,8 +509,12 @@ public sealed partial class CodexCliDriver
                 if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
             }
             RetireSteering();
-            await process.WaitForExitAsync(ct);
-            yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(!questionState.HasQuestions ? (await connection.Error.WaitAsync(ct)).Trim() : "")}");
+            ct.ThrowIfCancellationRequested();
+            // EOF is terminal for this turn even when the process still has other streams open.
+            // Let the existing release path retire the connection; stderr can contain credentials or paths.
+            var exit = process.HasExited ? $"（退出码 {process.ExitCode}）" : "";
+            yield return new(ProviderStreamEventKind.Error,
+                $"Codex App Server 在返回结果前断开{exit}。请重试；如果仍失败，请检查 Codex 日志。");
         }
         finally
         {
