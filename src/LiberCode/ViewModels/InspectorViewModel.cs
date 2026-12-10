@@ -140,7 +140,9 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             if (_disposed) return;
             _transportFailed = true;
             OnPropertyChanged(nameof(TransportDescription));
-            AppendLine(UiText.T(error is ControlledSshPtyException ssh ? ssh.Failure switch
+            AppendLine(UiText.T(error is TerminalLaunchException { InnerException: DirectoryNotFoundException }
+                ? "终端工作目录不可用，未启动。"
+                : error is ControlledSshPtyException ssh ? ssh.Failure switch
             {
                 ControlledSshPtyFailure.Timeout => "确认 SSH PTY 超时，未开启终端。",
                 ControlledSshPtyFailure.DirectoryUnavailable => "SSH 工作目录不可用，未开启终端。",

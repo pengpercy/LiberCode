@@ -45,13 +45,13 @@ public sealed class InteractivePtySession : IDisposable
     public InteractivePtySession(string id, string workingDirectory, ProcessStartInfo? customLaunch = null, int cols = 110, int rows = 32, VtScreenBuffer? buffer = null)
     {
         Id = id;
-        WorkingDirectory = customLaunch is not null || Directory.Exists(workingDirectory)
-            ? workingDirectory
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        WorkingDirectory = workingDirectory;
         Buffer = buffer ?? new VtScreenBuffer(cols, rows);
         Buffer.ResponseRequested += OnBufferResponseRequested;
         try
         {
+            if (customLaunch is null && (!Path.IsPathFullyQualified(WorkingDirectory) || !Directory.Exists(WorkingDirectory)))
+                throw new DirectoryNotFoundException("The requested terminal working directory is unavailable.");
             if (customLaunch is null && OperatingSystem.IsWindows())
             {
                 var nativeStart = WindowsConPtyTransport.LocalShell(WorkingDirectory);

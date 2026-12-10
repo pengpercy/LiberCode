@@ -1980,3 +1980,4 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 仅工作树	Working tree only
 工作树 · 上游 {0}	Working tree · upstream {0}
 空树	Empty tree
+终端工作目录不可用，未启动。	The terminal was not started because its working directory is unavailable.

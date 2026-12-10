@@ -8469,7 +8469,7 @@ b5cd09471165d7db	apps/server/src/process/externalLauncher.test.ts	305	gap_confir
 ae53681e64df765f	apps/server/src/process/externalLauncher.test.ts	427	partial_verified		冻结 :438–495 只为编辑器补桌面会话环境并异常回退；InspectorPanelsViewModel 分开处理 URL 和文件路径，但 Linux 没有读取会话环境或实现上述回退。
 841ded4f8c2f8c86	apps/server/src/process/externalLauncher.test.ts	872	gap_confirmed		ThreadDetails.axaml 与 RightPanelTabs.axaml 只列固定候选，没有从带版本号的 macOS 应用包发现 WebStorm。
 6c48234b23f6e5d1	apps/server/src/process/externalLauncher.test.ts	1110	gap_confirmed		原生编辑器菜单没有在 PATH 为空时从 Windows 用户安装目录发现 Devin 并展示为候选。
-2fe32c9a67c75a68	apps/server/src/terminal/Manager.test.ts	537	partial_verified		CreateDetachedTerminal 使用当前工作目录；RunInTerminalAsync 在工作树维护中拒发命令，但未在打开或附加时恢复缺失工作树和子目录并持有租约直至启动。
+2fe32c9a67c75a68	apps/server/src/terminal/Manager.test.ts	537	partial_verified	TerminalWorkingDirectoryTests.InteractiveTerminalRejectsMissingCheckout	The native default local terminal fails closed when its requested checkout disappears; it never starts an implicit home-directory shell. Inert Linux PTY fixture. Native does not yet restore the managed checkout for all open/attach paths.
 e0b892b42089dc74	apps/server/src/terminal/Manager.test.ts	2706	gap_confirmed		T3 关闭中断后重开的终端仍可持久化新输出；CloseTerminal 释放页签，TerminalTab 只有内存输出缓冲，无该重挂写入。
 ad8981fb62cc33a3	apps/server/src/vcs/GitVcsDriver.test.ts	1379	partial_verified		CaptureAsync 记录同一干净检出的提交，Fingerprint 包含分支；不按切换前后采样重建落点基线或生成只含新分支新增文件的差异。
 11c2a9f932aeee4d	apps/server/src/vcs/GitVcsDriver.test.ts	1584	gap_confirmed		GitRollbackPreflight.InspectAsync 只读核验根检出，拒绝脏工作区；无空快照限目录恢复、保留外部暂存和忽略文件及报告部分恢复的效果。
