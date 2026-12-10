@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
@@ -122,55 +123,115 @@ public sealed partial class OrchestratorMcpServer
         var limit = ReadInt(args, "limit", 20, 1, 100);
         var maxChars = ReadInt(args, "maxCharsPerItem", 2500, 1, 12000);
         var offset = ReadInt(args, "textOffset", 0, 0, int.MaxValue);
-        var page = itemId is not null ? items.Where(item => item.Id == itemId).ToArray()
-            : Field(args, "afterPosition").ValueKind == JsonValueKind.Number
-                ? items.Where(item => item.Position > cursor).Take(limit).ToArray()
-                : items.TakeLast(limit).ToArray();
+        var forward = Field(args, "afterPosition").ValueKind == JsonValueKind.Number;
+        var newest = itemId is null && !forward;
+        var requested = itemId is not null ? items.Where(item => item.Id == itemId)
+            : forward ? items.Where(item => item.Position > cursor).Take(limit)
+            : items.TakeLast(limit).Reverse();
+
+        // Measure the serialized JSON, including escapes, not just characters in each message.
+        const int maxResponseBytes = 30_000;
+        const int pageEnvelopeReserve = 160;
+        var header = Json(json =>
+        {
+            json.WritePropertyName("thread");
+            WriteThread(json, thread, latest, boundTitle: true);
+        });
+        var remaining = maxResponseBytes - Encoding.UTF8.GetByteCount(header) - pageEnvelopeReserve;
+        var page = new List<(int Position, string Json)>();
+        foreach (var item in requested)
+        {
+            var begin = itemId is null ? 0 : Math.Min(offset, item.Text.Length);
+            if (SplitsSurrogatePair(item.Text, begin)) begin--;
+            var end = begin + Math.Min(item.Text.Length - begin, maxChars);
+            if (SplitsSurrogatePair(item.Text, end))
+                end = end - begin > 1 ? end - 1 : end + 1;
+            var body = ThreadTextItemJson(item, begin, end);
+            var length = Encoding.UTF8.GetByteCount(body);
+            if (length + 1 > remaining)
+            {
+                if (page.Count != 0) break;
+                body = FitThreadTextWithinBudget(item, begin, end, remaining - 1);
+                length = Encoding.UTF8.GetByteCount(body);
+            }
+            page.Add((item.Position, body));
+            remaining -= length + 1;
+        }
+        if (newest) page.Reverse();
+
         return Json(json =>
         {
             json.WritePropertyName("thread");
-            WriteThread(json, thread, latest);
+            WriteThread(json, thread, latest, boundTitle: true);
             json.WriteStartArray("items");
-            foreach (var item in page)
-            {
-                json.WriteStartObject();
-                json.WriteNumber("position", item.Position);
-                json.WriteString("itemId", item.Id);
-                json.WriteString("type", item.Role);
-                if (item.Sender is { } sender) json.WriteString("senderThreadId", sender);
-                var begin = itemId is null ? 0 : Math.Min(offset, item.Text.Length);
-                if (SplitsSurrogatePair(item.Text, begin)) begin--;
-                var end = begin + Math.Min(item.Text.Length - begin, maxChars);
-                if (SplitsSurrogatePair(item.Text, end))
-                    end = end - begin > 1 ? end - 1 : end + 1;
-                json.WriteString("text", item.Text.AsSpan(begin, end - begin));
-                var truncated = end < item.Text.Length;
-                json.WriteBoolean("textTruncated", truncated);
-                if (truncated) json.WriteNumber("nextTextOffset", end);
-                else json.WriteNull("nextTextOffset");
-                json.WriteEndObject();
-            }
+            foreach (var item in page) json.WriteRawValue(item.Json, skipInputValidation: true);
             json.WriteEndArray();
-            if (page.Length > 0) json.WriteNumber("nextPosition", page[^1].Position);
+            if (page.Count > 0) json.WriteNumber("nextPosition", page[^1].Position);
             else json.WriteNull("nextPosition");
-            json.WriteBoolean("hasMore", itemId is null && page.Length > 0 && page[^1].Position < items.Length - 1);
-            if (itemId is null && page.Length > 0 && page[0].Position > 0)
+            json.WriteBoolean("hasMore", itemId is null && page.Count > 0 && page[^1].Position < items.Length - 1);
+            if (itemId is null && page.Count > 0 && page[0].Position > 0)
                 json.WriteNumber("earlierPosition", page[0].Position);
             else
                 json.WriteNull("earlierPosition");
         });
     }
 
+    private static string ThreadTextItemJson(ThreadTextItem item, int begin, int end) => Json(json =>
+    {
+        json.WriteNumber("position", item.Position);
+        json.WriteString("itemId", item.Id);
+        json.WriteString("type", item.Role);
+        if (item.Sender is { } sender) json.WriteString("senderThreadId", sender);
+        json.WriteString("text", item.Text.AsSpan(begin, end - begin));
+        var truncated = end < item.Text.Length;
+        json.WriteBoolean("textTruncated", truncated);
+        if (truncated) json.WriteNumber("nextTextOffset", end);
+        else json.WriteNull("nextTextOffset");
+    });
+
+    private static string FitThreadTextWithinBudget(ThreadTextItem item, int begin, int end, int budget)
+    {
+        // Only called when the full candidate did not fit the first slot. Keep at least
+        // one scalar so a returned nextTextOffset always advances.
+        var low = begin + 1;
+        var high = end;
+        string? best = null;
+        while (low <= high)
+        {
+            var middle = low + (high - low) / 2;
+            var safeEnd = SplitsSurrogatePair(item.Text, middle) ? middle - 1 : middle;
+            if (safeEnd <= begin)
+            {
+                low = middle + 1;
+                continue;
+            }
+            var candidate = ThreadTextItemJson(item, begin, safeEnd);
+            if (Encoding.UTF8.GetByteCount(candidate) <= budget)
+            {
+                best = candidate;
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+        return best ?? throw new ArgumentException("Thread metadata is too large for a page.");
+    }
+
     private static bool SplitsSurrogatePair(string text, int index) =>
         index > 0 && index < text.Length &&
         char.IsHighSurrogate(text[index - 1]) && char.IsLowSurrogate(text[index]);
 
-    private void WriteThread(Utf8JsonWriter json, ThreadRecord thread, ThreadDelivery? latest)
+    private void WriteThread(Utf8JsonWriter json, ThreadRecord thread, ThreadDelivery? latest, bool boundTitle = false)
     {
         json.WriteStartObject();
         json.WriteString("threadId", thread.ThreadId);
         json.WriteString("projectId", thread.ProjectId);
-        json.WriteString("title", thread.Title);
+        var title = thread.Title;
+        if (boundTitle && title.Length > 1024)
+            title = title[..(SplitsSurrogatePair(title, 1024) ? 1023 : 1024)] + "…";
+        json.WriteString("title", title);
         json.WriteString("status", StatusLabel(thread.Status));
         json.WriteString("latestRunId", latest?.RunId);
         json.WriteString("providerInstanceId", thread.Selection.InstanceId);

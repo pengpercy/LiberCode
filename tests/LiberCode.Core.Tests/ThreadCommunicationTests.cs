@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Mcp;
@@ -11,6 +12,90 @@ namespace LiberCode.Core.Tests;
 public sealed class ThreadCommunicationTests
 {
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "test-model", "");
+
+    [Fact]
+    public async Task McpThreadReadLatestPageKeepsNewestItemsWithinTheOutputBudget()
+    {
+        var content = new string('港', 1500);
+        var (server, threadId, scope) = CreateOutputBudgetReader(40, content, "Busy thread");
+        using var coordinator = scope;
+        using var page = await CallAsync(server, "t3_thread_read",
+            new { threadId, limit = 100, maxCharsPerItem = 1500 });
+        var result = page.RootElement;
+        Assert.InRange(Encoding.UTF8.GetByteCount(result.GetRawText()), 1, 30_000);
+        var items = result.GetProperty("items").EnumerateArray().ToArray();
+        Assert.InRange(items.Length, 1, 79);
+        Assert.Equal(79, items[^1].GetProperty("position").GetInt32());
+        Assert.Equal(items[0].GetProperty("position").GetInt32(), result.GetProperty("earlierPosition").GetInt32());
+        Assert.False(result.GetProperty("hasMore").GetBoolean());
+    }
+
+    [Fact]
+    public async Task McpThreadReadForwardPagesPreservePositionsWithinTheOutputBudget()
+    {
+        var content = new string('航', 1500);
+        var (server, threadId, scope) = CreateOutputBudgetReader(14, content, "Forward pages");
+        using var coordinator = scope;
+        var positions = new List<int>();
+        var afterPosition = -1;
+        for (var i = 0; i < 28; i++)
+        {
+            using var page = await CallAsync(server, "t3_thread_read",
+                new { threadId, afterPosition, limit = 100, maxCharsPerItem = 1500 });
+            var result = page.RootElement;
+            Assert.InRange(Encoding.UTF8.GetByteCount(result.GetRawText()), 1, 30_000);
+            positions.AddRange(result.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("position").GetInt32()));
+            if (!result.GetProperty("hasMore").GetBoolean()) break;
+            var next = result.GetProperty("nextPosition").GetInt32();
+            Assert.True(next > afterPosition);
+            afterPosition = next;
+        }
+        Assert.Equal(Enumerable.Range(0, 28), positions);
+    }
+
+    [Fact]
+    public async Task McpThreadReadCanContinueAnOversizedUnicodeItemWithinTheOutputBudget()
+    {
+        var content = string.Concat(Enumerable.Repeat("港😀航", 4_800));
+        var (server, threadId, scope) = CreateOutputBudgetReader(1, content, "A long message");
+        using var coordinator = scope;
+
+        using var latest = await CallAsync(server, "t3_thread_read",
+            new { threadId, limit = 1, maxCharsPerItem = 12000 });
+        var itemId = Assert.Single(latest.RootElement.GetProperty("items").EnumerateArray())
+            .GetProperty("itemId").GetString();
+        var restored = new StringBuilder();
+        var textOffset = 0;
+        for (var i = 0; i < 100; i++)
+        {
+            using var page = await CallAsync(server, "t3_thread_read",
+                new { threadId, itemId, textOffset, maxCharsPerItem = 12000 });
+            var result = page.RootElement;
+            Assert.InRange(Encoding.UTF8.GetByteCount(result.GetRawText()), 1, 30_000);
+            var item = Assert.Single(result.GetProperty("items").EnumerateArray());
+            restored.Append(item.GetProperty("text").GetString());
+            var next = item.GetProperty("nextTextOffset");
+            if (next.ValueKind == JsonValueKind.Null) break;
+            Assert.True(next.GetInt32() > textOffset);
+            textOffset = next.GetInt32();
+        }
+        Assert.Equal(content, restored.ToString());
+    }
+
+    private (OrchestratorMcpServer Server, string ThreadId, DelegationCoordinator Scope)
+        CreateOutputBudgetReader(int turns, string content, string title)
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("p", "Project", title, _model);
+        for (var i = 0; i < turns; i++)
+            engine.AppendTurn(thread.ThreadId, content, content, _model);
+        var owner = new DelegationCoordinator(engine, (_, _) => throw new InvalidOperationException());
+        var server = new OrchestratorMcpServer(engine, owner, () => [],
+            new(thread, "source-run", Path.GetTempPath()), new(
+                _ => Task.FromResult(engine.ListThreads()),
+                (_, _) => throw new InvalidOperationException(), new ThreadMailbox(engine)));
+        return (server, thread.ThreadId, owner);
+    }
 
     [Fact]
     public async Task McpUnexpectedHandlerFailureReturnsOnlyPublicError()
