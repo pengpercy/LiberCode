@@ -8779,3 +8779,21 @@ cad4e33ec610436a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 b3f9bd735a1b03d2	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11094	gap_confirmed		ThreadFork 通过新本地线程保留历史片段，不重写原生线程；无重复回退时保持导入历史及稳定的原生控制边界。
 56b0c988640b072c	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11248	partial_verified		MessageActions 支持本地历史分叉，CodexAppServer 支持续接；没有先取消原生归档再分叉并保留来源轮次。
 f696a8faa719999d	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11327	partial_verified		ComposerStopPresentation 有等待停止状态，CodexAppServer 取消会停止连接；不在未确认后继续等待直到完成或卸载并只投影一次中断。
+3133f16e1c10c3dc	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3985	gap_confirmed		ConversationPreview 附通用移交文本，CodexAppServer 将输入送入新轮；无原生压缩完成后恢复带键上下文的阶段。
+ba5ded966d09a861	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4141	gap_confirmed		CodexAppServer 确认轮次终态及连接留存，但不判定压缩是否保留上下文；不恢复本身不是等价。
+0e6d0caddf16d9b6	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4495	partial_verified		CodexAppServer 匹配线程及轮次通知，终态使用通用失败字段；无钩子说明按归属和状态过滤的跨事件投影。
+b7bdb8279c944467	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10360	partial_verified		CodexAppServer 投影当前轮子任务及容量失败，不在容量重试跨轮保留迟到结果及按五种父轮状态续跑。
+8ff6d4055030a618	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	10586	partial_verified		ProviderOrchestration 读取子任务模型但无子任务单独推理字段；不能按来源留空或用子项明确配置。
+b40ac60b5d8852ba	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11572	gap_confirmed		CodexAppServer 匹配首个原生完成即结束；无合并同一目标多个续跑轮为同一尝试、仅最后结算。
+4f8e7751ef1e1206	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11671	gap_confirmed		TryLatchComposerStop 按当前活动轮校验；无目标续跑换轮后迁移旧停止请求并暂停目标。
+b34a6aa334501057	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11757	gap_confirmed		ThreadGoals 保存本地目标文本；无目标仍活动但不续跑时在轮次结算前暂停并保留用量状态。
+ab63cf3257e452d3	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11825	partial_verified		AgentOrchestration 可在子结果就绪后唤醒父线程，目标文本另存；不与暂停原生目标及已抢先续跑的轮次协调。
+a3320fb30963b203	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	11968	gap_confirmed		SqliteThreadGoals 保存目标文本和修订，无重启后区分暂停来源来决定工作唤醒是否重启目标。
+f9fa5975de0f45aa	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12053	partial_verified		ComposerStopPresentation 限制到当前轮，CodexAppServer 响应本机取消；无先确认目标暂停再中断该轮的顺序。
+26bc8919043dd339	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12125	gap_confirmed		CodexAppServer 可续接已知线程，本机不跟踪目标活跃/暂停状态；无识别自启动目标轮并暂停、投影已中断。
+03faf23840bb3486	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2457	partial_verified		AcpPreviewTurn 投影并去重本轮压缩；无按停止、错误、准备或空闲情形重新注入指令并排除子代理压缩。
+e05b9d7518a7003a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2654	partial_verified		AcpPreviewTurn 支持普通提示和被动压缩活动；未在无结构化事件时按能力发裸压缩并清用量、合成完成条目。
+56d7f6b29cd1c4bc	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	8369	gap_confirmed		AcpPreviewTurn 只投影活动轮更新；无区分错开后台完成和原生实际回复，只在后者到达时续跑。
+8116f9e7bfec1a24	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3070	partial_verified		ProviderHandoff 接续可见历史，但未按失败、取消或中断区分部分回复标记、注入方式及回执去重。
+228b459e93744a81	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3706	partial_verified		ConversationPreview 支持同驱动跨实例继续，队列领取时应用新模型；未覆盖换账号后原生线程移交且无便携内容记录的观察。
+0adf6d02d33b1244	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	4153	partial_verified		AgentOrchestration 看本机委派是否活跃，ConversationPreview 可规划移交；未基于原生后台状态选择关闭旧会话或拒绝切换并保留。
