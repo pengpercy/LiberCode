@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia.Controls;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -10,7 +11,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -43,6 +44,42 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (closeInFlight)
+            {
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var writes = new List<string>();
+                var writer = (WorkspaceTextSnapshot snapshot, string content, CancellationToken token) =>
+                    HoldFirstAsync(snapshot, content, token);
+                typeof(MainWindowViewModel).GetField("_writeInspectorText",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, writer);
+
+                editor.Text = "first autosave";
+                Await(() => entered.Task.IsCompleted, "actual native autosave entered the controlled writer");
+                vm.InspectorTextDraft = "latest draft";
+                vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                Require(vm.IsFileViewerVisible && File.ReadAllText(target) == "旧内容\n" &&
+                    writes.SequenceEqual(["first autosave"]), "closing waits rather than abandoning the in-flight write");
+                release.SetResult();
+                Await(() => !vm.IsFileViewerVisible && File.ReadAllText(target) == "latest draft",
+                    "closing during autosave flushes the newest draft once before removing the file");
+                Require(writes.SequenceEqual(["first autosave", "latest draft"]),
+                    "the newest draft is the second write, not discarded or duplicated");
+                return;
+
+                async Task<WorkspaceTextSaveOutcome> HoldFirstAsync(WorkspaceTextSnapshot snapshot,
+                    string content, CancellationToken token)
+                {
+                    writes.Add(content);
+                    if (writes.Count == 1)
+                    {
+                        entered.SetResult();
+                        await release.Task.WaitAsync(token);
+                    }
+                    return await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                }
+            }
 
             if (cancelAfterAutosave)
             {

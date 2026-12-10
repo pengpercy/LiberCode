@@ -14,7 +14,10 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<InspectorEditKey, InspectorEditDraft> _inspectorEditDrafts = [];
     private InspectorEditKey? _inspectorEditKey;
     private WorkspaceTextSnapshot? _inspectorEditSnapshot;
+    private Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>>
+        _writeInspectorText = WorkspaceTextEdit.SaveAsync;
     private CancellationTokenSource? _inspectorEditCancellation;
+    private TaskCompletionSource? _inspectorTextSaveCompletion;
     private CancellationTokenSource? _inspectorAutosaveCancellation;
     private FileSystemWatcher? _inspectorWriteAccessWatcher;
     private static readonly TimeSpan InspectorAutosaveDelay = TimeSpan.FromMilliseconds(500);
@@ -125,13 +128,15 @@ public sealed partial class MainWindowViewModel
         StopInspectorTextAutosave();
         StopInspectorWriteAccessWatch();
         var submitted = InspectorTextDraft;
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _inspectorTextSaveCompletion = completion;
         IsSavingInspectorText = true;
         InspectorTextSaveStatus = "";
         var reschedule = false;
         var waitForAccess = false;
         try
         {
-            var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, submitted, cancel.Token);
+            var outcome = await _writeInspectorText(snapshot, submitted, cancel.Token);
             if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
             switch (outcome)
             {
@@ -169,11 +174,19 @@ public sealed partial class MainWindowViewModel
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
         finally
         {
-            if (_inspectorEditCancellation == cancel)
+            try
             {
-                IsSavingInspectorText = false;
-                if (reschedule) ScheduleInspectorTextAutosave();
-                else if (waitForAccess) WatchInspectorWriteAccess(snapshot, key, cancel.Token);
+                if (_inspectorEditCancellation == cancel)
+                {
+                    IsSavingInspectorText = false;
+                    if (reschedule) ScheduleInspectorTextAutosave();
+                    else if (waitForAccess) WatchInspectorWriteAccess(snapshot, key, cancel.Token);
+                }
+            }
+            finally
+            {
+                if (_inspectorTextSaveCompletion == completion) _inspectorTextSaveCompletion = null;
+                completion.TrySetResult();
             }
         }
     }
@@ -238,14 +251,20 @@ public sealed partial class MainWindowViewModel
     {
         if (!IsInspectorTextEditing || ActiveInspectorFile?.FullPath != file.FullPath)
             return true;
-        if (IsSavingInspectorText) return false;
-        if (_inspectorEditSnapshot is not { } snapshot || InspectorTextDraft == snapshot.Text)
+        var key = CaptureInspectorEditKey();
+        while (IsSavingInspectorText)
+        {
+            if (_inspectorTextSaveCompletion is not { } pending) return false;
+            await pending.Task;
+            if (CaptureInspectorEditKey() != key) return false;
+        }
+        if (!IsInspectorTextEditing || _inspectorEditSnapshot is not { } snapshot || InspectorTextDraft == snapshot.Text)
             return true;
 
         await SaveInspectorTextCoreAsync(closeEditor: true);
         // On conflict or failed I/O leave this editor open with its draft
         // and explanatory status, rather than silently discarding the edit.
-        return !IsInspectorTextEditing || ActiveInspectorFile?.FullPath != file.FullPath;
+        return CaptureInspectorEditKey() == key && !IsInspectorTextEditing;
     }
 
     [RelayCommand]
