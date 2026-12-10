@@ -9043,3 +9043,21 @@ db75d60423208203	apps/server/src/vcs/GitVcsDriverCore.test.ts	9357	partial_verif
 9b0f3fa84ff00c96	apps/server/src/vcs/GitVcsDriverCore.test.ts	2164	gap_confirmed		GitWorkspaceService 部分异常路径会转入标准错误；未见只保留退出码和诊断长度而不带参数或原始错误的边界。
 9b05a175a866fc29	apps/server/src/vcs/GitVcsDriverCore.test.ts	1256	gap_confirmed		GitWorkspaceService 有独立差异查询；未见当前分支拉取结果同时保证不扫描工作树的契约。
 d68162ae724233f5	apps/server/src/vcs/GitVcsDriverCore.test.ts	1191	gap_confirmed		WorktreeMutationQueue 串行工作树修改；无状态获取退出后才启动拉取并保持顺序的共同调度。
+bc2149a5da446f95	apps/server/src/vcs/GitVcsDriverCore.test.ts	412	gap_confirmed		WorktreeManager 只设可选锁关闭；无按检出预查索引锁后跳过清理滤镜、保存锁并在解锁后恢复。
+f6b42fa38da72b86	apps/server/src/vcs/GitVcsDriverCore.test.ts	645	partial_verified		ProjectMachine 清除继承仓库定位，现有合成 rev-parse 确认归属；未覆盖本地状态与引用列表的双用户读面。
+7859aa843629830c	apps/server/src/vcs/GitVcsDriverCore.test.ts	973	gap_confirmed		GitPullDetailsAsync 单独拉取后刷新；没有 Pull 认领排队的状态任务并让原等待者直接完成。
+630094d6f7154b39	apps/server/src/vcs/GitVcsDriverCore.test.ts	1049	gap_confirmed		GitWorkspaceService 本地读、WorktreeMutationQueue 排变更；无拉取分流后让回所认领的状态刷新且目标仅刷新一次。
+12436cca8995136d	apps/server/src/vcs/GitVcsDriverCore.test.ts	1302	gap_confirmed		GitWorkspaceService 和 WorktreeManager 没有拉取推进 HEAD 和目标引用而不修改无关锁的同场景。
+2cb34d94b9465e3f	apps/server/src/vcs/GitVcsDriverCore.test.ts	1359	gap_confirmed		WorktreeManager 创建新检出；无现有检出拉取与刷新均可越过三十秒并成功推进 HEAD 的结果。
+d60f7586631e83d0	apps/server/src/vcs/GitVcsDriverCore.test.ts	1686	gap_confirmed		GitWorkspaceService 读取本地状态，未像上游区分认证、连接、仓库、引用和损坏的获取失败诊断。
+b0f5968c362e0453	apps/server/src/vcs/GitVcsDriverCore.test.ts	1771	gap_confirmed		WorktreeMutationQueue 串行本机变更，不按远端获取引用竞争失败只重试一次。
+ed80b6ef432370ac	apps/server/src/vcs/GitVcsDriverCore.test.ts	1807	gap_confirmed		GitWorkspaceService 无后台远端刷新，也无为该刷新选择受信配置或由空配置拒绝。
+6484cdbf4d855764	apps/server/src/vcs/GitVcsDriverCore.test.ts	2011	gap_confirmed		原生创建 PR 的截止是不同操作；没有冻结启用的模拟健康 fetch 在三十秒后仍成功的计时证据。
+d4c24139eb2f0d7b	apps/server/src/vcs/GitVcsDriverCore.test.ts	3121	gap_confirmed		GitSelectiveStage 可在写入准备禁用替换对象，GitReviewAnchor 只哈希补丁；无替换引用影响预览时选择性省略文件指纹。
+a38b30f4cc896271	apps/server/src/vcs/GitVcsDriverCore.test.ts	3770	partial_verified		GitReviewAnchor 哈希补丁文本，不用工作树及索引属性和转换配置计算逐文件指纹，也无按来源省略受影响指纹。
+d2196a19009f3b16	apps/server/src/vcs/GitVcsDriverCore.test.ts	5929	partial_verified		GitQuickPublication 和 GitRollbackPreflight 在受控入口禁自动维护；不覆盖后台上游状态读取且不增加包。
+8be861de8b745674	apps/server/src/vcs/GitVcsDriverCore.test.ts	6038	gap_confirmed		GitWorkspaceService 只读本地状态；没有后台刷新上游差距且隔离用户拉取记录。
+175a171c3bfe0efd	apps/server/src/vcs/GitVcsDriverCore.test.ts	6073	gap_confirmed		GitWorkspaceService 无后台获取后的完整对象保留、其他任务临时文件保护及引用一致性收尾。
+3451eabe75f51be9	apps/server/src/vcs/GitVcsDriverCore.test.ts	6142	partial_verified		GitQuickPublication 设无提示保护；不是后台上游状态获取时的完整非交互环境。
+85482cb4d9f8e3c0	apps/server/src/vcs/GitVcsDriverCore.test.ts	7510	partial_verified		ManagedProjectWorktrees 有边界清理并保留外部数据，但拒绝强制移除；无同一移除工作树与登记而保留连接目标的合同。
+548a95e166b259a4	apps/server/src/vcs/GitVcsDriverCore.test.ts	4778	partial_verified		WorktreeManager 有字面修订边界；未证明冻结两个差异入口对看似选项的引用都拒绝且文件不变。
