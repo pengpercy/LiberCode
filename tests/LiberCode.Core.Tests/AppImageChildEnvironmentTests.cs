@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using LiberCode.Core.Processes;
+using LiberCode.Core.Terminal;
 using LiberCode.Providers;
 using Xunit;
 
@@ -45,6 +47,34 @@ public sealed class AppImageChildEnvironmentTests
         AppImageChildEnvironment.StripInherited(environment, linux);
         Assert.Equal("/usr/bin", environment["PATH"]);
         Assert.Equal("/own", environment["OWD"]);
+    }
+
+    [Fact]
+    public void NormalLinuxTerminalStartInfoScrubsInheritedAppImageRuntimeOnly()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var start = new ProcessStartInfo("/usr/bin/script");
+        start.Environment.Clear();
+        const string mount = "/tmp/.mount_fixture";
+        start.Environment["APPIMAGE"] = "/fixture/LiberCode.AppImage";
+        start.Environment["APPDIR"] = mount;
+        start.Environment["ARGV0"] = "/fixture/LiberCode.AppImage";
+        start.Environment["OWD"] = "/fixture/workspace";
+        start.Environment["PATH"] = $"{mount}/usr/bin:{mount}:/usr/bin:{mount}-neighbor/bin";
+        start.Environment["LD_LIBRARY_PATH"] = $"{mount}/usr/lib:/fixture/user/lib";
+        start.Environment["XDG_DATA_DIRS"] = $"{mount}/usr/share:/usr/share";
+        start.Environment["GSETTINGS_SCHEMA_DIR"] = $"{mount}/usr/share/glib-2.0/schemas";
+        start.Environment["FIXTURE_KEEP"] = "preserved";
+
+        InteractivePtySession.ApplyTerminalEnvironment(start, cols: 110, rows: 32);
+
+        foreach (var key in new[] { "APPIMAGE", "APPDIR", "ARGV0", "OWD", "GSETTINGS_SCHEMA_DIR" })
+            Assert.DoesNotContain(key, start.Environment.Keys);
+        Assert.Equal($"/usr/bin:{mount}-neighbor/bin", start.Environment["PATH"]);
+        Assert.Equal("/fixture/user/lib", start.Environment["LD_LIBRARY_PATH"]);
+        Assert.Equal("/usr/share", start.Environment["XDG_DATA_DIRS"]);
+        Assert.Equal("preserved", start.Environment["FIXTURE_KEEP"]);
+        Assert.Equal("xterm-256color", start.Environment["TERM"]);
     }
 
     [Fact]

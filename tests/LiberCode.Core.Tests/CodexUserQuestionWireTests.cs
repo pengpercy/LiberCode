@@ -11,6 +11,7 @@ public sealed class CodexUserQuestionWireTests
 {
     [Theory]
     [InlineData("answer")]
+    [InlineData("padded-native-id")]
     [InlineData("free")]
     [InlineData("cancel")]
     [InlineData("secret")]
@@ -34,6 +35,7 @@ public sealed class CodexUserQuestionWireTests
 
             var seen = new List<ProviderStreamEvent>();
             var answer = scenario == "free" ? "custom sample \"line\"\nsecond line" : "Strict schemas (Recommended)";
+            var expectedQuestionId = scenario == "padded-native-id" ? " choice " : "schema_preference";
             ProviderUserQuestion? active = null;
             await foreach (var evt in driver.ExecuteTurnAsync(request, timeout.Token))
             {
@@ -41,7 +43,9 @@ public sealed class CodexUserQuestionWireTests
                 if (evt.Kind != ProviderStreamEventKind.UserQuestionRequired) continue;
                 active = Assert.IsType<ProviderUserQuestion>(evt.UserQuestion);
                 var question = Assert.Single(active.Questions);
-                Assert.Equal("schema_preference", question.Id);
+                Assert.Equal(expectedQuestionId, question.Id);
+                if (scenario == "padded-native-id")
+                    Assert.False(active.TryAnswer(new Dictionary<string, string> { [expectedQuestionId.Trim()] = answer }));
                 Assert.Equal("Fixture", question.Header);
                 Assert.Equal(2, question.Options.Count);
                 Assert.False(active.TryAnswer(new Dictionary<string, string> { ["other_id"] = "Unmatched text" }));
@@ -96,12 +100,15 @@ public sealed class CodexUserQuestionWireTests
                 Assert.Single(seen, evt => evt.Kind == ProviderStreamEventKind.UserQuestionRequired);
                 Assert.Same(active, Assert.Single(seen, evt => evt.Kind == ProviderStreamEventKind.UserQuestionResolved).UserQuestion);
                 Assert.False(active!.IsPending);
-                Assert.False(active.TryAnswer(new Dictionary<string, string> { ["schema_preference"] = answer }));
+                Assert.False(active.TryAnswer(new Dictionary<string, string> { [expectedQuestionId] = answer }));
                 if (scenario == "cancel")
                     Assert.Equal(-32800, reply.GetProperty("error").GetProperty("code").GetInt32());
                 else
-                    Assert.Equal(answer, Assert.Single(reply.GetProperty("result").GetProperty("answers")
-                        .GetProperty("schema_preference").GetProperty("answers").EnumerateArray()).GetString());
+                {
+                    var wireAnswer = Assert.Single(reply.GetProperty("result").GetProperty("answers").EnumerateObject());
+                    Assert.Equal(expectedQuestionId, wireAnswer.Name);
+                    Assert.Equal(answer, Assert.Single(wireAnswer.Value.GetProperty("answers").EnumerateArray()).GetString());
+                }
             }
         }
         finally { root.Delete(recursive: true); }
@@ -126,10 +133,11 @@ public sealed class CodexUserQuestionWireTests
               printf '%s\n' '{"method":"item/completed","params":{"threadId":"foreign-thread","turnId":"turn-fixture","item":{"type":"plan","id":"foreign","text":"Do not display."}}}'
               printf '%s\n' '{"method":"item/completed","params":{"threadId":"native-fixture","turnId":"turn-fixture","item":{"type":"plan","id":"our-plan","text":"A requested plan."}}}'
               printf '%s\n' '{"id":77,"method":"item/tool/requestUserInput","params":{"threadId":"foreign-thread","turnId":"turn-fixture","itemId":"foreign","questions":[]}}'
-              secret=false; other=false
+              secret=false; other=false; question_id=schema_preference
+              [ "$QUESTION_CASE" != padded-native-id ] || question_id=' choice '
               [ "$QUESTION_CASE" != secret ] || secret=true
               [ "$QUESTION_CASE" != free ] || other=true
-              printf '{"id":0,"method":"item/tool/requestUserInput","params":{"threadId":"native-fixture","turnId":"turn-fixture","itemId":"question-item","questions":[{"id":"schema_preference","header":"Fixture","question":"Which option?","isSecret":%s,"isOther":%s,"options":[{"label":"Strict schemas (Recommended)","description":"Validate"},{"label":"UI flexibility","description":"Vary"}]}],"isBlocking":true,"autoResolutionMs":null}}\n' "$secret" "$other"
+              printf '{"id":0,"method":"item/tool/requestUserInput","params":{"threadId":"native-fixture","turnId":"turn-fixture","itemId":"question-item","questions":[{"id":"%s","header":"Fixture","question":"Which option?","isSecret":%s,"isOther":%s,"options":[{"label":"Strict schemas (Recommended)","description":"Validate"},{"label":"UI flexibility","description":"Vary"}]}],"isBlocking":true,"autoResolutionMs":null}}\n' "$question_id" "$secret" "$other"
               if [ "$QUESTION_CASE" = resolved ]; then
                 printf '%s\n' '{"method":"serverRequest/resolved","params":{"threadId":"native-fixture","requestId":0}}'
                 complete

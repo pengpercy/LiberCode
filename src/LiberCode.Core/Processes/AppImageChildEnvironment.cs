@@ -1,19 +1,19 @@
-namespace LiberCode.Providers;
+namespace LiberCode.Core.Processes;
 
-/// <summary>Prevent the Linux AppImage mount from shadowing user agent executables and libraries.</summary>
-internal static class AppImageChildEnvironment
+/// <summary>Prevent the Linux AppImage mount from shadowing user executables and libraries.</summary>
+public static class AppImageChildEnvironment
 {
     private static readonly string[] Markers = ["APPIMAGE", "APPDIR", "ARGV0", "OWD"];
     private static readonly string[] PathLists = ["PATH", "LD_LIBRARY_PATH", "XDG_DATA_DIRS", "GSETTINGS_SCHEMA_DIR"];
 
-    internal static string? GetInheritedSearchPath()
+    public static string? GetInheritedSearchPath()
     {
         var path = Environment.GetEnvironmentVariable("PATH");
         if (!OperatingSystem.IsLinux()) return path;
         return FilterPath(path, Environment.GetEnvironmentVariable("APPDIR"), "PATH");
     }
 
-    internal static void StripInherited(IDictionary<string, string?> environment, bool linux)
+    public static void StripInherited(IDictionary<string, string?> environment, bool linux)
     {
         if (!linux || !(environment.ContainsKey("APPIMAGE") || environment.ContainsKey("APPDIR"))) return;
         environment.TryGetValue("APPDIR", out var appDirectory);
@@ -30,7 +30,7 @@ internal static class AppImageChildEnvironment
         }
     }
 
-    internal static string? FilterPath(string? path, string? appDirectory, string name)
+    private static string? FilterPath(string? path, string? appDirectory, string name)
     {
         if (path is null || string.IsNullOrEmpty(appDirectory)) return path;
         var root = Normalize(appDirectory);

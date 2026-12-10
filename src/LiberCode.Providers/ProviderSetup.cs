@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Processes;
 
 namespace LiberCode.Providers;
 

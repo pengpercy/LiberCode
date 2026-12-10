@@ -1,4 +1,5 @@
 using LiberCode.Core.Preview;
+using LiberCode.Core.Processes;
 using System.Diagnostics;
 using System.Text;
 
@@ -172,8 +173,9 @@ public sealed class InteractivePtySession : IDisposable
         return (fallback, false);
     }
 
-    private static void ApplyTerminalEnvironment(ProcessStartInfo psi, int cols, int rows)
+    internal static void ApplyTerminalEnvironment(ProcessStartInfo psi, int cols, int rows)
     {
+        AppImageChildEnvironment.StripInherited(psi.Environment, OperatingSystem.IsLinux());
         psi.Environment["TERM"] = "xterm-256color";
         psi.Environment["COLORTERM"] = "truecolor";
         psi.Environment["TERM_PROGRAM"] = "LiberCode";

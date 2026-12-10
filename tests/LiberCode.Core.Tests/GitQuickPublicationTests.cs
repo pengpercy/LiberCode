@@ -102,6 +102,39 @@ public sealed class GitQuickPublicationTests : IDisposable
             (await _publication.PrepareAsync(_checkout, includeCommit: false)).Status);
     }
 
+    [Fact]
+    public async Task PushOnlyPublishesExistingCommitWithoutStagingAnUntrackedDirectory()
+    {
+        await InitializeAsync();
+        const string subject = "Existing commit for push-only review";
+        await StageAsync();
+        var noHooks = Directory.CreateDirectory(Path.Combine(_sandbox.FullName, "no-hooks")).FullName;
+        await Git(_checkout, "-c", $"core.hooksPath={noHooks}", "commit", "-m", subject);
+        var head = await Git(_checkout, "rev-parse", "HEAD");
+        Assert.NotEqual(_before, head);
+        Assert.Equal(_before, await Git(_remote, "rev-parse", "refs/heads/review"));
+
+        var untracked = Directory.CreateDirectory(Path.Combine(_checkout, "private-local", "nested")).FullName;
+        var untrackedFile = Path.Combine(untracked, "settings.txt");
+        await File.WriteAllTextAsync(untrackedFile, "local only");
+        var status = await Git(_checkout, "status", "--porcelain=v1", "--untracked-files=all");
+        Assert.Equal("?? private-local/nested/settings.txt", status);
+
+        var review = await _publication.PrepareAsync(_checkout, includeCommit: false);
+        var plan = Assert.IsType<GitQuickPublicationPlan>(review.Plan);
+        Assert.Null(plan.Staged);
+        Assert.Equal(_remote, plan.Endpoint);
+        Assert.Equal("refs/heads/review", plan.RemoteBranch);
+        Assert.Equal(GitQuickPublicationStatus.Pushed, await _publication.ExecuteConfirmedAsync(plan, () => true));
+
+        Assert.Equal(head, await Git(_checkout, "rev-parse", "HEAD"));
+        Assert.Equal(head, await Git(_remote, "rev-parse", "refs/heads/review"));
+        Assert.Equal(subject, await Git(_remote, "log", "-1", "--format=%s", "refs/heads/review"));
+        Assert.Equal(status, await Git(_checkout, "status", "--porcelain=v1", "--untracked-files=all"));
+        Assert.Equal("local only", await File.ReadAllTextAsync(untrackedFile));
+        Assert.Empty(await Git(_remote, "ls-tree", "-r", "refs/heads/review", "--", "private-local"));
+    }
+
     [Theory]
     [InlineData("pre-commit", "exit 1", GitQuickPublicationStatus.CommitFailed)]
     [InlineData("post-commit", "git config branch.current.merge refs/heads/changed", GitQuickPublicationStatus.CommittedWithoutPush)]

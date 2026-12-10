@@ -72,6 +72,67 @@ public sealed class ThreadCommunicationTests
         Assert.Equal(request.message, item.GetProperty("text").GetString());
     }
 
+    [Theory]
+    [InlineData(1, "a|😀|b|c")]
+    [InlineData(2, "a|😀|bc")]
+    public async Task McpThreadReadDoesNotSplitASurrogatePairBetweenPages(int budget, string expected)
+    {
+        var (server, threadId, itemId, scope) = await CreateUnicodeReaderAsync();
+        using var coordinator = scope;
+        var pages = expected.Split('|');
+        var offset = 0;
+        for (var index = 0; index < pages.Length; index++)
+        {
+            using var page = await CallAsync(server, "t3_thread_read", new
+            {
+                threadId, itemId, textOffset = offset, maxCharsPerItem = budget
+            });
+            var item = Assert.Single(page.RootElement.GetProperty("items").EnumerateArray());
+            Assert.Equal(pages[index], item.GetProperty("text").GetString());
+            offset += pages[index].Length;
+            var truncated = index < pages.Length - 1;
+            Assert.Equal(truncated, item.GetProperty("textTruncated").GetBoolean());
+            var next = item.GetProperty("nextTextOffset");
+            if (truncated) Assert.Equal(offset, next.GetInt32());
+            else Assert.Equal(JsonValueKind.Null, next.ValueKind);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, "😀", 3)]
+    [InlineData(5, "😀bc", null)]
+    public async Task McpThreadReadNormalizesAnOffsetInsideASurrogatePair(int budget, string expected, int? nextOffset)
+    {
+        var (server, threadId, itemId, scope) = await CreateUnicodeReaderAsync();
+        using var coordinator = scope;
+        using var page = await CallAsync(server, "t3_thread_read", new
+        {
+            threadId, itemId, textOffset = 2, maxCharsPerItem = budget
+        });
+        var item = Assert.Single(page.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(expected, item.GetProperty("text").GetString());
+        Assert.Equal(nextOffset.HasValue, item.GetProperty("textTruncated").GetBoolean());
+        var next = item.GetProperty("nextTextOffset");
+        if (nextOffset is int end) Assert.Equal(end, next.GetInt32());
+        else Assert.Equal(JsonValueKind.Null, next.ValueKind);
+    }
+
+    private async Task<(OrchestratorMcpServer Server, string ThreadId, string ItemId, DelegationCoordinator Scope)> CreateUnicodeReaderAsync()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("p", "Project", "Unicode", _model);
+        engine.AppendTurn(thread.ThreadId, "Question", "a😀bc", _model);
+        var coordinator = new DelegationCoordinator(engine, (_, _) => throw new InvalidOperationException());
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [],
+            new(thread, "source-run", Path.GetTempPath()), new(
+                _ => Task.FromResult(engine.ListThreads()),
+                (_, _) => throw new InvalidOperationException(), new ThreadMailbox(engine)));
+        using var read = await CallAsync(server, "t3_thread_read", new { threadId = thread.ThreadId });
+        var assistant = Assert.Single(read.RootElement.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("type").GetString() == "assistant_message");
+        return (server, thread.ThreadId, assistant.GetProperty("itemId").GetString()!, coordinator);
+    }
+
     [Fact]
     public void QueuedDeliveriesSurviveRestartWhileInFlightWorkIsNeverReplayed()
     {
