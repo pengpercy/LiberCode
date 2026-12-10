@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Text;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
@@ -13,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -34,8 +36,19 @@ internal static partial class ChatControlChecks
 
             var vm = new MainWindowViewModel(engine) { ActiveThread = thread };
             workspace = vm;
-            var inspector = new RightPanelTabs { DataContext = vm };
-            window = new Window { Width = 810, Height = 585, DataContext = vm, Content = inspector };
+            RightPanelTabs inspector;
+            if (tabFlush)
+            {
+                var main = new MainWindow { Width = 1180, Height = 690, DataContext = vm };
+                window = main;
+                inspector = main.FindControl<RightPanelTabs>("Inspector")!;
+                vm.SelectInspectorTabCommand.Execute("Diff");
+            }
+            else
+            {
+                inspector = new RightPanelTabs { DataContext = vm };
+                window = new Window { Width = 810, Height = 585, DataContext = vm, Content = inspector };
+            }
             window.Show();
             vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
             Await(() => vm.InspectorFileText.Contains("旧内容", StringComparison.Ordinal), "existing text is visible in the real file preview");
@@ -46,6 +59,36 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (tabFlush)
+            {
+                const string pending = "flush before switching inspector surfaces";
+                editor.Text = pending;
+                var switched = false;
+                var savedAtSwitch = false;
+                void WatchTab(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.ActiveRightPanelTab) || !vm.IsDiffTab || switched) return;
+                    switched = true;
+                    savedAtSwitch = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchTab;
+                try
+                {
+                    var tab = window.GetVisualDescendants().OfType<Border>().Single(candidate =>
+                        candidate.IsEffectivelyVisible && candidate.Classes.Contains("inspectorTabChip") &&
+                        candidate.DataContext is InspectorTab { Id: "Diff" });
+                    var point = Center(tab, window);
+                    window.MouseMove(point);
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    Await(() => switched, "clicking the real Diff chip switches the native inspector surface");
+                }
+                finally { vm.PropertyChanged -= WatchTab; }
+                Require(savedAtSwitch, "clicking another inspector tab writes the pending draft before hiding Files");
+                Require(File.ReadAllText(neighbor) == "untouched", "switching tabs never changes the adjacent file");
+                return;
+            }
 
             if (rejoinCompletedSave)
             {

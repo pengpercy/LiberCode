@@ -673,6 +673,21 @@ public sealed partial class MainWindowViewModel
             IsRightPanelMaximized = !IsRightPanelMaximized;
     }
 
+    internal async Task SelectInspectorTabFromUserAsync(string tab)
+    {
+        var request = ++_inspectorOpenFileRequest;
+        if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
+            IsInspectorTextEditing && ActiveInspectorFile is { } active)
+        {
+            var key = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
+                key != CaptureInspectorEditKey() || active != ActiveInspectorFile || !IsFilesTab || !IsRightPanelOpen)
+                return;
+            if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
+        }
+        SelectInspectorTab(tab);
+    }
+
     [RelayCommand]
     private void SelectInspectorTab(string tab)
     {
