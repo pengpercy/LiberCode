@@ -26,7 +26,7 @@ internal static partial class ChatControlChecks
             var nested = Directory.CreateDirectory(Path.Combine(root, "frontend")).FullName;
             var tracked = Path.Combine(nested, "Dockerfile");
             var untracked = Path.Combine(nested, "notes.txt");
-            var otherPaths = new[] { "backend/notes.txt", "frontend-copy/index.txt" };
+            var otherPaths = new[] { "backend/notes.txt", "frontend-copy/index.txt", "notes.txt" };
             foreach (var relative in otherPaths)
             {
                 var other = Path.Combine(root, relative);
@@ -52,12 +52,13 @@ internal static partial class ChatControlChecks
             window.Show();
             workspace.SelectInspectorTabCommand.Execute("Diff");
             Wait(() => workspace.InspectorDiffFiles.Any(row => row.RelativePath == "frontend/Dockerfile") &&
-                workspace.InspectorDiffFiles.Any(row => row.RelativePath == "notes.txt"),
-                "Git loads repository-relative tracked and workspace-relative untracked rows");
+                workspace.InspectorDiffFiles.Any(row => row is { RelativePath: "notes.txt", OffersFilePreview: true }) &&
+                workspace.InspectorDiffFiles.Any(row => row is { RelativePath: "notes.txt", OffersFilePreview: false }),
+                "The Git diff keeps same-spelled paths from the repository and nested project separate.");
 
             foreach (var relative in otherPaths)
             {
-                var outside = workspace.InspectorDiffFiles.SingleOrDefault(row => row.RelativePath == relative);
+                var outside = workspace.InspectorDiffFiles.SingleOrDefault(row => row.RelativePath == relative && !row.OffersFilePreview);
                 Require(outside is not null, "the repository sibling stays visible in the diff overview");
                 var row = inspector.GetVisualDescendants().OfType<StackPanel>()
                     .Single(visual => visual.Name == "DiffChangeFileRow" && visual.DataContext == outside);
@@ -74,7 +75,7 @@ internal static partial class ChatControlChecks
 
             void Preview(string relative, string expected)
             {
-                var row = workspace.InspectorDiffFiles.Single(value => value.RelativePath == relative);
+                var row = workspace.InspectorDiffFiles.Single(value => value.RelativePath == relative && value.OffersFilePreview);
                 Pump(100);
                 var button = inspector.GetVisualDescendants().OfType<Button>()
                     .SingleOrDefault(value => value.Name == "OpenDiffFilePreviewButton" && value.DataContext == row);

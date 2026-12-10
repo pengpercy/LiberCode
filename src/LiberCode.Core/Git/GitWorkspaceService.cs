@@ -264,17 +264,22 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             ["ls-files", "--others", "--exclude-standard", "-z"], ct);
         if (untrackedCode == 0 && untrackedOut.Length != 0)
         {
+            // The parsed patch is repository-relative; ls-files emits names relative to
+            // this project folder. Compare Git names only after projecting to one root.
+            var prefix = await GetRepositoryPrefixAsync(workingDirectory, ct);
             var existing = new HashSet<string>(entries.Select(e => e.RelativePath), StringComparer.Ordinal);
+            bool AlreadyListed(string path) => prefix is not null &&
+                existing.Contains(prefix.Length == 0 ? path : prefix + "/" + path);
             foreach (var rel in untrackedOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (existing.Contains(rel) || entries.Count >= 120) continue;
+                if (AlreadyListed(rel) || entries.Count >= 120) continue;
                 var full = Path.Combine(workingDirectory, rel);
                 if (!_machine.IsRemote && rel.EndsWith('/'))
                 {
                     // Git emits an embedded repository as a directory entry. An unborn
                     // repository has no commit to represent in a worktree review.
                     var nestedPath = rel.TrimEnd('/');
-                    if (existing.Contains(nestedPath) || !Directory.Exists(full)) continue;
+                    if (AlreadyListed(nestedPath) || !Directory.Exists(full)) continue;
                     var (code, output, _) = await RunGitAsync(full,
                         ["rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}"], ct);
                     var nested = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
