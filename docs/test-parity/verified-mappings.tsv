@@ -9708,3 +9708,14 @@ d3c25190aa6c429c	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	
 1724b42f1d159cd5	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6540	partial_verified		本机审批可携带目标信息；未验证 T3 累积已知编辑和较早工具调用后对不同目录编辑仍询问。
 99c346a30b4af49d	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6617	partial_verified		本机决定与对应请求绑定；未验证 T3 编辑事件更新读不到时回到请求用户批准的全部类型。
 d89f079366cfcb09	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7218	partial_verified		本机提示终止及断连会关闭挂起审批；未运行 T3 interrupt 时取消该轮所有权限请求的集成。
+bf55ea1141e57afb	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	291	gap_confirmed		桌面 ComposerQueue 按已登记工作区发送，不等待移动 outbox 向远端 provider 创建 PR checkout 后启动。
+fa1d52f38b795f14	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	320	partial_verified		本机队列可在失败后保存但不静默重发；未覆盖移动 PR 队列运输失败后不启动 agent 的持久交付。
+31b1e884e5ce5752	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	332	partial_verified		本机已取消的 claim 不能被重新提交；未验证 PR checkout 还进行时已确定删除的移动 pending task 不会派送。
+a1c1682512e8cbb8	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	410	gap_confirmed		本机无移动 outbox 远端只读 grant 变更后自行释放未改内容的队列。
+02aeff19355e5907	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	423	partial_verified		本机 queue receipt 防重复 claim；未验证移动 thread family 挂载改变观察集合时只启动一次交付。
+b4867bb9b78b08ce	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	492	partial_verified		本机断点可保留未发送内容供恢复；未覆盖移动原生 launch 未编辑才重发而不退回草稿的取舍。
+fc9d8be9c2edee74	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	505	partial_verified		本机支持队列编辑版本与恢复保护；尚未对齐飞行中 launch 的编辑草稿按 T3 退回路线。
+e48abcc854cf5697	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	528	partial_verified		本机识别原生命令需单独处理；未覆盖移动队列把 compact 独立排在消息之前、且失败重试同一个命令。
+9b8d9964547b609f	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	565	partial_verified		本机同线程 claim 及去重可阻止后来项超车；未运行 T3 中断的发送完成后才启动下一项的移动调度夹具。
+47773910540f0533	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	594	partial_verified		本机队列可分线程独立保存及处理；未覆盖 T3 移动独立线程并发发送的调度时序。
+2c0c89945740ae0d	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	637	gap_confirmed		桌面本机队列没有移动端关联环境重连中断 transport backoff 后自动马上重新送出的状态。
