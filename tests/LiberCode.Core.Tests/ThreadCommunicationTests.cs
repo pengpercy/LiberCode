@@ -13,6 +13,48 @@ public sealed class ThreadCommunicationTests
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "test-model", "");
 
     [Fact]
+    public async Task McpUnexpectedHandlerFailureReturnsOnlyPublicError()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("p", "Project", "Failure fixture", _model);
+        using var coordinator = new DelegationCoordinator(engine, (_, _) => throw new InvalidOperationException());
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [],
+            new(thread, "source-run", Path.GetTempPath()), new(
+                _ => Task.FromException<IReadOnlyList<ThreadRecord>>(new IOException("fixture internal detail")),
+                (_, _) => throw new InvalidOperationException(), new ThreadMailbox(engine)));
+
+        using var response = JsonDocument.Parse((await server.HandleJsonRpcLineAsync(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t3_thread_list","arguments":{}}}"""))!);
+        Assert.True(response.RootElement.TryGetProperty("result", out var result));
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.False(result.TryGetProperty("structuredContent", out _));
+        var item = Assert.Single(result.GetProperty("content").EnumerateArray());
+        Assert.Equal("text", item.GetProperty("type").GetString());
+        Assert.Equal("Tool execution failed due to an internal server error.", item.GetProperty("text").GetString());
+        Assert.DoesNotContain("fixture internal detail", response.RootElement.GetRawText());
+    }
+
+    [Fact]
+    public async Task McpCallerCancellationIsStillCancellation()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("p", "Project", "Cancellation fixture", _model);
+        using var coordinator = new DelegationCoordinator(engine, (_, _) => throw new InvalidOperationException());
+        using var cancellation = new CancellationTokenSource();
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [],
+            new(thread, "source-run", Path.GetTempPath()), new(
+                ct =>
+                {
+                    cancellation.Cancel();
+                    return Task.FromCanceled<IReadOnlyList<ThreadRecord>>(ct);
+                },
+                (_, _) => throw new InvalidOperationException(), new ThreadMailbox(engine)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.HandleJsonRpcLineAsync(
+            """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t3_thread_list","arguments":{}}}""",
+            cancellation.Token));
+    }
+
+    [Fact]
     public async Task McpListsOtherConversationsAndReturnsTheTargetReplyByRunId()
     {
         var engine = new InMemoryOrchestrationEngine();

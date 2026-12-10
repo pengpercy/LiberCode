@@ -73,15 +73,23 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
                 var content = await DispatchAsync(Text(parameters, "name") ?? "", Field(parameters, "arguments"), ct);
                 return Result(id, "{\"content\":[{\"type\":\"text\",\"text\":" + Quote(content) + "}]}");
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException)
             {
-                return Result(id, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":" + Quote(ex.Message) + "}]}");
+                return ToolError(id, ex.Message);
+            }
+            catch (Exception)
+            {
+                return ToolError(id, "Tool execution failed due to an internal server error.");
             }
         }
         catch (JsonException) { return Error(id, -32700, "Invalid JSON-RPC request."); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception ex) { return Error(id, -32603, ex.Message); }
+        catch (Exception) { return Error(id, -32603, "Internal error"); }
     }
+
+    private static string ToolError(string id, string message) =>
+        Result(id, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":" + Quote(message) + "}]}");
 
     internal bool IncludesCommunication => communication is not null;
 

@@ -9956,7 +9956,7 @@ ae05e5bb25437d6a	apps/server/src/mcp/toolkits/orchestrator/tools.test.ts	7	gap_c
 d3696656b5d9b3da	apps/server/src/mcp/toolkits/core.test.ts	142	partial_verified		本机有 JSON-RPC 参数和请求错误形状；未映射 T3 的公开错误字符上限及内部原因隐藏策略。
 159ac04982f4c35b	apps/server/src/mcp/toolkits/core.test.ts	293	gap_confirmed		本机有线程消息回执；未映射 provider 丢弃 MCP 输出时替代保存 send_to_user 结果的合同。
 376b98c5eb272ff4	apps/server/src/mcp/toolkits/core.test.ts	334	gap_confirmed		本机编排无该归档工具；对应未知目标不产生归档的 T3 分派路径未覆盖。
-cc8c4c6d1e673058	apps/server/src/mcp/toolkits/core.test.ts	376	partial_verified		本机将协议和工具错误分层；未映射 T3 生产注册隐藏未预期缺陷的完整合同。
+cc8c4c6d1e673058	apps/server/src/mcp/toolkits/core.test.ts	376	partial_verified	ThreadCommunicationTests.McpUnexpectedHandlerFailureReturnsOnlyPublicError	真实 .NET JSON-RPC 工具入口中，回归先在原实现失败，修复后只返回公共错误且不带内部细节；另有取消回归。T3 专有注册和归档工具仍未移植，保留部分。
 46d8e165f60ac7b0	apps/server/src/mcp/toolkits/core.test.ts	405	gap_confirmed		本机未找到该 MCP preference 输出入口，不能核对其字段允许列表或 Unicode 边界。
 a00ed47ac07cbdb2	apps/server/src/mcp/toolkits/core.test.ts	423	partial_verified		本机持久化聊天附件元数据；未映射通过 MCP 重用引用时从存储恢复记录的合同。
 1a5beee3946ec1d3	apps/server/src/mcp/toolkits/core.test.ts	467	partial_verified		本机宿主按运行与项目绑定编排上下文；未映射 T3 客户端与线程身份独立的分派模型。
