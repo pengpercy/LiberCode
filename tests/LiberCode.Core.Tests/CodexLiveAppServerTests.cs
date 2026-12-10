@@ -371,6 +371,19 @@ public sealed class CodexLiveAppServerTests
             Assert.False(parameters.TryGetProperty("input", out _));
             Assert.Equal(2, fixture.Pids().Distinct().Count());
             Assert.Equal("compact-fixture", Assert.Single(events, e => e.Kind == ProviderStreamEventKind.SessionIdentity).NativeTurnId);
+            var compact = events.Where(e => e.ToolName == "context_compaction").ToArray();
+            Assert.True(compact.Length == 2,
+                "The scoped native compaction projects exactly one running and one completed update.");
+            Assert.Equal(new[] { ProviderStreamEventKind.ToolCallStarted, ProviderStreamEventKind.ToolCallCompleted },
+                compact.Select(e => e.Kind));
+            Assert.All(compact, e =>
+            {
+                Assert.Equal("codex-compaction:compact-item", e.ActivityId);
+                Assert.Equal("压缩上下文", e.ToolDisplayName);
+                Assert.False(e.ToolFailed);
+            });
+            Assert.DoesNotContain(events, e => e.Kind == ProviderStreamEventKind.Error);
+
         }
         else if (attachment)
         {
@@ -665,6 +678,11 @@ public sealed class CodexLiveAppServerTests
                           printf '%s\n' '{"method":"turn/started","params":{"threadId":"foreign-fixture","turn":{"id":"foreign-turn"}}}'
                           printf '{"id":%s,"result":{}}\n' "$id"
                           printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"compact-fixture","status":"inProgress"}}}\n' "$native"
+                          printf '%s\n' '{"method":"item/completed","params":{"threadId":"foreign-fixture","turnId":"compact-fixture","item":{"id":"foreign-item","type":"contextCompaction"}}}'
+                          printf '{"method":"item/started","params":{"threadId":"%s","turnId":"different-turn","item":{"id":"old-run-item","type":"contextCompaction"}}}\n' "$native"
+                          printf '{"method":"item/started","params":{"threadId":"%s","item":{"id":"unscoped-item","type":"contextCompaction"}}}\n' "$native"
+                          printf '{"method":"item/started","params":{"threadId":"%s","turnId":"compact-fixture","item":{"id":"compact-item","type":"contextCompaction"}}}\n' "$native"
+                          printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"compact-fixture","item":{"id":"compact-item","type":"contextCompaction"}}}\n' "$native"
                           printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"compact-fixture","status":"completed"}}}\n' "$native" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))

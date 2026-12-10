@@ -513,6 +513,8 @@ public sealed partial class CodexCliDriver
                     yield break;
                 }
                 if (ObserveImage(method, body) is { } generated) yield return generated;
+                if (changedItem.Text("type") == "contextCompaction" && (eventTurn != turnId || !HasCurrentAuth()))
+                    continue;
                 if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
             }
             RetireSteering();
@@ -938,6 +940,14 @@ public sealed partial class CodexCliDriver
         {
             case "agentMessage" when complete && (itemId is null || !streamed.Contains(itemId)):
                 return new(ProviderStreamEventKind.TextDelta, item.Text("text") ?? "", StartsMessage: true);
+            case "contextCompaction" when itemId is { Length: > 0 and <= 256 } &&
+                    !string.IsNullOrWhiteSpace(itemId) && !itemId.Any(char.IsControl):
+                return new ProviderStreamEvent(kind, "context_compaction", "context_compaction",
+                    ActivityId: "codex-compaction:" + itemId, Activity: ActivityKind.Tool,
+                    ToolFailed: complete && item.Text("status") == "failed")
+                {
+                    ToolDisplayName = "压缩上下文"
+                };
             case "commandExecution":
                 var exit = item.Field("exitCode");
                 var exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;

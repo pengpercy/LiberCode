@@ -3831,3 +3831,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitLabSourceControlProvider.git.test.ts:21. Mark a fork only if its source project ID is known and differs from the already verified target. No extra read or external request.
 - Mocked GitLab transport and native controls verify the badge on the cross-project row only; existing project consent, triage and stale-origin protections remain.
+
+### W550: Surface the scoped Codex native compaction lifecycle
+
+- Original parity rework: CodexAdapterV2.test.ts:4245. The confirmed native compaction item appears as one work-log activity from start to completion; stale, foreign and unscoped items do not surface.
+- Offline app-server fixture exercises the exact thread/turn, both activity states, and successful turn settlement. Attachments and normal prompts still use the existing route.
