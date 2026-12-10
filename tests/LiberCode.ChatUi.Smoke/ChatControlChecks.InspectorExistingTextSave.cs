@@ -15,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -115,6 +115,67 @@ internal static partial class ChatControlChecks
                 Require(savedAtSwitch, "clicking another inspector tab writes the pending draft before hiding Files");
                 Require(File.ReadAllText(neighbor) == "untouched", "switching tabs never changes the adjacent file");
                 return;
+            }
+
+            if (rejoinQueuedSave)
+            {
+                const string first = "first confirmed write";
+                const string queued = "queued when leaving";
+                const string newest = "newest reopened edit";
+                var landed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var writes = new List<string>();
+                Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer = DelayFirstReceiptAsync;
+                typeof(MainWindowViewModel).GetField("_writeInspectorText", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(vm, writer);
+                try
+                {
+                    editor.Text = first;
+                    Await(() => landed.Task.IsCompleted && File.ReadAllText(target) == first &&
+                        vm.IsSavingInspectorText, "previous verified write reached the actual local file before its receipt");
+                    if (typeWhileSaving)
+                    {
+                        editor.Focus();
+                        editor.SelectAll();
+                        window.KeyTextInput(queued);
+                        Pump(50);
+                        Require(editor.Text == queued, "Typing continues during a background native autosave.");
+                    }
+                    else
+                    {
+                        // Exercise the coordinator's rejoin even on the old UI that blocked typing.
+                        editor.Text = queued;
+                    }
+                    var other = engine.CreateThread(project, "Fixture", "Retire the first editor", Selection);
+                    vm.ActiveThread = other;
+                    Require(!vm.IsInspectorTextEditing, "leaving stores the newer queued draft");
+                    vm.ActiveThread = thread;
+                    vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                    Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "the former file is reopened");
+                    Click(window, edit!);
+                    release.TrySetResult();
+                    Await(() => editor.IsEffectivelyVisible && editor.Text == queued, "the unsaved queued draft survived the rejoin");
+                    editor.Text = newest;
+                    Await(() => File.ReadAllText(target) == newest, "The newest rejoined edit reaches disk after its prior pending write.");
+                    Require(writes.SequenceEqual(new[] { first, newest }) &&
+                        File.ReadAllBytes(target).AsSpan().StartsWith(Encoding.UTF8.Preamble),
+                        "the final edit skips the superseded value and preserves the real file's UTF-8 BOM");
+                }
+                finally { release.TrySetResult(); }
+                return;
+
+                async Task<WorkspaceTextSaveOutcome> DelayFirstReceiptAsync(WorkspaceTextSnapshot snapshot,
+                    string content, CancellationToken token)
+                {
+                    writes.Add(content);
+                    var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                    if (writes.Count == 1)
+                    {
+                        landed.TrySetResult();
+                        await release.Task;
+                    }
+                    return outcome;
+                }
             }
 
             if (rejoinCompletedSave)

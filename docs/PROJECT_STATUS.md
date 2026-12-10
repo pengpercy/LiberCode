@@ -3981,3 +3981,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - DiffPanel.browser.test.tsx:539 keeps its existing partial classification. Closing or leaving the native surface now cancels in-flight Git work, while replacing a diff cancels its older request. Cancellation is not published as unavailable.
 - A disposable local repository gates the actual diff process. The UI hides while it is running, verifies the process stops without releasing the gate, and opens again to read the latest worktree.
+
+### W580: Save the latest draft when returning to an in-flight file edit
+
+- fileSaveSessions.test.ts:93, partial: typing remains available during background autosave, and reacquiring the same native editor receives its retired write receipt without treating the original save as an external conflict. The queued draft remains available and the newest edit wins.
+- Real local file fixture delays the first receipt after disk commit, switches conversations, reopens the original draft, and writes only the latest replacement while retaining UTF-8 BOM. Rebase requires the original owner and an exact current on-disk snapshot.

@@ -713,6 +713,16 @@ if (only == "inspector-tab-flush")
     ChatControlChecks.InspectorExistingTextSave(tabFlush: true);
     return 0;
 }
+if (only == "inspector-rejoin-queued-save")
+{
+    ChatControlChecks.InspectorExistingTextSave(rejoinQueuedSave: true);
+    return 0;
+}
+if (only == "inspector-rejoin-typing-during-save")
+{
+    ChatControlChecks.InspectorExistingTextSave(rejoinQueuedSave: true, typeWhileSaving: true);
+    return 0;
+}
 if (only == "inspector-rejoin-completed-save")
 {
     ChatControlChecks.InspectorExistingTextSave(rejoinCompletedSave: true);

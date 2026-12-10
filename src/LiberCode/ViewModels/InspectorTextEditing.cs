@@ -9,7 +9,8 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private sealed record InspectorEditKey(string Owner, string Root, string Path);
-    private sealed record InspectorEditDraft(WorkspaceTextSnapshot Snapshot, string Draft);
+    private sealed record InspectorEditDraft(WorkspaceTextSnapshot Snapshot, string Draft,
+        Task<WorkspaceTextSnapshot?>? OwnSave = null);
 
     private readonly Dictionary<InspectorEditKey, InspectorEditDraft> _inspectorEditDrafts = [];
     private InspectorEditKey? _inspectorEditKey;
@@ -18,6 +19,7 @@ public sealed partial class MainWindowViewModel
         _writeInspectorText = WorkspaceTextEdit.SaveAsync;
     private CancellationTokenSource? _inspectorEditCancellation;
     private TaskCompletionSource? _inspectorTextSaveCompletion;
+    private TaskCompletionSource<WorkspaceTextSnapshot?>? _inspectorTextWriteReceipt;
     private CancellationTokenSource? _inspectorAutosaveCancellation;
     private FileSystemWatcher? _inspectorWriteAccessWatcher;
     private static readonly TimeSpan InspectorAutosaveDelay = TimeSpan.FromMilliseconds(500);
@@ -27,6 +29,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
     private bool _isInspectorTextEditing;
     [ObservableProperty] private bool _isSavingInspectorText;
+    [ObservableProperty] private bool _isInspectorTextWriteLocked;
     [ObservableProperty] private string _inspectorTextDraft = "";
     [ObservableProperty] private string _inspectorTextSaveStatus = "";
 
@@ -50,8 +53,10 @@ public sealed partial class MainWindowViewModel
         {
             if (_inspectorEditDrafts.TryGetValue(key, out var draft))
             {
-                // A write may already have reached the file before this editor was retired.
-                // Only adopt the current snapshot when it has exactly the retained draft.
+                // If the retired editor was writing, let that specific write settle.
+                // Never rebase on unrelated bytes from a different editor or process.
+                var confirmed = draft.OwnSave is { } receipt ? await receipt.WaitAsync(cancel.Token) : null;
+                if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
                 var current = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, cancel.Token);
                 if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
                 if (current is not null && current.Text == draft.Draft)
@@ -60,7 +65,7 @@ public sealed partial class MainWindowViewModel
                     _inspectorEditDrafts.Remove(key);
                 }
                 else
-                    _inspectorEditSnapshot = draft.Snapshot;
+                    _inspectorEditSnapshot = confirmed is not null && current == confirmed ? confirmed : draft.Snapshot;
                 InspectorTextDraft = draft.Draft;
                 IsInspectorTextEditing = true;
                 ScheduleInspectorTextAutosave();
@@ -140,13 +145,18 @@ public sealed partial class MainWindowViewModel
         var submitted = InspectorTextDraft;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _inspectorTextSaveCompletion = completion;
+        var writeReceipt = new TaskCompletionSource<WorkspaceTextSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _inspectorTextWriteReceipt = writeReceipt;
+        IsInspectorTextWriteLocked = closeEditor;
         IsSavingInspectorText = true;
         InspectorTextSaveStatus = "";
         var reschedule = false;
         var waitForAccess = false;
+        var reachedDisk = false;
         try
         {
             var outcome = await _writeInspectorText(snapshot, submitted, cancel.Token);
+            reachedDisk = outcome == WorkspaceTextSaveOutcome.Saved;
             if (_inspectorEditCancellation != cancel || CaptureInspectorEditKey() != key) return;
             switch (outcome)
             {
@@ -189,14 +199,36 @@ public sealed partial class MainWindowViewModel
                 if (_inspectorEditCancellation == cancel)
                 {
                     IsSavingInspectorText = false;
+                    IsInspectorTextWriteLocked = false;
                     if (reschedule) ScheduleInspectorTextAutosave();
                     else if (waitForAccess) WatchInspectorWriteAccess(snapshot, key, cancel.Token);
                 }
             }
             finally
             {
-                if (_inspectorTextSaveCompletion == completion) _inspectorTextSaveCompletion = null;
-                completion.TrySetResult();
+                WorkspaceTextSnapshot? confirmed = null;
+                try
+                {
+                    if (reachedDisk && _inspectorEditDrafts.TryGetValue(key, out var retired) &&
+                        retired.OwnSave == writeReceipt.Task)
+                    {
+                        // The old edit token was retired; the read still has the original
+                        // key, bounded path validation, and the application's lifetime.
+                        using var verify = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+                        verify.CancelAfter(TimeSpan.FromSeconds(5));
+                        var disk = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, verify.Token);
+                        if (disk is not null && disk.Text == submitted && disk.Utf8Bom == snapshot.Utf8Bom)
+                            confirmed = disk;
+                    }
+                }
+                catch (OperationCanceledException) { }
+                finally
+                {
+                    if (_inspectorTextWriteReceipt == writeReceipt) _inspectorTextWriteReceipt = null;
+                    writeReceipt.TrySetResult(confirmed);
+                    if (_inspectorTextSaveCompletion == completion) _inspectorTextSaveCompletion = null;
+                    completion.TrySetResult();
+                }
             }
         }
     }
@@ -293,17 +325,19 @@ public sealed partial class MainWindowViewModel
         if (_inspectorEditKey is { } key)
         {
             if (keepDraft && _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text)
-                _inspectorEditDrafts[key] = new(snapshot, InspectorTextDraft);
+                _inspectorEditDrafts[key] = new(snapshot, InspectorTextDraft, _inspectorTextWriteReceipt?.Task);
             else if (!keepDraft)
                 _inspectorEditDrafts.Remove(key);
         }
         _inspectorEditKey = null;
         _inspectorEditSnapshot = null;
+        _inspectorTextWriteReceipt = null;
         var cancellation = _inspectorEditCancellation;
         _inspectorEditCancellation = null;
         cancellation?.Cancel();
         cancellation?.Dispose();
         IsSavingInspectorText = false;
+        IsInspectorTextWriteLocked = false;
         IsInspectorTextEditing = false;
         InspectorTextDraft = "";
     }

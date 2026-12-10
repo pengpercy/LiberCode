@@ -425,7 +425,7 @@
                                        AutomationProperties.LiveSetting="Polite" />
                             <TextBox Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
                                      MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
-                                     IsReadOnly="{Binding IsSavingInspectorText}" IsVisible="{Binding IsInspectorTextEditing}" />
+                                     IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
 
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
