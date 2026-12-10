@@ -543,6 +543,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only == "inspector-text-close")
+{
+    ChatControlChecks.InspectorExistingTextSave(close: true);
+    return 0;
+}
 if (only == "inspector-text-autosave")
 {
     ChatControlChecks.InspectorExistingTextSave(autosave: true);

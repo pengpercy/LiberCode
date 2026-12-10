@@ -364,7 +364,8 @@
                             </StackPanel>
                             <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24"
                                     ToolTip.Tip="{local:UiString '关闭文件'}" AutomationProperties.Name="{local:UiString '关闭文件'}"
-                                    Command="{Binding CloseFileCommand}" CommandParameter="{Binding ActiveInspectorFile}">
+                                    Command="{Binding CloseFileCommand}" CommandParameter="{Binding ActiveInspectorFile}"
+                                    IsEnabled="{Binding !IsSavingInspectorText}">
                                 <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
                             </Button>
                         </Grid>

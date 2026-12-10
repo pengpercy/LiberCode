@@ -230,8 +230,11 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void CloseFile(InlineFileReference file)
+    private async Task CloseFileAsync(InlineFileReference file)
     {
+        if (!OpenFiles.Contains(file) || !await FlushInspectorTextBeforeCloseAsync(file))
+            return;
+        // Saving can finish after the tab collection has changed.
         var index = OpenFiles.IndexOf(file);
         if (index < 0)
             return;

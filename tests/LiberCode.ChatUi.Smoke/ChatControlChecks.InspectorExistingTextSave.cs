@@ -10,7 +10,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -43,6 +43,33 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (close)
+            {
+                editor.Text = "pending at close 😀";
+                vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                Await(() => !vm.IsFileViewerVisible && File.ReadAllText(target) == "pending at close 😀",
+                    "closing the active editor saves its pending edit before releasing the file");
+                editor.Text = "stale change from retired editor";
+                Pump(650);
+                Require(File.ReadAllText(target) == "pending at close 😀",
+                    "late changes from the retired editor do not change the file");
+
+                vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "reopen the saved file");
+                Click(window, edit!);
+                Await(() => editor.IsEffectivelyVisible, "reopened file is editable");
+                editor.Text = "pending conflict";
+                File.WriteAllText(target, "external new version", utf8Bom);
+                vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                Await(() => feedback.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                            feedback.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                    "close reports the external version conflict");
+                Require(vm.IsFileViewerVisible && editor.IsEffectivelyVisible && editor.Text == "pending conflict" &&
+                    File.ReadAllText(target) == "external new version", "a failed final save leaves the draft open");
+                return;
+            }
 
             if (autosave)
             {

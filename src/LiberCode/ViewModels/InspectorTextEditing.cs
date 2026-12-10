@@ -1,3 +1,4 @@
+using LiberCode.Contracts;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Preview;
@@ -170,6 +171,20 @@ public sealed partial class MainWindowViewModel
     private void ReportInspectorTextConflict() => InspectorTextSaveStatus = GitPublicationText(
         "磁盘上的文件已变更，未覆盖。你的草稿仍在编辑器中。",
         "The file changed on disk and was not overwritten. Your draft is still in the editor.");
+
+    private async Task<bool> FlushInspectorTextBeforeCloseAsync(InlineFileReference file)
+    {
+        if (!IsInspectorTextEditing || ActiveInspectorFile?.FullPath != file.FullPath)
+            return true;
+        if (IsSavingInspectorText) return false;
+        if (_inspectorEditSnapshot is not { } snapshot || InspectorTextDraft == snapshot.Text)
+            return true;
+
+        await SaveInspectorTextCoreAsync(closeEditor: true);
+        // On conflict or failed I/O leave this editor open with its draft
+        // and explanatory status, rather than silently discarding the edit.
+        return !IsInspectorTextEditing || ActiveInspectorFile?.FullPath != file.FullPath;
+    }
 
     [RelayCommand]
     private void CancelInspectorTextEdit()
