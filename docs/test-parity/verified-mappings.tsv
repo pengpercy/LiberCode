@@ -8971,3 +8971,21 @@ e0bd4cda69fc5214	apps/server/src/orchestration-v2/runtimeLayer.test.ts	5784	gap_
 105ced03c2d35b46	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6033	gap_confirmed		InspectorPreview 只呈现请求返回列表；无无检查时到期仅报一次且恢复安静节奏。
 0ffbc7caa401ede2	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6141	gap_confirmed		InspectorPreview 不持久化合并队列移除标识，不支持跨重启去重并分别记录新移除。
 b1141dac9d168d02	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6239	partial_verified		InspectorPanelsViewModel 能显示排序评论；无分页部分失败时保留游标、齐页后合并新评论只通知一次。
+db24945b226a52f3	apps/server/src/orchestration-v2/runtimeLayer.test.ts	654	gap_confirmed		ProviderDevicesViewModel 与 SQLite 删除路径无设备会话清理；不能仅释放归档或删除范围内设备并保留其他会话及已启动状态。
+85878911de3fe69d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6475	gap_confirmed		PullRequestListProjection 消费当前列表；无排队监视唤醒在提升前重验代次、链接及最新结果，然后无效时取消并保留回执。
+b2a9cd08d43f1bba	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6715	gap_confirmed		PullRequestListProjection 按打开和检查分级；无空闲派发前重验监视并只为指定状态落启动和消息。
+1813bcdb6ad1d1dc	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6772	gap_confirmed		SqliteCrossDeviceQueue 能保留重复送达回执，非编排命令持久拒绝；无失败归档重试按命令标识返回已拒结果。
+6c849dbd4c3b3070	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6789	partial_verified		ComposerQueueRecovery 恢复本机队列；无重启续跑只接纳一次、只投影通知且拒绝落后于新工作的旧意图。
+f3b3392c94c83c00	apps/server/src/orchestration-v2/runtimeLayer.test.ts	6901	gap_confirmed		ComposerQueueRecovery 不按旧轮终态与丢失工作类型选择续跑；未覆盖指定已完成轮可续且原终态不变。
+d01fc2f602055294	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7135	partial_verified		WorkspaceViewModel 可本机撤销完成；无代理请求完成后显式撤销或监控唤醒竞合的状态矩阵。
+f2b6a5b021b95853	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7279	partial_verified		HasRunningAgentChildren 判断本机委派并等待；未区分原生子项、需等待命令、普通后台和跨线程委派。
+6716a179a855cd66	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7584	partial_verified		HasArchiveBlockingRun 阻挡本会话仍运行时归档；不检查空闲父会话有无活跃子任务。
+c7795cbd205b49f3	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7705	gap_confirmed		ComposerQueueRecovery 按序恢复人工提示；无归档永久取消 preparing 运行、各投影及拒绝迟到事件。
+682f36c976e53522	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8295	partial_verified		恢复区分用户手动提示和线程消息；无完成后只释放 agent 项而让人类仍暂挂及再下一轮释放规则。
+cb1ea5976e436cbd	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8368	gap_confirmed		ThreadWorkspaceSettings 管理目录，ComposerQueueRecovery 负责消息；未联动工作树未就绪时保留队列并要求先重试设置。
+76ae640a26711681	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9019	gap_confirmed		ThreadGoals 只有本机目标存取；无 Antigravity 目标暂停不支持时的专门拒绝以及无写入契约。
+510496835f635573	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9440	partial_verified		AgentOrchestration 失败唤醒可留待用户轮次，停止抑制后续；无保存未发送续跑、退避重试及停止撤回。
+57d2f86cf2b44f5e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9813	gap_confirmed		DelegationCoordinator 重启后将活跃委派视为中断；不保留原运行和消息并重新预约一次未接受提示。
+29e7f6cc863d9422	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10384	partial_verified		AgentOrchestration 格式化子摘要；无仅按指定工作流步骤读取结果并标注实际模型偏差。
+b971aed7ed06ec24	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10543	gap_confirmed		ScheduledTasks 提交本机计划轮；无工作流启动先返回、议题元数据另行取用并超时的独立补齐。
+c3861539b3833088	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10612	partial_verified		ConversationPreview 发送前尊重取消并标记中断；无按运行、尝试、根和条目分别持久投影且不产生提供方轮次。
