@@ -8585,3 +8585,15 @@ dc2b022b6c3b540f	apps/server/src/serverSettings.test.ts	2173	gap_confirmed		Prov
 3b53077b8ef5a6c1	apps/server/src/serverSettings.test.ts	2363	gap_confirmed		ProviderSettingsViewModel 读取、校验用户配置；无组织策略覆盖已存启动设置并拒写受管字段的契约。
 75261de6d148e58a	apps/server/src/vcs/GitVcsDriver.test.ts	1752	gap_confirmed		T3 稀疏恢复普通及手动跳过的文件且保持排除目录缺失；ConversationCheckpoint.PreviewAsync 只核验，不写工作树。
 aacfc6eb48b56111	apps/server/src/serverSettings.test.ts	285	gap_confirmed		T3 的 OTLP 地址在客户端显示为脱敏值，原样提交保留配置；ProviderSettingsViewModel 有独立凭据逻辑，无相应字段或脱敏往返。
+f5e938aa4c19cdd4	apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts	30	partial_verified		MainWindowViewModel 在领取前排除忙会话而不补入一个周期实例；未实现冻结用例的忙时排队、时间推进及手动触发分开。
+22c3671acce0d21a	apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts	230	partial_verified		主窗口定时查到期任务，SqliteScheduledTaskStore 按 UTC 过滤；未验证空轮后新增任务和超远未来任务并存时记录到期并启动。
+ea18bd1f07de14af	apps/server/src/scheduledTasks/ScheduledTaskService.schedule.test.ts	394	partial_verified		ScheduledTaskService.DueAt 在前次仍运行时不给到期项；没有前次已完成但显式等待后台工作时阻止新的会话调度。
+064988073038699c	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	407	partial_verified		ScheduledWebhooks 暂停时在排队前拒绝；没有 T3 专用运行拒绝和暂停时继续记录已拒投递的同一状态契约。
+7520c82419171e48	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	459	partial_verified		DueAt 与 TryClaimPreviewedDue 拒绝停用任务或失效预览；不为已排队实例在停用后单独记录分派失败及其原因。
+af47ebfd6dbf74c9	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	502	partial_verified		ClaimDue 原子推进计划槽防重复认领；无按相同投递标识复用既有回执并显示仅记一次的投递结果。
+7055033a72b7665c	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	683	partial_verified		ScheduledWebhookStore 以 SQLite 存摘要，重启时处理遗留运行；没有持久化合并窗续时且到期只产出一次的行为。
+97c3e4e23da6dcde	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	797	partial_verified		ScheduledWebhookStore 按 24 小时和容量清理回执，最多显示二十条；无主运行和重复、过滤两类独立分桶的保留计数。
+eeff367b5d13554a	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	206	partial_verified		ScheduledTasks 使用已存提示，ScheduledWebhookStore 存回执摘要与结果；按设计不渲染或保存请求内容。
+62f42b30dc8edf40	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	718	partial_verified		ScheduledWebhooks 容量不足时在写回执前返回；无多条排队满额后释放预占、容量恢复再处理的同一路径。
+13556c489b1ff5a4	apps/server/src/scheduledTasks/webhookTemplate.test.ts	79	gap_confirmed		T3 按表单字段和正文生成模板且报告缺项；ScheduledWebhooks 使用固定已存提示，无同类模板输出。
+b450f538c0d2964f	apps/server/src/scheduledTasks/webhookTemplate.test.ts	107	gap_confirmed		T3 模板对重复值取首项并保留普通数据语义；ScheduledWebhooks 不实现此类模板输入投影。
