@@ -19,6 +19,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public int RemovedLines { get; }
     public IReadOnlyList<DiffLine> Lines { get; }
     public ChangedFileKind ChangeKind { get; }
+    internal bool PathIsWorkingDirectoryRelative { get; }
+    public bool OffersFilePreview => Status != "D";
     [ObservableProperty]
     private bool _isShown = true;
 
@@ -45,6 +47,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     {
         Status = entry.Status;
         RelativePath = entry.RelativePath;
+        PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
         RemovedLines = entry.RemovedLines;

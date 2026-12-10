@@ -214,7 +214,7 @@
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffFileGroupViewModel">
                                 <StackPanel x:Name="DiffChangeFileRow" Spacing="0" IsVisible="{Binding IsShown}">
                                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
-                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="7" Margin="10,7,12,7">
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="7" Margin="10,7,12,7">
                                             <Button Classes="ghost" Padding="0" Background="Transparent" VerticalAlignment="Center"
                                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileExpandedCommand}"
                                                     CommandParameter="{Binding}">
@@ -235,7 +235,13 @@
                                                     ToolTip.Tip="{local:UiString '复制路径'}" Click="CopyDiffPathClick" Tag="{Binding RelativePath}">
                                                 <local:SymbolIcon Classes="icon xs" IconKey="CopyIcon" Width="11" Height="11" />
                                             </Button>
-                                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Button x:Name="OpenDiffFilePreviewButton" Grid.Column="4" Classes="ghost tool" Width="22" Height="22"
+                                                    IsVisible="{Binding OffersFilePreview}" AutomationProperties.Name="{local:UiString '预览文件'}"
+                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenDiffFilePreviewCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <local:SymbolIcon Classes="icon xs" IconKey="FileIcon" Width="11" Height="11" />
+                                            </Button>
+                                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding AddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" />
                                                 <TextBlock Text="{Binding RemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" />
                                             </StackPanel>

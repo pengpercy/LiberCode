@@ -1,4 +1,8 @@
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
 using LiberCode.Core.Git;
+using LiberCode.Core.Preview;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
@@ -9,6 +13,45 @@ public sealed partial class MainWindowViewModel
 
     private DiffDisclosureScope? _diffProjectionScope;
     private readonly Dictionary<DiffDisclosureKey, bool> _diffDisclosures = new();
+
+    [RelayCommand]
+    private async Task OpenDiffFilePreviewAsync(DiffFileGroupViewModel? row)
+    {
+        if (row is null || !row.OffersFilePreview || _diffProjectionScope is not { } scope) return;
+        var request = _diffRowsRequest;
+        bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest &&
+            _diffProjectionScope == scope && ComposerContextId == scope.Conversation &&
+            ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
+            InspectorDiffFiles.Contains(row);
+        if (!StillCurrent()) return;
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var root = row.PathIsWorkingDirectoryRelative ? scope.Directory :
+                await _gitWorkspace.GetRepositoryRootAsync(scope.Directory, timeout.Token);
+            if (!StillCurrent()) return;
+
+            // Git patch headers are repo-relative, but untracked names come from the active directory.
+            // The base only resolves the name; it must not widen the inspector's allowed scope.
+            if (root is not null &&
+                WorkspaceFilePreviewRoute.Resolve(row.RelativePath, root, [scope.Directory]) is
+                    { Kind: WorkspaceFilePreviewKind.File, Path: { } full } &&
+                await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, scope.Directory, [scope.Directory], timeout.Token)
+                    is not null)
+            {
+                if (StillCurrent())
+                    OpenFileInRightPanel(new InlineFileReference(Path.GetFileName(full), full, null, "", ""));
+                return;
+            }
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            // A stale or inaccessible preview is never routed to the external editor.
+        }
+
+        if (StillCurrent()) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+    }
 
     private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
     {
@@ -73,7 +116,8 @@ public sealed partial class MainWindowViewModel
 
     private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry)
     {
-        if (row.Status != entry.Status || row.AddedLines != entry.AddedLines ||
+        if (row.Status != entry.Status || row.PathIsWorkingDirectoryRelative != entry.PathIsWorkingDirectoryRelative ||
+            row.AddedLines != entry.AddedLines ||
             row.RemovedLines != entry.RemovedLines || row.Lines.Count != entry.Lines.Count)
             return false;
 

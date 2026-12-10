@@ -13,7 +13,10 @@ public sealed record GitFileDiffEntry(
     string RelativePath,
     int AddedLines,
     int RemovedLines,
-    IReadOnlyList<GitFileDiffLine> Lines);
+    IReadOnlyList<GitFileDiffLine> Lines)
+{
+    public bool PathIsWorkingDirectoryRelative { get; init; }
+}
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
@@ -142,10 +145,13 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             .Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
     }
 
-    public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default)
+    public Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default) =>
+        ReadUnifiedDiffAsync(workingDirectory, relativePath, repositoryRelative: false, ct);
+
+    private async Task<string> ReadUnifiedDiffAsync(string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct)
     {
         string[] baseArgs = ["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
-            "--src-prefix=a/", "--dst-prefix=b/", "HEAD"];
+            "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>()), "HEAD"];
         var args = relativePath is null ? baseArgs : [.. baseArgs, "--", relativePath];
         var (_, stdout, _) = await _machine.RunAsync(workingDirectory, "git", args, ct,
             environment: new Dictionary<string, string> { ["LC_ALL"] = "C" });
@@ -155,7 +161,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default)
     {
         var entries = new List<GitFileDiffEntry>();
-        var rawDiff = await GetUnifiedDiffAsync(workingDirectory, null, ct);
+        var rawDiff = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct);
         ParseMultiFileUnifiedDiff(rawDiff, entries);
 
         // Also include untracked workspace files (matching T3 Diff's green [+] files).
@@ -189,7 +195,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                     }
                 }
                 catch { }
-                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines));
+                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines) { PathIsWorkingDirectoryRelative = true });
             }
         }
 
