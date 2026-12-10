@@ -352,7 +352,15 @@
                                 </StackPanel>
                             </Button>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                <TextBlock Text="{Binding ActiveInspectorFile?.FileName}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="InspectorFileTitle" Text="{Binding ActiveInspectorFile?.FileName}"
+                                           FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{local:UiString '在编辑器中打开'}"
+                                                      Command="{Binding OpenActiveInspectorFileInEditorCommand}" />
+                                        </ContextMenu>
+                                    </TextBlock.ContextMenu>
+                                </TextBlock>
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" FontSize="10.5" IsVisible="{Binding !!ActiveInspectorFile?.FileSizeLabel}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">

@@ -547,7 +547,20 @@ public sealed partial class MainWindowViewModel
         catch { }
     }
 
-    public void OpenPathInConfiguredEditor(string fullPath)
+    [RelayCommand]
+    private void OpenActiveInspectorFileInEditor()
+    {
+        if (!IsFileViewerVisible || IsInspectorTextEditing || CurrentProject?.IsRemote == true ||
+            ActiveInspectorFile is not { } file || !CanOpenChatCitation(file)) return;
+        var range = file.LineRange?.TrimStart('L') ?? "";
+        var end = range.IndexOfAny(['–', '-', ':']);
+        if (end >= 0) range = range[..end];
+        var line = int.TryParse(range, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0 ? number : (int?)null;
+        OpenPathInConfiguredEditor(file.FullPath, line, file.Column);
+    }
+
+    public void OpenPathInConfiguredEditor(string fullPath, int? line = null, int? column = null)
     {
         if (string.IsNullOrWhiteSpace(fullPath)) return;
         try
@@ -567,7 +580,15 @@ public sealed partial class MainWindowViewModel
                 var path = Path.GetFullPath(fullPath);
                 if (DetailsEditor == "VS Code")
                 {
-                    var arguments = Directory.Exists(path) ? new[] { "--new-window", path } : new[] { path };
+                    string[] arguments = Directory.Exists(path) ? ["--new-window", path] : [path];
+                    if (line is > 0 && File.Exists(path) && !Path.GetFileName(path).Contains(':'))
+                    {
+                        var position = column is > 0 ? FormattableString.Invariant($":{line}:{column}") :
+                            FormattableString.Invariant($":{line}");
+                        var located = path + position;
+                        if (!File.Exists(located) && !Directory.Exists(located))
+                            arguments = ["--goto", located];
+                    }
                     if (TryStartLinuxDesktopCommand("code", arguments)) return;
                 }
                 OpenLinuxDesktopResource(path);
