@@ -9270,3 +9270,15 @@ a6dc78706adbdce2	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	26
 1d472de12a119b7b	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2714	partial_verified		本机生命周期进程使用终止令牌并可取消；没有 T3 并行 task folder setup 对应的取消协调。
 31440f8b4b4b334f	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2851	partial_verified		本机创建失败可清理精确拥有的分支和 checkout；未验证取消发生在 checkout 返回前时 T3 已 claim 分支的同一事务。
 8c7c71c49c35ec72	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	3016	partial_verified		桌面异步 setup 不阻塞调用方，终端记录退出码；未验证 T3 服务端异步 setup 释放时机及消息关联。
+b7fad606d1e6c030	apps/server/src/storageCleanup.test.ts	273	partial_verified		ManagedProjectWorktrees 可检查默认分支祖先或托管合并证据；T3 已合并 PR 缺 headSha 的回退不是本机 GitHub 匹配器的同一输入合同。
+e6faa79fc8fd0f68	apps/server/src/storageCleanup.test.ts	277	verified	GitHubMergedWorktreeEvidenceTests.SquashedWorktreeAcceptsOnlyTheExactMergedHead	合并 PR 精确标识 squash 前的分支头时，判定接受合并证据。
+a4bbf8c520d9594e	apps/server/src/storageCleanup.test.ts	281	verified	GitHubMergedWorktreeEvidenceTests.SquashedWorktreeRejectsNonmatchingPullRequests	拒绝后续提交、发布分支、其他头分支、以及未合并 PR。
+212141b15f07c087	apps/server/src/storageCleanup.test.ts	290	verified	GitHubMergedWorktreeEvidenceTests.MissingOrOpenPullRequestDoesNotProveMerge	没有 PR 或 PR 未合并时，PR 合并证据判定返回 false；未断言独立 Git 祖先路径。
+a3fcab4461ef92d0	apps/server/src/storageCleanup.test.ts	796	gap_confirmed		本机清理以受管 checkout 和集成状态为中心；未发现按活跃或归档子线程保留已删除 fork 祖先的 T3 引用清扫。
+6cb4ab756844f011	apps/server/src/storageCleanup.test.ts	828	partial_verified		本机自动清理保护忽略的本地数据；未单独覆盖 T3 在仅跟踪变更策略下识别普通、大写元数据及裸嵌套仓库。
+3b970c27b3c77fcc	apps/server/src/storageCleanup.test.ts	1261	partial_verified		本机可验证受管嵌套工作树布局；未验证 T3 仓库将内层路径记录为 gitlink 时移除已合并任务目录。
+e2d97051f12bbe40	apps/server/src/storageCleanup.test.ts	1266	partial_verified		本机检查嵌套 checkout 和未清理内容来拒绝部分移除；无 T3 跨仓 gitlink 内文件保护的同一夹具。
+5a482aed7f9a3428	apps/server/src/storageCleanup.test.ts	1271	partial_verified		本机自定义移除需要批准的 remove 命令；未验证 T3 已合并嵌套 checkout 的 gitlink/ignored 两种布局执行顺序。
+51183d45b94287ac	apps/server/src/storageCleanup.test.ts	1276	gap_confirmed		未发现桌面受管工作树清理会递归删除已反初始化 submodule 的仓库数据。
+dd794232ecf1bdcf	apps/server/src/storageCleanup.test.ts	1366	partial_verified		本机清理保护本地数据及未追踪内容；没有覆盖 T3 对嵌套 submodule 文件应用当前保留规则的同一递归路径。
+f6a2542cb8b363f2	apps/server/src/storageCleanup.test.ts	1410	partial_verified		本机通常不清理未整合提交；没有实证 T3 对反初始化 submodule 仍保留未推送历史的生命周期。
