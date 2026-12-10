@@ -19,8 +19,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public int RemovedLines { get; }
     public IReadOnlyList<DiffLine> Lines { get; }
     public ChangedFileKind ChangeKind { get; }
-    internal bool PathIsWorkingDirectoryRelative { get; }
-    public bool OffersFilePreview => Status != "D";
+    internal string? PreviewPath { get; }
+    public bool OffersFilePreview => PreviewPath is not null;
     [ObservableProperty]
     private bool _isShown = true;
 
@@ -43,11 +43,11 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     [ObservableProperty]
     private bool _isExpanded;
 
-    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded)
+    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null)
     {
         Status = entry.Status;
         RelativePath = entry.RelativePath;
-        PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
+        PreviewPath = previewPath;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
         RemovedLines = entry.RemovedLines;
@@ -451,6 +451,9 @@ public sealed partial class MainWindowViewModel
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var entries = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
+            var checkoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative)
+                ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token)
+                : null;
             var totalAdded = entries.Sum(e => e.AddedLines);
             var totalRemoved = entries.Sum(e => e.RemovedLines);
 
@@ -462,7 +465,7 @@ public sealed partial class MainWindowViewModel
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
-                ApplyInspectorDiffRows(root, DiffCompareRef, entries);
+                ApplyInspectorDiffRows(root, DiffCompareRef, entries, checkoutRoot);
                 InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
             });
         }

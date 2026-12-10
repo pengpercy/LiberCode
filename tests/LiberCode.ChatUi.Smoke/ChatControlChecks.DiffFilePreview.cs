@@ -26,11 +26,20 @@ internal static partial class ChatControlChecks
             var nested = Directory.CreateDirectory(Path.Combine(root, "frontend")).FullName;
             var tracked = Path.Combine(nested, "Dockerfile");
             var untracked = Path.Combine(nested, "notes.txt");
+            var otherPaths = new[] { "backend/notes.txt", "frontend-copy/index.txt" };
+            foreach (var relative in otherPaths)
+            {
+                var other = Path.Combine(root, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+                File.WriteAllText(other, "unchanged\n");
+            }
             File.WriteAllText(tracked, "FROM scratch\n");
-            Git("add", "--", "frontend/Dockerfile");
+            Git("add", "--", ".");
             Git("commit", "-m", "fixture");
             File.AppendAllText(tracked, "LABEL example=fixture\n");
             File.WriteAllText(untracked, "new notes\n");
+            foreach (var relative in otherPaths)
+                File.AppendAllText(Path.Combine(root, relative), "edited\n");
 
             var engine = new InMemoryOrchestrationEngine();
             workspace = new MainWindowViewModel(engine);
@@ -45,6 +54,19 @@ internal static partial class ChatControlChecks
             Wait(() => workspace.InspectorDiffFiles.Any(row => row.RelativePath == "frontend/Dockerfile") &&
                 workspace.InspectorDiffFiles.Any(row => row.RelativePath == "notes.txt"),
                 "Git loads repository-relative tracked and workspace-relative untracked rows");
+
+            foreach (var relative in otherPaths)
+            {
+                var outside = workspace.InspectorDiffFiles.SingleOrDefault(row => row.RelativePath == relative);
+                Require(outside is not null, "the repository sibling stays visible in the diff overview");
+                var row = inspector.GetVisualDescendants().OfType<StackPanel>()
+                    .Single(visual => visual.Name == "DiffChangeFileRow" && visual.DataContext == outside);
+                Require(!row.GetVisualDescendants().OfType<Button>().Any(button =>
+                    button.Name == "OpenDiffFilePreviewButton" && button.IsVisible && button.IsEnabled),
+                    "a repository file outside the active nested project does not offer a preview action");
+            }
+            Require(workspace.IsDiffTab && workspace.ActiveInspectorFile is null,
+                "unavailable previews leave the Files panel closed");
 
             Preview("frontend/Dockerfile", tracked);
             workspace.SelectInspectorTabCommand.Execute("Diff");

@@ -17,7 +17,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task OpenDiffFilePreviewAsync(DiffFileGroupViewModel? row)
     {
-        if (row is null || !row.OffersFilePreview || _diffProjectionScope is not { } scope) return;
+        if (row?.PreviewPath is not { } full || _diffProjectionScope is not { } scope) return;
         var request = _diffRowsRequest;
         bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest &&
             _diffProjectionScope == scope && ComposerContextId == scope.Conversation &&
@@ -28,16 +28,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var root = row.PathIsWorkingDirectoryRelative ? scope.Directory :
-                await _gitWorkspace.GetRepositoryRootAsync(scope.Directory, timeout.Token);
-            if (!StillCurrent()) return;
-
-            // Git patch headers are repo-relative, but untracked names come from the active directory.
-            // The base only resolves the name; it must not widen the inspector's allowed scope.
-            if (root is not null &&
-                WorkspaceFilePreviewRoute.Resolve(row.RelativePath, root, [scope.Directory]) is
-                    { Kind: WorkspaceFilePreviewKind.File, Path: { } full } &&
-                await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, scope.Directory, [scope.Directory], timeout.Token)
+            if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, scope.Directory, [scope.Directory], timeout.Token)
                     is not null)
             {
                 if (StillCurrent())
@@ -69,7 +60,8 @@ public sealed partial class MainWindowViewModel
 
     // Reconcile only the loaded, finite snapshot. Do not reuse a view model from
     // another conversation/checkout/ref, even if it shows the same relative path.
-    private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries)
+    private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries,
+        string? checkoutRoot)
     {
         var scope = new DiffDisclosureScope(ComposerContextId, directory, compareRef);
         if (_diffProjectionScope != scope)
@@ -86,15 +78,20 @@ public sealed partial class MainWindowViewModel
         for (var i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
+            // Resolve each Git path against its own origin without widening the local preview scope.
+            var pathRoot = entry.PathIsWorkingDirectoryRelative ? directory : checkoutRoot;
+            var previewPath = entry.Status != "D" && pathRoot is not null &&
+                WorkspaceFilePreviewRoute.Resolve(entry.RelativePath, pathRoot, [directory]) is
+                    { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved } ? resolved : null;
             var previous = existing.TryGetValue(entry.RelativePath, out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : null;
             var expanded = previous?.IsExpanded ??
                 (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
-            desired[i] = previous is not null && Matches(previous, entry)
+            desired[i] = previous is not null && Matches(previous, entry, previewPath)
                 ? previous
-                : new DiffFileGroupViewModel(entry, expanded);
+                : new DiffFileGroupViewModel(entry, expanded, previewPath);
         }
 
         var keep = desired.ToHashSet();
@@ -114,9 +111,9 @@ public sealed partial class MainWindowViewModel
         UpdateDiffTestFileVisibility();
     }
 
-    private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry)
+    private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath)
     {
-        if (row.Status != entry.Status || row.PathIsWorkingDirectoryRelative != entry.PathIsWorkingDirectoryRelative ||
+        if (row.Status != entry.Status || !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
             row.AddedLines != entry.AddedLines ||
             row.RemovedLines != entry.RemovedLines || row.Lines.Count != entry.Lines.Count)
             return false;
