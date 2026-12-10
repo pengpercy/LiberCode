@@ -9294,3 +9294,15 @@ d9d467ef8ce0110b	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	625	p
 6bc0e51110bc483a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12400	partial_verified		本机批准答复与请求 ID 绑定；未证实 T3 文件改动路径在不同 item 被乱序批准时逐项匹配的场景。
 14b84281872c3cdf	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12542	partial_verified		本机区分批准摘要及实际请求详情；未验证上游所展示授权范围与模型所给理由的全部显示合同。
 7929ee52846df68c	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12656	partial_verified		桌面解析 Codex permission 请求为专用批准类别；未验证仅带 sandbox entries 的请求具有 T3 相同判别及呈现。
+a35aee30424a5083	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1431	partial_verified		本机 Claude SDK 适配与 MCP 配置可按轮供应；未覆盖 T3 用户配置服务器连同 skill switches 打开 query 的组合。
+a96ba5da83b67ac1	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5049	gap_confirmed		本机可以发送图片等现轮附件；没有 T3 将早先用户专属 skill 指令单独附在带附件的新发送上。
+99d5f2a4c1069922	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5108	gap_confirmed		本机 Claude 引导按现轮接受能力管理；未发现按已安装 skill 名称拒绝引导并等待下一轮的分类。
+a653b9a699622fa4	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5322	partial_verified		ClaudeNativeSteer 在等待代理确认期间保留待引导状态；接受还可由同会话关联回显确认，未证明 T3 的同一生命周期分支。
+b8a78b845933b17c	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5469	gap_confirmed		未发现 Claude 本机对用户文本与内联交接历史分别取 skill 派发输入的逻辑。
+d34bfb5e548100a7	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6334	gap_confirmed		本机 Claude 有原生提示输入构造；无 T3 MCP app model context 在下一轮单独传播的接口。
+72a08545275865da	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6904	partial_verified		Claude 本机可跨轮复用 SDK query；未验证项目仓库集合变更时保留正运行的原生后台 shell。
+ec15f2efe3b5005e	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	7998	gap_confirmed		本机会话支持续接，不实现 T3 对不同首次运行类型的原生 checkpoint 撤回事务。
+0c3b99e71db0e39f	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	8166	gap_confirmed		本机 Claude 会校验续接身份，但不存在原生撤回后被打断时更新恢复头的 T3 流程。
+6a87559f3172128d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	8240	gap_confirmed		没有 T3 原生撤回及中断空输出时保留已撤回头的组合。
+b9cea558fcbc0625	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12130	gap_confirmed		本机被动事件不是 T3 Claude Monitor 带后续唤醒分类的协议，未发现同等事件标记。
+f794be0db306e2d5	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	13965	partial_verified		本机仍可处理 Claude 控制批准帧并绑定请求；未验证被保持的唤醒轮在 echo 前处理批准的同一条件。
