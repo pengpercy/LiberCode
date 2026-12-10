@@ -9348,3 +9348,15 @@ f63bd8247fd0b1e3	apps/server/src/ws.test.ts	6805	gap_confirmed		桌面 Git 状�
 989126a9ccf7c374	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	560	gap_confirmed		本机工作树路径校验与 clone 目标探查不同；无 T3 clone 保留探查异常而不是当作路径缺失的入口。
 ef046d4e2f7566ee	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	592	partial_verified		桌面发布会解析并使用目标远端；没有 T3 ensureRemote 返回名称后由该合同传给 publish 的接口。
 922ed3ef4a1e0b0b	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	690	gap_confirmed		桌面发布依赖可核验提交头；未发现无提交时添加远端并返回 remote_added 的 T3 状态。
+c45fcad6e2b95b89	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	745	gap_confirmed		桌面读取 PR 状态及本地命令日志；没有 T3 GitHub Actions 作业实时日志与只重跑失败作业的入口。
+48957aa187a53a86	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1888	gap_confirmed		本机工作树管理删除本地分支，不删除已合并 fork 的具体远端源分支。
+5d6c88cd24eac0f0	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1928	gap_confirmed		无远端源分支删除动作，因此无 T3 针对不允许删除条件的逐项服务器拒绝。
+6968772ce9a52655	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	1965	gap_confirmed		未发现桌面给 PR 堆叠到固定层批量启用或撤销自动合并。
+26b7b14b9b157d78	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2051	gap_confirmed		桌面未提供托管自动合并请求；没有在已就绪场景立即合并的判断动作。
+d7cf0fdf9ac18105	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2072	gap_confirmed		桌面只读元数据和本地分支发布不包括发现及批准等待的 GitHub 工作流。
+d5961d7c016938d0	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2107	gap_confirmed		没有工作流批准入口；无同仓及跨仓工作流与 PR 关联的 T3 判断。
+b908c9d6c552db32	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2226	gap_confirmed		桌面没有 GitHub 工作流批准动作，未覆盖 PR head 变化时拒绝过时批准。
+0b1e48c7df90ff39	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2258	gap_confirmed		桌面没有 GitHub 工作流批准，不具备同时出现多个候选时的 T3 拒绝合同。
+551cb5cd48d89242	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2291	gap_confirmed		本机审阅呈现不提供 T3 评论发布；无 GraphQL 文档和评论正文变量的组合。
+81116e6cd60b75be	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	2568	gap_confirmed		没有 GitHub 评论表态写入口，未验证确认评论属于该 PR 后才表态。
+da614d296001c2cb	packages/source-control-github/src/server/GitHubPullRequestApi.test.ts	3042	gap_confirmed		桌面可读取托管标签，没有逐个 URL 编码后删除 GitHub PR 标签的动作。
