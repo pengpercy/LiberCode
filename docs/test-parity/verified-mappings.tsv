@@ -9085,3 +9085,9 @@ d9890f5342ea8972	packages/source-control-gitlab/src/server/GitLabPullRequestCli.
 b95433d8dddfc03b	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1878	gap_confirmed		GitLabReviewService 无项目用户查询；不能将菜单查询交由 GitLab 并合并当前审阅者状态。
 3593225c3fd01e01	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1903	gap_confirmed		GitLabReviewService 无审阅者写入入口；不支持在保留其他审阅者的同时添加一人。
 2535371b1151d73c	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1923	gap_confirmed		GitLabReviewService 无审阅者写入入口；不支持只移除指定审阅者并保留其余人。
+a50c6a4b056458e8	apps/mobile/src/native/nativeWebSocket.ios.test.ts	35	platform_specific		iOS Expo socket bridge maps native socket IDs and dispatches React Native events; desktop .NET transport has no such bridge.
+2970a15cdda7e110	apps/mobile/src/native/nativeWebSocket.ios.test.ts	60	platform_specific		iOS Expo socket bridge emits one browser-shaped close event and drops later native events; no desktop equivalent bridge.
+e8dcb232616c4ead	apps/mobile/src/native/nativeWebSocket.ios.test.ts	72	platform_specific		Disposal detaches iOS Expo event listeners and closes their native connection IDs; desktop does not expose this module.
+f023931832277887	apps/mobile/src/native/nativeWebSocket.ios.test.ts	82	platform_specific		Mobile Effect.fromWebSocket wrapper translates the Expo native close event to SocketCloseError; desktop does not use that wrapper.
+221ec7c869e6b0ae	apps/mobile/src/features/voice-input/voiceRecordingPermission.test.ts	30	platform_specific		Android permission Activity backgrounds Expo before returning; desktop recording has no Android AppState permission round-trip.
+2f62927619f71812	apps/mobile/src/widgets/useSubscriptionUsage.test.ts	146	platform_specific		Expo home-screen widget installation and app foreground flags gate subscription refresh; no corresponding LiberCode mobile widget.
