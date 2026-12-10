@@ -9402,3 +9402,15 @@ d23fb251841af472	apps/server/src/http.test.ts	153	gap_confirmed		桌面不提供
 aea64fa8239062a7	apps/server/src/http.test.ts	427	gap_confirmed		桌面不实现 T3 HTTP readiness challenge 的验证端点。
 7f766d8ccd20593d	apps/server/src/http.test.ts	1473	partial_verified		StaticSvgAttachmentPreview 只接受有界静态形状；T3 的 HTTP XML sandbox 响应是不同机制。
 98f235d27475f3f1	apps/server/src/http.test.ts	1492	partial_verified		桌面 MIME 提示与实际静态解析共同决定本机预览；没有基于最终 HTTP 响应 MIME 选择同一 sandbox 的入口。
+7a86468fa757be3a	apps/desktop/src/preview/Manager.test.ts	45	gap_confirmed		InspectorLocalWeb 只读本机静态预览，没有可执行页面脚本或保留 opener 的 Chromium 弹窗。
+f4cbd9f5ab047328	apps/desktop/src/preview/Manager.test.ts	571	gap_confirmed		静态预览无 Chromium guest 键盘快捷键派发，不覆盖不同平台模糊按键冲突。
+87179b02be95664f	apps/desktop/src/preview/Manager.test.ts	611	partial_verified		桌面可手动刷新预览；无对 guest 对应平台刷新 chord 才触发浏览器 reload 的选择逻辑。
+0e9732277b545c51	apps/desktop/src/preview/Manager.test.ts	722	gap_confirmed		桌面静态预览没有浏览器历史栈和鼠标后退/前进按钮限定在 guest tab 的分发。
+7d603e1abaddd4a9	apps/desktop/src/preview/Manager.test.ts	785	gap_confirmed		原生文字选择能聚焦，但无多 Chromium guest tab 编辑及转发快捷键随焦点变化。
+c4c363ea3fa8ab78	apps/desktop/src/preview/Manager.test.ts	855	gap_confirmed		桌面静态预览没有执行页面或 iframe 来抢先消费查找与缩放快捷键。
+f34ce07b101f0672	apps/desktop/src/preview/Manager.test.ts	1041	gap_confirmed		本机静态读取不执行 window.open；没有同标签浏览器导航保留 POST 请求体的流程。
+8b32650562d5d0a8	apps/desktop/src/preview/Manager.test.ts	1535	gap_confirmed		没有 agent 驱动的浏览器标签事件，不能按输入所有者决定新标签前台或后台。
+ea88b932af0ab287	apps/desktop/src/preview/Manager.test.ts	1803	gap_confirmed		桌面静态预览不录制输入，不会发布人类控制权转换且独立保留每次录制按键。
+b92ffbfe9b830708	apps/desktop/src/preview/Manager.test.ts	1859	gap_confirmed		没有 Chromium 预览的人类输入所有权或最后一次输入决定的空闲截止。
+545ae6d59c9c81bb	apps/desktop/src/preview/Manager.test.ts	1984	gap_confirmed		桌面静态预览不创建画中画 guest，没有关闭启动中的画中画并继续新开的管理器。
+c1842f5e20e47b01	apps/desktop/src/preview/Manager.test.ts	2059	gap_confirmed		桌面不运行 DOM 或 iframe，未实现子框架导航时继续元素选择。
