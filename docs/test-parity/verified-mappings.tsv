@@ -9206,3 +9206,9 @@ e8205300c642603a	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.
 ecbc1deb14d7cf1b	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1942	gap_confirmed		桌面注册 ACP 以 prompt 完成结果收尾；未发现 Copilot 专用 assistant.idle 提前结束前景且保留异步 shell 的兼容层。
 56a3708a01720cf8	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2250	gap_confirmed		注册 ACP 通用输出解析没有 Hermes 包装进程结束后自动恢复其父回复的专用生命周期。
 f5d4dac3715373da	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3202	gap_confirmed		没有 T3 注册 Claude 的 Stop 拒绝后保活子活动、再接受重试的完整原生后台行为。
+d46cfbe2a283dd49	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1736	partial_verified		ACP v2 预览能依据已接受的消息及已观察工作在 idle 时结束前景；未证明 Claude 原生子进程输出仍能继续。
+d74d09c0d371f94c	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2030	gap_confirmed		未发现 Copilot 后台子代理完成后唤起已经结算根轮，并把后续回复保留在原会话的路径。
+7d9878a6ad5a5d1b	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2125	partial_verified		桌面 stdio 轮支持取消并清理进程；未覆盖 Copilot 已结算后台活动的停止、退出和替换会话矩阵。
+af1deabd3a0df7f3	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2777	gap_confirmed		没有 T3 在 Claude 新一轮接管仍活跃的子工具并保持嵌套输出归属的注册代理状态。
+af9b5b2b833d2570	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3073	partial_verified		ACP 进程中途退出会产生轮次错误；未单独管理 Claude 活跃后台子轮并验证退出后的清理。
+f4e77581e6b3b95b	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3143	partial_verified		ACP 预览能把不正常 stopReason 映射成轮次错误；未验证 Claude 子轮和正在运行的工具也按 T3 规则一起关闭。
