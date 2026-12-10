@@ -138,6 +138,53 @@ public sealed class ProjectParityTests : IDisposable
         Assert.Equal(1, addAttempts);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingWorktreeBaseDoesNotExposePrivateRefsOrLeaveAWorkspace(bool managed)
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var storage = Path.Combine(_root, "worktrees");
+        var worktrees = new WorktreeManager();
+        var manager = new ManagedProjectWorktrees(storage);
+        const string requestedBase = "fixture/previous-base";
+        const string branch = "fixture-recoverable";
+        const string expected = "The worktree base is unavailable. Choose an existing branch, tag, or commit and try again.";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var planned = false;
+        string error;
+        if (managed)
+        {
+            var failure = await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(repository, new(), null, branch,
+                requestedBase, timeout.Token, _ => planned = true));
+            error = failure.Message;
+        }
+        else
+        {
+            var failure = await worktrees.CreateWorktreeAsync(repository, branch, requestedBase, storage, timeout.Token);
+            Assert.False(failure.Success);
+            error = failure.ErrorMessage ?? "";
+        }
+
+        Assert.True(error == expected && !planned && !Directory.Exists(storage),
+            "An unresolved worktree base reports a private-safe recovery message before creating storage.");
+        Assert.DoesNotContain(requestedBase, error);
+        Assert.DoesNotContain(repository, error);
+        Assert.Null(await worktrees.ResolveCommitAsync(repository, "refs/heads/" + branch, timeout.Token));
+
+        if (managed)
+        {
+            var retried = await manager.CreateAsync(repository, new(), null, branch, "main", timeout.Token);
+            Assert.True(File.Exists(Path.Combine(retried.ProjectPath, "tracked.txt")));
+        }
+        else
+        {
+            var retried = await worktrees.CreateWorktreeAsync(repository, branch, "main", storage, timeout.Token);
+            Assert.True(retried.Success, retried.ErrorMessage);
+            Assert.True(File.Exists(Path.Combine(retried.WorktreePath, "tracked.txt")));
+        }
+    }
+
     [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {

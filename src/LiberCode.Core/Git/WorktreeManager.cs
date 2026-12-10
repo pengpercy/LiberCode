@@ -19,6 +19,9 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
     public Task<IReadOnlyList<GitWorktreeEntry>> ListAsync(string repoRoot, CancellationToken ct = default) =>
         _git.ListWorktreesAsync(repoRoot, ct);
 
+    internal const string MissingBaseMessage =
+        "The worktree base is unavailable. Choose an existing branch, tag, or commit and try again.";
+
     public async Task<WorktreeCreationResult> CreateWorktreeAsync(
         string repoRoot,
         string branchName,
@@ -51,10 +54,11 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
         if ((await _machine.EntryAsync(targetPath, ct)).Exists)
             return new(false, targetPath, safeBranch, $"The checkout path is occupied: {targetPath}");
-        await _machine.MakeDirectoryAsync(root, ct);
-
         if (existingBranch)
             baseRef = safeBranch;
+        var expectedTip = await ResolveCommitAsync(gitRoot, baseRef ?? "HEAD", ct);
+        if (expectedTip is null)
+            return new(false, targetPath, safeBranch, MissingBaseMessage);
         string? patterns = null;
         if (sparsePatternsPath is not null)
         {
@@ -65,9 +69,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 return new(false, targetPath, safeBranch, patternFile.StdErr.Trim());
             patterns = patternFile.StdOut;
         }
-        var expectedTip = await ResolveCommitAsync(gitRoot, baseRef ?? "HEAD", ct);
-        if (expectedTip is null)
-            return new(false, targetPath, safeBranch, "Could not resolve the worktree's base commit.");
+        await _machine.MakeDirectoryAsync(root, ct);
         var args = new List<string> { "worktree", "add" };
         if (patterns is not null) args.Add("--no-checkout");
         if (existingBranch)

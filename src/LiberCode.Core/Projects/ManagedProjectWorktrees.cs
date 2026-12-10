@@ -78,7 +78,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                 ? await _git.ResolveCommitAsync(repository, requested, token) : null;
             if (commit is null && repository != projectRepository) commit = await DefaultCommitAsync(repository, token);
             if (commit is null)
-                throw new IOException($"Cannot resolve {requested} in {repository}.");
+                throw new IOException(WorktreeManager.MissingBaseMessage);
             var target = Map(repository);
             checkouts.Add(new(repository, target, commit, mode, repository == projectRepository ? file?.WorktreeSparsePatternsPath : null));
         }

@@ -3816,3 +3816,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:6462. A Git refusal to overwrite local work is shown as a localized actionable notice; no automatic stash or discard.
 - Real disposable Git fixture verifies branch and work remain untouched and the notice clears after an explicit stash and successful manual retry.
+
+### W547: Reject missing worktree bases without side effects or private diagnostics
+
+- Original parity rework: GitVcsDriverCore.test.ts:2220. Resolve the selected Git commit before making worktree storage; both native modes offer the same retry guidance without exposing the ref or repository.
+- Disposable real Git fixture verifies no planned state, storage, or branch is left, and that retrying the same branch from an existing base succeeds.
