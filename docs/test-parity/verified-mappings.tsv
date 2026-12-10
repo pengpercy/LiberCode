@@ -9667,3 +9667,15 @@ da09f3b486dc69af	apps/server/src/relay/AgentAwarenessRelay.test.ts	340	partial_v
 5dc7e6c5eb75f19a	apps/server/src/relay/AgentAwarenessRelay.test.ts	717	gap_confirmed		没有 T3 relay link 拒绝后停止发布直至重新关联的发布状态。
 f44bce1359cb4514	apps/server/src/relay/AgentAwarenessRelay.test.ts	750	gap_confirmed		没有按 relay 退避值暂停线程状态发布并在恢复时合并一次投递。
 5a33a7479a9584dd	apps/server/src/relay/AgentAwarenessRelay.test.ts	783	gap_confirmed		无 T3 awareness relay 在启动时追上状态并在成功后停止轮询的入口。
+ccb0ea40969be191	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	248	gap_confirmed		桌面 webhook 监听由本机提供；未根据 T3 managed tunnel 标识生成 relay hook URL。
+c1fd0fac50ffa94e	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	262	partial_verified		本机 webhook 有不公开路由和验证失败的拒绝路径；未运行 T3 错误 token 与未知 hook 同样无日志返回的服务器合同。
+5cc308f525383b0f	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	279	partial_verified		ScheduledWebhookStore 有原子轮换且旧公开标识停用；未验证 T3 编辑既有任务保留 URL 与触发结果的完整场景。
+1c6483cf28fc39c0	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	295	partial_verified		本机验证签名并将秘密单独保存；未运行 T3 服务设置及读写接口验证秘密只写的集成。
+241a0afae7910958	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	351	partial_verified		本机可按权限配置任务和监听；没有 T3 管理策略禁用 webhook 后保留现有任务同时拒绝保存和触发的同一状态。
+0ac08dd7c7306bdd	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	419	partial_verified		本机 webhook 历史只持久化时间和许可状态；未验证 T3 在日志保留其他交付元数据时单独清除敏感头和查询。
+33793b8588560fe2	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	525	gap_confirmed		本机将 webhook 秘密交本地隔离存储；没有 T3 用户待用秘密引用只能消费一次的 API。
+55eb783826f29c4f	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	563	partial_verified		本机 SQLite 保存重放记录，每任务端点唯一并限时清理；保留期不是 T3 七天合同。
+a48c5c4e6d51b6eb	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	605	gap_confirmed		本机限并发并避免重复，未实现 T3 将多次不同请求折叠到最后内容的一次运行。
+954e63681d3381f6	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	746	partial_verified		本机验证认证和触发准入；尚无 T3 错签名洪泛使用独立配额而不影响合法调度的同一限流矩阵。
+f69bb7a04d89ffd0	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	767	partial_verified		本机释放 dispatch 和会话占用；没有 T3 将远端 relay claim 与持久 replay key 一起释放用于再投递的合同。
+33d323867a81ef36	apps/server/src/scheduledTasks/ScheduledTaskService.webhook.test.ts	827	partial_verified		本机签名、时间范围和过滤都是条件，但没有验证 T3 在远端交付上的同一执行顺序。
