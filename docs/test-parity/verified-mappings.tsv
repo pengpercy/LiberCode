@@ -9764,3 +9764,17 @@ c2fc5782599ebe54	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	162	g
 134a709e1e1b9cc2	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	192	partial_verified		桌面可识别本机线程链接；没有 MCP frame 同环境导航时截获并在 T3 内打开的路径。
 8ed815be61f82f17	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	247	gap_confirmed		未开启 MCP 渲染的浏览器端口；不存在错误 document proof 对端口的关闭机制。
 ea1066edf91187dd	apps/web/src/components/chat/McpAppFrame.browser.test.tsx	273	gap_confirmed		无 T3 MCP app frame 实际加载流程，未执行缺 bootstrap 时中止的同一生命周期。
+9fe95b777e70144c	apps/desktop/src/preview/BrowserSession.test.ts	199	gap_confirmed		本机预览没有 Chromium cookie/storage 分区或按确定性分区键缓存浏览会话。
+0dfacb2f5228186b	apps/desktop/src/preview/BrowserSession.test.ts	213	gap_confirmed		桌面没有旧版默认浏览器分区或隔离的非默认 profile 分区。
+108a5814d9686333	apps/desktop/src/preview/BrowserSession.test.ts	228	gap_confirmed		静态预览不会启动浏览器 worker，因此无 T3 guest 浏览器身份呈现。
+53611b9d4a8ebe11	apps/desktop/src/preview/BrowserSession.test.ts	288	gap_confirmed		桌面不改写 Electron guest 的 User-Agent 条目。
+97af2410e12c24db	apps/desktop/src/preview/BrowserSession.test.ts	308	gap_confirmed		桌面本机预览无 Electron renderer 的 client hints 在安全导航中的补足。
+7d3e01ff946b4bf8	apps/desktop/src/preview/BrowserSession.test.ts	346	gap_confirmed		本机静态读取没有 Chromium guest 权限请求和权限检查的双处理器。
+edb03b2bc40a8393	apps/desktop/src/preview/BrowserSession.test.ts	401	partial_verified		桌面外链由原生策略按场景限制；未覆盖 T3 浏览器权限卡确认后才打开自定义 scheme。
+936cadad59ef5e58	apps/desktop/src/preview/BrowserSession.test.ts	433	gap_confirmed		本机无嵌入 Chromium 页面权限，没有按 origin 记忆此类询问。
+048225bda44748a1	apps/desktop/src/preview/BrowserSession.test.ts	485	gap_confirmed		桌面不为 guest 页面使用摄像头，因此没有按 origin 和设备独立的授权。
+028da7b097ad9424	apps/desktop/src/preview/BrowserSession.test.ts	538	gap_confirmed		本机没有网页授予后再发起 macOS 摄像头/麦克风设备询问的桥。
+777b48706551735a	apps/desktop/src/preview/BrowserSession.test.ts	605	gap_confirmed		桌面静态预览不存在从未打开的浏览器分区需要按键清理的存储。
+a1412924eeba8592	apps/desktop/src/preview/BrowserSession.test.ts	628	gap_confirmed		桌面没有浏览器 guest 接受不受信证书的用户例外记录。
+7e87dc3231bfa4bb	apps/desktop/src/preview/BrowserSession.test.ts	677	gap_confirmed		本机无 Chromium cookie、缓存与证书批准联动的清理规则。
+bcd803a6f95b7c6f	apps/desktop/src/preview/BrowserSession.test.ts	704	gap_confirmed		没有 T3 浏览器权限持久、普通窗口与隐私窗口区别存储的分区。
