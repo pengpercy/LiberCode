@@ -8881,3 +8881,21 @@ ab9c877b118e2d9d	apps/web/src/remoteOpen.test.ts	93	gap_confirmed		OpenPathInCon
 23e1a581c5e05bdc	apps/server/src/terminal/Manager.test.ts	1231	partial_verified		InteractivePtySession 关闭时释放终端并清理本地进程树；没有 Linux 和 Windows 分别断言关闭阶段顺序。
 8338542f632b25bb	apps/server/src/terminal/Manager.test.ts	1254	gap_confirmed		InteractivePtySession 支持显式释放，但无按前台进程组识别活跃 shell 子进程并在轮次结算保留终端。
 abdf013d2b971644	apps/server/src/terminal/Manager.test.ts	2218	gap_confirmed		InspectorViewModel 按工作目录或 SSH 计划创建终端，没有提供方实例缺失前拒绝且带实例标识的终端错误。
+955dcc800d2a0d84	packages/client-runtime/src/connection/registry.test.ts	589	partial_verified		MainWindowViewModel 读保存设备，ProviderSettingsViewModel 并行探测提供方；无为每个持久环境独立开连接及并行屏障。
+92bef3c1ad4f8ac7	packages/client-runtime/src/connection/registry.test.ts	617	gap_confirmed		ProviderDevicesViewModel 可筛设备，ProviderSettingsViewModel 刷新各提供方，无全局网络状态订阅及连续重复值去重。
+e21b865669e1e0d3	packages/client-runtime/src/connection/registry.test.ts	643	partial_verified		ProviderSettingsViewModel 探测失败可保留模型元数据，MainWindowViewModel 保存设备清单；无明确移除才清环境快照与路由的联动。
+d5ade733bdc973c7	packages/client-runtime/src/connection/registry.test.ts	784	partial_verified		ProviderDevicesViewModel 校验去重并保存手工登记 SSH 设备；无账户目录自动采纳、删除后抑制再采纳及退出重置。
+fef2c882985a1d6a	packages/client-runtime/src/connection/registry.test.ts	886	gap_confirmed		ProviderDevice 仅主机和标签，不存独立禁用及临时不兼容；未覆盖兼容恢复后仍关闭。
+ecb76bb57de59530	packages/client-runtime/src/connection/registry.test.ts	934	gap_confirmed		MainWindowViewModel 订阅本机设备清单；未分开启用意图和协议拒绝，也无拒绝后重启仍启用的状态。
+7154aa8616bfd214	packages/client-runtime/src/connection/registry.test.ts	999	gap_confirmed		ProviderDevicesViewModel 保存主机与标签，ExecutionEnvironmentRoute 校验登记；无版本不兼容保留启用标记并支持重新探测的注册状态。
+fc164bc09458ff30	packages/client-runtime/src/connection/registry.test.ts	1079	partial_verified		DevicePairingSettings 可撤销共享并结束会话；无保留路由并保存单环境停用状态及可逆重连。
+1ccc03e3321e9bb3	packages/client-runtime/src/connection/registry.test.ts	1122	gap_confirmed		ProviderDevice 无停用字段；重新登记不能像 T3 修改标签但保持停用且不开会话。
+56af1adda76dca09	packages/client-runtime/src/connection/registry.test.ts	1148	gap_confirmed		ConversationPreview 事件流绑定本轮归属，失去就结束；无按环境标识持久跟踪并把同一订阅切到替代 supervisor。
+4a5aa9c9864186cf	packages/client-runtime/src/connection/registry.test.ts	1204	partial_verified		ExecutionEnvironmentRoute.IsSameRegistration 在登记不变时维持路由；无备用路由和启用状态原位更新保持 supervisor 身份。
+cafac20e816eb016	packages/client-runtime/src/connection/registry.test.ts	1494	partial_verified		ProviderDevicesViewModel 合成本机行，MainWindowViewModel 只保存远端列表；无平台注册自动连接并明确不可删除的状态。
+b40ed0831e3a7b7c	packages/client-runtime/src/connection/registry.test.ts	1521	gap_confirmed		ProviderDevicesViewModel 重建本机和已保存 SSH 列表；无平台登记覆盖同身份持久记录并隔离和重试清理冲突。
+b833c10d9e08e0f0	packages/client-runtime/src/connection/registry.test.ts	1625	gap_confirmed		ProviderDevicesViewModel 按主机去重重建行，不对账健康运行时或登记失败回退旧目标。
+2bd7abb8bc42561a	packages/client-runtime/src/connection/registry.test.ts	1709	gap_confirmed		设备设置入口只添加或替换；没有仅明确移除时统一清理该 SSH 环境关联状态。
+2fbe2790908c87f7	packages/client-runtime/src/connection/registry.test.ts	1866	gap_confirmed		原生每个 SSH 主机为单条登记；无非末条路线移除保留环境而末条路线移除才清缓存。
+29c1c7fbdccb7b81	packages/client-runtime/src/connection/registry.test.ts	1924	partial_verified		ProviderDevicesViewModel 按保存次序载入并去重主机，但无同环境的主备路线分组与顺序。
+857f0d61191305e8	packages/client-runtime/src/connection/registry.test.ts	1989	gap_confirmed		原生设备登记无置顶；不能跨平台协调保留 pin、不中断会话并在明确移除时清理。
