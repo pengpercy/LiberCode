@@ -9218,3 +9218,15 @@ bc522b670e34a379	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.
 81e76dfaa7716c1c	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2432	gap_confirmed		桌面 ACP 预览有前景状态结束，不覆盖 Claude 背景作业延续并保持空闲状态的组合。
 98fe62939fba9979	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2680	partial_verified		本机 ACP 请求批准时会匹配具体决定的选项种类，但没有 Devin 计划批准顺序的专用映射。
 6d18b29d3cf3aada	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3320	gap_confirmed		本机调用失败会报告错误；无 Copilot 按已失会话与普通错误区分下一条消息重启策略的专用路径。
+ea864b9fc81c824b	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	122	partial_verified		本机 ACP 支持取消并关停本轮 stdio；没有已确认原生取消后在持续连接内排空尾帧再发送下一轮的同一协议。
+c329d393e1a91800	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	207	partial_verified		本机在 ACP 子进程提前结束时报告失败；不保留 T3 跨轮 runtime 以观察空闲退出及拒绝后续提示。
+81b78399e897630f	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	265	partial_verified		本机在调用方取消时停止 ACP 进程；没有 T3 可复用 runtime 的淘汰和后续拒绝合同。
+d25ddae4e5e36837	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	305	gap_confirmed		本机异步读 stderr 作为退出诊断，没有由自定义 stderr 回调拒绝并中止等待中请求的 ACP runtime 接口。
+613ca76c9aff1f9c	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	667	partial_verified		本机 AcpClientDriver 通过 stdio 初始化、建立会话和转发规范化事件；T3 Runtime 的完整 item 序列未逐一对齐。
+dcd05aca6be3ca77	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	761	partial_verified	AcpSessionOwnershipWireTests.ForeignSessionDoesNotSplitOrPolluteRootReply	回归验证仅保留根会话两段文本且丢弃外部工具事件；原生流的事件类型不承诺 T3 AssistantItem 生命周期形状。
+85cd1db23b5c47aa	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	913	partial_verified		接口有经验证的 Antigravity 原会话续接；未实现协商的 ACP 列出、分叉、续接、关闭全套组合。
+740de2d4922db16f	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	994	partial_verified		本机需要原会话时拒绝续接失败且不发提示；使用经验证的 resume 而非 T3 session/load 的完整错误路径。
+e0727c02e2a1f1db	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1021	partial_verified		AcpClientDriver 续接等待期只采集目标会话状态给同步逻辑，不转发历史文本；没有 T3 session/load replay 序列。
+eaed292827307ebc	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1059	partial_verified		Antigravity 先等待原会话续接响应并确认空闲才发送提示；未覆盖 T3 session/load 与重放空闲时间的相同组合。
+8eb04932873ae9f8	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1092	partial_verified		Kiro 在个别场景允许设置未公布的显式模型；通用 ACP 模型预检仍以代理公告为准，非 T3 统一设置未公告模型。
+abd52e93d864527b	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	1129	partial_verified		本机 ACP 启动设置有限时，缺 initialize 结果不会继续 new；未验证 T3 的具体初始化超时呈现。
