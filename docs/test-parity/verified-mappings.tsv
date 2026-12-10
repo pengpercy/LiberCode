@@ -9288,3 +9288,9 @@ e849da9ff7e03e89	apps/server/src/storageCleanup.test.ts	1553	gap_confirmed		无 
 ae64b32c01363556	apps/server/src/storageCleanup.test.ts	2714	partial_verified		桌面自动清理保护未跟踪及忽略文件；不提供 T3 对 any-local、uncommitted、tracked 三策略及回收字节的同一矩阵。
 0e7e9d286cd924f5	apps/server/src/storageCleanup.test.ts	2914	gap_confirmed		桌面受管工作树清理不回收 T3 服务轮转日志；没有按 home 或 logs 为符号链接区别清理的策略。
 d9d467ef8ce0110b	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	625	partial_verified		桌面 ACP 注册检测可报告 SignedOut 并列出认证方式；未执行对应 T3 runtime 预检的协议夹具。
+02ba97bfd786331e	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	269	gap_confirmed		Codex 原生轮可投递本机提示；未发现 T3 将 MCP app model context 作为独立不可信上下文传递的相同字段。
+09899cdc00550752	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	302	partial_verified		桌面会清理 provider 诊断出口；未验证 T3 解码的 app-server 帧逐帧记一次且对所有凭据字段做相同脱敏。
+8c3fda0c01b47238	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12356	partial_verified		本机批准信封按当前请求和帧携带信息构建；未覆盖 T3 在缺路径时不等待迟到事件、也不借用其他 item 路径的夹具。
+6bc0e51110bc483a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12400	partial_verified		本机批准答复与请求 ID 绑定；未证实 T3 文件改动路径在不同 item 被乱序批准时逐项匹配的场景。
+14b84281872c3cdf	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12542	partial_verified		本机区分批准摘要及实际请求详情；未验证上游所展示授权范围与模型所给理由的全部显示合同。
+7929ee52846df68c	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12656	partial_verified		桌面解析 Codex permission 请求为专用批准类别；未验证仅带 sandbox entries 的请求具有 T3 相同判别及呈现。
