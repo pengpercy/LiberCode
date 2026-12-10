@@ -9212,3 +9212,9 @@ d74d09c0d371f94c	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.
 af1deabd3a0df7f3	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2777	gap_confirmed		没有 T3 在 Claude 新一轮接管仍活跃的子工具并保持嵌套输出归属的注册代理状态。
 af9b5b2b833d2570	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3073	partial_verified		ACP 进程中途退出会产生轮次错误；未单独管理 Claude 活跃后台子轮并验证退出后的清理。
 f4e77581e6b3b95b	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3143	partial_verified		ACP 预览能把不正常 stopReason 映射成轮次错误；未验证 Claude 子轮和正在运行的工具也按 T3 规则一起关闭。
+7d4e0efafee81fd1	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1343	partial_verified		本机注册 ACP 默认不会因后续提示停止 Copilot 原轮；无 T3 对注册 ID 和本地命令分别宣告三类引导能力的矩阵。
+bc522b670e34a379	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1378	partial_verified		AcpClientDriver 可在 v1 会话中提供 stdio orchestrator；未按特定代理能力改发 T3 的 HTTP MCP transport。
+8578c65b2467ef06	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	1564	gap_confirmed		桌面创建请求持有本机会话信息，但未发现注册代理的启动环境按 T3 约定暴露其线程标识供子进程拾取。
+81e76dfaa7716c1c	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2432	gap_confirmed		桌面 ACP 预览有前景状态结束，不覆盖 Claude 背景作业延续并保持空闲状态的组合。
+98fe62939fba9979	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	2680	partial_verified		本机 ACP 请求批准时会匹配具体决定的选项种类，但没有 Devin 计划批准顺序的专用映射。
+6d18b29d3cf3aada	apps/server/src/orchestration-v2/Adapters/AcpRegistryAdapterV2.test.ts	3320	gap_confirmed		本机调用失败会报告错误；无 Copilot 按已失会话与普通错误区分下一条消息重启策略的专用路径。
