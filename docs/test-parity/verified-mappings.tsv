@@ -1401,8 +1401,8 @@ bc6b6b31c2b1e703	apps/web/src/connection/platform.test.ts	336	gap_confirmed		无
 bb9599531ca231b8	apps/web/src/connection/platform.test.ts	365	gap_confirmed		无上游 token 恢复旋转。
 6ffe21fba7d8ff9d	apps/web/src/connection/platform.test.ts	389	gap_confirmed		无共享 SSH provision descriptor 生命周期。
 dbb69db21fcf8ee0	apps/web/src/connection/platform.test.ts	402	gap_confirmed		无上游 SSH bearer 旋转处置。
-b59b4c66ed4c2eb5	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	46	partial_verified	native-context-menu-keyboard	原生 Escape 关普通菜单且不触发操作；未覆盖相同的子菜单层级和线程焦点恢复。
-7066c00cfd8d3a7a	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	65	partial_verified	native-context-menu-keyboard; native-sidebar-menu-space	原生 Enter 激活一次当前启用项；真实会话菜单的 Space 激活已聚焦的重命名项一次，关闭菜单并保持输入框焦点。不计网页菜单默认初始焦点。
+b59b4c66ed4c2eb5	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	46	partial_verified	native-context-menu-keyboard; native-sidebar-menu-levels; native-sidebar-menu-keyboard-request	真实原生会话菜单验证方向键展开或返回、Escape 逐层关闭并回到发起会话行，不触发菜单动作；键盘请求以该行为锚点。未移植网页焦点机制。
+7066c00cfd8d3a7a	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	65	partial_verified	native-context-menu-keyboard; native-sidebar-menu-space; native-sidebar-menu-keyboard-request	原生 Enter 和 Space 可激活已聚焦动作一次；无指针请求默认聚焦首个可用菜单项。网页的 DOM 事件与指针入口焦点机制不是原生接口。
 9c06e148b422da23	apps/web/src/contextMenuFallback.test.ts	224	partial_verified	native-context-menu-request	原生无指针请求下方开菜单而不误动作，未移植同手势防重入帧。
 1487ac274e67bc90	apps/web/src/fileContextMenu.test.ts	45	gap_confirmed		无 T3 不可用远程项解析与菜单动作隐藏。
 a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 远程链接的专用菜单和 SSH 链接语义。

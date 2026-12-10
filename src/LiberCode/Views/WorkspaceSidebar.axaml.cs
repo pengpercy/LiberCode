@@ -519,7 +519,8 @@ public partial class WorkspaceSidebar : UserControl
         if (row is null) return;
         ToolTip.SetIsOpen(button, false);
         var thread = row.Thread;
-        var menu = new ContextMenu();
+        var pointerRequest = args.TryGetPosition(button, out _);
+        var menu = new ContextMenu { Placement = pointerRequest ? PlacementMode.Pointer : PlacementMode.Bottom };
         BindThreadMenuSpaceActivation(menu);
         var batch = workspace.SelectedThreads.ToArray();
         if (batch.Length > 1 && batch.Any(item => item.ThreadId == thread.ThreadId))
@@ -578,6 +579,8 @@ public partial class WorkspaceSidebar : UserControl
         }
         args.Handled = true;
         menu.Open(button);
+        if (!pointerRequest)
+            menu.Items.OfType<MenuItem>().FirstOrDefault(item => item.IsEnabled)?.Focus();
     }
 
     private static void BindThreadMenuSpaceActivation(ContextMenu menu)
