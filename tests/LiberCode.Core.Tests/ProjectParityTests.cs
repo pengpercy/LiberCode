@@ -186,6 +186,33 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task MissingBranchNeverChecksOutADirtyFileOfTheSameName()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        const string name = "obsolete-branch";
+        var path = Path.Combine(repository, name);
+        await File.WriteAllTextAsync(path, "committed content");
+        await GitAsync(repository, "add", "--", name);
+        await GitAsync(repository, "commit", "-qm", "add colliding filename");
+        await GitAsync(repository, "branch", name);
+        await GitAsync(repository, "branch", "-d", name);
+        await File.WriteAllTextAsync(path, "uncommitted work");
+
+        var git = new GitWorkspaceService();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var refused = await git.SwitchBranchWhenIdleAsync(repository, name, () => [], () => true, timeout.Token);
+        Assert.True(!refused.Switched && await File.ReadAllTextAsync(path) == "uncommitted work",
+            "An obsolete branch cannot silently restore a same-named file.");
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+
+        await GitAsync(repository, "branch", name);
+        var switched = await git.SwitchBranchWhenIdleAsync(repository, name, () => [], () => true, timeout.Token);
+        Assert.True(switched.Switched, switched.Error);
+        Assert.Equal(name, await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("uncommitted work", await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {
         var project = await RepositoryAsync(Path.Combine(_root, "root"));

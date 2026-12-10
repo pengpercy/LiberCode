@@ -3836,3 +3836,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: CodexAdapterV2.test.ts:4245. The confirmed native compaction item appears as one work-log activity from start to completion; stale, foreign and unscoped items do not surface.
 - Offline app-server fixture exercises the exact thread/turn, both activity states, and successful turn settlement. Attachments and normal prompts still use the existing route.
+
+### W551: Switch a branch without falling back to a same-named file
+
+- Original parity rework: GitVcsDriverCore.test.ts:6435. The branch picker uses Git branch switching, not the ambiguous checkout path operation. Stale local selections cannot restore a tracked file.
+- A disposable Git fixture deletes a branch with the same name as a dirty file, verifies neither HEAD nor the file changes, recreates that branch and verifies the intended switch preserves the edit.

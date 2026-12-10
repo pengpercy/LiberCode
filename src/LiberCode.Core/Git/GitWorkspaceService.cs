@@ -82,7 +82,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         // rather than use an older snapshot of which threads own the workspace.
         if (!stillSelected() || !busy.SequenceEqual(readBusy()))
             return new(false, WorkspaceChanged: true);
-        var (code, _, error) = await _machine.RunAsync(directory, "git", ["checkout", branch], ct,
+        // checkout also accepts paths. After a branch disappears from the
+        // dropdown, the same string must never restore an edited file.
+        if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-') || branch.StartsWith("@{", StringComparison.Ordinal))
+            return new(false);
+        var (code, _, error) = await _machine.RunAsync(directory, "git", ["switch", "--no-guess", "--", branch], ct,
             environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
         if (code != 0 && error.Split('\n').Any(line =>
                 line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal) ||
