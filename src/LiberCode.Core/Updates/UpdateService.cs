@@ -193,8 +193,8 @@ public sealed class UpdateService : IDisposable
                         await DownloadAssetSegmentAsync(asset, package is not null, output, progress, ct).ConfigureAwait(false);
                         break;
                     }
-                    catch (TimeoutException) when (package is not null && !ct.IsCancellationRequested &&
-                        attempt < maxRetries && output.Position < asset.Size)
+                    catch (Exception failure) when (package is not null && !ct.IsCancellationRequested &&
+                        attempt < maxRetries && output.Position < asset.Size && IsTransientDownloadTimeout(failure))
                     {
                         // An untouched staging file retries with no Range. Only
                         // this transfer's own bytes can become the next prefix.
@@ -230,6 +230,11 @@ public sealed class UpdateService : IDisposable
         progress?.Report(100.0);
         return targetPath;
     }
+
+    private static bool IsTransientDownloadTimeout(Exception error) =>
+        error is TimeoutException
+            or HttpRequestException { StatusCode: null, InnerException: TimeoutException }
+            or OperationCanceledException { InnerException: TimeoutException };
 
     private async Task DownloadAssetSegmentAsync(GitHubReleaseAssetDto asset, bool official, FileStream output,
         IProgress<double>? progress, CancellationToken ct)

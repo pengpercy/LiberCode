@@ -350,7 +350,12 @@ public sealed class UpdateServiceTests
     [InlineData("valid")]
     [InlineData("bad-range")]
     [InlineData("bad-prefix")]
-    public async Task OfficialUpdateResumesOnlyTheNewlyWrittenPrefix(string shape)
+    public Task OfficialUpdateResumesOnlyTheNewlyWrittenPrefix(string shape) => CheckUpdateResumedRange(shape);
+
+    [Fact]
+    public Task OfficialUpdateRetriesATransportTimeoutWithoutLosingItsRange() => CheckUpdateResumedRange("transport-timeout");
+
+    private static async Task CheckUpdateResumedRange(string shape)
     {
         var clock = new DownloadClock();
         using var stalled = new DownloadChunks();
@@ -379,6 +384,8 @@ public sealed class UpdateServiceTests
                 ranges.Add(request.Headers.Range?.ToString());
                 if (ranges.Count == 1)
                     return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stalled) };
+                if (ranges.Count == 2 && shape == "transport-timeout")
+                    throw new HttpRequestException("inert no-headers failure", new TimeoutException("inert transport deadline"));
                 var suffix = new ByteArrayContent(payload[prefixLength..]);
                 suffix.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(
                     shape == "bad-range" ? prefixLength - 1 : prefixLength, payload.Length - 1, payload.Length);
@@ -396,11 +403,26 @@ public sealed class UpdateServiceTests
             clock.Advance(TimeSpan.FromSeconds(60));
             Assert.Equal(TimeSpan.FromSeconds(2), await clock.WaitForCreatedTimerAsync());
             clock.Advance(TimeSpan.FromSeconds(2));
+            if (shape == "transport-timeout")
+            {
+                Assert.Equal(TimeSpan.FromSeconds(60), await clock.WaitForCreatedTimerAsync());
+                var nextDelay = clock.WaitForCreatedTimerAsync();
+                var next = await Task.WhenAny(running, nextDelay);
+                if (next == running) _ = running.Exception;
+                Assert.True(ReferenceEquals(next, nextDelay) && !running.IsCompleted,
+                    "A resumed request that times out before headers retains its owned offset for the next retry.");
+                Assert.Equal(TimeSpan.FromSeconds(4), await nextDelay);
+                clock.Advance(TimeSpan.FromSeconds(4));
+            }
             string? result = null;
             var error = await Record.ExceptionAsync(async () => { result = await running.WaitAsync(IdleTestDeadline); });
-            Assert.True(ranges.SequenceEqual(new string?[] { null, $"bytes={prefixLength}-" }),
-                "A verified stalled download must ask once for only its newly written suffix.");
-            if (shape == "valid")
+            var suffixRequest = $"bytes={prefixLength}-";
+            var expectedRanges = shape == "transport-timeout"
+                ? new string?[] { null, suffixRequest, suffixRequest }
+                : new string?[] { null, suffixRequest };
+            Assert.True(ranges.SequenceEqual(expectedRanges),
+                "Verified retries request only the suffix after the owned prefix.");
+            if (shape is "valid" or "transport-timeout")
             {
                 Assert.Null(error);
                 Assert.Equal(target, result);
