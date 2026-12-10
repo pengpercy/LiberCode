@@ -9540,3 +9540,13 @@ f4e89852eae14742	apps/desktop/src/ipc/methods/fileDrag.test.ts	18	partial_verifi
 7528c730f495ff93	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	143	gap_confirmed		本机未定义 Antigravity 多工作区文件清理；没有识别共享会话 DB 并保留的分支。
 3454d4df351245b5	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	166	gap_confirmed		桌面不将 Antigravity 的原生会话文件搬到退役目录及异步清扫。
 bfe923f471cc5272	apps/server/src/workspace/WorkspaceFileSystem.test.ts	446	gap_confirmed		桌面工作区预览可读取已存在文件；无 T3 编辑 API 覆盖文件并跳过工作区复扫描的服务流程。
+c83c3c1d50980a82	apps/server/src/workspace/WorkspaceFileSystem.test.ts	413	partial_verified		桌面本机预览只读取受管工作区；不实现 T3 远端工作区写请求及拒绝流程。
+a0894e510742ba08	apps/server/src/workspace/WorkspaceFileSystem.test.ts	430	gap_confirmed		本机预览没有 T3 服务写入 API；无该 API 对绝对路径参数的拒绝合同。
+6688153200da0a2a	apps/server/src/workspace/WorkspaceFileSystem.test.ts	493	partial_verified		本机对预览读取限制持有工作区，未验证上游写入根外拒绝的服务端合同。
+aabb07ef13485359	apps/server/src/workspace/WorkspaceFileSystem.test.ts	516	partial_verified		本机预览有文件归属检查；无 T3 工作区写入经过链接后判定的同一写操作。
+2401908045659074	apps/server/src/workspace/WorkspaceFileSystem.test.ts	561	gap_confirmed		没有 T3 工作区在线编辑接口，不经工作区内别名执行服务端保存。
+028ae9014d86c15a	apps/server/src/workspace/WorkspaceFileSystem.test.ts	609	gap_confirmed		桌面没有通用工作区写 API；不会按 T3 写请求类型区分是否涉及 Git 管理目录。
+fbd2cbd6f4382458	apps/server/src/workspace/WorkspaceFileSystem.test.ts	660	gap_confirmed		本机只读预览不实现 T3 允许保存相邻普通文件的工作区写入分支。
+3010d552b5c052e5	packages/client-runtime/src/state/filesystem.test.ts	15	gap_confirmed		没有 T3 客户端远程授权记录与 offline catalog 结合保留文件 grant 的机制。
+b4cde0dde240d3c9	packages/client-runtime/src/state/filesystem.test.ts	35	partial_verified		桌面本机读取取决于工作区归属，不能代表 T3 无 grant 远程会话不推断文件访问。
+78ea307c9fa1d9c5	packages/client-runtime/src/state/filesystem.test.ts	49	gap_confirmed		本机不协商 T3 旧版服务器的 filesystem:read 与 orchestration grant 回退。
