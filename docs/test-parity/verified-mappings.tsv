@@ -9532,3 +9532,11 @@ a06f6d992aa1764c	apps/server/src/terminal/NodePtyAdapter.test.ts	148	gap_confirm
 03834d9708c42ed3	apps/server/src/terminal/nodePtyConsoleList.test.ts	36	gap_confirmed		WindowsConPtyTransport 不调用 Node 控制台列表 helper 的请求回复。
 b94dba0398516cee	apps/server/src/terminal/nodePtyConsoleList.test.ts	45	gap_confirmed		没有以 Node 控制台 helper 关闭未回复作为 shell PID fallback 的路径。
 5bb737b8d5f9247a	apps/server/src/terminal/nodePtyFlushDataAndCleanUp.test.ts	97	partial_verified		本机终端退出观察等待读取完成；未运行 T3 socket 在停滞计时器到期后仍可取缓冲数据的同一场景。
+f4e89852eae14742	apps/desktop/src/ipc/methods/fileDrag.test.ts	18	partial_verified		桌面可在原生控件处理拖拽；没有 T3 由可信 app 窗口发起且只查 host 中绝对路径的 Electron IPC。
+0fda9e1d401f6ab1	apps/server/src/orchestration-v2/boundedSnapshotTransport.test.ts	535	gap_confirmed		本机只读快照未使用 WS ID table；没有可选压缩表与旧快照解码等价的协议。
+4eba2dd23b11d407	apps/server/src/orchestration-v2/boundedSnapshotTransport.test.ts	613	partial_verified		本机只读投影有快照和增量恢复；没有 T3 WS bounded/full 两模式同时恢复并只发一次 live body 的集成。
+605ce4f80a72e94b	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	95	gap_confirmed		桌面能续接已验证的 Antigravity 会话，不管理其 1.5+ 本机会话数据库删除。
+378b81908aacf4d2	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	122	gap_confirmed		无 T3 根据工作区所有权保留另一 checkout 中的 Antigravity 会话 DB 的删除入口。
+7528c730f495ff93	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	143	gap_confirmed		本机未定义 Antigravity 多工作区文件清理；没有识别共享会话 DB 并保留的分支。
+3454d4df351245b5	apps/server/src/provider/acp/AntigravitySessionFiles.test.ts	166	gap_confirmed		桌面不将 Antigravity 的原生会话文件搬到退役目录及异步清扫。
+bfe923f471cc5272	apps/server/src/workspace/WorkspaceFileSystem.test.ts	446	gap_confirmed		桌面工作区预览可读取已存在文件；无 T3 编辑 API 覆盖文件并跳过工作区复扫描的服务流程。
