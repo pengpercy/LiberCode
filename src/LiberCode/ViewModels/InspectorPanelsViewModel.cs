@@ -540,7 +540,7 @@ public sealed partial class MainWindowViewModel
             else if (OperatingSystem.IsWindows())
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{fullPath}\"") { UseShellExecute = false });
             else if (OperatingSystem.IsLinux())
-                OpenLinuxDesktopResource(Path.GetDirectoryName(Path.GetFullPath(fullPath)) ?? Path.GetFullPath(fullPath));
+                _ = RevealLinuxDesktopPathAsync(Path.GetFullPath(fullPath));
             else
                 Process.Start(new ProcessStartInfo("xdg-open", Path.GetDirectoryName(fullPath) ?? fullPath) { UseShellExecute = false });
         }
@@ -580,13 +580,60 @@ public sealed partial class MainWindowViewModel
         catch { }
     }
 
+    private static async Task RevealLinuxDesktopPathAsync(string path)
+    {
+        try
+        {
+            // Escape one segment at a time: a Linux backslash is part of a
+            // filename, never a directory separator in a file URI.
+            var uri = "file://" + string.Join('/', path.Split('/').Select(segment => Uri.EscapeDataString(segment)));
+            using var reveal = StartLinuxDesktopCommand("gdbus",
+                ["call", "--session", "--dest", "org.freedesktop.FileManager1",
+                 "--object-path", "/org/freedesktop/FileManager1",
+                 "--method", "org.freedesktop.FileManager1.ShowItems", "[\"" + uri + "\"]", ""], redirectOutput: true);
+            if (reveal is not null)
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try
+                {
+                    await Task.WhenAll(reveal.WaitForExitAsync(deadline.Token),
+                        reveal.StandardOutput.ReadToEndAsync(deadline.Token),
+                        reveal.StandardError.ReadToEndAsync(deadline.Token)).ConfigureAwait(false);
+                    if (reveal.ExitCode == 0) return;
+                }
+                catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+                {
+                    try { if (!reveal.HasExited) reveal.Kill(entireProcessTree: true); }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException) { }
+
+        try { OpenLinuxDesktopResource(Path.GetDirectoryName(path) ?? path); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or UnauthorizedAccessException) { }
+    }
+
     private static void OpenLinuxDesktopResource(string resource) =>
         _ = TryStartLinuxDesktopCommand("xdg-open", [resource]);
 
     private static bool TryStartLinuxDesktopCommand(string command, IReadOnlyList<string> arguments)
     {
-        if (!OperatingSystem.IsLinux()) return false;
-        var start = new ProcessStartInfo { UseShellExecute = false };
+        using var launched = StartLinuxDesktopCommand(command, arguments);
+        return launched is not null;
+    }
+
+    private static Process? StartLinuxDesktopCommand(string command, IReadOnlyList<string> arguments, bool redirectOutput = false)
+    {
+        if (!OperatingSystem.IsLinux()) return null;
+        var start = new ProcessStartInfo
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = redirectOutput,
+            RedirectStandardError = redirectOutput
+        };
         AppImageChildEnvironment.StripInherited(start.Environment, linux: true);
         start.Environment.TryGetValue("PATH", out var path);
         // Process.Start may search the parent's PATH for a bare executable
@@ -606,17 +653,10 @@ public sealed partial class MainWindowViewModel
             start.FileName = executable;
             start.ArgumentList.Clear();
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
-            try
-            {
-                using var launched = Process.Start(start);
-                if (launched is not null) return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-            {
-                // An unavailable executable is not a launch; try the next host path.
-            }
+            try { if (Process.Start(start) is { } launched) return launched; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
         }
-        return false;
+        return null;
     }
 
     public void MentionRelativePathInComposer(string relativePath)

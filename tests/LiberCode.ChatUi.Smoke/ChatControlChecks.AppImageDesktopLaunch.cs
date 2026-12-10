@@ -21,6 +21,10 @@ internal static partial class ChatControlChecks
             #!/bin/sh
             : > "$LC_FIXTURE_WRONG"
             """);
+        WriteExecutable(Path.Combine(bin, "gdbus"), """
+            #!/bin/sh
+            exit 1
+            """);
         WriteExecutable(Path.Combine(bin, "xdg-open"), """
             #!/bin/sh
             printf '%s\n' "$#" "$1" "${APPIMAGE-}:${APPDIR-}:${ARGV0-}:${OWD-}" "$PATH" "$DISPLAY" "$LD_LIBRARY_PATH" > "$LC_FIXTURE_LOG.tmp"
