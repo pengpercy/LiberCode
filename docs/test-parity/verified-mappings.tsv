@@ -9563,3 +9563,15 @@ f7a910df1def2f1d	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRu
 f4e0d40e46529183	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	616	partial_verified		本机驱动与 SDK 会话租约释放会停止其进程；未验证 T3 服务器意外退出时的原生子进程退出关联。
 73b3a57ffb850609	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	650	partial_verified		本机通过 ProcessStartInfo.WorkingDirectory 设运行目录；不同于 T3 在子进程内进入目录并保留错误区分。
 a1af7718fd298b23	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	681	gap_confirmed		桌面有会话和轮次关联，但无 T3 给每个 CLI 后代进程登记线程身份并计入 agent 直到退出。
+405f2800c9ceaeb8	apps/server/src/cloud/selfUpdate.test.ts	222	gap_confirmed		MacAppUpdateInstaller 预检 app bundle 版本和身份；不把正在运行服务 launcher 协议版本传给 T3 staged runtime。
+a0ec744e5cbcc1ff	apps/server/src/cloud/selfUpdate.test.ts	241	gap_confirmed		桌面有用户更新设置；无 T3 受管策略关闭所有服务自更新的相同入口。
+76a8ec3f04b4848b	apps/server/src/cloud/selfUpdate.test.ts	267	partial_verified		本机选择官方桌面发布及匹配安装包；未覆盖 T3 服务器用户更新只切 stable、不使用 nightly 的请求规则。
+79682384c71d9b81	apps/server/src/cloud/selfUpdate.test.ts	299	gap_confirmed		本机更新本来就在桌面；没有服务端遇到 desktop-managed 更新时把它交给桌面客户端的协定。
+83d31550632694ea	apps/server/src/cloud/selfUpdate.test.ts	323	partial_verified		桌面更新状态禁用并发下载或安装；未验证 T3 服务器独立请求间只允许一个活动更新的状态。
+731d5e27326abe15	apps/server/src/cloud/selfUpdate.test.ts	343	partial_verified		桌面先准备和验证更新，等退出批准再交换；没有 T3 把 runtime 暂存后不请求服务 launcher 重启的同一状态。
+e6f331b6df1d3935	apps/server/src/cloud/selfUpdate.test.ts	356	gap_confirmed		桌面有本机更新进度；未实现 T3 服务器进度订阅关闭时准备继续的合同。
+7d2937be95794f56	apps/server/src/cloud/selfUpdate.test.ts	469	gap_confirmed		桌面更新管理 app bundle，未清理 T3 home pinned runtime 目录。
+ea08e7325ca0b535	apps/server/src/cloud/selfUpdate.test.ts	477	gap_confirmed		无 T3 boot-service 服务根据启动身份自动清理旧 runtime 的入口。
+5dc9151e89f2c746	apps/server/src/cloud/selfUpdate.test.ts	485	gap_confirmed		桌面本机更新不会按已停止服务的 LaunchAgent 程序路径筛选 runtime 保留项。
+fac657eff0f4b6cb	apps/server/src/cloud/selfUpdate.test.ts	499	gap_confirmed		桌面 app 更新不管理外部启动的 T3 未受管服务 runtime。
+2bb99f5a76f8dadb	apps/server/src/cloud/selfUpdate.test.ts	508	gap_confirmed		本机 app 更新验证签名、架构及版本；不提供 T3 按数据库迁移兼容性跨发布轨道的服务器选择。
