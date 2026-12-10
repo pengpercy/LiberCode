@@ -235,8 +235,10 @@ public sealed class ThreadCommunicationTests
             cancellation.Token));
     }
 
-    [Fact]
-    public async Task McpListsOtherConversationsAndReturnsTheTargetReplyByRunId()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task McpListsOtherConversationsAndReturnsTheTargetReplyByRunId(bool longUnicodeReply)
     {
         var engine = new InMemoryOrchestrationEngine();
         var source = engine.CreateThread("p", "Project", "Source", _model);
@@ -283,12 +285,22 @@ public sealed class ThreadCommunicationTests
 
         mailbox.SetStatus(runId, ThreadStatus.Running);
         var completion = CallAsync(server, "t3_thread_wait", new { threadId = target.ThreadId, runId, timeoutMs = 5000 });
-        engine.AppendTurn(target.ThreadId, request.message, "Checks passed.", _model,
+        var reply = longUnicodeReply ? new string('x', 11_999) + "😀next" : "Checks passed.";
+        engine.AppendTurn(target.ThreadId, request.message, reply, _model,
             execution: new(_model, null, null, DeliveryRunId: runId, SenderThreadId: source.ThreadId, SenderTitle: source.Title));
         mailbox.SetStatus(runId, ThreadStatus.Completed);
         using var waited = await completion;
         Assert.False(waited.RootElement.GetProperty("timedOut").GetBoolean());
-        Assert.Equal("Checks passed.", waited.RootElement.GetProperty("reply").GetString());
+        var preview = waited.RootElement.GetProperty("reply").GetString();
+        Assert.True(preview == (longUnicodeReply ? new string('x', 11_999) + "…" : reply),
+            "A clipped thread wait reply must not split a Unicode character.");
+        if (longUnicodeReply)
+        {
+            using var transcript = await CallAsync(server, "t3_thread_read",
+                new { threadId = target.ThreadId, itemId = runId + ":assistant", textOffset = 11_999 });
+            Assert.Equal("😀next", Assert.Single(transcript.RootElement.GetProperty("items").EnumerateArray())
+                .GetProperty("text").GetString());
+        }
         using var read = await CallAsync(server, "t3_thread_read", new { threadId = target.ThreadId, itemId = messageId });
         var item = Assert.Single(read.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(source.ThreadId, item.GetProperty("senderThreadId").GetString());

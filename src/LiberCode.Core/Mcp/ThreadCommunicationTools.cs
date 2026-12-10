@@ -265,7 +265,8 @@ public sealed partial class OrchestratorMcpServer
             ? Math.Clamp(parsed, min, max) : fallback;
     private static bool IsTrue(JsonElement args, string name) => Field(args, name).ValueKind == JsonValueKind.True;
     private static string StatusLabel(ThreadStatus status) => status == ThreadStatus.Preparing ? "starting" : status.ToString().ToLowerInvariant();
-    private static string Clip(string text, int max) => text.Length <= max ? text : text[..max] + "…";
+    private static string Clip(string text, int max) =>
+        text.Length <= max ? text : text[..(SplitsSurrogatePair(text, max) ? max - 1 : max)] + "…";
 
     private static string Json(Action<Utf8JsonWriter> content)
     {

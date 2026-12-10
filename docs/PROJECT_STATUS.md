@@ -3906,3 +3906,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements GitVcsDriverCore.test.ts:691 without counting a new case. Native current-branch lookup distinguishes a missing commit from a valid symbolic branch in a newly initialized checkout.
 - Real Git verifies the configured branch before and after the first commit and retains the detached HEAD behavior.
+
+### W565: Do not split Unicode at the thread wait reply preview limit
+
+- Supplemental native tool boundary for OrchestratorMcpService.activity.test.ts:665, without a new case count. The wait summary clips on a whole scalar and leaves the archived reply intact.
+- Actual in-memory .NET JSON-RPC tool runs short and long replies; a positioned read still retrieves the omitted emoji and exact suffix after the bounded preview.
