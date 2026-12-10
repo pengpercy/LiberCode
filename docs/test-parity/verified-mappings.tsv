@@ -8851,3 +8851,21 @@ c906e4f0da63c353	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	
 8b83e49bf4f87e2a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5307	partial_verified		AcpClientDriver 会结束启动计时并能投影工具终态，未按工具活动暂停及重置空闲期限。
 20f92d14f2b3167e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5345	gap_confirmed		AcpPreviewTurn 发送单次提示并不在不确定时重发；无明确忙碌拒绝后的延迟重试。
 50ebf28e157396d6	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5422	partial_verified		AcpClientDriver 在结果前退出发错误并清理连接；无替代提示独立静默超时且后续轮完成的组合。
+cf564dbaf553d6c9	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5458	partial_verified		AcpClientDriver 分别投影显式工具失败及轮次错误，未在轮失败时为仍开工具补失败。
+6d103aff86e0c88b	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5508	gap_confirmed		MessageActions 有本地历史分叉；AcpPreviewTurn 只新建或精确续接，不协商及投影 ACP 原生分叉。
+35e0d79f8a27af0c	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6677	gap_confirmed		ConversationCheckpoint 仅本机 Codex 只读预检；AcpPreviewTurn 无回滚时替换会话、清消息及恢复说明。
+3bb2a05edab722b9	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	6856	partial_verified		AcpClientDriver 结束时直接清理进程；没有发会话关闭而无响应时仍限期回收的会话级契约。
+781dc335e4cd4fff	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7052	partial_verified		AcpPreviewTurn 取消时限时等待并清理；不保持同一会话先排空工具更新、区分中断错误再放行下一提示。
+e3ac4ce2c36ae4e3	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7526	partial_verified		ComposerStopPresentation 阻止重复或失去所有者的停止；无 ACP 对已消失轮次的第二次停止返回成功。
+3b6c7e7ed991e4e8	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7615	partial_verified		AcpPreviewTurn 等旧会话同步空闲，不把设置响应当成新轮；无会话历史回放排除结算后虚假后台项的持续运行状态。
+9454db3ef56e3b5b	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	7939	gap_confirmed		AcpPreviewTurn 按运行释放；不在已结算引导中断时保留同一 ACP 运行时及原生子项。
+8482397e1343b255	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	8097	partial_verified		AcpPreviewTurn 未完成提示可请求取消及清理；无在同一保留策略下区分提示中途与已结算中断。
+6ff2fb6646986afd	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	8170	partial_verified		AcpPreviewTurn 将当前轮的消息片段暂存到回显确认；不维持上轮唤醒缓冲归属后续排队运行并在用户轮结束后消费。
+d2c1903152ea3bca	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	8592	gap_confirmed		AcpPreviewTurn 按本轮状态过滤输出；无跨轮监控归并、去除首轮注入确认回声及不生成唤醒的投影。
+085eb165dea14693	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9224	partial_verified		ConversationPreview 收尾可中断同范围活动子项；AcpPreviewTurn 无等后台子项的暂缓状态和停止后拒绝迟到完成的联合契约。
+7adb81b775ea43ca	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	8953	gap_confirmed		AcpPreviewTurn 仅收尾本轮；无法确认关闭时无跨轮次使会话保持不可用并拒绝恢复的状态。
+8a7f3f6d42d3220e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9033	partial_verified		ConversationPreview 活动或结算时阻止队首；无并发启动共同等待旧会话确认关闭后只恢复一次的时序。
+cd981713080df61c	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9137	partial_verified		StopPreviewTurn 发出本地停止即返回，ACP 在自己的 finally 收尾；无放弃等待后仍关闭同一运行时并只恢复一次的跨调用契约。
+57415b6f1a679026	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9754	partial_verified		AntigravityPromptFollowUp 支持关联引导回执；无 ACP 通用引导元数据及明确拒绝后补普通发送与已停止不补的分流。
+6afc1838204fbde9	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9894	gap_confirmed		AntigravityPromptFollowUp 不带应用摘要变化与送达账本，不能在引导拒绝后保留变更至下轮。
+37d325d8b7ce7bb1	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	9370	gap_confirmed		ProviderTurnRequest 和 AcpPreviewTurn 无应用摘要字段及按会话去重、跳命令、失败后保留送达回执。
