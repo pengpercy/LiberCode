@@ -302,6 +302,24 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task WorktreeListRemovesOnlyTheLeadingRefNamespace()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "managed"));
+        var git = new GitWorkspaceService();
+        const string branch = "feature/refs/heads/cleanup";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var worktree = await manager.CreateAsync(repository, new(), null, branch, null, timeout.Token);
+        Assert.Equal(branch, await git.GetCurrentBranchAsync(worktree.ProjectPath, timeout.Token));
+        var registered = Assert.Single(await git.ListWorktreesAsync(repository, timeout.Token),
+            entry => WorktreeManager.PathsMatch(entry.Path, worktree.ProjectPath));
+        Assert.True(registered.Branch == branch, "A Git worktree entry retains internal ref-namespace text in the branch name.");
+        await manager.RemoveAsync(worktree, new(), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        Assert.Single(await git.ListWorktreesAsync(repository, timeout.Token));
+    }
+
+    [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {
         var project = await RepositoryAsync(Path.Combine(_root, "root"));

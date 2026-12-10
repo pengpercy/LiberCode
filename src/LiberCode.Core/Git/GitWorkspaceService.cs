@@ -443,7 +443,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             else if (trimmed.StartsWith("HEAD ", StringComparison.Ordinal))
                 head = trimmed["HEAD ".Length..];
             else if (trimmed.StartsWith("branch ", StringComparison.Ordinal))
-                branch = trimmed["branch ".Length..].Replace("refs/heads/", string.Empty);
+            {
+                const string heads = "refs/heads/";
+                var reference = trimmed["branch ".Length..];
+                branch = reference.StartsWith(heads, StringComparison.Ordinal) ? reference[heads.Length..] : reference;
+            }
         }
         Flush();
         return entries;

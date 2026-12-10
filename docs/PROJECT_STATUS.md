@@ -3856,3 +3856,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements already mapped GitVcsDriverCore.test.ts:573 without counting a new case. Tracked Git project aliases keep their intended subtree; nonexistent content is still rejected before add.
 - Disposable Linux aliases cover the repo root and nested tracked project, preserve the original project identity and data, and leave explicit custom-layout behavior untouched.
+
+### W555: Preserve literal ref-namespace segments inside worktree branch names
+
+- Supplements the exact spelling rule in GitVcsDriverCore.test.ts:6336 without counting a new case. Parse only the leading refs/heads/ prefix of a worktree registration.
+- Real Git records the legal branch feature/refs/heads/cleanup with its literal name; the native manager can then verify ownership and remove its worktree.
