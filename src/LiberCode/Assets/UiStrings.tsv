@@ -754,6 +754,7 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 无法读取当前项目文件	Could not read the current project files
 预览文件	Preview file
 Diff 未显示超过 256 MiB 的未跟踪文件。	Diff omits untracked files larger than 256 MiB.
+差异预览已达到行数上限，显示的改动不完整。	This preview has reached its line limit. Changes shown are incomplete.
 无法读取智能体能力	Could not read agent capabilities
 切换会话模型	Switch model for this conversation
 运行技能	Run skill

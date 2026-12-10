@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void DiffHunks(bool oversizedUntracked = false)
+    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         var sandbox = Directory.CreateTempSubdirectory("libercode-diff-hunks-ui-");
@@ -38,6 +38,8 @@ internal static partial class ChatControlChecks
             edit[3] = "not staged";
             edit[23] = "stage this";
             File.WriteAllText(file, string.Join('\n', edit) + "\n");
+            if (truncatedTracked)
+                File.AppendAllLines(file, Enumerable.Range(1, 280).Select(i => $"Extra line {i}"));
             if (oversizedUntracked)
             {
                 File.WriteAllText(Path.Combine(root, "ordinary.txt"), "new\n");
@@ -70,6 +72,20 @@ internal static partial class ChatControlChecks
                 return;
             }
             Wait(() => workspace.InspectorDiffFiles.Count == 1, "the actual diff inspection loads the file");
+            if (truncatedTracked)
+            {
+                var row = workspace.InspectorDiffFiles.Single();
+                Require(row is { AddedLines: 282, RemovedLines: 2 } && row.Lines.Count == 250,
+                    "the actual file row displays bounded patch lines but reports the complete counts");
+                Require(row.Lines.Any(line => line.Source.Contains("Extra line 1", StringComparison.Ordinal)) &&
+                    row.Lines.All(line => !line.Source.Contains("Extra line 280", StringComparison.Ordinal)),
+                    "the actual preview includes early changes and stops before the tail");
+                var label = inspector.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(text =>
+                    text.IsEffectivelyVisible && (text.Text?.Contains("显示的改动不完整", StringComparison.Ordinal) == true ||
+                    text.Text?.Contains("Changes shown are incomplete", StringComparison.Ordinal) == true));
+                Require(label is not null, "the native Diff shows an incomplete-preview notice for a capped patch");
+                return;
+            }
 
             ClickVisible(Control<Button>("OpenDiffHunksButton"));
             Wait(() => workspace.InspectorHunks?.Rows.Count == 2, "actual inspector opens two frozen unstaged hunks");

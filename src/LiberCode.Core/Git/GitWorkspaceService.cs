@@ -17,9 +17,13 @@ public sealed record GitFileDiffEntry(
 {
     public bool PathIsWorkingDirectoryRelative { get; init; }
     public bool IsGitLink { get; init; }
+    public bool OmitsDisplayedLines { get; init; }
 }
 
-public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked);
+public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked)
+{
+    public bool OmitsDisplayedLines => Entries.Any(entry => entry.OmitsDisplayedLines);
+}
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
@@ -225,7 +229,8 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                     }
                 }
                 catch { }
-                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines) { PathIsWorkingDirectoryRelative = true });
+                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines)
+                    { PathIsWorkingDirectoryRelative = true, OmitsDisplayedLines = added > 200 });
             }
         }
 
@@ -239,15 +244,27 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         string? currentPath = null;
         var currentStatus = "M";
         var currentLines = new List<GitFileDiffLine>();
+        var omitsLines = false;
         var added = 0;
         var removed = 0;
         var oldLine = 0;
         var newLine = 0;
 
+        void AppendPreviewLine(int number, string marker, string rawLine)
+        {
+            const int trackedPreviewLineLimit = 250;
+            if (currentLines.Count < trackedPreviewLineLimit)
+                currentLines.Add(new(number.ToString(), marker, rawLine[1..]));
+            else
+                omitsLines = true;
+        }
+
         void Flush()
         {
             if (currentPath is null) return;
-            entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray()));
+            entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
+                { OmitsDisplayedLines = omitsLines });
+            omitsLines = false;
             currentPath = null;
             currentStatus = "M";
             currentLines.Clear();
@@ -290,21 +307,18 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             if (line.StartsWith("+", StringComparison.Ordinal))
             {
                 added++;
-                if (currentLines.Count < 250)
-                    currentLines.Add(new(newLine.ToString(), "+", line[1..]));
+                AppendPreviewLine(newLine, "+", line);
                 newLine++;
             }
             else if (line.StartsWith("-", StringComparison.Ordinal))
             {
                 removed++;
-                if (currentLines.Count < 250)
-                    currentLines.Add(new(oldLine.ToString(), "-", line[1..]));
+                AppendPreviewLine(oldLine, "-", line);
                 oldLine++;
             }
             else if (line.StartsWith(" ", StringComparison.Ordinal))
             {
-                if (currentLines.Count < 250)
-                    currentLines.Add(new(newLine.ToString(), " ", line[1..]));
+                AppendPreviewLine(newLine, " ", line);
                 oldLine++;
                 newLine++;
             }

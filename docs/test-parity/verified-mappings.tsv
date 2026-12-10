@@ -5178,7 +5178,7 @@ c805eaf1eb5b9b73	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 370fc50039998523	packages/client-runtime/src/pullRequestDiffFold.test.ts	24	partial_verified	-	Native current local rows and per-path state, no across-page viewed/fold state.
 3bdc68f286e67411	packages/client-runtime/src/pullRequestDiffFold.test.ts	34	partial_verified	-	Native current local rows and per-path state, no across-page viewed/fold state.
 d22b77fe358321e0	packages/client-runtime/src/guideDiffFocus.test.ts	4	gap_confirmed	-	No cross-side forward/reverse focus range.
-3d26237f60c10405	apps/web/src/components/DiffPanel.browser.test.tsx	447	gap_confirmed	-	Native scoped disclosure retention, no remote omitted-diff banner, tool-specific tab or draft lifecycle.
+3d26237f60c10405	apps/web/src/components/DiffPanel.browser.test.tsx	447	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.DiffHunks.cs:DiffHunks(truncatedTracked:true)	Real native working-tree Diff keeps the file and full counts visible and announces incomplete details above the preview line limit. Does not use the browser checkpoint turn-diff response.
 81654125837c4b3f	apps/web/src/components/DiffPanel.browser.test.tsx	477	gap_confirmed	-	Native scoped disclosure retention, no remote omitted-diff banner, tool-specific tab or draft lifecycle.
 797cc43b0221cbe6	apps/web/src/components/DiffPanel.browser.test.tsx	710	partial_verified	-	Native scoped disclosure retention, no remote omitted-diff banner, tool-specific tab or draft lifecycle.
 67e220089a609a62	apps/web/src/diffPanelStore.test.ts	26	gap_confirmed	-	Native scope path disclosure, no independent checkpoint and tool target store.

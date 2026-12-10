@@ -467,9 +467,14 @@ public sealed partial class MainWindowViewModel
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
                 ApplyInspectorDiffRows(root, DiffCompareRef, entries, checkoutRoot);
-                InspectorWorkspaceStatus = snapshot.OmitsOversizedUntracked
-                    ? UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。")
-                    : entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
+                var status = new List<string>(2);
+                if (snapshot.OmitsOversizedUntracked)
+                    status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
+                if (snapshot.OmitsDisplayedLines)
+                    status.Add(UiText.T("差异预览已达到行数上限，显示的改动不完整。"));
+                if (status.Count == 0 && entries.Count == 0)
+                    status.Add(UiText.T("工作区暂无改动。"));
+                InspectorWorkspaceStatus = string.Join(" ", status);
             });
         }
         catch (Exception error)
