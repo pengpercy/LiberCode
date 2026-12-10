@@ -8917,3 +8917,21 @@ b47232d504147cb1	packages/client-runtime/src/connection/supervisor.test.ts	1807	
 279f172fd9783ab6	packages/client-runtime/src/connection/supervisor.test.ts	1823	gap_confirmed		ExecutionEnvironmentRoute 只解析一条显式路线；无多路线短暂错误与永久阻断合并并继续退避。
 de9bfbcd1bc2b862	packages/client-runtime/src/connection/supervisor.test.ts	1841	gap_confirmed		RequireExecutionRoute 复核登记一致性；无网络变化切回本地路线、替换代次及释放旧连接一次。
 e9da70561350f4bb	packages/client-runtime/src/connection/supervisor.test.ts	1880	gap_confirmed		ExecutionEnvironmentRoute 仅在选择时解析；无定时复检静默路线及网络唤醒后的切回。
+3bf17908ac88c705	apps/mobile-nitro/src/platform/webSocketConnection.test.ts	87	platform_specific		Nitro 事件分发中新增监听器只处理下条消息；LoopbackReadOnlySyncClient 是一次 TCP/TLS 应答，无移动监听集合。
+1aef025305e07ef5	apps/mobile-nitro/src/platform/webSocketConnection.test.ts	100	partial_verified		LoopbackReadOnlySyncWire 串行写长度和 JSON，未覆盖移动同步排入文本及二进制后的异步单发送顺序与独立读。
+4801ee5e340274a1	apps/mobile-nitro/src/platform/webSocketConnection.test.ts	119	partial_verified		LoopbackReadOnlySyncWire 传播读取失败；无移动 socket 先错误后关闭时保留特定读错误优先级。
+89cf869dc96b4d79	apps/mobile-nitro/src/platform/webSocketConnection.test.ts	130	platform_specific		ProviderLineReader 把本地 EOF 表示为完成，无移动 socket 缺失对端状态的关闭投影。
+15806284f0ded8c6	apps/mobile-nitro/src/platform/webSocketConnection.test.ts	152	platform_specific		ProviderLineReader 有有界行队列，无移动开启之后按序派发提前收到的数据。
+e046d93428da48a2	apps/mobile-nitro/src/platform/webSocketConnection.test.ts	169	platform_specific		LoopbackReadOnlySyncClient 使用整次本机请求截止，无移动单次发送静默后关闭并通知读端。
+af9d922ccb328d1b	apps/mobile-nitro/src/platform/webSocketConnection.test.ts	192	platform_specific		Avalonia 不用 Nitro 包装器，无底层释放抛错仍发关闭事件及设置就绪状态的移动适配层。
+ddc15e7284f73d00	apps/mobile-nitro/src/state/composerAttachments.test.ts	43	gap_confirmed		ComposerQueueRecovery 从本机快照恢复附件，无按环境连接延迟上传并只交付一次。
+7006cfabd787ff48	apps/mobile-nitro/src/widgets/subscriptionUsageSnapshot.test.ts	107	platform_specific		SettingsAccountUsage 在应用内刷新，无移动小组件安装检测及应用返回事件限定刷新。
+fe7230e3b7feb960	apps/mobile/src/features/agent-awareness/remoteRegistration.test.ts	404	platform_specific		ChatTurnViewModel.LiveActivity 是桌面轮次指示，无 iOS 活动及小组件登出清理。
+35413130653bd2df	apps/mobile/src/features/agent-awareness/remoteRegistration.test.ts	743	platform_specific		桌面无注册移动 Live Activity 后才读取和发布小组件快照的生命周期。
+d1d18b36f01aa75d	apps/mobile/src/features/agent-awareness/remoteRegistration.test.ts	773	platform_specific		桌面无移动注册代次及小组件，不能按登出代次丢弃迟到旧快照。
+cd8d0041f9588d18	apps/mobile-nitro/src/features/voice/environmentTranscriber.test.ts	6	gap_confirmed		ComposerMediaCapture 以 WAV 封装原 S16 PCM，不归一化为 Float32 样本。
+35ab834fa90bc911	apps/mobile-nitro/src/features/voice/environmentTranscriber.test.ts	29	platform_specific		ComposerMediaCapture 只检查本机采集阶段取消；无移动解码后目的地选择改变导致停止交付。
+3b1cd61222949106	apps/mobile/src/features/voice-input/environmentTranscriber.test.ts	28	partial_verified		ComposerMediaCapture 明确结束录音后才转录单声道 PCM；无移动异步就绪与偏移切片 Float32 转换。
+aee1423c25863d78	apps/mobile-nitro/src/features/devices/deviceStreamDocument.test.ts	9	platform_specific		InspectorLocalWeb 是桌面拥有的本机预览，无按 iOS、Android 查看端和设备组合选择 WebView 基址。
+9a2d796401da90c8	apps/mobile-nitro/src/features/connection/connectDeviceApproval.test.ts	15	gap_confirmed		SettingsDevicePairing 只投影当前邀请；无串行提示、重试或稍后及移除后再加入的队列。
+8ecafd1c53f42108	apps/mobile/src/features/connection/connectDeviceApproval.test.ts	41	gap_confirmed		SettingsDevicePairing 没有对重复配对提示去重且失败者先于下一项重试的队列。
