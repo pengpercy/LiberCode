@@ -265,7 +265,8 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
     }
 
     public async Task RemoveAsync(ManagedProjectWorktree record, ProjectConfiguration settings,
-        bool allowCustomCommand, CancellationToken token, bool automatic = false)
+        bool allowCustomCommand, CancellationToken token, bool automatic = false,
+        Func<CancellationToken, Task>? validateBeforeRemoval = null)
     {
         await ValidateAsync(record, token);
         var present = (await PresentCheckoutsAsync(record, token)).OrderByDescending(checkout => checkout.Path.Length).ToArray();
@@ -295,6 +296,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             {
                 if (!settings.IsLayoutApproved("remove", command))
                     throw new IOException("Approve the current t3.json remove command before removing this workspace.");
+                if (validateBeforeRemoval is not null) await validateBeforeRemoval(token);
                 await RunLayoutAsync(record, command, token);
             }
         }
@@ -320,10 +322,12 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                     if (await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], validationToken,
                             protectHiddenLocalFiles: true) is { } reason)
                         throw new IOException(reason);
+                    if (validateBeforeRemoval is not null) await validateBeforeRemoval(validationToken);
                     return true;
                 }, token))
                 throw new IOException($"Git kept the worktree at {checkout.Path}. Check its local files and submodules.");
         }
+        if (validateBeforeRemoval is not null) await validateBeforeRemoval(token);
         await RemoveEmptyLayoutAsync(record, token);
         if (await _machine.DirectoryExistsAsync(record.Root, token))
             throw new IOException($"The workspace still contains files: {record.Root}");
