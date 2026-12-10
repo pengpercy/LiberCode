@@ -139,9 +139,14 @@ public sealed partial class OrchestratorMcpServer
                 json.WriteString("type", item.Role);
                 if (item.Sender is { } sender) json.WriteString("senderThreadId", sender);
                 var begin = itemId is null ? 0 : Math.Min(offset, item.Text.Length);
-                var count = Math.Min(item.Text.Length - begin, maxChars);
-                json.WriteString("text", item.Text.Substring(begin, count));
-                if (begin + count < item.Text.Length) json.WriteNumber("nextTextOffset", begin + count);
+                if (SplitsSurrogatePair(item.Text, begin)) begin--;
+                var end = begin + Math.Min(item.Text.Length - begin, maxChars);
+                if (SplitsSurrogatePair(item.Text, end))
+                    end = end - begin > 1 ? end - 1 : end + 1;
+                json.WriteString("text", item.Text.AsSpan(begin, end - begin));
+                var truncated = end < item.Text.Length;
+                json.WriteBoolean("textTruncated", truncated);
+                if (truncated) json.WriteNumber("nextTextOffset", end);
                 else json.WriteNull("nextTextOffset");
                 json.WriteEndObject();
             }
@@ -155,6 +160,10 @@ public sealed partial class OrchestratorMcpServer
                 json.WriteNull("earlierPosition");
         });
     }
+
+    private static bool SplitsSurrogatePair(string text, int index) =>
+        index > 0 && index < text.Length &&
+        char.IsHighSurrogate(text[index - 1]) && char.IsLowSurrogate(text[index]);
 
     private void WriteThread(Utf8JsonWriter json, ThreadRecord thread, ThreadDelivery? latest)
     {
