@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
@@ -413,26 +414,31 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var psi = new ProcessStartInfo("git")
+            var result = await ProjectMachine.Local.RunAsync(root, "git", args, CancellationToken.None,
+                environment: new Dictionary<string, string>
+                {
+                    ["LC_ALL"] = "C",
+                    ["GIT_TERMINAL_PROMPT"] = "0"
+                });
+            if (result.ExitCode == 0) return (true, "");
+            // Keep Git output local; it can contain the configured URL,
+            // credentials, or a private filesystem path.
+            var canNotReachRemote = new[]
             {
-                WorkingDirectory = root,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
-            foreach (var a in args) psi.ArgumentList.Add(a);
-            using var proc = Process.Start(psi);
-            if (proc is null) return (false, UiText.T("无法启动 git。"));
-            var stdout = await proc.StandardOutput.ReadToEndAsync();
-            var stderr = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
-            var msg = string.IsNullOrWhiteSpace(stderr) ? stdout.Trim() : stderr.Trim();
-            return (proc.ExitCode == 0, msg);
+                "could not read from remote repository", "does not appear to be a git repository",
+                "could not resolve host", "authentication failed", "failed to connect", "permission denied"
+            }.Any(marker => result.StdErr.Contains(marker, StringComparison.OrdinalIgnoreCase));
+            var label = canNotReachRemote
+                ? "无法访问远端仓库（Git 退出码 {0}）。请检查远端地址、网络和权限。"
+                : "拉取失败（Git 退出码 {0}）。请检查上游分支和本地改动。";
+            return (false, string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                UiText.T(label), result.ExitCode));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException
+            or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            return (false, ex.Message);
+            return (false, UiText.T("无法启动 git。"));
         }
     }
+
 }

@@ -1981,3 +1981,5 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 工作树 · 上游 {0}	Working tree · upstream {0}
 空树	Empty tree
 终端工作目录不可用，未启动。	The terminal was not started because its working directory is unavailable.
+无法访问远端仓库（Git 退出码 {0}）。请检查远端地址、网络和权限。	Could not access the remote repository (Git exit code {0}). Check the remote address, network, and permissions.
+拉取失败（Git 退出码 {0}）。请检查上游分支和本地改动。	Pull failed (Git exit code {0}). Check the upstream branch and local changes.

@@ -19,6 +19,11 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-safe-git-pull-feedback")
+{
+    ChatControlChecks.SafeGitPullFeedback();
+    return 0;
+}
 if (only == "native-terminal-managed-recovery")
 {
     ChatControlChecks.ManagedTerminalRecovery();
