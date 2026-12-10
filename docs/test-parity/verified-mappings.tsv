@@ -9476,3 +9476,9 @@ e1897f33c0597684	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 b86a807c6b86b940	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3775	partial_verified		桌面可处理原生 session 范围批准结果；未验证后续相同命令由 T3 路径不再弹卡的完整跨轮行为。
 baa804fcdf9908cc	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	5893	partial_verified		桌面可解析 provider 的批准拒绝及相关信息；没有验证 T3 把 Auto-review 拒绝及审核者理由投影为同一结果。
 36998986f1c11ffa	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	8315	partial_verified		CodexLiveAppServer 停止使用 ProviderProcess.Stop，未覆盖 T3 后代命令整组停止和停止状态优先的集成夹具。
+508b551177185855	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	813	partial_verified		本机 Claude 在需交互决定的情况下可显示批准信息；未验证 T3 将完整权限仍无法自动通过的请求及 CLI 理由精确标记。
+119d9ad5a484b2a9	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	835	partial_verified		本机批准会区分拒绝结果并回给原生工具；未确认 T3 的 user_reject 分类及下游理由结构完全相同。
+a0aea7e336678d17	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	865	partial_verified		本机可处理原生批准决定；未验证把 Claude 建议的 permission 更新逐项限制到本会话的 T3 变换。
+d16bd0486e33a6da	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	945	partial_verified		本机 can_use_tool 控制请求可产生用户批准卡；未验证该命令在 T3 独立策略测试中的决策路由完全相同。
+3dc87b2fa6416476	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	4876	partial_verified		本机 Plan 模式拒绝不允许的工具动作；尚未核对 T3 审批为 never 时不询问而拒绝写入的完整模式矩阵。
+5333e28b3af79d5a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6788	partial_verified		ClaudeNativeSteer 观察 SDK 的 control_cancel_request 并撤销对应开放请求；未逐项验证 T3 卡片撤回后仍保持同一会话的状态。
