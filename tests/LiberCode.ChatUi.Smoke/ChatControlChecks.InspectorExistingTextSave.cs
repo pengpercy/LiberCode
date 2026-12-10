@@ -15,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -114,6 +114,48 @@ internal static partial class ChatControlChecks
                 finally { vm.PropertyChanged -= WatchTab; }
                 Require(savedAtSwitch, "clicking another inspector tab writes the pending draft before hiding Files");
                 Require(File.ReadAllText(neighbor) == "untouched", "switching tabs never changes the adjacent file");
+                return;
+            }
+
+            if (threadNavigationFlush)
+            {
+                const string pending = "pending until sidebar conversation selection";
+                const string external = "external changes must survive";
+                const string draft = "still pending after conflict";
+                var other = engine.CreateThread(project, "Fixture", "Switch conversation now", Selection);
+                var flushedBeforeSwitch = false;
+                void WatchThread(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == nameof(vm.ActiveThread) && vm.ActiveThread?.ThreadId == other.ThreadId)
+                        flushedBeforeSwitch = File.ReadAllText(target) == pending;
+                }
+                editor.Text = pending;
+                vm.PropertyChanged += WatchThread;
+                try
+                {
+                    vm.SelectThreadCommand.Execute(other);
+                    Await(() => vm.ActiveThread?.ThreadId == other.ThreadId, "the ordinary sidebar selection completed");
+                }
+                finally { vm.PropertyChanged -= WatchThread; }
+                Require(flushedBeforeSwitch, "The closing file is saved before the selected conversation changes.");
+                Require(File.ReadAllBytes(target).AsSpan().StartsWith(Encoding.UTF8.Preamble),
+                    "saving during selection keeps the existing BOM");
+
+                vm.SelectThreadCommand.Execute(thread);
+                Await(() => vm.ActiveThread?.ThreadId == thread.ThreadId, "the original conversation can be selected again");
+                vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "the saved file can be reopened");
+                Click(window, edit!);
+                Await(() => editor.IsEffectivelyVisible && editor.Text == pending, "the freshly saved content is the editor baseline");
+                File.WriteAllText(target, external, utf8Bom);
+                editor.Text = draft;
+                vm.SelectThreadCommand.Execute(other);
+                var conflictStatus = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                Await(() => conflictStatus.Text?.Contains("未覆盖", StringComparison.Ordinal) == true ||
+                    conflictStatus.Text?.Contains("not overwritten", StringComparison.Ordinal) == true,
+                    "navigation surfaces a real external write conflict");
+                Require(vm.ActiveThread?.ThreadId == thread.ThreadId && editor.IsEffectivelyVisible && editor.Text == draft &&
+                    File.ReadAllText(target) == external, "conflict does not lose the active draft or overwrite the other writer");
                 return;
             }
 

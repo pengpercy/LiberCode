@@ -713,6 +713,11 @@ if (only == "inspector-tab-flush")
     ChatControlChecks.InspectorExistingTextSave(tabFlush: true);
     return 0;
 }
+if (only == "inspector-thread-navigation-flush")
+{
+    ChatControlChecks.InspectorExistingTextSave(threadNavigationFlush: true);
+    return 0;
+}
 if (only == "inspector-rejoin-queued-save")
 {
     ChatControlChecks.InspectorExistingTextSave(rejoinQueuedSave: true);

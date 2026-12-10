@@ -653,6 +653,22 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
+    private async Task SelectThreadAsync(ThreadRecord? thread)
+    {
+        if (thread is null) return;
+        if (ActiveThread?.ThreadId != thread.ThreadId && IsInspectorTextEditing &&
+            ActiveInspectorFile is { } active)
+        {
+            // The visible editor is about to leave its conversation. Complete
+            // the guarded save, or keep the current file/draft on a conflict.
+            var request = ++_inspectorOpenFileRequest;
+            var owner = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
+                owner != CaptureInspectorEditKey() || active != ActiveInspectorFile) return;
+        }
+        SelectThread(thread);
+    }
+
     private void SelectThread(ThreadRecord thread)
     {
         _unreadThreads.Remove(thread.ThreadId);

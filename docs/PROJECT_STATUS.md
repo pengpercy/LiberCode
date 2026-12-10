@@ -3986,3 +3986,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - fileSaveSessions.test.ts:93, partial: typing remains available during background autosave, and reacquiring the same native editor receives its retired write receipt without treating the original save as an external conflict. The queued draft remains available and the newest edit wins.
 - Real local file fixture delays the first receipt after disk commit, switches conversations, reopens the original draft, and writes only the latest replacement while retaining UTF-8 BOM. Rebase requires the original owner and an exact current on-disk snapshot.
+
+### W581: Flush the current file before user-selected conversation navigation
+
+- fileSaveCoordinator.test.ts:49, partial: the native SelectThread action awaits the existing guarded file flush when it retires the active file editor. Conflicts keep the original editor open.
+- A disposable file proves the draft is on disk before the sidebar changes the active conversation, and a real intervening write is preserved at the same path without discarding the native draft.
