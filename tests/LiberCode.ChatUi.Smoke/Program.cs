@@ -538,6 +538,11 @@ if (only == "native-ui-language-choices")
     ChatControlChecks.T3NativeUiLanguageChoices();
     return 0;
 }
+if (only == "project-action-role-transfer")
+{
+    ChatControlChecks.ProjectActionRoleTransfer();
+    return 0;
+}
 if (only == "diff-file-preview")
 {
     ChatControlChecks.DiffFilePreview();

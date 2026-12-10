@@ -398,7 +398,9 @@ public sealed partial class SettingsViewModel
             return SaveProject(settings =>
             {
                 var approvals = new Dictionary<string, string>(settings.ActionApprovals ?? [], StringComparer.Ordinal);
-                foreach (var id in approvals.Keys.Where(id => actions.All(action => action.Id != id)).ToArray())
+                foreach (var id in approvals.Keys.Where(id => actions.All(action => action.Id != id ||
+                    !string.Equals(ProjectLifecycleConsent.Fingerprint(action, selected.Id, selected.Location),
+                        approvals[id], StringComparison.Ordinal))).ToArray())
                     approvals.Remove(id);
                 if (edited is not null)
                 {
@@ -689,10 +691,22 @@ public sealed partial class SettingsViewModel
         var item = new ProjectAction(_actionId ?? Guid.NewGuid().ToString("N"), ActionName.Trim(), ActionCommand.Trim(), ActionIcon,
             shortcut.Length == 0 ? null : shortcut, ActionOnWorktreeCreate, ActionOnSettle, ActionStopOnSettle,
             ActionRunInBackground, url.Length == 0 ? null : url, ActionAutoOpenPreview);
-        var actions = _actionId is null ? ProjectActions.Append(item) :
-            ProjectActions.Select(action => action.Id == item.Id ? item : action);
+        // Each automatic role belongs to at most one action in the saved list.
+        var actions = ProjectActions.Select(action => action.Id == item.Id ? item : ReleaseClaimedProjectRoles(action, item));
+        if (_actionId is null) actions = actions.Append(item);
         if (SaveProjectActions(actions.ToArray(), item))
             IsProjectActionEditorOpen = false;
+    }
+
+    private static ProjectAction ReleaseClaimedProjectRoles(ProjectAction other, ProjectAction claimant)
+    {
+        if (!(other.RunOnWorktreeCreate && claimant.RunOnWorktreeCreate) &&
+            !(other.RunOnSettle && claimant.RunOnSettle)) return other;
+        return other with
+        {
+            RunOnWorktreeCreate = other.RunOnWorktreeCreate && !claimant.RunOnWorktreeCreate,
+            RunOnSettle = other.RunOnSettle && !claimant.RunOnSettle
+        };
     }
 
     [RelayCommand]
