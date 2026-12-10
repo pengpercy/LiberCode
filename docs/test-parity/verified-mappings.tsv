@@ -10096,3 +10096,18 @@ c07e6f8308cd6986	packages/provider-opencode/src/server/driver.test.ts	625	gap_co
 9346f7d94642a469	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	121	partial_verified		本机支持从关联 OpenCode 文件位置读取受控附件；未对齐 T3 native filesystem location 的远端图片读取合同。
 ef7c453a058eb83d	packages/provider-opencode/src/server/v2/OpenCode2Server.test.ts	119	partial_verified		本机受管 server 核对已声明的本地实例和 authenticated info 就绪；未逐项等价于 T3 v2 server 启动与验证。
 547f32d5bc35339f	packages/provider-opencode/src/server/v2/OpenCode2Service.test.ts	21	gap_confirmed		未找到本机替换单个指定 2.x 服务且保留原配置环境的宿主安装流程。
+14fd36fefe80cba1	packages/provider-cursor/src/server/CursorSdk.test.ts	65	partial_verified		本机桥接按 worker 隔离流与退出，未对应 T3 SDK 对已关闭输出流写入后仍保留服务的合同。
+6b9217b4b00414fb	packages/provider-cursor/src/server/CursorSdk.test.ts	71	partial_verified		本机 Cursor 超时和取消有针对 worker 的生命周期测试；未映射 T3 stalled SDK request 不影响服务的入口。
+caa81b34570ea73f	packages/provider-cursor/src/server/CursorSdk.test.ts	83	gap_confirmed		未找到同等的 Cursor CLI 配置路径优先级与 SDK HTTP1 传递矩阵。
+246877978af0269f	packages/provider-cursor/src/server/accountCache.test.ts	26	gap_confirmed		本机有模型/worker 缓存，未找到 T3 账号缓存按已覆盖历史区间读取缺口的机制。
+a2b7208918859569	packages/provider-cursor/src/server/adapter.test.ts	901	partial_verified		本机为 Cursor conversation 提供内建运行上下文；未映射 T3 对每个缺少标记的 conversation 注入一次说明。
+260bd9ea866f9a18	packages/provider-cursor/src/server/adapter.test.ts	1268	partial_verified		本机按严格 session identity 续接且不重放不明确的发送；未对齐 T3 未送达提示词携带与 checkpoint 组合。
+56464aa60e3142c7	packages/provider-cursor/src/server/adapter.test.ts	2350	partial_verified		本机管理 worker/terminal 生命周期；未映射 Cursor SDK 背景 shell 枚举、await、回滚停止和退出唤醒组合。
+a46583efe58a8a44	packages/provider-cursor/src/server/adapter.test.ts	2620	gap_confirmed		未找到本机收集祖先 Cursor rules 并排除工作区之外文件的对应配置路径。
+35e621d203dc8368	packages/provider-cursor/src/server/adapter.test.ts	2678	partial_verified		本机刷新 Cursor 模型目录；未验证已跑过 agent 的 workspace 热刷新新增账号模型的合同。
+717e4fd238593e8b	packages/provider-cursor/src/server/adapter.test.ts	3204	partial_verified		本机支持引导消息；未映射 T3 实时改写 skill 和不等待完成返回 decline 的合同。
+984961a674998d46	packages/provider-cursor/src/server/adapter.test.ts	3409	partial_verified		本机 worker pool 不使用失效 worker，并可按持久会话续接；和 T3 cached worker session 死亡后 fresh session 语义不同。
+07c72b8bcbd79bcc	packages/provider-acp/src/server/clientTerminals.test.ts	54	partial_verified		本机 ACP 会话按当前请求绑定目录与环境；未找到 T3 client terminal 按请求 session 解析进程环境的工具入口。
+b4387a04dc50feef	packages/provider-acp/src/server/clientTerminals.test.ts	155	partial_verified		本机 terminal 能关闭且 provider 进程支持终止；未映射 ACP client terminal 句柄在释放后拒绝使用。
+b61d57b81808677e	packages/provider-acp/src/server/clientTerminals.test.ts	187	gap_confirmed		本机没有对应 ACP wait_for_exit API，未映射后台子进程仍持有输出管道时的退出回执。
+502ba59c5d2caefe	packages/provider-acp/src/server/clientTerminals.test.ts	228	partial_verified		本机 provider 有限定的优雅关闭等待；未对应 ACP client terminal 等满默认五秒后升级停止的规则。
