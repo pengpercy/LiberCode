@@ -9952,3 +9952,19 @@ ad0bdc17d78a9209	apps/server/src/mcp/toolkits/issues/handlers.test.ts	409	gap_co
 e086bddde41e40f6	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	113	gap_confirmed		本机无此 workflow toolkit；未映射按管理员配置上限批准 workflow 启动的守卫。
 932cfd1a3c89b588	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	138	gap_confirmed		本机无此 workflow toolkit；未映射服务端拒绝在缺用户交互客户端时派发相关请求的规则。
 ae05e5bb25437d6a	apps/server/src/mcp/toolkits/orchestrator/tools.test.ts	7	gap_confirmed		本机编排工具未暴露 t3_thread_update，未找到按动作校验重命名和重新生成标题字段的 schema。
+3ad868b707722250	apps/server/src/mcp/toolkits/core.test.ts	115	partial_verified		本机编排按连接能力列出部分工具并按运行绑定分派；未映射 T3 生产注册层的 capability 核对。
+d3696656b5d9b3da	apps/server/src/mcp/toolkits/core.test.ts	142	partial_verified		本机有 JSON-RPC 参数和请求错误形状；未映射 T3 的公开错误字符上限及内部原因隐藏策略。
+159ac04982f4c35b	apps/server/src/mcp/toolkits/core.test.ts	293	gap_confirmed		本机有线程消息回执；未映射 provider 丢弃 MCP 输出时替代保存 send_to_user 结果的合同。
+376b98c5eb272ff4	apps/server/src/mcp/toolkits/core.test.ts	334	gap_confirmed		本机编排无该归档工具；对应未知目标不产生归档的 T3 分派路径未覆盖。
+cc8c4c6d1e673058	apps/server/src/mcp/toolkits/core.test.ts	376	partial_verified		本机将协议和工具错误分层；未映射 T3 生产注册隐藏未预期缺陷的完整合同。
+46d8e165f60ac7b0	apps/server/src/mcp/toolkits/core.test.ts	405	gap_confirmed		本机未找到该 MCP preference 输出入口，不能核对其字段允许列表或 Unicode 边界。
+a00ed47ac07cbdb2	apps/server/src/mcp/toolkits/core.test.ts	423	partial_verified		本机持久化聊天附件元数据；未映射通过 MCP 重用引用时从存储恢复记录的合同。
+1a5beee3946ec1d3	apps/server/src/mcp/toolkits/core.test.ts	467	partial_verified		本机宿主按运行与项目绑定编排上下文；未映射 T3 客户端与线程身份独立的分派模型。
+db89d0b09655e24c	apps/server/src/mcp/toolkits/core.test.ts	536	partial_verified		本机限定可见工具与运行作用域；未映射 T3 声明只读型客户端后每种写入统一前置拒绝。
+25f318605b8c53b6	apps/server/src/mcp/toolkits/core.test.ts	606	gap_confirmed		本机 MCP 无单独修改目标线程自身运行模式的动作。
+dc0acb60c0e9dc0c	apps/server/src/mcp/toolkits/core.test.ts	682	partial_verified		本机仅在可用时公布线程通信工具；未映射 T3 对不同类型调用者的工具隐藏矩阵。
+12a896a28183bba6	apps/server/src/mcp/toolkits/core.test.ts	725	gap_confirmed		本机调度存在本地保存接口；未找到 T3 MCP 按调度任务运行模式限制修改的入口。
+dd3431eed1892d79	apps/server/src/mcp/toolkits/core.test.ts	820	gap_confirmed		本机编排没有此表里的 thread_interrupt 或 workflow_stop 入口，无法沿该调用合同对应。
+129b6fbb8cc7ab6f	apps/server/src/mcp/toolkits/core.test.ts	887	partial_verified		本机委派有 WaitAsync 和 not found；未映射 T3 Claude 运行启动前背景任务的时间标记。
+2266baa351ccba0b	apps/server/src/mcp/toolkits/core.test.ts	947	gap_confirmed		未找到本机编排工具对应 workflow stop 的目标发现和 capability 前置核对。
+a92cd31e6e58b1f7	apps/server/src/mcp/toolkits/core.test.ts	1050	gap_confirmed		本机未映射 T3 预备上传对象的 MCP 丢弃入口及所有者核对。
