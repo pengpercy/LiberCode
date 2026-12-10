@@ -307,6 +307,18 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
+    private async Task BackToInspectorFileTreeAsync()
+    {
+        var file = ActiveInspectorFile;
+        var key = CaptureInspectorEditKey();
+        if (file is not null && !await FlushInspectorTextBeforeCloseAsync(file)) return;
+        if (file != ActiveInspectorFile || key != CaptureInspectorEditKey() || !IsRightPanelOpen || !IsFilesTab)
+            return;
+        if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
+        ShowFileTree();
+    }
+
+    [RelayCommand]
     private void ShowFileTree()
     {
         IsViewingInspectorFile = false;

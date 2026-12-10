@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Text;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Preview;
@@ -11,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -44,6 +46,45 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (backFlush)
+            {
+                const string pending = "save before returning";
+                editor.Text = pending;
+                var hidViewer = false;
+                var savedWhenLeaving = false;
+                void WatchTree(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.IsFileViewerVisible) || vm.IsFileViewerVisible || hidViewer) return;
+                    hidViewer = true;
+                    savedWhenLeaving = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchTree;
+                try
+                {
+                    Click(window, BackButton(), settleMs: 0);
+                    Await(() => hidViewer, "the real Back button returns to the Files tree");
+                }
+                finally { vm.PropertyChanged -= WatchTree; }
+                Require(savedWhenLeaving, "Back flushes the pending editor draft before showing the tree");
+
+                vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "reopening the file returns to clean preview");
+                Click(window, edit!);
+                Await(() => editor.IsEffectivelyVisible, "the reopened native file can be edited");
+                editor.Text = "keep this conflicting draft";
+                File.WriteAllText(target, "externally changed content", utf8Bom);
+                Click(window, BackButton(), settleMs: 0);
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                Await(() => feedback.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                    feedback.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true, "Back explains an external conflict");
+                Require(vm.IsFileViewerVisible && editor.IsEffectivelyVisible && editor.Text == "keep this conflicting draft" &&
+                    File.ReadAllText(target) == "externally changed content", "a conflicted Back retains the editor and both versions");
+                return;
+
+                Button BackButton() => inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && AutomationProperties.GetName(button) is "返回文件树" or "Back to Files");
+            }
 
             if (closeInFlight)
             {

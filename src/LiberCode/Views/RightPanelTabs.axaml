@@ -345,7 +345,7 @@
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
-                                    Command="{Binding ShowFileTreeCommand}">
+                                    Command="{Binding BackToInspectorFileTreeCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <local:SymbolIcon Classes="icon" IconKey="LeftIcon" Width="10" Height="10" VerticalAlignment="Center" />
                                     <TextBlock Text="{local:UiString '文件'}" FontSize="12" VerticalAlignment="Center" />
