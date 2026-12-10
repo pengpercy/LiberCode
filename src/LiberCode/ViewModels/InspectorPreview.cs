@@ -210,6 +210,18 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
+    private async Task CloseInspectorTabAsync(InspectorTab tab)
+    {
+        if (tab.Id == "Files" && IsInspectorTextEditing && ActiveInspectorFile is { } file)
+        {
+            var scope = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(file) || CaptureInspectorEditKey() != scope)
+                return;
+            ResetInspectorTextEdit(keepDraft: false);
+        }
+        CloseInspectorTab(tab);
+    }
+
     private void CloseInspectorTab(InspectorTab tab)
     {
         var index = _panelOrder.IndexOf(tab.Id);

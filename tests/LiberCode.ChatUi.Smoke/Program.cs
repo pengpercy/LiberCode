@@ -543,6 +543,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only == "inspector-files-tab-close")
+{
+    ChatControlChecks.InspectorExistingTextSave(closeTab: true);
+    return 0;
+}
 if (only == "inspector-text-close")
 {
     ChatControlChecks.InspectorExistingTextSave(close: true);

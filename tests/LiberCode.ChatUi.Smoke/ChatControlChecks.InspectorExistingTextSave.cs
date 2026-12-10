@@ -10,7 +10,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -43,6 +43,32 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (closeTab)
+            {
+                editor.Text = "draft before closing Files tab";
+                var savedWhenClosed = false;
+                var tabWasRemoved = false;
+                void DetectClose(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (tabWasRemoved || e.PropertyName != nameof(vm.ActiveRightPanelTab) || vm.ActiveRightPanelTab == "Files") return;
+                    tabWasRemoved = true;
+                    savedWhenClosed = File.ReadAllText(target) == "draft before closing Files tab";
+                }
+                vm.PropertyChanged += DetectClose;
+                try
+                {
+                    vm.CloseInspectorTabCommand.Execute(vm.InspectorTabs.Single(tab => tab.Id == "Files"));
+                    Await(() => tabWasRemoved, "the Files tab closes after its write");
+                }
+                finally { vm.PropertyChanged -= DetectClose; }
+                Require(savedWhenClosed, "the pending edit is already saved when the Files tab is removed");
+                editor.Text = "retired Files tab event";
+                Pump(650);
+                Require(File.ReadAllText(target) == "draft before closing Files tab",
+                    "the retired Files editor never schedules another write");
+                return;
+            }
 
             if (close)
             {
