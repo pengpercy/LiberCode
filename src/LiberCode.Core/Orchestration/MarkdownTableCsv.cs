@@ -10,6 +10,14 @@ public static class MarkdownTableCsv
 
     private static string Cell(string value)
     {
+        var text = NormalizeVisibleCell(value);
+        return text.Contains(',') || text.Contains('"')
+            ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
+            : text;
+    }
+
+    internal static string NormalizeVisibleCell(string value)
+    {
         var output = new StringBuilder(value.Length);
         var space = false;
         foreach (var character in value)
@@ -24,9 +32,6 @@ public static class MarkdownTableCsv
             output.Append(character);
             space = false;
         }
-        var text = output.ToString();
-        return text.Contains(',') || text.Contains('"')
-            ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
-            : text;
+        return output.ToString();
     }
 }

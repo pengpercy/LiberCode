@@ -12,7 +12,7 @@ public sealed partial class ProviderSetup
         [("gateway", "Vercel AI Gateway"), ("codex", "Codex subscription"), ("grok", "Grok subscription")];
     private static readonly ModelEffortOption[] FxEfforts =
         [new("auto", "Auto"), new("low", "Low"), new("medium", "Medium"), new("high", "High"), new("xhigh", "Extra High"), new("max", "Max")];
-    private sealed record FxProbeResult(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, string? Version,
+    internal sealed record FxProbeResult(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models, string? Version,
         string? Detail = null, IReadOnlyList<string>? DetailValues = null);
 
     private static async Task<FxProbeResult> DetectFxAsync(ProviderLaunch launch, CancellationToken ct)
@@ -45,33 +45,7 @@ public sealed partial class ProviderSetup
         }));
         ct.ThrowIfCancellationRequested();
 
-        var authDefault = ReadFxAuthentication(status);
-        if (authDefault != true && backends.All(backend => backend.Auth != true))
-            return authDefault == false
-                ? new(ProviderHealth.SignedOut, [], version, "请运行 `fx login` 登录。")
-                : new(ProviderHealth.Unverified, [], version, "fx 已安装，但无法确定登录状态。");
-
-        var source = Text(status, "model_source").Trim();
-        var defaultBackend = backends.FirstOrDefault(backend =>
-            source.Length == 0 ? backend.Id == "gateway" : backend.Id == source || backend.Name == source);
-        var defaultModel = Text(status, "model").Trim();
-        var models = new List<ModelDescriptor> { FxModel("default", defaultModel.Length == 0 ? "Default" : $"Default ({defaultModel})", null) };
-        models.AddRange(backends.SelectMany(backend => (backend.Ids ?? []).Select(id => FxModel(backend.Id + ":" + id, id, backend.Name))));
-        if (defaultBackend.Auth == false)
-            return new(ProviderHealth.Ready, models, version, "fx 的默认后端 {0} 未登录。请选择其他后端的模型，或登录。", [defaultBackend.Name]);
-        if (!backends.Any(backend => backend.Auth != false) || backends.Any(backend => backend.Auth != false && backend.Ids is null))
-            return new(ProviderHealth.Ready, models, version, "fx 已安装，但无法列出所有模型。模型选项可能不完整。");
-        return new(ProviderHealth.Ready, models, version);
-
-        static bool? ReadFxAuthentication(JsonElement data) => Text(data, "auth").Trim() switch
-        {
-            "" => null,
-            "missing" => false,
-            _ => true
-        };
-
-        static ModelDescriptor FxModel(string id, string label, string? backend) =>
-            new(id, label, ProviderDriverKind.Fx, FxEfforts.Select(option => option.Id).ToArray(), "medium", SubProvider: backend, EffortOptions: FxEfforts);
+        return ProjectFxStatus(status, backends, version);
 
         static async Task<JsonElement> ReadAsync(ProviderLaunch executable, string[] args, CancellationToken token)
         {
@@ -89,6 +63,38 @@ public sealed partial class ProviderSetup
             catch (Exception ex) when (ex is IOException or Win32Exception or InvalidOperationException or UnauthorizedAccessException) { return null; }
         }
     }
+
+    internal static FxProbeResult ProjectFxStatus(JsonElement status,
+        IReadOnlyList<(string Id, string Name, bool? Auth, IReadOnlyList<string>? Ids)> backends, string? version)
+    {
+        var authDefault = ReadFxAuthentication(status);
+        if (authDefault != true && backends.All(backend => backend.Auth != true))
+            return authDefault == false
+                ? new(ProviderHealth.SignedOut, [], version, "请运行 `fx login` 登录。")
+                : new(ProviderHealth.Unverified, [], version, "fx 已安装，但无法确定登录状态。");
+
+        var source = Text(status, "model_source").Trim();
+        var defaultBackend = backends.FirstOrDefault(backend =>
+            source.Length == 0 ? backend.Id == "gateway" : backend.Id == source || backend.Name == source);
+        var defaultModel = Text(status, "model").Trim();
+        var models = new List<ModelDescriptor> { FxModel("default", defaultModel.Length == 0 ? "Default" : $"Default ({defaultModel})", null) };
+        models.AddRange(backends.SelectMany(backend => (backend.Ids ?? []).Select(id => FxModel(backend.Id + ":" + id, id, backend.Name))));
+        if (defaultBackend.Auth == false)
+            return new(ProviderHealth.Ready, models, version, "fx 的默认后端 {0} 未登录。请选择其他后端的模型，或登录。", [defaultBackend.Name]);
+        if (!backends.Any(backend => backend.Auth != false) || backends.Any(backend => backend.Auth != false && backend.Ids is null))
+            return new(ProviderHealth.Ready, models, version, "fx 已安装，但无法列出所有模型。模型选项可能不完整。");
+        return new(ProviderHealth.Ready, models, version);
+    }
+
+    private static bool? ReadFxAuthentication(JsonElement data) => Text(data, "auth").Trim() switch
+    {
+        "" => null,
+        "missing" => false,
+        _ => true
+    };
+
+    private static ModelDescriptor FxModel(string id, string label, string? backend) =>
+        new(id, label, ProviderDriverKind.Fx, FxEfforts.Select(option => option.Id).ToArray(), "medium", SubProvider: backend, EffortOptions: FxEfforts);
 
     private static async Task<string[]> ReadFxConfiguredBackendsAsync(ProviderLaunch launch, CancellationToken ct)
     {

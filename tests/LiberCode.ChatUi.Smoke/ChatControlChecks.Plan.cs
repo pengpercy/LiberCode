@@ -42,6 +42,23 @@ internal static partial class ChatControlChecks
             Require(text.Text == longLine && card.GetVisualDescendants().OfType<MarkdownBody>().Count() == 0,
                 "full expansion preserves literal markup without rendering it or creating active links");
 
+            // Frozen T3 ProposedPlanCard.browser.test.tsx:20 uses a title
+            // followed by exactly 21 rows separated by bare CR, not CRLF.
+            var steps = Enumerable.Range(1, 21).Select(index => $"- Step {index}").ToArray();
+            var bareCrBody = string.Join('\r', steps);
+            card.DataContext = Plan("# Plan\r" + bareCrBody, "direct-bare-cr");
+            Pump(120);
+            Require(card.FindControl<FindTextBlock>("ProposalTitle") is { Text: "Plan", IsEffectivelyVisible: true } &&
+                    toggle.IsEffectivelyVisible && toggle.Content as string is ("展开计划" or "Expand plan") &&
+                    text.Text == string.Join('\r', steps.Take(10)),
+                "the real plan card collapses the bare-CR fixture and omits Step 21");
+            toggle.BringIntoView();
+            Pump(100);
+            Click(window, toggle);
+            Require(text.IsEffectivelyVisible && text.Text == bareCrBody &&
+                    toggle.Content as string is ("收起计划" or "Collapse plan"),
+                "explicit expansion shows Step 21 and keeps the literal bare-CR body");
+
             card.DataContext = shortPlan;
             Pump(120);
             Require(!toggle.IsEffectivelyVisible && text.Text == inert, "short proposals do not get unnecessary disclosure controls");

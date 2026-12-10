@@ -499,14 +499,17 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         yield return new(ProviderStreamEventKind.NativeFollowUpReplyBoundary, "");
                     followUp?.ObserveProgress(root);
                     if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId &&
-                        ParseAcpNotificationLine(line, searchInput) is { } evt)
+                        ParseAcpNotificationLine(line, searchInput, Kind) is { } evt)
                         yield return evt;
                 }
 
                 await proc.WaitForExitAsync(cancellationToken);
-                var error = await stderr;
+                var error = AcpStderrExcerpt.Sanitize(await stderr,
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    psi.Environment.TryGetValue("HOME", out var home) ? home : null,
+                    psi.Environment.TryGetValue("USERPROFILE", out var userProfile) ? userProfile : null);
                 yield return new ProviderStreamEvent(ProviderStreamEventKind.Error,
-                    $"ACP 在返回提示结果前退出（{proc.ExitCode}）。{error.Trim()}");
+                    $"ACP 在返回提示结果前退出（{proc.ExitCode}）。{error}");
             }
             finally
             {
@@ -935,7 +938,8 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
     public static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine) =>
         ParseAcpNotificationLine(jsonLine, searchInput: null);
 
-    internal static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine, AcpToolSearchInput? searchInput)
+    internal static ProviderStreamEvent? ParseAcpNotificationLine(string jsonLine, AcpToolSearchInput? searchInput,
+        ProviderDriverKind? driver = null)
     {
         try
         {
@@ -952,7 +956,11 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     update.TryGetProperty("content", out var content) &&
                     content.TryGetProperty("text", out var txt))
                 {
-                    return new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, txt.GetString() ?? string.Empty);
+                    // Empty ACP chunks can be transport keepalives, not transcript activity.
+                    return txt.ValueKind == JsonValueKind.String && txt.GetString() is { Length: > 0 } text
+                        ? new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, text,
+                            MessageId: WorkField("messageId") is { Length: > 0 and <= 512 } id ? id : null)
+                        : null;
                 }
 
                 if (kind == "agent_thought_chunk" &&
@@ -975,7 +983,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
 
                 if (kind == "tool_call_update" && update.TryGetProperty("status", out var status) &&
-                    status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed")
+                    status.ValueKind == JsonValueKind.String && status.GetString() is "completed" or "failed" or "cancelled")
                 {
                     var input = update.Field("rawInput");
                     var typedSearch = WorkField("kind") == "search";
@@ -983,9 +991,18 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         searchInput.Observe(typedSearch ? input : default, WorkField("toolCallId"), completed: true);
                     var searchOutput = status.GetString() == "completed" && typedSearch
                         ? AcpLocalGrepOutput(update, path) : null;
+                    var commandOutput = WorkField("kind") == "execute" &&
+                        WorkField("toolCallId") is { Length: > 0 and <= 512 } && status.GetString() != "cancelled"
+                        ? AcpPassiveToolOutput.ReadTerminalCommandTail(update) : null;
+                    // Antigravity ACP v1 can mark an execute tool completed even when its
+                    // process exits nonzero. Only project its typed status; don't retain raw output.
+                    var exit = driver == ProviderDriverKind.Antigravity && status.GetString() == "completed" &&
+                        WorkField("kind") == "execute" && WorkField("toolCallId") is { Length: > 0 and <= 512 }
+                        ? update.Field("rawOutput").Field("exit_code") : default;
+                    var nonzeroExit = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var exitCode) && exitCode != 0;
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
-                        Detail: searchOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
-                        ToolFailed: status.GetString() == "failed");
+                        Detail: searchOutput ?? commandOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
+                        ToolFailed: status.GetString() is "failed" or "cancelled" || nonzeroExit);
                 }
 
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String

@@ -33,6 +33,49 @@ public sealed class TranscriptMarkdownFenceTests
         Assert.Equal(lines.Length, row);
     }
 
+    [Theory]
+    [InlineData("\n", false)]
+    [InlineData("\n", true)]
+    [InlineData("\r\n", false)]
+    [InlineData("\r\n", true)]
+    [InlineData("\r", false)]
+    [InlineData("\r", true)]
+    public void RealFenceClosureIsIndependentOfNewlineEncoding(string eol, bool closed)
+    {
+        var source = string.Join(eol, closed ? new[] { "```sh", "echo hi", "```" } : new[] { "```sh", "echo hi" }) + eol;
+        var row = 0;
+        var lines = TranscriptMarkdown.SplitLines(source);
+        var fence = Assert.IsType<TranscriptMarkdown.FencedCodeBlock>(TranscriptMarkdown.ReadFenceBlock(lines, ref row));
+        Assert.Equal(new TranscriptMarkdown.FencedCodeBlock("sh", "echo hi", 0, closed), fence);
+    }
+
+    [Theory]
+    [InlineData("```", "")]
+    [InlineData("```text", "text")]
+    public void UnquotedFenceAfterQuoteStartsItsOwnBlock(string outer, string language)
+    {
+        var source = $"> ```mermaid\r\n> graph TD\r\n>   A --> B\r\n{outer}\r\n<fixture>\r\n```";
+        var lines = TranscriptMarkdown.SplitLines(source);
+        var row = 0;
+        Assert.Equal(new TranscriptMarkdown.FencedCodeBlock("mermaid", "graph TD\n  A --> B", 1, false),
+            TranscriptMarkdown.ReadFenceBlock(lines, ref row));
+        Assert.Equal(3, row);
+        Assert.Equal(new TranscriptMarkdown.FencedCodeBlock(language, "<fixture>", 0, true),
+            TranscriptMarkdown.ReadFenceBlock(lines, ref row));
+        Assert.Equal(["graph TD\n  A --> B", "<fixture>"], ThreadFind.VisibleMarkdownBlocks(source).ToArray());
+    }
+
+    [Fact]
+    public void OnlyCloserAtTheSameQuoteDepthFinishesTheBlock()
+    {
+        const string source = "> > ```text\r> > alpha\r> > > ```\r> > \r> > omega\r> > ```\rAfter";
+        var lines = TranscriptMarkdown.SplitLines(source);
+        var row = 0;
+        Assert.Equal(new TranscriptMarkdown.FencedCodeBlock("text", "alpha\n> ```\n\nomega", 2, true),
+            TranscriptMarkdown.ReadFenceBlock(lines, ref row));
+        Assert.Equal("After", lines[row]);
+    }
+
     [Fact]
     public void SearchUsesTheSameFenceAndInlineBacktickRulesAsNativeRendering()
     {

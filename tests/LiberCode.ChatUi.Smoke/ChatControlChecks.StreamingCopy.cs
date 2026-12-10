@@ -103,6 +103,19 @@ internal static partial class ChatControlChecks
             Click(window, finalCopy);
             Require(await clipboard.TryGetTextAsync() == settledReply && workspace.ActiveTurns.Count == 2,
                 "copy includes exactly the settled authored body, not progress, tool or neighboring text");
+            Require(finalCopy.Content is SymbolIcon { IconKey: "CheckIcon" },
+                "successful native clipboard completion sets this row's feedback");
+
+            await clipboard.SetTextAsync("repeat cooldown sentinel");
+            finalCopy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(await clipboard.TryGetTextAsync() == "repeat cooldown sentinel",
+                "repeated activation on the same acknowledged row does not write during its cooldown");
+            Require(finalCopy.Content is SymbolIcon { IconKey: "CheckIcon" },
+                "a suppressed repeat preserves the success mark");
+
+            // The non-running native Headless pump does not establish real
+            // DispatcherTimer expiry. The asserted contract here stops at
+            // successful feedback and a suppressed repeated clipboard write.
         }
         finally { window.Close(); }
         Console.WriteLine("Assistant copy: no action during streaming; older/finalized replies remain copyable; stale row cannot write.");

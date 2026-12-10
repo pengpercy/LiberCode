@@ -39,7 +39,7 @@ public partial class TerminalDrawer : UserControl
     private Thickness _topBorderThickness = new(0, 1, 0, 0);
     public Thickness TopBorderThickness => _topBorderThickness;
 
-    public void FocusTerminal() => PrimaryTerminalCanvas.Focus();
+    public void FocusTerminal() => FocusTerminalPane(0);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

@@ -1,0 +1,45 @@
+using LiberCode.Core.Updates;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class T3ReleaseNotesPresentationTests
+{
+    private const string GeneratedPrefix = "**v1.2.4** · 12 changes from 3 contributors\n" +
+        "## Highlights\nLink machines (beta).\n## Fixes\n";
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void KeepsGeneratedSummaryAndFixOrderButDropsTheFinalFoldedFullList(string newline)
+    {
+        var shown = GeneratedPrefix + string.Join('\n', Enumerable.Range(1, 9).Select(i => $"- Fix {i} (#{i})"));
+        var body = shown + "\n\n<details>\n<summary>Full changelog</summary>\n" +
+            "* fix: duplicate raw entry by @human in https://example.invalid/pull/1\n</details>\n";
+        Assert.Equal(shown.Replace("\n", newline, StringComparison.Ordinal),
+            ReleaseNotesPresentation.VisibleMarkdown(body.Replace("\n", newline, StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData("# Hand-written notes\n<details>\n<summary>Full changelog</summary>\n- authored\n</details>")]
+    [InlineData("<h2>What's Changed</h2><ul><li>Older fix</li><li>Newer fix</li></ul>")]
+    [InlineData("- feat: first change\n- fix: second change\n## New Contributors\n- Someone")]
+    public void AuthoredMarkdownAndOtherSourceShapesStayUnchanged(string body) =>
+        Assert.Same(body, ReleaseNotesPresentation.VisibleMarkdown(body));
+
+    [Fact]
+    public void NeverHidesExamplesLaterContentOrNestedDetails()
+    {
+        foreach (var tail in new[]
+        {
+            "```html\n<details>\n<summary>Full changelog</summary>\n</details>",
+            "<details>\n<summary>Full changelog</summary>\n</details>\nLater visible notes.",
+            "<details>\n<summary>Full changelog</summary>\n<details>\n</details>\n</details>",
+            "<details>\n<summary>Other details</summary>\n- keep\n</details>"
+        })
+        {
+            var body = GeneratedPrefix + "- Fix retained\n" + tail;
+            Assert.Same(body, ReleaseNotesPresentation.VisibleMarkdown(body));
+        }
+    }
+}

@@ -70,12 +70,14 @@ public sealed class TerminalCanvas : Control
     ];
 
     private TerminalTab? _boundSession;
+    private readonly TerminalInputAttachment _inputAttachment = new();
     private int _scrollOffset;
     private int _invalidatePending;
     private double _cellWidth = 7.8;
     private double _cellHeight = 20.0;
 
     private bool _selecting;
+    private (int Row, int Col)? _clickSpanAnchor;
     private (int Row, int Col)? _selStart;
     private (int Row, int Col)? _selEnd;
 
@@ -139,6 +141,7 @@ public sealed class TerminalCanvas : Control
 
     private void DetachSession()
     {
+        _inputAttachment.Invalidate();
         if (_boundSession is not null)
         {
             _boundSession.ScreenBuffer.Changed -= OnScreenChanged;
@@ -341,6 +344,18 @@ public sealed class TerminalCanvas : Control
             _selecting = true;
             _selStart = cell;
             _selEnd = cell;
+            _clickSpanAnchor = null;
+            if (e.ClickCount is 2 or 3 && _boundSession is { } session)
+            {
+                var snapshot = session.ScreenBuffer.GetSnapshot(_scrollOffset);
+                if ((uint)cell.Row < (uint)snapshot.Lines.Length &&
+                    TerminalClickSelection.Resolve(snapshot.Lines[cell.Row], cell.Col, e.ClickCount) is { } span)
+                {
+                    _selStart = (cell.Row, span.Start);
+                    _selEnd = (cell.Row, span.End);
+                    _clickSpanAnchor = cell;
+                }
+            }
             e.Pointer.Capture(this);
             InvalidateVisual();
             e.Handled = true;
@@ -351,7 +366,14 @@ public sealed class TerminalCanvas : Control
     {
         base.OnPointerMoved(e);
         if (!_selecting) return;
-        _selEnd = PointToCell(e.GetPosition(this));
+        var end = PointToCell(e.GetPosition(this));
+        if (_clickSpanAnchor is { } anchor)
+        {
+            if (end == anchor) return;
+            _selStart = anchor;
+            _clickSpanAnchor = null;
+        }
+        _selEnd = end;
         InvalidateVisual();
     }
 
@@ -361,7 +383,7 @@ public sealed class TerminalCanvas : Control
         if (!_selecting) return;
         _selecting = false;
         e.Pointer.Capture(null);
-        if (_selStart == _selEnd)
+        if (_selStart == _selEnd && _clickSpanAnchor is null)
             _selStart = _selEnd = null;
         InvalidateVisual();
     }
@@ -436,10 +458,10 @@ public sealed class TerminalCanvas : Control
             Key.Back => "\x7F",
             Key.Tab => "\t",
             Key.Escape => "\x1B",
-            Key.Up => appCursor ? "\x1BOA" : "\x1B[A",
-            Key.Down => appCursor ? "\x1BOB" : "\x1B[B",
-            Key.Right => appCursor ? "\x1BOC" : "\x1B[C",
-            Key.Left => appCursor ? "\x1BOD" : "\x1B[D",
+            Key.Up => TerminalCursorKeyEncoding.Encode('A', appCursor, mods == KeyModifiers.Control),
+            Key.Down => TerminalCursorKeyEncoding.Encode('B', appCursor, mods == KeyModifiers.Control),
+            Key.Right => TerminalCursorKeyEncoding.Encode('C', appCursor, mods == KeyModifiers.Control),
+            Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control),
             Key.Home => "\x1B[H",
             Key.End => "\x1B[F",
             Key.Delete => "\x1B[3~",
@@ -469,15 +491,16 @@ public sealed class TerminalCanvas : Control
 
     private async Task PasteClipboardAsync()
     {
-        if (_boundSession is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        if (_boundSession is not { } target || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        var owner = _inputAttachment.Capture();
         var text = await clipboard.TryGetTextAsync();
-        if (string.IsNullOrEmpty(text)) return;
+        if (!_inputAttachment.IsCurrent(owner) || string.IsNullOrEmpty(text)) return;
         _scrollOffset = 0;
         var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
-        if (_boundSession.ScreenBuffer.BracketedPasteMode)
-            _boundSession.SendText($"\x1B[200~{normalized}\x1B[201~");
+        if (target.ScreenBuffer.BracketedPasteMode)
+            target.SendText($"\x1B[200~{normalized}\x1B[201~");
         else
-            _boundSession.SendText(normalized);
+            target.SendText(normalized);
     }
 
     private (int Row, int Col) PointToCell(Point p)
@@ -489,7 +512,7 @@ public sealed class TerminalCanvas : Control
 
     private bool TryGetOrderedSelection(out int sr, out int sc, out int er, out int ec)
     {
-        if (_selStart is not { } a || _selEnd is not { } b || a == b)
+        if (_selStart is not { } a || _selEnd is not { } b || (a == b && _clickSpanAnchor is null))
         {
             sr = sc = er = ec = 0;
             return false;

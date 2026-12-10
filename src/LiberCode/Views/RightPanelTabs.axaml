@@ -158,7 +158,8 @@
                         </StackPanel>
                     </Grid>
                 </Border>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="InspectorDiffScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                              LayoutUpdated="RestoreDiffReadingOffset" ScrollChanged="RememberDiffReadingOffset">
                     <StackPanel Spacing="0" Margin="0,4,0,16">
                         <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
@@ -494,7 +495,8 @@
             <!-- Pull request: T3-aligned PR detail view (with Markdown description) + clean PR list. -->
             <Grid Grid.Row="1" IsVisible="{Binding IsPullRequestTab}">
                 <!-- PR Detail view (exact T3 CDP metrics: segmented 28px sub-tabs, reviewers/labels, collapsible description/checks/comments) -->
-                <ScrollViewer IsVisible="{Binding IsPullRequestDetailVisible}" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="InspectorPullRequestScroll" IsVisible="{Binding IsPullRequestDetailVisible}" VerticalScrollBarVisibility="Auto"
+                              LayoutUpdated="RestorePullRequestReadingOffset" ScrollChanged="RememberPullRequestReadingOffset">
                     <StackPanel Spacing="0" Margin="0,0,0,24">
                         <!-- Header block -->
                         <StackPanel Margin="16,12,16,12" Spacing="10" DataContext="{Binding SelectedPullRequest}">

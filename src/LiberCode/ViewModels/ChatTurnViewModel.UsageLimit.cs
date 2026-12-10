@@ -31,6 +31,7 @@ public sealed partial class ChatTurnViewModel
         var daysAhead = (localReset.Date - localNow.Date).Days;
         var label = daysAhead switch
         {
+            -1 => TimelineWorkText.Format("昨天 {0}", time),
             0 => time,
             1 => TimelineWorkText.Format("明天 {0}", time),
             _ => localReset.ToString(localReset.Year == localNow.Year ? "MM-dd" : "yyyy-MM-dd",

@@ -284,7 +284,7 @@ public sealed class GitHubReadOnlyHostTests
     [InlineData(1, "HTTP 401: Bad credentials", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
     [InlineData(1, "GraphQL: Bad credentials (repository)", "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。")]
     [InlineData(2, "Cancelled by user", "GitHub CLI 请求已取消。")]
-    [InlineData(1, "HTTP 403: API rate limit exceeded", "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。")]
+    [InlineData(1, "HTTP 403: API rate limit exceeded", "已达到 GitHub 请求上限。请在限额重置后重试。")]
     [InlineData(1, "GraphQL: Could not resolve to a Repository", "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。")]
     public async Task CliStatusDoesNotLeakOutputOrInvokeAuthentication(
         int exitCode, string signal, string expectedMessage)

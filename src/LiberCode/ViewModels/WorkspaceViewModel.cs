@@ -48,7 +48,9 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
     public bool HasBranchMismatch => Thread.Title == "检查 Native AOT 启动";
     public string? TerminalStatus => Thread.Title == "检查启动性能" ? UiText.T("1 个终端进程正在运行") : null;
     public string? PreviousProviderLabel => Thread.Title == "优化提供方切换" ? "Claude Code" : null;
-    public string? PullRequestLabel => Thread.Title == "差异视图的键盘导航"
+    // A demo caption is not evidence that a real thread has a linked PR.
+    internal bool ShowDemoPullRequest { get; init; }
+    public string? PullRequestLabel => ShowDemoPullRequest && Thread.Title == "差异视图的键盘导航"
         ? "#42  " + UiText.T("改进差异视图中的键盘焦点")
         : null;
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
@@ -302,6 +304,14 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
+    private bool HasArchiveBlockingRun(ThreadRecord thread) => thread.Status switch
+    {
+        ThreadStatus.Preparing or ThreadStatus.Starting or ThreadStatus.Running => true,
+        // Queued by itself does not mean a provider run has been assigned.
+        ThreadStatus.Queued => _liveRuns.ContainsKey(thread.ThreadId) || _simulatedRuns.ContainsKey(thread.ThreadId),
+        _ => false,
+    };
+
     public void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive)
     {
         // The confirmation can outlive a renamed row or an arriving turn.
@@ -310,7 +320,7 @@ public sealed partial class MainWindowViewModel
         foreach (var id in threads.Select(thread => thread.ThreadId).Distinct(StringComparer.Ordinal).ToArray())
         {
             if (Threads.FirstOrDefault(thread => thread.ThreadId == id) is not { } current ||
-                (archive && _archivedThreads.Contains(id)))
+                (archive && (_archivedThreads.Contains(id) || HasArchiveBlockingRun(current))))
                 continue;
 
             _batchSelection.Remove(id);
@@ -773,11 +783,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private static string TitleFromPrompt(string prompt)
-    {
-        var title = prompt.Length == 0 ? "新会话" : prompt.Split('\n', 2)[0].TrimEnd();
-        return title.Length > 48 ? title[..48] + "…" : title;
-    }
+    private static string TitleFromPrompt(string prompt) =>
+        ThreadTitlePresentation.FromPrompt(prompt, "新会话");
 
     private ThreadUiState CaptureThreadUiState(ThreadRecord thread)
     {
@@ -878,6 +885,7 @@ public sealed partial class MainWindowViewModel
             Project = project,
             GroupName = groupName,
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
+            ShowDemoPullRequest = IsStaticPreview,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = unread,
             IsBatchSelected = _batchSelection.Contains(thread.ThreadId),
@@ -922,7 +930,7 @@ public sealed partial class MainWindowViewModel
                 ? icon : ProjectIconAppearance.Read(value, member.Location));
     }
 
-    private void UpdateThreadRows()
+    private void UpdateThreadRows(bool refreshLabels = false)
     {
         // Unavailable projects do not narrow the live view. Keep them in the
         // saved preference so unarchiving restores their scope without a write.
@@ -939,9 +947,8 @@ public sealed partial class MainWindowViewModel
         if (HasSidebarTagScope)
             _batchSelection.RemoveWhere(id => !IsInSidebarTagScope(id) ||
                 !Threads.Any(thread => thread.ThreadId == id && IsInSidebarProjectAndArchiveScope(thread)));
-        RecentThreads.Clear();
-        RunningThreads.Clear();
-        SettledThreads.Clear();
+        var recent = new List<ThreadRow>();
+        var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();
         // Delegated conversations stay available through the parent, including after they settle.
         foreach (var thread in Threads.Where(thread => _delegations.FindByChild(thread.ThreadId) is null &&
@@ -952,10 +959,10 @@ public sealed partial class MainWindowViewModel
             // An owned question or approval requires the user's attention.
             // Keep its actual runtime/stop affordances but don't tuck it away
             // under a collapsed working shelf, even when the parent had settled.
-            if (row.HasPendingTitleInput) RecentThreads.Add(row);
-            else if (row.IsRunning && !thread.IsPinned) RunningThreads.Add(row);
+            if (row.HasPendingTitleInput) recent.Add(row);
+            else if (row.IsRunning && !thread.IsPinned) running.Add(row);
             else if (thread.IsSettled) settled.Add(row);
-            else RecentThreads.Add(row);
+            else recent.Add(row);
         }
 
         // Change only local placement. Remote rows keep their existing
@@ -966,23 +973,29 @@ public sealed partial class MainWindowViewModel
                 _threadUiStates.GetValueOrDefault(row.Thread.ThreadId)?.SettledAt))
             .ThenBy(row => row.Thread.ThreadId, StringComparer.Ordinal)
             .GetEnumerator();
+        var orderedSettled = new List<ThreadRow>(settled.Count);
         foreach (var row in settled)
         {
-            if (row.Project.IsRemote) SettledThreads.Add(row);
-            else if (orderedLocal.MoveNext()) SettledThreads.Add(orderedLocal.Current);
+            if (row.Project.IsRemote) orderedSettled.Add(row);
+            else if (orderedLocal.MoveNext()) orderedSettled.Add(orderedLocal.Current);
         }
-        RefreshShelves();
+        // Replace only changed rows instead of resetting the navigation on an
+        // unrelated title, unread marker, or background update.
+        SyncVisibleRows(RecentThreads, recent, refreshLabels);
+        SyncVisibleRows(RunningThreads, running, refreshLabels);
+        SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);
+        RefreshShelves(refreshLabels);
         RefreshSidebarSearch();
         OnPropertyChanged(nameof(HasProjectFilter));
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
     }
 
-    private void RefreshShelves()
+    private void RefreshShelves(bool refreshLabels = false)
     {
         // The open conversation remains reachable even when it falls outside the visible page.
-        SyncVisibleRows(VisibleRunningThreads, RunningThreads.Where((row, index) => row.IsSelected || index < _runningLimit));
-        SyncVisibleRows(VisibleSettledThreads, SettledThreads.Where((row, index) => row.IsSelected || index < _settledLimit));
+        SyncVisibleRows(VisibleRunningThreads, RunningThreads.Where((row, index) => row.IsSelected || index < _runningLimit), refreshLabels);
+        SyncVisibleRows(VisibleSettledThreads, SettledThreads.Where((row, index) => row.IsSelected || index < _settledLimit), refreshLabels);
         OnPropertyChanged(nameof(CanShowMoreRunning));
         OnPropertyChanged(nameof(RunningMoreLabel));
         OnPropertyChanged(nameof(CanShowMoreSettled));
@@ -1079,7 +1092,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshLanguage()
     {
         RefreshTimelineWorkspaceForThread();
-        UpdateThreadRows();
+        UpdateThreadRows(refreshLabels: true);
         RefreshPicker();
         RefreshSidebarSearch(reset: true);
         OnPropertyChanged(nameof(SidebarTagFilterLabel));

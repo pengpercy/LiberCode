@@ -478,7 +478,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     canDrain = detached;
                     if (!detached) ProviderProcess.Stop(proc);
                     if (canDrain && live && limitTerminal is null && sessionId is not null && (resumeId is null || resumeId == sessionId) &&
-                        frame.Field("is_error").ValueKind == System.Text.Json.JsonValueKind.False)
+                        frame.Field("is_error").ValueKind == JsonValueKind.False && !HasClaudeTerminalApiFailure(frame))
                     {
                         try
                         {
@@ -831,6 +831,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
+    private static bool HasClaudeTerminalApiFailure(JsonElement result)
+    {
+        var reason = result.Text("terminal_reason");
+        if (reason == "api_error") return true;
+        // An abort belongs to the existing Stop/steer path, even if it carries
+        // an HTTP status retained from an earlier attempt.
+        if (reason is "aborted_tools" or "aborted_streaming" or "interrupt" or "interrupted" or "canceled" or "cancelled")
+            return false;
+        var status = result.Field("api_error_status");
+        return status.ValueKind == JsonValueKind.Number && status.TryGetInt32(out var code) && code is >= 400 and <= 599;
+    }
+
     public static ProviderStreamEvent? ParseClaudeNdjsonLine(string jsonLine) =>
         ParseClaudeNdjsonLine(jsonLine, false, out _);
 
@@ -856,9 +868,15 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 if (delta.TryGetProperty("thinking", out var thought))
                     return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, thought.GetString() ?? "");
             }
-            if (type == "result" && root.TryGetProperty("is_error", out var failed) && failed.ValueKind == JsonValueKind.True)
-                return new ProviderStreamEvent(ProviderStreamEventKind.Error,
-                    RemoveClaudeMetering(root));
+            if (type == "result")
+            {
+                // Some SDK errors arrive in success-shaped results. Never
+                // present their raw diagnostic as an assistant reply.
+                if (HasClaudeTerminalApiFailure(root))
+                    return new ProviderStreamEvent(ProviderStreamEventKind.Error, "Claude API 请求失败。");
+                if (root.TryGetProperty("is_error", out var failed) && failed.ValueKind == JsonValueKind.True)
+                    return new ProviderStreamEvent(ProviderStreamEventKind.Error, RemoveClaudeMetering(root));
+            }
             if (type == "assistant" &&
                 root.TryGetProperty("message", out var msg) &&
                 msg.TryGetProperty("content", out var content) &&

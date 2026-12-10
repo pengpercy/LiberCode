@@ -75,7 +75,7 @@ public sealed partial class MainWindowViewModel
     private FileTreeNode? _selectedFileTreeNode;
     private string _fileTreeLoadedRoot = "";
     private HashSet<string> _gitignoreNames = new(StringComparer.OrdinalIgnoreCase);
-    private int _fileSearchVersion;
+    private readonly FileTreeSearchDisplayOwner _fileSearchOwner = new();
 
     public ObservableCollection<FileTreeNode> VisibleFileTreeNodes { get; } = [];
 
@@ -91,21 +91,20 @@ public sealed partial class MainWindowViewModel
 
     partial void OnFileTreeSearchQueryChanged(string value)
     {
+        var version = _fileSearchOwner.Advance();
         if (string.IsNullOrWhiteSpace(value))
         {
             RebuildVisibleFileTree();
             return;
         }
 
-        var query = value.Trim();
-        var version = ++_fileSearchVersion;
+        var query = new ProjectFileNameSearch(value);
         var root = InspectorWorkingDirectory;
         if (IsStaticPreview)
         {
             VisibleFileTreeNodes.Clear();
             foreach (var file in InspectorFiles.Where(f =>
-                f.FileName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                f.FullPath.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                query.Matches(f.FileName) || query.Matches(f.FullPath)))
             {
                 VisibleFileTreeNodes.Add(new FileTreeNode(file.FileName, file.FullPath, file.FullPath, false, 0, false));
             }
@@ -150,8 +149,7 @@ public sealed partial class MainWindowViewModel
 
     private List<FileTreeNode> EnumerateDirectoryNodes(string root, string directory, int depth)
     {
-        var dirs = new List<FileTreeNode>();
-        var files = new List<FileTreeNode>();
+        var nodes = new List<FileTreeNode>();
         try
         {
             foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
@@ -162,16 +160,13 @@ public sealed partial class MainWindowViewModel
                 var rel = Path.GetRelativePath(root, entry);
                 var dimmed = DefaultDimmedNames.Contains(name) || _gitignoreNames.Contains(name);
                 var node = new FileTreeNode(name, entry, rel, isDir, depth, dimmed);
-                if (isDir) dirs.Add(node);
-                else files.Add(node);
+                nodes.Add(node);
             }
         }
         catch { /* Ignore inaccessible directories */ }
 
-        dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-        files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-        dirs.AddRange(files);
-        return dirs;
+        nodes.Sort((a, b) => FileTreeDisplayOrder.Compare(a.Name, a.IsDirectory, b.Name, b.IsDirectory));
+        return nodes;
     }
 
     private static HashSet<string> LoadTopLevelGitignoreNames(string root)
@@ -210,7 +205,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task SearchWorkspaceFilesAsync(string root, string query, int version)
+    private async Task SearchWorkspaceFilesAsync(string root, ProjectFileNameSearch query, long version)
     {
         var results = new List<FileTreeNode>(64);
         var pending = new Queue<string>();
@@ -218,7 +213,7 @@ public sealed partial class MainWindowViewModel
 
         while (pending.Count > 0 && results.Count < 80)
         {
-            if (version != _fileSearchVersion) return;
+            if (!_fileSearchOwner.IsCurrent(version)) return;
             var dir = pending.Dequeue();
             IEnumerable<string> entries;
             try { entries = Directory.EnumerateFileSystemEntries(dir); }
@@ -226,7 +221,7 @@ public sealed partial class MainWindowViewModel
 
             foreach (var entry in entries)
             {
-                if (version != _fileSearchVersion) return;
+                if (!_fileSearchOwner.IsCurrent(version)) return;
                 var name = Path.GetFileName(entry);
                 if (string.IsNullOrEmpty(name)) continue;
                 var isDir = Directory.Exists(entry);
@@ -238,7 +233,7 @@ public sealed partial class MainWindowViewModel
                 else
                 {
                     var rel = Path.GetRelativePath(root, entry);
-                    if (rel.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    if (query.Matches(rel))
                     {
                         results.Add(new FileTreeNode(rel, entry, rel, false, 0, false));
                         if (results.Count >= 80) break;
@@ -249,7 +244,8 @@ public sealed partial class MainWindowViewModel
 
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (version != _fileSearchVersion) return;
+            if (!_fileSearchOwner.IsCurrent(version) ||
+                !string.Equals(root, InspectorWorkingDirectory, StringComparison.Ordinal)) return;
             VisibleFileTreeNodes.Clear();
             foreach (var item in results)
                 VisibleFileTreeNodes.Add(item);

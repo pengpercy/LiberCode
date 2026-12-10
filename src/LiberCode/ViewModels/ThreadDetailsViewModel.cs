@@ -49,22 +49,29 @@ public sealed partial class MainWindowViewModel
 
     public void RefreshThreadDetails()
     {
+        var version = ++_detailsRefreshVersion;
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
         {
-            IsDetailsGitAvailable = false;
+            TryPublishThreadDetailsGitAvailability(version, false);
             return;
         }
 
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
         {
-            IsDetailsGitAvailable = false;
+            TryPublishThreadDetailsGitAvailability(version, false);
             return;
         }
 
-        var version = ++_detailsRefreshVersion;
         _ = Task.Run(() => LoadThreadDetailsGitAndPrAsync(root, version));
+    }
+
+    private bool TryPublishThreadDetailsGitAvailability(int version, bool available)
+    {
+        if (version != _detailsRefreshVersion) return false;
+        IsDetailsGitAvailable = available;
+        return true;
     }
 
     private async Task LoadThreadDetailsGitAndPrAsync(string root, int version)
@@ -75,10 +82,7 @@ public sealed partial class MainWindowViewModel
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             if (string.IsNullOrWhiteSpace(branch))
             {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (version == _detailsRefreshVersion) IsDetailsGitAvailable = false;
-                });
+                Dispatcher.UIThread.Post(() => TryPublishThreadDetailsGitAvailability(version, false));
                 return;
             }
 
@@ -89,8 +93,7 @@ public sealed partial class MainWindowViewModel
 
             Dispatcher.UIThread.Post(() =>
             {
-                if (version != _detailsRefreshVersion) return;
-                IsDetailsGitAvailable = true;
+                if (!TryPublishThreadDetailsGitAvailability(version, true)) return;
                 DetailsBranchName = branch;
                 DetailsCompareRefLabel = $"{UiText.T("对比")} origin/{branch}";
                 DetailsAddedLabel = $"+{added:N0}";

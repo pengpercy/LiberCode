@@ -24,13 +24,22 @@ public readonly record struct ProviderPlanDisplay(string? Title, string Body)
             else if (TranscriptMarkdown.ReadFence(line) is { } opener) fence = opener;
             else if (line.Length - left.Length <= 3 && left.StartsWith("<!--", StringComparison.Ordinal))
                 inComment = left.IndexOf("-->", StringComparison.Ordinal) < 0;
-            else if (AtxText(line) is { } title)
+            else
             {
-                var tail = SkipBlankRows(raw, next, cancellation);
-                if (tail < raw.Length &&
-                    string.Equals(AtxText(ReadLine(raw, tail, out var afterSummary)), "Summary", StringComparison.OrdinalIgnoreCase))
-                    tail = SkipBlankRows(raw, afterSummary, cancellation);
-                return new(title, hasPreamble ? string.Concat(raw.AsSpan(0, row), raw.AsSpan(tail)) : raw[tail..]);
+                var headingEnd = next;
+                var title = AtxText(line) ?? (!hasPreamble ? SetextText(line, raw, next, out headingEnd) : null);
+                if (title is not null)
+                {
+                    var tail = SkipBlankRows(raw, headingEnd, cancellation);
+                    if (tail < raw.Length)
+                    {
+                        var summaryLine = ReadLine(raw, tail, out var afterSummary);
+                        var summary = AtxText(summaryLine) ?? SetextText(summaryLine, raw, afterSummary, out afterSummary);
+                        if (string.Equals(summary, "Summary", StringComparison.OrdinalIgnoreCase))
+                            tail = SkipBlankRows(raw, afterSummary, cancellation);
+                    }
+                    return new(title, hasPreamble ? string.Concat(raw.AsSpan(0, row), raw.AsSpan(tail)) : raw[tail..]);
+                }
             }
             hasPreamble |= !line.Trim().IsEmpty;
             row = next;
@@ -57,6 +66,28 @@ public readonly record struct ProviderPlanDisplay(string? Title, string Body)
         next = start + length + 1;
         if (rest[length] == '\r' && next < raw.Length && raw[next] == '\n') next++;
         return rest[..length];
+    }
+
+    // A single top-level plain title followed by '=' or '-' is also a
+    // heading. Do not reinterpret later preamble text, list items, quote or
+    // code block lines as a multi-line Markdown heading.
+    private static string? SetextText(ReadOnlySpan<char> line, string raw, int next, out int end)
+    {
+        end = next;
+        if (next >= raw.Length) return null;
+        var text = line.TrimStart(' ');
+        if (line.Length - text.Length > 3 || text.IsEmpty || !char.IsLetterOrDigit(text[0])) return null;
+        var marker = 0;
+        while (marker < text.Length && char.IsAsciiDigit(text[marker])) marker++;
+        if (marker > 0 && marker + 1 < text.Length && text[marker] is '.' or ')' &&
+            text[marker + 1] is ' ' or '\t') return null;
+
+        var underline = ReadLine(raw, next, out var afterUnderline);
+        var marks = underline.TrimStart(' ').TrimEnd(" \t");
+        if (underline.Length - underline.TrimStart(' ').Length > 3 || marks.IsEmpty ||
+            marks[0] is not ('=' or '-') || marks[1..].IndexOfAnyExcept(marks[0]) >= 0) return null;
+        end = afterUnderline;
+        return text.Trim().ToString();
     }
 
     private static string? AtxText(ReadOnlySpan<char> raw)

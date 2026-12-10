@@ -9,6 +9,7 @@ public sealed partial class ProviderSetup
     private const string OpenCodeCliMissing = "未安装 OpenCode CLI（`opencode`），或它不在 PATH 上。";
     private const string OpenCodeAuthRejected = "OpenCode 服务器拒绝了身份验证。请检查服务器 URL 和密码。";
     private const string OpenCodeConnectionFailed = "无法连接到配置的 OpenCode 服务器。";
+    private const string OpenCodeV2CatalogUnavailable = "已识别 OpenCode 2.x 服务器，但此连接暂不支持读取 2.x 模型目录。";
     private const string OpenCodeServerNoProviders = "已连接到配置的 OpenCode 服务器，但它未报告任何已连接的上游提供方。";
     private const string OpenCodeLocalNoProviders = "OpenCode 可用，但未报告任何已连接的上游提供方。";
     private const string OpenCodeEmptyModels = "OpenCode 上游提供方已连接，但尚未列出任何模型。";
@@ -53,6 +54,31 @@ public sealed partial class ProviderSetup
             using (var healthDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 healthDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                using (var infoRequest = OpenCodeProbeRequest(url, "/api/info", password))
+                using (var info = await client.SendAsync(infoRequest, HttpCompletionOption.ResponseHeadersRead, healthDeadline.Token))
+                {
+                    if (IsOpenCodeAuthRejection(info.StatusCode))
+                        return Result(ProviderHealth.SignedOut, OpenCodeAuthRejected);
+
+                    if (info.StatusCode == HttpStatusCode.OK &&
+                        string.Equals(info.Content.Headers.ContentType?.MediaType, "application/json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            using var infoJson = await ReadOpenCodeProbeJsonAsync(info, 16 * 1024, healthDeadline.Token);
+                            if (infoJson is not null && TryReadOpenCodeV2InfoVersion(infoJson.RootElement) is { } version)
+                            {
+                                // The 2.x catalog does not have the v1 /provider schema.
+                                healthyVersion = version;
+                                return Result(ProviderHealth.ModelCatalogUnavailable, OpenCodeV2CatalogUnavailable);
+                            }
+                        }
+                        catch (JsonException)
+                        {
+                            // An unrecognized optional info response cannot identify this server.
+                        }
+                    }
+                }
                 using var healthRequest = OpenCodeProbeRequest(url, "/global/health", password);
                 using var health = await client.SendAsync(healthRequest, HttpCompletionOption.ResponseHeadersRead, healthDeadline.Token);
                 if (IsOpenCodeAuthRejection(health.StatusCode))
@@ -123,6 +149,60 @@ public sealed partial class ProviderSetup
         {
             return Result(ProviderHealth.Unverified, OpenCodeConnectionFailed);
         }
+    }
+
+    private static string? TryReadOpenCodeV2InfoVersion(JsonElement info)
+    {
+        var pid = Field(info, "pid");
+        if (pid.ValueKind != JsonValueKind.Number || !pid.TryGetInt32(out var parsedPid) || parsedPid <= 0)
+            return null;
+        var version = Text(info, "version").Trim();
+        if (version.Length is 0 or > 128 || !OpenCodeServerVersion().IsMatch(version))
+            return null;
+        var triple = version.TrimStart('v').Split('-', '+')[0];
+        return Version.TryParse(triple, out var parsed) && parsed.Build >= 0 && parsed.Major >= 2 ? version : null;
+    }
+
+    internal sealed record OpenCodeV2CatalogLabel(string ProviderId, string ModelId, string Name,
+        string? ProviderName, bool IsDeprecated);
+
+    // A passive projection of an already decoded catalog. This is not a
+    // ModelDescriptor and must not publish a selectable configured 2.x model
+    // while the configured-server sender only implements the older protocol.
+    internal static IReadOnlyList<OpenCodeV2CatalogLabel> ProjectOpenCodeV2CatalogLabels(
+        JsonElement modelsEnvelope, JsonElement providersEnvelope)
+    {
+        var rows = Field(modelsEnvelope, "data");
+        if (rows.ValueKind != JsonValueKind.Array) return [];
+        var providerNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Field(providersEnvelope, "data") is { ValueKind: JsonValueKind.Array } providers)
+        {
+            foreach (var provider in providers.EnumerateArray().Take(4096))
+            {
+                var id = CatalogLabel(provider, "id");
+                var name = CatalogLabel(provider, "name");
+                if (id is not null && name is not null) providerNames.TryAdd(id, name);
+            }
+        }
+
+        var labels = new List<OpenCodeV2CatalogLabel>();
+        var seen = new HashSet<(string Provider, string Model)>();
+        foreach (var model in rows.EnumerateArray().Take(4096))
+        {
+            var providerId = CatalogLabel(model, "providerID");
+            var modelId = CatalogLabel(model, "id");
+            var name = CatalogLabel(model, "name");
+            if (providerId is null || modelId is null || name is null || !seen.Add((providerId, modelId))) continue;
+            labels.Add(new(providerId, modelId, name, providerNames.GetValueOrDefault(providerId),
+                Text(model, "status") == "deprecated"));
+        }
+        return labels;
+    }
+
+    private static string? CatalogLabel(JsonElement row, string property)
+    {
+        var value = Text(row, property).Trim();
+        return value.Length is > 0 and <= 256 && !value.Any(char.IsControl) ? value : null;
     }
 
 }

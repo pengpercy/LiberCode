@@ -105,6 +105,8 @@ public sealed class ProviderStartupIntegrationTests
             "Loopback", "", false, false, [], config);
 
         var detection = setup.DetectAsync(instance, "fixture-pass", token);
+        // A configured v1 server does not expose v2 metadata.
+        await RespondAsync("GET /root/api/info", "{}", "404 Not Found");
         await RespondAsync("GET /root/global/health", """{"healthy":true,"version":"1.2.3"}""");
         await RespondAsync("GET /root/provider", """{"connected":["fixture"],"all":[{"id":"fixture","name":"Fixture","models":{"model":{"id":"model","name":"Model"}}}]}""");
         var detected = await detection;
@@ -131,13 +133,13 @@ public sealed class ProviderStartupIntegrationTests
         Assert.Contains(events, item => item.Kind == ProviderStreamEventKind.Completed);
         Assert.Contains(events, item => item.Kind == ProviderStreamEventKind.TextDelta && item.Text == "ok");
 
-        async Task<string> RespondAsync(string route, string result)
+        async Task<string> RespondAsync(string route, string result, string status = "200 OK")
         {
             using var client = await listener.AcceptTcpClientAsync(token);
             var input = await ReadRequestAsync(client, route);
             var payload = Encoding.UTF8.GetBytes(result);
             await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(
-                $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {payload.Length}\r\n\r\n"), token);
+                $"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {payload.Length}\r\n\r\n"), token);
             await client.GetStream().WriteAsync(payload, token);
             return input;
         }

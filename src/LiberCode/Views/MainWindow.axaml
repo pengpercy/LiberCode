@@ -144,7 +144,8 @@
                             IsVisible="{Binding HasUpdateAvailable}"
                             Content="{Binding UpdatePillText}"
                             AutomationProperties.Name="{Binding UpdatePillText}"
-                            ToolTip.Tip="{local:UiString '有可用更新，点击查看详情'}">
+                            ToolTip.Tip="{Binding UpdatePillTooltip}"
+                            AutomationProperties.HelpText="{Binding UpdatePillTooltip}">
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="appUpdatePopup" Opening="PrepareUpdateFlyout">
                                 <views:AppUpdateCard />

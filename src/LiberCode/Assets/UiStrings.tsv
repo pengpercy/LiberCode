@@ -29,6 +29,7 @@
 显示	View
 最大化检查器	Maximize right sidebar
 有可用更新，点击查看详情	An update is available
+下载未完成，点击查看详情并重试	Download didn’t finish. Open update details to retry.
 检查器	Right sidebar
 添加项目	Add project
 立即更新	Update now
@@ -558,6 +559,8 @@ Registry 智能体 ID（可选）	Registry agent ID (optional)
 点击右上角「添加提供方」，选择并配置你需要使用的模型提供方。	Choose Add provider to set up an agent for this device.
 登录方式	Sign-in method
 移除实例	Remove instance
+移除提供方实例？	Remove provider instance?
+这会移除该实例的配置和此应用保存的凭据。	This removes the instance configuration and credentials saved by this app.
 继续	Continue
 自定义模型 ID	Custom model IDs
 设置范围	Settings scope
@@ -1206,6 +1209,7 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 不选项目时显示全部；只影响侧栏。	Select no projects to show all. This only affects the sidebar.
 GitHub CLI 请求已取消。	The GitHub CLI request was cancelled.
 GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。	GitHub CLI is signed out or its credentials have expired. Check the sign-in status on the device running gh.
+已达到 GitHub 请求上限。请在限额重置后重试。	GitHub rate limit reached. Try again after the limit resets.
 无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。	Couldn't read the GitHub repository. Check repository access and your network connection.
 应用筛选	Apply filter
 恢复上次有效地址	Restore last valid address
@@ -1574,6 +1578,7 @@ Webhook 地址	Webhook URL
 已达到用量限制。	Usage limit reached.
 已达到用量限制。请在 {0} 后重试。	Usage limit reached. Retry after {0}.
 明天 {0}	tomorrow at {0}
+昨天 {0}	yesterday at {0}
 用量限制	Usage limits
 限额重置后自动继续	Resume after usage limits
 休眠至限额重置	Snooze until limits reset

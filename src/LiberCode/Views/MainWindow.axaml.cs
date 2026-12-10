@@ -236,12 +236,7 @@ public partial class MainWindow : Window
     {
         if (sender is SettingsViewModel settings && args.PropertyName == nameof(SettingsViewModel.DeviceTheme) &&
             Application.Current is { } app)
-            app.RequestedThemeVariant = settings.DeviceTheme switch
-            {
-                "浅色" => ThemeVariant.Light,
-                "深色" => ThemeVariant.Dark,
-                _ => ThemeVariant.Default
-            };
+            app.RequestedThemeVariant = App.ResolveDeviceTheme(settings.DeviceTheme);
     }
 
     private void ShowSettings(MainWindowViewModel workspace)

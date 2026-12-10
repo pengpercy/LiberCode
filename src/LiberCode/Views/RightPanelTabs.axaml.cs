@@ -57,18 +57,30 @@ public partial class RightPanelTabs : UserControl
 
     private void HandleLauncherShortcut(object? sender, KeyEventArgs args)
     {
-        if (_workspace is not { IsInspectorGuide: true } workspace || args.KeyModifiers != KeyModifiers.None)
+        if (_workspace is not { } workspace ||
+            ClassifyLauncherKey(workspace.IsInspectorGuide, args.Key, args.KeyModifiers, args.KeySymbol) is not { } tab)
             return;
-        var tab = args.Key switch
+        workspace.SelectInspectorTabCommand.Execute(tab);
+        args.Handled = true;
+    }
+
+    internal static string? ClassifyLauncherKey(bool isGuide, Key key, KeyModifiers modifiers, string? symbol)
+    {
+        if (!isGuide || modifiers is not (KeyModifiers.None or KeyModifiers.Shift))
+            return null;
+        if (modifiers == KeyModifiers.Shift)
+        {
+            // Only a shifted ASCII letter qualifies; don't capture punctuation or layout text.
+            if (symbol is not { Length: 1 } || !char.IsAsciiLetterUpper(symbol[0]) ||
+                !string.Equals(key.ToString(), symbol, StringComparison.Ordinal))
+                return null;
+        }
+
+        return key switch
         {
             Key.B => "Preview", Key.T => "Terminal", Key.F => "Files", Key.D => "Diff",
             Key.P => "PR", Key.L => "Linked", Key.G => "GitLab", Key.M => "Devices", Key.S => "Side Thread", _ => null
         };
-        if (tab is not null)
-        {
-            workspace.SelectInspectorTabCommand.Execute(tab);
-            args.Handled = true;
-        }
     }
 
     private void EnableTabDrag(object? sender, RoutedEventArgs args)

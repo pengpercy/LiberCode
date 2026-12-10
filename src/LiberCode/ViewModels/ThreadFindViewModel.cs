@@ -18,6 +18,8 @@ public sealed partial class MainWindowViewModel
     private bool _threadFindHasMore;
     private ThreadFindHit[] _threadFindHits = [];
     private int _threadFindIndex;
+    private long _threadFindNavigation;
+    private ThreadFindAnnouncement? _threadFindAnnouncement;
     private ChatTurnViewModel? _markedFindTurn;
 
     internal event Action? ThreadFindFocusRequested;
@@ -55,6 +57,24 @@ public sealed partial class MainWindowViewModel
         _ => "",
     };
 
+    public string ThreadFindAnnouncementText => _threadFindAnnouncement?.Text ?? "";
+
+    private void PublishFindAnnouncement(bool settled, bool provisional = false)
+    {
+        var previous = ThreadFindAnnouncementText;
+        _threadFindAnnouncement = ThreadFindAnnouncement.Next(
+            _threadFindAnnouncement, _threadFindNavigation, ThreadFindCount, settled, provisional);
+        if (ThreadFindAnnouncementText != previous)
+            OnPropertyChanged(nameof(ThreadFindAnnouncementText));
+    }
+
+    private void ClearFindAnnouncement()
+    {
+        var previous = ThreadFindAnnouncementText;
+        _threadFindAnnouncement = null;
+        if (previous.Length != 0) OnPropertyChanged(nameof(ThreadFindAnnouncementText));
+    }
+
     [RelayCommand]
     private void RetryThreadFind()
     {
@@ -81,19 +101,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        // The sidebar can match several separate words. Find opens on the spelling visible in the excerpt.
-        var phrase = query.Trim().Trim('"', '“', '”');
-        if (!ThreadFind.Occurrences(hit.Snippet, phrase).Any())
-        {
-            var word = phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries).OrderByDescending(word => word.Length).FirstOrDefault();
-            if (word is not null)
-            {
-                var spans = new ThreadSearchQuery(word).HighlightSpans(hit.Snippet);
-                phrase = spans.Count == 0 ? word : hit.Snippet.Substring(spans[0].Start, spans[0].Length);
-            }
-        }
-
-        ThreadFindQuery = phrase;
+        ThreadFindQuery = ThreadSearchQuery.FindQueryForMessageMatch(hit.Snippet, query);
         QueueThreadFind(hit.TurnId, hit.IsUser);
         ThreadFindFocusRequested?.Invoke();
     }
@@ -117,6 +125,7 @@ public sealed partial class MainWindowViewModel
         if (query.Length == 0)
         {
             ClearThreadFindHits();
+            ClearFindAnnouncement();
             return;
         }
 
@@ -130,6 +139,11 @@ public sealed partial class MainWindowViewModel
         _threadFindSearch = source;
         _threadFindFailed = false;
         IsThreadFindPending = true;
+        if (!preserveSelection)
+        {
+            _threadFindNavigation++;
+            PublishFindAnnouncement(settled: true, provisional: true);
+        }
         NotifyFindCount();
         _ = RunThreadFindAsync();
 
@@ -180,6 +194,7 @@ public sealed partial class MainWindowViewModel
                         _threadFindSearch = null;
                         IsThreadFindPending = false;
                         NotifyFindCount();
+                        PublishFindAnnouncement(settled: true);
                     }
                 }
             }
@@ -248,8 +263,10 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void MoveThreadFind(int direction)
     {
-        if (HasThreadFindMatches)
-            SetThreadFindIndex(ThreadFindFeedback.Step(_threadFindIndex, _threadFindHits.Length, direction));
+        if (!HasThreadFindMatches) return;
+        _threadFindNavigation++;
+        SetThreadFindIndex(ThreadFindFeedback.Step(_threadFindIndex, _threadFindHits.Length, direction));
+        PublishFindAnnouncement(settled: true);
     }
 
     private void SetThreadFindIndex(int index, bool scroll = true)
@@ -338,5 +355,6 @@ public sealed partial class MainWindowViewModel
         IsThreadFindOpen = false;
         ThreadFindQuery = "";
         ClearThreadFindHits();
+        ClearFindAnnouncement();
     }
 }

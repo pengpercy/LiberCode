@@ -28,7 +28,8 @@ public sealed partial class MainWindowViewModel
                 NeedsReview = row.Claimed,
                 NeedsContentReview = row.ReviewCommandOnRestart || StoredComposerPrompt.RequiresCommandReview(row.Text) ||
                     row.ReplyTurnId is not null && reply is null,
-                SavedQueueOrder = row.QueueOrder
+                SavedQueueOrder = row.QueueOrder,
+                SavedQueueReplyKey = row.ReplyTurnId
             });
         }
         foreach (var queue in _queues.Values)

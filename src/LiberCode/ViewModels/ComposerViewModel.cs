@@ -89,6 +89,7 @@ public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSub
     public bool NeedsReview { get; init; }
     public bool NeedsContentReview { get; init; }
     public long SavedQueueOrder { get; init; }
+    internal string? SavedQueueReplyKey { get; init; }
     private string PreviewText => Text.Length > 0
         ? ComposerInlineTokens.FileLinksToPlainText(ComposerInlineSkills.ProjectPreview(Text,
             Submission.ProviderId == Selection.InstanceId ? Submission.Actions.Where(action => action.IsSkill).ToArray() : [],
@@ -226,10 +227,29 @@ public sealed partial class MainWindowViewModel
 
     public RuntimeMode DefaultRuntimeMode => Settings.DefaultPermission;
     private bool _draftRuntimeModeChosen;
-    public string ActiveModelTriggerLabel => _unavailablePickerModel is { } unavailable
-        ? $"{unavailable.Model.Label} · {UiText.T("不可用")}"
-        : SelectedModel is not { } model ? UiText.T("选择模型")
-        : Settings.ShowEffort && !AreSelectedModelOptionsUnknown && SelectedEffort.Length > 0 ? $"{model.Label} · {SelectedEffort}" : model.Label;
+    public string ActiveModelTriggerLabel
+    {
+        get
+        {
+            if (_unavailablePickerModel is { } unavailable)
+                return $"{unavailable.Model.Label} · {UiText.T("不可用")}";
+            if (SelectedModel is not { } model) return UiText.T("选择模型");
+            if (!Settings.ShowEffort || AreSelectedModelOptionsUnknown) return model.Label;
+
+            var effortLabel = SelectedEffort;
+            if (model.Driver == ProviderDriverKind.Pi && model.EffortLevels.Any(level => !string.IsNullOrWhiteSpace(level)))
+            {
+                // Pi may report reasoning capability without a current or default level.
+                // The name is a passive hint, not a level or a selection override.
+                effortLabel = model.EffortLevels.Contains(SelectedEffort, StringComparer.Ordinal) && SelectedEffort.Length > 0
+                    ? new PickerEffort(SelectedEffort, false,
+                        model.EffortOptions?.FirstOrDefault(option => option.Id == SelectedEffort)?.Label is { Length: > 0 } label
+                            ? label : null).DisplayLabel
+                    : "Thinking";
+            }
+            return effortLabel.Length == 0 ? model.Label : $"{model.Label} · {effortLabel}";
+        }
+    }
     public bool HasEffortLevels => !AreSelectedModelOptionsUnknown &&
         SelectedModel is { EffortLevels.Count: > 0 } or { SupportsThinkingToggle: true };
     public bool HasNoPickerEffort => !HasEffortLevels;
@@ -583,6 +603,7 @@ public sealed partial class MainWindowViewModel
             effortRows.Add(new PickerEffort("off", _selectedThinking == false, UiText.T("停用")));
         }
         SyncVisibleRows(PickerEfforts, effortRows);
+        RefreshPickerReasoningBars();
         RefreshPickerContext();
         RefreshPickerSpeeds();
         RefreshPickerUpdateNotices(availableProviders, browsing, term);
@@ -605,8 +626,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private static ModelDescriptor? FindPickerModel(ProviderInstanceInfo? provider, string id) =>
-        provider?.Models.FirstOrDefault(model => model.Id == id)
-        ?? provider?.Models.FirstOrDefault(model => model.Aliases?.Contains(id, StringComparer.Ordinal) == true);
+        ProviderModelAliasLookup.Resolve(provider, id);
 
     private bool IsFavorite(ProviderInstanceInfo provider, ModelDescriptor model) =>
         ModelFavoriteCatalog.IsFavorite(_favorites, provider, model);
@@ -1119,8 +1139,9 @@ public sealed partial class MainWindowViewModel
         if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
         ConsumeProjectComposerDraft(starterDraft, submission);
 
-        bool DraftStillOwned() => ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit &&
-            ComposerText == originalText && Equals(ReplyDraft, submission.ReplyTo) && Attachments.SequenceEqual(submission.Attachments);
+        bool DraftStillOwned() => ComposerDraftOwnership.IsUnchanged(originatingContext, ComposerContextId,
+            originatingVisit, _composerDraftVisit, originalText, ComposerText, submission.ReplyTo, ReplyDraft,
+            submission.Attachments, Attachments);
 
         bool StoppedFollowUp()
         {
@@ -1210,10 +1231,15 @@ public sealed partial class MainWindowViewModel
     private void CancelQueuedPrompt(QueuedPrompt prompt)
     {
         if (!QueuedPrompts.Contains(prompt)) return;
+        if (prompt.Submission.ComposerQueueId is { } id && PersistentEngine is { } store && ActiveThread is { } thread)
+        {
+            var expected = ToStoredPrompt(thread.ThreadId, prompt) with { Id = id };
+            if (expected.ReplyTurnId is null && prompt.SavedQueueReplyKey is { } savedReply)
+                expected = expected with { ReplyTurnId = savedReply };
+            if (!SaveComposerQueueChange(() => store.TryRemoveComposerPrompt(expected))) return;
+        }
         if (prompt.Submission.ThreadDelivery is { } delivery)
             _threadMailbox.CancelIfQueued(delivery.RunId);
-        if (prompt.Submission.ComposerQueueId is { } id && PersistentEngine is { } store && ActiveThread is { } thread &&
-            !SaveComposerQueueChange(() => store.RemoveComposerPrompt(thread.ThreadId, id))) return;
         QueuedPrompts.Remove(prompt);
         NotifyQueue();
     }

@@ -482,13 +482,21 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             return ("", "无法启动 GitHub CLI (gh)。请确认已安装 gh，且项目目录存在。");
         }
     }
-    private static string GitHubCliFailure(int exitCode, string standardError)
+    private static readonly Regex RateLimitFailure = new(
+        @"\b(?:rate limit|rate[-_]limited|too many requests)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    internal static string GitHubCliFailure(int exitCode, string standardError)
     {
         // Use gh's auth exit status and narrowly defined legacy/HTTP signals.
         // A generic 403 can be rate limiting, authorization, or policy, not sign-out.
         if (exitCode == 2) return "GitHub CLI 请求已取消。";
         if (exitCode == 4 || standardError.Split('\n').Any(IsAuthenticationFailure))
             return "GitHub CLI 未登录，或当前凭据已失效。请在运行 gh 的设备检查登录状态。";
+        // Inspect only the reason. Never return the wrapped URL, request
+        // detail, exception type or arbitrary stderr to the inspector.
+        if (RateLimitFailure.IsMatch(standardError))
+            return "已达到 GitHub 请求上限。请在限额重置后重试。";
         // CLI output can contain account names, remote URLs, or credentials.
         // Present a fixed status rather than forwarding raw stderr to the inspector.
         return "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。";

@@ -70,7 +70,7 @@ public sealed partial class MainWindowViewModel
         const int characterLimit = 64 * 1024;
         var length = Math.Min(preview.Text.Length, characterLimit);
         if (length < preview.Text.Length && char.IsHighSurrogate(preview.Text[length - 1])) length--;
-        var rows = preview.Text[..length].ReplaceLineEndings("\n").Split('\n');
+        var rows = PreviewTextDecoder.SplitSourceLines(preview.Text.AsSpan(0, length));
         var output = string.Join('\n', rows.Take(200).Select((line, index) => $"{index + 1,4}  {line}"));
         if (preview.Truncated || length < preview.Text.Length || rows.Length > 200)
             output += "\n" + UiText.T("预览已截断。");

@@ -109,7 +109,7 @@ public sealed partial class ProviderSetup
         foreach (var image in files.Where(file => file.IsImage))
         {
             var bytes = await File.ReadAllBytesAsync(image.FilePath, ct);
-            images.Add("{\"type\":\"image\",\"mimeType\":" + Quote(image.MimeType) + ",\"data\":" + Quote(Convert.ToBase64String(bytes)) + "}");
+            images.Add(PiImagePresentation(bytes, image.MimeType));
         }
         var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
         yield return new(ProviderStreamEventKind.PermissionNotice, "Pi 会显示扩展发出的确认请求。其他操作由 Pi 的原生规则管理。");
@@ -151,7 +151,7 @@ public sealed partial class ProviderSetup
                     case "tool_execution_end":
                         var name = Text(frame, "toolName");
                         yield return new(Text(frame, "type") == "tool_execution_start" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
-                            name, name, ActivityId: Text(frame, "toolCallId"));
+                            name, name, ActivityId: Text(frame, "toolCallId"), ToolFailed: PiToolFailed(frame));
                         break;
                     case "response" when Text(frame, "command") == "prompt" &&
                         (activeCompact is null || Text(frame, "id") == "prompt") && Field(frame, "success").ValueKind == JsonValueKind.False:

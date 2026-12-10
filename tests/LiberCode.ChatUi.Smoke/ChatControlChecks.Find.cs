@@ -88,10 +88,23 @@ internal static partial class ChatControlChecks
             input.Text = "aa";
             WaitFor(() => !vm.IsThreadFindPending && vm.HasThreadFindMatches, "Find finds both nonoverlapping pairs");
             Require(vm.ThreadFindCount == "1/2", "repeated native text does not produce overlapping hits");
+            var announcement = timeline.FindControl<TextBlock>("ThreadFindAnnouncementRegion")!;
+            Require(announcement.Text == "1/2", "the real Find live region publishes the first settled result");
+
+            // A revised synthetic transcript uses the same preserve-selection path as a live refresh.
+            engine.AppendTurn(thread.ThreadId, "aa", "", Selection);
+            vm.ActiveThread = engine.GetThread(thread.ThreadId);
+            WaitFor(() => !vm.IsThreadFindPending && vm.ThreadFindCount == "1/3", "revised transcript refreshes visible count");
+            Require(announcement.Text == "1/2", "a passive refresh does not repeat the settled announcement");
+
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Pump(80);
+            Require(announcement.Text == "2/3", "explicit navigation announces the updated count");
 
             vm.CloseThreadFindCommand.Execute(null);
             Pump(60);
-            Require(!input.IsEffectivelyVisible && vm.ThreadFindCount == "" && string.IsNullOrEmpty(bubble.FindQuery),
+            Require(!input.IsEffectivelyVisible && vm.ThreadFindCount == "" && string.IsNullOrEmpty(announcement.Text) && string.IsNullOrEmpty(bubble.FindQuery),
                 "closing Find hides the count and clears highlight");
         }
         finally { window.Close(); }

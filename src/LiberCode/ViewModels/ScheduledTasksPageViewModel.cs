@@ -374,8 +374,8 @@ public sealed partial class ScheduledTasksPageViewModel(
         Trigger = record?.TriggerKind ?? ScheduleTriggerKind.FixedTime;
         ScheduleValue = record is null ? GetDefaultScheduleValue(Trigger) : Trigger switch
         {
-            ScheduleTriggerKind.Interval => ((record.IntervalMs ?? 60_000) / 60_000).ToString(CultureInfo.InvariantCulture),
-            ScheduleTriggerKind.Once => record.RunAt is { } at ? store!.ToLocalTime(at).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "",
+            ScheduleTriggerKind.Interval => ScheduledIntervalEditorText.Format(record.IntervalMs),
+            ScheduleTriggerKind.Once => record.RunAt is { } at ? store!.FormatOnceEditorTime(at) : "",
             _ => record.TimeOfDay ?? "09:00"
         };
         foreach (var day in Weekdays) day.Selected = ((record?.WeekdayMask ?? 127) & day.Bit) != 0;
@@ -517,13 +517,11 @@ public sealed partial class ScheduledTasksPageViewModel(
                 time = tod.ToString("HH:mm", CultureInfo.InvariantCulture);
                 days = Weekdays.Where(day => day.Selected).Aggregate(0, (mask, day) => mask | day.Bit);
             }
-            if (Trigger == ScheduleTriggerKind.Once && DateTime.TryParseExact(entered, "yyyy-MM-dd HH:mm",
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var wall))
+            if (Trigger == ScheduleTriggerKind.Once)
             {
-                var previous = _baseline?.Definition.RunAt;
-                once = previous is { } p && store.ToLocalTime(p).DateTime == wall ? p : store.FromLocalTime(wall);
-                if (once is { } timePoint && timePoint <= store.UtcNow &&
-                    (previous != once || _baseline?.Definition.TriggerKind != ScheduleTriggerKind.Once))
+                var previous = _baseline?.Definition is { TriggerKind: ScheduleTriggerKind.Once } priorOnce ? priorOnce.RunAt : null;
+                once = store.ParseOnceEditorTime(entered, previous);
+                if (once is { } timePoint && timePoint <= store.UtcNow && previous != once)
                     once = null;
             }
             if (Trigger == ScheduleTriggerKind.Interval && interval is null || Trigger == ScheduleTriggerKind.FixedTime &&

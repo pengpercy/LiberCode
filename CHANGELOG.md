@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.37
+
+### 中文
+
+- 优化会话侧栏和消息时间线的选择、定位与搜索，改进 Markdown 表格与代码块复制，以及排队消息的编辑与草稿恢复。
+- 改进文件树检索，保留差异和 PR 面板的阅读位置，并优化终端的焦点切换与文本选择。
+- 改进模型查找、推理等级展示、提供方状态与错误提示，并优化设置搜索、本地会话导入和更新说明。
+
+### English
+
+- Improve selection, navigation, and search in the conversation sidebar and timeline, along with copying Markdown tables and code blocks, editing queued messages, and recovering drafts.
+- Improve file tree search, retain reading positions in diff and pull request panels, and refine terminal focus and text selection.
+- Improve model search, reasoning-level labels, and provider status and error messages, along with settings search, local session imports, and update notes.
+
 ## 0.1.36
 
 ### 中文

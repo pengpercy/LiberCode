@@ -254,11 +254,21 @@ public sealed partial class MarkdownBody : ContentControl
                 continue;
             }
 
-            if (ReadFence(lines[lineIndex]) is { } fence)
+            var openingLine = lineIndex;
+            if (ReadFenceBlock(lines, ref lineIndex) is { } fence)
             {
-                var openingLine = lineIndex;
-                var code = ReadFenceBody(lines, fence, ref lineIndex);
-                body.Children.Add(BuildCode(fence.Language, code, openingLine));
+                var card = BuildCode(fence.Language, fence.Text, openingLine, fence.IsClosed);
+                for (var depth = 0; depth < fence.QuoteDepth; depth++)
+                {
+                    var quote = new Border
+                    {
+                        Padding = new Thickness(9, 0, 0, 0), BorderThickness = new Thickness(1, 0, 0, 0),
+                        Child = card, Classes = { "markdownCodeQuote" }
+                    };
+                    quote[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
+                    card = quote;
+                }
+                body.Children.Add(card);
             }
             else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
             {
@@ -315,7 +325,7 @@ public sealed partial class MarkdownBody : ContentControl
                 var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
-                       ReadFence(lines[lineIndex]) is null &&
+                       !IsFenceBlockStart(lines[lineIndex]) &&
                        !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
                        !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
@@ -402,7 +412,7 @@ public sealed partial class MarkdownBody : ContentControl
         return card;
     }
 
-    private Control BuildCode(string language, string code, int openingLine)
+    private Control BuildCode(string language, string code, int openingLine, bool? isClosed = null)
     {
         var title = new TextBlock
         {
@@ -488,6 +498,7 @@ public sealed partial class MarkdownBody : ContentControl
         var content = new StackPanel { Spacing = 6, Children = { header, codeRow } };
         var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
             Child = content, Classes = { "card", "markdownCodeBlock" } };
+        if (isClosed is { } closed) card.Classes.Add(closed ? "markdownCodeClosed" : "markdownCodeOpen");
         card[!Border.BackgroundProperty] = new DynamicResourceExtension("ComposerControlBrush");
         card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
         return card;
@@ -496,6 +507,7 @@ public sealed partial class MarkdownBody : ContentControl
     private Control BuildTable(string[] lines, ref int index, IReadOnlyList<InlineFileReference> files)
     {
         var columns = SplitCells(lines[index]);
+        var separators = SplitCells(lines[index + 1]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
         var copying = false;
@@ -518,7 +530,8 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
                 visibleCells[column] = text;
-                text.CopyTableCsv = CopyCsv;
+                text.CopyTableCsv = () => CopyTable(false);
+                text.CopyTableForChat = () => CopyTable(true);
                 text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
                 else if (row > 0) text.SelectionSeparator = "\n";
@@ -538,15 +551,16 @@ public sealed partial class MarkdownBody : ContentControl
             }
         }
 
-        async Task CopyCsv()
+        async Task CopyTable(bool forChat)
         {
             if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard) return;
             copying = true;
             try
             {
-                var csv = MarkdownTableCsv.Serialize(tableRows.Select(row =>
-                    row.Select(cell => cell.IsVisible ? cell.VisibleMarkdownCellText() : "")));
-                await clipboard.SetTextAsync(csv);
+                var visible = tableRows.Select(row =>
+                    row.Select(cell => cell.IsVisible ? cell.VisibleMarkdownCellText() : ""));
+                var text = forChat ? MarkdownTableChatText.Serialize(visible, separators) : MarkdownTableCsv.Serialize(visible);
+                await clipboard.SetTextAsync(text);
             }
             catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
             {

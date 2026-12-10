@@ -338,8 +338,11 @@ public sealed partial class SettingsViewModel
                 !project.Configuration.WorktreeExcludedRepositories.Contains(folder.Path, machine.PathComparer))).ToArray();
             UpdateProjectDetails();
             var checkouts = await new GitWorkspaceService(machine).ListWorktreesAsync(project.Location, timeout.Token);
+            if (revision != _projectLoad) return;
+            var visibleCheckouts = machine.IsRemote || checkouts.Count == 0 ? checkouts :
+                await Task.Run(() => ProjectCheckoutPresentation.ForSettings(checkouts, isRemote: false), timeout.Token);
             if (revision == _projectLoad)
-                ProjectCheckouts = checkouts.Count > 0 ? checkouts : [new(project.Location, null, null)];
+                ProjectCheckouts = visibleCheckouts.Count > 0 ? visibleCheckouts : [new(project.Location, null, null)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException)
         {

@@ -111,8 +111,11 @@
                          Text="{Binding ThreadFindQuery, Mode=TwoWay}" VerticalContentAlignment="Center"
                          PlaceholderText="{local:UiString '在会话中查找'}" AutomationProperties.Name="{local:UiString '在会话中查找'}" />
                 <TextBlock Grid.Column="1" Text="{Binding ThreadFindCount}" Classes="muted mono" FontSize="11"
-                           Classes.noMatches="{Binding HasNoThreadFindMatches}" AutomationProperties.LiveSetting="Polite"
+                           Classes.noMatches="{Binding HasNoThreadFindMatches}"
                            MinWidth="36" TextAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock x:Name="ThreadFindAnnouncementRegion" Grid.Column="1"
+                           Text="{Binding ThreadFindAnnouncementText}" AutomationProperties.LiveSetting="Polite"
+                           Width="1" Height="1" Opacity="0" IsHitTestVisible="False" />
                 <Button Grid.Column="2" Classes="ghost tool" MinHeight="24" Padding="4,0"
                         IsVisible="{Binding ThreadFindFailed}" Command="{Binding RetryThreadFindCommand}"
                         Content="{local:UiString '重试查找'}" AutomationProperties.Name="{local:UiString '重试查找'}" />

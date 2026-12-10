@@ -119,9 +119,9 @@ public static class ThreadFind
                 continue;
             }
 
-            if (ReadFence(lines[row]) is { } fence)
+            if (ReadFenceBlock(lines, ref row, cancellation) is { } fence)
             {
-                yield return ReadFenceBody(lines, fence, ref row);
+                yield return fence.Text;
             }
             else if (TryReadNativeDisplayMath(lines, row, out var tex, out var next))
             {
@@ -176,7 +176,7 @@ public static class ThreadFind
             else
             {
                 var block = new StringBuilder(line);
-                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && ReadFence(lines[row]) is null &&
+                while (++row < lines.Length && !string.IsNullOrWhiteSpace(lines[row]) && !IsFenceBlockStart(lines[row]) &&
                        !TryReadNativeDisplayMath(lines, row, out _, out _) &&
                        !TryReadCodexArtifactCard(lines[row], 0, out _) &&
                        !IsGithubAlertStart(lines, row) &&
@@ -293,10 +293,20 @@ public static class ThreadFind
         {
             var index = haystack.IndexOf(needle, position, StringComparison.OrdinalIgnoreCase);
             if (index < 0) break;
+            var end = index + needle.Length;
+            // Layout offsets are UTF-16, but neither edge may bisect a displayed scalar.
+            if (BisectsSurrogatePair(text, index) || BisectsSurrogatePair(text, end))
+            {
+                position = index + 1;
+                continue;
+            }
             yield return index;
-            position = index + needle.Length;
+            position = end;
         }
     }
+
+    private static bool BisectsSurrogatePair(string text, int offset) =>
+        offset > 0 && offset < text.Length && char.IsHighSurrogate(text[offset - 1]) && char.IsLowSurrogate(text[offset]);
 
     // An embedded link occupies one layout character even when its visible
     // label has several characters. Match the label, then map back to that slot.

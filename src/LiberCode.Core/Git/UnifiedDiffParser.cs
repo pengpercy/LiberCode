@@ -182,20 +182,23 @@ public static class UnifiedDiffParser
     {
         oldStart = 1;
         newStart = 1;
-        // Format: @@ -10,5 +12,7 @@
-        var parts = header.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        foreach (var part in parts)
+        // The payload after the closing @@ is a section title, not more
+        // ranges. Sign-prefixed numbers inside it must not move displayed rows.
+        var closing = header.IndexOf(" @@", 3, StringComparison.Ordinal);
+        if (closing < 0) return;
+        var ranges = header.AsSpan(3, closing - 3).Trim();
+        var separator = ranges.IndexOf(' ');
+        if (separator < 0) return;
+        oldStart = ReadStart(ranges[..separator], '-');
+        newStart = ReadStart(ranges[(separator + 1)..].TrimStart(), '+');
+
+        static int ReadStart(ReadOnlySpan<char> range, char sign)
         {
-            if (part.StartsWith('-') && part.Length > 1)
-            {
-                var num = part[1..].Split(',')[0];
-                if (int.TryParse(num, out var parsed)) oldStart = parsed;
-            }
-            else if (part.StartsWith('+') && part.Length > 1)
-            {
-                var num = part[1..].Split(',')[0];
-                if (int.TryParse(num, out var parsed)) newStart = parsed;
-            }
+            if (range.Length < 2 || range[0] != sign) return 1;
+            var digits = range[1..];
+            var comma = digits.IndexOf(',');
+            if (comma >= 0) digits = digits[..comma];
+            return int.TryParse(digits, out var value) ? value : 1;
         }
     }
 }

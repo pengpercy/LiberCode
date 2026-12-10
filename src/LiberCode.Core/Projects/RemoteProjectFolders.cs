@@ -73,13 +73,17 @@ public static partial class ProjectWorkspace
         var fields = output.Split('\0');
         var result = new Dictionary<string, ProjectFolder>(machine.PathComparer);
         string? workspacePath = null;
+        var trackedCount = 0;
         for (var i = 0; i + 3 < fields.Length; i += 3)
         {
             var (kind, path, state) = (fields[i], fields[i + 1], fields[i + 2]);
             if (kind == "config") { workspacePath = path; continue; }
             if (kind != "root" && (ignored.Contains(path) || machine.Contains(path, root))) continue;
-            if (result.Count >= 2 * MaximumTrackedFolders) continue;
-            result.TryAdd(path, new(path, tracked.GetValueOrDefault(path) ?? machine.Name(path), kind, state == "git", state != "missing"));
+            if (kind == "detected" && result.Count - Math.Max(0, trackedCount - DiscoveryBatchLimit) >= DiscoveryResultLimit)
+                continue;
+            if (result.TryAdd(path, new(path, tracked.GetValueOrDefault(path) ?? machine.Name(path), kind, state == "git", state != "missing"))
+                && kind == "tracked")
+                trackedCount++;
         }
 
         if (workspacePath is not null)
@@ -92,7 +96,7 @@ public static partial class ProjectWorkspace
                     using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
                     if (doc.RootElement.ValueKind == JsonValueKind.Object &&
                         doc.RootElement.TryGetProperty("folders", out var entries) && entries.ValueKind == JsonValueKind.Array)
-                        foreach (var entry in entries.EnumerateArray().Take(MaximumTrackedFolders))
+                        foreach (var entry in entries.EnumerateArray().Take(DiscoveryBatchLimit))
                         {
                             if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("path", out var value) ||
                                 value.ValueKind != JsonValueKind.String ||

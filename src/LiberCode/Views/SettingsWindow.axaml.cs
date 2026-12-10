@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -69,6 +70,21 @@ public partial class SettingsWindow : Window
     }
 
     private void TitleBarPointerPressed(object? sender, PointerPressedEventArgs args) => MainWindow.MoveTitleBar(this, args);
+
+    private async void ConfirmRemoveProvider(object? sender, RoutedEventArgs args)
+    {
+        if (_settings is not { } settings || !IsVisible) return;
+        var review = await settings.ReviewProviderRemovalAsync(instance =>
+        {
+            var provider = instance.DisplayName + " (" + instance.InstanceId + ")";
+            if (instance.Configuration?.RemoteHost is { Length: > 0 } host)
+                provider += " · " + host;
+            var detail = provider + "\n\n" + UiText.T("这会移除该实例的配置和此应用保存的凭据。");
+            return PreviewDialog.ConfirmAsync(this, "移除提供方实例？", "移除实例", detail, defaultAccept: false);
+        });
+        if (review is not null && IsVisible && ReferenceEquals(settings, _settings))
+            settings.RemoveReviewedProvider(review);
+    }
 
     private async void BrowseProviderExecutable(object? sender, RoutedEventArgs args)
     {
@@ -385,6 +401,7 @@ public partial class SettingsWindow : Window
             }
             return;
         }
+        if (SettingsSearchOwnsComposition(args.Key)) return;
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier && args.Key == Key.F && !HasSettingsOverlay)
         {
@@ -418,6 +435,7 @@ public partial class SettingsWindow : Window
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
+        if (SettingsSearchOwnsComposition(args.Key)) return;
         if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
         {
             if (_activeSheet == ScheduledEditorOverlay || _scheduledEditor?.EditorOpen == true)
@@ -430,6 +448,12 @@ public partial class SettingsWindow : Window
             args.Handled = true;
         }
     }
+
+    // Cooperate with the native text input path and leave the event unhandled
+    // here, including Escape bubbling back to the settings window.
+    private bool SettingsSearchOwnsComposition(Key key) => SettingsSearch.IsKeyboardFocusWithin &&
+        (key is Key.ImeProcessed or Key.DeadCharProcessed ||
+         SettingsSearch.GetVisualDescendants().OfType<TextPresenter>().Any(presenter => presenter.PreeditText is { Length: > 0 }));
 
     private bool HasSettingsOverlay => _scheduledEditor?.EditorOpen == true || _settings is { IsAddProviderOpen: true } or { IsProviderInstanceOpen: true }
         or { IsAddEnvironmentOpen: true } or { IsResetConfirmOpen: true };

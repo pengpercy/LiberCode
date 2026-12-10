@@ -195,6 +195,10 @@ public readonly record struct DecodedPreviewText(string Text, bool Truncated);
 
 public static class PreviewTextDecoder
 {
+    /// <summary>Separates source rows without rewriting literal Unicode separators, markup, or whitespace.</summary>
+    public static string[] SplitSourceLines(ReadOnlySpan<char> source) =>
+        source.ToString().Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+
     public const int MaximumBytes = 1024 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 

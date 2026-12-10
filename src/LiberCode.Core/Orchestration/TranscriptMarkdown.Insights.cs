@@ -78,7 +78,7 @@ public static partial class TranscriptMarkdown
         }
     }
 
-    private static int ReadQuotePrefixes(ref ReadOnlySpan<char> line, int maximumDepth)
+    internal static int ReadQuotePrefixes(ref ReadOnlySpan<char> line, int maximumDepth)
     {
         var depth = 0;
         while (depth < maximumDepth)

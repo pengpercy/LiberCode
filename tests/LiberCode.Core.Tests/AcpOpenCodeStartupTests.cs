@@ -94,7 +94,7 @@ public sealed class AcpOpenCodeStartupTests
 
         Assert.Equal(ProviderHealth.Ready, health);
         Assert.Equal("fixture/one", Assert.Single(models).Id);
-        Assert.Equal(2, handler.Calls);
+        Assert.Equal(3, handler.Calls);
     }
 
     [Theory]
@@ -116,7 +116,7 @@ public sealed class AcpOpenCodeStartupTests
 
         Assert.Equal(expected, health);
         Assert.Empty(models);
-        Assert.Equal(1, handler.Calls);
+        Assert.Equal(2, handler.Calls);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed class AcpOpenCodeStartupTests
 
         Assert.Equal(ProviderHealth.Unverified, status);
         Assert.Empty(models);
-        Assert.Equal(1, handler.Calls);
+        Assert.Equal(2, handler.Calls);
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class AcpOpenCodeStartupTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
-            Assert.EndsWith("/global/health", request.RequestUri!.AbsolutePath);
+            Assert.EndsWith("/api/info", request.RequestUri!.AbsolutePath);
             caller.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
             throw new InvalidOperationException("The caller must cancel the health request.");
@@ -165,7 +165,9 @@ public sealed class AcpOpenCodeStartupTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var reply = replies[Calls++];
+            var index = Calls++;
+            (string Path, HttpStatusCode Status, string Json) reply = index == 0
+                ? ("/api/info", HttpStatusCode.NotFound, "") : replies[index - 1];
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.Equal("https://offline.invalid/root" + reply.Path, request.RequestUri!.AbsoluteUri);
             Assert.Equal(new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("opencode:fixture-pass"))),

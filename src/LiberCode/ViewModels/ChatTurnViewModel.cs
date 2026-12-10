@@ -155,7 +155,8 @@ public sealed record TimelineNotice(TurnNotice Notice)
         TurnNoticeKind.Interrupted => "本轮已中断",
         _ => "本轮执行失败"
     });
-    public string? Detail => Notice.Detail;
+    public string? Detail => Notice.Kind == TurnNoticeKind.Failed
+        ? TurnErrorNoticeText.Display(Notice.Detail) : Notice.Detail;
 }
 
 public sealed partial class ChatTurnViewModel : ViewModelBase
@@ -270,10 +271,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         {
             var text = UserMessage;
             if (string.IsNullOrWhiteSpace(text)) return UiText.T("用户消息");
-            var end = Math.Min(text.Length, 180);
-            if (end < text.Length && char.IsHighSurrogate(text[end - 1])) end--;
-            return string.Join(' ', text[..end].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) +
-                (end < text.Length ? "…" : "");
+            return UserMessagePresentation.MinimapText(text);
         }
     }
     public IReadOnlyList<SentAttachmentViewModel> MessageAttachments { get; private set; } = [];

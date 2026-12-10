@@ -29,7 +29,12 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public bool UsesCheckoutScope => Name is "Worktrees";
     public bool IsEmpty => Cards.Count == 0 && !IsProjectSection && !IsProviderSection && !IsScheduledTasksSection;
 
-    internal void RefreshLanguage() => OnPropertyChanged(nameof(Heading));
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Heading));
+        foreach (var row in Cards.SelectMany(card => card.Rows))
+            row.RefreshLanguage();
+    }
     public bool IsModified => Cards.SelectMany(card => card.Rows).Any(row => row.IsModified);
 
 
@@ -82,6 +87,7 @@ public sealed record SettingsProvider(ProviderInstanceInfo Instance, ProviderHea
         ProviderHealth.InstalledWithUncheckedLogin when Instance.Driver == ProviderDriverKind.Kiro => "需要注意",
         ProviderHealth.Missing => "未检测到 CLI",
         ProviderHealth.RemoteUnavailable => "SSH 设备不可用",
+        ProviderHealth.SignedOut when Instance.Driver == ProviderDriverKind.Codex => "未认证",
         ProviderHealth.SignedOut => "未登录",
         ProviderHealth.Ready when Instance.Models.Count == 0 => "提供方未返回可用模型",
         ProviderHealth.Ready => "已连接",
@@ -194,10 +200,31 @@ public sealed partial class SettingRowViewModel : ViewModelBase
         OnPropertyChanged(nameof(Help));
     }
 
+    internal void SetInformationalHelpIfChanged(string format, params object[] arguments)
+    {
+        if (_informationalHelp is { } previous &&
+            string.Equals(previous.Format, format, StringComparison.Ordinal) &&
+            previous.Arguments.SequenceEqual(arguments))
+            return;
+
+        SetInformationalHelp(format, arguments);
+    }
+
     [ObservableProperty]
     private bool _isSearchMatch;
     public bool IsModified => IsToggle ? IsEnabled != _defaultEnabled : Value != _defaultValue;
     public IReadOnlyList<string> DisplayOptions => Options.Select(UiText.T).ToArray();
+
+    internal void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Heading));
+        OnPropertyChanged(nameof(Help));
+        OnPropertyChanged(nameof(DisplayValue));
+        if (IsMenu)
+            OnPropertyChanged(nameof(MenuOptions));
+        else if (IsChoice)
+            OnPropertyChanged(nameof(DisplayOptions));
+    }
 
     // Language and theme use a pop-up menu so their options can display symbols.
     public bool IsMenu => Name is "语言" or "主题";
@@ -715,21 +742,56 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         var term = Search.Trim();
         var searching = term.Length > 0;
-        foreach (var row in CurrentPages.SelectMany(page => page.Cards).SelectMany(card => card.Rows))
-            row.IsSearchMatch = searching && (row.Matches(term) ||
-                row.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                row.Help.Contains(term, StringComparison.OrdinalIgnoreCase));
-
-        VisibleGroups.Clear();
+        var isMac = OperatingSystem.IsMacOS();
+        var parsedShortcut = searching && PickerShortcut.TryParse(term, isMac, out var shortcut) ? shortcut : null;
+        var ranking = new SettingsSearchRanking(term);
+        var groups = new List<(SettingsGroup Group, int Rank)>();
         foreach (var group in ScopedGroups)
         {
-            var pages = group.Pages.Where(page => !searching || PageMatches(page, term) ||
-                page.Cards.SelectMany(card => card.Rows).Any(row => row.IsSearchMatch) ||
-                page.IsProviderSection && _allProviders.Any(provider => ProviderMatches(provider, term)) ||
-                page.IsProjectSection && ProjectSettingsMatch(term)).ToArray();
-            if (pages.Length > 0)
-                VisibleGroups.Add(group with { Pages = pages });
+            var pages = new List<(SettingsPage Page, int Rank)>();
+            foreach (var page in group.Pages)
+            {
+                var pageTerms = new[] { page.Name, page.Label, page.Heading, group.Name, group.Heading };
+                var rank = searching ? ranking.Rank(pageTerms, []) : 0;
+                foreach (var card in page.Cards)
+                foreach (var row in card.Rows)
+                {
+                    var details = new List<string>(pageTerms) { card.Title, card.Heading, row.Description, row.Help };
+                    var shortcutMatch = false;
+                    if (searching && page.IsKeybindingsSection && row.IsText)
+                    {
+                        details.Add(row.Value);
+                        var picker = Array.IndexOf(PickerShortcutRows, row.Name);
+                        if (picker >= 0)
+                        {
+                            var binding = ModelPickerShortcuts.Defaults[picker];
+                            details.Add(binding.Command);
+                            details.Add(binding.Default);
+                        }
+                        shortcutMatch = parsedShortcut is { } chord &&
+                            PickerShortcut.TryParse(row.Value, isMac, out var rowChord) && rowChord == chord;
+                    }
+                    var rowRank = searching ? ranking.Rank([row.Name, row.Heading], details) : -1;
+                    if (shortcutMatch) rowRank = Math.Max(rowRank, 1);
+                    row.IsSearchMatch = rowRank >= 0;
+                    rank = Math.Max(rank, rowRank);
+                }
+                if (searching && page.IsProviderSection)
+                {
+                    foreach (var provider in _allProviders)
+                        rank = Math.Max(rank, ranking.Rank([provider.Instance.DisplayName], [provider.Instance.Subtitle, .. pageTerms]));
+                }
+                if (searching && page.IsProjectSection && ProjectSettingsMatch(term)) rank = Math.Max(rank, 1);
+                if (rank >= 0) pages.Add((page, rank));
+            }
+            if (pages.Count > 0)
+                groups.Add((group with { Pages = pages.OrderByDescending(item => item.Rank).Select(item => item.Page).ToArray() },
+                    pages.Max(item => item.Rank)));
         }
+
+        VisibleGroups.Clear();
+        foreach (var entry in groups.OrderByDescending(item => item.Rank))
+            VisibleGroups.Add(entry.Group);
 
         var available = VisibleGroups.SelectMany(group => group.Pages).ToArray();
         HasMatches = available.Length > 0;
@@ -739,17 +801,6 @@ public sealed partial class SettingsViewModel : ViewModelBase
         else if (SelectedPage != preferred || refreshDetail)
             NavigateToPage(preferred);
     }
-
-    private static bool PageMatches(SettingsPage page, string term) =>
-        page.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-        page.Label.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-        page.Heading.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-        page.Cards.Any(card => card.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                              card.Heading.Contains(term, StringComparison.OrdinalIgnoreCase));
-
-    private static bool ProviderMatches(SettingsProvider provider, string term) =>
-        provider.Instance.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase)
-        || provider.Instance.Subtitle.Contains(term, StringComparison.OrdinalIgnoreCase);
 
     // Only rows backed by a runtime consumer (or explicitly read-only facts)
     // belong here. Placeholder editors never wrote device/project preferences.

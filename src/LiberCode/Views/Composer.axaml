@@ -305,8 +305,9 @@
                                 Content="{local:UiString '取消'}" Command="{Binding CancelComposerMediaCommand}"
                                 IsEnabled="{Binding CanCancelComposerMedia}"/>
                     </Grid>
-                    <TextBlock Text="{Binding AttachmentFeedback}" IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
-                               FontSize="12" Foreground="{DynamicResource WarningBrush}" />
+                    <TextBlock x:Name="AttachmentFeedbackLabel" Text="{Binding AttachmentFeedback}"
+                               IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
+                               FontSize="12" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
                     <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
                              TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="14"
                              Foreground="{DynamicResource ComposerTextBrush}" Padding="0,3,0,0"

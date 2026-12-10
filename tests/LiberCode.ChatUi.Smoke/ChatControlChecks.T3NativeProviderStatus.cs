@@ -25,6 +25,20 @@ internal static partial class ChatControlChecks
             signedOut.Instance.Configuration?.LoginMethod == "managed",
             "the actual status badge distinguishes missing and signed-out without automatically switching Codex setup modes");
 
+        // T3 settings/providerStatus.test.ts:21,34 use an error with stale or
+        // missing auth. These are passive snapshots, never requests to the provider.
+        const string failureDetail = "Fixture provider process failed to start.";
+        var broken = ready with { Health = ProviderHealth.Unverified, Detail = failureDetail };
+        Require(!broken.IsConnected && !ReferenceEquals(ready.StatusDotBrush, broken.StatusDotBrush) &&
+            broken.DetectionFeedback.Contains(failureDetail, StringComparison.Ordinal),
+            "a newer failure keeps its diagnostic and never presents cached authentication");
+
+        const string setupDetail = "Fixture authentication required.";
+        var rejected = signedOut with { Detail = setupDetail };
+        Require(rejected.StatusText is "未认证" or "Not authenticated" &&
+            rejected.DetectionFeedback == rejected.StatusText + "\n" + setupDetail && !rejected.IsConnected,
+            "Codex Settings uses the upstream signed-out heading and retains the diagnostic");
+
         var antigravity = ready with
         {
             Instance = new("antigravity-fixture", ProviderDriverKind.Antigravity, "Antigravity Fixture", "", true, true, []),

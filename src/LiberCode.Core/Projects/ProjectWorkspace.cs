@@ -8,7 +8,9 @@ public sealed record ProjectFolder(string Path, string Name, string Source, bool
 
 public static partial class ProjectWorkspace
 {
-    public const int MaximumTrackedFolders = 50;
+    public const int MaximumTrackedFolders = 128;
+    private const int DiscoveryBatchLimit = 50;
+    private const int DiscoveryResultLimit = 2 * DiscoveryBatchLimit;
     public static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     public static string? ResolveFolder(string root, string input)
@@ -41,8 +43,10 @@ public static partial class ProjectWorkspace
         }
 
         if (IsRepository(root)) Add(root, null, "root");
-        foreach (var folder in settings.Folders)
+        foreach (var folder in settings.Folders.Take(MaximumTrackedFolders))
             if (ResolveFolder(root, folder.Path) is { } path) Add(path, folder.Name, "tracked");
+        // Additional explicit folders must not increase or crowd out the old discovery budget.
+        var extraTrackedFolders = Math.Max(0, folders.Values.Count(folder => folder.Source == "tracked") - DiscoveryBatchLimit);
         try
         {
             var workspace = new DirectoryInfo(root).EnumerateFiles("*.code-workspace").OrderBy(file => file.Name).FirstOrDefault();
@@ -52,7 +56,7 @@ public static partial class ProjectWorkspace
                 using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
                 if (document.RootElement.ValueKind == JsonValueKind.Object &&
                     document.RootElement.TryGetProperty("folders", out var entries) && entries.ValueKind == JsonValueKind.Array)
-                    foreach (var entry in entries.EnumerateArray().Take(MaximumTrackedFolders))
+                    foreach (var entry in entries.EnumerateArray().Take(DiscoveryBatchLimit))
                         if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("path", out var folderValue) &&
                             folderValue.ValueKind == JsonValueKind.String && ResolveFolder(root, folderValue.GetString()!) is { } path)
                             Add(path, entry.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null, "workspace");
@@ -69,9 +73,9 @@ public static partial class ProjectWorkspace
             {
                 if (Directory.Exists(Path.Combine(child, ".git"))) Add(child, null, "detected");
                 else if (!IsRepository(child))
-                    foreach (var nested in Children(child).Where(path => Directory.Exists(Path.Combine(path, ".git"))).Take(MaximumTrackedFolders))
+                    foreach (var nested in Children(child).Where(path => Directory.Exists(Path.Combine(path, ".git"))).Take(DiscoveryBatchLimit))
                         Add(nested, null, "detected");
-                if (folders.Count >= 2 * MaximumTrackedFolders) break;
+                if (folders.Count - extraTrackedFolders >= DiscoveryResultLimit) break;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
