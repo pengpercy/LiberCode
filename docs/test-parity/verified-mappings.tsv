@@ -9190,3 +9190,6 @@ f87567b415e44256	apps/server/src/cloud/bootService.test.ts	610	gap_confirmed		�
 372a5d007f9cc70a	apps/server/src/cloud/bootService.test.ts	819	gap_confirmed		桌面 worker 直接安装自有用户单元，不把整笔 T3 服务安装交给 systemd 而继续保留当前服务运行。
 e510faae01e44c60	apps/server/src/cloud/bootService.test.ts	1212	partial_verified		桌面 LaunchAgent 使用固定 app 可执行路径且不写项目 PATH；没有从项目子目录启动后算出并排除项目路径的同一流程。
 c2b475423938bfeb	apps/server/src/serviceLauncher.test.ts	1197	gap_confirmed		桌面 bundle 备份不对 T3 服务数据库做试运行前快照，未覆盖数据库恢复到最终状态的路径或存储形态。
+c80c538f7c0b7eff	scripts/build-desktop-artifact.test.ts	237	partial_verified		LiberCode 用 VERSION 及 .NET 发布目标打包原生应用；不同时构建 T3 web/server/desktop，不暂改和恢复其包 manifest。
+e5c3be106d665f49	scripts/build-desktop-artifact.test.ts	366	gap_confirmed		原生 .NET 发布不含 Electron Node fuses；无跨平台包对 inspector 标志及 run-as-Node 的同一配置断言。
+ed37bf1e80c8ea97	scripts/build-desktop-artifact.test.ts	418	gap_confirmed		LiberCode 依赖由 NuGet 配置，不读取 pnpm allowBuilds，也不检查其中 file: tarball 白名单。
