@@ -302,7 +302,8 @@ public sealed partial class MainWindowViewModel
             SetUpdatePhase(UpdatePhase.Ready);
         }
         catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
-        catch (OperationCanceledException) when (download.IsCancellationRequested) { SetUpdatePhase(UpdatePhase.Available); }
+        // A cancelled transfer can report a transport error rather than cancellation.
+        catch (Exception) when (download.IsCancellationRequested) { SetUpdatePhase(UpdatePhase.Available); }
         catch (Exception exception)
         {
             _updateDownloadHttpStatus = exception is HttpRequestException { StatusCode: { } status } &&

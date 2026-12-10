@@ -8,7 +8,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void T3UpdateRetryPresentation(bool cancelBeforeReady = false, bool httpFailure = false)
+    internal static void T3UpdateRetryPresentation(bool cancelBeforeReady = false, bool httpFailure = false, bool cancelledTransportFails = false)
     {
         if (RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64) ||
             !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) return;
@@ -70,10 +70,18 @@ internal static partial class ChatControlChecks
                 Require(attempts == 1 && workspace.IsDownloadingUpdate, "the first update preparation is active");
                 workspace.CancelUpdateDownloadCommand.Execute(null);
                 Require(firstToken.IsCancellationRequested, "the user cancelled before the pending receipt");
-                first.SetResult("inert-fixture-path-from-cancelled-request");
+                if (cancelledTransportFails)
+                    first.SetException(new HttpRequestException("inert cancelled transport result", null,
+                        System.Net.HttpStatusCode.ServiceUnavailable));
+                else
+                    first.SetResult("inert-fixture-path-from-cancelled-request");
                 Pump(210);
                 Require(!workspace.IsDownloadingUpdate && workspace.UpdateCanDownload && !workspace.UpdateCanOpenDownload,
                     "a late successful receipt cannot make a cancelled update ready to install");
+                if (cancelledTransportFails)
+                    Require(workspace.UpdateDownloadLabel is "下载更新" or "Download update" &&
+                        !workspace.UpdateStatusText.Contains("HTTP 503", StringComparison.Ordinal),
+                        "a cancelled update ignores a late transport failure");
 
                 workspace.DownloadUpdateCommand.Execute(null);
                 Pump(100);

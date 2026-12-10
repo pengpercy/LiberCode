@@ -149,6 +149,11 @@ if (only == "native-subagent-history")
     ChatControlChecks.T3SubagentHistoryPresentation();
     return 0;
 }
+if (only == "native-update-cancel-late-failure")
+{
+    ChatControlChecks.T3UpdateRetryPresentation(cancelBeforeReady: true, cancelledTransportFails: true);
+    return 0;
+}
 if (only == "native-update-http-failure")
 {
     ChatControlChecks.T3UpdateRetryPresentation(httpFailure: true);
