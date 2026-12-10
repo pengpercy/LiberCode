@@ -414,12 +414,18 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
+            var environment = new Dictionary<string, string>
+            {
+                ["LC_ALL"] = "C",
+                ["GIT_TERMINAL_PROMPT"] = "0"
+            };
+            if (args is ["pull"] && await ReadExactPullTargetAsync(root, environment) is { } target)
+            {
+                if (target.CheckoutChanged) return (false, UiText.T("拉取前分支已切换，请重试。"));
+                args = ["pull", "--", target.Remote, target.RemoteBranch];
+            }
             var result = await ProjectMachine.Local.RunAsync(root, "git", args, CancellationToken.None,
-                environment: new Dictionary<string, string>
-                {
-                    ["LC_ALL"] = "C",
-                    ["GIT_TERMINAL_PROMPT"] = "0"
-                });
+                environment: environment);
             if (result.ExitCode == 0) return (true, "");
             // Keep Git output local; it can contain the configured URL,
             // credentials, or a private filesystem path.
@@ -439,6 +445,45 @@ public sealed partial class MainWindowViewModel
         {
             return (false, UiText.T("无法启动 git。"));
         }
+    }
+
+    private static async Task<(string Remote, string RemoteBranch, bool CheckoutChanged)?> ReadExactPullTargetAsync(
+        string root, IReadOnlyDictionary<string, string> environment)
+    {
+        // User requested a pull of the selected branch, not a fetch of every
+        // configured ref. Keep normal pull merge/rebase behavior.
+        async Task<string?> SingleLineAsync(params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(root, "git", args, CancellationToken.None,
+                environment: environment);
+            var value = result.StdOut.TrimEnd('\r', '\n');
+            return result.ExitCode == 0 && value.Length != 0 && !value.Any(char.IsControl) ? value : null;
+        }
+
+        async Task<string?> SingleConfigValueAsync(string key)
+        {
+            var result = await ProjectMachine.Local.RunAsync(root, "git",
+                ["config", "--null", "--get-all", key], CancellationToken.None, environment: environment);
+            var raw = result.StdOut;
+            if (result.ExitCode != 0 || raw.Length < 2 || raw.IndexOf('\0') != raw.Length - 1) return null;
+            var value = raw[..^1];
+            return value.Any(char.IsControl) ? null : value;
+        }
+
+        const string localPrefix = "refs/heads/";
+        var reference = await SingleLineAsync("symbolic-ref", "--quiet", "HEAD");
+        if (reference is null || !reference.StartsWith(localPrefix, StringComparison.Ordinal)) return null;
+        var branch = reference[localPrefix.Length..];
+        var remote = await SingleConfigValueAsync($"branch.{branch}.remote");
+        var remoteBranch = await SingleConfigValueAsync($"branch.{branch}.merge");
+        if (remote is null || remoteBranch is null || !remoteBranch.StartsWith(localPrefix, StringComparison.Ordinal))
+            return null;
+        if (remote != "." && await SingleConfigValueAsync($"remote.{remote}.url") is null)
+            return null;
+        var refFormat = await ProjectMachine.Local.RunAsync(root, "git", ["check-ref-format", remoteBranch],
+            CancellationToken.None, environment: environment);
+        if (refFormat.ExitCode != 0) return null;
+        return (remote, remoteBranch, await SingleLineAsync("symbolic-ref", "--quiet", "HEAD") != reference);
     }
 
 }
