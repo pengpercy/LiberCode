@@ -8537,3 +8537,15 @@ c387ae8bbba27948	apps/server/src/orchestration-v2/RunExecutionService.test.ts	25
 3cfb4d95078ac526	apps/server/src/orchestration-v2/RunExecutionService.test.ts	3162	partial_verified		ConversationPreview 在异步准备后重查轮次归属；无应用上下文读取期间流先结束时先记录失败、刷新 PR 且不启动的同序列契约。
 49e8328c23162175	apps/server/src/orchestration-v2/RunExecutionService.test.ts	4080	partial_verified		ConversationPreview 可投影原生子任务，但结算时中断本轮未终结子任务；不支持根失败后让标记继续的子任务运行并接收完成。
 063c07e856decec8	apps/server/src/orchestration-v2/RunExecutionService.test.ts	4420	partial_verified		ConversationPreview 区分子任务活动和根回复，但无根结算之后空闲刷新子任务文本且不重开根文本的路径。
+3405f430810b9cb0	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1178	partial_verified		OpenCodeLocalServerPool 支持多个租槽并在锁外验证不同进程，但不是按提供方会话 ID 的通用并发握手契约。
+5c9079a7f7761de1	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1350	partial_verified		CodexLiveAppServer 拒绝重复活动归属并可复用空闲连接，但不让同会话并发打开等待并共享同一结果。
+73961f243ba7701e	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1255	partial_verified		CursorSdkWorkerPool.Dispose 关闭整个池的工作器；没有按指定提供方实例关闭多个会话、移除会话记录并等待各事件泵的通用契约。
+cce633942661d3f5	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1316	gap_confirmed		移除提供方会更新配置和凭据，未找到实例退役触发单个会话关闭、结束事件流及撤销存活标记的路径。
+24bfa14064712911	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1486	partial_verified		OpenCodeLocalServerPool 按独占租约复用空闲实例，不按共享会话的线程聚合忙碌状态，未覆盖迟到终态下不回收兄弟正在使用的会话。
+b178d466322993f6	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1719	gap_confirmed		T3 跨线程和运行判定共享会话能否释放，兄弟忙时保留；OpenCodeLocalServerPool.Lease 按单租约归还，无跨线程释放判定。
+c5113f94ccd2b89e	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1834	partial_verified		CodexLiveAppServer 默认设置两分钟空闲回收；无 T3 按原生续聊、进程重启后续聊能力及运行时覆盖选择不同期限的策略。
+5ee13663e4d254c3	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1980	partial_verified		CodexLiveAppServer 租用时取消空闲计时，归还时重设；无集中对压缩与手动续聊保活并由终态事件恢复回收的契约。
+4d86297ff1ce22cb	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1988	partial_verified		CodexLiveAppServer 停放后按固定空闲期限释放；未区分元数据更新不续期、状态或工作续期及释放后清空扩展状态。
+b8af76b640aa6449	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3429	partial_verified		CodexLiveAppServer 用锁和槽位身份校验避免旧计时器误释放已租用连接；无挂起的后台工作检查后复查忙状态的同序列。
+2e17f39f7aacb5f3	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3552	partial_verified		CodexAppServer 提前退场时发错误并释放连接；不写 T3 的统一会话错误、重试提示和启动阶段状态。
+e8b11ce4080607ea	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	4543	partial_verified		RentLiveAsync 按归属和原生线程复用连接，无 T3 只使错误线程失效并重连而保留共享实例兄弟缓存的区分。
