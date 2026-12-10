@@ -10082,3 +10082,17 @@ d5a83cff3a2bbae8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 3bb5cae3802baee0	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5832	gap_confirmed		本机没有 MCP ui 资源读取失败后回退普通工具渲染的同一条路径。
 c61ce0a033c9a79b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6073	gap_confirmed		未映射 Claude MCP ui 资源装载超时时保留普通工具行的合同。
 7ffacc4102da4135	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10237	partial_verified		本机在复用 Claude 会话时可以施加模型与运行设置；未验证 T3 从默认模式回退后只有切换 API model 才重新协商的组合。
+c144338d2395f425	packages/provider-opencode/src/server/OpenCodeRuntime.cliParsers.test.ts	11	partial_verified		本机 owned server 从当前进程输出识别与预期一致的公告；未对应 T3 此解析器整张输入表。
+7fd06bdd16856784	packages/provider-opencode/src/server/OpenCodeServerOwner.test.ts	60	partial_verified		本机池复用一个已停泊 server 并按 idle 期限关闭；并发借用模型不等同于 T3 共享 owner。
+21638e568d4d7432	packages/provider-opencode/src/server/OpenCodeServerOwner.test.ts	88	partial_verified		本机服务器池释放失败启动的占位，并可终止已跟踪 server；未逐项对应 T3 owner retry 与 close。
+796c6ca354ce9663	packages/provider-opencode/src/server/OpenCodeServerOwner.test.ts	111	partial_verified		本机借用时确认 parked server 仍运行；未证明与 T3 退出观察回调竞争的测试合同一致。
+365cf6ac8c607c7e	packages/provider-opencode/src/server/OpenCodeServerOwner.test.ts	158	partial_verified		本机异常启动释放 slot 并停止对应子进程；未映射 T3 scoped worker 中断后重试测试。
+36dd175f074403bd	packages/provider-opencode/src/server/adapter.test.ts	4707	gap_confirmed		本机会话恢复仅匹配已有 session；未映射 T3 用下一条原生用户消息作为 fork 和 revert 截断边界的规则。
+389daf18b0c0c2b9	packages/provider-opencode/src/server/adapter.test.ts	4720	gap_confirmed		本机未映射此 OpenCode rewind 的历史 fork 与保留边界验证。
+804ae797d60219fb	packages/provider-opencode/src/server/driver.test.ts	165	partial_verified		本机针对 OpenCode v2 成功探测避免旧 health/catalog；未对应 T3 整个 driver 在 v2 配置下不启动 1.x 的探测合同。
+f9c72b95117ea579	packages/provider-opencode/src/server/driver.test.ts	518	partial_verified		本机支持部分 OpenCode 使用量解析；未证明冷启动耗时超十秒时 v2 workspace quota 读取。
+c07e6f8308cd6986	packages/provider-opencode/src/server/driver.test.ts	625	gap_confirmed		未找到本机按 OpenCode 安装器所有权选择 npm-global 升级动作的同一流程。
+4ff3ad026d9efdbe	packages/provider-opencode/src/server/driver.test.ts	780	partial_verified		本机检测 v2 并走相应状态读取；未证明安装过程原地从 1.x 升级后立即重新进入 v2 session。
+9346f7d94642a469	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	121	partial_verified		本机支持从关联 OpenCode 文件位置读取受控附件；未对齐 T3 native filesystem location 的远端图片读取合同。
+ef7c453a058eb83d	packages/provider-opencode/src/server/v2/OpenCode2Server.test.ts	119	partial_verified		本机受管 server 核对已声明的本地实例和 authenticated info 就绪；未逐项等价于 T3 v2 server 启动与验证。
+547f32d5bc35339f	packages/provider-opencode/src/server/v2/OpenCode2Service.test.ts	21	gap_confirmed		未找到本机替换单个指定 2.x 服务且保留原配置环境的宿主安装流程。
