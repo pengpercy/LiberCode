@@ -59,6 +59,9 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
 
         var root = _machine.Resolve($"workspace-{Guid.NewGuid():N}", _storage);
         var checkoutSources = projectRepository is null ? repositories : [projectRepository, ..repositories];
+        if (checkoutSources.FirstOrDefault() is { } branchRepository &&
+            !await _git.IsExactBranchNameAsync(branchRepository, branch, token))
+            throw new IOException(WorktreeManager.InvalidBranchNameMessage);
         await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync(checkoutSources, _machine, _workspace, token);
         var sharedFolders = checkoutSources.Concat(folders.Where(folder => !folder.IsRepository).Select(folder => folder.Path));
         var anchor = project;

@@ -3841,3 +3841,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:6435. The branch picker uses Git branch switching, not the ambiguous checkout path operation. Stale local selections cannot restore a tracked file.
 - A disposable Git fixture deletes a branch with the same name as a dirty file, verifies neither HEAD nor the file changes, recreates that branch and verifies the intended switch preserves the edit.
+
+### W552: Keep valid custom worktree branch spellings exact
+
+- Original parity rework: GitVcsDriverCore.test.ts:6336. Use Git to validate, not rewrite, a supplied branch name; native worktree record and actual checkout agree on case and dots.
+- Disposable real Git exercise covers the formerly conflicting lossy spelling, exact-name conflict, cleanup, and rejecting invalid names before planning.

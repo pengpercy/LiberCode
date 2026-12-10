@@ -213,6 +213,35 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var storage = Path.Combine(_root, "worktrees");
+        var manager = new ManagedProjectWorktrees(storage);
+        var git = new GitWorkspaceService();
+        const string branch = "Review/ABC-124.v2";
+        const string changedSpelling = "Review/ABC-124v2";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        // The requested legal spelling must not be reduced to the old lossy spelling.
+        var worktree = await manager.CreateAsync(repository, new(), null, branch, null, timeout.Token);
+        Assert.True(worktree.Branch == branch && await git.GetCurrentBranchAsync(worktree.ProjectPath, timeout.Token) == branch,
+            "A managed worktree uses the exact requested legal Git branch name.");
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+        await GitAsync(repository, "branch", changedSpelling);
+
+        await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(repository, new(), null, branch, null, timeout.Token));
+        Assert.Equal(2, (await git.ListWorktreesAsync(repository, timeout.Token)).Count);
+        await manager.RemoveAsync(worktree, new(), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        Assert.Single(await git.ListWorktreesAsync(repository, timeout.Token));
+
+        var planned = false;
+        await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(repository, new(), null, "invalid branch",
+            null, timeout.Token, _ => planned = true));
+        Assert.False(planned);
+    }
+
+    [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {
         var project = await RepositoryAsync(Path.Combine(_root, "root"));

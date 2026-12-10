@@ -1,5 +1,4 @@
 using LiberCode.Core.Projects;
-using System.Text;
 
 namespace LiberCode.Core.Git;
 
@@ -21,6 +20,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
 
     internal const string MissingBaseMessage =
         "The worktree base is unavailable. Choose an existing branch, tag, or commit and try again.";
+    internal const string InvalidBranchNameMessage = "Choose a valid Git branch name.";
 
     public async Task<WorktreeCreationResult> CreateWorktreeAsync(
         string repoRoot,
@@ -48,7 +48,9 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         if (!admission.Allowed)
             return new(false, repoRoot, branchName, "Could not verify the local Git common directory.");
         ct.ThrowIfCancellationRequested();
-        var safeBranch = SanitizeBranchSegment(branchName);
+        if (!await IsExactBranchNameAsync(gitRoot, branchName, ct))
+            return new(false, repoRoot, branchName, InvalidBranchNameMessage);
+        var safeBranch = branchName;
         var root = worktreesRoot ?? _machine.Resolve(".libercode/worktrees", await _machine.HomeAsync(ct));
         var targetPath = destination ?? _machine.Resolve($"{safeBranch}-{Guid.NewGuid().ToString("N")[..8]}", root);
         await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
@@ -390,17 +392,11 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return (false, null);
     }
 
-    private static string SanitizeBranchSegment(string input)
+    internal async Task<bool> IsExactBranchNameAsync(string repository, string branch, CancellationToken token)
     {
-        var sb = new StringBuilder(input.Length);
-        foreach (var ch in input.Trim())
-        {
-            if (char.IsLetterOrDigit(ch) || ch is '-' or '_' or '/')
-                sb.Append(ch);
-            else if (ch == ' ')
-                sb.Append('-');
-        }
-        return sb.Length > 0 ? sb.ToString().Trim('/') : $"wt-{DateTime.UtcNow:yyyyMMddHHmmss}";
+        if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-') || branch.Any(char.IsControl)) return false;
+        var verified = await RunGitAsync(repository, ["check-ref-format", "--branch", branch], token);
+        return verified.ExitCode == 0 && verified.StdOut.TrimEnd('\r', '\n') == branch;
     }
 
     private Task<(int ExitCode, string StdOut, string StdErr)> RunGitAsync(
