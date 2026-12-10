@@ -24,6 +24,7 @@ public sealed record GitFileDiffEntry(
 public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked)
 {
     public bool OmitsDisplayedLines => Entries.Any(entry => entry.OmitsDisplayedLines);
+    public bool UsesEmptyTree { get; init; }
 }
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
@@ -141,7 +142,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 
     public async Task<GitDiffSummary> GetDiffSummaryAsync(string workingDirectory, CancellationToken ct = default)
     {
-        var (code, stdout, _) = await ReadDiffFromHeadAsync(workingDirectory,
+        var (code, stdout, _, _) = await ReadDiffFromHeadAsync(workingDirectory,
             ["diff", "--numstat", "--no-ext-diff", "--no-textconv"], [], ct);
         if (code != 0)
             return new GitDiffSummary(0, 0, []);
@@ -175,28 +176,33 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             .Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
     }
 
-    public Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default) =>
-        ReadUnifiedDiffAsync(workingDirectory, relativePath, repositoryRelative: false, ct);
+    public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default) =>
+        (await ReadUnifiedDiffAsync(workingDirectory, relativePath, repositoryRelative: false, ct)).Patch;
 
-    private async Task<string> ReadUnifiedDiffAsync(string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct)
+    private async Task<(string Patch, bool UsesEmptyTree)> ReadUnifiedDiffAsync(
+        string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct)
     {
         // Blank context must still carry its diff marker so native line numbers do not drift.
         string[] baseArgs = ["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
             "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
-        var (_, stdout, _) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
+        var (_, stdout, _, usesEmptyTree) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
             relativePath is null ? [] : [relativePath], ct);
-        return stdout;
+        return (stdout, usesEmptyTree);
     }
 
-    private async Task<(int ExitCode, string StdOut, string StdErr)> ReadDiffFromHeadAsync(string directory,
+    private async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree)> ReadDiffFromHeadAsync(string directory,
         string[] options, string[] paths, CancellationToken ct)
     {
         var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0" };
         Task<(int ExitCode, string StdOut, string StdErr)> Git(string[] args, string? input = null) =>
             _machine.RunAsync(directory, "git", args, ct, input, environment);
-        Task<(int ExitCode, string StdOut, string StdErr)> Diff(string baseline) =>
-            Git([.. options, baseline, "--", .. paths]);
+        async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree)> Diff(
+            string baseline, bool usesEmptyTree = false)
+        {
+            var (code, output, error) = await Git([.. options, baseline, "--", .. paths]);
+            return (code, output, error, code == 0 && usesEmptyTree);
+        }
 
         var head = await Diff("HEAD");
         if (head.ExitCode == 0) return head;
@@ -207,7 +213,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var tree = empty.StdOut.TrimEnd('\r', '\n');
         if (empty.ExitCode != 0 || tree.Length is not (40 or 64) || !tree.All(char.IsAsciiHexDigit))
             return head;
-        var preview = await Diff(tree);
+        var preview = await Diff(tree, usesEmptyTree: true);
         return await ReadUnbornBranchAsync() == branch ? preview : await Diff("HEAD");
 
         async Task<string?> ReadUnbornBranchAsync()
@@ -229,7 +235,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
         var omitsOversizedUntracked = false;
         var entries = new List<GitFileDiffEntry>();
-        var rawDiff = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct);
+        var (rawDiff, usesEmptyTree) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct);
         ParseMultiFileUnifiedDiff(rawDiff, entries);
 
         // Also include untracked workspace files (matching T3 Diff's green [+] files).
@@ -290,7 +296,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             }
         }
 
-        return new(entries, omitsOversizedUntracked);
+        return new(entries, omitsOversizedUntracked) { UsesEmptyTree = usesEmptyTree };
     }
 
     private static void ParseMultiFileUnifiedDiff(string rawDiff, List<GitFileDiffEntry> entries)

@@ -464,11 +464,12 @@ public sealed partial class MainWindowViewModel
             {
                 if (request != _workspaceRequest) return;
                 IsDiffLoading = false;
-                DiffCompareRef = string.IsNullOrWhiteSpace(branch) ? "HEAD" : $"origin/{branch}";
+                DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : "HEAD";
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
-                ApplyInspectorDiffRows(root, DiffCompareRef, entries, checkoutRoot);
+                var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"HEAD:{branch}";
+                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot);
                 var status = new List<string>(2);
                 if (snapshot.OmitsOversizedUntracked)
                     status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));

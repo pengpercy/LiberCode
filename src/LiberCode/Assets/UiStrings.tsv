@@ -1979,3 +1979,4 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 检查期间会话活动或共享工作树已改变，已保留工作树。	The worktree was kept because conversation activity or ownership changed during inspection.
 仅工作树	Working tree only
 工作树 · 上游 {0}	Working tree · upstream {0}
+空树	Empty tree
