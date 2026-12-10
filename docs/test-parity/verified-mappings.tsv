@@ -8621,3 +8621,15 @@ b61eda5baaa4413f	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integra
 4252b567a4b78525	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	4529	partial_verified		ConversationPreview 记录新上下文边界并不恢复旧会话；未覆盖重启、队列和运行失效恢复均保持边界，切换不带更早轮次。
 54b0b6fb750cea2f	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	3638	partial_verified		ComposerQueueRecovery 领取时应用待切换模型，ConversationPreview 规划交接；未验证冻结引导回执、旧轮至新轮的顺序与双轮投影。
 70b55ccd7902cc8c	apps/server/src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts	5261	gap_confirmed		InspectorPanelsViewModel 只投影选中 PR 的评论和排序；未见排队通知执行时按当前提供方与线程绑定并随会话替换更新的读出。
+67c5d5164f7483bc	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1179	partial_verified		PromoteQueuedPrompt 持久化调整队列顺序；无将两个排队项依序作为当前轮引导并允许重新排队后重发且只留一条完成记录。
+2a201adb6de7f647	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1249	partial_verified		RunQueuedPrompt 遇运行或收尾直接返回，并等待后重查队首；无并发强发时上游派发错误及完整队列投影不变的保证。
+a0f62263dc4780c7	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1287	partial_verified		TryDispatchSteerAsync 对无重启引导要求当前选择与运行选择一致；无同轮改选、改回及切换实例后同步更新下一轮选择。
+597893bd7ec1ad39	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1360	gap_confirmed		ComposerNativeFollowUp 只接受无附件文本，不能为图像重启同一运行、替换尝试和根节点同时保持开始时间及反馈。
+241b3480974007bd	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1456	partial_verified		ComposerNativeFollowUp 在运行状态变化时保留草稿，SqliteComposerQueue 保存普通队列；不能将错过的引导在原位持久化转为下一轮并保留模型及相对顺序。
+5efdb3d58b04f5fa	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1576	partial_verified		ComposerNativeFollowUp 拒绝时反馈并保留草稿；无按停止时序持久化或抑制后继队列项、保留模型和位置的效果日志。
+a099ecff1223df77	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1781	partial_verified		ContinueAfterAgentUpdate 等待父轮不再活跃，再继续交付结果；无引导拒绝后将同一消息标识与委派代次转成排队轮次。
+1b1c9faf64cc76d5	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	1924	partial_verified		ComposerViewModel 在不支持引导时不停止轮次但保留草稿，需要显式排队；不等同于自动转换同一引导消息。
+a47bc5b597f11031	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2215	partial_verified		ThreadCommunication 忙或积压时入队，ConversationPreview 按队首先后领取；未实现压缩后早到代理消息先于晚到内联引导的混合序列。
+85f94160d7e7071b	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2584	partial_verified		AgentOrchestration 唤醒父线程并从已保存轮次恢复送达记录；无引导重启后保留首结果且为后来兄弟结果单独取得新预约。
+e3ae8c1ee5a68026	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2890	partial_verified		ComposerStopPresentation 门控正在停止的轮次并保留草稿；无上游拒绝引导但接受显式重启的同状态投影。
+be0793c631f09264	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3076	gap_confirmed		T3 在停止完成前把普通发送追加到队列并解除暂挂；ConversationPreview 停止后压住积压，ComposerViewModel 保留未发草稿。
