@@ -8406,3 +8406,15 @@ f20e860616b09951	apps/web/src/browser/BrowserProfileReporter.test.ts	20	gap_conf
 776c338b90463e1c	apps/web/src/browser/BrowserProfileReporter.test.ts	45	gap_confirmed		T3 去重进行中的报告、失败后再试，并保留较新成功；WorkspaceProjects.cs:283–288 只刷新本地预览，无配置报告回执或旧失败保护。
 2c52ae424976f17d	apps/web/src/browser/browserRecording.test.ts	174	gap_confirmed		冻结 :183–200 验证两标签录制及按线程隔离、分别收尾；InspectorLocalWeb 提供静态预览，ComposerMediaCapture 只拍单张截图，无录制生命周期。
 11ac725687c3892c	apps/web/src/openVsxThemes.test.ts	379	gap_confirmed		冻结 :390–409 拒绝 SHA-256 不符的 Open VSX 主题；App.ResolveDeviceTheme 仅选内置主题，UpdateService 的摘要校验不适用于主题包。
+4fc9c3df4c4008d9	apps/web/src/remoteOpen.test.ts	41	partial_verified		冻结 :43–50 将回环主连接解析为本地编辑器模式；ThreadDetailsViewModel.OpenWorkspaceInEditor 可启动本地编辑器，但不接收主连接 URL 或按回环选择模式。
+1ca52bbddb6ad3d6	apps/web/src/remoteOpen.test.ts	53	gap_confirmed		冻结 :55–65 对非回环连接返回远程编辑链接及主机元数据；InspectorPreview.RefreshLiveInspector 对远程项目只显示 SSH 提示，本地编辑入口无链接模式。
+e786558294a814b1	apps/web/src/remoteOpen.test.ts	68	gap_confirmed		InspectorPreview.cs:69–83 对远程项目显示 SSH 提示；OpenPathInConfiguredEditor 只接收本地路径，无保留 SSH 别名并生成远程编辑器链接的分支。
+2044e2efc2718c58	apps/web/src/remoteOpen.test.ts	148	gap_confirmed		OpenPathInConfiguredEditor 仅处理本地路径，不生成远程 URI，也没有仅为 VS Code 系列已确认文件附带位置的规则。
+61109dd901075992	apps/web/src/state/primaryEnvironment.test.ts	31	gap_confirmed		T3 无主连接时从目录选择共享桌面应用数据目录的后台服务；InitializeProviderDevices 固定插入本机设备，没有后台身份回退。
+89507e5781852a1c	apps/web/src/state/primaryEnvironment.test.ts	38	partial_verified		IsRemoteProvider 和 ExecutionEnvironmentRoute.Resolve 区分本机与已登记远端，但不联合使用 T3 的桌面主机标识、浏览器回环 URL 和连接目标。
+2f6ce99990a585f6	apps/web/src/portDiscoveryState.test.ts	7	gap_confirmed		T3 对订阅 URL 列表过滤并限制条数和长度；OpenCodeLocalServerPool 只管理提供方本机服务，未见配置预览 URL 的相应订阅投影。
+095f7cf9bbc91ffd	apps/web/src/session-logic.test.ts	390	partial_verified		ConversationCheckpoint.PreviewAsync 核验指定完成轮次的单一检出及会话；未见 T3 从主仓和跟踪子仓的混合检查点中按运行序号仅选择根范围的投影。
+bb5f2ef0c4e27747	apps/web/src/versionSkew.test.ts	11	gap_confirmed		T3 按识别的安装来源生成服务端升级提示并保留路径引用；ApplicationUpdate.cs:53–55 只暴露本机安装包入口，无这种服务端提示。
+c203dfee27157d73	apps/web/src/browserFaviconLogic.test.ts	34	gap_confirmed		T3 只存限定大小的非空 PNG data URL；ProjectFavicon.cs:14–15、47–64 读取本地多格式图像，不存储或校验浏览器图标 data URL。
+aae8bc1b76d93e34	apps/web/src/speech/browserPcmCapture.browser.test.ts	5	partial_verified		冻结 :20–37 选择指定麦克风、取消未答授权并关掉迟到轨道；ComposerMediaCapture.RecordAndTranscribeAsync 可取消本机录音并释放进程，但无浏览器设备选择和迟到授权流。
+95d9f0065724bb0f	apps/web/src/state/managedPolicy.test.ts	21	gap_confirmed		冻结 :21–25 将组织锁定路径投影成配置键、环境变量名及提示；ProviderSettingsViewModel 直接载入 BinaryPath，未见组织锁定字段投影。
