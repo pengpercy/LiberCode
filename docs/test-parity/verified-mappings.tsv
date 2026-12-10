@@ -9236,3 +9236,15 @@ a14f0911286f8f19	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	429	g
 791b73490e87789d	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	470	gap_confirmed		桌面 ACP 会话初始化不按代理缺省 transport 公告转换用户 HTTP MCP server；不存在 T3 的该分支。
 02df7d6676a20a9d	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	529	gap_confirmed		桌面 ACP v2 是预览路径；未暴露完整 session 删除与 provider 管理接口。
 34c786b23c66e524	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	581	partial_verified		桌面有显式认证入口与重新检查实例，但未覆盖 T3 同一 ACP v2 runtime 先 typed auth 再重试 session 创建的组合。
+cae4d67db9f87f45	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	283	partial_verified		桌面先匹配相同项目、机器及已登记工作树路径才恢复；未覆盖上游全部位置矩阵。
+acde8eab5092044a	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	367	partial_verified		RestoreWorktreeBeforeTurnAsync 在本机维护互斥下恢复后才继续；不是 T3 共享 workspace lease。
+b6cb92f3b57c118d	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	398	partial_verified		恢复前核查已有 checkout，失败会尝试清理本轮新增项；未实现下次恢复承接失败遗留 checkout 的同一 setup 记录。
+afaecc53e0901585	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	475	gap_confirmed		缺失的无项目路径只做可用性检查；没有 T3 pruned No project 重建入口。
+99275b1f58025206	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	1686	partial_verified		本机可用现有已登记本地分支头，缺分支优先原登记 base；不是 T3 对最新已推送、当前分支、默认及 detached 的多级回退。
+9e641338a01055dc	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	1885	partial_verified		RestoreAsync 不覆盖现有路径且先验证已有目录是不是受管 checkout；未运行 T3 的未含 .git 且有人类文件的具体恢复夹具。
+143b60437fab6592	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	1906	partial_verified		桌面恢复完成后调用本机项目设置动作；T3 的异步、退出码及清理失败组合没有完整匹配。
+10aa9d0611e1350e	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	1996	partial_verified		RestoreWorktreeBeforeTurnAsync 恢复路径后先运行 setup，再返回给发送；未运行上游 provider dispatch 时序用例。
+1cf21c42690fae92	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2020	partial_verified		恢复取消会还原界面状态并抛出，恢复失败不继续；没有重建中断后保留状态重试及最后一次才失败的策略。
+4a6299bbaa872db8	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2453	partial_verified		桌面以恢复与设置作为发送前置；没有 T3 的跨流程 workspace lease 启动协调矩阵。
+888a45de19b6426e	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2542	partial_verified		桌面恢复与同 VM 的维护互斥；未覆盖上游所有重叠恢复入口及 provider 工作等待。
+6996c8683814efa8	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2608	partial_verified		本机获得维护互斥后重新捕获并比较线程工作区；不复查 T3 持久化 provider startup 快照。
