@@ -9437,3 +9437,15 @@ d7d0d5d81ae390d8	apps/desktop/src/preview/DesktopBrowserHost.test.ts	609	gap_con
 0600c95322505b65	apps/desktop/src/preview/DesktopBrowserHost.test.ts	635	gap_confirmed		本机静态预览无 Chromium screencast，不能用串流结束来控制焦点保活。
 0de4fedebe1b8600	apps/desktop/src/preview/DesktopBrowserHost.test.ts	713	gap_confirmed		桌面不维护不可见浏览器 guest 的绘制状态；无只在截图等待期间保持绘制的策略。
 c95819a3b101337e	apps/desktop/src/preview/DesktopBrowserHost.test.ts	844	gap_confirmed		本机读取附件不是浏览器 guest 下载；没有人类下载与复制均成功后才转发的 T3 事件流程。
+b1f3050fb5f6416a	apps/desktop/src/preview/DesktopBrowserHost.test.ts	809	gap_confirmed		本机静态预览没有 T3 页面下载、Chromium 下载标识与服务端指定存放的流程。
+6e647db2f15afeb9	apps/desktop/src/preview/DesktopBrowserHost.test.ts	902	gap_confirmed		桌面无 Chromium guest 下载事件，不区分人点与 agent 输入触发的来源。
+bc78c65c037b7853	apps/desktop/src/preview/DesktopBrowserHost.test.ts	931	gap_confirmed		静态预览没有可接收中继输入的 guest，不存在浏览器标注期间暂停转发的控制路径。
+111fd7a0095fd590	apps/server/src/preview/ServerBrowser.test.ts	811	partial_verified		桌面本机预览读操作有超时；不等待动态浏览器页面 commit，也没有对应导航超时。
+6c70eaa113c6c0c0	apps/server/src/preview/ServerBrowser.test.ts	920	gap_confirmed		本机静态预览没有 server browser viewer 的 Stop 结算方法和空白页分支。
+f6fc8c7730999796	apps/server/src/preview/ServerBrowser.test.ts	1024	gap_confirmed		桌面静态预览不录制浏览器，无法将大段录制作为二进制下载并清理 staging 文件。
+f92a6e2fd96bd279	apps/server/src/preview/ServerBrowser.test.ts	1082	gap_confirmed		无服务器浏览器录制及停止时读取最后页面状态的流程。
+22cdf5c6c78752b2	apps/server/src/preview/ServerBrowser.test.ts	2632	gap_confirmed		桌面静态预览不执行 JavaScript 对话框；没有未答 prompt 的跨重连标识持久性。
+888e97b88d738b47	apps/server/src/preview/ServerBrowser.test.ts	2752	gap_confirmed		静态内容不持有浏览器 beforeunload 类未保存状态，未实现该类型 guest 关闭。
+6cee0737bd27264f	apps/server/src/preview/ServerBrowser.test.ts	3073	gap_confirmed		不运行 T3 服务器浏览器；没有重启后删除上次运行下载而保留 profile 的清理。
+224148e011710ae7	apps/server/src/preview/ServerBrowser.test.ts	3391	gap_confirmed		没有远端 desktop viewer 断连及控制恢复协议。
+577b3a4c6317c3bd	apps/server/src/preview/ServerBrowser.test.ts	3829	gap_confirmed		无 T3 服务器浏览器容量池，不能覆盖浏览器或会话启动失败后释放槽位。
