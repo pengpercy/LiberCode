@@ -9101,3 +9101,6 @@ b98c3a55c34ea715	apps/mobile/src/features/agent-awareness/remoteRegistration.tes
 433366c59ec475c0	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	721	gap_confirmed		没有 GitLab 撤销 MR 写入流程，因而没有撤销冲突、创建 MR 失败或取消时的远端撤销分支清理。
 bee225bae6087695	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1680	gap_confirmed		GitLabReviewService 读取 MR 快照，没有在 MR 详情中查询 GitLab 的源分支可删除状态。
 4a777ec18561e903	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1701	gap_confirmed		桌面 WorktreeManager 管理本地分支；GitLab 审阅入口没有在核对已合并源头后删除源项目远端分支的动作。
+82732fc1542bb458	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	471	gap_confirmed		GitLabReviewService 无远端合并、自动合并或变基写入流程，未覆盖合并提交头随变基更新。
+b8a5d3936ef152ff	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	548	gap_confirmed		桌面发布有本地头变化保护；GitLab 审阅没有按已审提交固定合并，也未覆盖变基前检测远端头变化。
+57157407b99669c4	packages/source-control-gitlab/src/server/GitLabPullRequestCli.test.ts	1739	gap_confirmed		本地分支管理不等于 GitLab 源分支删除；无对打开的 MR、默认分支与源头已变动分别拒绝的远端动作。
