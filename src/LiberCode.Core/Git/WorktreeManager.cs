@@ -2,7 +2,12 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
 
-public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null);
+public enum WorktreeDiscoveryFailure { NotARepository, Unavailable }
+
+public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null)
+{
+    public WorktreeDiscoveryFailure? DiscoveryFailure { get; init; }
+}
 
 public sealed class WorktreeManager(ProjectMachine? machine = null)
 {
@@ -33,9 +38,22 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         string? destination = null,
         bool existingBranch = false)
     {
-        var git = await RunGitAsync(repoRoot, ["rev-parse", "--show-toplevel", "--show-prefix"], ct);
+        const string verifyCheckout = "Could not verify the Git checkout. Check the folder and try again.";
+        if (!_machine.IsRemote && !Directory.Exists(repoRoot))
+            return new(false, repoRoot, branchName, verifyCheckout) { DiscoveryFailure = WorktreeDiscoveryFailure.Unavailable };
+        var git = await _machine.RunAsync(repoRoot, "git", ["rev-parse", "--show-toplevel", "--show-prefix"], ct,
+            environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
         var location = git.StdOut.Split('\n');
-        if (git.ExitCode != 0 || location.Length < 2) return new(false, repoRoot, branchName, git.StdErr.Trim());
+        if (git.ExitCode != 0 || location.Length < 2)
+        {
+            var noRepository = git.ExitCode != 0 && git.StdErr.StartsWith("fatal: not a git repository", StringComparison.Ordinal);
+            return new(false, repoRoot, branchName, noRepository
+                ? "This folder is not a Git repository. Select a Git checkout and try again."
+                : verifyCheckout)
+            {
+                DiscoveryFailure = noRepository ? WorktreeDiscoveryFailure.NotARepository : WorktreeDiscoveryFailure.Unavailable
+            };
+        }
         var gitRoot = location[0].TrimEnd('\r');
         var relativeProject = location[1].TrimEnd('\r');
         if (relativeProject.Length > 0 &&

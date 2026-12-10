@@ -319,6 +319,34 @@ public sealed class ProjectParityTests : IDisposable
         Assert.Single(await git.ListWorktreesAsync(repository, timeout.Token));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NonRepositoryWorktreeRequestReturnsSafeActionableGuidance(bool folderExists)
+    {
+        var folder = Path.Combine(_root, "ordinary folder");
+        var local = Path.Combine(folder, "unchanged.txt");
+        if (folderExists)
+        {
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(local, "local data");
+        }
+        var storage = Path.Combine(_root, "worktrees");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var result = await new WorktreeManager().CreateWorktreeAsync(folder, "fixture-branch",
+            worktreesRoot: storage, ct: timeout.Token);
+
+        var expected = folderExists
+            ? "This folder is not a Git repository. Select a Git checkout and try again."
+            : "Could not verify the Git checkout. Check the folder and try again.";
+        Assert.True(!result.Success && result.ErrorMessage == expected,
+            "A worktree request outside Git receives safe, actionable guidance.");
+        Assert.DoesNotContain(folder, result.ErrorMessage!);
+        Assert.False(Directory.Exists(storage));
+        Assert.Equal(folderExists, Directory.Exists(folder));
+        if (folderExists) Assert.Equal("local data", await File.ReadAllTextAsync(local));
+    }
+
     [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {

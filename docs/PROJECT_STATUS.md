@@ -3861,3 +3861,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements the exact spelling rule in GitVcsDriverCore.test.ts:6336 without counting a new case. Parse only the leading refs/heads/ prefix of a worktree registration.
 - Real Git records the legal branch feature/refs/heads/cleanup with its literal name; the native manager can then verify ownership and remove its worktree.
+
+### W556: Give actionable guidance when a worktree source is not a Git checkout
+
+- Original parity rework: GitVcsDriverCore.test.ts:2197. Classify the Git discovery error and report a safe specific instruction for an ordinary folder instead of raw Git output.
+- Real local plain and missing directory fixtures verify no storage is created and existing file content remains untouched.
