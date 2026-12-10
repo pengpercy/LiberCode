@@ -9118,3 +9118,9 @@ a24fa4dc39c73541	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	
 2f4eadb5f652647f	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	593	gap_confirmed		LiberCode 只走本机 Whisper 转写，没有 OpenRouter 云音频路径及限定到设备和模型的授权。
 5d3aba1e0cf23493	apps/web/src/components/device/DeviceStreamView.browser.test.tsx	122	gap_confirmed		桌面 ZoomImageCanvas 捕获本机图像拖动；没有设备串流中按指针归属发出一次远端触摸结束事件的控件。
 be3946ba610b7cea	apps/web/src/browser/ServerBrowserSurface.browser.test.tsx	206	gap_confirmed		未发现服务器浏览器串流输入控件；桌面窗口隐藏时不存在先释放已转发按键和鼠标再暂停该串流的流程。
+5da5289478fc868d	apps/server/src/cloud/bootService.test.ts	496	partial_verified		LiberCode LinuxScheduledWorkerRegistration 注册及清理桌面定时 worker；没有 T3 服务发现、运行版本状态和 XDG 部署的整套同入口。
+230f54a63baf4daa	apps/server/src/cloud/bootService.test.ts	672	gap_confirmed		桌面定时 worker 有用户启用/停用，不支持不启动的服务更新、保留手写 service.env 并登记待重启。
+47f91a2aa8938ff3	apps/server/src/cloud/bootService.test.ts	967	partial_verified		ScheduledWorkerRegistration 生成和移除 macOS LaunchAgent；状态只围绕自有定时 worker，不覆盖 T3 服务运行时版本和当前状态。
+79d0a0b5e1d06245	apps/server/src/cloud/bootService.test.ts	1016	gap_confirmed		ScheduledWorkerRegistration 的后台服务平台是 macOS/Linux；未发现 Windows Task Scheduler 的服务注册、停止状态和卸载。
+5299593ae56684d7	apps/server/src/cloud/bootService.test.ts	1070	gap_confirmed		未发现通过 Windows 计划任务结束后台服务并从禁用状态重新启用启动的流程。
+e484d845f45275d0	apps/server/src/cloud/bootService.test.ts	1156	partial_verified		桌面 LaunchAgent 指向已解析的 app 可执行文件；没有 T3 在继承 PATH 改变后重新判断已安装服务仍是当前版本的匹配器。
