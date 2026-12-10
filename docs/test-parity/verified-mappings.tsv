@@ -9507,3 +9507,17 @@ bcf59a238b495b5b	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	69	gap_confi
 6c76a06680f1db16	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	89	gap_confirmed		桌面不会在截图前自动升级 T3 helper，因此没有旧文件修复的入口。
 9a5046070726dbbb	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	97	gap_confirmed		本机截图不解析 Hyprland 正在使用的配置语言和用户快捷键。
 11ad5e3836897836	apps/desktop/src/snapShot/HyprlandSnapShot.test.ts	119	gap_confirmed		本机区域截图获得 PNG，不查询逐窗口可访问性元数据，也没有通过已安装 helper 聚焦窗口。
+b70dc57cf60c7a66	apps/desktop/src/snapShot/GnomeCaptureSetup.test.ts	57	gap_confirmed		本机查找已装系统截图程序，不离线写入 T3 GNOME 扩展或对其他扩展做清单保护。
+575974bbe8c8469d	apps/desktop/src/snapShot/GnomeCaptureSetup.test.ts	86	gap_confirmed		桌面不会安装 GNOME 扩展，因此无安装或更新后等待下次登录启用新版本的状态。
+849d5f3b6a3d729a	apps/desktop/src/snapShot/KdeSnapShot.test.ts	70	partial_verified		桌面负责运行已装截图程序并处理失败；不验证 T3 的 KWin 授权记录，也不实现 KDE 拒绝后的 picker 分支。
+0be54a35fbc2e119	apps/desktop/src/snapShot/KdeSnapShot.test.ts	81	gap_confirmed		LiberCode 不管理截图 helper 的安装版本或 KDE capture 注册。
+47cac1cff937e04a	apps/desktop/src/snapShot/KdeSnapShot.test.ts	94	partial_verified		本机截图会清理自己的临时文件；不执行 T3 截图所有者身份核对与仅激活该 PID/title 的 KDE 接口。
+1479a5d98dff6457	apps/desktop/src/snapShot/NiriSnapShot.test.ts	109	gap_confirmed		本机 Linux 截图未按 Niri compositor 选择单独原生适配器。
+0a37309bfe2dfb74	apps/desktop/src/snapShot/NiriSnapShot.test.ts	130	gap_confirmed		LiberCode 不通过 Niri 助手根据 PID 和标题激活应用。
+f6506955e2667396	apps/desktop/src/snapShot/PortalCaptureShortcut.test.ts	135	gap_confirmed		本机未实现 Hyprland portal action-only 快捷键的注册状态区分。
+b0cbdaf9518247b6	apps/desktop/src/snapShot/PortalCaptureShortcut.test.ts	170	gap_confirmed		未实现 T3 portal 安装后回读实际分配快捷键的操作。
+96c93805f10cde5f	apps/desktop/src/snapShot/PortalCaptureShortcut.test.ts	188	gap_confirmed		无跨 portal 会话稳定的 T3 全局截图快捷键 ID。
+b929f0468302a3de	apps/desktop/src/snapShot/PortalCaptureShortcut.test.ts	211	gap_confirmed		本机设置界面不替换 compositor 快捷键，也没有不重启移除旧回调。
+39c419f5d3bd25f8	apps/desktop/src/snapShot/RegionSnapShot.test.ts	47	partial_verified		ComposerMediaCapture 处理失败退出，并不使用 T3 截图助手的请求回复协议。
+712fcb6a40e0e343	apps/desktop/src/snapShot/SnapShotAccessibilityProcess.test.ts	44	gap_confirmed		本机截图不运行可访问性提取进程，未覆盖 Zoom 触发辅助进程退出后父应用保活的同一链路。
+f6e59cc40da360e5	apps/desktop/src/snapShot/SnapShotAccessibilityProcess.test.ts	55	gap_confirmed		本机截图工具按需启动，没有截图时替换退出的常驻可访问性 helper。
