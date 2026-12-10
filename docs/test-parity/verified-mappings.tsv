@@ -9381,3 +9381,15 @@ d9fdd41b0cd7e138	apps/server/src/sourceControl/SourceControlRepositoryService.te
 ac08fe18f0b6fabe	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	539	partial_verified		桌面远端解析及诊断有安全校验；未验证 T3 序列化返回带凭据信息的 URL 时对查询与 userinfo 的完整处理。
 b3079971bfb30ac5	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	645	gap_confirmed		GitQuickPublication 按项目 Git 配置选择现有发布远端，不实现认证拒绝后改写自动选择传输的 T3 发布重试。
 1aa177f445f5a919	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	1891	partial_verified		桌面以 provider 能力及运行模式约束原生轮；未验证 T3 从 agent 代发 launch 时逐级限制所请求模式的同一入口。
+7729cd78f7a917aa	apps/server/src/http.test.ts	477	gap_confirmed		桌面本机文件读取不经 T3 静态 HTTP 服务，没有非 HTML 请求时重新验证变化并返回新内容的服务器合同。
+bbb6caa4e88603af	apps/server/src/http.test.ts	520	gap_confirmed		本机预览无 HTTP HEAD 或 304 的备用读路径，不能验证 T3 静态文件在缺句柄时的代理响应。
+5e334ea3b9870ac2	apps/server/src/http.test.ts	571	gap_confirmed		未发现桌面 HTTP 静态 HTML 部署服务，故无大小及时间相同的部署替换重新读取行为。
+d33dd1fa8df229a6	apps/server/src/http.test.ts	612	partial_verified		桌面文件读取可释放本机流，但没有对应 HTTP GET、HEAD、304 和连接取消的四类描述符检查。
+8394c2bd5f164c2a	apps/server/src/http.test.ts	698	gap_confirmed		桌面附件本机读取不暴露 T3 Range 响应；无区间下载与完整请求共存的服务器路径。
+71c7590c52670478	apps/server/src/http.test.ts	766	gap_confirmed		桌面原生预览没有 T3 regular/guarded file HTTP 弱 ETag 与 304 合同。
+5a7fa86d410e8d71	apps/server/src/http.test.ts	874	partial_verified		桌面显示本机文本及预览，未按服务器渲染的 HTML 字节和注入脚本变化重新生成验证标记。
+8c32a52dc6c6ca2b	apps/server/src/http.test.ts	1044	gap_confirmed		无 T3 HTTP 预览依赖的内容验证标记及同时保留 Range 语义。
+22d5595fa3de0781	apps/server/src/http.test.ts	1318	gap_confirmed		桌面音视频不是该 HTTP 文件服务；没有以 no-store、无 validators 约束缓存和条件响应。
+992340552fd062be	apps/server/src/http.test.ts	1345	gap_confirmed		本机附件读取不构造 HTTP 缓存校验，未实现没有 mtime 时不发验证头和 304 的分支。
+3a545dacb5e064ce	apps/server/src/http.test.ts	1374	gap_confirmed		没有该 Web 服务的压缩 HEAD 与 identity 返回长度矩阵，不以桌面文件长度检测代替。
+4befcc4bb6d078b8	apps/server/src/http.test.ts	1512	partial_verified		SentAttachmentPresentation 可按 MIME 选择本机附件呈现；不构造 T3 inline 附件文档的 HTTP 响应。
