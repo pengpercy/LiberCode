@@ -1990,3 +1990,4 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 Codex 钩子停止了操作	A Codex hook stopped an operation
 搜索分支	Search branches
 此工作区正在拉取，完成后再切换分支。	This checkout is pulling changes. Wait before switching branches.
+此工作区正在切换分支，完成后再拉取。	This checkout is switching branches. Wait before pulling changes.

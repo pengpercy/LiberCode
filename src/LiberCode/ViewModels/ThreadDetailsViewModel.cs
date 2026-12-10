@@ -13,6 +13,7 @@ public sealed partial class MainWindowViewModel
 {
     private int _detailsRefreshVersion;
     private readonly HashSet<string> _detailsPullCheckouts = new(ProjectWorkspace.PathComparer);
+    private readonly HashSet<string> _detailsSwitchCheckouts = new(ProjectWorkspace.PathComparer);
     private int _detailsBranchPickerVersion;
 
     public ObservableCollection<string> DetailsBranches { get; } = [];
@@ -250,11 +251,18 @@ public sealed partial class MainWindowViewModel
         bool MatchesView() => CurrentProject is { IsRemote: false } &&
             LiberCode.Core.Projects.ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
 
+        string? checkout = null;
+        var ownsSwitch = false;
         try
         {
-            var checkout = await _gitWorkspace.GetRepositoryRootAsync(root, _hostLifetime.Token);
+            checkout = await _gitWorkspace.GetRepositoryRootAsync(root, _hostLifetime.Token);
             bool PullInProgress() => checkout is not null && _detailsPullCheckouts.Contains(checkout);
             bool CanSwitch() => MatchesView() && !PullInProgress();
+            if (checkout is not null && !PullInProgress())
+            {
+                ownsSwitch = _detailsSwitchCheckouts.Add(checkout);
+                if (!ownsSwitch) return;
+            }
             var result = PullInProgress() ? new GitBranchSwitchResult(false, WorkspaceChanged: true)
                 : await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, BusyCheckouts, CanSwitch, _hostLifetime.Token);
             if (!MatchesView()) return;
@@ -290,6 +298,10 @@ public sealed partial class MainWindowViewModel
         catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             if (MatchesView()) DetailsGitFeedback = UiText.T("切换分支失败。");
+        }
+        finally
+        {
+            if (ownsSwitch) _detailsSwitchCheckouts.Remove(checkout!);
         }
     }
 
@@ -449,6 +461,11 @@ public sealed partial class MainWindowViewModel
         {
             checkout = await _gitWorkspace.GetRepositoryRootAsync(root, _hostLifetime.Token);
             if (!MatchesView() || checkout is null) return;
+            if (_detailsSwitchCheckouts.Contains(checkout))
+            {
+                DetailsGitFeedback = UiText.T("此工作区正在切换分支，完成后再拉取。");
+                return;
+            }
             acquired = _detailsPullCheckouts.Add(checkout);
             if (!acquired) return;
             DetailsGitFeedback = UiText.T("正在拉取…");

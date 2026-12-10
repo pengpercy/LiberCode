@@ -3936,3 +3936,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Original parity rework: GitVcsDriverCore.test.ts:1400. The same native checkout will not accept a competing branch selection while its explicit pull is running.
 - Real Git fixture uses a disposable file-only remote and a process gate. Only the intended branch advances; the selector works again after the operation.
+
+### W571: Keep a concurrent pull out of an in-flight local branch switch
+
+- Supplements GitVcsDriverCore.test.ts:1400 without incrementing the count. The native branch switch and pull share checkout ownership in both directions, leaving other checkouts independent.
+- Real file-only Git fixture gates both command orderings and confirms the selection and requested pull become available again after completion.

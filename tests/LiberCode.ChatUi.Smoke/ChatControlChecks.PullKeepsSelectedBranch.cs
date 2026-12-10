@@ -18,12 +18,18 @@ internal static partial class ChatControlChecks
         var maker = Path.Combine(root, "maker");
         var signal = Path.Combine(root, "pull-entered");
         var release = Path.Combine(root, "pull-release");
+        var switchSignal = Path.Combine(root, "switch-entered");
+        var switchRelease = Path.Combine(root, "switch-release");
+        var holdSwitch = Path.Combine(root, "hold-switch");
         var bin = fixture.CreateSubdirectory("bin").FullName;
         var vars = new Dictionary<string, string?>
         {
             ["PATH"] = bin + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"),
             ["LIBERCODE_FIXTURE_PULL_ENTERED"] = signal,
             ["LIBERCODE_FIXTURE_PULL_RELEASE"] = release,
+            ["LIBERCODE_FIXTURE_SWITCH_ENTERED"] = switchSignal,
+            ["LIBERCODE_FIXTURE_SWITCH_RELEASE"] = switchRelease,
+            ["LIBERCODE_FIXTURE_HOLD_SWITCH"] = holdSwitch,
             ["GH_REPO"] = null,
         };
         var saved = vars.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
@@ -31,6 +37,7 @@ internal static partial class ChatControlChecks
             ["GIT_CONFIG_GLOBAL"] = "/dev/null", ["GIT_CONFIG_NOSYSTEM"] = "1" };
         MainWindowViewModel? workspace = null;
         Task? pull = null;
+        Task? delayedSwitch = null;
         try
         {
             Git(root, "init", "--bare", "-qb", "main", remote);
@@ -51,6 +58,10 @@ internal static partial class ChatControlChecks
                 if [ "$1" = "pull" ]; then
                     : > "$LIBERCODE_FIXTURE_PULL_ENTERED"
                     while [ ! -f "$LIBERCODE_FIXTURE_PULL_RELEASE" ]; do /bin/sleep 0.02; done
+                fi
+                if [ "$1" = "switch" ] && [ -f "$LIBERCODE_FIXTURE_HOLD_SWITCH" ]; then
+                    : > "$LIBERCODE_FIXTURE_SWITCH_ENTERED"
+                    while [ ! -f "$LIBERCODE_FIXTURE_SWITCH_RELEASE" ]; do /bin/sleep 0.02; done
                 fi
                 export GIT_ALLOW_PROTOCOL=file GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
                 exec /usr/bin/git "$@"
@@ -75,10 +86,30 @@ internal static partial class ChatControlChecks
             retry.GetAwaiter().GetResult();
             Require(Git(checkout, "branch", "--show-current") == "separate" &&
                 Git(checkout, "rev-parse", "HEAD") == original, "another branch can be selected without changing its commit");
+
+            File.Delete(signal);
+            File.WriteAllText(holdSwitch, "wait");
+            delayedSwitch = workspace.SwitchDetailsBranchCommand.ExecuteAsync("main");
+            Await(() => File.Exists(switchSignal), "a real local branch switch is waiting before starting Git");
+            var prematurePull = workspace.GitPullDetailsCommand.ExecuteAsync(null);
+            Await(() => prematurePull.IsCompleted, "the pull request does not wait behind branch selection");
+            prematurePull.GetAwaiter().GetResult();
+            Require(!File.Exists(signal), "A pull does not start while the same checkout is switching branches.");
+            File.WriteAllText(switchRelease, "resume");
+            Await(() => delayedSwitch.IsCompleted, "the intended branch switch completed");
+            delayedSwitch.GetAwaiter().GetResult();
+            Require(Git(checkout, "branch", "--show-current") == "main", "the command selected the intended branch");
+            var acceptedPull = workspace.GitPullDetailsCommand.ExecuteAsync(null);
+            Await(() => acceptedPull.IsCompleted, "the pull is admitted once the branch switch finishes");
+            acceptedPull.GetAwaiter().GetResult();
+            Require(File.Exists(signal) && Git(checkout, "rev-parse", "HEAD") == target,
+                "after branch selection the local pull uses the selected branch without changing its confirmed commit");
         }
         finally
         {
             File.WriteAllText(release, "resume");
+            File.WriteAllText(switchRelease, "resume");
+            if (delayedSwitch is not null) Await(() => delayedSwitch.IsCompleted, "the fixture branch switch releases before temporary cleanup");
             if (pull is not null) Await(() => pull.IsCompleted, "the fixture pull releases before temporary cleanup");
             foreach (var (key, value) in saved) Environment.SetEnvironmentVariable(key, value);
             if (workspace is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration",
