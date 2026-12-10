@@ -149,6 +149,11 @@ if (only == "native-subagent-history")
     ChatControlChecks.T3SubagentHistoryPresentation();
     return 0;
 }
+if (only == "native-update-cancel-before-ready")
+{
+    ChatControlChecks.T3UpdateRetryPresentation(cancelBeforeReady: true);
+    return 0;
+}
 if (only == "native-update-retry-presentation")
 {
     ChatControlChecks.T3UpdateRetryPresentation();

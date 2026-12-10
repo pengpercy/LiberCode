@@ -8,7 +8,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void T3UpdateRetryPresentation()
+    internal static void T3UpdateRetryPresentation(bool cancelBeforeReady = false)
     {
         if (RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64) ||
             !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) return;
@@ -25,6 +25,40 @@ internal static partial class ChatControlChecks
         try
         {
             Pump(160);
+            if (cancelBeforeReady)
+            {
+                SetUpdatePhase(workspace, "Available");
+                var first = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var second = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var attempts = 0;
+                CancellationToken firstToken = default;
+                Func<AvailableUpdate, string, IProgress<double>?, CancellationToken, Task<string>> transfer =
+                    (offer, directory, progress, token) =>
+                    {
+                        if (++attempts == 1) { firstToken = token; return first.Task; }
+                        return second.Task;
+                    };
+                typeof(LiberCode.ViewModels.MainWindowViewModel).GetField("_getOrDownloadUpdateAsset",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(workspace, transfer);
+                workspace.DownloadUpdateCommand.Execute(null);
+                Pump(100);
+                Require(attempts == 1 && workspace.IsDownloadingUpdate, "the first update preparation is active");
+                workspace.CancelUpdateDownloadCommand.Execute(null);
+                Require(firstToken.IsCancellationRequested, "the user cancelled before the pending receipt");
+                first.SetResult("inert-fixture-path-from-cancelled-request");
+                Pump(210);
+                Require(!workspace.IsDownloadingUpdate && workspace.UpdateCanDownload && !workspace.UpdateCanOpenDownload,
+                    "a late successful receipt cannot make a cancelled update ready to install");
+
+                workspace.DownloadUpdateCommand.Execute(null);
+                Pump(100);
+                Require(attempts == 2 && workspace.IsDownloadingUpdate, "a fresh attempt can start after cancellation");
+                second.SetResult("inert-fixture-path-from-confirmed-request");
+                Pump(210);
+                Require(!workspace.IsDownloadingUpdate && workspace.UpdateCanOpenDownload,
+                    "only the new uncancelled receipt makes the update ready");
+                return;
+            }
             var pill = window.FindControl<Button>("AppUpdatePill")!;
             Require(pill.IsEffectivelyVisible && workspace.UpdateCanDownload && !workspace.UpdateCanOpenDownload &&
                 workspace.UpdateDownloadLabel is "重新下载" or "Download again" &&

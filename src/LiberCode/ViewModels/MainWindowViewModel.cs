@@ -91,6 +91,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _engine = engine;
         IsScheduledWorker = scheduledWorker;
         _updateService = updateService ?? new();
+        _getOrDownloadUpdateAsset = _updateService.GetOrDownloadOfficialAssetAsync;
         _updateMotionEnabled = updateMotionEnabled;
         _updateCacheDirectory = updateCacheDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "updates");

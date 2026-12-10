@@ -14,6 +14,7 @@ public sealed partial class MainWindowViewModel
     private const string AutoDownloadAppUpdatesKey = "appUpdates.autoDownload";
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
     private readonly UpdateService _updateService;
+    private Func<AvailableUpdate, string, IProgress<double>?, CancellationToken, Task<string>> _getOrDownloadUpdateAsset;
     private readonly string _updateCacheDirectory;
     private readonly bool? _updateMotionEnabled;
     private UpdatePhase _updatePhase;
@@ -288,8 +289,10 @@ public sealed partial class MainWindowViewModel
             });
             // A retry, or an older copy of the app reopened after updating, may
             // already have the complete official payload. Never GET it again.
-            var path = await _updateService.GetOrDownloadOfficialAssetAsync(update, directory, progress, timeout.Token);
+            var path = await _getOrDownloadUpdateAsset(update, directory, progress, timeout.Token);
             if (_hostLifetime.IsCancellationRequested) return;
+            // Cancellation can win after the transfer verifies the cache but before the UI resumes.
+            timeout.Token.ThrowIfCancellationRequested();
             _downloadedUpdatePath = path;
             AppDiagnostics.Event("update.package_verified");
             _updateDownloadProgress = 100;
