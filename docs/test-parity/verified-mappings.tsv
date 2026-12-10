@@ -9778,3 +9778,16 @@ edb03b2bc40a8393	apps/desktop/src/preview/BrowserSession.test.ts	401	partial_ver
 a1412924eeba8592	apps/desktop/src/preview/BrowserSession.test.ts	628	gap_confirmed		桌面没有浏览器 guest 接受不受信证书的用户例外记录。
 7e87dc3231bfa4bb	apps/desktop/src/preview/BrowserSession.test.ts	677	gap_confirmed		本机无 Chromium cookie、缓存与证书批准联动的清理规则。
 bcd803a6f95b7c6f	apps/desktop/src/preview/BrowserSession.test.ts	704	gap_confirmed		没有 T3 浏览器权限持久、普通窗口与隐私窗口区别存储的分区。
+81986e8a68d3e0ac	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	142	partial_verified		本机部分 ACP 支持原生问题卡；未覆盖 Antigravity interaction_* 权限请求被路由为 T3 问答。
+edbfce2db91b784b	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	335	partial_verified		本机启动及引导会检查取消和会话归属；未验证 T3 等待条件结束前 Stop 后从未向 agy 发送该 prompt。
+2270ec1e03b706f9	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	439	partial_verified		本机有受限工作区读取与原生 provider 模式；没有 T3 Antigravity 客户端文件服务仅处理读取而将编辑给 diff 工具的合同。
+8240a472f5333a12	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	611	partial_verified		本机按工作区身份限制读取；未实现 T3 Antigravity 文件调用动态限定到正在运行轮次的 server API。
+18145c3fec0f42be	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	779	gap_confirmed		本机不为 Antigravity 实现客户端文件 RPC，未覆盖上游附加策略目录变化后精确更新读取允许项。
+02b119a1cb8e010c	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	2157	gap_confirmed		本机 Antigravity 不接 T3 守护任务完成信号来唤醒并继续同一轮。
+8f4ada0ba4ec9c8d	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	2522	gap_confirmed		无 T3 background_wait 释放已运行命令后主动结束原轮的机制。
+10ca397b38091a41	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	2581	partial_verified		AntigravityPromptFollowUp 可在同一已证实会话提交后续提示；未验证 T3 工作保留及已运行提示引导的完整场景。
+bbbb76d2cdff2c5f	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	2663	partial_verified		桌面可协调已知会话后续输入；无守护任务唤醒的 Antigravity continuation 再引导协议。
+73f4808e6c5db66c	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	3049	partial_verified		本机区分未确认接收和已接受的 native follow-up；未跑 T3 deferred steer 被 Stop 时的编排状态。
+9fd9ad411424d81d	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	3965	gap_confirmed		本机以原生提示终止决定轮结果；未覆盖 T3 一直因运行命令保持而由多种结尾结束的状态机。
+416cccf0e2c66a30	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4109	partial_verified		本机从已知运行模式选 ACP mode，缺声明会拒绝；未验证 T3 不应用超出线程权限天花板的既存 pick。
+8801f082fda6ace7	apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.test.ts	4129	partial_verified		本机每轮按当时交互和运行模式启动；没有 T3 同会话离开 Plan 后保留当前权限模式的切换组合。
