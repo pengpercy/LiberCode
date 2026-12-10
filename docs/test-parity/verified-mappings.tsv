@@ -9907,3 +9907,13 @@ a049b78a2dcf3c86	apps/server/src/mcp/OrchestratorMcpService.test.ts	1193	partial
 1cfb6f6c3e64dbc9	apps/server/src/mcp/OrchestratorMcpService.test.ts	2002	gap_confirmed		本机模型目录与编排查找的形状不同；未找到跳过 legacy 后前八项和固定项的组合。
 b7eb6d6114b46bb4	apps/server/src/mcp/OrchestratorMcpService.test.ts	2029	partial_verified		本机模型目录有独立匹配逻辑；未证明编排搜索按词全部命中并对每个 provider 单独限额。
 142062ed3620872f	apps/server/src/mcp/OrchestratorMcpService.test.ts	2066	gap_confirmed		未发现编排模型搜索将预组合重音字符与组合附加符视作同一输入的钩子。
+88760138866b7bca	apps/server/src/mcp/OrchestratorMcpService.test.ts	2105	partial_verified		ResolveSelection 会按当前进程目录查找显式模型；无 T3 每种 provider 广播状态下的重验流程。
+190dc2c234f42efe	apps/server/src/mcp/OrchestratorMcpService.test.ts	2196	gap_confirmed		本机支持委派 worktree；未找到以父任务所在目录为多仓项目选择基准分支的完整流程。
+d100c1745ffc4ce5	apps/server/src/mcp/OrchestratorMcpService.test.ts	2305	gap_confirmed		本机可创建隔离 worktree；未找到把父线程分支用作多仓协调匹配基准的步骤。
+a7bdaee8ca82e731	apps/server/src/mcp/OrchestratorMcpService.test.ts	2413	partial_verified		本机驱动级候选回退使用 IsAvailable；没有 T3 项目级禁用覆盖参与候选过滤的对应项。
+cf2750fb4eeb0d37	apps/server/src/mcp/OrchestratorMcpService.test.ts	2518	partial_verified		创建后任务归主机管理；等待取消会启用完成唤醒，但无 T3 运行提交、调用断开和两种模式完整合同。
+3c82a6700ebc8adc	apps/server/src/mcp/OrchestratorMcpService.test.ts	2629	partial_verified		本机支持父实例选择及已知可用实例回退；未证明兼容 T3 此表联合测试的项目启用与模型选择。
+2702860a559b4ecb	apps/server/src/mcp/OrchestratorMcpService.test.ts	2868	partial_verified		等待调用取消时本机会启用异步唤醒；不支持该测试覆盖的远程执行位置。
+7d980a329d414a89	apps/server/src/mcp/OrchestratorMcpService.test.ts	3024	partial_verified		本机优先选同驱动父实例并回退可用候选；未验证 T3 健康及项目范围交集。
+c180494452f1ac27	apps/server/src/mcp/OrchestratorMcpService.test.ts	3435	partial_verified		本机按父线程核对任务归属，创建时对模式有检查；未对齐读取已绑定任务的当前线程模式合同。
+f74a4cf8773afd4c	apps/server/src/mcp/OrchestratorMcpService.test.ts	3460	gap_confirmed		本机有请求收据与创建时模式限制，未证明重放前按现有子线程的当前模式重新核对。
