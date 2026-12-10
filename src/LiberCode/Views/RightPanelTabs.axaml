@@ -216,6 +216,7 @@
                                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
                                         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="7" Margin="10,7,12,7">
                                             <Button Classes="ghost" Padding="0" Background="Transparent" VerticalAlignment="Center"
+                                                    AutomationProperties.Name="{Binding DiffDisclosureLabel}"
                                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileExpandedCommand}"
                                                     CommandParameter="{Binding}">
                                                 <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsExpanded}"
@@ -253,6 +254,8 @@
                                             CommandParameter="{Binding}" />
                                     <TextBlock Text="{local:UiString '二进制文件已变更，不显示文本差异。'}"
                                                IsVisible="{Binding IsBinary}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
+                                               IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
                                             <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21">

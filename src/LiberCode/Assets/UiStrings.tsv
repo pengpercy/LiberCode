@@ -1991,3 +1991,6 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 搜索分支	Search branches
 此工作区正在拉取，完成后再切换分支。	This checkout is pulling changes. Wait before switching branches.
 此工作区正在切换分支，完成后再拉取。	This checkout is switching branches. Wait before pulling changes.
+展开 {0}	Expand {0}
+收起 {0}	Collapse {0}
+差异内容尚未加载。	Diff content has not loaded yet.

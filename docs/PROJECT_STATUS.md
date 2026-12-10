@@ -3961,3 +3961,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - GitVcsDriverCore.test.ts:8770, partial: both native publication entries read the reviewed remote branch before showing an up-to-date result for a confirmed receipt. Missing or changed remote branches are reported distinctly and never replay the previous authorization.
 - Disposable local bare remotes validate deletion and ref movement, no write to the remote, and preservation of the local commit/receipt. T3 auto-selection and recreation of an upstream are not claimed.
+
+### W576: Expose native diff disclosure while patch text is absent
+
+- DiffPanel.browser.test.tsx:407, partial: the native per-file chevron has an accessible Expand/Collapse name; expanding a row with only counts shows a waiting hint rather than a blank body.
+- A deterministic native view fixture publishes metadata and then patch text. The first click is retained on the updated row and a second click closes the text. This does not add a server-side lazy fetch.
