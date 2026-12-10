@@ -310,6 +310,32 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.Equal(257L * 1024 * 1024, new FileInfo(oversized).Length);
     }
 
+    [Fact]
+    public async Task RealGitBlankContextRetainsPatchPrefixesAndAccurateLineNumbers()
+    {
+        await SetupMetadataFixture();
+        var tracked = Path.Combine(_checkout.FullName, "README.md");
+        await File.WriteAllTextAsync(tracked, "# Title\n\ncommitted\n");
+        await Git("add", "--", "README.md");
+        await Git("commit", "-m", "add readme");
+        await Git("config", "diff.noprefix", "true");
+        await Git("config", "diff.mnemonicPrefix", "true");
+        await Git("config", "diff.suppressBlankEmpty", "true");
+        await File.WriteAllTextAsync(tracked, "# Title\n\nworking\n");
+
+        var service = new GitWorkspaceService();
+        var patch = await service.GetUnifiedDiffAsync(_checkout.FullName);
+        Assert.Contains("diff --git a/README.md b/README.md", patch);
+        Assert.Contains(" # Title\n \n-committed\n+working\n", patch);
+
+        var row = Assert.Single(await service.GetWorkspaceFileDiffsAsync(_checkout.FullName));
+        Assert.Contains(new GitFileDiffLine("2", " ", ""), row.Lines);
+        Assert.Contains(new GitFileDiffLine("3", "-", "committed"), row.Lines);
+        Assert.Contains(new GitFileDiffLine("3", "+", "working"), row.Lines);
+        Assert.Equal("true", (await ProjectMachine.Local.RunAsync(_checkout.FullName, "git",
+            ["config", "--get", "diff.suppressBlankEmpty"], CancellationToken.None)).StdOut.Trim());
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");

@@ -157,7 +157,9 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 
     private async Task<string> ReadUnifiedDiffAsync(string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct)
     {
-        string[] baseArgs = ["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
+        // Blank context must still carry its diff marker so native line numbers do not drift.
+        string[] baseArgs = ["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
+            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
             "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>()), "HEAD"];
         var args = relativePath is null ? baseArgs : [.. baseArgs, "--", relativePath];
         var (_, stdout, _) = await _machine.RunAsync(workingDirectory, "git", args, ct,

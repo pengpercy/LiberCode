@@ -81,7 +81,7 @@ internal static partial class ChatControlChecks
 
         void Apply(string reference, params GitFileDiffEntry[] entries)
         {
-            publish.Invoke(workspace, ["fixture-checkout", reference, entries]);
+            publish.Invoke(workspace, ["fixture-checkout", reference, entries, null]);
             Pump(120);
         }
 
