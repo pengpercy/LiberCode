@@ -553,6 +553,11 @@ if (only == "diff-file-preview")
     ChatControlChecks.DiffFilePreview();
     return 0;
 }
+if (only == "diff-hidden-refresh")
+{
+    ChatControlChecks.DiffHunks(hiddenRefresh: true);
+    return 0;
+}
 if (only == "diff-binary-notice")
 {
     ChatControlChecks.DiffHunks(binaryNotice: true);

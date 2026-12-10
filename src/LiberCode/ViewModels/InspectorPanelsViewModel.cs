@@ -357,7 +357,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshDiffFiles()
     {
-        if (IsStaticPreview || CurrentProject?.IsRemote == true) return;
+        if (!IsRightPanelOpen || !IsDiffTab || IsStaticPreview || CurrentProject?.IsRemote == true) return;
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;

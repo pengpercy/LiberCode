@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false, bool binaryNotice = false)
+    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false, bool binaryNotice = false, bool hiddenRefresh = false)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         var sandbox = Directory.CreateTempSubdirectory("libercode-diff-hunks-ui-");
@@ -74,6 +74,31 @@ internal static partial class ChatControlChecks
                 return;
             }
             Wait(() => workspace.InspectorDiffFiles.Count == 1, "the actual diff inspection loads the file");
+            if (hiddenRefresh)
+            {
+                workspace.ToggleRightPanelCommand.Execute(null);
+                Require(!workspace.IsRightPanelOpen, "the existing native Diff closes");
+                File.WriteAllText(Path.Combine(root, "changed-while-hidden.txt"), "new local content\n");
+                var loadedWhileHidden = false;
+                void TrackHiddenLoad(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName == nameof(workspace.IsDiffLoading) && workspace.IsDiffLoading)
+                        loadedWhileHidden = true;
+                }
+                workspace.PropertyChanged += TrackHiddenLoad;
+                try
+                {
+                    workspace.RefreshDiffFilesCommand.Execute(null);
+                    Pump(650);
+                }
+                finally { workspace.PropertyChanged -= TrackHiddenLoad; }
+                Require(!loadedWhileHidden && workspace.InspectorDiffFiles.All(row => row.RelativePath != "changed-while-hidden.txt"),
+                    "a hidden native diff does not start or publish a workspace refresh");
+                workspace.ToggleRightPanelCommand.Execute(null);
+                Wait(() => workspace.IsRightPanelOpen && workspace.InspectorDiffFiles.Any(row =>
+                    row.RelativePath == "changed-while-hidden.txt"), "revealing Diff loads edits made while it was hidden");
+                return;
+            }
             if (binaryNotice)
             {
                 var row = workspace.InspectorDiffFiles.Single();

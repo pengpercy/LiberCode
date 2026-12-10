@@ -36,7 +36,6 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _gitLabBusy;
     [ObservableProperty] private IReadOnlyList<GitLabInspectorRow> _gitLabRows = [];
 
-    partial void OnIsRightPanelOpenChanged(bool value) { if (!value) ResetGitLabPanel(); }
     partial void OnGitLabSearchChanged(string value) => FilterGitLabRows();
     partial void OnGitLabOnlyTriageChanged(bool value) => FilterGitLabRows();
     partial void OnGitLabBusyChanged(bool value) => OnPropertyChanged(nameof(CanReadGitLab));

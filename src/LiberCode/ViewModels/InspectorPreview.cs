@@ -65,7 +65,7 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview) return;
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
-        if (IsGitLabTab) return;
+        if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
         {
             ActiveInspectorFile = null;
@@ -164,6 +164,19 @@ public sealed partial class MainWindowViewModel
                     return new InspectorFileLine(0, trimmed, false);
                 return new InspectorFileLine(number, trimmed[Math.Min(separator + 2, trimmed.Length)..], target == number.ToString());
             }).ToArray();
+        }
+    }
+
+    partial void OnIsRightPanelOpenChanged(bool value)
+    {
+        if (!value) ResetGitLabPanel();
+        if (!IsDiffTab || IsStaticPreview) return;
+        if (value)
+            RefreshLiveInspector();
+        else
+        {
+            ++_workspaceRequest; // Any already-in-flight result can no longer publish.
+            IsDiffLoading = false;
         }
     }
 
