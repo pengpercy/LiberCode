@@ -8633,3 +8633,15 @@ a47bc5b597f11031	apps/server/src/orchestration-v2/SteeringCompletion.integration
 85f94160d7e7071b	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2584	partial_verified		AgentOrchestration 唤醒父线程并从已保存轮次恢复送达记录；无引导重启后保留首结果且为后来兄弟结果单独取得新预约。
 e3ae8c1ee5a68026	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2890	partial_verified		ComposerStopPresentation 门控正在停止的轮次并保留草稿；无上游拒绝引导但接受显式重启的同状态投影。
 be0793c631f09264	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3076	gap_confirmed		T3 在停止完成前把普通发送追加到队列并解除暂挂；ConversationPreview 停止后压住积压，ComposerViewModel 保留未发草稿。
+5a10014846d9695d	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	61	partial_verified		ComposerNativeFollowUp 只在收到确认后记录，竞态时保留草稿；AgentOrchestration 对结算通知有本机去重，但无同消息自动返回队列的冻结矩阵。
+cf4e165cb2803899	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	720	gap_confirmed		AgentOrchestration 在父线程忙时不唤醒并另开续轮；没有按通知种类、目标状态自动切换引导或排队并保持元数据的路径。
+885c5a6901cabb13	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	944	partial_verified		CanSteer 只在运行且未收尾时开放，不可用时保留草稿并另行排队；不保存准备、启动和运行中的延迟引导意图。
+b1b6976e359f93d7	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2794	gap_confirmed		CaptureSettledCheckpointAsync 只绑定已存在干净提交，无按排队消息转入引导或移除决定复用或重做快照的流程。
+aea7604b9f5d63e9	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2975	partial_verified		ThreadCommunication 可标记重启后续，ConversationPreview 在收尾后发下一普通项；未覆盖迟到重启在原轮及应用运行各状态下转成新轮。
+402a5a57de2b784d	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3142	partial_verified		StopPreviewTurn 与 ProviderTurnClock 分别记录取消及完成；无已接收停止迟于提供方完成时仍记为中断并保持检查点及提示的完整契约。
+e4266ce18a09a7c0	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3270	gap_confirmed		ThreadGoals 仅存取本机目标，Composer 只通用引导或排队；无按原生目标能力决定停止当前轮并优先启动目标。
+abc7ea6de25a3e41	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3295	partial_verified		ThreadCommunication 跨会话 restart 持久化回执、前插替换并取消运行；未按目标运行和指定重启能力生成对应停止投影。
+67fe3df453f1557a	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3418	partial_verified		ComposerViewModel 提位只调整顺序而不打断；普通项仅上移一位，无把独立轮次的上下文命令直接移到队首。
+aca9acecc5741509	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3451	partial_verified		ComposerViewModel 可提位且忙时不启动队首；无因技能需独立轮次而直接置首及重复提位的后续运行提示。
+a7c20f35c01be542	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3494	partial_verified		PromoteQueuedPrompt 只持久化重排，不停止压缩上下文的轮次，也不触发指定项优先运行。
+371be996d61d2b2f	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3580	partial_verified		ThreadGoals 存取本机目标，未将清除当前轮目标与停止提供方轮次及后续目标命令连动。
