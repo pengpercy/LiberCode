@@ -8681,3 +8681,15 @@ dfd027dab10f3bb5	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.te
 34b12dfb8299bb85	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	2690	partial_verified		AgentOrchestration 等待活跃子项并处理结果；不以子线程排入的确切跟进轮次为门槛并独立预约父线程唤醒。
 6aba480df9ac1f07	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	2728	partial_verified		DelegationCoordinator 有子线程归属和结果送达标记；未覆盖子任务结束后新跟进独立归属、重启续跑仍按此次跟进隔离。
 704813b7ab53b8b6	apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts	3102	partial_verified		SqliteOrchestrationEngine 有本机限额恢复状态及领取方法，但未将续跑投影为父级的独立子任务跟进。
+33369f3a1ea3b9f8	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1410	partial_verified		CodexAppServer 握手取消后释放桥与连接且不回池；无通用会话重新注册后投影就绪及关闭一次的同一契约。
+ea58d1dfd0101d3d	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1600	partial_verified		StopPreviewTurn 取消本机运行，CodexAppServer 停止连接；无等提供方确认至固定截止并返回专用中断超时。
+d4d727ac978b26ae	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1640	partial_verified		CodexAppServer 成功且原生状态确认才复用连接，失败释放；无连续恢复去重及启动失败后重新原生恢复的计数。
+a970262d9fc636f0	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	2146	partial_verified		CodexAppServer 报告轮次终态与退出错误并清理连接；无订阅顺序排空完成及停止事件并仅关闭一次的契约。
+87bf0b60f00cb61c	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	2216	partial_verified		ConversationPreview 保存提供方重试状态，但无按线程监测停滞、本线程输出延后计时及超时后失败收尾规则。
+6ac76f65decca6f9	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3189	partial_verified		ConversationPreview 收尾停止活动显示并保存活动列表；无按分离、流失败、停止或提前关闭来顺序排空并定向停止后台项。
+4daf0a3c873a631d	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3302	gap_confirmed		CodexLiveAppServer 释放连接，DelegationCoordinator 重启中断遗留活跃委派；无按运行时和关闭原因保留后台工具名册。
+92ff13ff6015ba52	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3334	partial_verified		ConversationPreview 结束本轮原生子任务；无记录流失效取消的后台项并为已结算源运行排恢复、同时排除显式分离的区别。
+a24d249ed87daf0d	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3615	partial_verified		ConversationPreview 结算时移除活动轮次待答请求；无释放会话时持久化过期不可恢复、关联节点失败且保留已处理历史的投影。
+5a7f0983f3cf8050	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3708	gap_confirmed		CodexLiveAppServer 清理空闲连接而不写会话停止事件；无停止记录写入失败后的后台重试补齐逻辑。
+ad9818dc1fc30618	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3769	gap_confirmed		CodexLiveAppServer 管理内存连接归属，未见旧关闭迟到也不能覆盖同标识新会话就绪的持久化代际判定。
+7b16481d8851df58	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	3905	gap_confirmed		ConversationPreview 在当前活跃轮次处理和清除待答请求；无无运行关联仍保持按会话归属的持久化请求及恢复命令结果。
