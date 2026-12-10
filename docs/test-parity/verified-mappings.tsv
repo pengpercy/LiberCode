@@ -9107,3 +9107,6 @@ b8a5d3936ef152ff	packages/source-control-gitlab/src/server/GitLabPullRequestCli.
 1b74d0abdc725455	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	395	partial_verified		ComposerMediaCapture 使用本地录音与 Whisper 进程，不发给会话环境；未使用 T3 的 Apple Speech 桥或选择逻辑。
 a4b9e2a921ca3a4e	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	487	gap_confirmed		ComposerMediaCapture 仅识别配置的本地 Whisper 模型文件；没有按浏览器德语、硬件级别与基准选择及下载语音模型。
 28a2040e197ef6e9	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	522	gap_confirmed		桌面只识别事先配置的 Whisper 文件；没有下载完成后把新模型设为活动模型的会话设置流程。
+7afce300b7de388e	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	321	partial_verified		ComposerMediaInput 在本机转写组件不可用时只反馈，不开始录音；没有语音目的地设置入口和对应流程。
+6f8e4eb9bace7490	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	342	gap_confirmed		本机录音和 Whisper 转写没有所选会话环境路由或传给该环境的可配置静音过滤。
+73b7106042248b6b	apps/web/src/speech/useEnvironmentSpeechInput.browser.test.tsx	363	partial_verified		本机转写失败或不可用时没有改投其他环境，但桌面未实现 T3 对已选环境连接和可操作性的门控。
