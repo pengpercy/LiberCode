@@ -13,6 +13,68 @@ public sealed class ThreadCommunicationTests
 {
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "test-model", "");
 
+    [Theory]
+    [InlineData(0, -1)]
+    [InlineData(4, 4)]
+    public async Task McpThreadReadEmptyBackwardPageDoesNotAdvertiseMore(int beforePosition, int afterPosition)
+    {
+        var (server, threadId, scope) = CreateOutputBudgetReader(6, "message", "Empty range");
+        using var coordinator = scope;
+        using var page = await CallAsync(server, "t3_thread_read",
+            new { threadId, beforePosition, afterPosition, limit = 4 });
+        var result = page.RootElement;
+        Assert.Empty(result.GetProperty("items").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("nextPosition").ValueKind);
+        Assert.False(result.GetProperty("hasMore").GetBoolean());
+    }
+
+    [Fact]
+    public async Task McpThreadReadFiniteBackwardPageCanStillAdvertiseNewerItems()
+    {
+        var (server, threadId, scope) = CreateOutputBudgetReader(4, "message", "More after this page");
+        using var coordinator = scope;
+        using var page = await CallAsync(server, "t3_thread_read",
+            new { threadId, beforePosition = 4, limit = 2 });
+        Assert.Equal(new[] { 2, 3 }, Positions(page.RootElement));
+        Assert.Equal(3, page.RootElement.GetProperty("nextPosition").GetInt32());
+        Assert.True(page.RootElement.GetProperty("hasMore").GetBoolean());
+    }
+
+    [Fact]
+    public async Task McpThreadReadEndOfItemReturnsAnEmptyTerminalChunk()
+    {
+        var (server, threadId, scope) = CreateOutputBudgetReader(1, "a😀", "End of text");
+        using var coordinator = scope;
+        using var first = await CallAsync(server, "t3_thread_read", new { threadId, limit = 1 });
+        var itemId = Assert.Single(first.RootElement.GetProperty("items").EnumerateArray())
+            .GetProperty("itemId").GetString();
+        using var page = await CallAsync(server, "t3_thread_read",
+            new { threadId, itemId, textOffset = 30, maxCharsPerItem = 1 });
+        var item = Assert.Single(page.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal("", item.GetProperty("text").GetString());
+        Assert.False(item.GetProperty("textTruncated").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("nextTextOffset").ValueKind);
+        Assert.False(page.RootElement.GetProperty("hasMore").GetBoolean());
+    }
+
+    [Fact]
+    public async Task McpThreadReadRejectsMetadataThatCannotFitEvenOnAnEmptyPage()
+    {
+        var selection = new ModelSelection(new string('界', 7_000), ProviderDriverKind.Codex, "fixture", "");
+        var (server, threadId, scope) = CreateOutputBudgetReader(1, "", "Large metadata", selection);
+        using var coordinator = scope;
+        var request = JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0", id = 1, method = "tools/call",
+            @params = new { name = "t3_thread_read", arguments = new { threadId, beforePosition = 0 } }
+        });
+        using var response = JsonDocument.Parse((await server.HandleJsonRpcLineAsync(request))!);
+        var result = response.RootElement.GetProperty("result");
+        Assert.True(result.TryGetProperty("isError", out var error) && error.GetBoolean());
+        var content = Assert.Single(result.GetProperty("content").EnumerateArray());
+        Assert.Equal("Thread metadata is too large for a page.", content.GetProperty("text").GetString());
+    }
+
     [Fact]
     public async Task McpThreadReadBeforePositionPagesBackwardWithoutRepeatingMessages()
     {
@@ -116,12 +178,13 @@ public sealed class ThreadCommunicationTests
     }
 
     private (OrchestratorMcpServer Server, string ThreadId, DelegationCoordinator Scope)
-        CreateOutputBudgetReader(int turns, string content, string title)
+        CreateOutputBudgetReader(int turns, string content, string title, ModelSelection? selection = null)
     {
         var engine = new InMemoryOrchestrationEngine();
-        var thread = engine.CreateThread("p", "Project", title, _model);
+        var model = selection ?? _model;
+        var thread = engine.CreateThread("p", "Project", title, model);
         for (var i = 0; i < turns; i++)
-            engine.AppendTurn(thread.ThreadId, content, content, _model);
+            engine.AppendTurn(thread.ThreadId, content, content, model);
         var owner = new DelegationCoordinator(engine, (_, _) => throw new InvalidOperationException());
         var server = new OrchestratorMcpServer(engine, owner, () => [],
             new(thread, "source-run", Path.GetTempPath()), new(

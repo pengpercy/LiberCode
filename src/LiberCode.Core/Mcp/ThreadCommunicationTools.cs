@@ -141,6 +141,9 @@ public sealed partial class OrchestratorMcpServer
             WriteThread(json, thread, latest, boundTitle: true);
         });
         var remaining = maxResponseBytes - Encoding.UTF8.GetByteCount(header) - pageEnvelopeReserve;
+        if (remaining <= 0)
+            throw new ArgumentException("Thread metadata is too large for a page.");
+
         var page = new List<(int Position, string Json)>();
         foreach (var item in requested)
         {
@@ -154,7 +157,13 @@ public sealed partial class OrchestratorMcpServer
             if (length + 1 > remaining)
             {
                 if (page.Count != 0) break;
-                body = FitThreadTextWithinBudget(item, begin, end, remaining - 1);
+                // Empty end-of-item chunks are valid. With no text left,
+                // an oversized item cannot be made smaller by text paging.
+                var itemBudget = remaining - 1;
+                if (begin >= end || itemBudget <= 0)
+                    throw new ArgumentException("Thread item metadata is too large for a page.");
+                body = FitThreadTextWithinBudget(item, begin, end, itemBudget)
+                    ?? throw new ArgumentException("A complete character cannot fit in the thread page.");
                 length = Encoding.UTF8.GetByteCount(body);
             }
             page.Add((item.Position, body));
@@ -171,8 +180,9 @@ public sealed partial class OrchestratorMcpServer
             json.WriteEndArray();
             if (page.Count > 0) json.WriteNumber("nextPosition", page[^1].Position);
             else json.WriteNull("nextPosition");
-            json.WriteBoolean("hasMore", itemId is null && (hasBefore ? items.Length - 1 >= before
-                : forward && page.Count > 0 && page[^1].Position < items.Length - 1));
+            // No returned cursor means there is no next page to follow.
+            json.WriteBoolean("hasMore", itemId is null && page.Count > 0 &&
+                (hasBefore ? items.Length - 1 >= before : forward && page[^1].Position < items.Length - 1));
             if (itemId is null && page.Count > 0 && page[0].Position > 0)
                 json.WriteNumber("earlierPosition", page[0].Position);
             else
@@ -193,7 +203,7 @@ public sealed partial class OrchestratorMcpServer
         else json.WriteNull("nextTextOffset");
     });
 
-    private static string FitThreadTextWithinBudget(ThreadTextItem item, int begin, int end, int budget)
+    private static string? FitThreadTextWithinBudget(ThreadTextItem item, int begin, int end, int budget)
     {
         // Only called when the full candidate did not fit the first slot. Keep at least
         // one scalar so a returned nextTextOffset always advances.
@@ -220,7 +230,7 @@ public sealed partial class OrchestratorMcpServer
                 high = middle - 1;
             }
         }
-        return best ?? throw new ArgumentException("Thread metadata is too large for a page.");
+        return best;
     }
 
     private static bool SplitsSurrogatePair(string text, int index) =>
