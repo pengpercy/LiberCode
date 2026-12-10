@@ -564,7 +564,13 @@ public sealed partial class MainWindowViewModel
             }
             else if (OperatingSystem.IsLinux())
             {
-                OpenLinuxDesktopResource(Path.GetFullPath(fullPath));
+                var path = Path.GetFullPath(fullPath);
+                if (DetailsEditor == "VS Code")
+                {
+                    var arguments = Directory.Exists(path) ? new[] { "--new-window", path } : new[] { path };
+                    if (TryStartLinuxDesktopCommand("code", arguments)) return;
+                }
+                OpenLinuxDesktopResource(path);
             }
             else
             {
@@ -574,9 +580,12 @@ public sealed partial class MainWindowViewModel
         catch { }
     }
 
-    private static void OpenLinuxDesktopResource(string resource)
+    private static void OpenLinuxDesktopResource(string resource) =>
+        _ = TryStartLinuxDesktopCommand("xdg-open", [resource]);
+
+    private static bool TryStartLinuxDesktopCommand(string command, IReadOnlyList<string> arguments)
     {
-        if (!OperatingSystem.IsLinux()) return;
+        if (!OperatingSystem.IsLinux()) return false;
         var start = new ProcessStartInfo { UseShellExecute = false };
         AppImageChildEnvironment.StripInherited(start.Environment, linux: true);
         start.Environment.TryGetValue("PATH", out var path);
@@ -587,7 +596,7 @@ public sealed partial class MainWindowViewModel
         foreach (var directory in candidates)
         {
             if (!Path.IsPathFullyQualified(directory)) continue;
-            var executable = Path.Combine(directory, "xdg-open");
+            var executable = Path.Combine(directory, command);
             try
             {
                 const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
@@ -595,10 +604,19 @@ public sealed partial class MainWindowViewModel
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             start.FileName = executable;
-            start.ArgumentList.Add(resource);
-            using var launched = Process.Start(start);
-            return;
+            start.ArgumentList.Clear();
+            foreach (var argument in arguments) start.ArgumentList.Add(argument);
+            try
+            {
+                using var launched = Process.Start(start);
+                if (launched is not null) return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                // An unavailable executable is not a launch; try the next host path.
+            }
         }
+        return false;
     }
 
     public void MentionRelativePathInComposer(string relativePath)

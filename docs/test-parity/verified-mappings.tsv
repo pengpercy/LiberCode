@@ -8419,7 +8419,7 @@ c203dfee27157d73	apps/web/src/browserFaviconLogic.test.ts	34	gap_confirmed		T3 �
 aae8bc1b76d93e34	apps/web/src/speech/browserPcmCapture.browser.test.ts	5	partial_verified		冻结 :20–37 选择指定麦克风、取消未答授权并关掉迟到轨道；ComposerMediaCapture.RecordAndTranscribeAsync 可取消本机录音并释放进程，但无浏览器设备选择和迟到授权流。
 95d9f0065724bb0f	apps/web/src/state/managedPolicy.test.ts	21	gap_confirmed		冻结 :21–25 将组织锁定路径投影成配置键、环境变量名及提示；ProviderSettingsViewModel 直接载入 BinaryPath，未见组织锁定字段投影。
 7f909d89eafb7112	apps/server/src/process/externalLauncher.test.ts	167	partial_verified		冻结 :179–205 模拟系统启动，按服务端主目录展开路径并按编辑器生成定位参数；InspectorPanelsViewModel:514–546 可打开本地路径，但直接传递全路径，无相同展开或定位规则。
-f937089cc67039dc	apps/server/src/process/externalLauncher.test.ts	347	partial_verified		冻结 :360–420 按项目、文件和行列选择不同编辑器参数；ThreadDetailsViewModel 和 RightPanelTabs 把目录或文件交给同一 OpenPathInConfiguredEditor，无窗口模式和行列分流。
+f937089cc67039dc	apps/server/src/process/externalLauncher.test.ts	347	partial_verified	ChatControlChecks.VsCodeWorkspaceOpen	Native Linux selects the configured VS Code executable, opens a real directory with --new-window, and passes an existing colon-bearing file literally without forcing a new window. No native line/column navigation or other editor matrix.
 2b1908040252e6ad	apps/server/src/process/externalLauncher.test.ts	499	partial_verified		OpenPathInConfiguredEditor 在 Windows 经系统文件关联打开路径；没有为已安装编辑器选择指定入口并保留文件行列位置的分支。
 fac9ec988e4c9ca1	apps/server/src/process/externalLauncher.test.ts	568	partial_verified		ThreadDetailsViewModel.OpenWorkspaceInFinder 在 Windows 用资源管理器打开已有目录；不是 T3 的默认 shell 处理器路径，特殊字符的字面路径也未实机核实。
 974682cd67ba020f	apps/server/src/orchestration-v2/RunFinalizationService.test.ts	69	partial_verified		ConversationPreview 在 TurnSettlementWrite.PersistAsync 后完成回合并更新侧栏；没有 T3 的独立慢显示刷新仍能后台完成且不阻塞下一轮的同链路证据。

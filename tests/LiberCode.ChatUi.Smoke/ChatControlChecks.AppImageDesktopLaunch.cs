@@ -35,7 +35,10 @@ internal static partial class ChatControlChecks
             ["DISPLAY"] = ":81", ["LC_FIXTURE_WRONG"] = wrong, ["LC_FIXTURE_LOG"] = ""
         };
         var previous = scoped.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
-        var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine(), staticPreview: true);
+        var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine(), staticPreview: true)
+        {
+            DetailsEditor = "Finder" // This fixture intentionally exercises the generic association.
+        };
         try
         {
             foreach (var (key, value) in scoped) Environment.SetEnvironmentVariable(key, value);
