@@ -9393,3 +9393,12 @@ d33dd1fa8df229a6	apps/server/src/http.test.ts	612	partial_verified		桌面文件
 992340552fd062be	apps/server/src/http.test.ts	1345	gap_confirmed		本机附件读取不构造 HTTP 缓存校验，未实现没有 mtime 时不发验证头和 304 的分支。
 3a545dacb5e064ce	apps/server/src/http.test.ts	1374	gap_confirmed		没有该 Web 服务的压缩 HEAD 与 identity 返回长度矩阵，不以桌面文件长度检测代替。
 4befcc4bb6d078b8	apps/server/src/http.test.ts	1512	partial_verified		SentAttachmentPresentation 可按 MIME 选择本机附件呈现；不构造 T3 inline 附件文档的 HTTP 响应。
+8f861fafc9518167	apps/server/src/http.test.ts	59	partial_verified		桌面可从已有附件生成本机静态预览；未实现 T3 HTTP snapshot 显式渲染意图和当前元数据都满足才转换。
+6b2829592a745e29	apps/server/src/http.test.ts	120	gap_confirmed		桌面原生预览不会为 T3 的 inline HTML 响应追加滚动配合脚本。
+d23fb251841af472	apps/server/src/http.test.ts	153	gap_confirmed		桌面不提供 T3 浏览器 HTTP 服务，没有经浏览器认证请求头协商该协议的端点。
+2c3af179f63b5aa5	apps/server/src/http.test.ts	210	gap_confirmed		无 T3 HTTP 开发服务器的浏览器来源判定及允许无 Origin 的桌面开发请求组合。
+8a59edba43cb9669	apps/server/src/http.test.ts	282	gap_confirmed		本机 CI 禁用遥测，不实现 T3 HTTP OTLP 遥测接收和解码后限量服务。
+83fe82009fa7e311	apps/server/src/http.test.ts	336	partial_verified		桌面诊断避免暴露部分敏感启动输出；没有 T3 OTLP 采集器 URL 在失败日志中的同一出口。
+aea64fa8239062a7	apps/server/src/http.test.ts	427	gap_confirmed		桌面不实现 T3 HTTP readiness challenge 的验证端点。
+7f766d8ccd20593d	apps/server/src/http.test.ts	1473	partial_verified		StaticSvgAttachmentPreview 只接受有界静态形状；T3 的 HTTP XML sandbox 响应是不同机制。
+98f235d27475f3f1	apps/server/src/http.test.ts	1492	partial_verified		桌面 MIME 提示与实际静态解析共同决定本机预览；没有基于最终 HTTP 响应 MIME 选择同一 sandbox 的入口。
