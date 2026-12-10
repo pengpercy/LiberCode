@@ -8489,3 +8489,15 @@ b529b774d1a2fae9	apps/server/src/vcs/GitVcsDriverCore.test.ts	1924	partial_verif
 4d61d846f032eba2	apps/server/src/vcs/GitVcsDriverCore.test.ts	9482	partial_verified		GitWorkspaceService 每次重新列举并限制未跟踪文件数；无失败后递增退避、目录变化即时失效及恢复分支行数统计。
 1792167a27ab522a	apps/server/src/vcs/GitVcsDriver.test.ts	1688	gap_confirmed		T3 在首次提交前恢复原文件、清理新增且保留目录外暂存；GitRollbackPreflight 要求可解析 HEAD，ConversationCheckpoint 只读不恢复。
 81aaa5ecc67e2233	apps/server/src/vcs/GitVcsDriver.test.ts	1810	gap_confirmed		T3 恢复主仓与嵌套子模块并清理检查点引用；ConversationCheckpoint.PreviewAsync 只做单检出预检，无递归恢复或引用清理。
+a6502dc59700eee4	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	300	partial_verified		T3 让独立线程写入先于忙线程的待处理快照，同线程命令排在其后；SqliteOrchestrationEngine.AppendTurn 在锁和事务中追加单线程记录，无该跨线程调度。
+7017a2ce55eab700	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	410	partial_verified		T3 共享批次只回滚失败项并核验发布、重放和投影水位；AppendTurn 原子提交单轮事件及记录，无多消费者批处理与单项回滚。
+352eecd5d1f0e442	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	580	gap_confirmed		SqliteOrchestrationEngine.Dispose 清理连接池；无 T3 关闭时跨线程分组提交、取消待执行效果和事务外通知。
+6b75d2d42a15aae3	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	1575	partial_verified		SqliteComposerQueue 按提示 ID 去重并在轮次事务内写收据；无通用发件箱验证命令重试复用序号、恢复后只执行一次并标记成功。
+e8c470f5e4fd2910	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2218	partial_verified		TryClaimComposerPromptCore 在事务内认领指定提示并拒绝重复认领；无并发 worker 认领任意下一效果并按 worker 身份完结。
+7c1537cf4709edf8	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2251	partial_verified		ConversationPreview 保存会话写入任务并在持久化后恢复，无按效果 ID 等待、认领继续阻塞、成功唤醒且晚到立即返回的接口。
+1c28aa4a142e180f	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2280	gap_confirmed		TryRemoveComposerPrompt 按当前记录和领取状态删除单个提示；无效果保留期扫描、分批清理及按完成状态筛选的策略。
+20e41db58817a519	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2385	partial_verified		ThreadMailbox 按 QueueOrder 排序，ConversationPreview 在受限时停自动处理；无按效果类别绕过重试、公开下一次可领取时间的调度。
+2df4d83245d21fec	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2453	partial_verified		SqliteComposerQueue 按会话隔离领取，但不是持久化效果工作器跨会话并行、同会话顺序执行的完整调度。
+554424ea19ac37b7	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2564	gap_confirmed		T3 在慢标题任务未结束时启动轮次；WorkspaceViewModel 同步从提示生成标题，无共享效果工作器的防饥饿调度。
+556bae62ad00e1c1	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2812	gap_confirmed		T3 重复准备关闭只写一条待处理续跑意图并保留源轮次；App.axaml.cs 退出仅处理诊断、链接及附件清理，无续跑记录。
+84d82bf51bb92949	apps/server/src/orchestration-v2/FoundationPersistence.test.ts	2890	partial_verified		ResumeQueuedThreadMessages 以邮箱和提供方就绪为门槛，但未像 T3 在恢复阶段允许领清理任务同时延迟续跑。
