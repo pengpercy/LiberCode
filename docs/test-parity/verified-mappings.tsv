@@ -8989,3 +8989,21 @@ cb1ea5976e436cbd	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8368	gap_
 29e7f6cc863d9422	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10384	partial_verified		AgentOrchestration 格式化子摘要；无仅按指定工作流步骤读取结果并标注实际模型偏差。
 b971aed7ed06ec24	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10543	gap_confirmed		ScheduledTasks 提交本机计划轮；无工作流启动先返回、议题元数据另行取用并超时的独立补齐。
 c3861539b3833088	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10612	partial_verified		ConversationPreview 发送前尊重取消并标记中断；无按运行、尝试、根和条目分别持久投影且不产生提供方轮次。
+74b1e8b0ddb96d62	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10686	partial_verified		CaptureSettledCheckpointAsync 可记录 Git 检查点；无首提示在提供方启动前停止仍持久化线程起点且回退无需调用提供方。
+51f8da5f0089a63c	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10773	gap_confirmed		ThreadRecord 无结构化输出欠账；不能下一轮向原完成轮补交、按命令重用且不占后续结构化输出。
+b0e9b719cdfe2926	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11204	gap_confirmed		WorkspaceViewModel.MoveThread 只排序或置顶，不批量将同目录含归档会话及任务迁至新项目。
+3679c7262dd4d809	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11252	partial_verified		ScheduledTaskWorkspaceDefinition 区分项目、工作区和目标线程；无一次迁移保留线程、同步任务项目及验证下轮边界和活跃时拒绝。
+19218d15315f3d24	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11315	gap_confirmed		ConversationCheckpoint 只本地 Git；无源工作区缺失时待捕获阻止迁移、明确结算后允许迁移并清旧会话读出。
+2779fd4645eccc94	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11823	gap_confirmed		GitPublicationJournal 保存发布回执，PullRequestListProjection 排列表；无只写单链接差异并重放而保持其余链接及监视信息。
+8ad3edf79d817804	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12174	partial_verified		ConversationUsageLimit 检查归档、活动、休眠与保存的锚点；无停止先于设定或替换时的完整续跑竞态。
+9552c82b094e2e26	apps/server/src/vcs/GitVcsDriverCore.test.ts	573	partial_verified		WorktreeManager 核对仓库根、项目子目录及公共目录；未按 T3 在创建前拒绝未跟踪的子目录或其别名。
+0de891162cd10a44	apps/server/src/vcs/GitVcsDriverCore.test.ts	691	partial_verified		InspectorPanelsViewModel 获取工作区差异；无普通分支、分离及未初始提交情况下共享评审布局缓存的计数。
+ee860f966b074ea6	apps/server/src/vcs/GitVcsDriverCore.test.ts	799	gap_confirmed		WorktreeManager 的 merge-base 只判祖先，不缓存分支比较基线或在配置变化时失效。
+060284f28dda6f9a	apps/server/src/vcs/GitVcsDriverCore.test.ts	2925	partial_verified		GitReviewAnchor 对已取得文本做哈希；无读取前后内容、模式和属性变动时省略文件指纹。
+9d820d11c14ed10c	apps/server/src/vcs/GitVcsDriverCore.test.ts	3357	gap_confirmed		GitReviewAnchor 无按多个比较来源共享预算及逐路径复用读取。
+896f33cb31a320dd	apps/server/src/vcs/GitVcsDriverCore.test.ts	3536	partial_verified		GitWorkspaceService 限制单文件大小与条目数；未实现多并发共享预算的增长预留与缩小退回。
+e1e0101328918693	apps/server/src/vcs/GitVcsDriverCore.test.ts	5128	partial_verified		GitWorkspaceService 检查绝对检出根；未覆盖拒绝普通项目下伪检出目录而保持原项目可读。
+85b55debd9b14b49	apps/server/src/vcs/GitVcsDriverCore.test.ts	5152	partial_verified		GitWorkspaceService 可呈现零行差异；未刷新过期索引统计并在完全相同时保留原文件和时间。
+6053afac8992e6fe	apps/server/src/vcs/GitVcsDriverCore.test.ts	5189	gap_confirmed		GitCommitPreparation 拒绝拆分或共享索引；没有保存刷新结果同时保留共享索引的路径。
+f0d4344aa8effd8c	apps/server/src/vcs/GitVcsDriverCore.test.ts	5221	gap_confirmed		GitCommitPreparation 禁用未跟踪缓存，RollbackPreflight 只读检查；无刷新索引同时保留未跟踪缓存。
+def0e92aa58651a2	apps/server/src/vcs/GitVcsDriverCore.test.ts	5251	partial_verified		GitRollbackPreflight 遇子模块链接拒绝继续并不写索引；无父仓刷新时保持子模块索引身份不变的路径。
