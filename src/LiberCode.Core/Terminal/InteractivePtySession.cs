@@ -138,9 +138,12 @@ public sealed class InteractivePtySession : IDisposable
     {
         if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/script"))
         {
-            var shell = Environment.GetEnvironmentVariable("SHELL");
-            if (string.IsNullOrWhiteSpace(shell) || !File.Exists(shell))
-                shell = File.Exists("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            var requested = Environment.GetEnvironmentVariable("SHELL");
+            var shell = requested is not null && IsExecutableLinuxShell(requested)
+                ? requested : IsExecutableLinuxShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            // script takes command text, not an argument vector. Use a fixed
+            // POSIX interpreter and preserve the selected shell's exact path.
+            var quotedShell = "'" + shell.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
             var psi = new ProcessStartInfo("/usr/bin/script")
             {
@@ -154,9 +157,10 @@ public sealed class InteractivePtySession : IDisposable
             psi.ArgumentList.Add("-q");
             psi.ArgumentList.Add("-f");
             psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add($"{shell} -l");
+            psi.ArgumentList.Add("SHELL=" + quotedShell + " exec " + quotedShell + " -l");
             psi.ArgumentList.Add("/dev/null");
             ApplyTerminalEnvironment(psi, cols, rows);
+            psi.Environment["SHELL"] = "/bin/sh";
             return (psi, true);
         }
 
@@ -171,6 +175,22 @@ public sealed class InteractivePtySession : IDisposable
         };
         ApplyTerminalEnvironment(fallback, cols, rows);
         return (fallback, false);
+    }
+
+    private static bool IsExecutableLinuxShell(string path)
+    {
+        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(path) ||
+            path.Any(char.IsControl) || !File.Exists(path)) return false;
+
+        try
+        {
+            const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            return (File.GetUnixFileMode(path) & execute) != 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     internal static void ApplyTerminalEnvironment(ProcessStartInfo psi, int cols, int rows)

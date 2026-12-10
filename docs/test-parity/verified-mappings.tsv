@@ -8446,7 +8446,7 @@ a49ada688c349b10	apps/server/src/vcs/GitVcsDriver.test.ts	2158	partial_verified	
 15c28baa26780f80	apps/server/src/terminal/Manager.test.ts	633	partial_verified		冻结 :653–674 要求同检出 Git 发布挂起时先打开终端；InspectorViewModel.ToggleTerminal 不等待独立发布流程，但无同检出并行先后断言。
 ba3d8bf07908d020	apps/server/src/terminal/Manager.test.ts	678	partial_verified	ChatControlChecks.ConversationTerminalReuse	Native drawer binds a reusable default terminal to the conversation, checkout and host. Repeated opens for either conversation reuse its own UI session, even in an identical checkout. Fixture is process-free and does not count backend spawn calls.
 48a969a2b3fd64b7	apps/server/src/terminal/Manager.test.ts	1079	gap_confirmed		CreateDetachedTerminal 从本地新建入口创建标签及会话，无按未知终端 ID 恢复订阅与首发运行快照的契约。
-e1a46de2ce46cc97	apps/server/src/terminal/Manager.test.ts	1929	partial_verified		InteractivePtySession 在 Linux 启动前可改选默认 shell；选中的启动路径失败后会清理并抛错，不重试候选并返回运行状态。
+e1a46de2ce46cc97	apps/server/src/terminal/Manager.test.ts	1929	partial_verified	TerminalWorkingDirectoryTests.LinuxPtyStartsConfiguredShellWhosePathContainsSpaces	Native Linux PTY starts a valid configured executable at its exact path, including spaces, with login mode and its own SHELL value. Non-executable choices are skipped before launch; no retry after a real spawned shell exits.
 bdab0e20d562dfd2	apps/server/src/terminal/Manager.test.ts	2283	gap_confirmed		T3 将待清除的提供方变量视为集合，改顺序或加重复项不重启；RunInTerminalAsync 复用选中标签，但无按该集合判定同一终端的入口。
 4a597a0c8c3eee67	apps/server/src/terminal/Manager.test.ts	2669	gap_confirmed		T3 清空线程历史要等被逐出终端的延迟写入排空，重开不得恢复已删内容；TerminalTab 的屏幕及回滚缓冲为内存状态，无该持久化时序。
 8674d1ec43efc09d	apps/server/src/terminal/Manager.test.ts	2073	gap_confirmed		ApplyTerminalEnvironment 设置终端标识、尺寸和语言后备；普通交互启动无 T3 的宿主运行时变量过滤、线程标识覆盖及终端复用器优先级。
