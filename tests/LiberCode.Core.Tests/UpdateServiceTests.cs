@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Channels;
 using LiberCode.Core.Updates;
 using Xunit;
 
@@ -312,6 +313,191 @@ public sealed class UpdateServiceTests
             Assert.Equal(destination, Assert.Single(directory.EnumerateFiles()).FullName);
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+
+    [Fact]
+    public async Task UpdateDownloadTimesOutAfterSixtySecondsWithoutHeaders()
+    {
+        var clock = new DownloadClock();
+        var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var updater = new UpdateService(new ControlledDownloadHandler(async token =>
+        {
+            entered.TrySetResult(token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            throw new InvalidOperationException("A stalled request must be cancelled.");
+        }), downloadTime: clock);
+        var directory = Directory.CreateTempSubdirectory("libercode-update-idle-");
+        try
+        {
+            var download = updater.DownloadAssetAsync(TestDownload, directory.FullName);
+            var requestToken = await entered.Task.WaitAsync(IdleTestDeadline);
+            clock.Advance(TimeSpan.FromMilliseconds(59_999));
+            Assert.False(requestToken.IsCancellationRequested);
+            Assert.False(download.IsCompleted);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+
+            var error = await Assert.ThrowsAsync<TimeoutException>(() => download.WaitAsync(IdleTestDeadline));
+            Assert.Equal("Update download made no progress for 60 seconds.", error.Message);
+            Assert.True(requestToken.IsCancellationRequested);
+            Assert.Empty(directory.EnumerateFiles());
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task UpdateDownloadWithRegularChunksLivesBeyondTheIdleLimit()
+    {
+        var clock = new DownloadClock();
+        using var stream = new DownloadChunks();
+        using var updater = new UpdateService(ForChunks(stream), downloadTime: clock);
+        var directory = Directory.CreateTempSubdirectory("libercode-update-idle-");
+        try
+        {
+            var download = updater.DownloadAssetAsync(TestDownload, directory.FullName);
+            await stream.WaitForReadAsync();
+            for (byte next = 1; next <= 6; next++)
+            {
+                clock.Advance(TimeSpan.FromSeconds(30));
+                Assert.False(download.IsCompleted);
+                stream.Deliver(next);
+                await stream.WaitForReadAsync();
+            }
+            stream.Finish();
+            var target = await download.WaitAsync(IdleTestDeadline);
+            Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6 }, await File.ReadAllBytesAsync(target));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task UpdateDownloadWithAStalledBodyPreservesTheExistingFile()
+    {
+        var clock = new DownloadClock();
+        using var stream = new DownloadChunks();
+        using var updater = new UpdateService(ForChunks(stream), downloadTime: clock);
+        var directory = Directory.CreateTempSubdirectory("libercode-update-idle-");
+        try
+        {
+            var target = Path.Combine(directory.FullName, TestDownload.Name);
+            await File.WriteAllTextAsync(target, "previous complete update");
+            var download = updater.DownloadAssetAsync(TestDownload, directory.FullName);
+            await stream.WaitForReadAsync();
+            clock.Advance(TimeSpan.FromSeconds(45));
+            stream.Deliver(1);
+            await stream.WaitForReadAsync();
+            clock.Advance(TimeSpan.FromSeconds(59));
+            Assert.False(download.IsCompleted);
+            clock.Advance(TimeSpan.FromSeconds(1));
+
+            var error = await Assert.ThrowsAsync<TimeoutException>(() => download.WaitAsync(IdleTestDeadline));
+            Assert.Equal("Update download made no progress for 60 seconds.", error.Message);
+            Assert.Equal("previous complete update", await File.ReadAllTextAsync(target));
+            Assert.Empty(directory.EnumerateFiles("*.partial"));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    private static readonly TimeSpan IdleTestDeadline = TimeSpan.FromSeconds(5);
+    private static readonly GitHubReleaseAssetDto TestDownload = new("asset.zip", "https://update.example.test/asset.zip", 6);
+
+    private static ControlledDownloadHandler ForChunks(Stream stream) => new(_ =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) }));
+
+    private sealed class ControlledDownloadHandler(Func<CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => send(ct);
+    }
+
+    private sealed class DownloadChunks : Stream
+    {
+        private readonly Channel<bool> _reads = Channel.CreateUnbounded<bool>();
+        private readonly Channel<byte?> _data = Channel.CreateUnbounded<byte?>();
+        public Task<bool> WaitForReadAsync() => _reads.Reader.ReadAsync().AsTask().WaitAsync(IdleTestDeadline);
+        public void Deliver(byte value) => _data.Writer.TryWrite(value);
+        public void Finish() => _data.Writer.TryWrite(null);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            _reads.Writer.TryWrite(true);
+            var next = await _data.Reader.ReadAsync(cancellationToken);
+            if (next is not byte value) return 0;
+            buffer.Span[0] = value;
+            return 1;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class DownloadClock : TimeProvider
+    {
+        private readonly object _gate = new();
+        private TimeSpan _now;
+        private Timer? _timer;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (_gate)
+            {
+                if (_timer is not null) throw new InvalidOperationException("Only one download watchdog is expected.");
+                _timer = new Timer(this, callback, state);
+                _timer.Change(dueTime, period);
+                return _timer;
+            }
+        }
+
+        public void Advance(TimeSpan amount)
+        {
+            Timer? elapsed = null;
+            lock (_gate)
+            {
+                _now += amount;
+                if (_timer?.Due is TimeSpan due && due <= _now)
+                {
+                    elapsed = _timer;
+                    elapsed.Due = null;
+                }
+            }
+            elapsed?.Fire();
+        }
+
+        private sealed class Timer(DownloadClock clock, TimerCallback callback, object? state) : ITimer
+        {
+            private bool _disposed;
+            public TimeSpan? Due { get; set; }
+            public void Fire() => callback(state);
+            public bool Change(TimeSpan due, TimeSpan period)
+            {
+                if (period != Timeout.InfiniteTimeSpan) throw new NotSupportedException();
+                lock (clock._gate)
+                {
+                    if (_disposed) return false;
+                    Due = due == Timeout.InfiniteTimeSpan ? null : clock._now + due;
+                    return true;
+                }
+            }
+            public void Dispose()
+            {
+                lock (clock._gate)
+                {
+                    _disposed = true;
+                    Due = null;
+                }
+            }
+            public ValueTask DisposeAsync() { Dispose(); return ValueTask.CompletedTask; }
+        }
     }
 
     private sealed class ReleaseErrorHandler : HttpMessageHandler

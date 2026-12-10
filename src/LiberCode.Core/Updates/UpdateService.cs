@@ -74,6 +74,7 @@ public sealed class UpdateService : IDisposable
 
     private readonly HttpClient _apiClient;
     private readonly HttpClient _downloadClient;
+    private readonly TimeProvider _downloadTime;
     private readonly string _repoSlug;
 
     public UpdateService(string repoSlug = DefaultReleaseRepository)
@@ -85,7 +86,11 @@ public sealed class UpdateService : IDisposable
         }, repoSlug) { }
 
     internal UpdateService(HttpMessageHandler handler, string repoSlug = DefaultReleaseRepository)
+        : this(handler, TimeProvider.System, repoSlug) { }
+
+    internal UpdateService(HttpMessageHandler handler, TimeProvider downloadTime, string repoSlug = DefaultReleaseRepository)
     {
+        _downloadTime = downloadTime;
         _repoSlug = repoSlug;
         _apiClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         _apiClient.DefaultRequestHeaders.UserAgent.ParseAdd("LiberCode-Updater/1.0");
@@ -175,35 +180,45 @@ public sealed class UpdateService : IDisposable
         // a previously downloaded copy when the app is closing.
         var stagingPath = Path.Combine(destinationDirectory, $".libercode-update-{Guid.NewGuid():N}.partial");
 
+        var idleLimit = TimeSpan.FromSeconds(60);
+        using var stalled = new CancellationTokenSource();
+        using var transfer = CancellationTokenSource.CreateLinkedTokenSource(ct, stalled.Token);
+        await using var watchdog = _downloadTime.CreateTimer(static state =>
+            ((CancellationTokenSource)state!).Cancel(), stalled, idleLimit, Timeout.InfiniteTimeSpan);
+        var transferToken = transfer.Token;
+
         try
         {
-            using (var response = await OpenDownloadAsync(asset.DownloadUrl, restrictRedirects: package is not null, ct).ConfigureAwait(false))
+            using (var response = await OpenDownloadAsync(asset.DownloadUrl, restrictRedirects: package is not null, transferToken).ConfigureAwait(false))
             {
                 response.EnsureSuccessStatusCode();
+                watchdog.Change(idleLimit, Timeout.InfiniteTimeSpan);
                 var totalBytes = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
                 if (asset.Size > 0 && response.Content.Headers.ContentLength is > 0 and var declaredLength && declaredLength != asset.Size)
                     throw new IOException("The update content length does not match release metadata.");
-                await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                await using var input = await response.Content.ReadAsStreamAsync(transferToken).ConfigureAwait(false);
                 await using var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true);
                 var buffer = new byte[16 * 1024];
                 long downloaded = 0;
                 int read;
-                while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                while ((read = await input.ReadAsync(buffer, transferToken).ConfigureAwait(false)) > 0)
                 {
+                    watchdog.Change(idleLimit, Timeout.InfiniteTimeSpan);
                     downloaded += read;
                     if (totalBytes > 0 && downloaded > totalBytes)
                         throw new IOException("The update download exceeded its expected length.");
-                    await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    await output.WriteAsync(buffer.AsMemory(0, read), transferToken).ConfigureAwait(false);
                     if (totalBytes > 0)
                         progress?.Report(Math.Clamp((double)downloaded / totalBytes * 100.0, 0, 99));
                 }
+                watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 if (totalBytes > 0 && downloaded < totalBytes)
                     throw new IOException("The update download ended before its expected length.");
             }
 
             // Release the response and both streams before the commit boundary.
             // Closing a response can itself deliver cancellation.
-            ct.ThrowIfCancellationRequested();
+            transferToken.ThrowIfCancellationRequested();
             if (asset.Digest is not null)
             {
                 if (!TryReadSha256(asset.Digest, out var expected)) throw new IOException("The release integrity digest is invalid.");
@@ -218,6 +233,10 @@ public sealed class UpdateService : IDisposable
             if (package is not null && (!IsPlainCacheDirectory(destinationDirectory) || IsUnsafeExistingEntry(targetPath)))
                 throw new IOException("The update cache path changed before publication.");
             File.Move(stagingPath, targetPath, overwrite: true);
+        }
+        catch (OperationCanceledException error) when (stalled.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new TimeoutException("Update download made no progress for 60 seconds.", error);
         }
         finally
         {
