@@ -1,0 +1,45 @@
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Preview;
+using LiberCode.Core.Projects;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    internal sealed record FileMentionDrag(string Token, string Owner, long Visit, string ProjectId, string Root, string Path, string Markdown);
+
+    private FileMentionDrag? _fileMentionDrag;
+    public bool IsFileMentionDragActive => _fileMentionDrag is not null;
+
+    internal FileMentionDrag? BeginFileMentionDrag(FileTreeNode node)
+    {
+        if (_fileMentionDrag is not null || node.IsDirectory || !CanWriteMainConversation ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } project ||
+            ComposerContextId is not { } owner || node.RelativePath is not { Length: > 0 and <= 4096 } relative ||
+            Path.IsPathRooted(relative) || relative.Split('/', '\\').Any(part => part is "" or "." or ".." ) ||
+            WorkspaceFilePreviewRoute.Resolve(relative, InspectorWorkingDirectory, [InspectorWorkingDirectory]) is not
+                { Kind: WorkspaceFilePreviewKind.File, Path: { } file } || !ProjectMachine.Local.SamePath(file, node.FullPath) ||
+            ComposerFileLink.SerializeReadableSelection(relative) is not { } markdown)
+            return null;
+        var drag = new FileMentionDrag(Guid.NewGuid().ToString("N"), owner, _composerDraftVisit, project.Id, InspectorWorkingDirectory, file, markdown);
+        _fileMentionDrag = drag;
+        OnPropertyChanged(nameof(IsFileMentionDragActive));
+        return drag;
+    }
+
+    internal FileMentionDrag? MatchFileMentionDrag(string? token, string? markdown) =>
+        _fileMentionDrag is { } drag && token == drag.Token && markdown == drag.Markdown && OwnsFileMentionDrag(drag)
+            ? drag : null;
+
+    internal bool OwnsFileMentionDrag(FileMentionDrag drag) =>
+        !IsOrchestrationClosing && CanWriteMainConversation && ComposerContextId == drag.Owner && _composerDraftVisit == drag.Visit &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project && project.Id == drag.ProjectId &&
+        ProjectMachine.Local.SamePath(InspectorWorkingDirectory, drag.Root);
+
+    internal void EndFileMentionDrag(FileMentionDrag drag)
+    {
+        if (!ReferenceEquals(_fileMentionDrag, drag)) return;
+        _fileMentionDrag = null;
+        OnPropertyChanged(nameof(IsFileMentionDragActive));
+    }
+}

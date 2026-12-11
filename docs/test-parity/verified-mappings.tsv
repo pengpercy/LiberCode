@@ -5068,7 +5068,7 @@ d0795d28a60639ca	apps/web/src/components/files/officeArchive.test.ts	198	gap_con
 f1094d1d54feaa3f	apps/web/src/components/files/officeEncryptedStreams.test.ts	62	gap_confirmed	-	Native OLE MIME classifier, not structured stream presentation.
 5ebb4ff0dfb6b3b1	apps/web/src/components/files/epubMedia.test.ts	4	gap_confirmed	-	Native EPUB text, no temporal media fragments.
 8fad4b1a924c6cba	apps/web/src/components/files/FileBrowserPanel.browser.test.tsx	69	gap_confirmed	-	No same drag-without-open row lifetime.
-435eb75b0160e78c	apps/web/src/components/files/fileTreeDragMention.test.ts	20	gap_confirmed	-	Native external attachment drag and independent mentions, not inspector row typed drag.
+435eb75b0160e78c	apps/web/src/components/files/fileTreeDragMention.test.ts	20	verified	native-file-tree-mention-drag	实际 Files 行拖动创建私有 Markdown 文件提及格式，标记活动拖动；应用拖放链路只追加一次，拒绝普通文本、重复和旧会话，不创建附件。
 23095071abcf5aff	apps/web/src/components/files/projectFilesQueryState.picker.browser.test.tsx	70	partial_verified	-	Native stale search guard, not highlight/Enter chooser contract.
 610768ead73370d9	apps/server/src/provider/acp/AntigravityProtocol.test.ts	771	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.
 db28c8a663b99992	apps/server/src/provider/acp/AntigravityProtocol.test.ts	793	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.

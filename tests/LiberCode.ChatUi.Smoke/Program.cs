@@ -222,6 +222,11 @@ if (only == "native-remote-tracking-fetch")
     ChatControlChecks.NativeRemoteTrackingFetch();
     return 0;
 }
+if (only == "native-file-tree-mention-drag")
+{
+    ChatControlChecks.NativeFileTreeMentionDrag();
+    return 0;
+}
 if (only == "native-diff-base-deferred")
 {
     ChatControlChecks.DiffBaseDeferred();
