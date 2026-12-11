@@ -186,18 +186,22 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task<bool> VerifyComposerAttachmentsBeforeSendAsync(ComposerSubmission submission)
+    internal Func<ComposerAttachment, CancellationToken, Task<AttachmentSnapshotStatus>> ComposerSnapshotVerifier { get; set; } =
+        static (file, token) => file.VerifySnapshotAsync(token);
+
+    private bool IsSavingCurrentComposerQueue => _composerDraftOperations.IsBusy(ComposerContextId ?? "");
+    private ComposerDraftOperations.Operation? TryBeginComposerQueueOperation() =>
+        _composerDraftOperations.TryBeginExclusive(ComposerContextId ?? "", _hostLifetime.Token);
+
+    private async Task<bool> VerifyComposerAttachmentsBeforeSendAsync(ComposerSubmission submission, CancellationToken token)
     {
         var context = ComposerContextId;
         var visit = _composerDraftVisit;
         var text = ComposerText;
-        using var operation = context is not null ? _composerDraftOperations.Begin(context, _hostLifetime.Token) : null;
-        var token = operation?.Token ?? _hostLifetime.Token;
-        _savingComposerQueue = true;
         try
         {
             foreach (var file in submission.Attachments)
-                if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(token), forSend: true) is { } feedback)
+                if (AttachmentSnapshotFeedback(await ComposerSnapshotVerifier(file, token), forSend: true) is { } feedback)
                 {
                     if (!token.IsCancellationRequested && ComposerContextId == context && _composerDraftVisit == visit)
                         AttachmentFeedback = feedback;
@@ -210,12 +214,11 @@ public sealed partial class MainWindowViewModel
             return false;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
-        finally { _savingComposerQueue = false; }
     }
 
     private void CancelComposerDraftOperations(string? context)
     {
-        if (context is not null) _ = CancelAndObserveAsync(context);
+        _ = CancelAndObserveAsync(context ?? "");
         async Task CancelAndObserveAsync(string key)
         {
             try { await _composerDraftOperations.CancelAsync(key); }

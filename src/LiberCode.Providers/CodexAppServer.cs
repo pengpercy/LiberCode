@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
@@ -267,6 +268,7 @@ public sealed partial class CodexCliDriver
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);
+            var activeCommandReviews = new Dictionary<string, string?>(StringComparer.Ordinal);
             var runningImages = new HashSet<string>(StringComparer.Ordinal);
             var emittedImages = new HashSet<string>(StringComparer.Ordinal);
             var codexHome = request.Launch?.Remote is null
@@ -456,6 +458,24 @@ public sealed partial class CodexCliDriver
                     continue;
                 }
                 var changedItem = body.Field("item");
+                string? declinedReviewReason = null;
+                if (eventTurn == turnId && HasCurrentAuth())
+                {
+                    if (method == "item/autoApprovalReview/completed" &&
+                        ReadCommandReviewId(body, "targetItemId") is { } target &&
+                        activeCommandReviews.TryGetValue(target, out var existing) && existing is null &&
+                        ReadDeniedReviewReason(body.Field("review")) is { } reason)
+                        activeCommandReviews[target] = reason;
+                    if (changedItem.Text("type") == "commandExecution" &&
+                        ReadCommandReviewId(changedItem, "id") is { } commandId)
+                    {
+                        if (method == "item/started" && activeCommandReviews.Count < 128)
+                            activeCommandReviews.TryAdd(commandId, null);
+                        if (method == "item/completed" && activeCommandReviews.Remove(commandId, out var priorReason) &&
+                            changedItem.Text("status") == "declined")
+                            declinedReviewReason = priorReason;
+                    }
+                }
                 if (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange"))
                 {
                     var itemId = body.Text("itemId") ?? changedItem.Text("id");
@@ -530,7 +550,8 @@ public sealed partial class CodexCliDriver
                 if (ObserveImage(method, body) is { } generated) yield return generated;
                 if (changedItem.Text("type") == "contextCompaction" && (eventTurn != turnId || !HasCurrentAuth()))
                     continue;
-                if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
+                if (ProjectNotification(method, body, streamedItems) is { } item)
+                    yield return declinedReviewReason is null ? item : item with { Detail = declinedReviewReason };
             }
             RetireSteering();
             ct.ThrowIfCancellationRequested();
@@ -953,6 +974,25 @@ public sealed partial class CodexCliDriver
         return null;
     }
 
+    private static string? ReadCommandReviewId(JsonElement body, string property)
+    {
+        var id = body.Field(property);
+        return id is { ValueKind: JsonValueKind.String } && JsonMarshal.GetRawUtf8Value(id).Length <= 256 * 6 + 2 &&
+            id.GetString() is { Length: > 0 and <= 256 } text && !text.Any(char.IsControl) ? text : null;
+    }
+
+    private static string? ReadDeniedReviewReason(JsonElement review)
+    {
+        if (review.Text("status") != "denied") return null;
+        var rationale = review.Field("rationale");
+        if (rationale.ValueKind != JsonValueKind.String || JsonMarshal.GetRawUtf8Value(rationale).Length > 4096 * 6 + 2 ||
+            rationale.GetString() is not { Length: > 0 and <= 4096 } text ||
+            text.Any(ch => char.IsControl(ch) && ch is not ('\r' or '\n' or '\t')))
+            return null;
+        var bounded = TimelineToolOutput.RetainTail(text.Trim(), maxCharacters: 512, maxLines: 4);
+        return string.IsNullOrEmpty(bounded) ? null : bounded;
+    }
+
     internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {
         if (method == "item/agentMessage/delta" && body.Text("delta") is { } delta && body.Text("itemId") is { } id)
@@ -981,7 +1021,7 @@ public sealed partial class CodexCliDriver
                 var exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;
                 var output = item.Text("aggregatedOutput");
                 return new(kind, item.Text("command") ?? "", "shell", TimelineToolOutput.RetainTail(output), ActivityId: itemId,
-                    Activity: ActivityKind.Command, ToolFailed: complete && (item.Text("status") == "failed" ||
+                    Activity: ActivityKind.Command, ToolFailed: complete && (item.Text("status") is "failed" or "declined" ||
                         TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
             case "fileChange" when item.Field("changes") is { ValueKind: JsonValueKind.Array } changes:
                 var paths = changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>().ToArray();

@@ -218,6 +218,7 @@ public sealed partial class MainWindowViewModel
         if (InspectorTabs.SequenceEqual(rows)) return;
         InspectorTabs.Clear();
         foreach (var row in rows) InspectorTabs.Add(row);
+        OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
     }
 
     public void MoveInspectorTab(InspectorTab source, InspectorTab target, bool after)
@@ -242,7 +243,11 @@ public sealed partial class MainWindowViewModel
                 return;
             ResetInspectorTextEdit(keepDraft: false);
         }
+        if (!_panelOrder.Contains(tab.Id)) return;
+        var owner = ActiveThread?.ThreadId;
         CloseInspectorTab(tab);
+        if (owner is not null && ValidClosedInspectorThreadId(owner) && IsReopenableInspectorTab(tab.Id))
+            SetClosedInspectorTab((owner, tab.Id));
     }
 
     private void CloseInspectorTab(InspectorTab tab)

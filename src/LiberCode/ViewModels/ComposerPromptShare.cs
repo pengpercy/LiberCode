@@ -7,7 +7,7 @@ public sealed partial class MainWindowViewModel
 {
     internal string? PromptShareTargetId =>
         !IsStaticPreview && !IsImportedPreview && PersistentEngine is not null &&
-        !IsBrowsingComposerHistory && !_creatingThread && !_savingComposerQueue && _composerImports == 0 &&
+        !IsBrowsingComposerHistory && !_creatingThread && !IsSavingCurrentComposerQueue && _composerImports == 0 &&
         !HasPendingPreviewAction && !IsOverlayOpen && !IsModelPickerOpen && ActiveThread is { } thread && !_archivedThreads.Contains(thread.ThreadId) &&
         CurrentProject is { IsArchived: false, IsRemote: false }
             ? thread.ThreadId : null;

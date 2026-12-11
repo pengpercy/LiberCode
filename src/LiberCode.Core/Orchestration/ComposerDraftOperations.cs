@@ -6,15 +6,44 @@ public sealed class ComposerDraftOperations
     private readonly object _gate = new();
     private readonly Dictionary<string, HashSet<Operation>> _byDraft = new(StringComparer.Ordinal);
 
+    private int _outstandingExclusive;
+
     public Operation Begin(string draft, CancellationToken owner)
     {
-        var operation = new Operation(this, draft, owner);
+        lock (_gate) return Register(draft, owner, exclusive: false);
+    }
+
+    public Operation? TryBeginExclusive(string draft, CancellationToken owner)
+    {
         lock (_gate)
         {
-            if (!_byDraft.TryGetValue(draft, out var operations))
-                _byDraft.Add(draft, operations = []);
-            operations.Add(operation);
+            if (IsBusyCore(draft)) return null;
+            var operation = Register(draft, owner, exclusive: true);
+            _outstandingExclusive++;
+            return operation;
         }
+    }
+
+    public bool IsBusy(string draft)
+    {
+        lock (_gate) return IsBusyCore(draft);
+    }
+
+    // A restart must still wait for canceled operations which are already unwinding.
+    public bool HasOutstandingExclusive
+    {
+        get { lock (_gate) return _outstandingExclusive != 0; }
+    }
+
+    private bool IsBusyCore(string draft) =>
+        _byDraft.TryGetValue(draft, out var operations) && operations.Any(operation => operation.IsExclusive);
+
+    private Operation Register(string draft, CancellationToken owner, bool exclusive)
+    {
+        var operation = new Operation(this, draft, owner, exclusive);
+        if (!_byDraft.TryGetValue(draft, out var operations))
+            _byDraft.Add(draft, operations = []);
+        operations.Add(operation);
         return operation;
     }
 
@@ -32,8 +61,11 @@ public sealed class ComposerDraftOperations
     private void Complete(string draft, Operation operation)
     {
         lock (_gate)
+        {
+            if (operation.IsExclusive) _outstandingExclusive--;
             if (_byDraft.TryGetValue(draft, out var operations) && operations.Remove(operation) && operations.Count == 0)
                 _byDraft.Remove(draft);
+        }
     }
 
     public sealed class Operation : IDisposable
@@ -45,15 +77,17 @@ public sealed class ComposerDraftOperations
         private Task? _cancellation;
         private bool _disposed;
 
-        internal Operation(ComposerDraftOperations operations, string draft, CancellationToken owner)
+        internal Operation(ComposerDraftOperations operations, string draft, CancellationToken owner, bool exclusive)
         {
             _operations = operations;
             _draft = draft;
+            IsExclusive = exclusive;
             _stop = CancellationTokenSource.CreateLinkedTokenSource(owner);
             Token = _stop.Token;
         }
 
         public CancellationToken Token { get; }
+        internal bool IsExclusive { get; }
 
         internal Task CancelAsync()
         {

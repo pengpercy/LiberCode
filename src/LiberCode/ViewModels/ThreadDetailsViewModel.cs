@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Git;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
@@ -99,7 +100,8 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        _ = Task.Run(() => LoadThreadDetailsGitAndPrAsync(root, version));
+        var worktreeBranches = CaptureDetailsWorktreeBranches(root);
+        _ = Task.Run(() => LoadThreadDetailsGitAndPrAsync(root, version, worktreeBranches));
     }
 
     private bool TryPublishThreadDetailsGitAvailability(int version, bool available)
@@ -110,7 +112,8 @@ public sealed partial class MainWindowViewModel
         return true;
     }
 
-    private async Task LoadThreadDetailsGitAndPrAsync(string root, int version)
+    private async Task LoadThreadDetailsGitAndPrAsync(string root, int version,
+        IReadOnlyList<KeyValuePair<string, ThreadUiState>> worktreeBranches)
     {
         var pickerVersion = Volatile.Read(ref _detailsBranchPickerVersion);
         try
@@ -133,7 +136,10 @@ public sealed partial class MainWindowViewModel
             {
                 if (!TryPublishThreadDetailsGitAvailability(version, true)) return;
                 if (pickerVersion == _detailsBranchPickerVersion)
+                {
+                    ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch);
+                }
                 DetailsAddedLabel = $"+{added:N0}";
                 DetailsRemovedLabel = $"-{removed:N0}";
             });
@@ -156,6 +162,7 @@ public sealed partial class MainWindowViewModel
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
         var version = ++_detailsBranchPickerVersion;
         var detailsVersion = _detailsRefreshVersion;
+        var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -166,12 +173,61 @@ public sealed partial class MainWindowViewModel
             var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
+            {
+                ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream);
+            }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
         {
             // Keep the last observed choices if the checkout is temporarily unavailable.
         }
+    }
+
+    private KeyValuePair<string, ThreadUiState>[] CaptureDetailsWorktreeBranches(string root)
+    {
+        // Root checkout threads have no owned worktree path. Never copy the
+        // current branch into them or into an unrelated registered checkout.
+        if (ActiveThread is not { } active || !File.Exists(Path.Combine(root, ".git")) ||
+            _threadUiStates.GetValueOrDefault(active.ThreadId)?.WorktreePath is not { } activePath ||
+            !ProjectMachine.Local.SamePath(activePath, root))
+            return [];
+
+        return Threads.Where(thread => thread.ProjectId == active.ProjectId)
+            .Select(thread => KeyValuePair.Create(thread.ThreadId, _threadUiStates.GetValueOrDefault(thread.ThreadId)))
+            .Where(item => item.Value?.WorktreePath is { Length: > 0 } path &&
+                Path.IsPathFullyQualified(path) && ProjectMachine.Local.SamePath(path, root))
+            .Select(item => KeyValuePair.Create(item.Key, item.Value!)).ToArray();
+    }
+
+    private void ApplyDetailsWorktreeBranches(IReadOnlyList<KeyValuePair<string, ThreadUiState>> captured, string branch)
+    {
+        if (branch == "HEAD") return; // rev-parse --abbrev-ref names a detached checkout HEAD.
+        var changed = false;
+        foreach (var (id, expected) in captured)
+        {
+            if (expected.WorktreePath is not { } worktree || !_threadUiStates.TryGetValue(id, out var current) ||
+                current.WorktreePath != worktree || current.Branch != expected.Branch || current.Branch == branch ||
+                !Threads.Any(thread => thread.ThreadId == id))
+                continue;
+
+            try
+            {
+                // A stale observation cannot move a thread which changed
+                // worktree or branch in the meantime, nor reset any preference.
+                if (PersistentEngine is { } engine &&
+                    !engine.TryUpdateObservedWorktreeBranch(id, worktree, expected.Branch, branch))
+                    continue;
+            }
+            catch (System.Data.Common.DbException error)
+            {
+                LiberCode.Helpers.AppDiagnostics.Event("worktree.observed_branch_write_failed", error);
+                continue;
+            }
+            _threadUiStates[id] = current with { Branch = branch };
+            changed = true;
+        }
+        if (changed) UpdateThreadRows();
     }
 
     private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, GitTrackingBranchStatus? tracking)

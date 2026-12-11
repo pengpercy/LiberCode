@@ -18,7 +18,7 @@ public sealed partial class MainWindowViewModel
 
     private bool _restoringProjectComposerStash;
 
-    private bool ComposerStashBlocked => _creatingThread || _savingComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
+    private bool ComposerStashBlocked => _creatingThread || IsSavingCurrentComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
         IsBrowsingComposerHistory || IsOverlayOpen || IsModelPickerOpen || IsImportedPreview;
 
     internal IReadOnlyList<ProjectComposerStashChoice> GetProjectComposerStashChoices()

@@ -8,7 +8,7 @@ public sealed partial class MainWindowViewModel
     private bool _applyingComposerHistory;
 
     internal bool IsBrowsingComposerHistory => _composerHistoryPosition is not null;
-    internal bool CanBrowseComposerHistory => ActiveThread is not null && !_creatingThread && !_savingComposerQueue &&
+    internal bool CanBrowseComposerHistory => ActiveThread is not null && !_creatingThread && !IsSavingCurrentComposerQueue &&
         _composerImports == 0 && !HasPendingPreviewAction && Attachments.Count == 0 && ReplyDraft is null &&
         (ComposerText.Length == 0 || _composerHistoryPosition?.Text == ComposerText);
 

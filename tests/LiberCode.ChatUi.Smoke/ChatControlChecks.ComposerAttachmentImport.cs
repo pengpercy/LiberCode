@@ -12,6 +12,7 @@ internal static partial class ChatControlChecks
     internal static void ComposerAttachmentImport()
     {
         ComposerDeviceMediaInput();
+        VerifyComposerSendOwnershipAcrossDraftSwitch();
         var fixture = Directory.CreateTempSubdirectory("libercode-attachment-preparation-");
         try
         {
@@ -128,6 +129,102 @@ internal static partial class ChatControlChecks
         }
         finally { fixture.Delete(recursive: true); }
         Console.WriteLine("Composer attachment preparation: measured progress and cancel, checksum-verified local snapshot, no partial staging.");
+    }
+
+    private static void VerifyComposerSendOwnershipAcrossDraftSwitch()
+    {
+        var fixture = Directory.CreateTempSubdirectory("libercode-composer-send-ownership-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "drafts.db"));
+            var model = new ModelDescriptor("fixture-model", "Fixture model", ProviderDriverKind.Codex, [], "");
+            var selection = new ModelSelection("fixture-ownership", model.Driver, model.Id, "");
+            ProviderInstanceInfo[] catalog = [new(selection.InstanceId, model.Driver, "Fixture", "", true, true, [model])];
+            var a = store.CreateThread("fixture", "Fixture", "Draft A", selection);
+            var b = store.CreateThread("fixture", "Fixture", "Draft B", selection);
+            var workspace = new MainWindowViewModel(store, staticPreview: true);
+            var workspaceType = typeof(MainWindowViewModel);
+            const BindingFlags access = BindingFlags.Instance | BindingFlags.NonPublic;
+            workspaceType.GetProperty(nameof(MainWindowViewModel.Providers))!.SetValue(workspace, catalog);
+
+            var enteredA = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var enteredB = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseA = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseB = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+            Func<ComposerAttachment, CancellationToken, Task<AttachmentSnapshotStatus>> verifier = async (file, token) =>
+            {
+                calls++;
+                var isA = file.Name == "ownership-a.txt";
+                (isA ? enteredA : enteredB).TrySetResult(token);
+                // Model an async verifier whose continuation has not yet
+                // finished despite cancellation. No time or IO race decides this order.
+                await (isA ? releaseA.Task : releaseB.Task);
+                token.ThrowIfCancellationRequested();
+                return AttachmentSnapshotStatus.Unavailable;
+            };
+            workspaceType.GetProperty("ComposerSnapshotVerifier", access)!.SetValue(workspace, verifier);
+            var fromQueue = typeof(ComposerAttachment).GetMethod("FromQueue", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var send = workspace.SendPromptCommand;
+            Task? pendingA = null, pendingB = null;
+            try
+            {
+                Use(a, "ownership-a.txt");
+                pendingA = send.ExecuteAsync(null);
+                Require(enteredA.Task.IsCompletedSuccessfully && !pendingA.IsCompleted,
+                    "draft A begins attachment verification before the switch");
+                workspace.ActiveThread = b;
+                Use(b, "ownership-b.txt");
+                Require(enteredA.Task.Result.IsCancellationRequested && !pendingA.IsCompleted,
+                    "switch cancels A but its verifier has not yet unwound");
+                Require(send.CanExecute(null), "draft B can send while cancelled draft A is still unwinding");
+                pendingB = send.ExecuteAsync(null);
+                Require(enteredB.Task.IsCompletedSuccessfully && !pendingB.IsCompleted,
+                    "draft B independently reaches its own attachment verifier");
+                Require(send.ExecuteAsync(null).IsCompletedSuccessfully && calls == 2,
+                    "draft B rejects same-draft reentry before A unwinds");
+
+                releaseA.SetResult();
+                WaitFor(() => pendingA.IsCompleted, "draft A exits while B is still checking");
+                pendingA.GetAwaiter().GetResult();
+                Require(!enteredB.Task.Result.IsCancellationRequested && !pendingB.IsCompleted && !workspace.HasAttachmentFeedback,
+                    "draft A's stale completion does not cancel B or leak its feedback");
+                Require(send.ExecuteAsync(null).IsCompletedSuccessfully && calls == 2,
+                    "draft A's stale completion cannot release B's same-draft guard");
+                releaseB.SetResult();
+                WaitFor(() => pendingB.IsCompleted, "draft B finishes after its own release");
+                pendingB.GetAwaiter().GetResult();
+                Require(workspace.ComposerText == "Draft B" && workspace.HasAttachmentFeedback &&
+                    store.GetThread(a.ThreadId)!.Turns.Count == 0 && store.GetThread(b.ThreadId)!.Turns.Count == 0,
+                    "failure belongs only to the current draft; neither draft dispatches");
+            }
+            finally
+            {
+                releaseA.TrySetResult();
+                releaseB.TrySetResult();
+                if (pendingA is not null) WaitFor(() => pendingA.IsCompleted, "draft A fixture cleanup");
+                if (pendingB is not null) WaitFor(() => pendingB.IsCompleted, "draft B fixture cleanup");
+                workspaceType.GetMethod("CloseOrchestration", access)!.Invoke(workspace, []);
+            }
+
+            void Use(ThreadRecord thread, string name)
+            {
+                workspace.ActiveThread = thread;
+                workspace.SelectedProvider = catalog[0];
+                workspace.SelectedModel = model;
+                workspace.SelectedEffort = "";
+                workspace.ComposerText = thread.Title;
+                var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                var descriptor = new ComposerQueueAttachment(hash, name, "text/plain", bytes.Length);
+                var files = store.QueuedFiles;
+                var cached = files.PathFor(descriptor);
+                Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
+                File.WriteAllBytes(cached, bytes);
+                workspace.Attachments.Add((ComposerAttachment)fromQueue.Invoke(null, [files, descriptor])!);
+            }
+        }
+        finally { fixture.Delete(recursive: true); }
     }
 
     private sealed class PausedAttachmentSource(bool fail) : Stream

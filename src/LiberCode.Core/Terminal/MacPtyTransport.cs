@@ -50,13 +50,18 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         // a single filename, never a shell command.
         var preferred = Environment.GetEnvironmentVariable(InteractivePtySession.ConfiguredShellVariable)?.Trim();
         var ambient = Environment.GetEnvironmentVariable("SHELL");
-        var shell = preferred is not null && InteractivePtySession.IsExecutableUnixShell(preferred) ? preferred
-            : ambient is not null && InteractivePtySession.IsExecutableUnixShell(ambient) ? ambient
-            : InteractivePtySession.IsExecutableUnixShell("/bin/zsh") ? "/bin/zsh" : "/bin/sh";
+        var explicitShell = preferred is not null && InteractivePtySession.IsExecutableUnixShell(preferred) ? preferred : null;
+        var shell = explicitShell ?? (ambient is not null && InteractivePtySession.IsExecutableUnixShell(ambient) ? ambient
+            : InteractivePtySession.IsExecutableUnixShell("/bin/zsh") ? "/bin/zsh" : "/bin/sh");
         var start = new ProcessStartInfo(shell) { WorkingDirectory = workingDirectory };
         start.Environment["SHELL"] = shell;
-        start.ArgumentList.Add("-l");
-        if (string.Equals(Path.GetFileName(shell), "zsh", StringComparison.Ordinal))
+        var executableName = Path.GetFileName(shell);
+        // The ambient login shell keeps its original startup contract. An
+        // override may instead be a wrapper with no shell-style flags.
+        if (explicitShell is null || executableName is "sh" or "bash" or "zsh" or "dash" or "ash" or
+            "fish" or "ksh" or "mksh" or "csh" or "tcsh")
+            start.ArgumentList.Add("-l");
+        if (executableName == "zsh")
         {
             start.ArgumentList.Add("+o");
             start.ArgumentList.Add("prompt_sp");

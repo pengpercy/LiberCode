@@ -248,6 +248,36 @@ public sealed class UpdatePackageTests
         finally { root.Delete(true); }
     }
 
+    [Fact]
+    public void CacheCleanupPreservesAnEquivalentTwoPartInstalledPackage()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-equivalent-update-cache-");
+        try
+        {
+            var now = new DateTimeOffset(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);
+            var current = AddPackage("1.2");
+            var genuinelyOlder = AddPackage("1.1.9");
+            var currentThreePart = AddPackage("1.2.0");
+            var futurePatch = AddPackage("1.2.1");
+
+            UpdateService.PruneOwnedUpdateCache(root.FullName, new Version(1, 2, 0), now);
+
+            Assert.True(File.Exists(current), "A two-part package tag equivalent to the running build must not be pruned.");
+            Assert.False(File.Exists(genuinelyOlder));
+            Assert.All(new[] { current, currentThreePart, futurePatch }, package =>
+                Assert.Equal("cached fixture", File.ReadAllText(package)));
+
+            string AddPackage(string label)
+            {
+                var package = Path.Combine(root.CreateSubdirectory(label).FullName, $"LiberCode_{label}.win-x64.zip");
+                File.WriteAllText(package, "cached fixture");
+                File.SetLastWriteTimeUtc(package, now.UtcDateTime.AddDays(-8));
+                return package;
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
     private static AvailableUpdate Release(string name, byte[] payload) =>
         new(PublishedVersion, "v1.2.3", "", Root + "/tag/v1.2.3",
             new(name, Root + "/download/v1.2.3/" + name, payload.Length,

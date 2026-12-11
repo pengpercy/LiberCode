@@ -43,7 +43,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SaveQueuedPromptEdit()
     {
-        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit || _savingComposerQueue) return;
+        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit || IsSavingCurrentComposerQueue) return;
         var index = QueuedPrompts.IndexOf(edit.Prompt);
         if (index < 0)
         {
@@ -112,7 +112,7 @@ public sealed partial class MainWindowViewModel
         if (!ReferenceEquals(_queueEdit, edit)) return;
         var text = QueuedEditText;
         var canKeep = edit.EmptyDraft && !_queueEditDraftChanged && edit.Visit == _composerDraftVisit &&
-            !_savingComposerQueue && CanRecoverQueuedEditToEmptyDraft(edit.ThreadId) &&
+            !IsSavingCurrentComposerQueue && CanRecoverQueuedEditToEmptyDraft(edit.ThreadId) &&
             _queues.TryGetValue(edit.ThreadId, out var queue) && !queue.Any(prompt => prompt.Id == edit.Prompt.Id) &&
             !string.IsNullOrWhiteSpace(text) && text != edit.Prompt.Text &&
             !StoredComposerPrompt.RequiresCommandReview(text.TrimStart()) &&

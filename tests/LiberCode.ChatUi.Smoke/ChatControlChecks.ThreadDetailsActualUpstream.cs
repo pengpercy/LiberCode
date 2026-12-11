@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 
@@ -93,7 +94,9 @@ internal static partial class ChatControlChecks
 
             void Refresh()
             {
-                var run = (Task)refresh.Invoke(workspace, [repo, (int)version.GetValue(workspace)!])!;
+                // This fixture is a single checkout; it has no worktree thread capture to publish.
+                var run = (Task)refresh.Invoke(workspace, [repo, (int)version.GetValue(workspace)!,
+                    Array.Empty<KeyValuePair<string, ThreadUiState>>()])!;
                 Complete(run);
                 Pump(120);
             }

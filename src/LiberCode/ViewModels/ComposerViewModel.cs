@@ -956,11 +956,11 @@ public sealed partial class MainWindowViewModel
 
     internal event Action? ComposerDispatchAccepted;
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SendPrompt(string? action)
     {
         if (!CanWriteMainConversation || ShouldSuppressComposerSendAfterStop || IsActiveThreadStopping || _creatingThread ||
-            _savingComposerQueue || ComposerImportInProgress()) return;
+            IsSavingCurrentComposerQueue || ComposerImportInProgress()) return;
         if (HasProviderQuestion)
         {
             AttachmentFeedback = UiText.T("请在问题卡片中回答，普通草稿不会发送。");
@@ -997,6 +997,8 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (prompt.Length == 0 && Attachments.Count == 0) return;
+        using var operation = TryBeginComposerQueueOperation();
+        if (operation is null) return;
         // Keep the originating run's token even if teardown removes it from
         // the live map while we are awaiting local attachment preparation.
         var originatingContext = ComposerContextId;
@@ -1045,7 +1047,7 @@ public sealed partial class MainWindowViewModel
 
         if (submission.Attachments.Any(file => file.QueueSnapshot is not null))
         {
-            if (!await VerifyComposerAttachmentsBeforeSendAsync(submission) || StoppedFollowUp() || ComposerImportInProgress()) return;
+            if (!await VerifyComposerAttachmentsBeforeSendAsync(submission, operation.Token) || StoppedFollowUp() || ComposerImportInProgress()) return;
             if (!DraftStillOwned() || CurrentSelection() != selection ||
                 !(IsActiveThreadRunning ? [selection] : ComposerSelections(selection)).SequenceEqual(selections))
             {
@@ -1111,7 +1113,7 @@ public sealed partial class MainWindowViewModel
         if (ActiveThread is { } running && IsRunning(running))
         {
             var threadId = running.ThreadId;
-            if (await SnapshotQueueSubmissionAsync(threadId, submission) is not { } saved || StoppedFollowUp()) return;
+            if (await SnapshotQueueSubmissionAsync(threadId, submission, operation.Token) is not { } saved || StoppedFollowUp()) return;
             if (!DraftStillOwned() || CurrentSelection() != selection)
             {
                 if (ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit)
@@ -1152,17 +1154,19 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task EditQueuedPrompt(QueuedPrompt prompt)
     {
         var index = QueuedPrompts.IndexOf(prompt);
-        if (_savingComposerQueue || index < 0 || !prompt.CanEdit || ActiveThread is not { } thread || ComposerImportInProgress())
+        if (IsSavingCurrentComposerQueue || index < 0 || !prompt.CanEdit || ActiveThread is not { } thread || ComposerImportInProgress())
             return;
         if (!prompt.NeedsReview && !prompt.NeedsContentReview)
         {
             OpenQueuedPromptEditor(thread.ThreadId, prompt);
             return;
         }
+        using var operation = TryBeginComposerQueueOperation();
+        if (operation is null) return;
         var visit = _composerDraftVisit;
         QueuedPrompt? replacement = null;
         if (!string.IsNullOrWhiteSpace(ComposerText) || Attachments.Count > 0 || ReplyDraft is not null)
@@ -1173,7 +1177,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             var submission = SnapshotComposer(ComposerSlashCommands.TextForSubmission(ComposerText), selection);
-            if (await SnapshotQueueSubmissionAsync(thread.ThreadId, submission) is not { } saved) return;
+            if (await SnapshotQueueSubmissionAsync(thread.ThreadId, submission, operation.Token) is not { } saved) return;
             replacement = new QueuedPrompt(Guid.NewGuid(), selection, saved);
         }
         // The queue can be reordered or drain while copying. Refresh the index, and
@@ -1244,10 +1248,10 @@ public sealed partial class MainWindowViewModel
         NotifyQueue();
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task RunQueuedPrompt()
     {
-        if (_savingComposerQueue || IsActiveThreadRunning || IsActiveThreadSettling || IsEditingQueuedPrompt ||
+        if (IsSavingCurrentComposerQueue || IsActiveThreadRunning || IsActiveThreadSettling || IsEditingQueuedPrompt ||
             ActiveThread is not { } thread || QueuedPrompts.FirstOrDefault() is not { } prompt) return;
         var visit = _composerDraftVisit;
         if (prompt.NeedsReview || prompt.NeedsContentReview)
@@ -1267,23 +1271,22 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = feedback;
             return;
         }
-        if (prompt.Submission.Attachments.Count > 0)
+        using var operation = TryBeginComposerQueueOperation();
+        if (operation is null) return;
+        try
         {
-            _savingComposerQueue = true;
-            try
-            {
-                foreach (var file in prompt.Submission.Attachments)
-                    if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(_hostLifetime.Token), forSend: true) is { } snapshotFeedback)
-                    {
-                        if (ActiveThread?.ThreadId == thread.ThreadId)
-                            AttachmentFeedback = snapshotFeedback;
-                        return;
-                    }
-            }
-            catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
-            finally { _savingComposerQueue = false; }
+            foreach (var file in prompt.Submission.Attachments)
+                if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(operation.Token), forSend: true) is { } snapshotFeedback)
+                {
+                    if (!operation.Token.IsCancellationRequested && ActiveThread?.ThreadId == thread.ThreadId &&
+                        visit == _composerDraftVisit)
+                        AttachmentFeedback = snapshotFeedback;
+                    return;
+                }
         }
-        if (ActiveThread?.ThreadId == thread.ThreadId && visit == _composerDraftVisit && !IsActiveThreadRunning &&
+        catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) { return; }
+        if (!operation.Token.IsCancellationRequested && ActiveThread?.ThreadId == thread.ThreadId &&
+            visit == _composerDraftVisit && !IsActiveThreadRunning &&
             !IsActiveThreadSettling && !IsEditingQueuedPrompt && QueuedPrompts.FirstOrDefault() == prompt)
             TryRunNextQueuedPrompt(thread.ThreadId, manualStart: true);
     }

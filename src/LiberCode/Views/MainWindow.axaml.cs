@@ -589,7 +589,10 @@ public partial class MainWindow : Window
     private async void OpenInspectorPanelFromMenu(object? sender, RoutedEventArgs args)
     {
         AddPanelButton.Flyout?.Hide();
-        if (sender is Button { Tag: string panelId } && DataContext is MainWindowViewModel workspace)
+        if (sender is not Button { Tag: string panelId } || DataContext is not MainWindowViewModel workspace) return;
+        if (panelId == "ReopenClosed")
+            await workspace.ReopenClosedInspectorTabAsync();
+        else
             await workspace.SelectInspectorTabFromUserAsync(panelId);
     }
 

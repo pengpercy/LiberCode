@@ -452,6 +452,8 @@ public sealed class UpdateService : IDisposable
     {
         var root = new DirectoryInfo(cacheRoot);
         if (!IsPlainDirectory(root)) return;
+        // Apply the same x.y == x.y.0 comparison used to select the update.
+        var installedKey = CompareKey(installedVersion);
         foreach (var directory in root.EnumerateDirectories())
         {
             if (!IsPlainDirectory(directory) || !Version.TryParse(directory.Name, out var version) ||
@@ -465,7 +467,7 @@ public sealed class UpdateService : IDisposable
                     Guid.TryParseExact(file.Name[18..^8], "N", out _);
                 var knownPackage = UpdatePackage.ForRelease(version, file.Name) is not null;
                 if (!(partial && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-1)) &&
-                    !(knownPackage && version < installedVersion && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-7)))
+                    !(knownPackage && CompareKey(version) < installedKey && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-7)))
                     continue;
                 try { file.Delete(); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }

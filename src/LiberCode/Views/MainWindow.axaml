@@ -196,6 +196,14 @@
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
                                 <StackPanel Width="168" Spacing="1">
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            IsVisible="{Binding CanReopenClosedInspectorTab}" Click="OpenInspectorPanelFromMenu" Tag="ReopenClosed">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{local:UiString '重新打开关闭的面板'}" FontSize="12.5" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Click="OpenInspectorPanelFromMenu" Tag="Preview">
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                             <local:SymbolIcon Classes="icon" IconKey="GlobeIcon" Width="14" Height="14" VerticalAlignment="Center" />

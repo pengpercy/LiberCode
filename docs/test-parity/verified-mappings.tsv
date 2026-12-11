@@ -8191,7 +8191,7 @@ f51b7f5787d1cf03	apps/server/src/vcs/GitVcsDriverCore.test.ts	5969	partial_verif
 0bd6c7fe257b72c0	apps/server/src/git/GitManager.test.ts	5582	partial_verified		Synthetic merge-request worktree fields only: upstream returns a worktree path with isOnPullRequestHead=true and checks the expected head separately; native WorktreeManager.cs:6 and GitWorkspaceService.cs:18 expose path and head but no match-to-PR flag.
 25879058c8553185	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	2936	partial_verified		Source-only branch label: T3 :2943,2968 reports generated-branch in the mocked rename result. Native WorkspaceViewModel.cs:884-889 binds the stored branch to a thread row, not an in-progress naming result. No worktree operation assessed.
 445633d8fdcde696	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	3144	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.T3NativeDraftBaseBranch.cs (native-draft-base-branch)	真实 Git 和本地 SQLite：新会话草稿预检对缺失基准显示所选引用和项目名，不回显私有检出路径；同意受管工作树支持的唯一短名，不联网且不提前创建会话。未实现 T3 服务端结构化错误或仓库路径字段。
-0c56660b3985d1f3	apps/web/src/closedViewStore.test.ts	31	gap_confirmed		冻结合成关闭列表中私有标签可在运行期重开，但保存时排除其标题和地址，重载后只出现普通项。LiberCode InspectorPreview.cs:213-229 从面板列表移除项并重选邻居，未找到关闭标签历史或对应的存储划分。 仅静态核对合成展示。
+0c56660b3985d1f3	apps/web/src/closedViewStore.test.ts	31	partial_verified	native-inspector-explicit-reopen	普通 Files/Diff 面板最近关闭的类型和所属会话可显式恢复一次；Linux 原生 UI 与临时 SQLite 重读，不持久化私有网页、浏览器或终端。仅原生部分对齐。
 93994fa76c821770	apps/web/src/closedViewStore.test.ts	47	gap_confirmed		冻结合成旧关闭列表重载时丢弃私有和畸形项，同时把旧侧聊标签规范为 thread 类型。LiberCode InspectorPreview.cs:213-229 只管理现有面板，InspectorViewModel.cs:928-938 按工作区重置临时地址，未找到旧关闭列表的修复/恢复。 仅静态核对合成展示。
 a475512a6af459d2	apps/server/src/orchestration-v2/RestartBackgroundNote.test.ts	66	gap_confirmed		Static synthetic note-count assertions only: T3 lines 79-97 expects zero pending items after delivery, the lost-work list otherwise, and retained work in the unsettled chained case. LiberCode src/LiberCode.Core/Orchestration/DelegationCoordinator.cs:73-82 records interrupted task history but has no corresponding continuation-note count.
 4785652ca5ebe291	apps/server/src/orchestration-v2/testkit/OrchestratorReplayRestartBackgroundNote.integration.test.ts	268	gap_confirmed		Static synthetic visible transcript order only: T3 lines 273-290 pairs exactly one note with the first later message and expects three completed runs and original ordered user text. LiberCode src/LiberCode.Core/Orchestration/DelegationCoordinator.cs:73-82 records interrupted task summaries but no matching next-turn note/transcript ordering projection.
@@ -9474,7 +9474,7 @@ f840d33ff8f2e303	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 6df05628edf3790a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1784	partial_verified		桌面可把原生批准与当前请求关联并显示给用户；未验证 T3 自有 MCP 工具在多个模式下婉拒自动处理的呈现分支。
 e1897f33c0597684	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	1892	partial_verified		本机按当前请求 ID 回应批准；未覆盖 T3 MCP access approval 不同运行模式及 turn ID 类型矩阵。
 b86a807c6b86b940	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3775	partial_verified		桌面可处理原生 session 范围批准结果；未验证后续相同命令由 T3 路径不再弹卡的完整跨轮行为。
-baa804fcdf9908cc	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	5893	partial_verified		桌面可解析 provider 的批准拒绝及相关信息；没有验证 T3 把 Auto-review 拒绝及审核者理由投影为同一结果。
+baa804fcdf9908cc	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	5893	partial_verified	CodexAutoReviewActivityTests.CompletedDeniedCommandShowsOnlyItsOwnReviewReason	本地合成 Codex 协议只读投影同线程、同轮、同条目确认拒绝的有界审核理由，不修改审批结果或执行命令。保留部分验证。
 36998986f1c11ffa	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	8315	partial_verified		CodexLiveAppServer 停止使用 ProviderProcess.Stop，未覆盖 T3 后代命令整组停止和停止状态优先的集成夹具。
 508b551177185855	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	813	partial_verified		本机 Claude 在需交互决定的情况下可显示批准信息；未验证 T3 将完整权限仍无法自动通过的请求及 CLI 理由精确标记。
 119d9ad5a484b2a9	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	835	partial_verified		本机批准会区分拒绝结果并回给原生工具；未确认 T3 的 user_reject 分类及下游理由结构完全相同。
@@ -9570,7 +9570,7 @@ a0ec744e5cbcc1ff	apps/server/src/cloud/selfUpdate.test.ts	241	gap_confirmed		桌
 83d31550632694ea	apps/server/src/cloud/selfUpdate.test.ts	323	partial_verified	UpdatePackageTests.CompetingReleaseInTheSameCacheFailsWhileFirstTransferIsHeld; native-update-competing-download	模拟 HTTP 和真实临时缓存验证：同一更新缓存的不同发行版不排队，立即报告正在下载。现有下载不受影响，可在结束后重试；同包请求继续共用已验证缓存。未覆盖 T3 服务 launcher。
 731d5e27326abe15	apps/server/src/cloud/selfUpdate.test.ts	343	partial_verified		桌面先准备和验证更新，等退出批准再交换；没有 T3 把 runtime 暂存后不请求服务 launcher 重启的同一状态。
 e6f331b6df1d3935	apps/server/src/cloud/selfUpdate.test.ts	356	gap_confirmed		桌面有本机更新进度；未实现 T3 服务器进度订阅关闭时准备继续的合同。
-7d2937be95794f56	apps/server/src/cloud/selfUpdate.test.ts	469	gap_confirmed		桌面更新管理 app bundle，未清理 T3 home pinned runtime 目录。
+7d2937be95794f56	apps/server/src/cloud/selfUpdate.test.ts	469	partial_verified	UpdatePackageTests.CacheCleanupPreservesAnEquivalentTwoPartInstalledPackage	本机启动清理临时缓存的真实文件：清除已满保留期的旧安装包，保留与当前运行版本等价的两段/三段标签及更新包；不操作 T3 home pinned runtime 或服务进程。
 ea08e7325ca0b535	apps/server/src/cloud/selfUpdate.test.ts	477	gap_confirmed		无 T3 boot-service 服务根据启动身份自动清理旧 runtime 的入口。
 5dc9151e89f2c746	apps/server/src/cloud/selfUpdate.test.ts	485	gap_confirmed		桌面本机更新不会按已停止服务的 LaunchAgent 程序路径筛选 runtime 保留项。
 fac657eff0f4b6cb	apps/server/src/cloud/selfUpdate.test.ts	499	gap_confirmed		桌面 app 更新不管理外部启动的 T3 未受管服务 runtime。
@@ -9870,7 +9870,7 @@ ca3224e36de8cc58	packages/client-runtime/src/state/resumeThread.test.ts	77	parti
 f65e0bde116b8cab	apps/server/src/orchestration-v2/ProjectCommands.test.ts	87	partial_verified		本机项目绑定校验工作区归属；未验证 T3 活跃项目已经持有根路径时拒绝另一项目的命令入口。
 3bfa863b2588158f	apps/server/src/orchestration-v2/ProjectCommands.test.ts	123	partial_verified		桌面项目有持久创建和更新；不存在 T3 的服务命令同时规定创建必须不存在、其他操作必须存在的测试入口。
 67bc2f96df337bd4	apps/server/src/issue/linkedThreads.test.ts	12	gap_confirmed		桌面可展示本机线程；没有 T3 关联到同一 issue 的全部线程按最新活动排序的查询。
-dd176652142f3ba4	apps/server/src/orchestration-v2/WorktreeBranchSync.test.ts	20	partial_verified		本机工作树管理保留根分支与 detached 状态；未验证 T3 对共享工作树分支名冲突的同步矩阵。
+dd176652142f3ba4	apps/server/src/orchestration-v2/WorktreeBranchSync.test.ts	20	partial_verified	ChatControlChecks.LiveBranchPickerRefresh (RefreshSharedWorktreeBranchMetadata)	真实 Git 与 Avalonia：本机分支观察将同一项目及同一已登记检出下的活跃和归档线程标签同步，保持归档属性、其他检出、主检出与 detached 读数不变；SQLite 按预期路径和旧分支条件更新，不覆盖其他偏好。持久层移动冲突不会被过期观察覆盖，未复现 T3 服务端事件流或物理别名。
 c9fee60792760cd0	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	140	partial_verified		本机 edit fork 可保留之前的可见对话；未验证首次发送才在 Claude SDK 中原生分叉的桥。
 bf997145b7787747	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	282	partial_verified		Composer edit fork 会选择本机可见边界；未实现按选定 Codex app-server native turn boundary 新建原生分叉。
 34c98226d2eb7ac7	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	462	gap_confirmed		桌面可另开本机 fork，但没有 Claude 原生 fork 的 SDK 回退到 fork-local 轮次。

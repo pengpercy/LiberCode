@@ -286,6 +286,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
             Settings.DevicePairing.ScopeChanged();
+            OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
             CloseThreadFind();
             DismissComposerSuggestions();
             _suggestionText = null;

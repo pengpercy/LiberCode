@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LiberCode.Core.Terminal;
 using Xunit;
 
@@ -119,6 +120,53 @@ public sealed class TerminalWorkingDirectoryTests
         {
             Environment.SetEnvironmentVariable(key, previousOverride);
             Environment.SetEnvironmentVariable("SHELL", previousShell);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("custom login wrapper", "0", "")]
+    [InlineData("bash", "1", "-l")]
+    [InlineData("zsh", "3", "-l|+o|prompt_sp")]
+    public async Task MacExplicitTerminalWrapperStartsWithoutArgumentsAndKnownShellsKeepTheirOptions(
+        string name, string expectedCount, string expectedArguments)
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("libercode-mac-explicit-argv-");
+        const string key = "LIBERCODE_TERMINAL_SHELL";
+        var previousOverride = Environment.GetEnvironmentVariable(key);
+        try
+        {
+            var path = Path.Combine(root.FullName, name);
+            await ExecutableFixture.WriteAsync(path, """
+                #!/bin/sh
+                sep=
+                joined=
+                for argument do
+                  joined="$joined$sep$argument"
+                  sep='|'
+                done
+                [ "$#" = "$FIXTURE_ARG_COUNT" ] && [ "$joined" = "$FIXTURE_ARGUMENTS" ] || exit 42
+                [ "$SHELL" = "$0" ] || exit 43
+                printf '%s\n' 'fixture started'
+                """);
+            Environment.SetEnvironmentVariable(key, " " + path + " ");
+            var start = MacPtyTransport.CreateLoginStartInfo(root.FullName);
+            start.UseShellExecute = false;
+            start.RedirectStandardOutput = true;
+            Assert.Equal(path, start.FileName); // Never launch a real fallback or user profile in this fixture.
+            start.Environment["FIXTURE_ARG_COUNT"] = expectedCount;
+            start.Environment["FIXTURE_ARGUMENTS"] = expectedArguments;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var child = await ExecutableFixture.RunAsync(() => Task.FromResult(Process.Start(start)!));
+            var output = await child.StandardOutput.ReadToEndAsync(deadline.Token);
+            await child.WaitForExitAsync(deadline.Token);
+            Assert.True(child.ExitCode == 0, "An explicit macOS terminal wrapper must start without unsupported login arguments.");
+            Assert.Equal("fixture started", output.Trim());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, previousOverride);
             root.Delete(recursive: true);
         }
     }
