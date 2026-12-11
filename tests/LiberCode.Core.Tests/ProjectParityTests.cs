@@ -279,6 +279,44 @@ public sealed class ProjectParityTests : IDisposable
         Assert.True(File.Exists(Path.Combine(replaced, "tracked.txt")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LegacyWorktreeListRetriesOnlyAnUnsupportedNullOption(bool unsupported)
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "legacy repo"));
+        var linked = Path.Combine(_root, "中文 linked checkout");
+        await GitAsync(repository, "worktree", "add", "-b", "feature/old-git", linked, "main");
+        if (!OperatingSystem.IsWindows())
+            await GitAsync(repository, "worktree", "add", "-b", "ambiguous-lines",
+                Path.Combine(_root, "unusual\nname"), "main");
+        var legacyCalls = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (args.Contains("worktree") && args.Contains("list"))
+            {
+                if (args.Contains("-z"))
+                    return unsupported ? (129, "", "error: unknown switch `z'\n") :
+                        (128, "", "fatal: not a git repository\n");
+                Interlocked.Increment(ref legacyCalls);
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var visible = await new WorktreeManager(machine).ListAsync(repository, timeout.Token);
+        Assert.True(legacyCalls == (unsupported ? 1 : 0),
+            "Only an unsupported NUL option triggers the legacy Git worktree-list attempt.");
+        if (unsupported)
+        {
+            Assert.Equal(2, visible.Count);
+            Assert.Contains(visible, entry => entry.Branch == "feature/old-git" &&
+                machine.SamePath(linked, entry.Path));
+            Assert.Contains(visible, entry => entry.Branch == "main" &&
+                machine.SamePath(repository, entry.Path));
+        }
+        else Assert.Empty(visible);
+    }
+
     [Fact]
     public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
     {

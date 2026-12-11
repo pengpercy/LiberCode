@@ -554,32 +554,50 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     private async Task<IReadOnlyList<WorktreeRegistration>> ReadWorktreeRegistrationsAsync(
         string workingDirectory, CancellationToken ct)
     {
-        var (code, stdout, _) = await RunGitAsync(workingDirectory, ["worktree", "list", "--porcelain", "-z"], ct);
+        var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0" };
+        var (code, stdout, stderr) = await _machine.RunAsync(workingDirectory, "git",
+            ["worktree", "list", "--porcelain", "-z"], ct, environment: environment);
+        var legacy = code == 129 && stderr.Split('\n').Any(line =>
+            line.TrimEnd('\r') is "error: unknown switch `z'" or "error: unknown option `z'" or
+                "error: unknown option `-z'");
+        if (legacy)
+            (code, stdout, _) = await _machine.RunAsync(workingDirectory, "git",
+                ["worktree", "list", "--porcelain"], ct, environment: environment);
         if (code != 0) return [];
 
         var entries = new List<WorktreeRegistration>();
         string? path = null;
         string? head = null;
         string? branch = null;
-        bool bare = false, prunable = false;
+        bool bare = false, prunable = false, detached = false, malformed = false;
 
         void Flush()
         {
-            if (path is not null)
+            // Older Git does not always quote newlines in a worktree path.
+            // Never salvage individual fields from a malformed legacy record.
+            if (path is not null && (!legacy || !malformed && _machine.IsAbsolute(path) &&
+                !path.Any(char.IsControl) && !path.Contains('\uFFFD') &&
+                (bare || head is { Length: 40 or 64 } && head.All(char.IsAsciiHexDigit) &&
+                    (branch is not null || detached))))
                 entries.Add(new(new GitWorktreeEntry(path, branch, head), bare, prunable));
             path = head = branch = null;
-            bare = prunable = false;
+            bare = prunable = detached = malformed = false;
         }
 
-        foreach (var trimmed in stdout.Split('\0'))
+        foreach (var field in stdout.Split(legacy ? '\n' : '\0'))
         {
+            var trimmed = legacy ? field.TrimEnd('\r') : field;
             if (trimmed.Length == 0)
             {
                 Flush();
                 continue;
             }
             if (trimmed.StartsWith("worktree ", StringComparison.Ordinal))
+            {
+                if (path is not null) malformed = true;
                 path = trimmed["worktree ".Length..];
+                if (legacy) path = GitPatchPath.ForDisplay(path);
+            }
             else if (trimmed == "bare") bare = true;
             else if (trimmed == "prunable" || trimmed.StartsWith("prunable ", StringComparison.Ordinal)) prunable = true;
             else if (trimmed.StartsWith("HEAD ", StringComparison.Ordinal))
@@ -590,6 +608,8 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                 var reference = trimmed["branch ".Length..];
                 branch = reference.StartsWith(heads, StringComparison.Ordinal) ? reference[heads.Length..] : reference;
             }
+            else if (trimmed == "detached") detached = true;
+            else if (trimmed != "locked" && !trimmed.StartsWith("locked ", StringComparison.Ordinal)) malformed = true;
         }
         Flush();
         return entries;
