@@ -117,6 +117,10 @@ public sealed class TerminalCanvas : Control
     }
 
     private (int Row, int Col)? _clickSpanAnchor;
+    private VtScreenBuffer.DragRowAnchor? _dragStartRow;
+    private VtScreenBuffer.DragRowAnchor? _dragEndRow;
+    private IPointer? _selectionPointer;
+    private bool _dragAnchorLost;
     private (int Row, int Col)? _selStart;
     private (int Row, int Col)? _selEnd;
 
@@ -144,9 +148,9 @@ public sealed class TerminalCanvas : Control
         };
         reference.Click += (_, _) =>
         {
-            if (_boundSession is { } terminal && TryGetOrderedSelection(out var sr, out var sc, out var er, out var ec) &&
+            if (_boundSession is { } terminal && CaptureTerminalSelection(terminal) is { } capture &&
                 TopLevel.GetTopLevel(this) is Views.MainWindow window)
-                window.ReferenceTerminalSelection(terminal, sr, sc, er, ec, _scrollOffset);
+                window.ReferenceTerminalSelection(terminal, capture);
         };
         ContextMenu = selectionMenu;
         Focusable = true;
@@ -184,7 +188,7 @@ public sealed class TerminalCanvas : Control
         DetachSession();
         _boundSession = Session;
         _scrollOffset = 0;
-        _selStart = _selEnd = null;
+        ClearTerminalSelection();
         if (_boundSession is not null)
         {
             _boundSession.ScreenBuffer.Changed += OnScreenChanged;
@@ -197,6 +201,12 @@ public sealed class TerminalCanvas : Control
     {
         _terminalAttachmentVisit++;
         _compilerPress = null;
+        var pointer = _selectionPointer;
+        _selectionPointer = null;
+        _selecting = false;
+        _dragAnchorLost = false;
+        ClearTerminalSelection();
+        pointer?.Capture(null);
         _inputAttachment.Invalidate();
         if (_boundSession is not null)
         {
@@ -244,9 +254,10 @@ public sealed class TerminalCanvas : Control
         context.FillRectangle(bgBrush, new Rect(Bounds.Size));
         if (_boundSession is null) return;
 
-        var snap = _boundSession.ScreenBuffer.GetSnapshot(_scrollOffset);
+        var snap = _boundSession.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, _dragStartRow, _dragEndRow,
+            out var startRow, out var endRow);
         var palette = isDark ? DarkAnsi16 : LightAnsi16;
-        var hasSelection = TryGetOrderedSelection(out var sr, out var sc, out var er, out var ec);
+        var hasSelection = TryGetOrderedSelection(startRow, endRow, out var sr, out var sc, out var er, out var ec);
 
         for (var r = 0; r < snap.Rows; r++)
         {
@@ -401,6 +412,8 @@ public sealed class TerminalCanvas : Control
                 _boundSession is { } candidate && CompilerLinkAt(candidate, cell) is { } link
                     ? (candidate, cell, link) : null;
             _selecting = true;
+            _dragAnchorLost = false;
+            _dragStartRow = _dragEndRow = _boundSession?.ScreenBuffer.CaptureDragRow(cell.Row, _scrollOffset);
             _selStart = cell;
             _selEnd = cell;
             _clickSpanAnchor = null;
@@ -415,6 +428,7 @@ public sealed class TerminalCanvas : Control
                     _clickSpanAnchor = cell;
                 }
             }
+            _selectionPointer = e.Pointer;
             e.Pointer.Capture(this);
             InvalidateVisual();
             e.Handled = true;
@@ -424,7 +438,7 @@ public sealed class TerminalCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_selecting) return;
+        if (!_selecting || !ProjectDraggingSelection()) return;
         var end = PointToCell(e.GetPosition(this));
         if (_compilerPress is { } press && end != press.Cell) _compilerPress = null;
         if (_clickSpanAnchor is { } anchor)
@@ -432,6 +446,13 @@ public sealed class TerminalCanvas : Control
             if (end == anchor) return;
             _selStart = anchor;
             _clickSpanAnchor = null;
+        }
+        if (_boundSession is { } terminal)
+        {
+            // A captured pointer may leave the viewport vertically. Keep
+            // selecting through its edge instead of discarding the drag.
+            _dragEndRow = terminal.ScreenBuffer.CaptureDragEndRow(end.Row, _scrollOffset, out var visibleRow);
+            end.Row = visibleRow;
         }
         _selEnd = end;
         InvalidateVisual();
@@ -443,7 +464,9 @@ public sealed class TerminalCanvas : Control
         var click = _compilerPress;
         _compilerPress = null;
         if (!_selecting) return;
+        ProjectDraggingSelection();
         _selecting = false;
+        _selectionPointer = null;
         e.Pointer.Capture(null);
         if (click is { } press && e.InitialPressMouseButton == MouseButton.Left &&
             e.KeyModifiers == TerminalLocationModifier && ReferenceEquals(_boundSession, press.Session) &&
@@ -455,8 +478,20 @@ public sealed class TerminalCanvas : Control
                 () => visit == _terminalAttachmentVisit && ReferenceEquals(_boundSession, press.Session) &&
                     ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible);
         }
-        if (_selStart == _selEnd && _clickSpanAnchor is null)
-            _selStart = _selEnd = null;
+        if (click is not null || (_selStart == _selEnd && _clickSpanAnchor is null &&
+            ReferenceEquals(_dragStartRow, _dragEndRow)))
+            ClearTerminalSelection();
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (!ReferenceEquals(_selectionPointer, e.Pointer)) return;
+        _selectionPointer = null;
+        _compilerPress = null;
+        _selecting = false;
+        ClearTerminalSelection();
         InvalidateVisual();
     }
 
@@ -478,7 +513,7 @@ public sealed class TerminalCanvas : Control
         var text = e.Text;
         if (_boundSession is null || string.IsNullOrEmpty(text)) return;
         _scrollOffset = 0;
-        _selStart = _selEnd = null;
+        ClearTerminalSelection();
         QueueTerminalInput(text, static (target, value) => target.SendText(value));
         e.Handled = true;
     }
@@ -523,7 +558,7 @@ public sealed class TerminalCanvas : Control
         {
             var ctrlByte = ctrlNul ? (byte)0 : (byte)(e.Key - Key.A + 1);
             _scrollOffset = 0;
-            _selStart = _selEnd = null;
+            ClearTerminalSelection();
             if (ctrlByte == 3 && _boundSession is { } target)
             {
                 // Revoke the old paste and its pending keys. The fresh interrupt waits only for
@@ -559,7 +594,7 @@ public sealed class TerminalCanvas : Control
         if (seq is not null)
         {
             _scrollOffset = 0;
-            _selStart = _selEnd = null;
+            ClearTerminalSelection();
             QueueTerminalInput(seq, static (target, value) => target.SendText(value));
             e.Handled = true;
         }
@@ -567,12 +602,9 @@ public sealed class TerminalCanvas : Control
 
     private async Task CopySelectionAsync()
     {
-        if (_boundSession is null || !TryGetOrderedSelection(out var sr, out var sc, out var er, out var ec))
-            return;
-        var text = _boundSession.ScreenBuffer.ExtractText(sr, sc, er, ec, _scrollOffset);
-        if (string.IsNullOrEmpty(text)) return;
+        if (_boundSession is not { } terminal || CaptureTerminalSelection(terminal) is not { Text.Length: > 0 } selected) return;
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(text);
+            await clipboard.SetTextAsync(selected.Text);
     }
 
     private Task PasteClipboardAsync() => TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard
@@ -615,13 +647,52 @@ public sealed class TerminalCanvas : Control
         return (row, col);
     }
 
-    private bool TryGetOrderedSelection(out int sr, out int sc, out int er, out int ec)
+    private bool ProjectDraggingSelection()
     {
-        if (_selStart is not { } a || _selEnd is not { } b || (a == b && _clickSpanAnchor is null))
+        if (!_selecting || _dragAnchorLost) return !_dragAnchorLost;
+        if (_dragStartRow is not { } anchor) return true;
+        if (_selStart is not { } start || _boundSession?.ScreenBuffer.FindDragRow(anchor, _scrollOffset) is not { } row)
         {
-            sr = sc = er = ec = 0;
+            _dragAnchorLost = true;
+            ClearTerminalSelection();
             return false;
         }
+
+        _selStart = (row, start.Col);
+        if (_clickSpanAnchor is { } clicked)
+            _clickSpanAnchor = (row, clicked.Col);
+        return true;
+    }
+
+    private void ClearTerminalSelection()
+    {
+        if (_selecting) _dragAnchorLost = true;
+        _dragStartRow = _dragEndRow = null;
+        _selStart = _selEnd = _clickSpanAnchor = null;
+    }
+
+    private (int LineStart, int LineEnd, string Text)? CaptureTerminalSelection(TerminalTab terminal)
+    {
+        var offset = _scrollOffset;
+        var frame = terminal.ScreenBuffer.GetAlignedDragSnapshot(offset, _dragStartRow, _dragEndRow,
+            out var first, out var last);
+        return TryGetOrderedSelection(first, last, out var sr, out var sc, out var er, out var ec)
+            ? VtScreenBuffer.CaptureTextInSnapshot(frame, sr, sc, er, ec, offset) : null;
+    }
+
+    private bool TryGetOrderedSelection(out int sr, out int sc, out int er, out int ec) =>
+        TryGetOrderedSelection(_dragStartRow is { } first ? _boundSession?.ScreenBuffer.FindDragRow(first, _scrollOffset) : null,
+            _dragEndRow is { } last ? _boundSession?.ScreenBuffer.FindDragRow(last, _scrollOffset) : null,
+            out sr, out sc, out er, out ec);
+
+    private bool TryGetOrderedSelection(int? first, int? last, out int sr, out int sc, out int er, out int ec)
+    {
+        sr = sc = er = ec = 0;
+        if (_dragAnchorLost || _selStart is not { } a || _selEnd is not { } b ||
+            _dragStartRow is not null && first is null || _dragEndRow is not null && last is null) return false;
+        a.Row = first ?? a.Row;
+        b.Row = last ?? b.Row;
+        if (a == b && _clickSpanAnchor is null) return false;
         if (a.Row < b.Row || (a.Row == b.Row && a.Col <= b.Col))
             (sr, sc, er, ec) = (a.Row, a.Col, b.Row, b.Col);
         else

@@ -1763,7 +1763,7 @@ c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	partial_verif
 370802611ff46727	apps/web/src/terminal/ghostty/surface.test.ts	326	gap_confirmed	-	无 Kitty 仅报告已拥有按键释放的机制。
 41b2d6534538ae9f	apps/web/src/terminal/ghostty/surface.test.ts	347	gap_confirmed	-	无 DEC1004 模式的焦点协议报告。
 ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3NativeTerminalRenderBoundariesTests	原生重绘保留有界内容，不会像 T3 按所选文本变化清除选区。
-48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	gap_confirmed	-	拖动锚点按视口行列，不随输出滚动定位到文本。
+48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	verified	TerminalDragRowTests; native-terminal-selection-scroll-drag	真实原生终端鼠标拖选固定在同一文本行，备用屏幕滚动两行后剪贴板精确保留三条，加滚后锚点被逐出则不复制另一行。
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed	-	原生终端没有点击前的异步路径查证。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed	-	没有识别并重组成软换行链接。
 3d34ebecf1c9d06c	apps/web/src/terminal/ghostty/surface.test.ts	625	gap_confirmed	-	本机鼠标移动只用于选择，不发终端鼠标报告或去重。

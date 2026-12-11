@@ -21,9 +21,9 @@ namespace LiberCode.Views;
 
 public partial class MainWindow : Window
 {
-    internal void ReferenceTerminalSelection(TerminalTab terminal, int sr, int sc, int er, int ec, int scrollOffset)
+    internal void ReferenceTerminalSelection(TerminalTab terminal, (int LineStart, int LineEnd, string Text) selection)
     {
-        if (ChatComposer.IsEffectivelyVisible) ChatComposer.InsertTerminalDraftReference(terminal, sr, sc, er, ec, scrollOffset);
+        if (ChatComposer.IsEffectivelyVisible) ChatComposer.InsertCapturedTerminalDraftReference(terminal, selection);
     }
 
     private void PrepareUpdateFlyout(object? sender, EventArgs e) => AppUpdateCard.PrepareFlyout(sender, _workspace);

@@ -7,8 +7,8 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    internal bool InsertTerminalDraftReference(TerminalTab terminal, int selectionStart, int selectionEnd,
-        int startRow, int startColumn, int endRow, int endColumn, int scrollOffset)
+    internal bool InsertCapturedTerminalDraftReference(TerminalTab terminal, int selectionStart, int selectionEnd,
+        (int LineStart, int LineEnd, string Text) captured)
     {
         if (PersistentEngine is not { } store || ActiveThread is not { } thread ||
             CurrentProject is not { IsRemote: false, IsArchived: false } ||
@@ -17,7 +17,6 @@ public sealed partial class MainWindowViewModel
 
         var original = ComposerText;
         if (selectionStart < 0 || selectionEnd < selectionStart || selectionEnd > original.Length) return false;
-        var captured = terminal.ScreenBuffer.CaptureText(startRow, startColumn, endRow, endColumn, scrollOffset);
         if (string.IsNullOrWhiteSpace(captured.Text) || captured.Text.Length > 16_384) return false;
 
         var id = Guid.NewGuid().ToString("N");
