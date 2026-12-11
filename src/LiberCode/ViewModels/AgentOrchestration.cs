@@ -120,7 +120,8 @@ public sealed partial class MainWindowViewModel
                 provider.InstanceId == selection.InstanceId)?.Configuration?.LoginMethod == "sdk";
         if (!supportsMcp) return null;
         var scope = new OrchestratorScope(thread with { Selection = selection }, runId, directory);
-        var server = new OrchestratorMcpServer(_engine, _delegations, () => Providers, scope, CreateThreadCommunication(scope));
+        var server = new OrchestratorMcpServer(_engine, _delegations, () => Providers, scope,
+            CreateThreadCommunication(scope), modelFavorites: _favorites.ToArray());
         pipe = new OrchestratorPipe(server, ct);
         var arguments = new List<string>();
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))

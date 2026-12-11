@@ -9904,7 +9904,7 @@ a049b78a2dcf3c86	apps/server/src/mcp/OrchestratorMcpService.test.ts	1193	partial
 25b46c5fcab10261	apps/server/src/mcp/OrchestratorMcpService.test.ts	1320	partial_verified		WaitAsync 等待转换到终态或超时；与 T3 此表的全部唤醒组合未建立逐项等价。
 1f26085314c01fc9	apps/server/src/mcp/OrchestratorMcpService.test.ts	1489	partial_verified		本机 WaitAsync 超时仍返回任务记录和标记；未对齐 T3 多任务预算耗尽后返回句柄的形状。
 05261d00f5c5641a	apps/server/src/mcp/OrchestratorMcpService.test.ts	1702	partial_verified		本机委派入口按 adapter 能力核对；未对齐 T3 按 provider 推导完整 capability 目录的合同。
-1cfb6f6c3e64dbc9	apps/server/src/mcp/OrchestratorMcpService.test.ts	2002	gap_confirmed		本机模型目录与编排查找的形状不同；未找到跳过 legacy 后前八项和固定项的组合。
+1cfb6f6c3e64dbc9	apps/server/src/mcp/OrchestratorMcpService.test.ts	2002	partial_verified	tests/LiberCode.Core.Tests/OrchestratorCatalogSearchTests.cs:CapabilitySearchCapsEachProviderAndDoesNotHideExplicitLegacyHits	本地真实 MCP 返回：默认及仅按 provider 名查询给标准模型前八项，另保留调用方当前模型及收藏，含收藏的旧型号；明确搜索仍能找到旧型号并有遗漏计数。未把 T3 自定义 pin、隐藏及排序偏好全部等价。
 b7eb6d6114b46bb4	apps/server/src/mcp/OrchestratorMcpService.test.ts	2029	partial_verified	OrchestratorCatalogSearchTests.CapabilitySearchCapsEachProviderAndDoesNotHideExplicitLegacyHits	原生只读能力目录的实际 JSON-RPC 查询逐词匹配、每家最多返回八个及遗漏数；只按提供方搜索隐藏旧版，明确关键词仍可找旧版。保留原未过滤目录；未声明 T3 自定义收藏和隐藏项排序等价。
 142062ed3620872f	apps/server/src/mcp/OrchestratorMcpService.test.ts	2066	partial_verified	OrchestratorCatalogSearchTests.CapabilitiesSearchMatchesCanonicalAndUnaccentedModelNames	只读原生 MCP 能力目录以实际 JSON-RPC 调用验证：cafe、café 和组合附加符均匹配同一个模型，保留原标签和身份。未声明 T3 全部目录字段、排序和限额等价。
 88760138866b7bca	apps/server/src/mcp/OrchestratorMcpService.test.ts	2105	partial_verified		ResolveSelection 会按当前进程目录查找显式模型；无 T3 每种 provider 广播状态下的重验流程。

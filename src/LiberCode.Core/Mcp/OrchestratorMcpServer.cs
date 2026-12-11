@@ -10,8 +10,12 @@ public sealed record OrchestratorScope(ThreadRecord Parent, string RunId, string
 
 /// <summary>Model-facing orchestration tools bound to one host-owned provider run.</summary>
 public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, DelegationCoordinator delegations,
-    Func<IReadOnlyList<ProviderInstanceInfo>> providerCatalog, OrchestratorScope scope, ThreadCommunicationTools? communication = null)
+    Func<IReadOnlyList<ProviderInstanceInfo>> providerCatalog, OrchestratorScope scope, ThreadCommunicationTools? communication = null,
+    IReadOnlyList<ModelFavorite>? modelFavorites = null)
 {
+    private const int CatalogModelLimit = 8;
+    private readonly HashSet<ModelFavorite> _catalogFavorites = (modelFavorites ?? []).ToHashSet();
+
     public Task ServeStdioAsync(TextReader input, TextWriter output, CancellationToken ct = default) =>
         ServeStdioAsync(input, output, HandleJsonRpcLineAsync, ct);
 
@@ -317,23 +321,27 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
             writer.WriteStartArray("providers");
             foreach (var provider in ReadProviderCatalog())
             {
-                var omitted = 0;
-                var visible = provider.Models;
-                if (terms.Length > 0)
+                var providerNames = FoldCatalogText(string.Join(' ', provider.InstanceId, provider.DisplayName,
+                    ModelPickerSearch.DriverId(provider.Driver)));
+                var providerOnly = AllTermsIn(providerNames);
+                IReadOnlyList<ModelDescriptor> visible;
+                int omitted;
+                if (providerOnly)
                 {
-                    const int queryLimit = 8;
-                    var providerNames = FoldCatalogText(string.Join(' ', provider.InstanceId, provider.DisplayName,
-                        ModelPickerSearch.DriverId(provider.Driver)));
-                    var providerOnly = AllTermsIn(providerNames);
+                    visible = CatalogOverview(provider);
+                    omitted = provider.Models.Count - visible.Count;
+                }
+                else
+                {
                     bool Matches(ModelDescriptor model)
                     {
                         var modelText = FoldCatalogText(string.Join(' ', model.Id, model.Label,
                             model.ShortName, model.SubProvider, string.Join(' ', model.Aliases ?? [])));
                         return AllTermsIn(providerNames + " " + modelText);
                     }
-                    var matches = providerOnly ? provider.Models : provider.Models.Where(Matches).ToArray();
-                    visible = matches.Where(model => !providerOnly || !model.IsLegacy).Take(queryLimit).ToArray();
-                    omitted = matches.Count - visible.Count;
+                    var matches = provider.Models.Where(Matches).ToArray();
+                    visible = matches.Take(CatalogModelLimit).ToArray();
+                    omitted = matches.Length - visible.Count;
                 }
                 var payload = JsonSerializer.SerializeToElement(provider with { Models = visible, Configuration = null },
                     LiberCodeJsonContext.Default.ProviderInstanceInfo);
@@ -357,6 +365,17 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         return Encoding.UTF8.GetString(buffer.ToArray());
 
         bool AllTermsIn(string fields) => terms.All(term => fields.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private IReadOnlyList<ModelDescriptor> CatalogOverview(ProviderInstanceInfo provider)
+    {
+        var parent = scope.Parent.Selection;
+        var head = provider.Models.Where(model => !model.IsLegacy).DistinctBy(model => model.Id, StringComparer.Ordinal)
+            .Take(CatalogModelLimit).Select(model => model.Id).ToHashSet(StringComparer.Ordinal);
+        return provider.Models.Where(model => head.Contains(model.Id) ||
+            ModelFavoriteCatalog.IsFavorite(_catalogFavorites, provider, model) ||
+            provider.InstanceId == parent.InstanceId && provider.Driver == parent.Driver && model.Id == parent.ModelId)
+            .DistinctBy(model => model.Id, StringComparer.Ordinal).ToArray();
     }
 
     private static void WriteCapabilityModels(Utf8JsonWriter writer, JsonElement serialized,
@@ -424,7 +443,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
 
     private const string Tools = """
         {"tools":[
-          {"name":"orchestrator_capabilities","description":"List configured LiberCode providers and models. Optionally filter by model or provider name.","inputSchema":{"type":"object","properties":{"search":{"type":"string","maxLength":256}}}},
+          {"name":"orchestrator_capabilities","description":"List configured providers and a short model overview. Use search to find models not shown.","inputSchema":{"type":"object","properties":{"search":{"type":"string","maxLength":256}}}},
           {"name":"delegate_task","description":"Start a child agent in this thread's project. Async completion wakes this thread. Wait only when the current turn needs the result.","inputSchema":{"type":"object","required":["task"],"properties":{"task":{"type":"string"},"title":{"type":"string"},"role":{"type":"string","enum":["implementation","research","review","design","test","general"]},"target":{"type":"object","properties":{"providerInstanceId":{"type":"string"},"model":{"type":"string"}}},"clientRequestId":{"type":"string"},"mode":{"enum":["async","wait"]},"timeoutMs":{"type":"number","maximum":45000},"isolation":{"enum":["shared","worktree"]},"runtimeMode":{"enum":["inherit","approval-required","auto-accept-edits","auto","full-access"]},"interactionMode":{"enum":["inherit","default","plan"]}}}},
           {"name":"task_status","description":"Read a child agent's task status.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"}}}},
           {"name":"task_cancel","description":"Stop a delegated child and its descendants.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"},"reason":{"type":"string"}}}},
