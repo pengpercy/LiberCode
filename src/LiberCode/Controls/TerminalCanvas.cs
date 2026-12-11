@@ -453,12 +453,15 @@ public sealed class TerminalCanvas : Control
             var ctrlByte = ctrlNul ? (byte)0 : (byte)(e.Key - Key.A + 1);
             _scrollOffset = 0;
             _selStart = _selEnd = null;
-            if (ctrlByte == 3)
+            if (ctrlByte == 3 && _boundSession is { } target)
             {
-                // Interrupt reaches the terminal even while a clipboard read is held.
+                // Revoke the old paste and its pending keys. The fresh interrupt waits only for
+                // the already-started frame plus closure on the same session, not the whole clipboard.
                 _inputAttachment.Invalidate();
+                _ = _inputAttachment.Enqueue((_, token) => target.SendInterruptAsync(token));
             }
-            QueueTerminalInput(ctrlByte, static (target, value) => target.SendBytes([value]));
+            else
+                QueueTerminalInput(ctrlByte, static (target, value) => target.SendBytes([value]));
             e.Handled = true;
             return;
         }
@@ -516,7 +519,7 @@ public sealed class TerminalCanvas : Control
             _scrollOffset = 0;
             var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
             if (target.ScreenBuffer.BracketedPasteMode)
-                target.SendText($"\x1B[200~{normalized}\x1B[201~");
+                await target.SendBracketedPasteAsync(normalized, cancellation);
             else
                 target.SendText(normalized);
         });

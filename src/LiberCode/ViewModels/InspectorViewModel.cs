@@ -195,6 +195,14 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             _ = WriteInteractiveAsync(ptyTask.Result, System.Text.Encoding.UTF8.GetBytes(text));
     }
 
+    internal Task SendBracketedPasteAsync(string text, CancellationToken attachment) =>
+        !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
+            ? pty.Result.WriteBracketedPasteAsync(text, attachment) : Task.CompletedTask;
+
+    internal Task SendInterruptAsync(CancellationToken attachment) =>
+        !_disposed && !attachment.IsCancellationRequested && _ptySession is { IsCompletedSuccessfully: true } pty
+            ? pty.Result.WriteBytesAsync([3], attachment) : Task.CompletedTask;
+
     public void SendBytes(byte[] bytes)
     {
         if (_disposed || bytes.Length == 0) return;

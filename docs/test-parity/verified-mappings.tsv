@@ -1242,7 +1242,7 @@ c8231e778f2f831a	apps/web/src/components/sidebar/updateEverything.logic.test.ts	
 02e76548ebb68d92	apps/web/src/components/terminal/terminalInputWriter.test.ts	41	gap_confirmed	-	没有 T3 的 64KiB 分块和包裹。
 45a012243b4e18a0	apps/web/src/components/terminal/terminalInputWriter.test.ts	54	gap_confirmed	-	没有按分块响应串行的写入。
 502dbf060d3b6a98	apps/web/src/components/terminal/terminalInputWriter.test.ts	81	gap_confirmed	-	没有多个小输入并发与后续屏障。
-60841ba136669fe1	apps/web/src/components/terminal/terminalInputWriter.test.ts	109	gap_confirmed	-	没有打断绕过和分块中止协议。
+60841ba136669fe1	apps/web/src/components/terminal/terminalInputWriter.test.ts	109	partial_verified	native-cancel-writing-bracketed-paste; native-terminal-paste-order	真实原生画布接内存传输：中断已经开始的括号粘贴只等在途受限分块，随后闭合，再发 Ctrl+C 和普通键；被撤销按键不串入，换终端不泄漏。未实现冻版浏览器 plainWrite:abort RPC。
 05ebeae4db346d84	apps/web/src/components/terminal/terminalInputWriter.test.ts	132	gap_confirmed	T3TerminalInputAttachmentTests	防止旧剪贴板结果落入错误窗口，不等同于保留排队后续输入。
 019cfaf9a6a17169	apps/web/src/components/terminal/terminalInputWriter.test.ts	152	gap_confirmed	-	没有已开始粘贴分块触发一次中断提示。
 3a19a61d5b0d68ed	apps/web/src/components/threadActionMenu.logic.test.ts	30	gap_confirmed	-	原生会话菜单没有网页统一授权门控与批量反向操作。
