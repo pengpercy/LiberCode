@@ -13,6 +13,54 @@ public sealed class ThreadCommunicationTests
 {
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "test-model", "");
 
+    [Theory]
+    [InlineData(8_192, true)]
+    [InlineData(4_096, false)]
+    public async Task McpThreadListPagesRespectTheWireBudgetWithoutSkippingRows(int budget, bool fullTitleAllowance)
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var source = engine.CreateThread("project:a", "A", "Caller", _model);
+        var longLabel = new string('界', 1_023) + "😀" + new string('语', 800);
+        var rows = Enumerable.Range(1, 4).Select(i =>
+            engine.CreateThread("project:a", "A", "Thread " + i, _model) with { Title = longLabel }).ToArray();
+        var other = engine.CreateThread("project:b", "B", "Excluded", _model);
+        using var coordinator = new DelegationCoordinator(engine, (_, _) =>
+            throw new InvalidOperationException("Read-only fixture must not start a provider."));
+        var communication = new ThreadCommunicationTools(_ => Task.FromResult<IReadOnlyList<ThreadRecord>>([.. rows, other]),
+            (_, _) => throw new InvalidOperationException("Read-only fixture must not send."), new ThreadMailbox(engine));
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [], new(source, "fixture", Path.GetTempPath()), communication);
+
+        var cursor = 0;
+        var read = new List<string>();
+        do
+        {
+            using var page = await CallAsync(server, "t3_thread_list", new { limit = 4, cursor, maxResponseBytes = budget });
+            Assert.True(Encoding.UTF8.GetByteCount(page.RootElement.GetRawText()) <= budget,
+                "A native thread list page stays within its requested JSON byte budget.");
+            Assert.Equal(4, page.RootElement.GetProperty("total").GetInt32());
+            var row = Assert.Single(page.RootElement.GetProperty("threads").EnumerateArray());
+            var title = row.GetProperty("title").GetString()!;
+            Assert.EndsWith("…", title, StringComparison.Ordinal);
+            Assert.DoesNotContain("�", title, StringComparison.Ordinal);
+            if (fullTitleAllowance) Assert.Equal(new string('界', 1_023) + "…", title);
+            else
+            {
+                Assert.InRange(title.Length, 2, 1_023);
+                Assert.StartsWith(title[..^1], longLabel, StringComparison.Ordinal);
+            }
+            read.Add(row.GetProperty("threadId").GetString()!);
+            var next = page.RootElement.GetProperty("nextCursor");
+            if (read.Count == rows.Length)
+            {
+                Assert.Equal(JsonValueKind.Null, next.ValueKind);
+                break;
+            }
+            Assert.Equal(read.Count, next.GetInt32());
+            cursor = next.GetInt32();
+        } while (read.Count < rows.Length);
+        Assert.Equal(rows.Select(row => row.ThreadId), read);
+    }
+
     [Fact]
     public async Task McpThreadListIncludesParentsWaitingForOwnedChildResults()
     {

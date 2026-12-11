@@ -4060,3 +4060,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements GitLabPullRequestProvider.rateLimit.test.ts:12 without increasing its equivalence count. Native panel keeps the bounded cooldown per confirmed GitLab project, and a manual click inside it does not make a request or consume a one-read token.
 - Deterministic panel clock and fake HTTP verify remaining wait, no fourth request, a fresh explicit read after expiry with its own token, and local origin revalidation during cooldown.
+
+### W593: Bound native thread list responses without skipping the next row
+
+- OrchestratorMcpService.test.ts:4278, partial: native JSON-RPC list pages project ordered rows through a byte budget and advance the cursor by the actual returned rows, not the nominal limit. Titles share the existing scalar-safe truncation.
+- The actual handler test reads four long Unicode titles through several pages, preserving order, total and project scope under both 4 KiB and 8 KiB budgets. T3 internal shell construction is not claimed.

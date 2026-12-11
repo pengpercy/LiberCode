@@ -71,18 +71,62 @@ public sealed partial class OrchestratorMcpServer
                 .ToArray();
             var cursor = ReadInt(args, "cursor", 0, 0, int.MaxValue);
             var limit = ReadInt(args, "limit", 40, 1, 100);
-            var page = candidates.Skip(cursor).Take(limit).ToArray();
-            return Json(json =>
+            var cap = ReadInt(args, "maxResponseBytes", 30_000, 4_096, 30_000);
+            var room = cap - Encoding.UTF8.GetByteCount(ThreadPage([], int.MaxValue));
+            if (room < 0) throw new ArgumentException("Thread list metadata is too large for a page.");
+
+            var page = new List<string>(limit);
+            foreach (var thread in candidates.Skip(cursor).Take(limit))
+            {
+                var delivery = tools.Mailbox.Latest(thread.ThreadId);
+                var state = ProjectedStatus(thread);
+                var isSnoozed = filterSnoozes ? (bool?)IsSnoozed(thread) : null;
+                string Row(int limitForTitle)
+                {
+                    using var buffer = new MemoryStream();
+                    using (var json = new Utf8JsonWriter(buffer))
+                        WriteThread(json, thread, delivery, boundTitle: true, snoozed: isSnoozed,
+                            projectedStatus: state, titleLimit: limitForTitle);
+                    return Encoding.UTF8.GetString(buffer.ToArray());
+                }
+                var row = Row(1_024);
+                var bytes = Encoding.UTF8.GetByteCount(row) + (page.Count == 0 ? 0 : 1);
+                if (bytes > room)
+                {
+                    if (page.Count != 0) break;
+                    // Make progress even when Unicode escapes make the first bounded
+                    // title too expensive. Only that first row can use a shorter prefix.
+                    var lower = 0;
+                    var upper = Math.Min(1_024, thread.Title.Length);
+                    string? fitting = null;
+                    while (lower <= upper)
+                    {
+                        var middle = lower + (upper - lower) / 2;
+                        var trial = Row(middle);
+                        if (Encoding.UTF8.GetByteCount(trial) <= room)
+                        {
+                            fitting = trial;
+                            lower = middle + 1;
+                        }
+                        else upper = middle - 1;
+                    }
+                    row = fitting ?? throw new ArgumentException("A thread row cannot fit in the requested list page.");
+                    bytes = Encoding.UTF8.GetByteCount(row);
+                }
+                page.Add(row);
+                room -= bytes;
+            }
+            return ThreadPage(page, (long)cursor + page.Count < candidates.Length ? cursor + page.Count : null);
+
+            string ThreadPage(IReadOnlyList<string> rows, int? next) => Json(json =>
             {
                 json.WriteString("projectId", project);
                 json.WriteString("currentThreadId", scope.Parent.ThreadId);
                 json.WriteNumber("total", candidates.Length);
-                if ((long)cursor + page.Length < candidates.Length) json.WriteNumber("nextCursor", cursor + page.Length);
+                if (next is { } continuation) json.WriteNumber("nextCursor", continuation);
                 else json.WriteNull("nextCursor");
                 json.WriteStartArray("threads");
-                foreach (var thread in page)
-                    WriteThread(json, thread, tools.Mailbox.Latest(thread.ThreadId),
-                        snoozed: filterSnoozes ? IsSnoozed(thread) : null, projectedStatus: ProjectedStatus(thread));
+                foreach (var row in rows) json.WriteRawValue(row, skipInputValidation: true);
                 json.WriteEndArray();
             });
         }
@@ -285,14 +329,14 @@ public sealed partial class OrchestratorMcpServer
         char.IsHighSurrogate(text[index - 1]) && char.IsLowSurrogate(text[index]);
 
     private void WriteThread(Utf8JsonWriter json, ThreadRecord thread, ThreadDelivery? latest,
-        bool boundTitle = false, bool? snoozed = null, ThreadStatus? projectedStatus = null)
+        bool boundTitle = false, bool? snoozed = null, ThreadStatus? projectedStatus = null, int titleLimit = 1_024)
     {
         json.WriteStartObject();
         json.WriteString("threadId", thread.ThreadId);
         json.WriteString("projectId", thread.ProjectId);
         var title = thread.Title;
-        if (boundTitle && title.Length > 1024)
-            title = title[..(SplitsSurrogatePair(title, 1024) ? 1023 : 1024)] + "…";
+        if (boundTitle && title.Length > titleLimit)
+            title = title[..(SplitsSurrogatePair(title, titleLimit) ? titleLimit - 1 : titleLimit)] + "…";
         json.WriteString("title", title);
         var status = projectedStatus ?? thread.Status;
         json.WriteString("status", StatusLabel(status));

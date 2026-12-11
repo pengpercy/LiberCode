@@ -9924,7 +9924,7 @@ f74a4cf8773afd4c	apps/server/src/mcp/OrchestratorMcpService.test.ts	3460	gap_con
 bd74a93eca788c8d	apps/server/src/mcp/OrchestratorMcpService.test.ts	4035	partial_verified		本机不宣称不可强制的限制可用；未对齐按目标 provider 的所支持模式自动收窄继承值。
 d74be81417bbc180	apps/server/src/mcp/OrchestratorMcpService.test.ts	4084	partial_verified		本机等待入口按绑定运行、目标与已有回执核对；未证明与 T3 在目标读取之前检查能力的顺序一致。
 879fcb2d601320f8	apps/server/src/mcp/OrchestratorMcpService.test.ts	4223	partial_verified	ThreadCommunicationTests.McpThreadListFiltersUnexpiredSnoozesAcrossProjects	真实临时 SQLite 保存延期记录，通过原生只读 JSON-RPC 验证 snoozed 与 allProjects 组合、过期排除和 pinned 保留。无 T3 后台任务或 blockedOnThreadWait 细节。
-14703263dd4cf688	apps/server/src/mcp/OrchestratorMcpService.test.ts	4278	partial_verified		本机先按 cursor 分页再序列化页内线程；未证明 T3 服务端只为这些项读取或构建 shell 的调用边界。
+14703263dd4cf688	apps/server/src/mcp/OrchestratorMcpService.test.ts	4278	partial_verified	ThreadCommunicationTests.McpThreadListPagesRespectTheWireBudgetWithoutSkippingRows	实际原生 JSON-RPC 验证游标按实际返回的摘要而不是请求限额推进，超长 Unicode 标题完整截断，最小预算下也可缩短首行使页不超过字节上限，不跳条目、不混项目。T3 内部 shell 调用结构不声明等价。
 70ea69801efb231f	apps/server/src/mcp/OrchestratorMcpService.test.ts	4381	partial_verified		本机区分运行中排队与空闲启动；未逐项覆盖该表的中止与队列转移形状。
 3cfc9433f261b53b	apps/server/src/mcp/OrchestratorMcpService.activity.test.ts	124	partial_verified		本机线程读取关联 mailbox 最新 run 并序列化状态；未对齐 T3 shell 字段和调用者错误组合。
 658ed61eb0ae4ae3	apps/server/src/mcp/OrchestratorMcpService.activity.test.ts	360	partial_verified		本机 MCP 消息分页保证 UTF-16 代理对完整、中间 offset 回退和续页标记，覆盖四个 JSON-RPC 回归输入；T3 默认 activity 分页预算及工具项脱敏仍未对齐。
