@@ -15,6 +15,7 @@ public sealed record GitLabInspectorRow(GitLabReviewItem Item)
     public string Labels => string.Join(" · ", Item.Labels);
     public string Owner => string.Join(", ", Item.Assignees);
     public bool ShowForkBadge => Item.IsCrossRepository;
+    public bool IsMergeRequest => Item.Kind == GitLabReviewKind.MergeRequest;
     public string ForkBadge => UiText.T("来自派生仓库");
     public string Badge => Item.Draft ? UiText.T("草稿") : Item.NeedsTriage ? UiText.T("待分类") : "";
 }
@@ -26,6 +27,8 @@ public sealed partial class MainWindowViewModel
     private GitLabPanelScope? _gitLabPanelScope;
     private GitLabCheckout? _gitLabConsent;
     private CancellationTokenSource? _gitLabPanelWork;
+    private CancellationTokenSource? _gitLabDetailWork;
+    private GitLabInspectorRow? _gitLabDetailRow;
     private IReadOnlyList<GitLabInspectorRow> _gitLabAllRows = [];
     private readonly Dictionary<string, DateTimeOffset> _gitLabRetryUntil = new(StringComparer.Ordinal);
     private Func<DateTimeOffset> _gitLabClock = () => DateTimeOffset.UtcNow;
@@ -36,6 +39,9 @@ public sealed partial class MainWindowViewModel
     public string GitLabEndpoint => _gitLabConsent?.DisplayEndpoint ?? "";
     [ObservableProperty] private string _gitLabToken = "";
     [ObservableProperty] private string _gitLabStatus = "";
+    public bool HasGitLabMergeRequestPermissionsStatus => GitLabMergeRequestPermissionsStatus.Length > 0;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGitLabMergeRequestPermissionsStatus))]
+    private string _gitLabMergeRequestPermissionsStatus = "";
     [ObservableProperty] private string _gitLabSearch = "";
     [ObservableProperty] private bool _gitLabOnlyTriage;
     [ObservableProperty] private bool _gitLabBusy;
@@ -66,6 +72,16 @@ public sealed partial class MainWindowViewModel
                     row.Labels.Contains(term, StringComparison.OrdinalIgnoreCase) ||
                     row.Owner.Contains(term, StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        if (_gitLabDetailRow is { } selected && !GitLabRows.Any(row => ReferenceEquals(row, selected)))
+            ClearGitLabMergePermissions();
+    }
+
+    private void ClearGitLabMergePermissions()
+    {
+        _gitLabDetailRow = null;
+        _gitLabDetailWork?.Cancel();
+        _gitLabDetailWork = null;
+        GitLabMergeRequestPermissionsStatus = "";
     }
 
     private GitLabPanelScope? CurrentGitLabScope() =>
@@ -95,6 +111,7 @@ public sealed partial class MainWindowViewModel
         var work = _gitLabPanelWork;
         _gitLabPanelWork = null;
         work?.Cancel();
+        ClearGitLabMergePermissions();
         _gitLabPanelScope = null;
         SetGitLabConsent(null);
         GitLabToken = "";
@@ -140,14 +157,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    [RelayCommand]
-    private async Task ReadGitLabProject()
+    private async Task<bool> GitLabReadIsCoolingDownAsync(GitLabPanelScope scope, GitLabCheckout consent)
     {
-        if (_gitLabPanelScope is not { } scope || _gitLabConsent is not { } consent || !CanReadGitLab || !OwnsGitLabScope(scope))
-        {
-            ResetGitLabPanel();
-            return;
-        }
         if (_gitLabRetryUntil.TryGetValue(consent.DisplayEndpoint, out var retryAt))
         {
             var remaining = retryAt - _gitLabClock();
@@ -160,24 +171,40 @@ public sealed partial class MainWindowViewModel
                 {
                     current = await Task.Run(() => GitLabReviewService.IsCurrentAsync(consent, _hostLifetime.Token));
                 }
-                catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
-                if (!OwnsGitLabScope(scope) || !ReferenceEquals(_gitLabConsent, consent)) return;
+                catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return true; }
+                if (!OwnsGitLabScope(scope) || !ReferenceEquals(_gitLabConsent, consent)) return true;
                 if (!current)
                 {
                     SetGitLabConsent(null);
                     GitLabToken = "";
+                    ClearGitLabMergePermissions();
                     GitLabRows = _gitLabAllRows = [];
                     GitLabStatus = UiText.T("项目的 GitLab origin 已更改，请重新识别。");
-                    return;
+                    return true;
                 }
                 GitLabStatus = FormatGitLabRetryDelay(remaining);
-                return;
+                return true;
             }
             _gitLabRetryUntil.Remove(consent.DisplayEndpoint);
         }
 
+        return false;
+    }
+
+    [RelayCommand]
+    private async Task ReadGitLabProject()
+    {
+        if (_gitLabPanelScope is not { } scope || _gitLabConsent is not { } consent || !CanReadGitLab || !OwnsGitLabScope(scope))
+        {
+            ResetGitLabPanel();
+            return;
+        }
+        if (await GitLabReadIsCoolingDownAsync(scope, consent)) return;
+        if (!CanReadGitLab || !OwnsGitLabScope(scope) || !ReferenceEquals(_gitLabConsent, consent)) return;
+
         var tokenInput = GitLabToken.Trim();
         GitLabToken = "";
+        ClearGitLabMergePermissions();
         GitLabRows = _gitLabAllRows = [];
         GitLabStatus = UiText.T("正在读取 GitLab…");
         using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
@@ -197,27 +224,7 @@ public sealed partial class MainWindowViewModel
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
-            var failure = error as GitLabReadException;
-            if (failure is { Failure: GitLabReadFailure.RateLimited, RetryAfter: { } delay })
-            {
-                var now = _gitLabClock();
-                foreach (var expired in _gitLabRetryUntil.Where(item => item.Value <= now).Select(item => item.Key).ToArray())
-                    _gitLabRetryUntil.Remove(expired);
-                if (_gitLabRetryUntil.Count >= 128 && !_gitLabRetryUntil.ContainsKey(consent.DisplayEndpoint))
-                    _gitLabRetryUntil.Remove(_gitLabRetryUntil.Keys.First());
-                _gitLabRetryUntil[consent.DisplayEndpoint] = now + delay;
-                GitLabStatus = FormatGitLabRetryDelay(delay);
-            }
-            else GitLabStatus = UiText.T(failure?.Failure switch
-            {
-                GitLabReadFailure.ScopeChanged => "项目的 GitLab origin 已更改，请重新识别。",
-                GitLabReadFailure.InvalidToken => "GitLab 令牌格式无效。",
-                GitLabReadFailure.AuthenticationRequired => "GitLab 未接受身份验证。请提供有效的只读令牌再试。",
-                GitLabReadFailure.AccessDenied => "无法读取此项目。私有项目需要此项目的只读令牌。",
-                GitLabReadFailure.RateLimited => "GitLab 请求过于频繁，请稍后手动重试。",
-                GitLabReadFailure.UnexpectedResponse => "GitLab 返回了无法确认归属的结果或重定向，未显示数据。",
-                _ => "无法读取 GitLab。请稍后重试。"
-            });
+            SetGitLabReadError(error as GitLabReadException, consent);
             if (error is GitLabReadException { Failure: GitLabReadFailure.ScopeChanged }) SetGitLabConsent(null);
         }
         finally
@@ -228,6 +235,86 @@ public sealed partial class MainWindowViewModel
                 GitLabBusy = false;
             }
         }
+    }
+
+    private void SetGitLabReadError(GitLabReadException? failure, GitLabCheckout consent)
+    {
+        if (failure is { Failure: GitLabReadFailure.RateLimited, RetryAfter: { } delay })
+        {
+            var now = _gitLabClock();
+            foreach (var expired in _gitLabRetryUntil.Where(item => item.Value <= now).Select(item => item.Key).ToArray())
+                _gitLabRetryUntil.Remove(expired);
+            if (_gitLabRetryUntil.Count >= 128 && !_gitLabRetryUntil.ContainsKey(consent.DisplayEndpoint))
+                _gitLabRetryUntil.Remove(_gitLabRetryUntil.Keys.First());
+            _gitLabRetryUntil[consent.DisplayEndpoint] = now + delay;
+            GitLabStatus = FormatGitLabRetryDelay(delay);
+        }
+        else GitLabStatus = UiText.T(failure?.Failure switch
+        {
+            GitLabReadFailure.ScopeChanged => "项目的 GitLab origin 已更改，请重新识别。",
+            GitLabReadFailure.InvalidToken => "GitLab 令牌格式无效。",
+            GitLabReadFailure.AuthenticationRequired => "GitLab 未接受身份验证。请提供有效的只读令牌再试。",
+            GitLabReadFailure.AccessDenied => "无法读取此项目。私有项目需要此项目的只读令牌。",
+            GitLabReadFailure.RateLimited => "GitLab 请求过于频繁，请稍后手动重试。",
+            GitLabReadFailure.UnexpectedResponse => "GitLab 返回了无法确认归属的结果或重定向，未显示数据。",
+            _ => "无法读取 GitLab。请稍后重试。"
+        });
+    }
+
+    [RelayCommand]
+    private async Task ReadGitLabMergeRequestPermissions(GitLabInspectorRow? row)
+    {
+        if (row is not { IsMergeRequest: true } || _gitLabPanelScope is not { } scope ||
+            _gitLabConsent is not { } consent || !CanReadGitLab || !OwnsSelection()) return;
+        if (await GitLabReadIsCoolingDownAsync(scope, consent) || !CanReadGitLab || !OwnsSelection()) return;
+
+        var tokenInput = GitLabToken.Trim();
+        GitLabToken = "";
+        ClearGitLabMergePermissions();
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _gitLabPanelWork = _gitLabDetailWork = work;
+        _gitLabDetailRow = row;
+        GitLabBusy = true;
+        GitLabStatus = UiText.T("正在读取 GitLab…");
+        try
+        {
+            var permissions = await Task.Run(() =>
+                _inspectorGitLab.ReadMergeRequestPermissionsAsync(consent, row.Item, tokenInput, work.Token), work.Token);
+            if (_gitLabPanelWork != work || !OwnsSelection() || !ReferenceEquals(_gitLabDetailRow, row)) return;
+            var merge = UiText.T(permissions.ViewerCanMerge switch
+            {
+                true => "可以合并",
+                false => "无合并权限",
+                _ => "合并权限未知"
+            });
+            var labels = UiText.T(permissions.ViewerCanEditLabels switch
+            {
+                true => "可以编辑标签",
+                false => "无标签编辑权限",
+                _ => "标签编辑权限未知"
+            });
+            GitLabMergeRequestPermissionsStatus = $"{row.Reference} · {merge} · {labels}";
+            GitLabStatus = "";
+        }
+        catch (OperationCanceledException) when (work.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (_gitLabPanelWork != work || !OwnsSelection() || !ReferenceEquals(_gitLabDetailRow, row)) return;
+            if (error is GitLabReadException { Failure: GitLabReadFailure.ScopeChanged }) ResetGitLabPanel();
+            SetGitLabReadError(error as GitLabReadException, consent);
+        }
+        finally
+        {
+            if (_gitLabDetailWork == work) _gitLabDetailWork = null;
+            if (_gitLabPanelWork == work)
+            {
+                _gitLabPanelWork = null;
+                GitLabBusy = false;
+            }
+        }
+
+        bool OwnsSelection() => OwnsGitLabScope(scope) && ReferenceEquals(_gitLabConsent, consent) &&
+            _gitLabAllRows.Any(item => ReferenceEquals(item, row)) && GitLabRows.Any(item => ReferenceEquals(item, row));
     }
 
     private static string FormatGitLabRetryDelay(TimeSpan remaining) =>

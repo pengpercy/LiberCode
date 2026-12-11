@@ -990,9 +990,12 @@
                                   Content="{local:UiString '仅显示待分类'}" />
                     </StackPanel>
                     <TextBlock Text="{Binding GitLabStatus}" TextWrapping="Wrap" Classes="muted" />
+                    <TextBlock x:Name="GitLabMergeRequestPermissionsStatus" Text="{Binding GitLabMergeRequestPermissionsStatus}"
+                               IsVisible="{Binding HasGitLabMergeRequestPermissionsStatus}" TextWrapping="Wrap" Classes="muted" />
                     <ItemsControl ItemsSource="{Binding GitLabRows}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:GitLabInspectorRow">
+                                <StackPanel Spacing="4">
                                 <Button Classes="ghost row" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="7"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenGitLabItemCommand}"
                                         CommandParameter="{Binding}">
@@ -1008,6 +1011,13 @@
                                         <TextBlock Text="{Binding Owner}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !!Owner}" />
                                     </StackPanel>
                                 </Button>
+                                <Button x:Name="ReadGitLabMergeRequestPermissionsButton" Classes="ghost"
+                                        HorizontalAlignment="Left" Content="{local:UiString '读取合并请求权限'}"
+                                        IsVisible="{Binding IsMergeRequest}"
+                                        IsEnabled="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReadGitLab}"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ReadGitLabMergeRequestPermissionsCommand}"
+                                        CommandParameter="{Binding}" />
+                                </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

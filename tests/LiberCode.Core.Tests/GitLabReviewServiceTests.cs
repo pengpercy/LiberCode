@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using LiberCode.Core.Integrations;
 using Xunit;
 
@@ -185,6 +186,77 @@ public sealed class GitLabReviewServiceTests
         git.Run("config", "--local", "--add", "remote.origin.url", Remote);
         git.Run("config", "--local", "url.https://external.invalid/.insteadOf", "https://gitlab.com/");
         Assert.Null(await GitLabReviewService.IdentifyAsync(git.Root, default));
+    }
+
+    [Fact]
+    public async Task SelectedMergePermissionsAreSeparateAndNeverReadForkOrPipeline()
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((index, request) => index switch
+        {
+            0 => Json(ProjectBody),
+            1 => Json("[]"),
+            2 => Json("[" + Merge.Replace("\"source_project_id\":44", "\"source_project_id\":312", StringComparison.Ordinal) + "]"),
+            3 => ReadDetail(request),
+            4 => ReadLabelPermission(request),
+            _ => throw new InvalidOperationException("Details must not issue a fork or pipeline request.")
+        });
+        using var http = new HttpClient(transport);
+        var service = new GitLabReviewService(http);
+        var row = Assert.Single((await service.ReadAsync(checkout, "glpat-list-inert", default)).Items);
+        Assert.Equal(3, transport.Sent.Count);
+        var method = typeof(GitLabReviewService).GetMethod("ReadMergeRequestPermissionsAsync",
+            [typeof(GitLabCheckout), typeof(GitLabReviewItem), typeof(string), typeof(CancellationToken)]);
+        Assert.NotNull(method);
+        var task = Assert.IsAssignableFrom<Task>(method.Invoke(service, [checkout, row, "glpat-detail-inert", CancellationToken.None]));
+        await task;
+        var data = task.GetType().GetProperty("Result")!.GetValue(task)!;
+        Assert.True(data.GetType().GetProperty("ViewerCanMerge")!.GetValue(data) is false);
+        Assert.True(data.GetType().GetProperty("ViewerCanEditLabels")!.GetValue(data) is true);
+        Assert.Null(data.GetType().GetProperty("MaintainerCanModify")!.GetValue(data));
+        Assert.Equal(5, transport.Sent.Count);
+        await Assert.ThrowsAsync<GitLabReadException>(async () =>
+            await Assert.IsAssignableFrom<Task>(method.Invoke(service,
+                [checkout, row with { Number = 99, Url = Website + "/-/merge_requests/99" }, "glpat-never-send", CancellationToken.None])));
+        Assert.Equal(5, transport.Sent.Count);
+        Assert.Equal("glpat-detail-inert", transport.Sent[3].Token);
+        Assert.Equal("Bearer glpat-detail-inert", transport.Sent[4].Authorization);
+        Assert.All(transport.Sent.Skip(3), call =>
+        {
+            Assert.Equal("gitlab.com", call.Uri.Host);
+            Assert.Null(call.Cookie);
+            Assert.DoesNotContain("glpat-", call.Uri.AbsoluteUri, StringComparison.Ordinal);
+        });
+
+        static HttpResponseMessage ReadDetail(HttpRequestMessage request)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("/api/v4/projects/312/merge_requests/6", request.RequestUri!.AbsolutePath);
+            return Json("""
+                {"project_id":312,"target_project_id":312,"source_project_id":312,"iid":6,"state":"opened",
+                 "web_url":"https://gitlab.com/team/sub/project/-/merge_requests/6","user":{"can_merge":false},
+                 "head_pipeline":{"id":31,"project_id":312,"status":"success"},"allow_collaboration":null}
+                """);
+        }
+
+        static HttpResponseMessage ReadLabelPermission(HttpRequestMessage request)
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("/api/graphql", request.RequestUri!.AbsolutePath);
+            using var document = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var query = document.RootElement.GetProperty("query").GetString()!;
+            Assert.StartsWith("query ", query);
+            Assert.Contains("adminMergeRequest", query, StringComparison.Ordinal);
+            Assert.DoesNotContain("pipeline", query, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("fork", query, StringComparison.OrdinalIgnoreCase);
+            var variables = document.RootElement.GetProperty("variables");
+            Assert.Equal(Project, variables.GetProperty("fullPath").GetString());
+            Assert.Equal("6", variables.GetProperty("iid").GetString());
+            return Json("""
+                {"data":{"project":{"fullPath":"team/sub/project","mergeRequest":{"iid":"6","userPermissions":{"adminMergeRequest":true}}}}}
+                """);
+        }
     }
 
     private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)

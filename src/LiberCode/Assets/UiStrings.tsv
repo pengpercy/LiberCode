@@ -2119,3 +2119,10 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 仅列出根提交文件	List root commit files only
 无法列出根提交文件。请输入本机根提交的完整 ID。	To list root commit files, enter a full local root commit ID.
 会话标题	Conversation title
+读取合并请求权限	Read merge request permissions
+可以合并	Can merge
+无合并权限	Cannot merge
+合并权限未知	Merge permission unknown
+可以编辑标签	Can edit labels
+无标签编辑权限	Cannot edit labels
+标签编辑权限未知	Label permission unknown

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using LiberCode.Core.Integrations;
@@ -13,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false, bool honorCooldown = false)
+    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false, bool honorCooldown = false, bool mrPermissions = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         using var folder = new GitLabSmokeFolder();
@@ -25,7 +26,7 @@ internal static partial class ChatControlChecks
             typeof(MainWindowViewModel).GetField("_gitLabClock", BindingFlags.Instance | BindingFlags.NonPublic)?
                 .SetValue(workspace, clock);
         }
-        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences, honorCooldown);
+        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences, honorCooldown, mrPermissions);
         using var client = new HttpClient(handler);
         var service = typeof(GitLabReviewService).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
             null, [typeof(HttpClient)], null)!.Invoke([client]);
@@ -131,6 +132,36 @@ internal static partial class ChatControlChecks
                     handler.Requests.Count == 3,
                 "The GitLab inspector labels only the confirmed cross-project merge request without more requests");
 
+            if (mrPermissions)
+            {
+                var details = inspector.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                    button.Name == "ReadGitLabMergeRequestPermissionsButton" && button.IsEffectivelyVisible &&
+                    button.DataContext is GitLabInspectorRow { Reference: "!5" });
+                Require(details is not null && handler.Requests.Count == 3,
+                    "the selected GitLab merge request offers explicit local permission details without prefetch");
+                token.Text = "glpat-detail-inert";
+                details!.BringIntoView();
+                Pump(100);
+                Click(window, details!);
+                var status = inspector.FindControl<TextBlock>("GitLabMergeRequestPermissionsStatus")!;
+                WaitFor(() => !workspace.GitLabBusy && status.IsEffectivelyVisible && handler.Requests.Count == 5);
+                Require(token.Text == "" && (status.Text is "!5 · 无合并权限 · 可以编辑标签" or "!5 · Cannot merge · Can edit labels"),
+                    "same-project MR displays separate permissions and omits an unknown maintainer policy");
+                Require(handler.Requests.Skip(3).All(call => call.Host == "gitlab.com" && call.Token == "glpat-detail-inert"),
+                    "only the fresh one-read token reaches the two scoped detail requests");
+                folder.Run("remote", "set-url", "origin", "https://gitlab.com/demo/other.git");
+                token.Text = "glpat-never-send";
+                Pump(90);
+                Click(window, details!);
+                WaitFor(() => !workspace.HasGitLabConsent);
+                // The consent view can finish its layout pass after the scope is revoked.
+                Pump(120);
+                Require(handler.Requests.Count == 5 && string.IsNullOrEmpty(token.Text) && !status.IsEffectivelyVisible,
+                    $"changing the local origin invalidates details and never forwards a new token (requests={handler.Requests.Count}, " +
+                    $"tokenCleared={string.IsNullOrEmpty(token.Text)}, detailsVisible={status.IsEffectivelyVisible})");
+                return;
+            }
+
             inspector.FindControl<CheckBox>("GitLabOnlyTriageToggle")!.IsChecked = true;
             Pump(70);
             Require(workspace.GitLabRows.Single().Reference == "#3", "local triage excludes reviewed merge requests");
@@ -195,13 +226,13 @@ internal static partial class ChatControlChecks
         public void Dispose() => Directory.Delete(Path, true);
     }
 
-    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences, bool honorCooldown) : HttpMessageHandler
+    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences, bool honorCooldown, bool mrPermissions) : HttpMessageHandler
     {
         internal List<(HttpMethod Method, string Host, string? Token)> Requests { get; } = [];
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Requests.Add((request.Method, request.RequestUri!.Host, request.Headers.TryGetValues("PRIVATE-TOKEN", out var token) ? token.Single() : null));
+            Requests.Add((request.Method, request.RequestUri!.Host, request.Headers.TryGetValues("PRIVATE-TOKEN", out var token) ? token.Single() : request.Headers.Authorization?.Parameter));
             if (rateLimited && (Requests.Count == 3 || honorCooldown && Requests.Count == 9))
             {
                 var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
@@ -210,9 +241,23 @@ internal static partial class ChatControlChecks
                     RequestMessage = request
                 };
                 limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(24));
-                return Task.FromResult(limited);
+                return limited;
             }
             var phase = honorCooldown ? (Requests.Count - 1) % 3 + 1 : Requests.Count;
+            if (mrPermissions && phase == 4)
+                Require(request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/api/v4/projects/8/merge_requests/5",
+                    "the native selection reads the exact authorized merge request");
+            if (mrPermissions && phase == 5)
+            {
+                Require(request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath == "/api/graphql",
+                    "the only second request is a fixed GraphQL read");
+                using var document = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+                var query = document.RootElement.GetProperty("query").GetString()!;
+                var variables = document.RootElement.GetProperty("variables");
+                Require(query.StartsWith("query ", StringComparison.Ordinal) && query.Contains("adminMergeRequest", StringComparison.Ordinal) &&
+                    variables.GetProperty("fullPath").GetString() == "demo/view" && variables.GetProperty("iid").GetString() == "5",
+                    "GraphQL queries only the selected project's exact merge request label permission");
+            }
             var body = phase switch
             {
                 1 => """{"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view"}""",
@@ -228,6 +273,14 @@ internal static partial class ChatControlChecks
                       "web_url":"https://gitlab.com/demo/view/-/merge_requests/5","assignees":[],"labels":[],
                       "reviewers":[{"username":"fixture-reviewer"}],"draft":false}]
                     """,
+                4 when mrPermissions => """
+                    {"project_id":8,"target_project_id":8,"source_project_id":8,"iid":5,"state":"opened",
+                     "web_url":"https://gitlab.com/demo/view/-/merge_requests/5","user":{"can_merge":false},
+                     "head_pipeline":{"id":31,"project_id":8},"allow_collaboration":null}
+                    """,
+                5 when mrPermissions => """
+                    {"data":{"project":{"fullPath":"demo/view","mergeRequest":{"iid":"5","userPermissions":{"adminMergeRequest":true}}}}}
+                    """,
                 _ => throw new InvalidOperationException("Unexpected request.")
             };
             if (exactReferences && Requests.Count is 2 or 3)
@@ -237,11 +290,11 @@ internal static partial class ChatControlChecks
                     : """{"project_id":8,"target_project_id":8,"source_project_id":8,"iid":3,"title":"Exact merge iid","state":"opened","web_url":"https://gitlab.com/demo/view/-/merge_requests/3","assignees":[],"labels":[],"reviewers":[],"draft":false}""";
                 body = body.TrimEnd()[..^1] + "," + extra + "]";
             }
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
                 RequestMessage = request
-            });
+            };
         }
     }
 }
