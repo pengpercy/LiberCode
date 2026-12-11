@@ -144,8 +144,13 @@ public sealed partial class ProviderSetup
         }
     }
 
-    internal static bool AntigravityVersionIsRestricted(string? version) =>
-        version is not null && Version.TryParse(version.Split('-', 2)[0], out var value) && value < new Version(1, 5, 1);
+    internal static bool AntigravityVersionIsRestricted(string? version)
+    {
+        if (version is null) return false;
+        // Initialize's agentInfo is not normalized by the local --version probe.
+        var label = AntigravityCliVersion().Match(version.Trim()).Groups[1].Value;
+        return Version.TryParse(label.Split('-', 2)[0], out var value) && value < new Version(1, 5, 1);
+    }
 
     internal static bool AntigravityRequiresSignIn(string errorCode, string message) =>
         errorCode == "-32000" || errorCode == "-32603" && message.StartsWith("No browser is available here", StringComparison.Ordinal);
