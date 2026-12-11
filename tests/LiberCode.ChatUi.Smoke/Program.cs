@@ -377,6 +377,11 @@ if (only == "native-terminal-pending-focus")
     ChatControlChecks.TerminalPendingFocus();
     return 0;
 }
+if (only == "native-claude-guide-skill-boundary")
+{
+    ChatControlChecks.NativeClaudeChangedModelGuide(classify: true);
+    return 0;
+}
 if (only == "native-claude-changed-model-guide")
 {
     ChatControlChecks.NativeClaudeChangedModelGuide();

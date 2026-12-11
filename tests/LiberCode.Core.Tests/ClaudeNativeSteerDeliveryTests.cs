@@ -22,9 +22,20 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
     [InlineData("meter-error", NativeSteerOutcome.AcceptedInSession)]
     [InlineData("meter-interrupted", NativeSteerOutcome.AcceptedInSession)]
     [InlineData("meter-unattributed", NativeSteerOutcome.AcceptedInSession)]
+    [InlineData("known-skill-boundary", NativeSteerOutcome.AcceptedInSession)]
     public async Task UsesNextPriorityAndOnlyAcknowledgesAnExactRootSdkReceipt(string scenario, NativeSteerOutcome expected)
     {
         if (OperatingSystem.IsWindows()) return;
+        var home = Path.Combine(_temp.FullName, "claude-home");
+        Directory.CreateDirectory(home);
+        if (scenario == "known-skill-boundary")
+        {
+            var settings = Path.Combine(home, "settings.json");
+            await File.WriteAllTextAsync(settings, """{"permissions":{"defaultMode":"default"}}""");
+            var folder = Path.Combine(home, "skills", "full-send");
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, "SKILL.md"), "---\nname: full-send\n---\nAn inert fixture; do not run.\n");
+        }
         var executable = await ExecutableFixture.WriteAsync(Path.Combine(_temp.FullName, "claude"), """
             #!/usr/bin/env python3
             import json
@@ -40,6 +51,7 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
 
             session = "736d57b8-6a70-40e2-a0c1-44366c18414c"
             mode = os.environ["STEER_FIXTURE_MODE"]
+            assert pathlib.Path(os.environ["CLAUDE_CONFIG_DIR"]) == pathlib.Path.cwd() / "claude-home"
             pathlib.Path("launch-args").write_text(json.dumps(sys.argv[1:]))
             assert "--replay-user-messages" in sys.argv
             init = read()
@@ -52,6 +64,8 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
             emit(type="command_lifecycle", command_uuid=first_id, state="started", session_id=session)
             emit(type="stream_event", session_id=session, user_message_uuid=first_id, event={"delta":{"text":"original output"}})
             second = read()
+            if mode == "known-skill-boundary":
+                assert second["message"]["content"] == "also check $HOME/cache and $unknown-skill"
             pathlib.Path("wire").write_text(json.dumps([first, second]))
             steer_id = second["uuid"]
             emit(type="command_lifecycle", command_uuid=steer_id, state="queued", session_id=session)
@@ -102,7 +116,7 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
         var readyForGuide = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var runId = Guid.NewGuid();
         var selection = new ModelSelection("fixture", ProviderDriverKind.Claude, "test", "");
-        var launch = new ProviderLaunch(executable, [], new Dictionary<string, string> { ["STEER_FIXTURE_MODE"] = scenario });
+        var launch = new ProviderLaunch(executable, [], new Dictionary<string, string> { ["STEER_FIXTURE_MODE"] = scenario, ["CLAUDE_CONFIG_DIR"] = home });
         var request = new ProviderTurnRequest(_temp.FullName, "original user prompt", selection,
             RuntimeMode.ApprovalRequired, InteractionMode.Default, launch, ConversationOwnerId: "local-thread",
             NativeSteerRunId: runId, RegisterNativeSteer: registration => { if (registration is not null) seen.TrySetResult(registration); });
@@ -130,7 +144,35 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
         Assert.Equal(runId, registration.Identity.RunId);
         var admission = new NativeSteerAdmission(registration.Identity, new(selection, request.RuntimeMode, request.InteractionMode),
             true, false, false, false);
-        var result = await registration.Lease.TrySendAsync("guide the ongoing query", true, () => admission, deadline.Token);
+        var guide = "guide the ongoing query";
+        if (scenario == "known-skill-boundary")
+        {
+            const string known = "then fix it with $full-send . Ask it";
+            guide = "also check $HOME/cache and $unknown-skill";
+            Assert.True(registration.ClaudeNeedsOwnTurn?.Invoke(known) == true,
+                "the exact running Claude owner must recognize its installed full-send reference");
+            Assert.False(registration.ClaudeNeedsOwnTurn!.Invoke(guide));
+            Assert.False(registration.ClaudeNeedsOwnTurn.Invoke("$full-send."));
+            Assert.False(registration.ClaudeNeedsOwnTurn.Invoke("$full-send:other"));
+            Assert.False(registration.ClaudeNeedsOwnTurn.Invoke("$FULL-SEND"));
+            Assert.True(registration.ClaudeNeedsOwnTurn.Invoke("please use €full-send"));
+            var added = Path.Combine(home, "skills", "added-during-guide");
+            Directory.CreateDirectory(added);
+            await File.WriteAllTextAsync(Path.Combine(added, "SKILL.md"), "---\nname: added-during-guide\n---\nInert.\n", deadline.Token);
+            Assert.False(registration.ClaudeNeedsOwnTurn.Invoke("$added-during-guide"));
+            Assert.Equal(NativeSteerOutcome.Rejected,
+                await registration.Lease.TrySendAsync("$added-during-guide", true, () => admission, deadline.Token));
+            Assert.Equal(NativeSteerOutcome.Rejected,
+                await registration.Lease.TrySendAsync(known, true, () => admission, deadline.Token));
+            var settings = Path.Combine(home, "settings.json");
+            await File.WriteAllTextAsync(settings, """{"skillOverrides":{"full-send":false}}""", deadline.Token);
+            Assert.Equal(NativeSteerOutcome.Rejected,
+                await registration.Lease.TrySendAsync("keep $unclassified-skill", true, () => admission, deadline.Token));
+            await File.WriteAllTextAsync(settings, """{"permissions":{"defaultMode":"default"}}""", deadline.Token);
+            Assert.False(File.Exists(Path.Combine(_temp.FullName, "wire")));
+            Assert.True(registration.Lease.IsAvailable);
+        }
+        var result = await registration.Lease.TrySendAsync(guide, true, () => admission, deadline.Token);
         Assert.Equal(expected, result);
         await completion.WaitAsync(deadline.Token);
         using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_temp.FullName, "wire"), deadline.Token));
@@ -140,7 +182,7 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
         Assert.NotEqual(registration.Identity.NativeTurnId, sent[1].GetProperty("uuid").GetString());
         Assert.Equal("next", sent[1].GetProperty("priority").GetString());
         Assert.Equal(Session, sent[1].GetProperty("session_id").GetString());
-        Assert.Equal("guide the ongoing query", sent[1].GetProperty("message").GetProperty("content").GetString());
+        Assert.Equal(guide, sent[1].GetProperty("message").GetProperty("content").GetString());
         if (scenario.StartsWith("meter-"))
         {
             var terminal = Assert.Single(events, item => item.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);

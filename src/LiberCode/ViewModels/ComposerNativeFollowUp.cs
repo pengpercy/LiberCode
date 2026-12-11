@@ -69,15 +69,23 @@ public sealed partial class MainWindowViewModel
         }
         if (owner.Registration is not { } registration || owner.AcceptedCount >= 8 || submission.Text.Length > 32_000)
             return false;
-        var plain = submission.Attachments.Count == 0 && submission.ReplyTo is null &&
-            !string.IsNullOrWhiteSpace(submission.Text) && (registration.PiCompactScope is not null
-                ? selection.Driver == ProviderDriverKind.Pi && ProviderSetup.TryParsePiCompact(submission.Text, out _)
-                : !submission.Text.AsSpan().TrimStart().StartsWith("/") && !submission.Text.Any(IsCurrencyPrefix));
         // This identifier belongs to the user's explicit submission, not
         // the native setting request, original turn, or an SDK retry.
         var clientMessageId = selection.Driver == ProviderDriverKind.Codex && selection.ServiceTier == "fast"
             ? "message-" + Guid.NewGuid().ToString("N") : null;
-        if (CurrentAdmission() is null || !plain) return false;
+        if (CurrentAdmission() is null || submission.Attachments.Count != 0 || submission.ReplyTo is not null ||
+            string.IsNullOrWhiteSpace(submission.Text)) return false;
+        var claudeClassifier = selection.Driver == ProviderDriverKind.Claude ? registration.ClaudeNeedsOwnTurn : null;
+        if (claudeClassifier?.Invoke(submission.Text) == true)
+        {
+            if (ownsDraft()) AttachmentFeedback = UiText.T("此 Claude 技能需要单独一轮，草稿已保留。可选择排队。");
+            return true;
+        }
+        var plain = registration.PiCompactScope is not null
+            ? selection.Driver == ProviderDriverKind.Pi && ProviderSetup.TryParsePiCompact(submission.Text, out _)
+            : !submission.Text.AsSpan().TrimStart().StartsWith("/") &&
+                (claudeClassifier is not null || !submission.Text.Any(IsCurrencyPrefix));
+        if (!plain) return false;
 
         owner.AwaitingReceipt = true;
         owner.Model.ShowPendingNativeFollowUp(submission.Text);

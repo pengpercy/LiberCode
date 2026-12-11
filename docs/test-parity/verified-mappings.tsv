@@ -9296,7 +9296,7 @@ d9d467ef8ce0110b	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	625	p
 7929ee52846df68c	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	12656	partial_verified		桌面解析 Codex permission 请求为专用批准类别；未验证仅带 sandbox entries 的请求具有 T3 相同判别及呈现。
 a35aee30424a5083	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1431	partial_verified		本机 Claude SDK 适配与 MCP 配置可按轮供应；未覆盖 T3 用户配置服务器连同 skill switches 打开 query 的组合。
 a96ba5da83b67ac1	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5049	verified	native-claude-user-skills-attachment	真实原生 Composer、临时 SKILL.md 元数据/PDF、惰性本机 Claude stdio：早期用户专用技能带路径，普通技能不带路径；真实保留两块且同一已保存 PDF 路径各出现一次、末块是准确显式技能。无真实提供方、无工具执行。
-99d5f2a4c1069922	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5108	gap_confirmed		本机 Claude 引导按现轮接受能力管理；未发现按已安装 skill 名称拒绝引导并等待下一轮的分类。
+99d5f2a4c1069922	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5108	verified	ClaudeNativeSteerDeliveryTests.UsesNextPriorityAndOnlyAcknowledgesAnExactRootSdkReceipt(known-skill-boundary); native-claude-guide-skill-boundary	真实本机协议夹具按原工作区和配置识别已安装技能；拒绝现轮发送并保留草稿，不自动排队；相同会话原样接受路径及未知引用，只发送一次。插件等未覆盖目录保留保守行为。
 a653b9a699622fa4	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5322	partial_verified		ClaudeNativeSteer 在等待代理确认期间保留待引导状态；接受还可由同会话关联回显确认，未证明 T3 的同一生命周期分支。
 b8a78b845933b17c	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	5469	gap_confirmed		未发现 Claude 本机对用户文本与内联交接历史分别取 skill 派发输入的逻辑。
 d34bfb5e548100a7	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6334	gap_confirmed		本机 Claude 有原生提示输入构造；无 T3 MCP app model context 在下一轮单独传播的接口。

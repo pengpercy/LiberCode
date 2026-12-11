@@ -106,7 +106,10 @@ public sealed record ProviderTurnRequest(
 }
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,
-    string? PiCompactScope = null);
+    string? PiCompactScope = null)
+{
+    public Func<string, bool>? ClaudeNeedsOwnTurn { get; init; }
+}
 
 public interface IStreamingProviderDriver : IProviderDriver
 {
@@ -370,6 +373,10 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         using var stop = cancellationToken.Register(input.RequestCancellation);
         string? keepSessionId = null;
         var steer = enableQuerySteer ? new ClaudeNativeSteer() : null;
+        var steerSkillScope = enableQuerySteer && request.Launch is { Remote: null, Arguments.Count: 0 } &&
+            (request.AdditionalWorkingDirectories?.Count ?? 0) == 0
+            ? ClaudeSteerSkills.TryCreateScope(psi)
+            : null;
         authority.Steer = steer;
         var steerRegistered = false;
         try
@@ -491,11 +498,23 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 if (!steerRegistered && steer?.ProvenSession is { } steerSession && owner.CanGrant(authority))
                 {
                     var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, steerSession, steer.PromptUuid);
+                    var skillNames = steerSkillScope?.Read(cancellationToken);
                     request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity,
                         new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode),
-                        true, (steerRequest, ct) => steer.SendAsync(steerRequest, input, authority.Disconnected, ct,
-                            () => owner.CanGrant(authority)),
-                        retainCorrelatedReceiptOnTerminal: true, allowsClaudeModelSteer: true)));
+                        true, (steerRequest, ct) =>
+                        {
+                            if (ClaudeSteerSkills.Mentions(steerRequest.Text).Any() &&
+                                (steerSkillScope?.Read(ct) is not { } current ||
+                                 ClaudeSteerSkills.Mentions(steerRequest.Text).Any(current.Contains)))
+                                return ValueTask.FromResult(new NativeSteerReceipt(null, Rejected: true));
+                            return steer.SendAsync(steerRequest, input, authority.Disconnected, ct,
+                                () => owner.CanGrant(authority));
+                        },
+                        retainCorrelatedReceiptOnTerminal: true, allowsClaudeModelSteer: true))
+                    {
+                        ClaudeNeedsOwnTurn = skillNames is null
+                            ? null : text => ClaudeSteerSkills.Mentions(text).Any(skillNames.Contains)
+                    });
                     steerRegistered = true;
                 }
                 if (steer?.TakeAcceptance(line) == true)

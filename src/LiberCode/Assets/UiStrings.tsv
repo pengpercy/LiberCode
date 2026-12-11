@@ -1613,6 +1613,7 @@ Webhook 地址	Webhook URL
 未确认续跑消息已发送。为避免重复，请手动继续。	Could not confirm the continuation was sent. Continue manually to avoid sending it twice.
 引导	Steer
 当前不能引导，草稿已保留。可选择排队。	Steering is unavailable. Your draft was kept; you can choose Queue.
+此 Claude 技能需要单独一轮，草稿已保留。可选择排队。	This Claude skill needs a separate turn. Your draft was kept; you can choose Queue.
 运行已中断	Run interrupted
 正在运行	Running
 正在运行 {0}	Running {0}
