@@ -9024,7 +9024,7 @@ f39e5a334b487137	apps/server/src/vcs/GitVcsDriverCore.test.ts	6833	partial_verif
 a9cbeaa1dfbea233	apps/server/src/vcs/GitVcsDriverCore.test.ts	7013	partial_verified		WorktreeManager 等待递归子模块更新；无慢检出的流式进度、单次完成、准确提交和干净状态联合证据。
 821b370a046ebe52	apps/server/src/vcs/GitVcsDriverCore.test.ts	7174	partial_verified		WorktreeManager 初始化递归子模块；未验证恢复半克隆及本机编辑不变。
 c0b91c21456f80e9	apps/server/src/vcs/GitVcsDriverCore.test.ts	7459	partial_verified		ManagedProjectWorktrees 拒绝清含本地数据的布局；无成功移除后只清残留链接并保留外部目标和普通文件的行为。
-75f5e7c32d45dbb2	apps/server/src/vcs/GitVcsDriverCore.test.ts	7609	partial_verified		ManagedProjectWorktrees 复核源仓及检出身份；未验证从不归属仓库移除拒绝并保留注册的同一场景。
+75f5e7c32d45dbb2	apps/server/src/vcs/GitVcsDriverCore.test.ts	7609	partial_verified	tests/LiberCode.Core.Tests/ProjectParityTests.cs:RemovingAWorktreeChecksItsExactOwnerBeforeStartingGitRemoval	真实 Git 注册：非归属仓尝试移除，以及登记路径已被无关仓替换，均在启动 Git remove 前拒绝；原登记和文件保留。恢复原检出后由归属仓可正常移除。原生错误返回形式不同。
 d9b9d584a6317b96	apps/server/src/vcs/GitVcsDriverCore.test.ts	7559	partial_verified		RemoveWorktreeCoreAsync 非强制失败不做额外清理；未验证忽略的连接点及未跟踪草稿并存时失败仍保留链接。
 f23a80494e03fd06	apps/server/src/vcs/GitVcsDriverCore.test.ts	7588	partial_verified		RemoveValidatedWorktreeAsync 按公共目录确认再删，仍取仓库根执行；未覆盖自目标目录发起移除时切安全目录并清注册。
 87d96a96c27ee038	apps/server/src/vcs/GitVcsDriverCore.test.ts	7635	partial_verified	ProjectParityTests.RemovingAMissingManagedCheckoutClearsOnlyItsOwnRegistration	真实 Git 验证缺失的受管工作树只清理自己的陈旧登记，保留分支和其他工作树登记；重复清理无副作用。与上游全仓 prune 的合同不同。

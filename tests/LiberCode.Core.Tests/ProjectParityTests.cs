@@ -494,6 +494,50 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovingAWorktreeChecksItsExactOwnerBeforeStartingGitRemoval()
+    {
+        var owner = await RepositoryAsync(Path.Combine(_root, "owner"));
+        var other = await RepositoryAsync(Path.Combine(_root, "other repository"));
+        var linked = Path.Combine(_root, "linked checkout");
+        await GitAsync(owner, "worktree", "add", "-b", "feature/owned", linked, "main");
+        var removeCalls = 0;
+        var allowOwnedRemoval = false;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "remove" }))
+            {
+                Interlocked.Increment(ref removeCalls);
+                if (!allowOwnedRemoval) return (128, "", "fixture prevented an unexpected deletion");
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var manager = new WorktreeManager(machine);
+        var git = new GitWorkspaceService(machine);
+        Assert.True(!await manager.RemoveWorktreeAsync(other, linked, force: true, ct: timeout.Token) && removeCalls == 0,
+            "A different repository cannot start the Git worktree removal command.");
+        Assert.Contains(await git.ListWorktreesAsync(owner, timeout.Token), item => machine.SamePath(linked, item.Path));
+        Assert.True(File.Exists(Path.Combine(linked, ".git")));
+
+        var parked = Path.Combine(_root, "parked fixture");
+        Directory.Move(linked, parked);
+        await RepositoryAsync(linked);
+        var replacementContents = await File.ReadAllTextAsync(Path.Combine(linked, "tracked.txt"));
+        Assert.False(await manager.RemoveWorktreeAsync(owner, linked, force: true, ct: timeout.Token));
+        Assert.Equal(0, removeCalls);
+        Assert.Equal(replacementContents, await File.ReadAllTextAsync(Path.Combine(linked, "tracked.txt")));
+        Assert.Contains(await git.ListWorktreesAsync(owner, timeout.Token), item => machine.SamePath(linked, item.Path));
+
+        Directory.Delete(linked, recursive: true);
+        Directory.Move(parked, linked);
+        allowOwnedRemoval = true;
+        Assert.True(await manager.RemoveWorktreeAsync(owner, linked, force: false, ct: timeout.Token));
+        Assert.Equal(1, removeCalls);
+        Assert.False(Directory.Exists(linked));
+        Assert.Single(await git.ListWorktreesAsync(owner, timeout.Token));
+    }
+
+    [Fact]
     public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
     {
         var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));

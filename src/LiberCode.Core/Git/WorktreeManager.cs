@@ -491,9 +491,27 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         using var mutation = admission.Lease;
         if (!admission.Allowed) return false;
         ct.ThrowIfCancellationRequested();
+        if (!await IsRegisteredCheckoutForRemovalAsync(repoRoot, worktreePath, ct)) return false;
         if (validateBeforeGit is not null && !await validateBeforeGit(ct)) return false;
         ct.ThrowIfCancellationRequested();
         return await RemoveWorktreeCoreAsync(repoRoot, worktreePath, force, ct);
+    }
+
+    private async Task<bool> IsRegisteredCheckoutForRemovalAsync(string repository, string checkout, CancellationToken token)
+    {
+        if (!_machine.IsAbsolute(checkout)) return false;
+        if (!(await _git.ListWorktreesAsync(repository, token)).Any(entry => _machine.SamePath(entry.Path, checkout)))
+            return false;
+        var target = await _machine.EntryAsync(checkout, token);
+        if (target.Link is not null) return false;
+        // A missing checkout may still legitimately own a stale registration.
+        if (!target.Exists) return true;
+        if (!target.IsDirectory || await _git.GetRepositoryRootAsync(checkout, token) is not { } root ||
+            !_machine.SamePath(root, checkout))
+            return false;
+        var expected = await _git.GetCommonGitDirectoryAsync(repository, token);
+        var actual = await _git.GetCommonGitDirectoryAsync(checkout, token);
+        return expected is not null && actual is not null && _machine.SamePath(expected, actual);
     }
 
     private static bool IsWindowsDeviceName(string name) =>
