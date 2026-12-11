@@ -691,7 +691,7 @@ bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx
 48a09db3345979dd	apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx	104	verified	native-thread-details-reopen	原生窄窗详情通过工具栏打开、关闭后可再次打开，保留同一会话与草稿。
 fbd6e95415be0d3b	apps/web/src/components/chat/ThreadDetailsPanel.browser.test.tsx	335	partial_verified	native-draft-base-branch	合成草稿可切换基准分支并保留工作树模式，未实现网页详情内的 forceNewWorktree 清除原路径。
 be79e08a7b34334e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	176	gap_confirmed	-	原生本批补状态展示回归，无该行记住合并法及条件判定的可用操作。
-ff7bbbb19c9c2a2e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	246	gap_confirmed	-	原生无从 PR 行将失败检查送入指定草稿的操作。
+ff7bbbb19c9c2a2e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	246	verified	PullRequestDraftContextTests; ComposerDraftDeferredWriteTests.ExactBodyReplacementPreservesReplyAndRawAttachmentAndRejectsPeer; native-thread-details-fix-pr-checks	真实原生失败 PR 行把绑定仓库的规范链接写入当前会话的未发送草稿，保留已有正文和元数据；成功或待定检查不显示操作，过期视图不能改其他会话，无新建或发送。
 08ba845080650c15	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	277	gap_confirmed	-	原生 PR 行无已关联克隆优先合并。
 bbc08d64543cccf0	apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts	115	gap_confirmed	-	原生只呈现选中的单一提供方实例，没有 Hub 跨提供方账户按模型聚合。
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。

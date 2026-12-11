@@ -327,6 +327,11 @@ if (only == "native-thread-details-own-published-ref-pr")
     ChatControlChecks.ThreadDetailsOwnPublishedRefPr();
     return 0;
 }
+if (only == "native-thread-details-fix-pr-checks")
+{
+    ChatControlChecks.NativeThreadDetailsFixPullRequestChecks();
+    return 0;
+}
 if (only == "native-thread-details-current-pr")
 {
     ChatControlChecks.ThreadDetailsCurrentPr();

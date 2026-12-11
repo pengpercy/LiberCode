@@ -118,6 +118,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     }
 
     public PullRequestDetail Model { get; }
+    public bool OffersDetailsChecksDraft { get; init; }
     public int Number => Model.Number;
     public string NumberLabel => $"#{Model.Number}";
     public string Title => Model.Title;

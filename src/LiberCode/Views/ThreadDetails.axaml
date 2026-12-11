@@ -229,6 +229,7 @@
                             Command="{Binding LoadDetailsRecentPullRequestsCommand}" />
                     <ItemsControl ItemsSource="{Binding VisibleDetailsPullRequests}">
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                             <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     ToolTip.Tip="{Binding Title}"
@@ -243,6 +244,13 @@
                                     </TextBlock>
                                 </Grid>
                             </Button>
+                            <Button x:Name="DetailsFixPullRequestChecksButton" Grid.Column="1" Classes="ghost row"
+                                    Height="32" Padding="7,0" IsVisible="{Binding OffersDetailsChecksDraft}"
+                                    Content="{local:UiString '修复检查'}" ToolTip.Tip="{local:UiString '加入当前草稿，不发送'}"
+                                    AutomationProperties.Name="{local:UiString '修复失败的检查'}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddDetailsFailedChecksToDraftCommand}"
+                                    CommandParameter="{Binding}" />
+                          </Grid>
                         </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
 

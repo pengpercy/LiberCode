@@ -1,3 +1,4 @@
+using LiberCode.Core.Orchestration;
 using LiberCode.Contracts;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -5,6 +6,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Git;
+using LiberCode.Core.Integrations;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 
@@ -50,6 +52,8 @@ public sealed partial class MainWindowViewModel
     public bool HasCurrentDetailsBranchPullRequest => CurrentDetailsBranchPullRequest is not null;
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
     private List<PullRequestItemViewModel> _allDetailsPullRequests = [];
+    private DetailsChecksDraftScope? _detailsChecksDraftScope;
+    private sealed record DetailsChecksDraftScope(string ThreadId, long Visit, int Version, string Directory, string Repository);
 
     public string DetailsHostName =>
         ActiveThread?.DeviceLabel is { Length: > 0 } label && !string.Equals(label, "local", StringComparison.OrdinalIgnoreCase)
@@ -186,6 +190,7 @@ public sealed partial class MainWindowViewModel
         DetailsRemovedLabel = "-0";
         IsDetailsPullRequestsExpanded = false;
         CurrentDetailsBranchPullRequest = null;
+        _detailsChecksDraftScope = null;
         _allDetailsPullRequests.Clear();
         RebuildVisibleDetailsPullRequests();
     }
@@ -410,17 +415,88 @@ public sealed partial class MainWindowViewModel
         var root = InspectorWorkingDirectory;
         if (!IsDetailsGitAvailable || string.IsNullOrWhiteSpace(root) || CurrentProject?.IsRemote == true) return;
         var version = _detailsRefreshVersion;
+        var owner = ActiveThread?.ThreadId;
+        var visit = _composerDraftVisit;
+        _detailsChecksDraftScope = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
         try
         {
-            var (items, error) = await _inspectorGitHub.GetRecentPullRequestsAsync(root, timeout.Token);
+            var (items, error, repository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, timeout.Token,
+                includeLocalCheckoutEvidence: owner is not null);
             if (version != _detailsRefreshVersion || !ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, root)) return;
             if (error is not null) { DetailsGitFeedback = error; return; }
-            _allDetailsPullRequests = items.Select(item => new PullRequestItemViewModel(item)).ToList();
+            if (owner is not null && owner == ActiveThread?.ThreadId && visit == _composerDraftVisit && repository is not null)
+                _detailsChecksDraftScope = new(owner, visit, version, root, repository);
+            _allDetailsPullRequests = items.Select(item => new PullRequestItemViewModel(item)
+            {
+                OffersDetailsChecksDraft = _detailsChecksDraftScope is { } scope &&
+                    _inspectorGitHub.HasBoundLocalPullRequestBranch(item) &&
+                    PullRequestDraftContext.CanonicalFailedChecksUrl(item, scope.Repository) is not null
+            }).ToList();
             RebuildVisibleDetailsPullRequests();
         }
         catch (OperationCanceledException) { }
+    }
+
+    [RelayCommand]
+    private async Task AddDetailsFailedChecksToDraftAsync(PullRequestItemViewModel? row)
+    {
+        if (_detailsChecksDraftScope is not { } scope || row is not { OffersDetailsChecksDraft: true } ||
+            PersistentEngine is not { } store || !MatchesView() ||
+            PullRequestDraftContext.CanonicalFailedChecksUrl(row.Model, scope.Repository) is not { } url)
+            return;
+
+        bool MatchesView() => ReferenceEquals(_detailsChecksDraftScope, scope) &&
+            scope.Version == _detailsRefreshVersion && scope.Visit == _composerDraftVisit &&
+            ActiveThread?.ThreadId == scope.ThreadId && CanWriteMainConversation && !IsOrchestrationClosing &&
+            !_archivedThreads.Contains(scope.ThreadId) && !IsBrowsingComposerHistory && !IsEditingQueuedPrompt &&
+            !IsSavingCurrentComposerQueue && !ComposerImportInProgress() &&
+            ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
+            VisibleDetailsPullRequests.Any(item => ReferenceEquals(row, item));
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            FlushComposerTextDraft();
+            if (!MatchesView() || _composerTextDraftRetries.ContainsKey(scope.ThreadId)) return;
+            var original = ComposerText;
+            var reply = ReplyDraft;
+            var attachments = Attachments.ToArray();
+            var guard = store.ReadComposerDraftWriteGuard(scope.ThreadId);
+            var stored = store.ReadFullComposerDraftState(scope.ThreadId);
+            var localFiles = CachedDraftAttachments();
+            if ((guard.Body ?? "") != original ||
+                guard.ReplyTurnId != (reply is null ? null : ToolStepCitation.StorageKey(reply)) ||
+                localFiles.Length != Attachments.Count ||
+                !(stored?.Attachments ?? []).SequenceEqual(localFiles))
+            {
+                DetailsGitFeedback = UiText.T("当前草稿已变更，未加入拉取请求。");
+                return;
+            }
+            if (original.Contains(url, StringComparison.Ordinal)) return;
+            // The Git recheck is local and read-only. Retain the exact draft
+            // snapshot over that await rather than adopting a sibling edit.
+            if (await _inspectorGitHub.ReadBoundLocalPullRequestBranchAsync(scope.Directory, row.Model, deadline.Token) is not { } bound ||
+                bound.Repository != scope.Repository || !MatchesView()) return;
+            var request = UiText.T("请检查并修复这个拉取请求中失败的检查：") + "\n" + url;
+            var body = original.Length == 0 ? request : original + "\n\n" + request;
+            if (!MatchesView() || ComposerText != original || ReplyDraft != reply || !Attachments.SequenceEqual(attachments) ||
+                !ComposerSubmissionValidator.ValidateProviderTurn(body, reply).CanDispatch ||
+                !store.TryReplaceComposerDraftBody(scope.ThreadId, guard, body))
+            {
+                if (MatchesView()) DetailsGitFeedback = UiText.T("当前草稿已变更，未加入拉取请求。");
+                return;
+            }
+            SetComposerDraftFields(body, reply, persist: false);
+            DetailsGitFeedback = UiText.T("已加入当前草稿，未发送。");
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+        catch (Exception error) when (error is System.Data.Common.DbException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            if (MatchesView()) DetailsGitFeedback = UiText.T("当前草稿已变更，未加入拉取请求。");
+        }
     }
 
     private void RebuildVisibleDetailsPullRequests()

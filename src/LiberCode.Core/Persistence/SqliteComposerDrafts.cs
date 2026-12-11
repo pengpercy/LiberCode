@@ -101,6 +101,30 @@ public sealed partial class SqliteOrchestrationEngine
         return changed == 1;
     }
 
+    /// <summary>Edits only an exact ordinary draft body; preserves stored metadata byte for byte.</summary>
+    public bool TryReplaceComposerDraftBody(string threadId, ComposerDraftWriteGuard expected, string body)
+    {
+        if (body.Length == 0 || body == expected.Body) return false;
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        if (ReadComposerDraftWriteGuard(conn, tx, threadId) != expected) return false;
+        using var command = conn.CreateCommand();
+        command.Transaction = tx;
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            INSERT INTO composer_drafts (thread_id, body)
+            SELECT thread_id, $body FROM threads WHERE thread_id = $thread AND NOT EXISTS (
+                SELECT 1 FROM thread_ui_state WHERE thread_id = $thread AND is_archived = 1)
+            ON CONFLICT(thread_id) DO UPDATE SET body = excluded.body;
+            """;
+        command.Parameters.AddWithValue("$thread", threadId);
+        command.Parameters.AddWithValue("$body", body);
+        var changed = command.ExecuteNonQuery() == 1;
+        tx.Commit();
+        return changed;
+    }
+
     public void WriteComposerDraft(string threadId, string body, string? replyTurnId = null, IReadOnlyList<ComposerQueueAttachment>? attachments = null)
     {
         using var conn = OpenConnection();
