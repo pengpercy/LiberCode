@@ -9722,7 +9722,7 @@ e48abcc854cf5697	apps/mobile/src/state/threadOutboxDelivery.permissions.test.ts	
 604cac1abe40204b	apps/mobile/src/state/thread-task-permissions.test.ts	304	partial_verified		本机审批回复关联当前请求而非普通用户消息；未验证 T3 移动消费批准输入后不会排入父线程。
 f8d9d2daff04a55a	apps/mobile/src/state/thread-task-permissions.test.ts	328	gap_confirmed		本机处理已定线程草稿，不存在移动跨环境 grant 误用于只读目标的排队路由。
 d7a3d13f2c796461	apps/mobile/src/state/thread-task-permissions.test.ts	337	partial_verified		本机原生可单独处理 compact；尚未对齐移动陈旧线程发送前自动 compact 与保留/新会话跳过条件。
-b93a9c3df9713479	apps/mobile/src/state/thread-task-permissions.test.ts	414	gap_confirmed		桌面有分支会话选项；未用移动的 /side 命令从当前任务启动 side chat 而不发送到已有线程。
+b93a9c3df9713479	apps/mobile/src/state/thread-task-permissions.test.ts	414	partial_verified	native-local-side-chat	原生确认后创建独立本机侧聊，主会话不发送；SQLite 重开保持侧聊图像归属，失败保留主草稿正文与同一附件快照。未覆盖移动端跨环境 grant、上传句柄及原生客户端导航协议。
 cba1c70e56b31e6c	apps/mobile/src/state/thread-task-permissions.test.ts	516	partial_verified		本机发送前检查草稿所有者和当前路由；未验证 T3 移动保留的回调触发时重新检查 grant。
 fa1d5d7d226a4ecb	apps/mobile/src/state/thread-task-permissions.test.ts	534	partial_verified		本机可排队原生提示并持久保存草稿；没有 T3 移动 goal 命令以线程设置排队且原草稿保留的同一入口。
 32c7f346b3c19615	apps/mobile/src/state/thread-task-permissions.test.ts	558	partial_verified		本机在提交前检查可用权限及路由；没有移动 operate grant 作为队列调用时的附加核对。

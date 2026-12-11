@@ -5,6 +5,7 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using LiberCode.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -145,6 +146,7 @@ public partial class MainWindow : Window
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
+            _workspace.ConfirmComposerSideChat = null;
         }
         _workspace = workspace;
         if (workspace is null)
@@ -153,6 +155,10 @@ public partial class MainWindow : Window
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
         workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
+        workspace.ConfirmComposerSideChat = _ => IsVisible && ReferenceEquals(_workspace, workspace)
+            ? PreviewDialog.ConfirmAsync(this, "新建侧聊？", "发送至侧聊",
+                "将创建新的侧聊，不会向当前主会话发送。", defaultAccept: false)
+            : Task.FromResult(false);
         UpdatePaneLayout(workspace);
     }
 

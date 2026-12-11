@@ -972,7 +972,16 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var originalText = ComposerText;
-        if (stoppedOwner is null && TryPrepareSideChatComposer(originalText)) return;
+        if (ComposerTriggerDetection.TryParseSideChat(originalText, out var sidePrompt))
+        {
+            if (stoppedOwner is null)
+            {
+                // Static preview keeps its inert draft-only demonstration.
+                if (PersistentEngine is null) TryPrepareSideChatComposer(originalText);
+                else await SendLocalSideChatAsync(originalText, sidePrompt);
+            }
+            return; // An explicit side prompt must never fall through to the main thread.
+        }
         var prompt = ComposerSlashCommands.TextForSubmission(originalText);
         if (PendingAction is { IsQuestion: true } question)
         {

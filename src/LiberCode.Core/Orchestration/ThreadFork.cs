@@ -43,7 +43,7 @@ internal static class ThreadFork
         return source with
         {
             ThreadId = forkId, Title = title, Status = ThreadStatus.Idle, UpdatedRelative = "刚刚",
-            LastActivityAt = DateTimeOffset.UtcNow,
+            LastActivityAt = DateTimeOffset.UtcNow, LocalSideChatParentId = null,
             Selection = selection, IsPinned = false, IsSettled = false,
             ParticipatingDrivers = inherited.Select(turn => turn.Execution?.Selection.Driver ??
                 (Enum.TryParse<ProviderDriverKind>(turn.ProviderLabel, out var kind) ? kind : selection.Driver))

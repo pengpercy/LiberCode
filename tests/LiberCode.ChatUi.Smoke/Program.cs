@@ -569,6 +569,11 @@ if (only == "native-project-folder-promotion")
     ChatControlChecks.T3ProjectFolderPromotion();
     return 0;
 }
+if (only == "native-local-side-chat")
+{
+    ChatControlChecks.T3LocalSideChat();
+    return 0;
+}
 if (only == "native-snooze-sweep")
 {
     ChatControlChecks.T3NativeSnoozeSweep();

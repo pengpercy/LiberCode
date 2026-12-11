@@ -375,9 +375,10 @@ public sealed partial class MainWindowViewModel
         return await PersistComposerAttachmentCopiesAsync(submission.Attachments, ComposerAttachmentRoot, ct);
     }
 
-    private string ComposerAttachmentRoot => IsStaticPreview
+    internal string? ComposerAttachmentRootOverride { get; set; }
+    private string ComposerAttachmentRoot => ComposerAttachmentRootOverride ?? (IsStaticPreview
         ? Path.Combine(Path.GetTempPath(), $"libercode-preview-{Environment.ProcessId}", "attachments")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments");
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "attachments"));
 
     private static async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentCopiesAsync(
         IReadOnlyList<ComposerAttachment> files, string root, CancellationToken ct)
