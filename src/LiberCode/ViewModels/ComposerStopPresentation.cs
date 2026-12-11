@@ -15,6 +15,14 @@ public sealed class ComposerStopTarget
 public sealed partial class MainWindowViewModel
 {
     private readonly ComposerRunStopState _composerRunStops = new();
+    private readonly Dictionary<string, CancellationTokenSource> _resumeQueueAfterStop = new(StringComparer.Ordinal);
+
+    public bool CanQueueOrdinarySendWhileStopping => IsActiveThreadStopping && !HasProviderQuestion;
+    public bool CanSendOrdinaryFollowUp => CanSendActiveFollowUp || CanQueueOrdinarySendWhileStopping;
+
+    private bool ConsumeQueueResumeAfterStop(string threadId, CancellationTokenSource owner) =>
+        _resumeQueueAfterStop.TryGetValue(threadId, out var requested) && ReferenceEquals(owner, requested) &&
+        _resumeQueueAfterStop.Remove(threadId);
 
     public ComposerStopTarget? ActiveComposerStopTarget => ActiveThread is { } thread &&
         ComposerStopOwner(thread.ThreadId) is { } owner ? new(thread.ThreadId, owner) : null;
@@ -54,6 +62,8 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsActiveThreadStopping));
         OnPropertyChanged(nameof(CanRequestActiveRunStop));
         OnPropertyChanged(nameof(CanSendActiveFollowUp));
+        OnPropertyChanged(nameof(CanQueueOrdinarySendWhileStopping));
+        OnPropertyChanged(nameof(CanSendOrdinaryFollowUp));
         OnPropertyChanged(nameof(ActiveTurnStopLabel));
         OnPropertyChanged(nameof(CanSteer));
     }

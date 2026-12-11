@@ -282,7 +282,8 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<string, ComposerProviderQuestion> _providerQuestions = new(StringComparer.Ordinal);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasProviderQuestion), nameof(CanSendActiveFollowUp), nameof(CanSteer))]
+    [NotifyPropertyChangedFor(nameof(HasProviderQuestion), nameof(CanSendActiveFollowUp), nameof(CanQueueOrdinarySendWhileStopping),
+        nameof(CanSendOrdinaryFollowUp), nameof(CanSteer))]
     private ComposerProviderQuestion? _providerQuestion;
 
     public bool HasProviderQuestion => ProviderQuestion is not null;

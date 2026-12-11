@@ -366,8 +366,8 @@
                                         <Binding Path="Attachments.Count" />
                                         <Binding Path="CanWriteMainConversation" />
                                         <Binding Path="HasProviderQuestion" />
-                                        <Binding Path="IsActiveThreadStopping" />
-                                        <Binding Path="CanSendActiveFollowUp" />
+                                        <Binding Path="IsActiveThreadSettling" />
+                                        <Binding Path="CanSendOrdinaryFollowUp" />
                                     </MultiBinding>
                                 </Button.IsEnabled>
                                 <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="12" Height="12" />

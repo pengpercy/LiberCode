@@ -102,12 +102,14 @@ public sealed partial class MainWindowViewModel
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             _simulatedRuns.Remove(thread.ThreadId);
+            var resumeAfterAttachmentFailure = ConsumeQueueResumeAfterStop(thread.ThreadId, tokenSource);
             CompleteComposerStop(thread.ThreadId, tokenSource);
             SetLiveThreadStatus(thread.ThreadId, tokenSource.IsCancellationRequested ? ThreadStatus.Interrupted : ThreadStatus.Failed);
             tokenSource.Dispose();
             if (ActiveThread?.ThreadId == thread.ThreadId && ex is not OperationCanceledException)
                 AttachmentFeedback = ex is ComposerAttachmentPreparationException attachmentError
                     ? AttachmentSnapshotFeedback(attachmentError.Status, forSend: true)! : UiText.T("无法读取附件或图片。");
+            if (resumeAfterAttachmentFailure) TryRunNextQueuedPrompt(thread.ThreadId);
             return;
         }
         var turn = new ChatTurnRecord($"preview:{Guid.NewGuid():N}", submission.Text, "", selection.Driver.ToString(),
@@ -123,6 +125,7 @@ public sealed partial class MainWindowViewModel
             AppendActiveTimelineModel(model);
         model.ShowLiveStage(1);
         var wasStopped = false;
+        var resumeAfterStop = false;
         try
         {
             await Task.Delay(900, tokenSource.Token);
@@ -157,6 +160,7 @@ public sealed partial class MainWindowViewModel
         finally
         {
             _simulatedRuns.Remove(thread.ThreadId);
+            resumeAfterStop = ConsumeQueueResumeAfterStop(thread.ThreadId, tokenSource);
             CompleteComposerStop(thread.ThreadId, tokenSource);
             _pendingActions.Remove(thread.ThreadId);
             RefreshPendingAction();
@@ -181,7 +185,7 @@ public sealed partial class MainWindowViewModel
             Turns = current.Turns.Select(candidate => candidate.TurnId == turn.TurnId ? completed : candidate).ToArray()
         });
 
-        if (!wasStopped)
+        if (!wasStopped || resumeAfterStop)
             TryRunNextQueuedPrompt(thread.ThreadId);
     }
 
@@ -198,6 +202,7 @@ public sealed partial class MainWindowViewModel
         var status = ThreadStatus.Completed;
         var hasSettledTurn = false;
         var finishedAsOwner = false;
+        var resumeAfterStop = false;
         var nativeResumeRefused = false;
         var pending = wakeTasks ?? (submission.FreshContextRequested || submission.ThreadDelivery?.FreshContext == true ||
             submission.SuppressAutomaticContinuation ? [] : PendingAgentResults(id));
@@ -227,6 +232,7 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
+            resumeAfterStop = ConsumeQueueResumeAfterStop(id, run);
             finishedAsOwner = OwnsProviderRun(id, run);
             if (finishedAsOwner)
             {
@@ -240,16 +246,25 @@ public sealed partial class MainWindowViewModel
         if (!finishedAsOwner) return ThreadStatus.Interrupted;
         RefreshUsageLimitBanner();
         InvalidateUsageLimitRecovery();
-        if (!nativeResumeRefused && !submission.IsAgentWake && !submission.SuppressAutomaticContinuation && !_hostLifetime.IsCancellationRequested)
+        if (!_hostLifetime.IsCancellationRequested)
         {
-            // Stopping after the provider's terminal success preserves that reply,
-            // but must still suppress automatic continuation of ordinary backlog.
-            if (run.IsCancellationRequested || status == ThreadStatus.Interrupted)
+            var stopped = run.IsCancellationRequested || status == ThreadStatus.Interrupted;
+            if (stopped && resumeAfterStop)
             {
-                if (_restartAfterSteer.Remove(id)) TryRunNextQueuedPrompt(id);
+                // A new user send supplies its own queue admission, independently of
+                // the stopped run's scheduled or background continuation policy.
+                _restartAfterSteer.Remove(id);
+                TryRunNextQueuedPrompt(id);
             }
-            else if (status == ThreadStatus.Completed) ContinueAfterAgentUpdate(id);
-            else if (status == ThreadStatus.Failed && !HasRunningAgentChildren(id)) TryRunNextQueuedPrompt(id);
+            else if (!nativeResumeRefused && !submission.IsAgentWake && !submission.SuppressAutomaticContinuation)
+            {
+                if (stopped)
+                {
+                    if (_restartAfterSteer.Remove(id)) TryRunNextQueuedPrompt(id);
+                }
+                else if (status == ThreadStatus.Completed) ContinueAfterAgentUpdate(id);
+                else if (status == ThreadStatus.Failed && !HasRunningAgentChildren(id)) TryRunNextQueuedPrompt(id);
+            }
         }
         return status;
     }

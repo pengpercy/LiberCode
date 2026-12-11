@@ -226,7 +226,8 @@ public partial class Composer : UserControl
                 break;
             case ComposerEnterAction.Send:
                 if (ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
-                    workspace.CanWriteMainConversation, workspace.HasProviderQuestion, workspace.IsActiveThreadStopping, routeEnabled: true))
+                    workspace.CanWriteMainConversation, workspace.HasProviderQuestion,
+                    workspace.IsActiveThreadStopping && !workspace.CanQueueOrdinarySendWhileStopping, routeEnabled: true))
                     workspace.SendPromptCommand.Execute(null);
                 args.Handled = true;
                 break;

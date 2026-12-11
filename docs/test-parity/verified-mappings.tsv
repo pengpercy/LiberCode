@@ -8632,7 +8632,7 @@ a099ecff1223df77	apps/server/src/orchestration-v2/SteeringCompletion.integration
 a47bc5b597f11031	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2215	partial_verified		ThreadCommunication 忙或积压时入队，ConversationPreview 按队首先后领取；未实现压缩后早到代理消息先于晚到内联引导的混合序列。
 85f94160d7e7071b	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2584	partial_verified		AgentOrchestration 唤醒父线程并从已保存轮次恢复送达记录；无引导重启后保留首结果且为后来兄弟结果单独取得新预约。
 e3ae8c1ee5a68026	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	2890	partial_verified		ComposerStopPresentation 门控正在停止的轮次并保留草稿；无上游拒绝引导但接受显式重启的同状态投影。
-be0793c631f09264	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3076	gap_confirmed		T3 在停止完成前把普通发送追加到队列并解除暂挂；ConversationPreview 停止后压住积压，ComposerViewModel 保留未发草稿。
+be0793c631f09264	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	3076	verified	composer; ChatControlChecks.NativePlainSendWhileStopping	实际原生 Enter 与停止命令、合成 provider 明确等待 ACK：普通再次发送已入队但不提前运行，不向正在停止的轮次引导，明确恢复后旧积压与新消息严格 FIFO。
 5a10014846d9695d	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	61	partial_verified		ComposerNativeFollowUp 只在收到确认后记录，竞态时保留草稿；AgentOrchestration 对结算通知有本机去重，但无同消息自动返回队列的冻结矩阵。
 cf4e165cb2803899	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	720	gap_confirmed		AgentOrchestration 在父线程忙时不唤醒并另开续轮；没有按通知种类、目标状态自动切换引导或排队并保持元数据的路径。
 885c5a6901cabb13	apps/server/src/orchestration-v2/SteeringCompletion.integration.test.ts	944	partial_verified		CanSteer 只在运行且未收尾时开放，不可用时保留草稿并另行排队；不保存准备、启动和运行中的延迟引导意图。

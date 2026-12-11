@@ -959,7 +959,12 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SendPrompt(string? action)
     {
-        if (!CanWriteMainConversation || ShouldSuppressComposerSendAfterStop || IsActiveThreadStopping || _creatingThread ||
+        // Only the normal, explicit send route can lift a pending Stop's
+        // queue hold. An explicit steer or alternate shortcut cannot.
+        var stoppedOwner = action is null && CanQueueOrdinarySendWhileStopping && ActiveThread is { } stopping
+            ? ComposerStopOwner(stopping.ThreadId) : null;
+        if (!CanWriteMainConversation || ShouldSuppressComposerSendAfterStop ||
+            IsActiveThreadStopping && stoppedOwner is null || _creatingThread ||
             IsSavingCurrentComposerQueue || ComposerImportInProgress()) return;
         if (HasProviderQuestion)
         {
@@ -967,7 +972,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var originalText = ComposerText;
-        if (TryPrepareSideChatComposer(originalText)) return;
+        if (stoppedOwner is null && TryPrepareSideChatComposer(originalText)) return;
         var prompt = ComposerSlashCommands.TextForSubmission(originalText);
         if (PendingAction is { IsQuestion: true } question)
         {
@@ -988,8 +993,8 @@ public sealed partial class MainWindowViewModel
             DismissComposerSuggestions();
             return;
         }
-        if (TryHandleFreshComposerCommand(prompt)) return;
-        if (Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
+        if (stoppedOwner is null && TryHandleFreshComposerCommand(prompt)) return;
+        if (stoppedOwner is null && Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
         {
             ComposerDispatchAccepted?.Invoke();
             ComposerText = "";
@@ -1032,7 +1037,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var submission = SnapshotComposer(prompt, selection);
-        var selections = IsActiveThreadRunning ? [selection] : ComposerSelections(selection);
+        var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
         if (selections.Any(target => !IsPickerProviderAllowed(target.InstanceId, target.Driver)))
         {
             ShowProviderLockFeedback();
@@ -1049,7 +1054,7 @@ public sealed partial class MainWindowViewModel
         {
             if (!await VerifyComposerAttachmentsBeforeSendAsync(submission, operation.Token) || StoppedFollowUp() || ComposerImportInProgress()) return;
             if (!DraftStillOwned() || CurrentSelection() != selection ||
-                !(IsActiveThreadRunning ? [selection] : ComposerSelections(selection)).SequenceEqual(selections))
+                !(IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection)).SequenceEqual(selections))
             {
                 if (ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit)
                     AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
@@ -1090,7 +1095,7 @@ public sealed partial class MainWindowViewModel
             "steer" => ComposerFollowUp.Steer,
             _ => Settings.ReadComposerPreferences().FollowUp
         };
-        if (originatingThread is not null && _nativeFollowUps.GetValueOrDefault(originatingThread) is { } liveOwner &&
+        if (stoppedOwner is null && originatingThread is not null && _nativeFollowUps.GetValueOrDefault(originatingThread) is { } liveOwner &&
             (liveOwner.AwaitingReceipt || liveOwner.UncertainText == submission.Text))
         {
             if (DraftStillOwned()) AttachmentFeedback = UiText.T(liveOwner.AwaitingReceipt
@@ -1099,7 +1104,7 @@ public sealed partial class MainWindowViewModel
         }
         var piLiveCompact = selection.Driver == ProviderDriverKind.Pi &&
             ProviderSetup.TryParsePiCompact(submission.Text, out _);
-        if ((originatedDuringRun || originatingRun is not null) && (mode == ComposerFollowUp.Steer || piLiveCompact))
+        if (stoppedOwner is null && (originatedDuringRun || originatingRun is not null) && (mode == ComposerFollowUp.Steer || piLiveCompact))
         {
             if (CanSteer && await TryDispatchSteerAsync(submission, selection, DraftStillOwned)) return;
             if (DraftStillOwned())
@@ -1110,7 +1115,7 @@ public sealed partial class MainWindowViewModel
         if (!DraftStillOwned() && originatingThread is not null) return;
 
         var wasQueued = false;
-        if (ActiveThread is { } running && IsRunning(running))
+        if (ActiveThread is { } running && (IsRunning(running) || stoppedOwner is not null))
         {
             var threadId = running.ThreadId;
             if (await SnapshotQueueSubmissionAsync(threadId, submission, operation.Token) is not { } saved || StoppedFollowUp()) return;
@@ -1122,6 +1127,8 @@ public sealed partial class MainWindowViewModel
             }
             if (!TryEnqueueComposerPrompt(threadId, new QueuedPrompt(Guid.NewGuid(), selection, saved), promote: false)) return;
             wasQueued = true;
+            if (stoppedOwner is not null && ReferenceEquals(ComposerStopOwner(threadId), stoppedOwner))
+                _resumeQueueAfterStop[threadId] = stoppedOwner;
             // The original turn can finish while a large attachment is copied.
             if (ActiveThread is { } current && current.ThreadId == threadId && !IsRunning(current))
                 TryRunNextQueuedPrompt(threadId);
@@ -1147,7 +1154,14 @@ public sealed partial class MainWindowViewModel
 
         bool StoppedFollowUp()
         {
-            if (!followUpStop.IsCancellationRequested) return false;
+            if (stoppedOwner is not null)
+            {
+                // The acknowledged Stop may finish while local files are
+                // copied. We may still queue, but not across a newer run.
+                var owner = originatingThread is null ? null : ComposerStopOwner(originatingThread);
+                if (owner is null || ReferenceEquals(owner, stoppedOwner)) return false;
+            }
+            else if (!followUpStop.IsCancellationRequested) return false;
             if (ActiveThread?.ThreadId == originatingThread)
                 AttachmentFeedback = UiText.T("本轮已停止；后续草稿已保留，没有发送。");
             return true;
