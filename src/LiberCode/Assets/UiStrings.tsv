@@ -2175,3 +2175,9 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 已删除的审查者	Deleted reviewer
 仅刷新远端引用	Fetch remote refs only
 清单已被后续轮次替代	Superseded by a later turn
+读取已合并请求	Read merged requests
+此项目没有已合并的合并请求。	This project has no merged merge requests.
+已读取最近的已合并请求，每次最多 20 条。	Loaded up to 20 recent merged requests.
+GitLab 允许删除源分支	GitLab permits deleting the source branch
+GitLab 不允许删除源分支	GitLab does not permit deleting the source branch
+源分支删除权限未知	Source branch deletion permission is unknown

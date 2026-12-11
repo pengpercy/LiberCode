@@ -1001,6 +1001,9 @@
                         <Button x:Name="ReadGitLabProjectButton" Classes="soft" HorizontalAlignment="Left"
                                 IsEnabled="{Binding CanReadGitLab}" Content="{local:UiString '读取只读列表'}"
                                 Command="{Binding ReadGitLabProjectCommand}" />
+                        <Button x:Name="ReadMergedGitLabRequestsButton" Classes="soft" HorizontalAlignment="Left"
+                                IsEnabled="{Binding CanReadGitLab}" Content="{local:UiString '读取已合并请求'}"
+                                Command="{Binding ReadGitLabProjectCommand}" CommandParameter="Merged" />
                         <TextBox x:Name="GitLabFilterBox" Classes="compact" MaxLength="160"
                                  Text="{Binding GitLabSearch, Mode=TwoWay}" PlaceholderText="{local:UiString '筛选议题、合并请求或标签'}"
                                  AutomationProperties.Name="{local:UiString '筛选议题、合并请求或标签'}" />

@@ -16,9 +16,9 @@ public sealed record GitLabInspectorRow(GitLabReviewItem Item)
     public string Owner => string.Join(", ", Item.Assignees);
     public bool ShowForkBadge => Item.IsCrossRepository;
     public bool IsMergeRequest => Item.Kind == GitLabReviewKind.MergeRequest;
-    public bool CanReadReviewers => IsMergeRequest && !ShowForkBadge;
+    public bool CanReadReviewers => IsMergeRequest && !ShowForkBadge && !Item.IsMerged;
     public string ForkBadge => UiText.T("来自派生仓库");
-    public string Badge => Item.Draft ? UiText.T("草稿") : Item.NeedsTriage ? UiText.T("待分类") : "";
+    public string Badge => Item.IsMerged ? UiText.T("已合并") : Item.Draft ? UiText.T("草稿") : Item.NeedsTriage ? UiText.T("待分类") : "";
 }
 
 public sealed partial class MainWindowViewModel
@@ -208,7 +208,7 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private async Task ReadGitLabProject()
+    private async Task ReadGitLabProject(string? mode)
     {
         if (_gitLabPanelScope is not { } scope || _gitLabConsent is not { } consent || !CanReadGitLab || !OwnsGitLabScope(scope))
         {
@@ -218,6 +218,7 @@ public sealed partial class MainWindowViewModel
         if (await GitLabReadIsCoolingDownAsync(scope, consent)) return;
         if (!CanReadGitLab || !OwnsGitLabScope(scope) || !ReferenceEquals(_gitLabConsent, consent)) return;
 
+        var mergedOnly = mode == "Merged";
         var tokenInput = GitLabToken.Trim();
         GitLabToken = "";
         ClearGitLabMergePermissions();
@@ -231,7 +232,7 @@ public sealed partial class MainWindowViewModel
 
         try
         {
-            var data = await Task.Run(() => _inspectorGitLab.ReadAsync(consent, tokenInput, work.Token), work.Token);
+            var data = await Task.Run(() => _inspectorGitLab.ReadAsync(consent, tokenInput, work.Token, mergedOnly), work.Token);
             if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
             _gitLabAllRows = data.Items.OrderByDescending(item => item.NeedsTriage).Select(item => new GitLabInspectorRow(item)).ToArray();
             FilterGitLabRows();
@@ -240,7 +241,9 @@ public sealed partial class MainWindowViewModel
                     FormatGitLabProjectStrategy(strategy.Merge), FormatGitLabProjectStrategy(strategy.Squash),
                     FormatGitLabProjectStrategy(strategy.Rebase))
                 : "";
-            GitLabStatus = UiText.T(data.Items.Count == 0 ? "此项目没有打开的议题或合并请求。"
+            GitLabStatus = mergedOnly
+                ? UiText.T(data.Items.Count == 0 ? "此项目没有已合并的合并请求。" : "已读取最近的已合并请求，每次最多 20 条。")
+                : UiText.T(data.Items.Count == 0 ? "此项目没有打开的议题或合并请求。"
                 : data.MayHaveMore ? "已读取最近的议题和合并请求，每类最多 20 条。" : "只读列表已更新。");
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested) { }
@@ -316,7 +319,13 @@ public sealed partial class MainWindowViewModel
                 false => "无标签编辑权限",
                 _ => "标签编辑权限未知"
             });
-            GitLabMergeRequestPermissionsStatus = $"{row.Reference} · {merge} · {labels}";
+            var source = !row.Item.IsMerged ? "" : " · " + UiText.T(permissions.ViewerCanDeleteBranch switch
+            {
+                true => "GitLab 允许删除源分支",
+                false => "GitLab 不允许删除源分支",
+                _ => "源分支删除权限未知"
+            });
+            GitLabMergeRequestPermissionsStatus = $"{row.Reference} · {merge} · {labels}{source}";
             GitLabStatus = "";
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested) { }
