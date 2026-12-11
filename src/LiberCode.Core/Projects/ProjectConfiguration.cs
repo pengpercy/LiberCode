@@ -36,6 +36,10 @@ public sealed record ProjectConfiguration
     public bool Pinned { get; init; }
     public bool Archived { get; init; }
     public ModelSelection? DefaultModel { get; init; }
+    public string[] DisabledProviderInstances { get; init; } = [];
+
+    public bool IsProviderDisabled(string instanceId) => string.IsNullOrEmpty(RemoteHost) &&
+        (DisabledProviderInstances ?? []).Contains(instanceId, StringComparer.Ordinal);
     public string? Workspace { get; init; }
     public int WorktreeIdleDays { get; init; }
     public int WorktreeSettledDays { get; init; }

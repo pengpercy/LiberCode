@@ -217,6 +217,11 @@ if (only == "native-cancel-writing-bracketed-paste")
     ChatControlChecks.NativeCancelWritingBracketedPaste();
     return 0;
 }
+if (only == "native-project-disabled-provider-queue")
+{
+    ChatControlChecks.NativeProjectDisabledProviderQueue();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

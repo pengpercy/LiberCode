@@ -31,6 +31,11 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("无法继续原 Codex 会话。请确认会话可续接，且没有未发送的草稿、附件或排队消息。");
             return;
         }
+        if (IsProjectProviderDisabled(thread.ProjectId, selection.InstanceId))
+        {
+            AttachmentFeedback = ProjectProviderDisabledFeedback(selection.InstanceId);
+            return;
+        }
         var intent = new ComposerCodexManualResume(anchor, _composerDraftVisit);
         var submission = new ComposerSubmission("", [], selection.InstanceId, [],
             RuntimeCeiling: anchor.RuntimeMode, InteractionCeiling: anchor.InteractionMode)

@@ -456,7 +456,8 @@ public sealed partial class MainWindowViewModel
     }
 
     private IEnumerable<ProviderInstanceInfo> ProvidersForProject(ProjectOption? project) => Providers.Where(provider =>
-        project is not { IsRemote: true } || provider.Configuration?.RemoteHost == project.Configuration.RemoteHost);
+        project?.Configuration.IsProviderDisabled(provider.InstanceId) != true &&
+        (project is not { IsRemote: true } || provider.Configuration?.RemoteHost == project.Configuration.RemoteHost));
 
     public IEnumerable<ProviderInstanceInfo> NewThreadProviders => ProvidersForProject(NewThreadProject).Where(HasUsablePickerModels);
 
@@ -477,7 +478,8 @@ public sealed partial class MainWindowViewModel
         finally { _restoringNewThreadDraft = previous; }
     }
 
-    public bool CanCreateThread => !_creatingThread && NewThreadProject is not null && NewThreadProvider is { } provider && HasUsablePickerModels(provider);
+    public bool CanCreateThread => !_creatingThread && NewThreadProject is { } project && NewThreadProvider is { } provider &&
+        !project.Configuration.IsProviderDisabled(provider.InstanceId) && HasUsablePickerModels(provider);
     public IEnumerable<ProviderInstanceInfo> SessionProviders => ProvidersForProject(CurrentProject).Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
     public bool IsAddProjectOpen => Overlay == WorkspaceOverlay.AddProject;

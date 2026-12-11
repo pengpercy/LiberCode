@@ -8725,8 +8725,8 @@ fd653bcc20fec00c	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7417	part
 3d9585a251cab9b0	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9200	partial_verified		ConversationPreview 停止后不自动开积压，并按队首恢复；无优先续跑和显式恢复配套的持久运行序号及消息排序。
 135687276f533696	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10070	gap_confirmed		ComposerQueueEditing 只保存文本并保留原模型；无在编辑后按新实例、模型及选项启动这一轮而保留下一个原选择。
 6e0e3f03e3407544	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10160	partial_verified		ComposerQueueEditing 支持文本、保留原附件及取消；未支持替换模型和附件、引用感知清理及各执行项取消投影。
-bbc7d6167718261a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12919	partial_verified		TryRunNextQueuedPrompt 有人工启动和审阅门控，但不在领取前按项目禁用实例重新写入暂挂。
-640464bb2237cd96	apps/server/src/orchestration-v2/runtimeLayer.test.ts	13006	partial_verified		RunQueuedPrompt 对需人工启动且模型或提供方不可用的项可保留队列；无项目禁用范围及实例专属拒绝状态。
+bbc7d6167718261a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12919	partial_verified	native-project-disabled-provider-queue	已运行轮次成功完成后实际原生队列尝试接续，项目已禁用的确切实例保留同一未领取记录与手动暂挂，不向备用或原实例发出；无关项目正常发送。没有复用冻版显式 queue.resume RPC 状态转换。
+640464bb2237cd96	apps/server/src/orchestration-v2/runtimeLayer.test.ts	13006	partial_verified	native-project-disabled-provider-queue	真实原生立即发送明确拒绝项目禁用的确切实例，不替换或领取原记录，且同实例在独立项目仍可运行。夹具以前轮正常完成切入，未复现冻版前轮已经中断的独立变体。
 29b7936c5d0ef46d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8829	partial_verified		AgentOrchestration 可在结算后自动续轮，但优先取上一已开始运行的模型；未在派发时同步采用等待期间的新模型和推理选项。
 75bff1d99df8cfbc	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8938	partial_verified		ThreadCommunication 接收时将模型写入回执，ConversationPreview 按持久选择启动；不继承等待后才更换的线程选择。
 5c3d11da4edd591a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9060	gap_confirmed		ScheduledTasks 使用计划指定模型并拒绝忙或积压目标；无先排队、后按目标线程的新选择启动并同步尝试。

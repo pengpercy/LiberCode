@@ -1028,6 +1028,12 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T(UnavailablePickerDraftFeedback);
             return;
         }
+        if (CurrentProject is { } activeProject && SelectedProvider is { } requested &&
+            IsProjectProviderDisabled(activeProject.Id, requested.InstanceId))
+        {
+            AttachmentFeedback = ProjectProviderDisabledFeedback(requested.InstanceId);
+            return;
+        }
         if (SelectedProvider is { } chosen && !IsPickerProviderAllowed(chosen))
         {
             ShowProviderLockFeedback();
@@ -1047,6 +1053,12 @@ public sealed partial class MainWindowViewModel
         }
         var submission = SnapshotComposer(prompt, selection);
         var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
+        if (CurrentProject is { } policyProject &&
+            selections.FirstOrDefault(target => IsProjectProviderDisabled(policyProject.Id, target.InstanceId)) is { } denied)
+        {
+            AttachmentFeedback = ProjectProviderDisabledFeedback(denied.InstanceId);
+            return;
+        }
         if (selections.Any(target => !IsPickerProviderAllowed(target.InstanceId, target.Driver)))
         {
             ShowProviderLockFeedback();
@@ -1071,6 +1083,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        if (!ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id)) return;
         ProjectComposerDraftSnapshot? starterDraft = null;
         if (ActiveThread is null)
         {
@@ -1084,6 +1097,7 @@ public sealed partial class MainWindowViewModel
                 return;
             var (created, prepared) = result;
             submission = prepared;
+            if (!ProjectStillAllowsSubmission(created.ProjectId)) return;
             if (ActiveThread?.ThreadId != created.ThreadId)
             {
                 SendPreviewTurn(submission, selections, target: created);
@@ -1144,7 +1158,7 @@ public sealed partial class MainWindowViewModel
         }
         else
         {
-            if (!CommitSelection()) return;
+            if (!ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id) || !CommitSelection()) return;
             if (ActiveThread is { } thread && HasFreshComposerContext && CanArmFreshComposerContext)
             {
                 submission = submission with { FreshContextRequested = true };
@@ -1156,6 +1170,14 @@ public sealed partial class MainWindowViewModel
         ClearComposer();
         if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
         ConsumeProjectComposerDraft(starterDraft, submission);
+
+        bool ProjectStillAllowsSubmission(string? projectId)
+        {
+            if (projectId is null || selections.FirstOrDefault(candidate =>
+                IsProjectProviderDisabled(projectId, candidate.InstanceId)) is not { } deny) return true;
+            if (DraftStillOwned()) AttachmentFeedback = ProjectProviderDisabledFeedback(deny.InstanceId);
+            return false;
+        }
 
         bool DraftStillOwned() => ComposerDraftOwnership.IsUnchanged(originatingContext, ComposerContextId,
             originatingVisit, _composerDraftVisit, originalText, ComposerText, submission.ReplyTo, ReplyDraft,
@@ -1280,6 +1302,11 @@ public sealed partial class MainWindowViewModel
         if (prompt.NeedsReview || prompt.NeedsContentReview)
         {
             AttachmentFeedback = UiText.T(prompt.NeedsReview ? "上次发送结果未知，请先检查内容再发送。" : "发送前需检查内容");
+            return;
+        }
+        if (IsProjectProviderDisabled(thread.ProjectId, prompt.Selection.InstanceId))
+        {
+            AttachmentFeedback = ProjectProviderDisabledFeedback(prompt.Selection.InstanceId);
             return;
         }
         if (prompt.RequiresManualStart && !SessionProviders.Any(provider => provider.IsAvailable &&

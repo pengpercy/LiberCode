@@ -17,6 +17,17 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    private bool IsProjectProviderDisabled(string projectId, string instanceId)
+    {
+        var configured = PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(projectId));
+        var policy = configured is null ? Projects.FirstOrDefault(p => p.Id == projectId)?.Configuration :
+            ProjectConfiguration.Read(configured);
+        return policy?.IsProviderDisabled(instanceId) == true;
+    }
+
+    private static string ProjectProviderDisabledFeedback(string instanceId) =>
+        TimelineWorkText.Format("项目已停用提供方实例 {0}。未发送消息。", instanceId);
+
     private (ProviderInstanceInfo Provider, ProjectOption? Project, ExecutionEnvironmentRoute Route) RequireExecutionRoute(
         ThreadRecord thread, ModelSelection selection, ExecutionEnvironmentRoute? prepared = null)
     {
@@ -26,6 +37,8 @@ public sealed partial class MainWindowViewModel
         var route = ExecutionEnvironmentRoute.Resolve(selection, projectHost, Providers, Settings.ProviderDevices);
         if (route.Provider is { } provider)
         {
+            if (IsProjectProviderDisabled(thread.ProjectId, provider.InstanceId))
+                throw new InvalidOperationException(ProjectProviderDisabledFeedback(provider.InstanceId));
             if (prepared is { } before && !before.IsSameRegistration(route))
                 throw new InvalidOperationException(UiText.T("所选执行设备已更改。请确认提供方后重试。"));
             return (provider, project, route);
@@ -672,6 +685,8 @@ public sealed partial class MainWindowViewModel
                 ManualCodexResume = manualResume?.Anchor,
                 ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume
             };
+            if (IsProjectProviderDisabled(thread.ProjectId, selection.InstanceId))
+                throw new InvalidOperationException(ProjectProviderDisabledFeedback(selection.InstanceId));
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;
@@ -1200,7 +1215,19 @@ public sealed partial class MainWindowViewModel
         {
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
-            if (prompt.NeedsReview || prompt.NeedsContentReview || prompt.RequiresManualStart && !manualStart) return;
+            if (prompt.NeedsReview || prompt.NeedsContentReview) return;
+            if (IsProjectProviderDisabled(nextThread.ProjectId, prompt.Selection.InstanceId))
+            {
+                if (!prompt.RequiresManualStart)
+                {
+                    queue[0] = prompt with { RequiresManualStart = true };
+                    NotifyQueue();
+                }
+                if (manualStart && ActiveThread?.ThreadId == threadId)
+                    AttachmentFeedback = ProjectProviderDisabledFeedback(prompt.Selection.InstanceId);
+                return;
+            }
+            if (prompt.RequiresManualStart && !manualStart) return;
             if (ShouldHoldQueueForLocalWorktree(nextThread))
             {
                 if (manualStart && ActiveThread?.ThreadId == threadId)

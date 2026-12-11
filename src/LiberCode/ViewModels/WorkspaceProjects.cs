@@ -73,6 +73,13 @@ public sealed partial class MainWindowViewModel
                 foreach (var (terminal, run) in _activeLifecycleActions.Where(entry => entry.Value.Route.ProjectId == member.Id).ToArray())
                     if (!LifecycleActionIsCurrent(run.Route, run.Action)) RemoveActionTerminal(terminal);
         }
+        if (!(before.DisabledProviderInstances ?? []).SequenceEqual(configuration.DisabledProviderInstances ?? [], StringComparer.Ordinal))
+        {
+            OnPropertyChanged(nameof(SessionProviders));
+            OnPropertyChanged(nameof(NewThreadProviders));
+            OnPropertyChanged(nameof(CanCreateThread));
+            if (CurrentProject == project) RefreshPicker();
+        }
         if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
             Settings.RefreshOrderedProjectOptions();
         if (before.Archived != configuration.Archived || before.Pinned != configuration.Pinned)
