@@ -8540,7 +8540,7 @@ c387ae8bbba27948	apps/server/src/orchestration-v2/RunExecutionService.test.ts	25
 3405f430810b9cb0	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1178	partial_verified		OpenCodeLocalServerPool 支持多个租槽并在锁外验证不同进程，但不是按提供方会话 ID 的通用并发握手契约。
 5c9079a7f7761de1	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1350	partial_verified		CodexLiveAppServer 拒绝重复活动归属并可复用空闲连接，但不让同会话并发打开等待并共享同一结果。
 73961f243ba7701e	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1255	partial_verified		CursorSdkWorkerPool.Dispose 关闭整个池的工作器；没有按指定提供方实例关闭多个会话、移除会话记录并等待各事件泵的通用契约。
-cce633942661d3f5	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1316	gap_confirmed		移除提供方会更新配置和凭据，未找到实例退役触发单个会话关闭、结束事件流及撤销存活标记的路径。
+cce633942661d3f5	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1316	partial_verified	native-provider-instance-retirement	临时配置持久移除后仅取消准确所属的活动/准备流，兄弟实例继续，草稿保留，无重复发送；不覆盖空闲恢复连接的完整生命周期。
 24bfa14064712911	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1486	partial_verified		OpenCodeLocalServerPool 按独占租约复用空闲实例，不按共享会话的线程聚合忙碌状态，未覆盖迟到终态下不回收兄弟正在使用的会话。
 b178d466322993f6	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1719	gap_confirmed		T3 跨线程和运行判定共享会话能否释放，兄弟忙时保留；OpenCodeLocalServerPool.Lease 按单租约归还，无跨线程释放判定。
 c5113f94ccd2b89e	apps/server/src/orchestration-v2/ProviderSessionManager.test.ts	1834	partial_verified		CodexLiveAppServer 默认设置两分钟空闲回收；无 T3 按原生续聊、进程重启后续聊能力及运行时覆盖选择不同期限的策略。

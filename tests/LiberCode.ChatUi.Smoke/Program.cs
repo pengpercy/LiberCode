@@ -277,6 +277,11 @@ if (only == "native-moved-draft-workspace")
     ChatControlChecks.MovedDraftWorkspace();
     return 0;
 }
+if (only == "native-provider-instance-retirement")
+{
+    ChatControlChecks.NativeProviderInstanceRetirement();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

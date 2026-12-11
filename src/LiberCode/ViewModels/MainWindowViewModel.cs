@@ -164,6 +164,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (PersistentEngine is { } sqliteStore)
                 SaveConfiguredProviders(sqliteStore, updated);
         };
+        Settings.ProviderInstanceRetired += RetireOwnedProviderInstanceRuns;
         Settings.ProvidersChanged += updated =>
         {
             Providers = updated;
