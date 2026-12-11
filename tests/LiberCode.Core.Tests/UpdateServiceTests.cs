@@ -12,6 +12,10 @@ public sealed class UpdateServiceTests
     [Theory]
     [InlineData("18.0", "v18.0.0", null)]
     [InlineData("18.0.0", "v18.0", null)]
+    [InlineData("18.0.0", "v18.0.0.0", null)]
+    [InlineData("18.1", "v18.1.0.0", null)]
+    [InlineData("18.0.0.0", "v18.0.0", null)]
+    [InlineData("18.0.0", "v18.0.0.1", "v18.0.0.1")]
     [InlineData("9.0", "v20.0.0", "v20.0.0")]
     [InlineData("18.0", "v18.0.1", "v18.0.1")]
     [InlineData("18.0", "v19.0.0-RC.1", null)]
@@ -26,7 +30,9 @@ public sealed class UpdateServiceTests
         var json = JsonSerializer.SerializeToUtf8Bytes(releases, UpdateJsonContext.Default.ListGitHubReleaseDto);
         using var updater = new UpdateService(new AssetHandler(json));
         Assert.True(AppVersionProvider.TryParseVersion(installed, out var version));
-        Assert.Equal(expected, (await updater.CheckForUpdateAsync(version))?.TagName);
+        var found = (await updater.CheckForUpdateAsync(version))?.TagName;
+        Assert.True(expected == found,
+            $"Only a numerically newer release is offered; installed {installed}, tag {tag}, actual {found ?? "(none)"}.");
     }
 
     [Theory]

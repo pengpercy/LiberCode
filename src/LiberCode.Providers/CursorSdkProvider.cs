@@ -277,6 +277,11 @@ public sealed partial class ProviderSetup
     internal sealed record CursorSdkProbeResult(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models,
         string? Detail = null, IReadOnlyList<string>? DetailValues = null);
 
+    // Keep the localized diagnostic template and its values together across
+    // the provider settings boundary; the settings view formats the label.
+    internal static ProviderDetection ApplyCursorSdkProbeDiagnostic(ProviderDetection detection, CursorSdkProbeResult probe) =>
+        detection with { Detail = probe.Detail, DetailValues = probe.DetailValues };
+
     private static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadCursorSdkStatusAsync(
         string key, ProviderConfiguration? configuration, CancellationToken ct)
     {

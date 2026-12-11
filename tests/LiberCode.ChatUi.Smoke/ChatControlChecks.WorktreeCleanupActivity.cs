@@ -93,6 +93,65 @@ internal static partial class ChatControlChecks
                 Git("worktree", "list", "--porcelain").Contains("refs/heads/only-fixture-branch", StringComparison.Ordinal),
                 "Automatic cleanup keeps a checkout if its owner changes during Git inspection");
 
+            // The already started manual cleanup must also recheck the
+            // terminal state after the real Git inspection and before remove.
+            TerminalTab? opened = null;
+            var terminalReads = 0;
+            var manualRemovalAttempts = 0;
+            var terminalHostPath = OperatingSystem.IsWindows()
+                ? managed.ProjectPath.ToUpperInvariant() : managed.ProjectPath;
+            var finalGit = new ProjectMachine(command: async (directory, executable, args, input, environment, token) =>
+            {
+                if (executable == "git" && args.Take(2).SequenceEqual(["worktree", "remove"]))
+                {
+                    Interlocked.Increment(ref manualRemovalAttempts);
+                    return (128, "", "the fixture never runs the remove command");
+                }
+
+                var result = await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, environment);
+                if (directory == managed.ProjectPath && executable == "git" && args.LastOrDefault() == "HEAD^{commit}" &&
+                    Interlocked.Increment(ref terminalReads) == 2)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        // Represent an open project-terminal tab without starting a
+                        // profile or shell outside this test's control.
+                        var factory = typeof(TerminalTab).GetMethod("ForProjectLifecycle",
+                            BindingFlags.NonPublic | BindingFlags.Static)!;
+                        opened = (TerminalTab)factory.Invoke(null,
+                            ["held-fixture-terminal", "Open fixture terminal",
+                                new ProjectActionRoute(project.Id, owner.ThreadId, terminalHostPath, null), (Action)(() => { })])!;
+                        workspace.Terminals.Add(opened);
+                    }, DispatcherPriority.Normal, token);
+                }
+                return result;
+            });
+            vmType.GetField("_managedWorktrees", privateInstance)!
+                .SetValue(workspace, new ManagedProjectWorktrees(storage, finalGit));
+            try
+            {
+                var manual = (Task)clean.Invoke(workspace, [project, managed, false, deadline.Token])!;
+                PumpUntil(manual);
+                Exception? manualFailure = null;
+                try { manual.GetAwaiter().GetResult(); }
+                catch (Exception error) when (error is IOException or InvalidOperationException) { manualFailure = error; }
+                Require(opened is not null && terminalReads >= 2 &&
+                    manualRemovalAttempts == 0 && manualFailure?.Message is
+                        ("请先关闭工作树中的终端，再清理工作树。" or "Close the terminals in this worktree before cleaning it up."),
+                    "Manual cleanup reports the open terminal and never attempts to remove its checkout.");
+                Require(File.Exists(Path.Combine(managed.ProjectPath, "tracked.txt")) &&
+                    Git("worktree", "list", "--porcelain").Contains("refs/heads/only-fixture-branch", StringComparison.Ordinal),
+                    "the fixture checkout and Git registration remain intact");
+            }
+            finally
+            {
+                if (opened is not null)
+                {
+                    workspace.Terminals.Remove(opened);
+                    opened.Dispose();
+                }
+            }
+
             string Git(params string[] args)
             {
                 var environment = new Dictionary<string, string>

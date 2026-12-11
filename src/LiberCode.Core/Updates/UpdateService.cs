@@ -547,9 +547,11 @@ public sealed class UpdateService : IDisposable
         return false;
     }
 
-    // Compare a two-part version as x.y.0 without changing the release's package identity.
+    // An omitted build or revision compares as zero. Compare keys only;
+    // canonical tags and asset filenames still use the original version.
     private static Version CompareKey(Version version) =>
-        version.Build < 0 ? new Version(version.Major, version.Minor, 0) : version;
+        version is { Build: >= 0, Revision: >= 0 } ? version
+            : new Version(version.Major, version.Minor, Math.Max(version.Build, 0), 0);
 
     public static GitHubReleaseAssetDto? MatchAssetForPlatform(
         IReadOnlyList<GitHubReleaseAssetDto>? assets,

@@ -7,11 +7,15 @@ namespace LiberCode.Core.Tests;
 public sealed class ComposerMediaCaptureTests
 {
     [Theory]
-    [InlineData(false, false, ComposerMediaStatus.Ready)]
-    [InlineData(true, false, ComposerMediaStatus.Silent)]
-    [InlineData(false, true, ComposerMediaStatus.Canceled)]
+    [InlineData(16_000, false, false, false, ComposerMediaStatus.Ready)]
+    [InlineData(16_000, true, false, false, ComposerMediaStatus.Silent)]
+    [InlineData(16_000, false, false, true, ComposerMediaStatus.Canceled)]
+    [InlineData(6_400, false, false, false, ComposerMediaStatus.Ready)]
+    [InlineData(6_400, true, false, false, ComposerMediaStatus.Silent)]
+    [InlineData(6_400, true, true, false, ComposerMediaStatus.Silent)]
+    [InlineData(3_168, false, false, false, ComposerMediaStatus.Silent)]
     public async Task RecorderStreamsOnlyMemoryAndSilenceOrCancellationCannotInvokeWhisper(
-        bool silent, bool canceled, ComposerMediaStatus expected)
+        int byteCount, bool silent, bool click, bool canceled, ComposerMediaStatus expected)
     {
         if (!OperatingSystem.IsLinux()) return;
         var home = Directory.CreateTempSubdirectory("libercode-voice-fixture-");
@@ -21,9 +25,10 @@ public sealed class ComposerMediaCaptureTests
             var spool = Fixture("private");
             var model = Fixture("model.bin");
             await File.WriteAllTextAsync(model, "fixture model only");
-            var signal = new byte[16_001];
+            var signal = new byte[byteCount + 1];
             if (!silent)
                 for (var i = 1; i < signal.Length; i += 2) signal[i] = 16;
+            if (click) signal[1] = 16;
             signal[^1] = 0xA5; // Incomplete final sample must never leave the capture boundary.
             await File.WriteAllBytesAsync(Fixture("arecord.pcm"), signal);
             var recorder = await ExecutableFixture.WriteAsync(Fixture("arecord"), """
@@ -60,8 +65,8 @@ public sealed class ComposerMediaCaptureTests
             {
                 Assert.Equal("Locally transcribed fixture", result.Text);
                 var received = await File.ReadAllBytesAsync(whisper + ".received", budget.Token);
-                Assert.Equal(16_044, received.Length);
-                Assert.Equal(16_000, BinaryPrimitives.ReadInt32LittleEndian(received.AsSpan(40, 4)));
+                Assert.Equal(byteCount + 44, received.Length);
+                Assert.Equal(byteCount, BinaryPrimitives.ReadInt32LittleEndian(received.AsSpan(40, 4)));
                 Assert.Equal(signal[..^1], received[44..]);
             }
             else

@@ -959,7 +959,8 @@ Git 仓库	Git repository
 回收磁盘上的工作树，保留分支和会话。	Clean up the worktree on disk and keep its branch and conversations.
 确认回收	Confirm cleanup
 会话的工作树已不存在。	The conversation's worktree is missing.
-工作树正在被会话或终端使用。	A conversation or terminal is using this worktree.
+工作树正在被会话使用。	A conversation is using this worktree.
+请先关闭工作树中的终端，再清理工作树。	Close the terminals in this worktree before cleaning it up.
 工作树已回收。打开会话并发送消息即可恢复。	The worktree was cleaned up. Send a message in the conversation to restore it.
 工作树正在更新，请稍后再试。	The worktree is being updated. Try again shortly.
 纳入工作树	Include in worktrees
