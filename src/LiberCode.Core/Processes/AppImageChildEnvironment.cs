@@ -37,10 +37,32 @@ public static class AppImageChildEnvironment
         if (root.Length == 0) return path;
 
         var parts = name == "LD_LIBRARY_PATH" ? path.Split(':', ';') : path.Split(':');
-        var kept = parts.Where(segment => !IsWithinMount(segment, appDirectory.StartsWith('/'), root)).ToArray();
+        // Only use the current mount as evidence for the runtime's generated name.
+        // Do not infer it from an arbitrary APPDIR, e.g. an unpackaged developer tree.
+        var scrubOldMounts = name == "PATH" && appDirectory.StartsWith('/') && root.Length == 2 &&
+            root[0] == "tmp" && IsLiberCodeRuntimeMountName(root[1]);
+        var kept = parts.Where(segment => !IsWithinMount(segment, appDirectory.StartsWith('/'), root) &&
+            !(scrubOldMounts && IsOldLiberCodeRuntimePath(segment))).ToArray();
         if (kept.Length == parts.Length) return path;
         // An empty entry means the current directory; retain it even if it is the only survivor.
         return kept.Length switch { 0 => null, 1 when kept[0].Length == 0 => ":", _ => string.Join(':', kept) };
+    }
+
+    private static bool IsOldLiberCodeRuntimePath(string segment)
+    {
+        if (!segment.StartsWith('/')) return false;
+        var parts = Normalize(segment);
+        return parts.Length >= 2 && parts[0] == "tmp" && IsLiberCodeRuntimeMountName(parts[1]) &&
+            !parts.Contains("..", StringComparer.Ordinal);
+    }
+
+    private static bool IsLiberCodeRuntimeMountName(string name)
+    {
+        const string prefix = ".mount_LiberC"; // First six characters of the packaged AppImage filename.
+        if (!name.StartsWith(prefix, StringComparison.Ordinal) || name.Length != prefix.Length + 6) return false;
+        foreach (var character in name.AsSpan(prefix.Length))
+            if (!char.IsAsciiLetterOrDigit(character)) return false;
+        return true;
     }
 
     private static string[] Normalize(string path) =>
