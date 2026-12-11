@@ -945,6 +945,48 @@ public sealed class CodexLiveAppServerTests
         catch (ArgumentException) { } // Already reaped.
     }
 
+    [Fact]
+    public async Task ReverseFileApprovalsDescribeOnlyTheirOwnExactPatch()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        using var fixture = await Fixture.CreateAsync();
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "reverse-file-approvals"), "");
+        using var driver = new CodexCliDriver();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var seen = new List<string>();
+        var terminal = new List<ProviderStreamEvent>();
+
+        await foreach (var item in driver.ExecuteTurnAsync(
+            fixture.Request("owner-file-approval", "bridge-file-approval"), deadline.Token))
+        {
+            if (item.Kind == ProviderStreamEventKind.ApprovalRequired)
+            {
+                var approval = Assert.IsType<ProviderApproval>(item.Approval);
+                Assert.Equal("Codex · File change", approval.Tool);
+                seen.Add(approval.Action);
+                // The inert process only records the response; it never changes a project file.
+                Assert.True(approval.TryDecide(seen.Count == 1 ? ProviderApprovalDecision.Deny : ProviderApprovalDecision.AllowOnce));
+            }
+            if (item.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error)
+                terminal.Add(item);
+        }
+
+        Assert.Equal(ProviderStreamEventKind.Completed, Assert.Single(terminal).Kind);
+        var replies = File.ReadAllLines(Path.Combine(fixture.Root, "file-approval-replies")).Select(line =>
+        {
+            using var json = JsonDocument.Parse(line);
+            var frame = json.RootElement;
+            return (frame.GetProperty("id").GetInt32(), frame.GetProperty("result").GetProperty("decision").GetString());
+        }).ToArray();
+        Assert.Collection(replies, first => Assert.Equal((0, "decline"), first), second => Assert.Equal((1, "accept"), second));
+        Assert.Equal(new[]
+        {
+            "update /w/b.ts",
+            "add /w/a.ts\nupdate /w/c.ts -> /w/d.ts\ndelete /w/e.ts"
+        }, seen);
+    }
+
     private sealed class Fixture(DirectoryInfo directory, string executable) : IDisposable
     {
         public string Root => directory.FullName;
@@ -1034,6 +1076,31 @@ public sealed class CodexLiveAppServerTests
                           printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"interrupted"}}}\n' "$native" "$turn" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
+                          if [ -f "$CODEX_HOME/reverse-file-approvals" ]; then
+                            printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            emit_patch() {
+                              printf '{"method":"item/%s","params":{"threadId":"%s","turnId":"%s","item":{"type":"fileChange","id":"%s","changes":%s}}}\n' "$1" "$2" "$3" "$4" "$5"
+                            }
+                            issue_approval() {
+                              printf '{"id":%s,"method":"item/fileChange/requestApproval","params":{"threadId":"%s","turnId":"turn-%s","itemId":"%s","startedAtMs":2,"reason":null,"grantRoot":null}}\n' "$1" "$native" "$turn" "$2"
+                              IFS= read -r reply || exit 81
+                              printf '%s\n' "$reply" >> "$CODEX_HOME/file-approval-replies"
+                            }
+                            patch_a='[{"path":"/w/c.ts","kind":{"type":"update","move_path":"/w/d.ts"},"diff":"@@"},{"path":"/w/e.ts","kind":{"type":"delete"},"diff":"gone"},{"path":"/w/a.ts","kind":{"type":"add"},"diff":"export {};"}]'
+                            patch_b='[{"path":"/w/b.ts","kind":{"type":"update","move_path":null},"diff":"@@"}]'
+                            foreign='[{"path":"/w/FOREIGN-MUST-NOT-APPEAR.ts","kind":{"type":"delete"},"diff":"ignored"}]'
+                            emit_patch started "$native" "turn-$turn" patch-a "$patch_a"
+                            emit_patch started "$native" "turn-$turn" patch-b "$patch_b"
+                            emit_patch started foreign-native "turn-$turn" patch-a "$foreign"
+                            emit_patch started "$native" foreign-turn patch-b "$foreign"
+                            issue_approval 0 patch-b
+                            emit_patch completed "$native" "turn-$turn" patch-b "$patch_b"
+                            issue_approval 1 patch-a
+                            emit_patch completed "$native" "turn-$turn" patch-a "$patch_a"
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn"
+                            continue
+                          fi
                           if [ -f "$CODEX_HOME/async-message-question" ]; then
                             printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
                             printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"

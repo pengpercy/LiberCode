@@ -561,7 +561,12 @@ public sealed partial class CodexCliDriver
                         await connection.SendSerializedAsync(RpcUnsupported(id), ct);
                         continue;
                     }
-                    var paths = matches && body.Text("itemId") is { } itemId ? fileChanges.GetValueOrDefault(itemId) : null;
+                    // Only this exact file item may describe the native decision. Neither its metadata
+                    // nor a neighboring command changes what the existing consent button authorizes.
+                    var paths = method == FileApproval && matches && HasCurrentAuth() &&
+                        body.Text("threadId") == threadId && body.Text("turnId") == turnId &&
+                        body.Text("itemId") is { Length: > 0 and <= 512 } fileApprovalItem
+                        ? fileChanges.GetValueOrDefault(fileApprovalItem) : null;
                     var approval = approvals.Begin(id, ToolName(method, body), DescribeApproval(method, body, paths));
                     if (approval is null)
                     {
@@ -643,12 +648,20 @@ public sealed partial class CodexCliDriver
                             declinedReviewReason = priorReason;
                     }
                 }
-                if (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange"))
+                if (HasCurrentAuth() && eventTurn == turnId && frame.RpcId() is null &&
+                    (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange")))
                 {
-                    var itemId = body.Text("itemId") ?? changedItem.Text("id");
+                    var itemId = method == "item/started" ? changedItem.Text("id") : body.Text("itemId");
                     var changes = method == "item/started" ? changedItem.Field("changes") : body.Field("changes");
-                    if (itemId is not null && changes.ValueKind == JsonValueKind.Array)
-                        fileChanges[itemId] = string.Join('\n', changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>());
+                    if (itemId is { Length: > 0 and <= 512 } && !itemId.Any(char.IsControl))
+                    {
+                        if (DescribeFileApprovalChanges(changes) is { } described)
+                        {
+                            if (fileChanges.Count < 128 || fileChanges.ContainsKey(itemId))
+                                fileChanges[itemId] = described;
+                        }
+                        else fileChanges.Remove(itemId); // Don't show a stale summary after an unusable newer snapshot.
+                    }
                 }
                 if (method == "turn/completed")
                 {
@@ -1205,6 +1218,40 @@ public sealed partial class CodexCliDriver
         CommandApproval => "Codex · Shell", FileApproval => "Codex · File change",
         PermissionApproval => "Codex · Permissions", _ => body.Text("serverName") ?? "Codex · MCP"
     };
+
+    private static string? DescribeFileApprovalChanges(JsonElement changes)
+    {
+        if (changes.ValueKind != JsonValueKind.Array || changes.GetArrayLength() is 0 or > 256)
+            return null;
+
+        var rows = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var totalLength = 0;
+        foreach (var change in changes.EnumerateArray())
+        {
+            if (change.Text("path") is not { } path || !ValidDisplayPath(path)) return null;
+            var kind = change.Field("kind");
+            var operation = kind.Text("type");
+            if (operation is not ("add" or "update" or "delete")) return null;
+            var text = operation + " " + path;
+            if (operation == "update")
+            {
+                var move = kind.Field("move_path");
+                if (move.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+                {
+                    if (move.ValueKind != JsonValueKind.String || !ValidDisplayPath(move.GetString()))
+                        return null;
+                    text += " -> " + move.GetString();
+                }
+            }
+
+            totalLength += text.Length + 1;
+            if (totalLength > 32_768 || !rows.TryAdd(path, text)) return null;
+        }
+        return string.Join("\n", rows.Values);
+
+        static bool ValidDisplayPath(string? path) => path is { Length: > 0 and <= 4096 } &&
+            !string.IsNullOrWhiteSpace(path) && !path.Any(char.IsControl);
+    }
 
     private static string DescribeApproval(string method, JsonElement body, string? paths) => method switch
     {
