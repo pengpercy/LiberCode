@@ -168,10 +168,28 @@ public sealed partial class MainWindowViewModel
                 DetailsRemovedLabel = $"-{removed:N0}";
             });
 
-            var (prs, _) = await _inspectorGitHub.GetRecentPullRequestsAsync(root, timeout.Token);
+            var shipping = await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token);
+            var (prs, _, repository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, timeout.Token,
+                includeShippingEvidence: shipping is not null);
+            string? shippingLabel = null;
+            if (shipping is not null && repository is not null &&
+                await _inspectorGitHub.FindMergedShippingTipAsync(root, shipping.Remote, repository, branch,
+                    shipping.DefaultBranch, prs, timeout.Token) is { } mergedTip)
+            {
+                var exactTip = string.Equals(mergedTip, shipping.Tip, StringComparison.OrdinalIgnoreCase);
+                if (exactTip || await _gitWorkspace.IsPastShippingTipAsync(root, mergedTip, shipping.Tip, timeout.Token))
+                {
+                    // The provider response was asynchronous. Never use it for another
+                    // branch, default, or upstream snapshot after the observed refs changed.
+                    if (shipping == await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token))
+                        shippingLabel = DescribeShipping(shipping, exactTip);
+                }
+            }
             Dispatcher.UIThread.Post(() =>
             {
                 if (version != _detailsRefreshVersion) return;
+                if (shippingLabel is not null && pickerVersion == _detailsBranchPickerVersion && DetailsBranchName == branch)
+                    DetailsTrackingStatusLabel = shippingLabel;
                 _allDetailsPullRequests = prs.Select(p => new PullRequestItemViewModel(p)).ToList();
                 RebuildVisibleDetailsPullRequests();
             });
@@ -286,6 +304,24 @@ public sealed partial class MainWindowViewModel
         DetailsBranches.Clear();
         foreach (var candidate in branches) DetailsBranches.Add(candidate);
         OnPropertyChanged(nameof(VisibleDetailsBranches));
+    }
+
+    private static string? DescribeShipping(GitShippingBranchSnapshot snapshot, bool exactMergedTip)
+    {
+        if (exactMergedTip && (snapshot.HasUpstream == false || snapshot.Tracking is { Ahead: 0, Behind: 0 }))
+            return GitPublicationText("已合并 · 无待发布提交", "No commits to ship · merged");
+
+        if (!exactMergedTip && snapshot.HasUpstream == false && snapshot.AheadOfDefault > 0)
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                GitPublicationText("未配置上游，比 {0} 多 {1:N0} 个提交", "No upstream · {1:N0} ahead of {0}"),
+                $"{snapshot.Remote}/{snapshot.DefaultBranch}", snapshot.AheadOfDefault);
+
+        if (snapshot.Tracking is not { Ahead: int ahead, Behind: int behind }) return null;
+        if (exactMergedTip) return null; // Preserve any real upstream delta.
+        return string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            GitPublicationText("本地上游记录：↑{0:N0} ↓{1:N0} · 比 {2} 多 {3:N0} 个提交",
+                "Local tracking info: ↑{0:N0} ↓{1:N0} · {3:N0} ahead of {2}"),
+            ahead, behind, $"{snapshot.Remote}/{snapshot.DefaultBranch}", snapshot.AheadOfDefault);
     }
 
     private void RebuildVisibleDetailsPullRequests()

@@ -24,7 +24,11 @@ public sealed record PullRequestDetail(
     IReadOnlyList<string>? Reviewers = null,
     IReadOnlyList<string>? Labels = null,
     IReadOnlyList<PullRequestCheckItem>? Checks = null,
-    IReadOnlyList<PullRequestCommentItem>? Comments = null);
+    IReadOnlyList<PullRequestCommentItem>? Comments = null)
+{
+    public string? HeadObject { get; init; }
+    public string? HeadRepository { get; init; }
+}
 public sealed record IssueSummary(int Number, string Title, string State, string Url);
 
 /// <summary>
@@ -69,7 +73,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     }
 
     public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error, string? VerifiedRepository)> GetRecentPullRequestSnapshotAsync(
-        string workingDirectory, CancellationToken ct = default)
+        string workingDirectory, CancellationToken ct = default, bool includeShippingEvidence = false)
     {
         var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
         if (targetError is not null) return ([], targetError, null);
@@ -79,6 +83,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             "--json", "number,title,state,url,headRefName,baseRefName,author,additions,deletions,changedFiles,body,updatedAt,reviewRequests,labels,statusCheckRollup,comments",
             "--limit", "20"
         ];
+        if (includeShippingEvidence) args[5] += ",headRefOid,headRepository,headRepositoryOwner";
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
         // For a recognized temporary transport failure, the locally resolved
         // repository still establishes the scope of the read-only offline list.
@@ -168,8 +173,17 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     }
                 }
 
+                var source = Property(pr, "headRepository");
+                var owner = Value(Property(pr, "headRepositoryOwner"), "login");
+                var sourceName = Value(source, "name");
+                var sourceRepo = Value(source, "nameWithOwner") ??
+                    (owner is null || sourceName is null ? null : $"{owner}/{sourceName}");
                 items.Add(new PullRequestDetail(number, title, state, url, repo, head, @base, author,
-                    additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments));
+                    additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments)
+                {
+                    HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,
+                    HeadRepository = sourceRepo is not null && IsRepositoryName(sourceRepo) ? sourceRepo : null
+                });
             }
             return items;
         }
@@ -441,6 +455,30 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             return confirmed is not null && confirmed.DefaultBranch == repository.DefaultBranch;
         }
         return false;
+    }
+
+    /// <summary>Returns only evidence from the actual fetch repository for the observed default.</summary>
+    public async Task<string?> FindMergedShippingTipAsync(string directory, string remote, string resolvedRepository,
+        string branch, string defaultBranch, IReadOnlyList<PullRequestDetail> prs, CancellationToken token)
+    {
+        if (branch == defaultBranch || _machine.IsRemote ||
+            await RemoteRepositoryAsync(directory, remote, false, token) is not { } fetch)
+            return null;
+        var host = fetch.Host.Equals("ssh.github.com", StringComparison.OrdinalIgnoreCase) ? "github.com" : fetch.Host;
+        if (!string.Equals($"{host}/{fetch.Name}", resolvedRepository, StringComparison.OrdinalIgnoreCase))
+            return null;
+        foreach (var pr in prs)
+        {
+            if (pr.State != "MERGED" || pr.HeadRefName != branch || pr.BaseRefName != defaultBranch ||
+                !string.Equals(pr.HeadRepository, fetch.Name, StringComparison.OrdinalIgnoreCase) ||
+                pr.HeadObject is not { Length: 40 or 64 } oid || !oid.All(char.IsAsciiHexDigit) ||
+                !Uri.TryCreate(pr.Url, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps ||
+                !string.Equals(url.Host, host, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(url.AbsolutePath, $"/{fetch.Name}/pull/{pr.Number}", StringComparison.OrdinalIgnoreCase))
+                continue;
+            return oid;
+        }
+        return null;
     }
 
     private async Task<(string Host, string Name)?> RemoteRepositoryAsync(string directory, string remote, bool push,

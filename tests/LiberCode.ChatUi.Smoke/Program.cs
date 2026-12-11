@@ -109,6 +109,11 @@ if (only == "native-live-branch-picker-refresh")
     ChatControlChecks.LiveBranchPickerRefresh();
     return 0;
 }
+if (only == "native-thread-details-shipping")
+{
+    ChatControlChecks.ThreadDetailsShipping();
+    return 0;
+}
 if (only == "native-thread-details-actual-upstream")
 {
     ChatControlChecks.ThreadDetailsActualUpstream();
