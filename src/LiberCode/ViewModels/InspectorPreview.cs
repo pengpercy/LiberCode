@@ -64,6 +64,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshLiveInspector()
     {
+        RefreshWorkspaceTextCreationScope();
         RefreshGitLabScope();
         if (IsStaticPreview) return;
         ResetDiffHunkPanel();
@@ -176,6 +177,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        RefreshWorkspaceTextCreationScope();
         if (!value) ResetGitLabPanel();
         if (!IsDiffTab || IsStaticPreview) return;
         if (value)
@@ -190,6 +192,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        RefreshWorkspaceTextCreationScope();
         if (value != "Diff")
         {
             StopStructuredDiff();

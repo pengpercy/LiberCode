@@ -2026,3 +2026,7 @@ GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab di
 同步此项目下的计划任务	Sync Scheduled Tasks for This Project
 此文件夹不能提升为独立项目，原会话保持不变。	This folder cannot become a separate project. Existing conversations were kept.
 未能确认文件夹提升结果。可以重新尝试，重复操作不会创建第二个项目。	The project change could not be confirmed. Retrying will not create a duplicate project.
+工作区相对路径	Workspace-relative path
+新建文本	New text file
+文件已存在，未覆盖。	The file already exists and was not overwritten.
+无法在当前工作区新建此文件。	Could not create this file in the current workspace.

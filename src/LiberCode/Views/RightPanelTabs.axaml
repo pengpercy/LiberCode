@@ -318,9 +318,9 @@
             <!-- Files: T3-aligned instant lazy file tree + search + clean file viewer. -->
             <Grid Grid.Row="1" IsVisible="{Binding IsFilesTab}">
                 <!-- Tree mode -->
-                <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileTreeVisible}">
+                <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsFileTreeVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '刷新文件树'}" AutomationProperties.Name="{local:UiString '刷新文件树'}"
                                     Command="{Binding RefreshFileTreeCommand}">
@@ -335,9 +335,27 @@
                                     Command="{Binding CollapseAllFileTreeFoldersCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="ChevronsUpDownIcon" Width="13" Height="13" />
                             </Button>
+                            <Button Grid.Column="3" x:Name="OpenWorkspaceTextCreationButton"
+                                    Classes="ghost tool" Command="{Binding OpenWorkspaceTextCreationCommand}"
+                                    IsVisible="{Binding CanCreateWorkspaceText}"
+                                    Content="{local:UiString '新建文本'}" />
                         </Grid>
                     </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Grid.Row="1" Margin="8" Spacing="6" IsVisible="{Binding IsWorkspaceTextCreationOpen}">
+                        <TextBox x:Name="WorkspaceTextCreationPath" Text="{Binding NewWorkspaceTextPath, Mode=TwoWay}"
+                                 PlaceholderText="{local:UiString '工作区相对路径'}" IsReadOnly="{Binding IsCreatingWorkspaceText}" />
+                        <TextBox x:Name="WorkspaceTextCreationContents" Text="{Binding NewWorkspaceTextContents, Mode=TwoWay}"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MinHeight="92" IsReadOnly="{Binding IsCreatingWorkspaceText}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button x:Name="WorkspaceTextCreationSave" Command="{Binding CreateWorkspaceTextCommand}"
+                                    Content="{local:UiString '新建文本'}" />
+                            <Button x:Name="WorkspaceTextCreationCancel" Classes="ghost" Command="{Binding CloseWorkspaceTextCreationCommand}"
+                                    Content="{local:UiString '取消'}" />
+                        </StackPanel>
+                        <TextBlock x:Name="WorkspaceTextCreationFeedback" Text="{Binding WorkspaceTextCreationFeedback}"
+                                   Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding VisibleFileTreeNodes}" Margin="0,4,0,12">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>

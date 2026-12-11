@@ -285,6 +285,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            CloseWorkspaceTextCreation();
+            OnPropertyChanged(nameof(CanCreateWorkspaceText));
             Settings.DevicePairing.ScopeChanged();
             OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
             CloseThreadFind();

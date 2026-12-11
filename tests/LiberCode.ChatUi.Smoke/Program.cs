@@ -544,6 +544,11 @@ if (only == "native-offline-pr-history")
     ChatControlChecks.T3OfflinePullRequestHistory();
     return 0;
 }
+if (only == "native-workspace-text-create")
+{
+    ChatControlChecks.NativeWorkspaceTextCreation();
+    return 0;
+}
 if (only == "native-project-folder-promotion")
 {
     ChatControlChecks.T3ProjectFolderPromotion();
