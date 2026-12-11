@@ -172,7 +172,7 @@
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                         <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
                             <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="14" Height="14" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding DetailsBranchName}" FontSize="13" FontWeight="Medium"
+                            <TextBlock Grid.Column="1" Text="{Binding DetailsBranchDisplay}" FontSize="13" FontWeight="Medium"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="DownIcon" Width="9" Height="5" VerticalAlignment="Center" />
                         </Grid>

@@ -57,7 +57,17 @@ public sealed partial class MainWindowViewModel
             : Environment.MachineName;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay))]
     private string _detailsBranchName = "main";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay))]
+    private string? _detailsDetachedCommit;
+
+    public string DetailsBranchDisplay => DetailsBranchName == "HEAD" && DetailsDetachedCommit is { Length: >= 12 } commit
+        ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            GitPublicationText("游离 HEAD · {0}", "Detached HEAD · {0}"), commit[..12])
+        : DetailsBranchName;
 
     [ObservableProperty]
     private bool _isDetailsGitAvailable;
@@ -138,6 +148,7 @@ public sealed partial class MainWindowViewModel
     {
         IsDetailsGitAvailable = false;
         DetailsBranchName = "";
+        DetailsDetachedCommit = null;
         DetailsBranchSearch = "";
         DetailsBranches.Clear();
         OnPropertyChanged(nameof(VisibleDetailsBranches));
@@ -168,12 +179,17 @@ public sealed partial class MainWindowViewModel
 
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var diffs = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
-            var trackingBranch = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
-            var defaultDelta = trackingBranch is null
+            var detached = branch == "HEAD";
+            // Do not scan the entire ref inventory on ordinary branch refresh.
+            // Only detached presentation needs the exact checkout observation.
+            var observed = detached ? await _gitWorkspace.ReadRefStatusPollAsync(root, timeout.Token) : null;
+            if (detached && observed?.Snapshot.HeadRef is not null) return;
+            var trackingBranch = detached ? null : await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var defaultDelta = !detached && trackingBranch is null
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
-            var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
+            var canUpdateWorktree = !detached && await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
 
             Dispatcher.UIThread.Post(() =>
             {
@@ -183,11 +199,13 @@ public sealed partial class MainWindowViewModel
                     CurrentDetailsBranchPullRequest = null;
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta);
+                    DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
                 }
                 DetailsAddedLabel = $"+{added:N0}";
                 DetailsRemovedLabel = $"-{removed:N0}";
             });
 
+            if (detached) return;
             var shipping = await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token);
             if (shipping is not { CanLookUpBranchPullRequest: true })
             {
@@ -323,6 +341,7 @@ public sealed partial class MainWindowViewModel
         if (!string.Equals(DetailsBranchName, branch, StringComparison.Ordinal))
             CurrentDetailsBranchPullRequest = null;
         DetailsBranchName = branch;
+        if (branch != "HEAD") DetailsDetachedCommit = null;
         // Worktree line changes and tracking commit counts are different comparisons.
         DetailsCompareRefLabel = tracking is null ? UiText.T("仅工作树") :
             string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("工作树 · 上游 {0}"), tracking.Label);

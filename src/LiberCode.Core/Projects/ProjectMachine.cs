@@ -337,7 +337,7 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         string[] selectors =
         [
             "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
-            "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"
+            "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_SHALLOW_FILE"
         ];
         foreach (var key in environment.Keys.Where(key => selectors.Contains(key, comparison)).ToArray())
             environment.Remove(key);
