@@ -333,6 +333,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private const string FollowUpSetting = "跟进消息";
     private const string EffortSetting = "显示推理强度";
     private const string DetailsSetting = "工具调用详情";
+    private const string VoiceLanguageSetting = "本机听写语言";
     private const string SendWithModifier = "⌘Enter";
     private const string SendMultilineWithModifier = "多行时使用修饰键 + Enter";
 
@@ -394,7 +395,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         },
         FindDeviceRow(ChatPage, FollowUpSetting).Value == "中途引导" ? ComposerFollowUp.Steer : ComposerFollowUp.Queue,
         ShowEffort,
-        ExpandToolDetails);
+        ExpandToolDetails,
+        FindDeviceRow(ChatPage, VoiceLanguageSetting).Value);
 
     internal void BindComposerPreferences(ComposerPreferences saved, Action<ComposerPreferences> save)
     {
@@ -402,6 +404,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var followUp = FindDeviceRow(ChatPage, FollowUpSetting);
         var effort = FindDeviceRow(ChatPage, EffortSetting);
         var details = FindDeviceRow(ChatPage, DetailsSetting);
+        var voiceLanguage = FindDeviceRow(ChatPage, VoiceLanguageSetting);
         send.Value = saved.SendShortcut switch
         {
             ComposerSendShortcut.ModifierAlways => SendWithModifier,
@@ -411,10 +414,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         followUp.Value = saved.FollowUp == ComposerFollowUp.Steer ? "中途引导" : "排队";
         effort.IsEnabled = saved.ShowEffort;
         details.Value = saved.ExpandToolDetails ? "展开" : "折叠";
+        voiceLanguage.Value = LiberCode.Core.Composer.LocalDictationLanguage.Normalize(saved.VoiceLanguage);
 
-        // Initialize all four rows before subscribing so restoring a saved value
+        // Initialize every row before subscribing so restoring a saved value
         // cannot replace the remaining settings with their defaults on startup.
-        foreach (var row in new[] { send, followUp, effort, details })
+        foreach (var row in new[] { send, followUp, effort, details, voiceLanguage })
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == (row.IsToggle ? nameof(SettingRowViewModel.IsEnabled) : nameof(SettingRowViewModel.Value)))
@@ -824,7 +828,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     new(SendSetting, "选择发送草稿的按键。", "Enter", "Enter", SendWithModifier, SendMultilineWithModifier),
                     new(FollowUpSetting, "选择运行期间新消息的处理方式。", "中途引导", "中途引导", "排队"),
                     new(EffortSetting, "在模型按钮上显示推理强度。", true),
-                    new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开")
+                    new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开"),
+                    new(VoiceLanguageSetting, "开始录音时锁定本机转写语言。", "auto", "auto",
+                        "en", "zh", "fr", "de", "es", "it", "ja", "ko", "pt")
                 ])
             ]),
             new("Keybindings", "快捷键",

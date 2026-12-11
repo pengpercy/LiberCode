@@ -6,7 +6,29 @@ namespace LiberCode.Core.Composer;
 
 public enum ComposerMediaStatus { Ready, Unavailable, PermissionDenied, Canceled, Silent, Failed }
 
-public sealed record ComposerVoiceResult(ComposerMediaStatus Status, string? Text = null);
+public sealed record ComposerVoiceResult(ComposerMediaStatus Status, string? Text = null,
+    RetainedComposerAudio? Retry = null);
+
+// PCM is never exposed to callers, logged, serialized, or persisted by this
+// handle. A retry transfers its one private buffer to exactly one operation.
+public sealed class RetainedComposerAudio : IDisposable
+{
+    private byte[]? _pcm;
+    private readonly int _count;
+    private readonly string _language;
+
+    internal RetainedComposerAudio(byte[] pcm, int count, string language) =>
+        (_pcm, _count, _language) = (pcm, count, language);
+
+    internal (byte[] Pcm, int Count, string Language)? Take() =>
+        Interlocked.Exchange(ref _pcm, null) is { } pcm ? (pcm, _count, _language) : null;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _pcm, null) is { } pcm)
+            CryptographicOperations.ZeroMemory(pcm);
+    }
+}
 public sealed record ComposerScreenshotResult(ComposerMediaStatus Status, byte[]? Bytes = null);
 public sealed record ComposerMediaTools(string? Recorder = null, string? Transcriber = null,
     string? WhisperModel = null, string? Screenshot = null, bool MacScreenshot = false);
@@ -40,11 +62,20 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
 
     public async Task<ComposerVoiceResult> RecordAndTranscribeAsync(CancellationToken finish, CancellationToken cancel)
     {
+        var result = await RecordAndTranscribeAsync("auto", finish, cancel).ConfigureAwait(false);
+        result.Retry?.Dispose();
+        return result with { Retry = null };
+    }
+
+    public async Task<ComposerVoiceResult> RecordAndTranscribeAsync(string language, CancellationToken finish, CancellationToken cancel)
+    {
         if (cancel.IsCancellationRequested) return new(ComposerMediaStatus.Canceled);
         if (!VoiceAvailable) return new(ComposerMediaStatus.Unavailable);
         if (finish.IsCancellationRequested) return new(ComposerMediaStatus.Silent);
         var pcm = new byte[MaxAudioBytes];
         var count = 0;
+        var keep = false;
+        var captureLanguage = LocalDictationLanguage.Normalize(language);
         try
         {
             using var recording = CancellationTokenSource.CreateLinkedTokenSource(finish, cancel);
@@ -80,11 +111,47 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
             if (!finish.IsCancellationRequested) return new(ComposerMediaStatus.Failed);
             count &= ~1; // S16_LE: remove a partial sample after stopping.
             if (!HasAudibleInput(pcm.AsSpan(0, count))) return new(ComposerMediaStatus.Silent);
-            return await TranscribeAsync(pcm.AsMemory(0, count), cancel).ConfigureAwait(false);
+            // The input now belongs to the transcribe stage: clean cancellation
+            // or success clears it; only a failed transcribe offers exact retry.
+            var result = await TranscribeCapturedAsync(pcm, count, captureLanguage, cancel).ConfigureAwait(false);
+            keep = result.Retry is not null;
+            return result;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return new(ComposerMediaStatus.Canceled); }
         catch (Exception e) when (IsDeviceError(e)) { return new(ComposerMediaStatus.Failed); }
-        finally { CryptographicOperations.ZeroMemory(pcm); }
+        finally { if (!keep) CryptographicOperations.ZeroMemory(pcm); }
+    }
+
+    public async Task<ComposerVoiceResult> RetryTranscriptionAsync(RetainedComposerAudio retained, CancellationToken cancel)
+    {
+        if (retained.Take() is not { } capture) return new(ComposerMediaStatus.Canceled);
+        var transferred = false;
+        try
+        {
+            var result = await TranscribeCapturedAsync(capture.Pcm, capture.Count, capture.Language, cancel).ConfigureAwait(false);
+            transferred = result.Retry is not null;
+            return result;
+        }
+        finally
+        {
+            if (!transferred) CryptographicOperations.ZeroMemory(capture.Pcm);
+        }
+    }
+
+    private async Task<ComposerVoiceResult> TranscribeCapturedAsync(byte[] pcm, int count, string language, CancellationToken cancel)
+    {
+        ComposerVoiceResult result;
+        try
+        {
+            cancel.ThrowIfCancellationRequested();
+            result = await TranscribeAsync(pcm.AsMemory(0, count), language, cancel).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return new(ComposerMediaStatus.Canceled); }
+        catch (Exception error) when (IsDeviceError(error)) { result = new(ComposerMediaStatus.Failed); }
+        if (cancel.IsCancellationRequested) return new(ComposerMediaStatus.Canceled);
+        return result.Status == ComposerMediaStatus.Failed
+            ? result with { Retry = new(pcm, count, language) }
+            : result;
     }
 
     public async Task<ComposerScreenshotResult> CaptureScreenshotAsync(CancellationToken cancel)
@@ -134,7 +201,7 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
         finally { DeleteTemporaryDirectory(directory); }
     }
 
-    private async Task<ComposerVoiceResult> TranscribeAsync(ReadOnlyMemory<byte> pcm, CancellationToken cancel)
+    private async Task<ComposerVoiceResult> TranscribeAsync(ReadOnlyMemory<byte> pcm, string language, CancellationToken cancel)
     {
         var directory = CreateTemporaryDirectory();
         try
@@ -142,7 +209,7 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
             var output = Path.Combine(directory.FullName, "transcript");
             // whisper.cpp accepts an in-memory WAV via stdin. A local model path is required;
             // no endpoint, downloaded preset, project executable or cloud fallback is accepted.
-            string[] args = ["--model", tools.WhisperModel!, "--file", "-", "--language", "auto",
+            string[] args = ["--model", tools.WhisperModel!, "--file", "-", "--language", language,
                 "--no-timestamps", "--output-txt", "--output-file", output, "--no-prints"];
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             deadline.CancelAfter(TimeSpan.FromMinutes(2));

@@ -704,6 +704,11 @@ if (only == "native-codex-durable-starting")
     ChatControlChecks.NativeCodexDurableStarting();
     return 0;
 }
+if (only == "native-composer-dictation-retry")
+{
+    ChatControlChecks.NativeComposerDictationRetry();
+    return 0;
+}
 if (only == "native-codex-manual-resume")
 {
     ChatControlChecks.NativeCodexManualResume();

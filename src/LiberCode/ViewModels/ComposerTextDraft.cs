@@ -238,6 +238,7 @@ public sealed partial class MainWindowViewModel
     {
         // An async attachment check for an earlier visit must not send even
         // after a switch away and back to an identical, restored draft.
+        InvalidateComposerVoice();
         _composerDraftVisit++;
         if (context is null)
         {
@@ -412,6 +413,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearComposerDraftFields()
     {
+        InvalidateComposerVoice();
         CancelComposerDraftOperations(ComposerContextId);
         SetComposerDraftFields("", null, files: []);
     }
