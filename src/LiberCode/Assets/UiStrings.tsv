@@ -2189,3 +2189,8 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 定时任务 · {0}	Automation · {0}
 目标 ACP 会话当前未确认可压缩。未发送命令。	The target ACP session is not confirmed ready for compaction. No command was sent.
 当前无法压缩原 ACP 会话，草稿已保留。	Cannot compact the original ACP session now. Your draft was kept.
+打开现有工作树	Open existing worktree
+已打开现有工作树。	Opened existing worktree.
+已打开现有工作树；保留了不同于拉取请求的提交和本地修改。	Opened existing worktree; its commit differs from the pull request and local changes were kept.
+无法确认此拉取请求的现有工作树。未变更文件。	Could not confirm an existing worktree for this pull request. No files were changed.
+请先保存或关闭当前文件编辑。工作树未修改。	Save or close the current editor first. The worktree was not changed.

@@ -749,6 +749,11 @@
                                     IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ShowsOpenPullRequestLocalBranch}"
                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPullRequestLocalBranchCommand}"
                                     CommandParameter="{Binding}" />
+                            <Button x:Name="OpenExistingPullRequestWorktreeButton" Classes="soft" HorizontalAlignment="Left"
+                                    Content="{local:UiString '打开现有工作树'}"
+                                    IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ShowsOpenPullRequestLocalBranch}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenExistingPullRequestWorktreeCommand}"
+                                    CommandParameter="{Binding}" />
                             <TextBlock x:Name="PullRequestLocalCheckoutStatus" TextWrapping="Wrap" Classes="muted"
                                        Text="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PullRequestLocalCheckoutStatus}"
                                        IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasPullRequestLocalCheckoutStatus}" />
