@@ -17,13 +17,21 @@ public sealed partial class SqliteOrchestrationEngine
         return FormattableString.Invariant($"{InitializationRevision}:{schemaCookie}");
     }
 
-    private bool HasCompleteDesktopInitialization()
+    private static (DatabaseSchemaPreflight Schema, bool Initialized) ReadDesktopInitializationPreflight(string path)
     {
-        using var connection = OpenSchemaReader(DatabasePath);
+        if (!File.Exists(path)) return (new(DatabaseSchemaStatus.Missing), false);
+        using var connection = OpenSchemaReader(path);
+        // The schema version, schema cookie and receipts must come from one
+        // snapshot. Release this deferred reader before any write-side repair.
         using var read = connection.BeginTransaction(deferred: true);
         using var command = connection.CreateCommand();
         command.Transaction = read;
-        if (CheckSchemaVersion(command).Status != DatabaseSchemaStatus.Current) return false;
+        var schema = CheckSchemaVersion(command);
+        return (schema, schema.Status == DatabaseSchemaStatus.Current && HasCompleteDesktopInitialization(command));
+    }
+
+    private static bool HasCompleteDesktopInitialization(SqliteCommand command)
+    {
         // A crash after the schema transaction but before WAL setup must still
         // take the existing repair path.
         command.CommandText = "PRAGMA journal_mode;";

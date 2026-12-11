@@ -273,7 +273,7 @@ public partial class WorkspaceSidebar : UserControl
             : path;
     }
 
-    private void OpenThread(object? sender, RoutedEventArgs args)
+    private async void OpenThread(object? sender, RoutedEventArgs args)
     {
         if (_dragging is not null || sender is not Button { DataContext: ThreadRow row } target || Workspace is not { } workspace)
             return;
@@ -290,14 +290,18 @@ public partial class WorkspaceSidebar : UserControl
             PositionHighlight(origin);
             SelectionHighlight.Opacity = 1;
             Classes.Set("selectionSliding", true);
-            workspace.SelectSidebarThread(row);
+            if (!await workspace.SelectSidebarThread(row))
+            {
+                if (revision == _selectionAnimation) StopSelectionSlide();
+                return;
+            }
             Dispatcher.UIThread.Post(() => SlideSelection(row.Thread.ThreadId, origin, viewport, revision),
                 DispatcherPriority.Loaded);
             return;
         }
 
         StopSelectionSlide();
-        workspace.SelectSidebarThread(row);
+        await workspace.SelectSidebarThread(row);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

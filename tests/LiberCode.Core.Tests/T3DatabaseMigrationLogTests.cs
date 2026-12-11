@@ -74,6 +74,27 @@ public sealed class T3DatabaseMigrationLogTests : IDisposable
         Assert.Empty(observed);
     }
 
+    [Theory]
+    [InlineData("storage.desktop-initialization")]
+    [InlineData("search.visible-transcript-index-v2")]
+    [InlineData("storage.inherited-fork-turns-v1")]
+    public void ACurrentDesktopDatabaseRepairsAMissingInitializationReceipt(string receipt)
+    {
+        SeedLegacy();
+        using (var initialized = new SqliteOrchestrationEngine(Database)) { }
+        using (var connection = Connect())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DELETE FROM app_settings WHERE key = $key;";
+            command.Parameters.AddWithValue("$key", receipt);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        Assert.Equal(DatabaseSchemaStatus.Current, SqliteOrchestrationEngine.ReadSchemaPreflight(Database).Status);
+
+        using var reopened = new SqliteOrchestrationEngine(Database);
+        Assert.False(string.IsNullOrWhiteSpace(reopened.ReadSetting(receipt)));
+    }
+
     [Fact]
     public void DesktopDiagnosticMappingWritesStructuredNumbersWithoutSqlPathsOrWorkspaceValues()
     {

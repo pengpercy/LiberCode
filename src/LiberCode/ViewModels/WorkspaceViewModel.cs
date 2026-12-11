@@ -653,34 +653,48 @@ public sealed partial class MainWindowViewModel
         return name.Length == 0 ? location : name;
     }
 
-    [RelayCommand]
-    private Task SelectThreadAsync(ThreadRecord? thread) => SelectThreadAsync(thread, fromSidebar: false);
+    private int _threadSelectionRequest;
+    private (int Request, InlineFileReference File, Task<bool> Completion)? _threadSelectionFlush;
 
-    internal void SelectSidebarThread(ThreadRow row)
-    {
-        if (ActiveThread?.ThreadId != row.Thread.ThreadId && IsInspectorTextEditing &&
-            ActiveInspectorFile is not null)
-        {
-            _ = SelectThreadAsync(row.Thread, fromSidebar: true);
-            return;
-        }
-        SelectThread(row.Thread, fromSidebar: true);
-    }
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task SelectThreadAsync(ThreadRecord? thread) => SelectThreadAfterDraftAsync(thread, fromSidebar: false);
 
-    private async Task SelectThreadAsync(ThreadRecord? thread, bool fromSidebar)
+    internal Task<bool> SelectSidebarThread(ThreadRow row) => SelectThreadAfterDraftAsync(row.Thread, fromSidebar: true);
+
+    private async Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar = false)
     {
-        if (thread is null) return;
+        if (thread is null) return false;
+        var selection = ++_threadSelectionRequest;
+        // Choosing the current conversation cancels the pending destination
+        // without rebuilding the editor while its save is still in progress.
+        if (ActiveThread?.ThreadId == thread.ThreadId && _threadSelectionFlush is not null)
+            return true;
         if (ActiveThread?.ThreadId != thread.ThreadId && IsInspectorTextEditing &&
             ActiveInspectorFile is { } active)
         {
-            // The visible editor is about to leave its conversation. Complete
-            // the guarded save, or keep the current file/draft on a conflict.
-            var request = ++_inspectorOpenFileRequest;
             var owner = CaptureInspectorEditKey();
-            if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
-                owner != CaptureInspectorEditKey() || active != ActiveInspectorFile) return;
+            // Multiple navigation requests share one save. Only the latest
+            // destination can win; a conflict blocks every pending request.
+            if (_threadSelectionFlush is not { } flush || flush.Request != _inspectorOpenFileRequest ||
+                flush.File != active)
+            {
+                flush = (++_inspectorOpenFileRequest, active, FlushInspectorTextBeforeCloseAsync(active));
+                _threadSelectionFlush = flush;
+            }
+            try
+            {
+                if (!await flush.Completion || selection != _threadSelectionRequest ||
+                    flush.Request != _inspectorOpenFileRequest ||
+                    owner != CaptureInspectorEditKey() || active != ActiveInspectorFile) return false;
+            }
+            finally
+            {
+                if (_threadSelectionFlush?.Completion == flush.Completion)
+                    _threadSelectionFlush = null;
+            }
         }
         SelectThread(thread, fromSidebar);
+        return true;
     }
 
     private void SelectThread(ThreadRecord thread, bool fromSidebar = false)

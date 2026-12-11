@@ -51,7 +51,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         var index = (uint)DatabasePathComparer.GetHashCode(DatabasePath) % (uint)SchemaInitializationGates.Length;
         lock (SchemaInitializationGates[index])
         {
-            var schema = ReadSchemaPreflight(DatabasePath);
+            var (schema, desktopInitialized) = allowMigration && allowCreate
+                ? ReadDesktopInitializationPreflight(DatabasePath)
+                : (ReadSchemaPreflight(DatabasePath), false);
             if (!allowMigration || schema.Status == DatabaseSchemaStatus.Unsupported)
             {
                 RequireCurrentSchema(schema);
@@ -64,7 +66,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 if (schema.Status == DatabaseSchemaStatus.Current) return;
                 if (schema.Status != DatabaseSchemaStatus.Pending) RequireCurrentSchema(schema);
             }
-            if (allowCreate && schema.Status == DatabaseSchemaStatus.Current && HasCompleteDesktopInitialization())
+            if (desktopInitialized)
                 return;
             if (InitializeSchema(legacyWorker: !allowCreate, observeMigration))
                 EnsureJournalMode();

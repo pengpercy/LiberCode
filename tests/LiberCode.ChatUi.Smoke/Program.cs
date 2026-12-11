@@ -748,6 +748,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only is "inspector-pending-latest" or "inspector-pending-failure")
+{
+    ChatControlChecks.InspectorExistingTextSave(pendingStatus: true, pendingFailure: only == "inspector-pending-failure");
+    return 0;
+}
 if (only == "inspector-hide-flush")
 {
     ChatControlChecks.InspectorExistingTextSave(hideFlush: true);
@@ -756,6 +761,13 @@ if (only == "inspector-hide-flush")
 if (only == "inspector-tab-flush")
 {
     ChatControlChecks.InspectorExistingTextSave(tabFlush: true);
+    return 0;
+}
+if (only is "inspector-sidebar-latest" or "inspector-sidebar-conflict" or "inspector-sidebar-reselect" or "inspector-palette-latest")
+{
+    ChatControlChecks.InspectorExistingTextSave(sidebarNavigation: true,
+        sidebarConflict: only == "inspector-sidebar-conflict", sidebarReselect: only == "inspector-sidebar-reselect",
+        paletteNavigation: only == "inspector-palette-latest");
     return 0;
 }
 if (only == "inspector-thread-navigation-flush")

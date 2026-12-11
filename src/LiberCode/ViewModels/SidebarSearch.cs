@@ -178,7 +178,7 @@ public sealed partial class MainWindowViewModel
     internal bool OpenHighlightedSearchResult()
     {
         if (SearchResults.FirstOrDefault(row => row.IsHighlighted) is not { } row) return false;
-        OpenSearchResult(row);
+        OpenSearchResultCommand.Execute(row);
         return true;
     }
 
@@ -186,13 +186,14 @@ public sealed partial class MainWindowViewModel
         _delegations.FindByChild(thread.ThreadId) is null &&
         IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId);
 
-    [RelayCommand]
-    private void OpenSearchResult(SidebarSearchRow result)
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task OpenSearchResultAsync(SidebarSearchRow result)
     {
         if (!SearchResults.Contains(result) || !IsInSidebarSearchScope(result.Row.Thread)) return;
         HighlightSearchResult(result);
-        SelectSidebarThread(result.Row);
+        var query = SearchQuery;
+        if (!await SelectSidebarThread(result.Row)) return;
         if (result.Message is { } match)
-            OpenThreadFindAt(SearchQuery, match, result.Query.LiteralQuery);
+            OpenThreadFindAt(query, match, result.Query.LiteralQuery);
     }
 }
