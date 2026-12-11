@@ -368,6 +368,7 @@
                             </Button>
                             <TextBox Grid.Column="1" Classes="flat" FontSize="13" BorderThickness="0" Background="Transparent"
                                      VerticalContentAlignment="Center" MinHeight="26" Padding="4,0"
+                                     x:Name="FileTreeSearchField"
                                      PlaceholderText="{local:UiString '搜索文件'}"
                                      Text="{Binding FileTreeSearchQuery}" />
                             <Button Grid.Column="2" Classes="ghost tool" Width="26" Height="26"

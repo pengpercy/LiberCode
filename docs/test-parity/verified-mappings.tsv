@@ -1712,7 +1712,7 @@ ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3Sess
 717c937f40c74674	apps/web/src/session-logic.test.ts	1593	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生唤醒标记不计入用户提示历史；只源码有证，不声称网页 V2 投影。
 3b27b2f4cbbd73f3	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	58	partial_verified	native-escape-sidebar-batch	实际按键穿过原生会话与设置：普通 Escape 清除真实侧栏多选并保留草稿和焦点，设置及已打开的查找层优先。
 8ecef7227ce8f5b4	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	75	gap_confirmed	-	原生预览不是网页浏览器焦点专用刷新、地址和缩放快捷键路由。
-d7842d9133e79f0e	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	97	gap_confirmed	-	原生主界面查找键不按 Diff、Files 与 Preview 的当前焦点分流。
+d7842d9133e79f0e	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	97	partial_verified	native-inspector-find-routing	真实聚焦原生 Diff 不吞下查找键、不打开会话查找；Files 把焦点交给实际筛选框并保留已有查询，Composer 仍打开会话查找；未覆盖独立 Browser 面板。
 714e734000885c93	apps/web/src/shortcuts/chatRouteCommands.test.ts	31	partial_verified	WorkspaceViewModel.cs	有两个项目时原生先开选择窗口，未等价一个项目直接新建或按浏览器最近项目快捷新建。
 52476c225828047f	apps/web/src/sidebarPendingFileDropStore.test.ts	39	partial_verified	T3SidebarFileDropDraftBoundaryTests	本机草稿连续追加保序并隔离会话；侧栏不接收同样的文件拖入，也没有上游待消费队列。
 d70e8dbdbc03159d	apps/web/src/state/linkedThreadView.test.ts	52	gap_confirmed	-	原生链接面板是 PR 条目，不跟踪跨设备会话配对过程中打开偏好。

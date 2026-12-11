@@ -104,6 +104,10 @@ public partial class RightPanelTabs : UserControl
             DiffCompareTargetButton.Flyout?.Hide();
     }
 
+    internal bool TryFocusFileTreeSearch() =>
+        FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
+        FileTreeSearchField.Focus();
+
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is (nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject)

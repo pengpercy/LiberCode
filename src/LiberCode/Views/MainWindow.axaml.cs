@@ -776,6 +776,18 @@ public partial class MainWindow : Window
 
         if (!workspace.IsOverlayOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "f"))
         {
+            if (workspace.IsRightPanelOpen && Inspector.IsEffectivelyVisible && args.Source is Visual focus &&
+                (focus == Inspector || Inspector.IsVisualAncestorOf(focus)))
+            {
+                // Search the active Files tree without resetting its query. Changes has
+                // no local Find responder, so leave the key unclaimed by the window.
+                if (workspace.IsFilesTab)
+                {
+                    args.Handled = Inspector.TryFocusFileTreeSearch();
+                    return;
+                }
+                if (workspace.IsDiffTab) return;
+            }
             workspace.OpenThreadFindCommand.Execute(null);
             args.Handled = true;
             return;
