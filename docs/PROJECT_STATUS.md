@@ -4074,3 +4074,5 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 #### Accept the explicit preparing filter on the native startup phase
 
 - Both preparing and starting now find the real native Preparing state without redefining the existing starting wire label or returning running rows.
+
+- W595：再次检查且验证到同一份官方缓存包时，保留此前安全安装拒绝的提示；同版本更换摘要或换版本时清除。原生回归使用本地惰性包和模拟发布响应，不执行真实安装，也不等同上游状态接口。

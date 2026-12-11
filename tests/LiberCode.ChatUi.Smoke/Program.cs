@@ -538,6 +538,11 @@ if (only == "native-typing-history")
     ChatControlChecks.T3NativeTypingHistory();
     return 0;
 }
+if (only == "native-update-same-offer-notice")
+{
+    ChatControlChecks.UpdateSameOfferNotice();
+    return 0;
+}
 if (only == "native-update-no-offer")
 {
     ChatControlChecks.T3NativeUpdateNoOffer();

@@ -201,6 +201,7 @@ public sealed partial class MainWindowViewModel
         _lastUpdateCheck = DateTimeOffset.UtcNow;
         var previousDownload = _downloadedUpdatePath;
         var previousUpdate = _pendingUpdate;
+        var previousInstallNotice = _updateInstallNotice;
         SetUpdatePhase(UpdatePhase.Checking);
         try
         {
@@ -234,12 +235,13 @@ public sealed partial class MainWindowViewModel
             {
                 AppDiagnostics.Event("update.cache_verified");
                 _updateDownloadProgress = 100;
-                SetUpdatePhase(UpdatePhase.Ready);
+                var notice = previousUpdate is { MatchedAsset: { } previousAsset } &&
+                    previousUpdate.TagName == update.TagName && previousAsset == update.MatchedAsset &&
+                    string.Equals(previousDownload, _downloadedUpdatePath, StringComparison.Ordinal)
+                    ? previousInstallNotice : null;
                 if (OperatingSystem.IsMacOS() && File.Exists(InstallAttemptMarker(_downloadedUpdatePath)))
-                {
-                    _updateInstallNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
-                    NotifyUpdate();
-                }
+                    notice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
+                SetUpdatePresentation(UpdatePhase.Ready, notice);
                 return;
             }
             SetUpdatePhase(UpdatePhase.Available);
@@ -255,7 +257,8 @@ public sealed partial class MainWindowViewModel
             // exception text or a modal when a background refresh fails.
             _pendingUpdate = previousUpdate;
             _downloadedUpdatePath = previousDownload;
-            SetUpdatePhase(previousDownload is null ? UpdatePhase.CheckFailed : UpdatePhase.Ready);
+            SetUpdatePresentation(previousDownload is null ? UpdatePhase.CheckFailed : UpdatePhase.Ready,
+                previousDownload is null ? null : previousInstallNotice);
         }
     }
 
@@ -486,7 +489,9 @@ public sealed partial class MainWindowViewModel
         if (process.ExitCode != 0) throw new IOException("Unable to mark the downloaded installer.");
     }
 
-    private void SetUpdatePhase(UpdatePhase phase)
+    private void SetUpdatePhase(UpdatePhase phase) => SetUpdatePresentation(phase, null);
+
+    private void SetUpdatePresentation(UpdatePhase phase, string? installNotice)
     {
         _updatePhase = phase;
         if (phase != UpdatePhase.DownloadFailed)
@@ -495,7 +500,7 @@ public sealed partial class MainWindowViewModel
             _updateDownloadBusy = false;
         }
         _updateOpenFailed = false;
-        _updateInstallNotice = null;
+        _updateInstallNotice = installNotice;
         NotifyUpdate();
     }
 
