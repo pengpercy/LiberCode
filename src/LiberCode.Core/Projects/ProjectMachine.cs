@@ -72,11 +72,11 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
     // framing use this; ordinary stdout and all stderr remain UTF-8.
     internal Task<(int ExitCode, string StdOut, string StdErr)> RunLosslessLocalOutputAsync(
         string directory, string executable, IReadOnlyList<string> args, CancellationToken token,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null, int? maximumOutputBytes = null)
     {
         if (!SupportsLosslessLocalOutput) return RunAsync(directory, executable, args, token, environment: environment);
         var start = BuildLocalStartInfo(directory, executable, args, environment, OperatingSystem.IsWindows());
-        return RunProcessAsync(start, null, token, Encoding.Latin1);
+        return RunProcessAsync(start, null, token, Encoding.Latin1, maximumOutputBytes);
     }
 
     public async Task<string> HomeAsync(CancellationToken token)
@@ -207,7 +207,7 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
     }
 
     public static async Task<(int ExitCode, string StdOut, string StdErr)> RunProcessAsync(ProcessStartInfo start,
-        string? input, CancellationToken token, Encoding? stdoutEncoding = null)
+        string? input, CancellationToken token, Encoding? stdoutEncoding = null, int? maximumOutputBytes = null)
     {
         token.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
@@ -230,7 +230,7 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
                 catch (System.ComponentModel.Win32Exception) { }
             });
             var output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
-                ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token);
+                ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token, maximumOutputBytes);
             var errors = process.StandardError.ReadToEndAsync(token);
             if (input is not null)
             {
@@ -267,11 +267,26 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         }
     }
 
-    private static async Task<string> ReadEncodedOutputAsync(Stream output, Encoding encoding, CancellationToken token)
+    private static async Task<string> ReadEncodedOutputAsync(Stream output, Encoding encoding, CancellationToken token,
+        int? maximumOutputBytes)
     {
         // Do not let the Process StreamReader interpret or strip a BOM.
         using var bytes = new MemoryStream();
-        await output.CopyToAsync(bytes, token);
+        if (maximumOutputBytes is not int maximum)
+            await output.CopyToAsync(bytes, token);
+        else
+        {
+            var buffer = new byte[16 * 1024];
+            var oversized = false;
+            while (await output.ReadAsync(buffer.AsMemory(), token) is var read && read > 0)
+            {
+                if (oversized || bytes.Length + read > maximum) { oversized = true; continue; }
+                bytes.Write(buffer, 0, read);
+            }
+            // Drain excess output so the child cannot block on a full pipe.
+            // Never send the partial patch into Git's structural parser.
+            if (oversized) throw new InvalidDataException("Git output exceeds the bounded preview size.");
+        }
         return encoding.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
     }
 

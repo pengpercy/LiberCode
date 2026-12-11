@@ -2108,3 +2108,8 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 未确认 Claude 已完成压缩。草稿尚未发送。	Claude didn’t confirm context compaction. Your draft hasn’t been sent.
 未收到 Claude 的本机压缩确认，草稿尚未发送。	Claude's native compaction confirmation wasn't received. Your draft hasn’t been sent.
 未发送草稿	Unsent draft
+审阅提交	Review commit
+完整提交 ID	Full commit ID
+显示差异	Show diff
+无法读取此提交。请输入已有的完整提交 ID。	Could not read this commit. Enter a full local commit ID.
+无法读取此提交的差异。	Could not read the changes in this commit.

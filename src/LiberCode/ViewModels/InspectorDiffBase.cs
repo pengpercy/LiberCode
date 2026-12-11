@@ -131,6 +131,7 @@ public sealed partial class MainWindowViewModel
     private void StopStructuredDiff()
     {
         ResetBranchHistory();
+        ResetCommitReview();
         var old = _structuredDiffLoad;
         _structuredDiffLoad = null;
         old?.Cancel();

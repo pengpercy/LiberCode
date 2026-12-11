@@ -209,16 +209,54 @@
                                 <ItemsControl x:Name="BranchCommitsList" ItemsSource="{Binding BranchHistoryCommits}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="git:GitBranchHistoryCommit">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
-                                                <TextBlock Text="{Binding Subject}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Sha}" />
-                                                <TextBlock Grid.Column="1" Text="{Binding CommittedAt}" Classes="muted" FontSize="11" />
-                                            </Grid>
+                                            <Button Classes="ghost row" Padding="6,2" HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Stretch" Click="OpenHistoryCommitReviewClick" ToolTip.Tip="{Binding Sha}">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <TextBlock Text="{Binding Subject}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding CommittedAt}" Classes="muted" FontSize="11" />
+                                                </Grid>
+                                            </Button>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
                             <TextBlock x:Name="BranchCommitsTruncated" IsVisible="{Binding IsBranchHistoryTruncated}" Classes="muted"
                                        Text="{local:UiString '仅显示最近的 100 个提交。'}" />
+                        </StackPanel>
+                        <Button x:Name="OpenCommitReviewButton" Classes="ghost" HorizontalAlignment="Left" Margin="12,4"
+                                Content="{local:UiString '审阅提交'}" Click="OpenCommitReviewClick" />
+                        <StackPanel IsVisible="{Binding IsCommitReviewOpen}" Margin="12,3,12,10" Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <TextBox x:Name="SelectedCommitReviewInput" Classes="mono" MaxLength="64"
+                                         Text="{Binding CommitReviewInput, Mode=TwoWay}"
+                                         PlaceholderText="{local:UiString '完整提交 ID'}" />
+                                <Button x:Name="LoadSelectedCommitReviewButton" Grid.Column="1" Classes="ghost"
+                                        Content="{local:UiString '显示差异'}" Click="LoadCommitReviewClick"
+                                        IsEnabled="{Binding !IsCommitReviewBusy}" />
+                            </Grid>
+                            <TextBlock x:Name="SelectedCommitReviewRange" Classes="muted mono" Text="{Binding CommitReviewRange}"
+                                       IsVisible="{Binding !!CommitReviewRange}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding CommitReviewStatus}" Classes="muted" IsVisible="{Binding !!CommitReviewStatus}" />
+                            <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="SelectedCommitReviewFiles" ItemsSource="{Binding CommitReviewFiles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="git:GitFileDiffEntry">
+                                            <Button Classes="ghost row" Content="{Binding RelativePath}" Click="OpenCommitReviewFileClick"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <TextBox x:Name="SelectedCommitReviewPatch" Text="{Binding CommitReviewPatch, Mode=OneWay}"
+                                     Classes="mono" IsVisible="{Binding !!CommitReviewPatch}" IsReadOnly="True" AcceptsReturn="True" MaxHeight="220" />
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding !!CommitReviewVersions}">
+                                <TextBox x:Name="SelectedCommitReviewOldContents" Text="{Binding CommitReviewVersions.OldContents, Mode=OneWay}"
+                                         Classes="mono" IsReadOnly="True" AcceptsReturn="True" MaxHeight="180"
+                                         AutomationProperties.Name="{local:UiString '基准版本'}" />
+                                <TextBox x:Name="SelectedCommitReviewNewContents" Grid.Column="1" Text="{Binding CommitReviewVersions.NewContents, Mode=OneWay}"
+                                         Classes="mono" IsReadOnly="True" AcceptsReturn="True" MaxHeight="180"
+                                         AutomationProperties.Name="{local:UiString '当前版本'}" />
+                            </Grid>
                         </StackPanel>
                         <TextBlock Text="{Binding DiffHunkFeedback}" Classes="muted" TextWrapping="Wrap"
                                    Margin="12,6" FontSize="12" IsVisible="{Binding !!DiffHunkFeedback}" />
