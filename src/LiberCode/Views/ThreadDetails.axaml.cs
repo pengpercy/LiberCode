@@ -65,6 +65,14 @@ public partial class ThreadDetails : UserControl
     private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args) =>
         await PublishGitAsync(includeCommit: true);
 
+    private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
+        GitActionsDropdownButton.Flyout?.Hide();
+        await workspace.CreateDetailsSelectedCommitAsync(plan => PreviewDialog.ConfirmGitSelectedCommitAsync(owner, plan),
+            () => owner.IsVisible && ReferenceEquals(DataContext, workspace) && ReferenceEquals(PublicationOwner(), owner));
+    }
+
     private async void RunInitialCommitClick(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;

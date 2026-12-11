@@ -220,6 +220,9 @@
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
                                     <StackPanel Width="202" Spacing="1">
+                                        <Button x:Name="DetailsSelectedCommitButton" Classes="ghost row" Height="28" Padding="8,0"
+                                                CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '仅提交选中文件'}" Click="RunSelectedCommitClick" />
                                         <Button x:Name="DetailsInitialCommitButton" Classes="ghost row" Height="28" Padding="8,0"
                                                 CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '创建首次本地提交'}" Click="RunInitialCommitClick" />

@@ -225,14 +225,14 @@ public sealed class GitInitialCommit
         return files.AsReadOnly();
     }
 
-    private static async Task<string?> OutputAsync(string checkout, string[] args, CancellationToken ct, string? gitDir = null)
+    internal static async Task<string?> OutputAsync(string checkout, string[] args, CancellationToken ct, string? gitDir = null)
     {
         var raw = await GitAsync(checkout, args, ct, gitDir);
         return raw.ExitCode == 0 ? raw.StdOut.TrimEnd('\r', '\n') : null;
     }
 
-    private static Task<(int ExitCode, string StdOut, string StdErr)> GitAsync(string checkout,
-        string[] args, CancellationToken ct, string? gitDir = null)
+    internal static Task<(int ExitCode, string StdOut, string StdErr)> GitAsync(string checkout,
+        string[] args, CancellationToken ct, string? gitDir = null, string? input = null)
     {
         var start = new ProcessStartInfo("git") { WorkingDirectory = checkout };
         foreach (var key in start.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
@@ -250,13 +250,13 @@ public sealed class GitInitialCommit
             start.ArgumentList.Add("--work-tree=" + checkout);
         }
         foreach (var value in args) start.ArgumentList.Add(value);
-        return ProjectMachine.RunProcessAsync(start, null, ct);
+        return ProjectMachine.RunProcessAsync(start, input, ct);
     }
 
     internal static bool ValidMessage(string message) => !string.IsNullOrWhiteSpace(message) && message.Length <= 4000 &&
         !message.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
 
-    private static bool IsObjectId(string? id) => id is { Length: 40 or 64 } && id.All(char.IsAsciiHexDigit);
-    private static bool Expected(Exception error) => error is IOException or UnauthorizedAccessException or
+    internal static bool IsObjectId(string? id) => id is { Length: 40 or 64 } && id.All(char.IsAsciiHexDigit);
+    internal static bool Expected(Exception error) => error is IOException or UnauthorizedAccessException or
         ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception;
 }

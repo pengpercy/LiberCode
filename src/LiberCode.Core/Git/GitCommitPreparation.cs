@@ -134,7 +134,7 @@ public sealed class GitCommitPreparation
         string checkout, string gitDir, string index, CancellationToken token)
     {
         if (Exists(index + ".lock")) return (GitCommitPreparationStatus.IndexBusy, null);
-        if (Operations.Any(operation => Exists(Path.Combine(gitDir, operation))))
+        if (HasOperationInProgress(gitDir))
             return (GitCommitPreparationStatus.Unsupported, null);
         if (!Exists(index)) return (GitCommitPreparationStatus.NoStagedChanges, null);
 
@@ -192,6 +192,9 @@ public sealed class GitCommitPreparation
         try { return Utf8.GetByteCount(message) <= 64 * 1024; }
         catch (EncoderFallbackException) { return false; }
     }
+
+    internal static bool HasOperationInProgress(string gitDirectory) =>
+        Operations.Any(operation => Exists(Path.Combine(gitDirectory, operation)));
 
     private static bool Exists(string path)
     {
