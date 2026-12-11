@@ -470,11 +470,13 @@
                         </Button>
                         <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '拉取请求'}" AutomationProperties.Name="{local:UiString '拉取请求'}"
+                                IsVisible="{Binding Settings.ShowSidebarPullRequests}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Pull requests">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="BranchIcon" />
                         </Button>
                         <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '议题'}" AutomationProperties.Name="{local:UiString '议题'}"
+                                IsVisible="{Binding Settings.ShowSidebarIssues}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Issues">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="IssueIcon" />
                         </Button>
@@ -485,6 +487,7 @@
                         </Button>
                         <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '用量'}" AutomationProperties.Name="{local:UiString '用量'}"
+                                IsVisible="{Binding Settings.ShowSidebarUsage}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="用量">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="ChartIcon" />
                         </Button>

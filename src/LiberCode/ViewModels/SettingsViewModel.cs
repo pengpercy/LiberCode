@@ -21,6 +21,7 @@ public sealed partial class SettingsPage(string name, string label, IReadOnlyLis
     public string Heading => UiText.T(Label);
     public bool SupportsScope => Name == "Threads";
     public bool IsKeybindingsSection => Name == "Keybindings";
+    public bool IsAppearanceSection => Name == "Appearance";
     public bool IsProviderSection => Name == "Providers";
     public bool IsProjectSection => Name == "Projects";
     public bool IsScheduledTasksSection => Name == "Scheduled Tasks";

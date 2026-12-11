@@ -128,6 +128,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
         var projectOrderStore = PersistentEngine;
+        Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
+            projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
         InitializeNewThreadProjectPickerOrder();

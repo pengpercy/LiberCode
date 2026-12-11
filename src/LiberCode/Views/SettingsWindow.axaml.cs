@@ -360,6 +360,13 @@ public partial class SettingsWindow : Window
 
     private void OpenScopeMenu(object? sender, EventArgs args) => _scopeMenu = sender as Flyout;
 
+    private Flyout? _sidebarNavigationMenu;
+    private void OpenSidebarNavigationMenu(object? sender, EventArgs args) => _sidebarNavigationMenu = sender as Flyout;
+    private void CloseSidebarNavigationMenu(object? sender, EventArgs args)
+    {
+        if (ReferenceEquals(sender, _sidebarNavigationMenu)) _sidebarNavigationMenu = null;
+    }
+
     private void PrepareDropdownFlyout(object? sender, EventArgs args)
     {
         if (sender is not PopupFlyoutBase flyout) return;
@@ -392,6 +399,13 @@ public partial class SettingsWindow : Window
 
     private void HandleSettingsKeyboard(object? sender, KeyEventArgs args)
     {
+        if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None &&
+            _sidebarNavigationMenu is { IsOpen: true } navigation)
+        {
+            navigation.Hide();
+            args.Handled = true;
+            return;
+        }
         if (ProjectIconOverlay.IsVisible)
         {
             if (args.Key == Key.Escape && !args.Handled)

@@ -1145,7 +1145,7 @@ e2e6bb27bdf15be8	apps/web/src/components/settings/SecretProviderDialog.logic.tes
 7c78c449dd2d9752	apps/web/src/components/settings/SettingsPanels.logic.test.ts	14	gap_confirmed	-	本地目前没有可编辑的自动收尾天数。
 9f0648fa9a594ce4	apps/web/src/components/settings/SettingsPanels.logic.test.ts	26	gap_confirmed	-	同编辑器不存在，不能验证无效输入回退。
 0df58398828df8e5	apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx	24	partial_verified	native-settings-search-composition	原生输入法预编辑键不提交或导航；合成夹具不等同真实 OS 或 DOM 的 defaultPrevented。
-dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	gap_confirmed	-	原生固定入口无网页菜单中的按项隐藏、已启用计数或恢复默认。
+dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.browser.test.tsx	20	verified	SidebarNavigationPreferencesTests; native-sidebar-navigation-preferences	原生 Appearance 菜单可逐项切换三种侧栏入口，菜单保持打开，Escape 关闭菜单而非设置窗口，恢复显示后按钮隐藏；本机设置实际经独立 SQLite 连接复核。
 5c3698b51ff33b35	apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts	20	gap_confirmed	-	无扩展登录后的设置恢复。
 33044c53363415a4	apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts	31	gap_confirmed	-	无对应安装向导的捕获权限步骤。
 6c9e2bf8293b6442	apps/web/src/components/settings/SnapShotSetupDialog.logic.test.ts	43	gap_confirmed	-	无修改捕获快捷键后显式保存的界面门槛。
