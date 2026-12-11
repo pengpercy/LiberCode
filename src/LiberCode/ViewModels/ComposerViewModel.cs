@@ -1174,6 +1174,13 @@ public sealed partial class MainWindowViewModel
             if (action is null && selections.Count == 1 && selections[0].Driver == ProviderDriverKind.Claude &&
                 ActiveThread is not null && !submission.FreshContextRequested)
                 submission = submission with { AuthorizesClaudeTitleSync = true };
+            if (action is null && selections.Count == 1 && selections[0].Driver == ProviderDriverKind.AcpRegistry &&
+                originatingThread is not null && ActiveThread?.ThreadId == originatingThread && !originatedDuringRun &&
+                originatingRun is null && !submission.FreshContextRequested && !IsScheduledWorker &&
+                submission.Attachments.Count == 0 && submission.ReplyTo is null && submission.Actions.Count == 0 &&
+                !submission.Text.TrimStart().StartsWith('/') &&
+                SelectedProvider is { Configuration.AcpV2Preview: true, Configuration.RemoteHost.Length: 0 })
+                submission = submission with { AcpBusyRetryIntent = new(originatingThread, originatingVisit, selections[0]) };
             SendPreviewTurn(submission, selections);
         }
         ComposerDispatchAccepted?.Invoke();

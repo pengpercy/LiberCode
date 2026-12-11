@@ -10,6 +10,8 @@ internal sealed record AcpCompactComposerIntent(string ThreadId, long Visit, Mod
     internal bool Settled { get; set; }
 }
 
+internal sealed record AcpManualBusyRetryIntent(string ThreadId, long Visit, ModelSelection Selection);
+
 public sealed partial class MainWindowViewModel
 {
     private async Task SendNativeAcpCompactAsync(string? action, string rawText)

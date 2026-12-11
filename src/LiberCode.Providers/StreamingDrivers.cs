@@ -116,6 +116,7 @@ public sealed record ProviderTurnRequest(
     public ClaudeTitleSyncIntent? ClaudeTitleSync { get; init; }
     public bool ExplicitAcpCompaction { get; init; }
     public Func<bool>? ConfirmExplicitAcpCompaction { get; init; }
+    public Func<bool>? ConfirmManualAcpBusyRetry { get; init; }
 }
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,

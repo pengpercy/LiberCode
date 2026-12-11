@@ -31,6 +31,7 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     internal ScheduledPromptOrigin? ScheduledPrompt { get; init; }
     internal ParkedQueuedEditRecovery? ParkedQueueEdit { get; init; }
     internal AcpCompactComposerIntent? AcpCompactIntent { get; init; }
+    internal AcpManualBusyRetryIntent? AcpBusyRetryIntent { get; init; }
     internal bool AuthorizesClaudeTitleSync { get; init; }
     internal bool IsUnattendedSchedule { get; init; }
     internal bool IsWebhookSchedule { get; init; }

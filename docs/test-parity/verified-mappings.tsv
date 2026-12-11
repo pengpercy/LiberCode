@@ -8849,7 +8849,7 @@ a65cda530ac5f78f	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	
 c906e4f0da63c353	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5218	verified	AcpPreviewPromptInactivityTests.OnlyOwnedProgressExtendsTheDeadlineAndNextExplicitTurnCanResume	本机合成 ACP：仅匹配会话的实质进展刷新静默期限；到期前 1ms 拒绝其他提交，单次超时后同会话显式续接完成，两次进程启动。
 94839f21dd541df0	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5255	partial_verified	AcpPreviewPromptInactivityTests	实际惰性 ACP 进程和双时钟模拟：休眠不扣本轮清醒预算，实际到期后仍可显式续跑；Windows 使用无偏清醒时钟，未在 Windows 设备合盖实测。
 8b83e49bf4f87e2a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5307	partial_verified		AcpClientDriver 会结束启动计时并能投影工具终态，未按工具活动暂停及重置空闲期限。
-20f92d14f2b3167e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5345	gap_confirmed		AcpPreviewTurn 发送单次提示并不在不确定时重发；无明确忙碌拒绝后的延迟重试。
+20f92d14f2b3167e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5345	verified	AcpPreviewPromptInactivityTests.ExplicitResumedAcpFollowUpRetriesOnlyOneConfirmedBusyRefusal; native-acp-manual-busy-retry	真实本机 ACP 线协议：首轮完成，明确手动跟进收到精确忙碌拒收，同一原生会话、进程、文字和幂等键在一分钟到期后只重传一次；旧回执、授权变化或其他错误均不重传。
 50ebf28e157396d6	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5422	partial_verified		AcpClientDriver 在结果前退出发错误并清理连接；无替代提示独立静默超时且后续轮完成的组合。
 cf564dbaf553d6c9	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5458	partial_verified	AcpToolTerminalSettlementTests.FailingPromptSettlesOnlyStillOpenToolsBeforeReportingFailure	真实本地合成 ACP 流在 RPC 错误或退出前结束同会话仍开的工具项，已结束/其他会话项不受影响；仅原生 ACP v1 活动显示。
 6d103aff86e0c88b	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5508	gap_confirmed		MessageActions 有本地历史分叉；AcpPreviewTurn 只新建或精确续接，不协商及投影 ACP 原生分叉。

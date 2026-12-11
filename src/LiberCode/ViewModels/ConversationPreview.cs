@@ -677,6 +677,40 @@ public sealed partial class MainWindowViewModel
                 throw new InvalidOperationException(blocked);
             }
             requestedNativeSessionId = handoff.NativeSessionId;
+            var manualBusyRetry = submission.AcpBusyRetryIntent is { } manualAcp &&
+                manualAcp.ThreadId == id && manualAcp.Selection == selection && usingAcpPreview && launch.Remote is null &&
+                !fresh && !externallyTriggeredSchedule && !submission.IsAgentWake && submission.ComposerQueueId is null &&
+                inbound is null && delegatedTask is null && command is null && acpCompactIntent is null &&
+                thread.RuntimeMode == RuntimeMode.FullAccess && thread.InteractionMode == InteractionMode.Default &&
+                handoff.Context is null && checkpoint is { ImportedAnchor: false } manualAcpAnchor &&
+                requestedNativeSessionId == manualAcpAnchor.SessionId && contextHistory.Any(item =>
+                    item.TurnId == manualAcpAnchor.LastTurnId && !item.IsInherited &&
+                    item.Execution is { Started: true, NativeSessionConfirmed: true, Status: ThreadStatus.Completed } execution &&
+                    execution.Selection == selection && execution.SessionScope == scope);
+
+            bool OwnsManualAcpBusyRetry()
+            {
+                // The ordinary Composer owns this pipeline on the dispatcher.
+                // An off-dispatcher worker is not a substitute for that authority.
+                if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess() || !manualBusyRetry ||
+                    submission.AcpBusyRetryIntent is not { } intent || intent.Visit != _composerDraftVisit ||
+                    token.IsCancellationRequested || !OwnsProviderRun(id, run) || IsOrchestrationClosing ||
+                    _archivedThreads.Contains(id) || CurrentSelection() != intent.Selection ||
+                    ActiveThread is not { } current || current.ThreadId != id ||
+                    current.RuntimeMode != RuntimeMode.FullAccess || current.InteractionMode != InteractionMode.Default)
+                    return false;
+                try
+                {
+                    RequireExecutionRoute(current, selection, currentRoute.Route);
+                    RequireTurnWorkspacePath(current, preparedWorkspace);
+                    return string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal) &&
+                        _engine.GetThread(id) is { } latest &&
+                        ProviderHandoffPlanner.FindCheckpoint(latest.Turns, scope, continuationScope) == checkpoint;
+                }
+                catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or
+                    System.Data.Common.DbException) { return false; }
+            }
+
             carriesProvenExactAnchor = requestedNativeSessionId is not null &&
                 (usageRetry is not null || checkpoint is { ImportedAnchor: false } anchor &&
                     contextHistory.Any(item => item.TurnId == anchor.LastTurnId && item.Execution?.SessionScope == scope));
@@ -836,7 +870,7 @@ public sealed partial class MainWindowViewModel
                     steerOwner.Register(registration);
                     NotifyNativeSteerAvailability(id);
                 },
-                RequireExactResume: explicitlyRequestedAcpCompact || explicitClaudeCompaction is not null || manualResume is not null || usageRetry is not null ||
+                RequireExactResume: manualBusyRetry || explicitlyRequestedAcpCompact || explicitClaudeCompaction is not null || manualResume is not null || usageRetry is not null ||
                     (managedAntigravity || usingMuseNative) && handoff.NativeSessionId is not null ||
                     usingManagedPi && command == "compact",
                 CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null,
@@ -858,7 +892,8 @@ public sealed partial class MainWindowViewModel
                 StartupBoundary = startupOwner?.Gate,
                 ClaudeTitleSync = claudeTitleSync,
                 ExplicitAcpCompaction = explicitlyRequestedAcpCompact,
-                ConfirmExplicitAcpCompaction = acpCompactIntent is null ? null : OwnsAuthorizedAcpCompact
+                ConfirmExplicitAcpCompaction = acpCompactIntent is null ? null : OwnsAuthorizedAcpCompact,
+                ConfirmManualAcpBusyRetry = manualBusyRetry ? OwnsManualAcpBusyRetry : null
             };
             if (IsProjectProviderDisabled(thread.ProjectId, selection.InstanceId))
                 throw new InvalidOperationException(ProjectProviderDisabledFeedback(selection.InstanceId));

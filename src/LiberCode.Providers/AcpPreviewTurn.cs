@@ -14,6 +14,8 @@ namespace LiberCode.Providers;
 public sealed partial class AcpClientDriver
 {
     internal TimeProvider PreviewPromptTimeProvider { get; init; } = TimeProvider.System;
+    internal TimeProvider PreviewBusyRetryTimeProvider { get; init; } = TimeProvider.System;
+    private const int PreviewPromptRequestId = 3, PreviewPromptRetryRequestId = 7;
     internal Func<TimeSpan>? PreviewPromptAwakeNow { get; init; }
     private readonly ConcurrentDictionary<string, byte> _activePreviewOwners = new(StringComparer.Ordinal);
 
@@ -95,7 +97,16 @@ public sealed partial class AcpClientDriver
         var drain = process.StandardError.BaseStream.CopyToAsync(Stream.Null, drainLifetime.Token);
         var frames = new ProviderStartupFrameReader(process.StandardOutput, maximumCharacters: 256 * 1024);
         var permissionState = new PreviewPermissionState();
-        await using var output = new ProviderLineReader(frames.ReadStartupLineAsync, ct, permissionState.Observe);
+        var busyRetry = request.ConfirmManualAcpBusyRetry is not null && !remote && !compact &&
+            request.RequireExactResume && request.ResumeSessionId is { } retrySession &&
+            ProviderSessionCheckpoint.IsNativeSessionId(retrySession) &&
+            !string.IsNullOrEmpty(request.ConversationOwnerId) && pictures.Count == 0
+            ? new PreviewBusyRetryFence(retrySession) : null;
+        await using var output = new ProviderLineReader(frames.ReadStartupLineAsync, ct, (line, approvals) =>
+        {
+            busyRetry?.Observe(line);
+            permissionState.Observe(line, approvals);
+        });
         var writer = process.StandardInput;
         var submitted = false;
         var completed = false;
@@ -241,11 +252,14 @@ public sealed partial class AcpClientDriver
                 yield break;
             }
 
-            var prompt = BuildPreviewPrompt(request.Prompt, sessionId!, encodedPictures);
+            var promptRpcId = PreviewPromptRequestId;
+            var promptKey = Guid.NewGuid().ToString("D");
+            var prompt = BuildPreviewPrompt(request.Prompt, sessionId!, encodedPictures, promptRpcId, promptKey);
             permissionState.SetSession(sessionId!);
             using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId!);
             submitted = true; // On an interrupted write, receipt is still ambiguous; never resend.
             await using var inactivity = new AcpPromptInactivity(PreviewPromptTimeProvider, ct, PreviewPromptAwakeNow);
+            if (busyRetry is not null && sessionId == request.ResumeSessionId) busyRetry.Arm();
             await SendAsync(writer, prompt, ct);
             if (initialized.Field("capabilities").Field("session").ValueKind == JsonValueKind.Object &&
                 (Kind != ProviderDriverKind.Antigravity || CanAttemptManagedAntigravityResume(request.Launch)))
@@ -294,12 +308,60 @@ public sealed partial class AcpClientDriver
                     continue;
                 }
                 if (await AnswerPreviewRequestAsync(writer, frame, ct)) continue;
-                if (frame.IsResponse(3))
+                if (frame.IsResponse(promptRpcId))
                 {
                     if (AcpRegistryUsageLimit.ReadPromptError(Kind, request.Configuration?.RegistryAgentId, frame) is { } registryLimit)
                     {
                         yield return new(ProviderStreamEventKind.Error, "Mistral Vibe 已达到用量限制。", UsageLimit: registryLimit);
                         yield break;
+                    }
+                    if (promptRpcId == PreviewPromptRequestId && busyRetry is not null &&
+                        sessionId == request.ResumeSessionId && acceptedMessage is null && echoedMessage is null &&
+                        !active && stopReason is null && pendingText.Count == 0 && IsExactPreviewBusyRefusal(frame))
+                    {
+                        // A correlated refusal with no receipt is not a run
+                        // to cancel while we are merely waiting to try again.
+                        submitted = false;
+                        inactivity.Pause();
+                        using var retryLifetime = CancellationTokenSource.CreateLinkedTokenSource(ct, output.Disconnected);
+                        var sameTransport = true;
+                        try
+                        {
+                            await Task.Delay(TimeSpan.FromMinutes(1), PreviewBusyRetryTimeProvider, retryLifetime.Token);
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested &&
+                                                                 output.Disconnected.IsCancellationRequested)
+                        {
+                            sameTransport = false;
+                        }
+                        ct.ThrowIfCancellationRequested();
+
+                        // Preserve the logical idempotency key. Only the wire
+                        // response correlation changes on the one possible retry.
+                        var retryPrompt = BuildPreviewPrompt(request.Prompt, sessionId!, encodedPictures,
+                            PreviewPromptRetryRequestId, promptKey);
+                        // Leave the pump free to record delivery while the
+                        // foreground application checks its exact current route.
+                        var permitted = sameTransport && !retryLifetime.IsCancellationRequested &&
+                            request.ConfirmManualAcpBusyRetry?.Invoke() == true;
+                        var attempt = permitted ? busyRetry.TryBeginRetry(
+                            () => !retryLifetime.IsCancellationRequested,
+                            () =>
+                            {
+                                submitted = true;
+                                return SendAsync(writer, retryPrompt, retryLifetime.Token);
+                            }) : null;
+                        if (attempt is null)
+                        {
+                            yield return PreviewError("ACP 智能体仍在处理上一个请求。没有重发跟进消息。");
+                            yield break;
+                        }
+                        // Once the write starts its result is uncertain until
+                        // this exact second RPC is acknowledged. Never retry again.
+                        await attempt;
+                        promptRpcId = PreviewPromptRetryRequestId;
+                        inactivity.ObserveProgress();
+                        continue;
                     }
                     if (HasRpcError(frame) || frame.Field("result").Text("messageId") is not { Length: > 0 and <= 512 } acknowledged ||
                         acceptedMessage is not null && acceptedMessage != acknowledged)
@@ -475,18 +537,19 @@ public sealed partial class AcpClientDriver
         return result;
     }
 
-    private static string BuildPreviewPrompt(string text, string sessionId, IReadOnlyList<(string Mime, byte[] Image)> pictures)
+    private static string BuildPreviewPrompt(string text, string sessionId,
+        IReadOnlyList<(string Mime, byte[] Image)> pictures, int rpcId, string idempotencyKey)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartObject();
             json.WriteString("jsonrpc", "2.0");
-            json.WriteNumber("id", 3);
+            json.WriteNumber("id", rpcId);
             json.WriteString("method", "session/prompt");
             json.WriteStartObject("params");
             json.WriteString("sessionId", sessionId);
-            json.WriteString("idempotencyKey", Guid.NewGuid().ToString("D"));
+            json.WriteString("idempotencyKey", idempotencyKey);
             json.WriteStartArray("prompt");
             json.WriteStartObject();
             json.WriteString("type", "text");

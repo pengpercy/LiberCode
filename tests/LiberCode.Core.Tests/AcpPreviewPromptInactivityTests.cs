@@ -161,6 +161,167 @@ public sealed class AcpPreviewPromptInactivityTests
         }
     }
 
+    [Theory]
+    [InlineData("exact", true, true)]
+    [InlineData("wrong-code", false, false)]
+    [InlineData("already-acked", false, false)]
+    [InlineData("revoked", true, false)]
+    public async Task ExplicitResumedAcpFollowUpRetriesOnlyOneConfirmedBusyRefusal(string mode, bool expectsTimer, bool expectsRetry)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string native = "fixture-session", firstText = "complete the first fixture turn",
+            followUpText = "the original explicit follow-up, unchanged";
+        var root = Directory.CreateTempSubdirectory("libercode-acp-busy-retry-");
+        using var safety = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        Task<List<ProviderStreamEvent>>? followUp = null;
+
+        try
+        {
+            var executable = await ExecutableFixture.WriteAsync(Path.Combine(root.FullName, "fixture"), """
+                #!/bin/sh
+                IFS= read -r initialize || exit 11
+                printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":2,"info":{"name":"fixture","version":"1"},"capabilities":{"session":{}}}}'
+                IFS= read -r session || exit 12
+                update() {
+                  printf '%s\n' "{\"jsonrpc\":\"2.0\",\"method\":\"session/update\",\"params\":{\"sessionId\":\"fixture-session\",\"update\":$1}}"
+                }
+                complete() {
+                  printf '{"jsonrpc":"2.0","id":%s,"result":{"messageId":"%s"}}\n' "$1" "$2"
+                  update "{\"sessionUpdate\":\"user_message\",\"messageId\":\"$2\"}"
+                  update '{"sessionUpdate":"state_update","state":"running"}'
+                  update '{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn"}'
+                }
+                if [ ! -f first.prompt ]; then
+                  printf '%s\n' "$session" > first.session
+                  printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"fixture-session"}}'
+                  IFS= read -r first || exit 13
+                  printf '%s\n' "$first" > first.prompt
+                  complete 3 first-message
+                  exit 0
+                fi
+                printf '%s\n' "$session" > followup.session
+                update '{"sessionUpdate":"state_update","state":"idle"}'
+                printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"fixture-session"}}'
+                IFS= read -r followup || exit 14
+                printf '%s\n' "$followup" > followup.pending
+                mv followup.pending followup.prompt
+                if [ "$FIXTURE_BUSY_MODE" = already-acked ]; then
+                  printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"messageId":"already-accepted"}}'
+                fi
+                code=-32603
+                if [ "$FIXTURE_BUSY_MODE" = wrong-code ]; then code=-32000; fi
+                printf '{"jsonrpc":"2.0","id":3,"error":{"code":%s,"message":"Agent is already processing. Use steer() or followUp() to queue messages, or wait for completion."}}\n' "$code"
+                if IFS= read -r retried; then
+                  case "$retried" in
+                    *'"method":"session/prompt"'*)
+                      printf '%s\n' "$retried" > retried.prompt
+                      complete 7 followup-message ;;
+                    *) printf '%s\n' "$retried" > non-prompt.after-refusal ;;
+                  esac
+                fi
+                """);
+
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var driver = new AcpClientDriver(ProviderDriverKind.AcpRegistry);
+            var retryClock = new PromptClock();
+            typeof(AcpClientDriver).GetProperty("PreviewBusyRetryTimeProvider", hidden)?.SetValue(driver, retryClock);
+            var ownerStillAuthorized = 1;
+            Func<bool> authorize = () => Volatile.Read(ref ownerStillAuthorized) == 1;
+
+            var first = await CollectAsync(firstText, null);
+            Assert.Single(first, evt => evt.Kind == ProviderStreamEventKind.Completed);
+            Assert.DoesNotContain(first, evt => evt.Kind == ProviderStreamEventKind.Error);
+            using var firstSession = Read("first.session");
+            Assert.Equal("session/new", firstSession.RootElement.GetProperty("method").GetString());
+            using var firstPrompt = Read("first.prompt");
+            var firstSent = AssertPrompt(firstPrompt.RootElement, 3, firstText);
+
+            followUp = CollectAsync(followUpText, native);
+            while (!File.Exists(Path.Combine(root.FullName, "followup.prompt")))
+            {
+                if (followUp.IsCompleted)
+                    Assert.True(File.Exists(Path.Combine(root.FullName, "followup.prompt")),
+                        "the original second prompt must reach the exact resumed native session");
+                await Task.Delay(10, safety.Token);
+            }
+            using var resumed = Read("followup.session");
+            Assert.Equal("session/resume", resumed.RootElement.GetProperty("method").GetString());
+            Assert.Equal(native, resumed.RootElement.GetProperty("params").GetProperty("sessionId").GetString());
+            using var originalFollowUp = Read("followup.prompt");
+            var retainedKey = AssertPrompt(originalFollowUp.RootElement, 3, followUpText);
+            Assert.NotEqual(firstSent, retainedKey);
+
+            if (expectsTimer)
+            {
+                var armed = retryClock.NextArmAsync(safety.Token).AsTask();
+                var observed = await Task.WhenAny(armed, followUp);
+                Assert.True(ReferenceEquals(armed, observed),
+                    "the exact native busy refusal must arm the one-minute follow-up retry instead of settling as an error");
+                Assert.Equal(TimeSpan.FromMinutes(1), await armed);
+                if (mode == "revoked") Volatile.Write(ref ownerStillAuthorized, 0);
+                retryClock.Advance(TimeSpan.FromMinutes(1) - TimeSpan.FromMilliseconds(1));
+                Assert.False(retryClock.DeadlineFired);
+                Assert.False(followUp.IsCompleted);
+                Assert.False(File.Exists(Path.Combine(root.FullName, "retried.prompt")));
+                retryClock.Advance(TimeSpan.FromMilliseconds(1));
+                Assert.True(retryClock.DeadlineFired);
+            }
+
+            var terminal = await followUp;
+            if (expectsRetry)
+            {
+                Assert.Single(terminal, evt => evt.Kind == ProviderStreamEventKind.Completed);
+                Assert.DoesNotContain(terminal, evt => evt.Kind == ProviderStreamEventKind.Error);
+                using var secondWrite = Read("retried.prompt");
+                Assert.Equal(retainedKey, AssertPrompt(secondWrite.RootElement, 7, followUpText));
+            }
+            else
+            {
+                Assert.Single(terminal, evt => evt.Kind == ProviderStreamEventKind.Error);
+                Assert.DoesNotContain(terminal, evt => evt.Kind == ProviderStreamEventKind.Completed);
+                Assert.False(File.Exists(Path.Combine(root.FullName, "retried.prompt")));
+            }
+            Assert.False(retryClock.TryReadArm(out _));
+
+            async Task<List<ProviderStreamEvent>> CollectAsync(string text, string? resume)
+            {
+                var request = new ProviderTurnRequest(root.FullName, text,
+                    new("fixture", ProviderDriverKind.AcpRegistry, "default", ""), RuntimeMode.FullAccess, InteractionMode.Default,
+                    new(executable, [], new Dictionary<string, string> { ["FIXTURE_BUSY_MODE"] = mode }),
+                    new(AcpV2Preview: true), ResumeSessionId: resume, ConversationOwnerId: "fixture-owner")
+                    { RequireExactResume = resume is not null };
+                if (resume is not null) typeof(ProviderTurnRequest).GetProperty("ConfirmManualAcpBusyRetry")?.SetValue(request, authorize);
+                var events = new List<ProviderStreamEvent>();
+                await foreach (var evt in driver.ExecuteTurnAsync(request, safety.Token)) events.Add(evt);
+                return events;
+            }
+            JsonDocument Read(string file) => JsonDocument.Parse(File.ReadAllText(Path.Combine(root.FullName, file)));
+            static string AssertPrompt(JsonElement frame, int expectedId, string text)
+            {
+                Assert.Equal(expectedId, frame.GetProperty("id").GetInt32());
+                Assert.Equal("session/prompt", frame.GetProperty("method").GetString());
+                var args = frame.GetProperty("params");
+                Assert.Equal("fixture-session", args.GetProperty("sessionId").GetString());
+                var item = Assert.Single(args.GetProperty("prompt").EnumerateArray());
+                Assert.Equal("text", item.GetProperty("type").GetString());
+                Assert.Equal(text, item.GetProperty("text").GetString());
+                var key = args.GetProperty("idempotencyKey").GetString();
+                Assert.True(Guid.TryParse(key, out _));
+                return key!;
+            }
+        }
+        finally
+        {
+            await safety.CancelAsync();
+            if (followUp is not null)
+            {
+                try { await followUp; }
+                catch (OperationCanceledException) when (safety.IsCancellationRequested) { }
+            }
+            root.Delete(recursive: true);
+        }
+    }
+
     private sealed class PromptClock : TimeProvider
     {
         private readonly object _gate = new();
