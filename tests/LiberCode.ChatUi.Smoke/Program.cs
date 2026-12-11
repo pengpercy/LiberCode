@@ -69,6 +69,11 @@ if (only == "native-pull-keeps-selected-branch")
     ChatControlChecks.PullKeepsSelectedBranch();
     return 0;
 }
+if (only == "native-pull-restores-configured-upstream")
+{
+    ChatControlChecks.PullCurrentUpstream(missingTracking: true);
+    return 0;
+}
 if (only == "native-pull-current-upstream")
 {
     ChatControlChecks.PullCurrentUpstream();

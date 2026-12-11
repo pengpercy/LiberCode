@@ -534,7 +534,7 @@ public sealed partial class MainWindowViewModel
             DetailsGitFeedback = UiText.T("正在拉取…");
             var (ok, err) = await RunQuickGitAsync(checkout, ["pull"]);
             if (!MatchesView()) return;
-            DetailsGitFeedback = ok ? UiText.T("拉取成功。") : err;
+            DetailsGitFeedback = ok && err.Length == 0 ? UiText.T("拉取成功。") : err;
             RefreshThreadDetails();
         }
         catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
@@ -557,14 +557,23 @@ public sealed partial class MainWindowViewModel
                 ["LC_ALL"] = "C",
                 ["GIT_TERMINAL_PROMPT"] = "0"
             };
+            string? upstreamLabel = null;
             if (args is ["pull"] && await ReadExactPullTargetAsync(root, environment) is { } target)
             {
                 if (target.CheckoutChanged) return (false, UiText.T("拉取前分支已切换，请重试。"));
                 args = ["pull", "--", target.Remote, target.RemoteBranch];
+                // The configured merge ref names the source even if the
+                // tracking ref has not yet been created in this checkout.
+                const string prefix = "refs/heads/";
+                var branch = target.RemoteBranch[prefix.Length..];
+                upstreamLabel = target.Remote == "." ? branch : $"{target.Remote}/{branch}";
             }
             var result = await ProjectMachine.Local.RunAsync(root, "git", args, CancellationToken.None,
                 environment: environment);
-            if (result.ExitCode == 0) return (true, "");
+            if (result.ExitCode == 0)
+                return (true, upstreamLabel is null ? "" : string.Format(
+                    System.Globalization.CultureInfo.CurrentCulture,
+                    GitPublicationText("已从上游“{0}”拉取。", "Pulled from upstream {0}."), upstreamLabel));
             // Keep Git output local; it can contain the configured URL,
             // credentials, or a private filesystem path.
             var canNotReachRemote = new[]

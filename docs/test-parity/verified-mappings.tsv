@@ -9009,7 +9009,7 @@ f0d4344aa8effd8c	apps/server/src/vcs/GitVcsDriverCore.test.ts	5221	gap_confirmed
 def0e92aa58651a2	apps/server/src/vcs/GitVcsDriverCore.test.ts	5251	partial_verified		GitRollbackPreflight 遇子模块链接拒绝继续并不写索引；无父仓刷新时保持子模块索引身份不变的路径。
 34176dfb9e8b9250	apps/server/src/vcs/GitVcsDriverCore.test.ts	151	gap_confirmed		ThreadDetailsViewModel.RunQuickGitAsync 直接启动并等待；无前台命令不排在受限后台队列之后的独立并发分道。
 01c1a8adb45b3259	apps/server/src/vcs/GitVcsDriverCore.test.ts	455	partial_verified		GitHubSourceControlService 优先选择已有 origin；无变更远端后两个读取投影即时失效并同时更新。
-06d1dd4e018718ee	apps/server/src/vcs/GitVcsDriverCore.test.ts	1285	partial_verified		GitPullDetailsAsync 委托默认拉取并按退出码刷新；未覆盖有上游但跟踪引用缺失的结果类型及 HEAD 核对。
+06d1dd4e018718ee	apps/server/src/vcs/GitVcsDriverCore.test.ts	1285	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.PullCurrentUpstream.cs (native-pull-restores-configured-upstream)	真实本地裸仓库验证：拉取前没有跟踪引用时，仍按已配置的上游推进 HEAD、重建跟踪引用并在成功消息显示正确上游；普通和自定义映射都保留无关锁，不公开远端路径。原生不返回 T3 服务端 DTO。
 8dd38607828e2c19	apps/server/src/vcs/GitVcsDriverCore.test.ts	1400	partial_verified	native-pull-keeps-selected-branch / ChatControlChecks.PullKeepsSelectedBranch	真实本地远端和可控 Git 启动验证：同检出正在拉取时桌面分支选择器不能将拉取导向旁支；只前进原分支，结束后切换可用。不声明应用外 Git 命令的事务保护等价。 反向先切分支时也明确拒绝本机拉取，完成后可重试。 切换到另一检出后清除原拉取状态，原操作完成也不会覆盖新检出的提示。
 df5d6469c4ace2d2	apps/server/src/vcs/GitVcsDriverCore.test.ts	1955	partial_verified		WorktreeManager.CreateWorktreeAsync 返回路径和分支；未覆盖有进展的检出超五分钟仍成功的计时证据。
 0772cd83d121120b	apps/server/src/vcs/GitVcsDriverCore.test.ts	2268	gap_confirmed		WorktreeManager 与发布上游元数据分开；无慢远端检出不挡配置写入且最终保持跟踪。
