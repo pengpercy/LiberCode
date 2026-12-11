@@ -8991,7 +8991,7 @@ b971aed7ed06ec24	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10543	gap
 c3861539b3833088	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10612	partial_verified		ConversationPreview 发送前尊重取消并标记中断；无按运行、尝试、根和条目分别持久投影且不产生提供方轮次。
 74b1e8b0ddb96d62	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10686	partial_verified		CaptureSettledCheckpointAsync 可记录 Git 检查点；无首提示在提供方启动前停止仍持久化线程起点且回退无需调用提供方。
 51f8da5f0089a63c	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10773	gap_confirmed		ThreadRecord 无结构化输出欠账；不能下一轮向原完成轮补交、按命令重用且不占后续结构化输出。
-b0e9b719cdfe2926	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11204	gap_confirmed		WorkspaceViewModel.MoveThread 只排序或置顶，不批量将同目录含归档会话及任务迁至新项目。
+b0e9b719cdfe2926	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11204	verified	native-project-folder-promotion	临时 SQLite 的手动文件夹提升：新项目名与根、同目录会话及绑定任务、其他目录不动、清理工作目录覆盖、重复返回同 ID；保留未到期任务节奏、未执行。
 3679c7262dd4d809	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11252	partial_verified		ScheduledTaskWorkspaceDefinition 区分项目、工作区和目标线程；无一次迁移保留线程、同步任务项目及验证下轮边界和活跃时拒绝。
 19218d15315f3d24	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11315	gap_confirmed		ConversationCheckpoint 只本地 Git；无源工作区缺失时待捕获阻止迁移、明确结算后允许迁移并清旧会话读出。
 2779fd4645eccc94	apps/server/src/orchestration-v2/runtimeLayer.test.ts	11823	gap_confirmed		GitPublicationJournal 保存发布回执，PullRequestListProjection 排列表；无只写单链接差异并重放而保持其余链接及监视信息。

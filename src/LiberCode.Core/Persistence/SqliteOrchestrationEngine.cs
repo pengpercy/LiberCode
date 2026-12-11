@@ -533,7 +533,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM events WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM threads WHERE project_id = $id;
                 DELETE FROM managed_worktrees WHERE project_id = $id;
-                DELETE FROM app_settings WHERE key IN ('project.location:' || $id, 'project.icon:' || $id, 'project.settings:' || $id, 'guest.local-project:' || $id);
+                DELETE FROM app_settings WHERE key IN ('project.location:' || $id, 'project.icon:' || $id, 'project.settings:' || $id, 'guest.local-project:' || $id, 'project.promoted-from:' || $id);
                 DELETE FROM app_settings WHERE substr(key, 1, length($offlinePrScope)) = $offlinePrScope;
                 """;
             var id = cmd.Parameters.Add("$id", SqliteType.Text);

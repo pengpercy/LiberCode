@@ -539,6 +539,11 @@ if (only == "native-offline-pr-history")
     ChatControlChecks.T3OfflinePullRequestHistory();
     return 0;
 }
+if (only == "native-project-folder-promotion")
+{
+    ChatControlChecks.T3ProjectFolderPromotion();
+    return 0;
+}
 if (only == "native-snooze-sweep")
 {
     ChatControlChecks.T3NativeSnoozeSweep();

@@ -2021,3 +2021,8 @@ GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab di
 归档条目无法预览。	Archive entry cannot be previewed.
 空归档条目。	Empty archive entry.
 此归档条目不是 UTF-8 文本。	This archive entry is not UTF-8 text.
+
+将此文件夹设为独立项目	Make This Folder a Project
+同步此项目下的计划任务	Sync Scheduled Tasks for This Project
+此文件夹不能提升为独立项目，原会话保持不变。	This folder cannot become a separate project. Existing conversations were kept.
+未能确认文件夹提升结果。可以重新尝试，重复操作不会创建第二个项目。	The project change could not be confirmed. Retrying will not create a duplicate project.
