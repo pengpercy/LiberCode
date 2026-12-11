@@ -2000,3 +2000,5 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 正在读取 Git 引用…	Reading Git refs…
 无法读取 Git 引用。	Could not read Git refs.
 另一个更新正在下载。下载结束后可以重试。	Another update is downloading. You can retry when it finishes.
+GitLab 请求过于频繁。请至少等 {0} 秒后重试。	GitLab is receiving too many requests. Wait at least {0} seconds before retrying.
+GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab did not accept authentication. Retry with a valid read-only token.

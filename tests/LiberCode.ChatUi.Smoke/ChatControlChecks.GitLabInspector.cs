@@ -13,12 +13,12 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void GitLabInspectorReadOnly()
+    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         using var folder = new GitLabSmokeFolder();
         var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
-        using var handler = new GitLabSmokeHttp();
+        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences);
         using var client = new HttpClient(handler);
         var service = typeof(GitLabReviewService).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
             null, [typeof(HttpClient)], null)!.Invoke([client]);
@@ -47,6 +47,41 @@ internal static partial class ChatControlChecks
             token.Text = "glpat-smoke-fake";
             Pump(70);
             ClickButton("ReadGitLabProjectButton");
+            if (rateLimited)
+            {
+                WaitFor(() => handler.Requests.Count == 3 && !workspace.GitLabBusy);
+                Require(workspace.GitLabRows.Count == 0 && token.Text == "" &&
+                    (workspace.GitLabStatus.Contains("24 秒", StringComparison.Ordinal) ||
+                     workspace.GitLabStatus.Contains("24 seconds", StringComparison.Ordinal)) &&
+                    !workspace.GitLabStatus.Contains("internal-marker", StringComparison.Ordinal),
+                    "the native inspector reports the supplied retry delay without showing partial rows or raw errors");
+                return;
+            }
+            if (exactReferences)
+            {
+                WaitFor(() => workspace.GitLabRows.Count == 5);
+                var search = inspector.FindControl<TextBox>("GitLabFilterBox")!;
+                search.Text = "#3";
+                Pump(75);
+                Require(workspace.GitLabRows.Select(row => row.Reference).SequenceEqual(["#3"]),
+                    "A GitLab issue reference matches its exact iid, not a longer number.");
+                search.Text = "3";
+                Pump(75);
+                Require(workspace.GitLabRows.Select(row => row.Reference).Order(StringComparer.Ordinal).SequenceEqual(["!3", "#3"]),
+                    "a bare iid finds both a matching issue and a matching merge request");
+                search.Text = "!3";
+                Pump(75);
+                Require(workspace.GitLabRows.Single().Reference == "!3", "the merge request prefix cannot select an issue");
+                search.Text = "#";
+                Pump(75);
+                Require(workspace.GitLabRows.Select(row => row.Reference).Order(StringComparer.Ordinal).SequenceEqual(["#3", "#30"]),
+                    "an issue prefix on its own keeps only issues");
+                search.Text = "already";
+                Pump(75);
+                Require(workspace.GitLabRows.Single().Reference == "!4" && handler.Requests.Count == 3,
+                    "text search keeps its normal behavior without making an extra request");
+                return;
+            }
             WaitFor(() => workspace.GitLabRows.Count == 3);
             Require(token.Text == "" &&
                 handler.Requests.Count == 3 && handler.Requests.All(request => request.Method == HttpMethod.Get &&
@@ -124,13 +159,23 @@ internal static partial class ChatControlChecks
         public void Dispose() => Directory.Delete(Path, true);
     }
 
-    private sealed class GitLabSmokeHttp : HttpMessageHandler
+    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences) : HttpMessageHandler
     {
         internal List<(HttpMethod Method, string Host, string? Token)> Requests { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Requests.Add((request.Method, request.RequestUri!.Host, request.Headers.TryGetValues("PRIVATE-TOKEN", out var token) ? token.Single() : null));
+            if (rateLimited && Requests.Count == 3)
+            {
+                var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                {
+                    Content = new StringContent("internal-marker"),
+                    RequestMessage = request
+                };
+                limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(24));
+                return Task.FromResult(limited);
+            }
             var body = Requests.Count switch
             {
                 1 => """{"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view"}""",
@@ -148,6 +193,13 @@ internal static partial class ChatControlChecks
                     """,
                 _ => throw new InvalidOperationException("Unexpected request.")
             };
+            if (exactReferences && Requests.Count is 2 or 3)
+            {
+                var extra = Requests.Count == 2
+                    ? """{"project_id":8,"iid":30,"title":"Longer issue iid","state":"opened","web_url":"https://gitlab.com/demo/view/-/issues/30","assignees":[],"labels":[]}"""
+                    : """{"project_id":8,"target_project_id":8,"source_project_id":8,"iid":3,"title":"Exact merge iid","state":"opened","web_url":"https://gitlab.com/demo/view/-/merge_requests/3","assignees":[],"labels":[],"reviewers":[],"draft":false}""";
+                body = body.TrimEnd()[..^1] + "," + extra + "]";
+            }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),

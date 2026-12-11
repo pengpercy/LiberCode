@@ -4041,3 +4041,17 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - Supplements DiffPanel.browser.test.tsx:676 without increasing its equivalence count. A visible native ref picker is dismissed and its pending Git query is cancelled when the selected thread changes, even when both threads use the same checkout.
 - A gated real local ref read on the first thread proves cancellation and a clean reopen on the second. Ordinary revisions of the same selected thread do not retire its picker.
+
+### W591: Preserve safe retry guidance when one GitLab read is rate limited
+
+- GitLabPullRequestProvider.rateLimit.test.ts:12, partial: a typed native limit on the later read retains a bounded HTTP Retry-After value, without publishing the earlier rows or displaying raw error text.
+- Local fake HTTP and the actual panel verify the third read can be limited, the prior issue is not shown as a partial snapshot, the input token clears, and the UI gives the safe wait time. T3 CLI reactions are outside the native read.
+
+#### Match a typed GitLab IID exactly in the same read-only panel
+
+- GitLabPullRequestCli.test.ts:2215, partial: numeric and prefixed inputs now select exact local IDs and respect the issue/MR kind. Ordinary text search remains local.
+- The native search field distinguishes #3 from #30 and selects the matching !3 without more requests. The upstream remote search fan-out is not claimed.
+
+#### Distinguish a rejected GitLab token without exposing partial activity
+
+- GitLabPullRequestProvider.test.ts:658, partial: a later HTTP 401 distinctly requires a valid read-only token; 403 and 404 keep their general access result. The error and panel do not disclose partial data or the upstream text.

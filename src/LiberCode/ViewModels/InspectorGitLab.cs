@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -45,11 +46,23 @@ public sealed partial class MainWindowViewModel
     private void FilterGitLabRows()
     {
         var term = GitLabSearch.Trim();
+        GitLabReviewKind? kind = term.Length == 0 ? null : term[0] switch
+        {
+            '#' => GitLabReviewKind.Issue,
+            '!' => GitLabReviewKind.MergeRequest,
+            _ => null
+        };
+        if (kind.HasValue) term = term[1..].Trim();
+        var numeric = term.Length > 0 && term.All(char.IsAsciiDigit);
+        var validNumber = int.TryParse(term, NumberStyles.None, CultureInfo.InvariantCulture, out var number);
         GitLabRows = _gitLabAllRows.Where(row => !GitLabOnlyTriage || row.Item.NeedsTriage)
-            .Where(row => term.Length == 0 || row.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                row.Reference.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                row.Labels.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                row.Owner.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .Where(row => kind is null || row.Item.Kind == kind.Value)
+            .Where(row => numeric
+                ? validNumber && row.Item.Number == number
+                : term.Length == 0 || row.Title.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    row.Reference.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    row.Labels.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    row.Owner.Contains(term, StringComparison.OrdinalIgnoreCase))
             .ToArray();
     }
 
@@ -154,10 +167,14 @@ public sealed partial class MainWindowViewModel
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
-            GitLabStatus = UiText.T((error as GitLabReadException)?.Failure switch
+            var failure = error as GitLabReadException;
+            GitLabStatus = failure is { Failure: GitLabReadFailure.RateLimited, RetryAfter: { } delay }
+                ? string.Format(UiText.T("GitLab 请求过于频繁。请至少等 {0} 秒后重试。"), Math.Ceiling(delay.TotalSeconds))
+                : UiText.T(failure?.Failure switch
             {
                 GitLabReadFailure.ScopeChanged => "项目的 GitLab origin 已更改，请重新识别。",
                 GitLabReadFailure.InvalidToken => "GitLab 令牌格式无效。",
+                GitLabReadFailure.AuthenticationRequired => "GitLab 未接受身份验证。请提供有效的只读令牌再试。",
                 GitLabReadFailure.AccessDenied => "无法读取此项目。私有项目需要此项目的只读令牌。",
                 GitLabReadFailure.RateLimited => "GitLab 请求过于频繁，请稍后手动重试。",
                 GitLabReadFailure.UnexpectedResponse => "GitLab 返回了无法确认归属的结果或重定向，未显示数据。",

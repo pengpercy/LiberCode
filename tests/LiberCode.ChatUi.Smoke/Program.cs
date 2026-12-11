@@ -19,6 +19,16 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-gitlab-exact-reference")
+{
+    ChatControlChecks.GitLabInspectorReadOnly(exactReferences: true);
+    return 0;
+}
+if (only == "native-gitlab-rate-limit")
+{
+    ChatControlChecks.GitLabInspectorReadOnly(rateLimited: true);
+    return 0;
+}
 if (only == "native-gitlab-fork-indicator")
 {
     ChatControlChecks.GitLabInspectorReadOnly();

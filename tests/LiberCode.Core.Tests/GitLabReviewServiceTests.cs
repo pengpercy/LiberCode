@@ -105,6 +105,55 @@ public sealed class GitLabReviewServiceTests
     }
 
     [Fact]
+    public async Task AThirdEndpointAuthenticationFailureDoesNotPublishPartialRows()
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((index, _) => index switch
+        {
+            0 => Json(ProjectBody),
+            1 => Json("[" + Issue + "]"),
+            _ => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent("private-authentication-details")
+            }
+        });
+        using var http = new HttpClient(transport);
+        var denied = await Assert.ThrowsAsync<GitLabReadException>(() =>
+            new GitLabReviewService(http).ReadAsync(checkout, "one-off-inert-token", default));
+        Assert.Equal("AuthenticationRequired", denied.Failure.ToString());
+        Assert.DoesNotContain("private-authentication", denied.Message, StringComparison.Ordinal);
+        Assert.Equal(3, transport.Sent.Count);
+    }
+
+    [Fact]
+    public async Task AThirdEndpointRateLimitReportsRetryDelayWithoutPartialRows()
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((index, _) =>
+        {
+            if (index == 0) return Json(ProjectBody);
+            if (index == 1) return Json("[" + Issue + "]");
+            var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent("internal-marker-that-must-not-be-displayed")
+            };
+            limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(24));
+            return limited;
+        });
+        using var http = new HttpClient(transport);
+        var error = await Assert.ThrowsAsync<GitLabReadException>(() =>
+            new GitLabReviewService(http).ReadAsync(checkout, "fake-token", default));
+        Assert.Equal(GitLabReadFailure.RateLimited, error.Failure);
+        var delay = error.GetType().GetProperty("RetryAfter")?.GetValue(error);
+        Assert.True(delay is TimeSpan limit && limit == TimeSpan.FromSeconds(24),
+            "The typed rate limit retains the bounded server retry delay.");
+        Assert.DoesNotContain("internal-marker", error.Message, StringComparison.Ordinal);
+        Assert.Equal(3, transport.Sent.Count);
+    }
+
+    [Fact]
     public async Task ChangedOriginInvalidatesExistingConsentAndNoCredentialFollowsIt()
     {
         using var git = new TestGit(Remote);
