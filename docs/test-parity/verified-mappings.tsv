@@ -9043,7 +9043,7 @@ db75d60423208203	apps/server/src/vcs/GitVcsDriverCore.test.ts	9357	partial_verif
 9b0f3fa84ff00c96	apps/server/src/vcs/GitVcsDriverCore.test.ts	2164	partial_verified	ProjectParityTests.FailedBranchSwitchPreservesStateAndDoesNotRetainRawGitDiagnostics	真实本机 git switch 失败时保留退出码和诊断字节数，不向会话界面传分支参数、路径或原始 stderr；分支、HEAD 和未提交文件不变。覆盖切换入口，不宣称所有 Git 命令合同等价。
 9b05a175a866fc29	apps/server/src/vcs/GitVcsDriverCore.test.ts	1256	gap_confirmed		GitWorkspaceService 有独立差异查询；未见当前分支拉取结果同时保证不扫描工作树的契约。
 d68162ae724233f5	apps/server/src/vcs/GitVcsDriverCore.test.ts	1191	gap_confirmed		WorktreeMutationQueue 串行工作树修改；无状态获取退出后才启动拉取并保持顺序的共同调度。
-bc2149a5da446f95	apps/server/src/vcs/GitVcsDriverCore.test.ts	412	gap_confirmed		WorktreeManager 只设可选锁关闭；无按检出预查索引锁后跳过清理滤镜、保存锁并在解锁后恢复。
+bc2149a5da446f95	apps/server/src/vcs/GitVcsDriverCore.test.ts	412	partial_verified	tests/LiberCode.Core.Tests/AutomaticWorktreeCleanupTests.cs:CleanupDoesNotScanAWorktreeWithALockedIndex	真实 Git 根目录、子目录及链接检出：清理预检读取各自 index.lock，锁存在不调用 status 或运行 clean filter、不删锁；解锁后正常扫描。尚非 T3 全部本地状态轮询合同。
 f6b42fa38da72b86	apps/server/src/vcs/GitVcsDriverCore.test.ts	645	partial_verified	native-thread-details-actual-upstream / ChatControlChecks.ThreadDetailsActualUpstream	两个真实本地 Git 临时仓验证继承 GIT_DIR 时当前分支、分支选项和工作树状态仍来自所选项目，不混入另一仓；不声明 T3 序列化结果等价。
 7859aa843629830c	apps/server/src/vcs/GitVcsDriverCore.test.ts	973	gap_confirmed		GitPullDetailsAsync 单独拉取后刷新；没有 Pull 认领排队的状态任务并让原等待者直接完成。
 630094d6f7154b39	apps/server/src/vcs/GitVcsDriverCore.test.ts	1049	gap_confirmed		GitWorkspaceService 本地读、WorktreeMutationQueue 排变更；无拉取分流后让回所认领的状态刷新且目标仅刷新一次。

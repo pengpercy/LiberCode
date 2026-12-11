@@ -39,6 +39,50 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
         Assert.True(Directory.Exists(workspace.Root));
     }
 
+    [Theory]
+    [InlineData("root")]
+    [InlineData("linked")]
+    [InlineData("nested")]
+    public async Task CleanupDoesNotScanAWorktreeWithALockedIndex(string location)
+    {
+        var (_, workspace) = await CreateAsync();
+        var root = location == "linked" ? workspace.ProjectPath : workspace.Checkouts[0].Source;
+        var current = location == "nested" ? Directory.CreateDirectory(Path.Combine(root, "nested")).FullName : root;
+        await Git(root, "config", "filter.cleanup-probe.clean", "echo observed >> .filter-runs; cat");
+        await File.WriteAllTextAsync(Path.Combine(root, ".gitattributes"), "asset.bin filter=cleanup-probe\n");
+        await File.AppendAllTextAsync(Path.Combine(root, ".gitignore"), "\n.filter-runs\n");
+        var asset = Path.Combine(current, "asset.bin");
+        await File.WriteAllTextAsync(asset, "stable filtered asset\n");
+        await Git(root, "add", "--", ".gitattributes", ".gitignore", Path.GetRelativePath(root, asset));
+        await Git(root, "commit", "-qm", "clean filter fixture");
+        File.SetLastWriteTimeUtc(asset, DateTime.UtcNow.AddHours(-1));
+        var observations = Path.Combine(root, ".filter-runs");
+        File.Delete(observations);
+        var lockPath = (await Git(current, "rev-parse", "--path-format=absolute", "--git-path", "index")) + ".lock";
+        await File.WriteAllTextAsync(lockPath, "held by another process");
+        var scans = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, environment, token) =>
+        {
+            if (executable == "git" && args.FirstOrDefault() == "status") Interlocked.Increment(ref scans);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, environment);
+        });
+        var manager = new WorktreeManager(machine);
+        var branch = await Git(current, "branch", "--show-current");
+        var tip = await Git(current, "rev-parse", "HEAD");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var kept = await manager.CleanupBlockerAsync(current, branch, tip, null, [], timeout.Token);
+        Assert.True(kept?.Contains("Git index is locked", StringComparison.Ordinal) == true &&
+            scans == 0 && !File.Exists(observations),
+            "A locked checkout index is reported before Git status or its clean filter runs.");
+        Assert.Equal("held by another process", await File.ReadAllTextAsync(lockPath));
+
+        File.Delete(lockPath);
+        Assert.Null(await manager.CleanupBlockerAsync(current, branch, tip, null, [], timeout.Token));
+        Assert.Equal(1, scans);
+        Assert.Contains("observed", await File.ReadAllTextAsync(observations));
+        Assert.Equal("stable filtered asset\n", await File.ReadAllTextAsync(asset));
+    }
+
     [Fact]
     public async Task AutomaticCleanupKeepsIgnoredLocalDataThatGitStatusOmits()
     {

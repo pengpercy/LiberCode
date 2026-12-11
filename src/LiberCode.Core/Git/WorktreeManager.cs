@@ -370,6 +370,14 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
     {
         var current = await RunGitAsync(checkout, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct);
         if (current.ExitCode != 0 || current.StdOut.Trim() != branch) return $"Unexpected branch in {checkout}.";
+        // Even status with optional writes disabled can run clean filters.
+        // Treat a writer's per-checkout index lock as a busy checkout.
+        var indexLocation = await ReadGitAsync(checkout, ["rev-parse", "--path-format=absolute", "--git-path", "index"], ct);
+        var indexPath = indexLocation.StdOut.TrimEnd('\r', '\n');
+        if (indexLocation.ExitCode != 0 || !_machine.IsAbsolute(indexPath) || indexPath.Any(char.IsControl))
+            return $"Could not verify the Git index: {checkout}";
+        if ((await _machine.EntryAsync(indexPath + ".lock", ct)).Exists)
+            return $"The Git index is locked: {checkout}";
         string[] paths = ["--", ".", .. nestedCheckouts.Select(path => ":(exclude,literal)" + path)];
         if (!_machine.IsRemote && await LocalSubmoduleCleanupBlockerAsync(checkout, paths, ct) is { } submodule)
             return submodule;
