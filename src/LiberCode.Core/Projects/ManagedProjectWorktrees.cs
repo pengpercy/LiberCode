@@ -136,9 +136,23 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
 
     private async Task<string?> DefaultCommitAsync(string repository, CancellationToken token)
     {
-        foreach (var candidate in new[] { "refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master", "HEAD" })
-            if (await _git.ResolveCommitAsync(repository, candidate, token) is { } commit) return commit;
-        return null;
+        // origin/HEAD tells us the default *branch*, not which tip to use.
+        // Prefer the same local branch so work not yet pushed is not lost.
+        const string origin = "refs/remotes/origin/";
+        var (code, output, _) = await _machine.RunAsync(repository, "git",
+            ["rev-parse", "--verify", "--quiet", "--symbolic-full-name", origin + "HEAD"], token,
+            environment: new Dictionary<string, string> { ["GIT_OPTIONAL_LOCKS"] = "0",
+                ["GIT_NO_LAZY_FETCH"] = "1", ["GIT_ALLOW_PROTOCOL"] = "" });
+        var trackingRef = output.TrimEnd('\r', '\n');
+        if (code == 0 && trackingRef.StartsWith(origin, StringComparison.Ordinal) &&
+            trackingRef.Length > origin.Length && trackingRef != origin + "HEAD" && !trackingRef.Any(char.IsControl))
+        {
+            var localRef = "refs/heads/" + trackingRef[origin.Length..];
+            if (await _git.ResolveWorktreeBaseCommitAsync(repository, localRef, token) is { } local) return local;
+            if (await _git.ResolveWorktreeBaseCommitAsync(repository, trackingRef, token) is { } tracking) return tracking;
+        }
+        // With no valid default declaration, use what is actually checked out.
+        return await _git.ResolveWorktreeBaseCommitAsync(repository, "HEAD", token);
     }
 
     public async Task<ManagedProjectWorktree?> AdoptSingleWorktreeAsync(string project, string path, string branch,

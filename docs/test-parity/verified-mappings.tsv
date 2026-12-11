@@ -321,7 +321,7 @@ e5210dd8f17c746d	apps/server/src/workspace/TaskFolders.test.ts	329	gap_confirmed
 a6e61e4f6a9ca7fe	apps/server/src/workspace/TaskFolders.test.ts	520	gap_confirmed		未引入命令/权限运行路径。
 c087f4a7aa7b01d3	apps/server/src/workspace/TaskFolders.test.ts	578	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	现有真实临时路径和精确目的地验证，不检查 Git ownership/回滚。
 3837323c00d3ff89	apps/server/src/workspace/TaskFolders.test.ts	641	gap_confirmed		无对应真实单仓包布局执行。
-c3dbcc01f5180f0f	apps/server/src/workspace/TaskFolders.test.ts	697	gap_confirmed		无对应分支 base 创建执行。
+c3dbcc01f5180f0f	apps/server/src/workspace/TaskFolders.test.ts	697	partial_verified	WorktreeRepositorySelectionTests.MultiRepositoryWorktreeKeepsLocalDefaultCommitsAndAnExplicitBaseWins	真实临时多仓工作树，明确基准优先，缺失基准保留当地未推送默认分支提交；悬空默认引用回退实际当前分支。未复用 Web 工作区命令/返回形状。
 0a23f75295b0aba6	apps/server/src/workspace/TaskFolders.test.ts	746	gap_confirmed		无对应 Git 分支冲突创建执行。
 f56e0d0abd4490e1	apps/server/src/workspace/TaskFolders.test.ts	794	gap_confirmed		无对应 task 创建失败回滚执行。
 9cd9e87134f6efa8	apps/server/src/workspace/TaskFolders.test.ts	819	partial_verified	T3NativeTaskFolderScopesTests; ProjectWorkspace	只读列出命名可用及缺失目标，无上游自动默认选择协调。
