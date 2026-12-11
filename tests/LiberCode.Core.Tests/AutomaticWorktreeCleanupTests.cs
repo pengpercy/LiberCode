@@ -84,6 +84,36 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
     }
 
     [Fact]
+    public async Task UnchangedCleanupRequiresTheProjectsCurrentBranchToRetainTheCheckoutCommit()
+    {
+        var (_, workspace) = await CreateAsync();
+        var source = workspace.Checkouts[0].Source;
+        var statusScans = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, environment, token) =>
+        {
+            if (executable == "git" && args.FirstOrDefault() == "status") Interlocked.Increment(ref statusScans);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, environment);
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"), machine);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        Task<bool> Eligible() => manager.MeetsGitCleanupRuleAsync(workspace, unchanged: true, integrated: false, timeout.Token);
+
+        Assert.True(await Eligible());
+        await Git(source, "switch", "--detach");
+        Assert.True(!await Eligible(),
+            "An unchanged checkout is kept when the project has no current local branch.");
+        await Git(source, "switch", "--orphan", "unrelated");
+        await Git(source, "commit", "-qm", "independent project history", "--allow-empty");
+        Assert.False(await Eligible());
+        Assert.True(Directory.Exists(workspace.ProjectPath));
+
+        await Git(source, "switch", "main");
+        await Git(source, "commit", "-qm", "same project branch advances", "--allow-empty");
+        Assert.True(await Eligible());
+        Assert.Equal(0, statusScans);
+    }
+
+    [Fact]
     public async Task AutomaticCleanupKeepsIgnoredLocalDataThatGitStatusOmits()
     {
         var (manager, workspace) = await CreateAsync();

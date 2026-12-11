@@ -176,7 +176,10 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             var tip = await _git.ResolveCommitAsync(checkout.Source, $"refs/heads/{record.Branch}", token);
             if (tip is null) return false;
             someCommitChanged |= tip != checkout.BaseCommit;
-            allUnchanged &= tip == checkout.BaseCommit;
+            // An old captured base is not enough if the project is detached
+            // or has switched to a branch that does not retain that commit.
+            allUnchanged = allUnchanged && tip == checkout.BaseCommit &&
+                await CurrentProjectBranchRetainsCommitAsync(checkout.Source, tip, token);
             if (allIntegrated)
             {
                 var upstream = await DefaultCommitAsync(checkout.Source, token);
@@ -185,6 +188,19 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             }
         }
         return allUnchanged || allIntegrated && someCommitChanged;
+    }
+
+    private async Task<bool> CurrentProjectBranchRetainsCommitAsync(string checkout, string tip, CancellationToken token)
+    {
+        var (code, output, _) = await _machine.RunAsync(checkout, "git", ["symbolic-ref", "--quiet", "HEAD"], token);
+        var reference = output.TrimEnd('\r', '\n');
+        if (code != 0 || !reference.StartsWith("refs/heads/", StringComparison.Ordinal) || reference.Any(char.IsControl))
+            return false;
+        if (await _git.ResolveWorktreeBaseCommitAsync(checkout, reference, token) is not { } projectHead)
+            return false;
+        var comparison = await _machine.RunAsync(checkout, "git", ["merge-base", "--is-ancestor", tip, projectHead],
+            token, environment: new Dictionary<string, string> { ["GIT_NO_LAZY_FETCH"] = "1", ["GIT_ALLOW_PROTOCOL"] = "" });
+        return comparison.ExitCode == 0;
     }
 
     /// <summary>Verifies live Git ownership before reusing a workspace. An occupied but
