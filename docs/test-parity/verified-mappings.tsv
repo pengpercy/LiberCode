@@ -9040,7 +9040,7 @@ db75d60423208203	apps/server/src/vcs/GitVcsDriverCore.test.ts	9357	partial_verif
 90e1ddec7260226a	apps/server/src/vcs/GitVcsDriverCore.test.ts	9393	gap_confirmed		GitQuickPublication 对发布远端和跟踪上游不同直接拒绝；不支持选择单独发布远端同时保留原跟踪上游。
 2d2ba788f79b5edd	apps/server/src/vcs/GitVcsDriverCore.test.ts	9473	verified	T3WindowsGitLongPathTests.HostGitConfigurationKeepsInheritedNameAndOnlyOverridesLongPathsOnWindows	与上游同一组继承配置，真实 Git 在模拟 Windows 平台时读到 core.longpaths=true 及原 user.name，忽略 GIT_CONFIG_COUNT 之外旧值；Linux 路径不改变设置。未声称运行 Windows 路径系统测试。
 27305725e7707e93	apps/server/src/vcs/GitVcsDriverCore.test.ts	2126	partial_verified		ProjectMachine 取消时清理进程树；无普通停止不应答后仍无迟到副作用的超时夹具。
-9b0f3fa84ff00c96	apps/server/src/vcs/GitVcsDriverCore.test.ts	2164	gap_confirmed		GitWorkspaceService 部分异常路径会转入标准错误；未见只保留退出码和诊断长度而不带参数或原始错误的边界。
+9b0f3fa84ff00c96	apps/server/src/vcs/GitVcsDriverCore.test.ts	2164	partial_verified	ProjectParityTests.FailedBranchSwitchPreservesStateAndDoesNotRetainRawGitDiagnostics	真实本机 git switch 失败时保留退出码和诊断字节数，不向会话界面传分支参数、路径或原始 stderr；分支、HEAD 和未提交文件不变。覆盖切换入口，不宣称所有 Git 命令合同等价。
 9b05a175a866fc29	apps/server/src/vcs/GitVcsDriverCore.test.ts	1256	gap_confirmed		GitWorkspaceService 有独立差异查询；未见当前分支拉取结果同时保证不扫描工作树的契约。
 d68162ae724233f5	apps/server/src/vcs/GitVcsDriverCore.test.ts	1191	gap_confirmed		WorktreeMutationQueue 串行工作树修改；无状态获取退出后才启动拉取并保持顺序的共同调度。
 bc2149a5da446f95	apps/server/src/vcs/GitVcsDriverCore.test.ts	412	gap_confirmed		WorktreeManager 只设可选锁关闭；无按检出预查索引锁后跳过清理滤镜、保存锁并在解锁后恢复。

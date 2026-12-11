@@ -35,7 +35,11 @@ public sealed record GitCheckoutIdentity(string Repository, string RelativePath,
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
 public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle);
 public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, string? BlockingThreadTitle = null,
-    bool WorkspaceChanged = false, bool LocalChangesWouldBeOverwritten = false);
+    bool WorkspaceChanged = false, bool LocalChangesWouldBeOverwritten = false)
+{
+    public int? ExitCode { get; init; }
+    public int? StandardErrorByteLength { get; init; }
+}
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
@@ -91,11 +95,17 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             return new(false);
         var (code, _, error) = await _machine.RunAsync(directory, "git", ["switch", "--no-guess", "--", branch], ct,
             environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
-        if (code != 0 && error.Split('\n').Any(line =>
-                line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal) ||
-                line.StartsWith("error: The following untracked working tree files would be overwritten by checkout:", StringComparison.Ordinal)))
-            return new(false, LocalChangesWouldBeOverwritten: true);
-        return new(code == 0, error.TrimEnd());
+        if (code == 0) return new(true);
+        // Keep only structured recovery information. Git's text can
+        // include user paths, arguments and arbitrary hook diagnostics.
+        var wouldOverwrite = error.Split('\n').Any(line =>
+            line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal) ||
+            line.StartsWith("error: The following untracked working tree files would be overwritten by checkout:", StringComparison.Ordinal));
+        return new(false, LocalChangesWouldBeOverwritten: wouldOverwrite)
+        {
+            ExitCode = code,
+            StandardErrorByteLength = System.Text.Encoding.UTF8.GetByteCount(error)
+        };
     }
 
     internal async Task<string?> GetCommonGitDirectoryAsync(string directory, CancellationToken token)

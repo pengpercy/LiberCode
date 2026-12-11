@@ -186,6 +186,30 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedBranchSwitchPreservesStateAndDoesNotRetainRawGitDiagnostics()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "fixture-private-checkout"));
+        const string missing = "private-fixture-branch";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var head = await ProjectMachine.Local.RunAsync(repository, "git", ["rev-parse", "HEAD"], timeout.Token);
+        Assert.Equal(0, head.ExitCode);
+        var edited = Path.Combine(repository, "tracked.txt");
+        await File.WriteAllTextAsync(edited, "local edit");
+        var git = new GitWorkspaceService();
+        var refused = await git.SwitchBranchWhenIdleAsync(repository, missing, () => [], () => true, timeout.Token);
+        Assert.False(refused.Switched);
+        Assert.Equal(head, await ProjectMachine.Local.RunAsync(repository, "git", ["rev-parse", "HEAD"], timeout.Token));
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("local edit", await File.ReadAllTextAsync(edited));
+        Assert.True(string.IsNullOrEmpty(refused.Error),
+            "The rejected switch must not return Git command arguments or raw diagnostics to the application.");
+        Assert.DoesNotContain(missing, refused.ToString());
+        Assert.DoesNotContain(repository, refused.ToString());
+        Assert.True(refused.GetType().GetProperty("ExitCode")?.GetValue(refused) is int exitCode && exitCode != 0);
+        Assert.True(refused.GetType().GetProperty("StandardErrorByteLength")?.GetValue(refused) is int size && size > 0);
+    }
+
+    [Fact]
     public async Task MissingBranchNeverChecksOutADirtyFileOfTheSameName()
     {
         var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));

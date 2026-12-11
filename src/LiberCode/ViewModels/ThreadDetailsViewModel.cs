@@ -302,7 +302,7 @@ public sealed partial class MainWindowViewModel
             }
             else
             {
-                DetailsGitFeedback = string.IsNullOrWhiteSpace(result.Error) ? UiText.T("切换分支失败。") : result.Error;
+                DetailsGitFeedback = UiText.T("切换分支失败。");
             }
         }
         catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
