@@ -3,6 +3,7 @@ using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
@@ -22,6 +23,7 @@ internal static partial class ChatControlChecks
         {
             Git("init", "-qb", "base");
             Commit("base");
+            Git("remote", "add", "origin", Path.Combine(repo.FullName, ".no-remote"));
             Git("update-ref", "refs/remotes/origin/orphan", "HEAD");
             Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/orphan");
             Git("switch", "-qc", "work");
@@ -52,6 +54,9 @@ internal static partial class ChatControlChecks
             search.Text = "ORPHAN";
             Await(() => choices.Items.Count == 1 && choices.Items.Cast<object>().Single().ToString()!.Contains("origin/orphan",
                 StringComparison.Ordinal), "substring search finds a locally tracked remote ref but not its symbolic alias");
+            Await(() => picker.GetVisualDescendants().OfType<TextBlock>().Any(text =>
+                text.IsEffectivelyVisible && (text.Text is "默认分支" or "Default branch")),
+                "The real comparison picker marks a remote-only default ref.");
             search.Focus();
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             Await(() => workspace.DiffCompareRef == "origin/orphan" &&

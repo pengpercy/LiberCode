@@ -156,8 +156,13 @@
                                                 <ItemsControl Name="DiffCompareChoices">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="git:GitDiffBaseReference">
-                                                            <Button Classes="ghost" Content="{Binding Label}" Click="SelectDiffBaseClick"
-                                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                                                            <Button Classes="ghost" Click="SelectDiffBaseClick"
+                                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                    <TextBlock Text="{Binding Label}" />
+                                                                    <TextBlock IsVisible="{Binding IsDefault}" Classes="muted" Text="{local:UiString '默认分支'}" />
+                                                                </StackPanel>
+                                                            </Button>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>

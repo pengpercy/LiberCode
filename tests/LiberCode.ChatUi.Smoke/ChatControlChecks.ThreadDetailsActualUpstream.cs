@@ -92,6 +92,21 @@ internal static partial class ChatControlChecks
                 workspace.DetailsAddedLabel == "+1" && workspace.DetailsRemovedLabel == "-1",
                 "a branch with no tracking reference still presents the worktree without a false comparison");
 
+            Git("remote", "add", "origin", Path.Combine(root.FullName, "offline-origin"));
+            Git("update-ref", "refs/remotes/origin/trunk", "HEAD^");
+            Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+            var index = File.ReadAllBytes(Path.Combine(repo, ".git", "index"));
+            Refresh();
+            Require(trackingStatus is { IsVisible: true } && trackingStatus.Text is
+                ("No upstream · 1 ahead of origin/trunk" or "未配置上游，比 origin/trunk 多 1 个提交"),
+                "The no-upstream feature displays the local commit ahead of the actual default branch.");
+            Require(workspace.DetailsCompareRefLabel is "仅工作树" or "Working tree only",
+                "a default comparison is never presented as a configured upstream");
+            Require(workspace.DetailsAddedLabel == "+1" && workspace.DetailsRemovedLabel == "-1" &&
+                index.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(repo, ".git", "index"))) &&
+                !File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")),
+                "reading the default branch leaves the real worktree statistics, index and local-only state unchanged.");
+
             void Refresh()
             {
                 // This fixture is a single checkout; it has no worktree thread capture to publish.

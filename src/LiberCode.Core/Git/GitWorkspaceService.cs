@@ -2,7 +2,18 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
 
-public sealed record GitDiffBaseReference(string? FullName, string Label);
+public sealed record GitDiffBaseReference(string? FullName, string Label)
+{
+    public bool IsDefault { get; init; }
+}
+
+public sealed record GitDefaultBranchDelta(string BaseLabel, bool IsDefaultBranch, int AheadCount)
+{
+    // No configured upstream: this is a local comparison, not a behind count.
+    public bool HasUpstream => false;
+    public int BehindCount => 0;
+    public int AheadOfDefaultCount => IsDefaultBranch ? 0 : AheadCount;
+}
 
 public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyList<GitChangedFile> Files);
 
@@ -171,21 +182,89 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<IReadOnlyList<GitDiffBaseReference>> ListDiffBaseReferencesAsync(string workingDirectory,
         CancellationToken ct = default)
     {
-        var (code, output, _) = await RunGitAsync(workingDirectory,
-            ["for-each-ref", "--format=%(refname)%09%(symref)", "refs/heads/", "refs/remotes/"], ct);
-        if (code != 0) return [];
-        var refs = new List<GitDiffBaseReference>();
-        foreach (var raw in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        var refs = await ReadComparisonRefsAsync(workingDirectory, ct);
+        return refs.Choices;
+    }
+
+    public async Task<GitDefaultBranchDelta?> GetNoUpstreamDefaultDeltaAsync(
+        string workingDirectory, string branch, CancellationToken ct = default)
+    {
+        const string heads = "refs/heads/";
+        const string remotes = "refs/remotes/";
+        if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsControl) ||
+            await GetTrackingBranchAsync(workingDirectory, branch, ct) is not null) return null;
+        var refs = await ReadComparisonRefsAsync(workingDirectory, ct);
+        var current = heads + branch;
+        if (!refs.Choices.Any(choice => choice.FullName == current)) return null;
+        var branchIsDefault = refs.Choices.Any(choice => choice.FullName == current && choice.IsDefault);
+        GitDiffBaseReference? Find(string? full) => refs.Choices.FirstOrDefault(choice => full is not null && choice.FullName == full);
+        var configured = await RunReadOnlyComparisonAsync(workingDirectory,
+            ["config", "--get", $"branch.{branch}.t3-merge-base-ref"], ct);
+        var recorded = configured.ExitCode == 0 ? Find(configured.StdOut.TrimEnd('\r', '\n')) : null;
+        var basis = recorded ??
+            (refs.DefaultRemote is { } defaultRef ? Find(defaultRef) : null) ??
+            new[] { "main", "master" }.Where(name => name != branch)
+                .Select(name => Find(refs.PrimaryRemote is { } remote ? remotes + remote + "/" + name : null) ?? Find(heads + name))
+                .FirstOrDefault(choice => choice is not null);
+        if (basis?.FullName is not { } baseRef) return null;
+        if (baseRef == current || branchIsDefault) return new(basis.Label, branchIsDefault, 0);
+
+        var count = await RunReadOnlyComparisonAsync(workingDirectory,
+            ["rev-list", "--count", "--end-of-options", baseRef + ".." + current, "--"], ct);
+        if (count.ExitCode != 0 || !int.TryParse(count.StdOut.Trim(), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var ahead)) return null;
+        return new(basis.Label, false, ahead);
+    }
+
+    private async Task<(IReadOnlyList<GitDiffBaseReference> Choices, string? PrimaryRemote, string? DefaultRemote)>
+        ReadComparisonRefsAsync(string directory, CancellationToken ct)
+    {
+        const string heads = "refs/heads/";
+        const string remotes = "refs/remotes/";
+        var refs = await RunReadOnlyComparisonAsync(directory,
+            ["for-each-ref", "--format=%(refname)%09%(symref)", heads, remotes], ct);
+        if (refs.ExitCode != 0) return ([], null, null);
+        var names = await RunReadOnlyComparisonAsync(directory, ["remote"], ct);
+        var remotesList = names.ExitCode == 0 ? names.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => name.TrimEnd('\r')).Where(name => !name.Any(char.IsControl)).ToArray() : [];
+        var primary = remotesList.Contains("origin", StringComparer.Ordinal) ? "origin" : remotesList.FirstOrDefault();
+        var primaryPrefix = primary is null ? null : remotes + primary + "/";
+        string? defaultRemote = null;
+        var choices = new List<GitDiffBaseReference>();
+        foreach (var raw in refs.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = raw.TrimEnd('\r').Split('\t');
-            if (parts.Length != 2 || parts[1].Length != 0 || parts[0].Any(char.IsControl)) continue;
-            var prefix = parts[0].StartsWith("refs/heads/", StringComparison.Ordinal) ? "refs/heads/" :
-                parts[0].StartsWith("refs/remotes/", StringComparison.Ordinal) ? "refs/remotes/" : "";
+            if (parts.Length != 2 || parts.Any(part => part.Any(char.IsControl))) continue;
+            if (parts[1].Length > 0)
+            {
+                if (primaryPrefix is not null && parts[0] == primaryPrefix + "HEAD" &&
+                    parts[1].StartsWith(primaryPrefix, StringComparison.Ordinal))
+                    defaultRemote = parts[1];
+                continue;
+            }
+            var prefix = parts[0].StartsWith(heads, StringComparison.Ordinal) ? heads :
+                parts[0].StartsWith(remotes, StringComparison.Ordinal) ? remotes : "";
             if (prefix.Length != 0 && parts[0].Length > prefix.Length)
-                refs.Add(new(parts[0], parts[0][prefix.Length..]));
+                choices.Add(new(parts[0], parts[0][prefix.Length..]));
         }
-        return refs;
+        if (!choices.Any(choice => choice.FullName == defaultRemote)) defaultRemote = null;
+        var localDefault = defaultRemote is not null ? heads + defaultRemote[primaryPrefix!.Length..] :
+            choices.Any(choice => choice.FullName == heads + "main") ? heads + "main" : heads + "master";
+        return (choices.Select(choice => choice with
+        {
+            IsDefault = choice.FullName == defaultRemote || choice.FullName == localDefault
+        }).ToArray(), primary, defaultRemote);
     }
+
+    private Task<(int ExitCode, string StdOut, string StdErr)> RunReadOnlyComparisonAsync(
+        string workingDirectory, string[] args, CancellationToken ct) =>
+        _machine.RunAsync(workingDirectory, "git", args, ct, environment: new Dictionary<string, string>
+        {
+            ["GIT_OPTIONAL_LOCKS"] = "0",
+            ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = "",
+            ["GIT_NO_REPLACE_OBJECTS"] = "1"
+        });
 
     public async Task<string?> GetTrackingBranchAsync(string workingDirectory, string branch, CancellationToken ct = default) =>
         (await ReadTrackingBranchAsync(workingDirectory, branch, includeCounts: false, ct))?.Label;

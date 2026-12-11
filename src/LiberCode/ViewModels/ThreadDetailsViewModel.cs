@@ -150,6 +150,8 @@ public sealed partial class MainWindowViewModel
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var diffs = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
             var trackingBranch = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var defaultDelta = trackingBranch is null
+                ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
             var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
@@ -160,7 +162,7 @@ public sealed partial class MainWindowViewModel
                 if (pickerVersion == _detailsBranchPickerVersion)
                 {
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
-                    ApplyDetailsBranchSnapshot(branch, branches, trackingBranch);
+                    ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta);
                 }
                 DetailsAddedLabel = $"+{added:N0}";
                 DetailsRemovedLabel = $"-{removed:N0}";
@@ -193,12 +195,14 @@ public sealed partial class MainWindowViewModel
             if (string.IsNullOrWhiteSpace(branch)) return;
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var defaultDelta = upstream is null
+                ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
             {
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
-                ApplyDetailsBranchSnapshot(branch, branches, upstream);
+                ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
@@ -263,7 +267,8 @@ public sealed partial class MainWindowViewModel
         if (changed) UpdateThreadRows();
     }
 
-    private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, GitTrackingBranchStatus? tracking)
+    private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, GitTrackingBranchStatus? tracking,
+        GitDefaultBranchDelta? defaultDelta)
     {
         DetailsBranchName = branch;
         // Worktree line changes and tracking commit counts are different comparisons.
@@ -272,7 +277,11 @@ public sealed partial class MainWindowViewModel
         DetailsTrackingStatusLabel = tracking is { Ahead: int ahead, Behind: int behind } && (ahead != 0 || behind != 0)
             ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 GitPublicationText("本地上游记录：↑{0:N0} ↓{1:N0}", "Local tracking info: ↑{0:N0} ↓{1:N0}"), ahead, behind)
-            : "";
+            : defaultDelta is { AheadOfDefaultCount: > 0 } comparison
+                ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                    GitPublicationText("未配置上游，比 {0} 多 {1:N0} 个提交", "No upstream · {1:N0} ahead of {0}"),
+                    comparison.BaseLabel, comparison.AheadOfDefaultCount)
+                : "";
         if (DetailsBranches.SequenceEqual(branches)) return;
         DetailsBranches.Clear();
         foreach (var candidate in branches) DetailsBranches.Add(candidate);
