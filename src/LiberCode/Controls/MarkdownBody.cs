@@ -181,6 +181,16 @@ public sealed partial class MarkdownBody : ContentControl
         set => SetValue(FindQueryProperty, value);
     }
 
+    // The standalone owned attachment preview does not activate inline links,
+    // file chips, commands or images, even when ordinary chat would.
+    internal bool InertAttachment { get; init; }
+
+    internal int CountFindOccurrences()
+    {
+        EnsureRendered();
+        return _findBlocks.Sum(block => block.FindSpans().Length);
+    }
+
     internal (FindTextBlock Text, Rect Bounds)? FindOccurrence(int occurrence)
     {
         EnsureRendered();
@@ -380,7 +390,7 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
             {
-                body.Children.Add(BuildImageCard(imageAlt, imageTarget));
+                body.Children.Add(InertAttachment ? InlineText(imageAlt, [], inert: true) : BuildImageCard(imageAlt, imageTarget));
                 lineIndex++;
             }
             else
@@ -702,6 +712,7 @@ public sealed partial class MarkdownBody : ContentControl
     private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
         bool[]? threadLiteralLines = null, int threadFirstLine = -1)
     {
+        inert |= InertAttachment;
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
         if (isProse) block.Classes.Add("markdownProse");
         _findBlocks.Add(block);
@@ -743,6 +754,16 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 inline = new Run(strike) { TextDecorations = TextDecorations.Strikethrough };
                 end = strikeEnd;
+            }
+            else if (InertAttachment && TryReadInlineImage(text, index, out var inertAlt, out _, out var inertImageEnd))
+            {
+                inline = new Run(inertAlt);
+                end = inertImageEnd;
+            }
+            else if (InertAttachment && TryReadInlineLink(text, index, out var inertLink))
+            {
+                inline = new Run(inertLink.Label);
+                end = inertLink.End;
             }
             else if (!inert && TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
             {

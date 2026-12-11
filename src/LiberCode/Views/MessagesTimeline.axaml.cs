@@ -753,9 +753,11 @@ public partial class MessagesTimeline : UserControl
 
     private void InitializeSentAttachment(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button ||
-            attachment.Preview is null || attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null)
+        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button)
             return;
+        button.Classes.Set("markdownAttachmentPreview", attachment.IsMarkdownPreviewCandidate);
+        if (attachment.IsMarkdownPreviewCandidate || attachment.Preview is null ||
+            attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null) return;
         ChatImageInteraction.Attach(button,
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
             () => attachment.ValidatedLocalPath,
@@ -772,13 +774,32 @@ public partial class MessagesTimeline : UserControl
             () => attachment.Name);
     }
 
+    private int _markdownAttachmentPreviewRequest;
+
     private async void OpenMessageAttachment(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } || TopLevel.GetTopLevel(this) is not Window owner)
+        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button ||
+            TopLevel.GetTopLevel(this) is not Window owner)
             return;
         args.Handled = true;
         try
         {
+            if (attachment.IsMarkdownPreviewCandidate)
+            {
+                var request = ++_markdownAttachmentPreviewRequest;
+                var thread = _workspace?.ActiveThread?.ThreadId;
+                var text = await Task.Run(attachment.ReadOwnedMarkdown);
+                if (request != _markdownAttachmentPreviewRequest || !owner.IsVisible || !button.IsEffectivelyVisible ||
+                    !ReferenceEquals(button.DataContext, attachment) || TopLevel.GetTopLevel(button) != owner ||
+                    _workspace?.ActiveThread?.ThreadId != thread ||
+                    owner.OwnedWindows.Any(child => child is MarkdownAttachmentPreviewWindow { IsVisible: true }))
+                    return;
+                if (text is not null)
+                    await new MarkdownAttachmentPreviewWindow(attachment.Name, text).ShowDialog(owner);
+                else
+                    _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
+                return;
+            }
             if (attachment.BlocksOriginalVectorOpen)
             {
                 using var svg = attachment.IsSvgPreviewCandidate ? attachment.DecodeSvgPreview(960) : null;

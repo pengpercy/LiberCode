@@ -2113,3 +2113,6 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 显示差异	Show diff
 无法读取此提交。请输入已有的完整提交 ID。	Could not read this commit. Enter a full local commit ID.
 无法读取此提交的差异。	Could not read the changes in this commit.
+显示 Markdown 源码	Show Markdown source
+显示渲染后的 Markdown	Show rendered Markdown
+在文件中查找	Find in file

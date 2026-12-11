@@ -893,7 +893,7 @@ c109b2bf38cdbc62	apps/web/src/components/files/AttachmentFilePreview.browser.tes
 1a0e5275ae37cdde	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	541	verified	ChatControlChecks.WorkspaceExtendedInspectorPreviews; T3DelimitedPreviewTests.BrowserStatusDimensionsExcludeHeaderAndCountBothColumns	真实按钮打开 T3 同样的两条 CSV 数据；状态显示 2 行 2 列（不含标题）和实际字节数。原生控件不用浏览器 role/worker。
 774c89147cd0b61e	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	555	platform_specific		未引入跨浏览器资产授权恢复；本机文件使用 scoped 路径。
 fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	607	gap_confirmed		发送后的 Mermaid 附件尚无首开加载及图/源切换的实控件。
-6fe5e3f8c3dfb771	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	638	gap_confirmed		现有对话查找不是在实际 Markdown 附件渲染面板内查找。
+6fe5e3f8c3dfb771	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	638	verified	native-markdown-attachment-find	真实本地 Markdown 附件预览从工具栏焦点响应文件内查找，跨粗体边界匹配 1/2→2/2，Escape 移除渲染高亮并保留预览。
 397bcde0b836fa92	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	672	platform_specific		T3 嵌入 PDF 对象跨签名资产续期且随修订加载；本机只在验证后显式交给外部阅读器。
 30eb8a3a4f43c792	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	739	platform_specific		T3 嵌入活动 HTML 页保留加载及资产续签；本机不会把未信任的附件当活动网页重放。
 909b5d93ff442dda	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	836	gap_confirmed		本机不是嵌入式 PDF 渲染，无法承诺修订后恢复页、滚动偏移与缩放。

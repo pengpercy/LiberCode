@@ -362,6 +362,11 @@ if (only == "native-terminal-compiler-location")
     ChatControlChecks.TerminalCompilerLocation();
     return 0;
 }
+if (only == "native-markdown-attachment-find")
+{
+    ChatControlChecks.NativeMarkdownAttachmentFind();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
