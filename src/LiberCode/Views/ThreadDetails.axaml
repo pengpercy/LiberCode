@@ -97,6 +97,9 @@
                             <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
                                 <StackPanel Width="136" Spacing="1">
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="VS Code" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Content="Zed" IsVisible="{Binding CanChooseLinuxZed}" Click="SelectEditor" />
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Rider" Click="SelectEditor" />
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Finder" Click="SelectEditor" />
                                 </StackPanel>

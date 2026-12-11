@@ -1133,6 +1133,7 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 模型选择器不支持此按键，仍使用 {0}。	The model picker does not support this key. Still using {0}.
 模型选择器不支持此按键，此动作仍停用。	The model picker does not support this key. This action is still disabled.
 尚未检查软件更新。	No update check yet.
+当前已禁用应用更新。	App updates are disabled.
 正在检查软件更新…	Checking for updates…
 你正在使用最新稳定版本。	You are on the latest stable version.
 发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。	A new version is available, but no matching download was found. See the release page.

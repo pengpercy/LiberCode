@@ -1,19 +1,122 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Avalonia.Controls;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Updates;
+using LiberCode.ViewModels;
 using LiberCode.Views;
 
 namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    private static void ManagedUpdateOptOut(AvailableUpdate candidate)
+    {
+        const string backgroundOnly = "LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES";
+        const string managed = "LIBERCODE_DISABLE_APP_UPDATES";
+        const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        var vmType = typeof(MainWindowViewModel);
+        var ctor = vmType.GetConstructors(privateInstance).Single(x => x.GetParameters().Length == 6);
+        var serviceCtor = typeof(UpdateService).GetConstructor(privateInstance, binder: null,
+            [typeof(HttpMessageHandler), typeof(string)], modifiers: null)!;
+        var previousBackground = Environment.GetEnvironmentVariable(backgroundOnly);
+        var previousManaged = Environment.GetEnvironmentVariable(managed);
+        var root = Directory.CreateTempSubdirectory("libercode-managed-update-");
+        try
+        {
+            Environment.SetEnvironmentVariable(backgroundOnly, "1");
+            Environment.SetEnvironmentVariable(managed, "1");
+            using var blockedHandler = new EmptyManagedUpdateFeed();
+            var blocked = Create(blockedHandler);
+            try
+            {
+                Wait(blocked.CheckForUpdateCommand.ExecuteAsync(null));
+                Require(blockedHandler.Requests == 0,
+                    "the global update switch blocks manual update checks before contacting the release feed");
+                Wait((Task)vmType.GetMethod("RunUpdateCheckAsync", privateInstance)!.Invoke(blocked, [true, false])!);
+                Require(blockedHandler.Requests == 0 && !blocked.UpdateCanCheck && blocked.UpdateStatusText is
+                        "当前已禁用应用更新。" or "App updates are disabled.",
+                    "the global update switch blocks scheduled checks and reports why updates are unavailable");
+
+                SetRelease(blocked, candidate);
+                SetUpdatePhase(blocked, "Available");
+                Require(!blocked.UpdateCanDownload && !blocked.DownloadUpdateCommand.CanExecute(null),
+                    "the global update switch does not allow a stale offered package to be downloaded");
+                Wait(blocked.DownloadUpdateCommand.ExecuteAsync(null));
+                Require(blockedHandler.Requests == 0,
+                    "even a direct download command cannot bypass the global update switch");
+                vmType.GetField("_downloadedUpdatePath", privateInstance)!.SetValue(blocked,
+                    Path.Combine(root.FullName, "inert ready package"));
+                SetUpdatePhase(blocked, "Ready");
+                Require(!blocked.UpdateCanOpenDownload && !blocked.OpenDownloadedUpdateCommand.CanExecute(null),
+                    "the global update switch does not offer installation of a previously prepared package");
+            }
+            finally { Close(blocked); }
+
+            Environment.SetEnvironmentVariable(managed, null);
+            using var allowedHandler = new EmptyManagedUpdateFeed();
+            var allowed = Create(allowedHandler);
+            try
+            {
+                Require(allowed.UpdateCanCheck, "the background-only switch does not hide manual update checking");
+                Wait(allowed.CheckForUpdateCommand.ExecuteAsync(null));
+                Require(allowedHandler.Requests == 1 && allowed.UpdateCanCheck,
+                    "an ordinary manual check still reaches the fake release feed when only background checks are disabled");
+            }
+            finally { Close(allowed); }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(backgroundOnly, previousBackground);
+            Environment.SetEnvironmentVariable(managed, previousManaged);
+            root.Delete(recursive: true);
+        }
+
+        MainWindowViewModel Create(EmptyManagedUpdateFeed handler)
+        {
+            var service = serviceCtor.Invoke([handler, "pengpercy/LiberCode"]);
+            return (MainWindowViewModel)ctor.Invoke([new InMemoryOrchestrationEngine(), false, null,
+                service, root.FullName, false]);
+        }
+
+        void Close(MainWindowViewModel workspace)
+        {
+            vmType.GetMethod("DisposeUpdater", privateInstance)!.Invoke(workspace, []);
+            vmType.GetMethod("CloseOrchestration", privateInstance)!.Invoke(workspace, []);
+        }
+
+        static void Wait(Task task)
+        {
+            for (var attempt = 0; !task.IsCompleted && attempt < 100; attempt++) Pump(20);
+            Require(task.IsCompleted, "the fake update command returns before its local deadline");
+            task.GetAwaiter().GetResult();
+        }
+    }
+
+    private sealed class EmptyManagedUpdateFeed : HttpMessageHandler
+    {
+        private int _requests;
+        public int Requests => Volatile.Read(ref _requests);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _requests);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json")
+            });
+        }
+    }
+
     internal static void T3UpdateRetryPresentation(bool cancelBeforeReady = false, bool httpFailure = false, bool cancelledTransportFails = false, bool competingDownload = false)
     {
         if (RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64) ||
             !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsWindows()) return;
         if (OperatingSystem.IsWindows() && !OperatingSystem.IsWindowsVersionAtLeast(10) &&
             RuntimeInformation.ProcessArchitecture != Architecture.X64) return;
+
+        if (!cancelBeforeReady && !httpFailure && !cancelledTransportFails && !competingDownload)
+            ManagedUpdateOptOut(Candidate(new Version(9, 14, 0), hasDigest: true));
 
         var workspace = UpdateFixture(motion: false);
         var failed = Candidate(new Version(9, 10, 0), hasDigest: true);

@@ -12,6 +12,9 @@ public sealed partial class MainWindowViewModel
 {
     private enum UpdatePhase { Idle, Checking, Current, Available, Downloading, Ready, Installing, CheckFailed, DownloadFailed }
     private const string AutoDownloadAppUpdatesKey = "appUpdates.autoDownload";
+    // The owner of this app process may turn off the entire built-in updater.
+    // Keep the existing background-only switch independent of this opt-out.
+    private readonly bool _appUpdatesDisabled = Environment.GetEnvironmentVariable("LIBERCODE_DISABLE_APP_UPDATES") == "1";
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan UpdateRetryInterval = TimeSpan.FromMinutes(2);
     private bool _backgroundUpdateRetryPending;
@@ -52,14 +55,14 @@ public sealed partial class MainWindowViewModel
     public bool IsInstallingAppUpdate => _updatePhase == UpdatePhase.Installing;
     public bool CanPostponeUpdate => HasUpdateAvailable && !IsDownloadingUpdate && !IsInstallingAppUpdate;
     public bool ShowUpdateRetryCheck => UpdateHasVersion && _updatePhase == UpdatePhase.CheckFailed;
-    public bool UpdateCanDownload => _pendingUpdate is { } found && IsNewerPackage(found) && UpdateService.AllowsOfficialAsset(found) &&
+    public bool UpdateCanDownload => !_appUpdatesDisabled && _pendingUpdate is { } found && IsNewerPackage(found) && UpdateService.AllowsOfficialAsset(found) &&
         PendingPackage?.MatchesCurrentPlatform() == true &&
         _updatePhase is not (UpdatePhase.Downloading or UpdatePhase.Checking or UpdatePhase.Ready or UpdatePhase.Installing);
-    public bool UpdateCanOpenDownload => _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null &&
+    public bool UpdateCanOpenDownload => !_appUpdatesDisabled && _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null &&
         _pendingUpdate is { } found && IsNewerPackage(found) && PendingPackage?.MatchesCurrentPlatform() == true;
     public bool UpdateCanOpenInstallerManually => UpdateCanOpenDownload && InstalledMacTarget is not null;
     public bool UpdateCanOpenRelease => _pendingUpdate is { } available && UpdateService.AllowsOfficialReleasePage(available);
-    public bool UpdateCanCheck => _updatePhase is not (UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing);
+    public bool UpdateCanCheck => !_appUpdatesDisabled && _updatePhase is not (UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing);
     public double UpdateDownloadProgress => _updateDownloadProgress;
     public string UpdateProgressLabel => !IsDownloadingUpdate || IsPreparingUpdate ? "" : $"{(int)_updateDownloadProgress}%";
     public string UpdateDownloadLabel => UiText.T(_updatePhase == UpdatePhase.DownloadFailed || _updateOpenFailed ? "重新下载" : "下载更新");
@@ -77,7 +80,8 @@ public sealed partial class MainWindowViewModel
         _ => UiText.T("发现新版本") + " · " + AvailableUpdateVersion
     };
 
-    public string UpdateStatusText => UiText.T(_updateInstallNotice ?? (_updateOpenFailed ? "暂时无法打开下载文件，可重试或前往发布页。"
+    public string UpdateStatusText => _appUpdatesDisabled ? UiText.T("当前已禁用应用更新。")
+        : UiText.T(_updateInstallNotice ?? (_updateOpenFailed ? "暂时无法打开下载文件，可重试或前往发布页。"
         : _updatePhase switch
         {
             UpdatePhase.Idle => "尚未检查软件更新。",
@@ -144,7 +148,7 @@ public sealed partial class MainWindowViewModel
 
     internal void StartBackgroundUpdater()
     {
-        if (_updateTimer is not null || PersistentEngine is null || IsImportedPreview || _hostLifetime.IsCancellationRequested ||
+        if (_appUpdatesDisabled || _updateTimer is not null || PersistentEngine is null || IsImportedPreview || _hostLifetime.IsCancellationRequested ||
             Environment.GetEnvironmentVariable("LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES") == "1") return;
         LoadUpdatePreferences();
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };

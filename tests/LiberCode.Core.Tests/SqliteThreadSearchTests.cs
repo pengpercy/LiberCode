@@ -10,6 +10,42 @@ namespace LiberCode.Core.Tests;
 public sealed class SqliteThreadSearchTests
 {
     [Fact]
+    public void NativeFileCitationSearchUsesVisibleLabelsAndKeepsTheStoredTranscript()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-search-file-citations-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "workspace.db");
+            using var store = new SqliteOrchestrationEngine(path);
+            var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
+            var cited = store.CreateThread("local", "Fixture", "Citation fixture", model);
+            var ordinary = store.CreateThread("local", "Fixture", "Ordinary fixture", model);
+            var malformed = store.CreateThread("local", "Fixture", "Malformed fixture", model);
+            const string markdown = """Read :codex-file-citation{path="file:///directorysecretneedle/r%C3%A9sum%C3%A9.md" line_range_start="7"} before continuing.""";
+            const string invalid = """Literal :codex-file-citation{path="malformedcitationneedle""";
+            var turn = store.AppendTurn(cited.ThreadId, "Locate the notes", markdown, model);
+            store.AppendTurn(ordinary.ThreadId, "Describe the fixture", "plaincitationneedle", model);
+            store.AppendTurn(malformed.ThreadId, "Describe the fixture", invalid, model);
+            using var reopened = new SqliteOrchestrationEngine(path);
+
+            var hit = Assert.Single(reopened.SearchThreads("résumé"));
+            Assert.Equal(cited.ThreadId, hit.ThreadId);
+            var match = Assert.Single(new ThreadSearchQuery("résumé").FindMessages(hit));
+            Assert.Equal(turn.TurnId, match.TurnId);
+            Assert.False(match.IsUser);
+            Assert.Contains("résumé.md", match.Snippet);
+            Assert.DoesNotContain("directorysecretneedle", match.Snippet);
+            Assert.Empty(reopened.SearchThreads("directorysecretneedle"));
+            Assert.Empty(new ThreadSearchQuery("directorysecretneedle").FindMessages(hit));
+            Assert.Equal(markdown, Assert.Single(reopened.GetThread(cited.ThreadId)!.Turns).AssistantMarkdown);
+            Assert.Equal(ordinary.ThreadId, Assert.Single(reopened.SearchThreads("plaincitationneedle")).ThreadId);
+            Assert.Equal(malformed.ThreadId, Assert.Single(reopened.SearchThreads("malformedcitationneedle")).ThreadId);
+            Assert.Equal(invalid, Assert.Single(reopened.GetThread(malformed.ThreadId)!.Turns).AssistantMarkdown);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void CorruptSearchRowsDoNotHideOlderValidThreadsAndReturnWhenRestored()
     {
         var root = Directory.CreateTempSubdirectory("libercode-search-corruption-");

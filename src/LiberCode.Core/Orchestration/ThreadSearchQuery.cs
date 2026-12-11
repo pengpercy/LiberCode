@@ -172,8 +172,9 @@ public sealed partial class ThreadSearchQuery
             return "";
         var displayed = turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown ?? "";
         // Do not parse plain responses on a hot indexing path. The existing
-        // renderer projection hides link targets while preserving literal code.
-        return displayed.Contains("](", StringComparison.Ordinal)
+        // renderer projection hides link targets and citation metadata while preserving literal code.
+        return displayed.Contains("](", StringComparison.Ordinal) ||
+            displayed.Contains(TranscriptMarkdown.CodexCitationPrefix, StringComparison.Ordinal)
             ? ThreadFind.VisibleMarkdown(displayed, turn.ReferencedFiles)
             : displayed;
     }

@@ -607,6 +607,11 @@ public sealed partial class MainWindowViewModel
             else if (OperatingSystem.IsLinux())
             {
                 var path = Path.GetFullPath(fullPath);
+                if (DetailsEditor == "Zed")
+                {
+                    _ = OpenInLinuxZedAsync(path);
+                    return;
+                }
                 if (DetailsEditor == "VS Code")
                 {
                     string[] arguments = Directory.Exists(path) ? ["--new-window", path] : [path];

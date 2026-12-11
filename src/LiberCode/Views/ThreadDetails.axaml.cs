@@ -14,6 +14,12 @@ public partial class ThreadDetails : UserControl
     public ThreadDetails()
     {
         InitializeComponent();
+        if (EditorDropdownButton.Flyout is { } editorFlyout)
+            editorFlyout.Opened += (_, _) =>
+            {
+                if (DataContext is MainWindowViewModel workspace)
+                    _ = workspace.RefreshExternalEditorChoicesAsync();
+            };
         if (BranchDropdownButton.Flyout is { } branchFlyout)
             branchFlyout.Opened += (_, _) =>
             {
