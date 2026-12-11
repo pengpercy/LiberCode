@@ -130,12 +130,14 @@ public sealed partial class MainWindowViewModel
     private bool HasWorkBlockingUpdate => _liveRuns.Count != 0 || _simulatedRuns.Count != 0 ||
         _creatingThread || _composerDraftOperations.HasOutstandingExclusive;
 
+    public bool CanChangeAutomaticUpdatePreference => !_appUpdatesDisabled;
+
     public bool AutomaticallyDownloadAppUpdates
     {
         get => _automaticallyDownloadAppUpdates;
         set
         {
-            if (_automaticallyDownloadAppUpdates == value) return;
+            if (!CanChangeAutomaticUpdatePreference || _automaticallyDownloadAppUpdates == value) return;
             if (PersistentEngine is { } store)
             {
                 try { store.WriteSetting(AutoDownloadAppUpdatesKey, value ? "true" : "false"); }
@@ -148,9 +150,12 @@ public sealed partial class MainWindowViewModel
 
     internal void StartBackgroundUpdater()
     {
-        if (_appUpdatesDisabled || _updateTimer is not null || PersistentEngine is null || IsImportedPreview || _hostLifetime.IsCancellationRequested ||
-            Environment.GetEnvironmentVariable("LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES") == "1") return;
+        if (_updateTimer is not null || PersistentEngine is null || IsImportedPreview || _hostLifetime.IsCancellationRequested)
+            return;
+        // The saved preference remains visible even while policy forbids scheduling.
         LoadUpdatePreferences();
+        if (_appUpdatesDisabled || Environment.GetEnvironmentVariable("LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES") == "1")
+            return;
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         _updateTimer.Tick += OnBackgroundUpdateTick;
         _updateTimer.Start();

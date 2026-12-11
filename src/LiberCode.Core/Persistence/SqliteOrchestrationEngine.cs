@@ -693,6 +693,17 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 return settled;
             }
 
+            if (execution is { ApplicationRunId: { Length: > 0 } applicationRun, DeliveryRunId: null, ComposerQueueId: null } &&
+                ThreadMailbox.IsTerminal(execution.Status) &&
+                existing.Turns.LastOrDefault(turn => !turn.IsInherited &&
+                    turn.Execution is { DeliveryRunId: null, ComposerQueueId: null } saved &&
+                    saved.ApplicationRunId == applicationRun && ThreadMailbox.IsTerminal(saved.Status)) is { } directSettlement)
+            {
+                // A direct provider result can be retried after the caller
+                // loses acknowledgment, without a mailbox or queue receipt.
+                return directSettlement;
+            }
+
             var queueId = execution is not null && ThreadMailbox.IsTerminal(execution.Status) ? execution.ComposerQueueId : null;
             if (queueId is { } promptId)
             {

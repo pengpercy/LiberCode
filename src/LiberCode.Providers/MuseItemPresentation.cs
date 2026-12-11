@@ -15,7 +15,7 @@ public sealed partial class ProviderSetup
         var failed = nativeStatus is not ("completed" or "cancelled");
         var explanation = failed ? First(TextOrNull(item, "failureReason"), $"Muse reported {nativeStatus}.") : null;
         var output = First(TextOrNull(item, "visibleOutput"), TextOrNull(Field(item, "result"), "summary"),
-            TextOrNull(item, "text"), TextOrNull(item, "finalSummary"), TextOrNull(item, "fallbackText"), TextOrNull(item, "objective"));
+            TextOrNull(item, "text"), MuseSummary(item), TextOrNull(item, "finalSummary"), TextOrNull(item, "fallbackText"), TextOrNull(item, "objective"));
         var detail = explanation is null ? output : string.IsNullOrEmpty(output) ? explanation : explanation + "\n" + output;
         var tool = First(TextOrNull(item, "tool"), kind)!;
         JsonElement args = default;
@@ -41,6 +41,18 @@ public sealed partial class ProviderSetup
 
         return new(ProviderStreamEventKind.ToolCallCompleted, explanation is null ? tool : tool + ": " + explanation,
             tool, detail, ActivityId: itemId, Activity: ActivityKind.Tool, ToolFailed: failed);
+    }
+
+    private static string? MuseSummary(JsonElement item)
+    {
+        if (Field(item, "summary") is not { ValueKind: JsonValueKind.Array } summary) return null;
+        var lines = new List<string>();
+        foreach (var line in summary.EnumerateArray())
+        {
+            if (line.ValueKind != JsonValueKind.String) return null;
+            lines.Add(line.GetString()!);
+        }
+        return string.Join('\n', lines);
     }
 
     private static bool ContainsAny(string value, params string[] needles) =>

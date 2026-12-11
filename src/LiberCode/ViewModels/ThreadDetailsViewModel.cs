@@ -72,19 +72,24 @@ public sealed partial class MainWindowViewModel
         ? UiText.T("收起")
         : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("再显示 {0} 个"), Math.Max(0, _allDetailsPullRequests.Count - 1));
 
-    private void RefreshDetailsGitFeedbackScope()
+    private void RefreshDetailsGitFeedbackScope(bool reloadIfOpen = true)
     {
         var checkout = IsStaticPreview || CurrentProject is not { IsRemote: false }
             ? null : InspectorWorkingDirectory;
         if (ProjectWorkspace.PathComparer.Equals(_detailsGitFeedbackCheckout, checkout)) return;
         _detailsGitFeedbackCheckout = checkout;
+        // Never show branch actions or PRs from the previous repository while
+        // a different checkout is loading, even before its refresh is queued.
+        _detailsRefreshVersion++;
+        _detailsBranchPickerVersion++;
         DetailsGitFeedback = "";
-        DetailsTrackingStatusLabel = "";
+        ClearDetailsGitProjection();
+        if (reloadIfOpen && checkout is not null && IsThreadDetailsOpen) RefreshThreadDetails();
     }
 
     public void RefreshThreadDetails()
     {
-        RefreshDetailsGitFeedbackScope();
+        RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
         var version = ++_detailsRefreshVersion;
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
@@ -107,9 +112,25 @@ public sealed partial class MainWindowViewModel
     private bool TryPublishThreadDetailsGitAvailability(int version, bool available)
     {
         if (version != _detailsRefreshVersion) return false;
-        IsDetailsGitAvailable = available;
-        if (!available) DetailsTrackingStatusLabel = "";
+        if (available) IsDetailsGitAvailable = true;
+        else ClearDetailsGitProjection();
         return true;
+    }
+
+    private void ClearDetailsGitProjection()
+    {
+        IsDetailsGitAvailable = false;
+        DetailsBranchName = "";
+        DetailsBranchSearch = "";
+        DetailsBranches.Clear();
+        OnPropertyChanged(nameof(VisibleDetailsBranches));
+        DetailsTrackingStatusLabel = "";
+        DetailsCompareRefLabel = "";
+        DetailsAddedLabel = "+0";
+        DetailsRemovedLabel = "-0";
+        IsDetailsPullRequestsExpanded = false;
+        _allDetailsPullRequests.Clear();
+        RebuildVisibleDetailsPullRequests();
     }
 
     private async Task LoadThreadDetailsGitAndPrAsync(string root, int version,

@@ -9,6 +9,49 @@ namespace LiberCode.Core.Tests;
 public sealed class SqliteTurnSettlementTests
 {
     [Fact]
+    public void ReplayingADirectSettledRunReturnsItsOriginalTurnWithoutRepublishingHistory()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-direct-settlement-");
+        try
+        {
+            var database = Path.Combine(root.FullName, "workspace.db");
+            var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
+            var execution = new TurnExecutionInfo(model, null, null, ApplicationRunId: "run:direct-fixture");
+            string threadId;
+            ChatTurnRecord original;
+            OrchestrationEvent[] before;
+            using (var store = new SqliteOrchestrationEngine(database))
+            {
+                threadId = store.CreateThread("p", "Fixture", "Direct conversation", model).ThreadId;
+                original = store.AppendTurn(threadId, "Original question", "originalreceiptneedle", model, execution: execution);
+                before = store.GetEvents(threadId).ToArray();
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(database);
+            var replay = reopened.AppendTurn(threadId, "Retry", "laterpayloadneedle", model, execution: execution);
+            Assert.Equal(original.TurnId, replay.TurnId);
+            Assert.Equal(original.AssistantMarkdown, replay.AssistantMarkdown);
+            Assert.Equal(before, reopened.GetEvents(threadId).ToArray());
+            Assert.Single(reopened.GetThread(threadId)!.Turns);
+            Assert.Empty(reopened.SearchThreads("laterpayloadneedle"));
+            Assert.Equal(threadId, Assert.Single(reopened.SearchThreads("originalreceiptneedle")).ThreadId);
+
+            // An inherited application run belongs to the source, not a
+            // locally settled run in the child. A distinct application run
+            // in the original conversation must also still be accepted.
+            var fork = reopened.ForkThread(threadId, "Fork", original.TurnId);
+            var localFork = reopened.AppendTurn(fork.ThreadId, "Fork question", "Fork reply", model, execution: execution);
+            Assert.Equal(2, reopened.GetThread(fork.ThreadId)!.Turns.Count);
+            Assert.NotEqual(original.TurnId, localFork.TurnId);
+            var next = reopened.AppendTurn(threadId, "Next question", "Next reply", model,
+                execution: execution with { ApplicationRunId = "run:next-fixture" });
+            Assert.NotEqual(original.TurnId, next.TurnId);
+            Assert.Equal(2, reopened.GetThread(threadId)!.Turns.Count);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task ConfirmedReplyAndReceiptRollBackTogetherAndRetryCommitsExactlyOnce()
     {
         var root = Directory.CreateTempSubdirectory("libercode-turn-settlement-");

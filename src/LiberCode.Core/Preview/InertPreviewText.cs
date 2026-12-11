@@ -124,7 +124,14 @@ internal static class InertPreviewText
             if (rune.Value is ' ' or '\t' or '\r') { spaces = true; continue; }
             if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format) continue;
             var separatorLength = output.Length == 0 ? 0 : newlines > 0 ? newlines : spaces ? 1 : 0;
-            if (output.Length + separatorLength + rune.Utf16SequenceLength > MaximumDisplayedCharacters) break;
+            if (output.Length + separatorLength + rune.Utf16SequenceLength > MaximumDisplayedCharacters)
+            {
+                // Mark actual clipping without widening the budget or cutting a surrogate pair.
+                if (output.Length == MaximumDisplayedCharacters)
+                    output.Length -= char.IsLowSurrogate(output[^1]) ? 2 : 1;
+                output.Append('…');
+                break;
+            }
             if (separatorLength > 0) output.Append(newlines > 0 ? '\n' : ' ', separatorLength);
             newlines = 0;
             spaces = false;

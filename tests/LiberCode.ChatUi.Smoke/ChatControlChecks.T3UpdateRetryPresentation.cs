@@ -1,7 +1,9 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Updates;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -14,6 +16,7 @@ internal static partial class ChatControlChecks
     {
         const string backgroundOnly = "LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES";
         const string managed = "LIBERCODE_DISABLE_APP_UPDATES";
+        const string preference = "appUpdates.autoDownload";
         const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         var vmType = typeof(MainWindowViewModel);
         var ctor = vmType.GetConstructors(privateInstance).Single(x => x.GetParameters().Length == 6);
@@ -26,10 +29,17 @@ internal static partial class ChatControlChecks
         {
             Environment.SetEnvironmentVariable(backgroundOnly, "1");
             Environment.SetEnvironmentVariable(managed, "1");
+            using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "update-preferences.db"));
+            store.WriteSetting(preference, "true");
             using var blockedHandler = new EmptyManagedUpdateFeed();
-            var blocked = Create(blockedHandler);
+            var blocked = Create(blockedHandler, store);
             try
             {
+                StartUpdater(blocked);
+                CheckPreferenceControl(blocked, editable: false);
+                blocked.AutomaticallyDownloadAppUpdates = false;
+                Require(blocked.AutomaticallyDownloadAppUpdates && store.ReadSetting(preference) == "true",
+                    "a locked update preference keeps its previously stored value");
                 Wait(blocked.CheckForUpdateCommand.ExecuteAsync(null));
                 Require(blockedHandler.Requests == 0,
                     "the global update switch blocks manual update checks before contacting the release feed");
@@ -55,9 +65,14 @@ internal static partial class ChatControlChecks
 
             Environment.SetEnvironmentVariable(managed, null);
             using var allowedHandler = new EmptyManagedUpdateFeed();
-            var allowed = Create(allowedHandler);
+            var allowed = Create(allowedHandler, store);
             try
             {
+                StartUpdater(allowed);
+                CheckPreferenceControl(allowed, editable: true);
+                allowed.AutomaticallyDownloadAppUpdates = false;
+                Require(!allowed.AutomaticallyDownloadAppUpdates && store.ReadSetting(preference) == "false",
+                    "disabling only background checks still lets the user save their preference");
                 Require(allowed.UpdateCanCheck, "the background-only switch does not hide manual update checking");
                 Wait(allowed.CheckForUpdateCommand.ExecuteAsync(null));
                 Require(allowedHandler.Requests == 1 && allowed.UpdateCanCheck,
@@ -72,11 +87,29 @@ internal static partial class ChatControlChecks
             root.Delete(recursive: true);
         }
 
-        MainWindowViewModel Create(EmptyManagedUpdateFeed handler)
+        MainWindowViewModel Create(EmptyManagedUpdateFeed handler, SqliteOrchestrationEngine store)
         {
             var service = serviceCtor.Invoke([handler, "pengpercy/LiberCode"]);
-            return (MainWindowViewModel)ctor.Invoke([new InMemoryOrchestrationEngine(), false, null,
-                service, root.FullName, false]);
+            return (MainWindowViewModel)ctor.Invoke([store, false, null, service, root.FullName, false]);
+        }
+
+        void StartUpdater(MainWindowViewModel workspace) =>
+            vmType.GetMethod("StartBackgroundUpdater", privateInstance)!.Invoke(workspace, []);
+
+        static void CheckPreferenceControl(MainWindowViewModel workspace, bool editable)
+        {
+            var card = new AppUpdateCard { DataContext = workspace };
+            var window = new Window { Width = 400, Height = 420, Content = card };
+            window.Show();
+            try
+            {
+                Pump(50);
+                var option = card.GetVisualDescendants().OfType<CheckBox>().Single();
+                Require(option.IsEffectivelyEnabled == editable,
+                    "The managed update card must not allow editing the automatic-download preference.");
+                Require(option.IsChecked == true, "the actual update card reads the saved preference even without scheduling checks");
+            }
+            finally { window.Close(); }
         }
 
         void Close(MainWindowViewModel workspace)

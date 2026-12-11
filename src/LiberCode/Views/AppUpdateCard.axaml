@@ -94,6 +94,7 @@
 
             <Border Classes="rule" />
             <CheckBox IsChecked="{Binding AutomaticallyDownloadAppUpdates, Mode=TwoWay}"
+                      IsEnabled="{Binding CanChangeAutomaticUpdatePreference}"
                       Content="{local:UiString '后台下载更新（安装前需确认）'}" FontSize="11"
                       VerticalContentAlignment="Center" />
 
