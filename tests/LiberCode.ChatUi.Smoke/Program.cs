@@ -282,6 +282,11 @@ if (only == "native-provider-instance-retirement")
     ChatControlChecks.NativeProviderInstanceRetirement();
     return 0;
 }
+if (only == "native-explicit-ssh-workspace-editor")
+{
+    ChatControlChecks.NativeExplicitSshWorkspaceEditor();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

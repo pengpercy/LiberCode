@@ -49,7 +49,7 @@ public sealed partial class MainWindowViewModel
         {
             "VS Code" => $"vscode://vscode-remote/ssh-remote+{Uri.EscapeDataString(host)}{escapedPath}?windowId=_blank",
             "Zed" => $"zed://ssh/{host}{escapedPath}",
-            "IntelliJ IDEA" => $"jetbrains://gateway/ssh/environment?h={Uri.EscapeDataString(host)}&launchIde=true&ideHint=IU&projectHint={Uri.EscapeDataString(path).Replace("%20", "+", StringComparison.Ordinal)}",
+            "IntelliJ IDEA" => BuildIntelliJWorkspaceUrl(host, path),
             _ => null
         };
         if (uri is null) return;
@@ -59,5 +59,16 @@ public sealed partial class MainWindowViewModel
             else using (Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true })) { }
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+    }
+
+    private static string BuildIntelliJWorkspaceUrl(string sshTarget, string path)
+    {
+        // The registered and validated desktop SSH target has at most one login prefix.
+        // Gateway requires the alias and the optional username as distinct query fields.
+        var separator = sshTarget.IndexOf('@');
+        var alias = separator < 0 ? sshTarget : sshTarget[(separator + 1)..];
+        var login = separator < 0 ? "" : "&u=" + Uri.EscapeDataString(sshTarget[..separator]);
+        var project = Uri.EscapeDataString(path).Replace("%20", "+", StringComparison.Ordinal);
+        return $"jetbrains://gateway/ssh/environment?h={Uri.EscapeDataString(alias)}&launchIde=true&ideHint=IU&projectHint={project}{login}";
     }
 }
