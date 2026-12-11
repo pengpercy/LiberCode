@@ -9909,7 +9909,7 @@ b7eb6d6114b46bb4	apps/server/src/mcp/OrchestratorMcpService.test.ts	2029	partial
 142062ed3620872f	apps/server/src/mcp/OrchestratorMcpService.test.ts	2066	partial_verified	OrchestratorCatalogSearchTests.CapabilitiesSearchMatchesCanonicalAndUnaccentedModelNames	只读原生 MCP 能力目录以实际 JSON-RPC 调用验证：cafe、café 和组合附加符均匹配同一个模型，保留原标签和身份。未声明 T3 全部目录字段、排序和限额等价。
 88760138866b7bca	apps/server/src/mcp/OrchestratorMcpService.test.ts	2105	partial_verified		ResolveSelection 会按当前进程目录查找显式模型；无 T3 每种 provider 广播状态下的重验流程。
 190dc2c234f42efe	apps/server/src/mcp/OrchestratorMcpService.test.ts	2196	verified	ProjectParityTests.DelegationFromAManagedContainerChecksOutOnlyTheParentBranchRepositories	真实 delegate_task 同步调用依据父任务已登记所选仓库及实际父分支提交创建隔离子工作树，保留父仓文件与索引，不链接未选仓；归属、归档、分支或晚到的登记变化不启动子任务。
-d100c1745ffc4ce5	apps/server/src/mcp/OrchestratorMcpService.test.ts	2305	gap_confirmed		本机可创建隔离 worktree；未找到把父线程分支用作多仓协调匹配基准的步骤。
+d100c1745ffc4ce5	apps/server/src/mcp/OrchestratorMcpService.test.ts	2305	partial_verified	ProjectParityTests.ParentBranchNamesDelegationBaseForExplicitPeerRepository; ProjectParityTests.DeniedNamedOrdinaryDelegationDoesNotFallBackToAnUncontrolledSingleWorktree	真实本机 MCP 委派经持久化的普通 Git 父检出，以精确未发布提交和名为 release 的基准创建已登记同伴的匹配工作树；未登记仓库不参与，新增权限拒绝不退回旧路径；冻结记录的单普通仓库、异步默认路由尚未对齐。
 a7bdaee8ca82e731	apps/server/src/mcp/OrchestratorMcpService.test.ts	2413	partial_verified		本机驱动级候选回退使用 IsAvailable；没有 T3 项目级禁用覆盖参与候选过滤的对应项。
 cf2750fb4eeb0d37	apps/server/src/mcp/OrchestratorMcpService.test.ts	2518	partial_verified		创建后任务归主机管理；等待取消会启用完成唤醒，但无 T3 运行提交、调用断开和两种模式完整合同。
 3c82a6700ebc8adc	apps/server/src/mcp/OrchestratorMcpService.test.ts	2629	partial_verified		本机支持父实例选择及已知可用实例回退；未证明兼容 T3 此表联合测试的项目启用与模型选择。

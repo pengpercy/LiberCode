@@ -13,7 +13,7 @@ public sealed record ManagedProjectWorktree(string Root, string ProjectRoot, str
 [JsonSerializable(typeof(ManagedProjectWorktree))]
 internal sealed partial class ManagedWorkspaceJson : JsonSerializerContext;
 
-public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? machine = null)
+public sealed partial class ManagedProjectWorktrees(string storage, ProjectMachine? machine = null)
 {
     private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
     private readonly WorktreeManager _git = new(machine);

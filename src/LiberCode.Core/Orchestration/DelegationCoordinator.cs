@@ -140,20 +140,28 @@ public sealed class DelegationCoordinator : IDisposable
         {
             if (execution.Task.Isolation == DelegationIsolation.Worktree)
             {
-                // Git uses the parent's checkout HEAD, including unpublished commits, as the new worktree base.
                 var branch = $"delegate-{id[5..17]}";
-                var checkout = await _worktrees.CreateWorktreeAsync(execution.Directory, branch, "HEAD", ct: source.Token);
-                if (checkout.Success)
+                if (await TryPrepareNamedOrdinaryDelegationAsync(execution, branch, source.Token) is { } named)
                 {
-                    execution = execution with { Directory = checkout.WorktreePath };
-                    Update(id, task => task with { WorktreePath = checkout.WorktreePath, WorkingDirectory = checkout.WorktreePath }, allowTerminal: true);
+                    execution = execution with { Directory = named };
                 }
-                else if (checkout.DiscoveryFailure == WorktreeDiscoveryFailure.NotARepository)
+                else
                 {
-                    var path = await PrepareManagedDelegationAsync(execution, branch, source.Token);
-                    execution = execution with { Directory = path };
+                    // A standalone ordinary checkout keeps its existing exact
+                    // HEAD behavior, including unpublished commits.
+                    var checkout = await _worktrees.CreateWorktreeAsync(execution.Directory, branch, "HEAD", ct: source.Token);
+                    if (checkout.Success)
+                    {
+                        execution = execution with { Directory = checkout.WorktreePath };
+                        Update(id, task => task with { WorktreePath = checkout.WorktreePath, WorkingDirectory = checkout.WorktreePath }, allowTerminal: true);
+                    }
+                    else if (checkout.DiscoveryFailure == WorktreeDiscoveryFailure.NotARepository)
+                    {
+                        var path = await PrepareManagedDelegationAsync(execution, branch, source.Token);
+                        execution = execution with { Directory = path };
+                    }
+                    else throw new InvalidOperationException(checkout.ErrorMessage ?? "Unable to create the child worktree.");
                 }
-                else throw new InvalidOperationException(checkout.ErrorMessage ?? "Unable to create the child worktree.");
             }
             source.Token.ThrowIfCancellationRequested();
             var result = await _run(execution with { Task = GetTask(id)! }, source.Token);
@@ -165,6 +173,53 @@ public sealed class DelegationCoordinator : IDisposable
         {
             lock (_gate) _running.Remove(id);
             source.Dispose();
+        }
+    }
+
+    private async Task<string?> TryPrepareNamedOrdinaryDelegationAsync(DelegationExecution execution, string branch,
+        CancellationToken token)
+    {
+        var projectId = execution.Thread.ProjectId;
+        if (_store is not { } store || _managedWorktrees is not { } manager) return null;
+        var (applies, source) = store.ReadNamedLocalDelegationSource(projectId, execution.Directory, execution.Task);
+        if (!applies) return null;
+        if (source is null) throw new IOException("The original project no longer authorizes this named worktree delegation.");
+        var guard = new GitWorkspaceService();
+        var originalOwner = await guard.ReadWorktreeOwnershipAsync(source.Root, token);
+        if (source.Branch is not null && (originalOwner is null || originalOwner.Reference != "refs/heads/" + source.Branch))
+            throw new IOException("The original named checkout changed before its delegated worktree could be prepared.");
+
+        var child = await manager.TryCreateNamedLocalDelegationAsync(source.Root, ProjectConfiguration.Read(source.ConfigurationJson),
+            source.Branch, branch, token);
+        if (child is null) return null;
+        var retained = false;
+        try
+        {
+            var primary = child.Checkouts.Single(checkout => ProjectMachine.Local.SamePath(checkout.Source, source.Root));
+            if (await guard.ReadWorktreeOwnershipAsync(source.Root, token) is not { } owner || owner != originalOwner ||
+                !ProjectMachine.Local.SamePath(owner.Root, source.Root) || owner.Reference != "refs/heads/" + child.BaseRef ||
+                await _worktrees.ResolveWorktreeBaseCommitAsync(source.Root, "HEAD", token) != primary.BaseCommit)
+                throw new IOException("The parent branch changed before the delegated worktree could be assigned.");
+
+            DelegatedTaskRecord prepared;
+            lock (_gate)
+            {
+                token.ThrowIfCancellationRequested();
+                var current = _tasks[execution.Task.TaskId];
+                if (!current.IsActive || current.WorktreePath is not null)
+                    throw new IOException("The delegated task is no longer waiting for its worktree.");
+                prepared = current with { WorktreePath = child.ProjectPath, WorkingDirectory = child.ProjectPath };
+                if (!store.TryBindNamedLocalDelegation(projectId, execution.Directory, source, child, current, prepared))
+                    throw new IOException("The parent project changed before the delegated worktree could be assigned.");
+                retained = true;
+                ApplySavedTask(prepared);
+            }
+            Publish(prepared);
+            return child.ProjectPath;
+        }
+        finally
+        {
+            if (!retained) await manager.DiscardUnstartedNamedDelegationAsync(child);
         }
     }
 
