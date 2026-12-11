@@ -364,7 +364,8 @@ public sealed partial class MainWindowViewModel
             RefreshThreadDetails();
             if (plan.Staged is not null && IsRightPanelOpen && IsDiffTab &&
                 status is GitQuickPublicationStatus.Pushed or GitQuickPublicationStatus.AlreadyPushed
-                    or GitQuickPublicationStatus.CommittedWithoutPush or GitQuickPublicationStatus.CommittedPushUnconfirmed)
+                    or GitQuickPublicationStatus.CommittedWithoutPush or GitQuickPublicationStatus.CommittedPushUnconfirmed
+                    or GitQuickPublicationStatus.CommittedPushRejectedByRemote or GitQuickPublicationStatus.CommittedPushRejectedNonFastForward)
                 RefreshDiffFiles();
         }
         catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
@@ -483,6 +484,18 @@ public sealed partial class MainWindowViewModel
         GitQuickPublicationStatus.CommittedWithoutPush => GitPublicationText(
             "Git 已尝试提交，但提交内容、分支或推送目标无法再次确认。未推送，请检查本地提交。",
             "Git attempted the commit, but its contents, branch, or target could not be confirmed. Nothing was pushed; check the local commit."),
+        GitQuickPublicationStatus.PushRejectedByRemote => GitPublicationText(
+            "远端拒绝了推送。请检查权限或分支规则。",
+            "The remote rejected the push. Check permissions or branch rules."),
+        GitQuickPublicationStatus.PushRejectedNonFastForward => GitPublicationText(
+            "远端分支已有不同的提交。请先拉取或变基，再重新确认推送。",
+            "The remote branch has different commits. Pull or rebase before reviewing another push."),
+        GitQuickPublicationStatus.CommittedPushRejectedByRemote => GitPublicationText(
+            "本地提交已保存，但远端拒绝了推送。请检查权限或分支规则。",
+            "The local commit was saved, but the remote rejected the push. Check permissions or branch rules."),
+        GitQuickPublicationStatus.CommittedPushRejectedNonFastForward => GitPublicationText(
+            "本地提交已保存，但远端分支已有不同的提交。请先拉取或变基，再重新确认推送。",
+            "The local commit was saved, but the remote branch has different commits. Pull or rebase before reviewing another push."),
         GitQuickPublicationStatus.CommittedPushUnconfirmed => GitPublicationText(
             "已在本地提交，但无法确认推送成功。请检查远端；不会自动重试。",
             "The local commit succeeded, but the push could not be confirmed. Check the remote; it was not retried."),

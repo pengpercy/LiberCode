@@ -7,7 +7,8 @@ public enum GitQuickPublicationStatus
 {
     Ready, NoStagedChanges, TargetUnavailable, Stale, WorkspaceChanged, IndexBusy, CommitFailed,
     CommittedWithoutPush, CommittedPushUnconfirmed, PushUnconfirmed, Pushed, ReceiptUnavailable, RemoteUnverified, AlreadyPushed,
-    ConfirmedDestinationMissing, ConfirmedDestinationChanged
+    ConfirmedDestinationMissing, ConfirmedDestinationChanged, PushRejectedByRemote, PushRejectedNonFastForward,
+    CommittedPushRejectedByRemote, CommittedPushRejectedNonFastForward
 }
 
 public sealed record GitQuickPublicationResult(GitQuickPublicationStatus Status, GitQuickPublicationPlan? Plan = null);
@@ -186,8 +187,15 @@ public sealed partial class GitQuickPublication
                 tracking!.Write(receipt);
             }
             pushInvoked = true;
-            if (!await PushAsync(plan.Checkout, commit, plan.Endpoint, plan.RemoteBranch, token))
-                return commitInvoked ? GitQuickPublicationStatus.CommittedPushUnconfirmed : GitQuickPublicationStatus.PushUnconfirmed;
+            var push = await PushAsync(plan.Checkout, commit, plan.Endpoint, plan.RemoteBranch, token);
+            if (push != GitQuickPublicationStatus.Pushed)
+                return (commitInvoked, push) switch
+                {
+                    (true, GitQuickPublicationStatus.PushRejectedByRemote) => GitQuickPublicationStatus.CommittedPushRejectedByRemote,
+                    (true, GitQuickPublicationStatus.PushRejectedNonFastForward) => GitQuickPublicationStatus.CommittedPushRejectedNonFastForward,
+                    (true, _) => GitQuickPublicationStatus.CommittedPushUnconfirmed,
+                    _ => push
+                };
             if (receipt is not null) tracking!.Write(receipt with { Pushed = true });
             return GitQuickPublicationStatus.Pushed;
         }
@@ -200,9 +208,34 @@ public sealed partial class GitQuickPublication
         finally { tracking?.Dispose(); }
     }
 
-    private static async Task<bool> PushAsync(string checkout, string commit, string endpoint, string destination, CancellationToken ct) =>
-        (await GitAsync(checkout, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--",
-            endpoint, $"{commit}:{destination}"], ct, publication: true)).ExitCode == 0;
+    private static async Task<GitQuickPublicationStatus> PushAsync(
+        string checkout, string commit, string endpoint, string destination, CancellationToken ct)
+    {
+        var refspec = $"{commit}:{destination}";
+        var result = await GitAsync(checkout, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", "--",
+            endpoint, refspec], ct, publication: true);
+        if (result.ExitCode == 0) return GitQuickPublicationStatus.Pushed;
+
+        // Accept only Git's structured failure for the exact refspec. Keep
+        // uncertain transports and local hooks unconfirmed; never display
+        // server text, prompts or other stderr as part of the feedback.
+        GitQuickPublicationStatus? rejection = null;
+        foreach (var line in result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var fields = line.TrimEnd('\r').Split('\t');
+            if (fields.Length != 3 || fields[0] != "!" || fields[1] != refspec) continue;
+            if (rejection is not null) return GitQuickPublicationStatus.PushUnconfirmed;
+            rejection = fields[2] switch
+            {
+                "[rejected] (non-fast-forward)" or "[rejected] (fetch first)" =>
+                    GitQuickPublicationStatus.PushRejectedNonFastForward,
+                var reason when reason == "[remote rejected]" || reason.StartsWith("[remote rejected] (", StringComparison.Ordinal) =>
+                    GitQuickPublicationStatus.PushRejectedByRemote,
+                _ => GitQuickPublicationStatus.PushUnconfirmed
+            };
+        }
+        return rejection ?? GitQuickPublicationStatus.PushUnconfirmed;
+    }
 
     private async Task<bool> MatchesTargetAsync(GitQuickPublicationPlan plan, CancellationToken token) =>
         await ReadTargetAsync(plan.Identity, token) is { } target &&

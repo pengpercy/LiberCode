@@ -136,6 +136,46 @@ public sealed class GitQuickPublicationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, false, "PushRejectedByRemote")]
+    [InlineData(true, false, "PushRejectedNonFastForward")]
+    [InlineData(false, true, "CommittedPushRejectedByRemote")]
+    [InlineData(true, true, "CommittedPushRejectedNonFastForward")]
+    public async Task ReportsTheConfirmedDestinationRejectionWithoutMovingTheRemote(
+        bool diverged, bool includeCommit, string expected)
+    {
+        if (!diverged && OperatingSystem.IsWindows()) return; // the local receive hook runs under sh
+        await InitializeAsync();
+        await StageAsync();
+        if (!includeCommit) await Git(_checkout, "commit", "-m", "candidate");
+        var expectedRemote = _before;
+        if (diverged)
+        {
+            var tree = await Git(_checkout, "rev-parse", _before + "^{tree}");
+            expectedRemote = await Git(_checkout, "commit-tree", tree, "-p", _before, "-m", "competing push");
+            await Git(_checkout, "push", "target", expectedRemote + ":refs/heads/review");
+        }
+        else
+        {
+            await ExecutableFixture.WriteAsync(Path.Combine(_remote, "hooks", "pre-receive"),
+                "#!/bin/sh\nprintf 'server-only details\\n' >&2\nexit 1\n");
+        }
+        var start = await Git(_checkout, "rev-parse", "HEAD");
+        var approved = Assert.IsType<GitQuickPublicationPlan>(
+            (await _publication.PrepareAsync(_checkout, includeCommit)).Plan);
+        var status = await _publication.ExecuteConfirmedAsync(approved, () => true);
+        Assert.Equal(expectedRemote, await Git(_remote, "rev-parse", "refs/heads/review"));
+        var local = await Git(_checkout, "rev-parse", "HEAD");
+        if (includeCommit)
+        {
+            Assert.NotEqual(start, local);
+            Assert.Equal(start, await Git(_checkout, "rev-parse", local + "^"));
+        }
+        else Assert.Equal(start, local);
+        Assert.Equal(GitQuickPublicationStatus.Stale, await _publication.ExecuteConfirmedAsync(approved, () => true));
+        Assert.Equal(expected, status.ToString());
+    }
+
+    [Theory]
     [InlineData("pre-commit", "exit 1", GitQuickPublicationStatus.CommitFailed)]
     [InlineData("post-commit", "git config branch.current.merge refs/heads/changed", GitQuickPublicationStatus.CommittedWithoutPush)]
     [InlineData("pre-push", "exit 1", GitQuickPublicationStatus.CommittedPushUnconfirmed)]
