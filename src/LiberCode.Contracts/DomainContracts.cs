@@ -196,6 +196,9 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClaudeContextSnapshot? ClaudeContext { get; init; }
+
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
 
@@ -292,3 +295,5 @@ public sealed record ModelFavorite(string ProviderInstanceId, string ModelId);
 [JsonSerializable(typeof(OrchestrationEvent))]
 [JsonSerializable(typeof(List<ThreadRecord>))]
 public partial class LiberCodeJsonContext : JsonSerializerContext;
+
+public sealed record ClaudeContextSnapshot(string NativeSessionId, long UsedTokens, TimeSpan? PromptCacheTtl, DateTimeOffset ObservedAt);

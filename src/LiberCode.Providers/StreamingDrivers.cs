@@ -55,6 +55,7 @@ public sealed record ProviderStreamEvent(
     public int? CommandExitCode { get; init; }
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
     public bool ExplicitCodexStopConfirmed { get; init; }
+    public ClaudeContextSnapshot? ClaudeContext { get; init; }
 }
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
@@ -444,6 +445,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             var steerUsage = new ClaudeSteerTokenAccounting();
             string? heldUsageId = null;
             var hasSubagents = false;
+            ClaudeContextSnapshot? contextSnapshot = null;
             while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -500,6 +502,10 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 // Snapshot identity before processing a result: a terminal frame cannot
                 // grant itself authority by being the first report of a native session.
                 var mayReportUsage = completed && sessionId is not null && frameSession == sessionId;
+                if (!isChildFrame && request.Launch?.Remote is null && !request.IsDelegated && !crossedSteer &&
+                    sessionId is { } contextSession && frameSession == contextSession && frame.Text("type") == "assistant" &&
+                    ClaudeTokenAccounting.Context(frame, contextSession, DateTimeOffset.UtcNow) is { } measuredContext)
+                    contextSnapshot = measuredContext;
                 var limitTerminal = completed && rootSessionMatches ? usageLimit.Terminal(frame, DateTimeOffset.UtcNow) : null;
                 var canDrain = true;
                 if (completed && dynamicMcp is not null)
@@ -584,6 +590,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     evt = evt with { ClaudeUsage = crossedSteer
                         ? steerUsage.Finish(finalUsage, steer?.IsExactAcceptedUsageResult(frame) == true, hasSubagents)
                         : finalUsage };
+                    if (mayReportUsage && !crossedSteer && evt.Kind == ProviderStreamEventKind.Completed &&
+                        frame.Text("subtype") == "success" && contextSnapshot?.NativeSessionId == sessionId)
+                        evt = evt with { ClaudeContext = contextSnapshot };
                 }
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
                 {

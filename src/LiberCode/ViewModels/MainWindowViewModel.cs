@@ -215,6 +215,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Attachments.CollectionChanged += (_, _) => AdoptComposerDraftMetadataChange();
         InitializePicker();
         LoadWorkspace();
+        ObserveClaudeResumeContext();
         RestoreThreadMailbox();
         Threads.CollectionChanged += OnUsageLimitThreadProjectionChanged;
         InvalidateUsageLimitRecovery();

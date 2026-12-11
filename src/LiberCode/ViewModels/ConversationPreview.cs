@@ -408,6 +408,7 @@ public sealed partial class MainWindowViewModel
         string? continuationScope = null;
         string? sessionId = null;
         string? reportedSessionId = null;
+        ClaudeContextSnapshot? measuredClaudeContext = null;
         string? museCredentialProof = null;
         string? reportedNativeTurn = null;
         (string Directory, string Binding)? gitCheckpointTarget = null;
@@ -800,6 +801,11 @@ public sealed partial class MainWindowViewModel
                     model.SetExecution(model.Record.Execution! with { CodexUsage = codexUsage });
                 if (selection.Driver == ProviderDriverKind.Claude && evt.ClaudeUsage is { } claudeUsage)
                     model.SetExecution(model.Record.Execution! with { ClaudeUsage = claudeUsage });
+                if (evt.Kind == ProviderStreamEventKind.Completed && selection.Driver == ProviderDriverKind.Claude &&
+                    launch.Remote is null && inbound is null && delegatedTask is null && !submission.IsAgentWake &&
+                    !externallyTriggeredSchedule && command is null && evt.ClaudeContext is { } measured &&
+                    measured.NativeSessionId == reportedSessionId)
+                    measuredClaudeContext = measured;
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.StartupPhase:
@@ -1129,7 +1135,10 @@ public sealed partial class MainWindowViewModel
             CodexUsage: model.Record.Execution?.CodexUsage, ClaudeUsage: model.Record.Execution?.ClaudeUsage, GitCheckpoint: gitCheckpoint,
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
-            ResumeRefusal = resumeRefusal
+            ResumeRefusal = resumeRefusal,
+            ClaudeContext = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
+                sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
+                measuredClaudeContext?.NativeSessionId == reportedSessionId ? measuredClaudeContext : null
         };
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;

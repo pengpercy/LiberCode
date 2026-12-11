@@ -88,6 +88,69 @@ public sealed class ClaudeTokenAccountingTests
     }
 
     [Theory]
+    [InlineData(300, 200, 60)]
+    [InlineData(0, 200, 5)]
+    [InlineData(0, 0, null)]
+    public async Task NativeMainAssistantWindowIsDistinctFromTerminalBilling(int hour, int five, int? ttlMinutes)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("libercode-claude-context-");
+        try
+        {
+            var executable = await ExecutableFixture.WriteAsync(Path.Combine(root.FullName, "claude-fixture"), $$$$"""
+                #!/bin/sh
+                IFS= read -r init || exit 2
+                printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
+                IFS= read -r prompt || exit 3
+                printf '%s\n' '{"type":"system","subtype":"init","session_id":"{{{{Session}}}}"}'
+                printf '%s\n' '{"type":"assistant","session_id":"{{{{Session}}}}","message":{"content":[],"usage":{"input_tokens":1000000,"output_tokens":999,"cache_creation":{"ephemeral_1h_input_tokens":{{{{hour}}}},"ephemeral_5m_input_tokens":{{{{five}}}}},"iterations":[{"type":"message","input_tokens":4,"output_tokens":3},{"type":"message","input_tokens":10,"cache_creation_input_tokens":100000,"cache_read_input_tokens":193000,"output_tokens":601},{"type":"advisor","input_tokens":800000,"output_tokens":800000}]}}}'
+                printf '%s\n' '{"type":"assistant","session_id":"{{{{Foreign}}}}","message":{"content":[],"usage":{"input_tokens":800000,"output_tokens":120}}}'
+                printf '%s\n' '{"type":"assistant","session_id":"{{{{Session}}}}","parent_tool_use_id":"child","message":{"content":[],"usage":{"input_tokens":700000,"output_tokens":75}}}'
+                printf '%s\n' '{"type":"assistant","session_id":"{{{{Session}}}}","message":{"content":[],"usage":{"input_tokens":0,"output_tokens":100}}}'
+                printf '%s\n' '{"type":"result","session_id":"{{{{Session}}}}","parent_tool_use_id":"child","subtype":"success","result":"child","usage":{"input_tokens":8000,"output_tokens":9000}}'
+                printf '%s\n' '{"type":"result","session_id":"{{{{Session}}}}","subtype":"success","is_error":false,"result":"root"{{{{Counters}}}}}'
+                """);
+            using var driver = new ClaudeCliDriver();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var observedAfter = DateTimeOffset.UtcNow;
+            var events = await ExecutableFixture.RunAsync(async () =>
+            {
+                var received = new List<ProviderStreamEvent>();
+                var request = new ProviderTurnRequest(root.FullName, "inert fixture prompt",
+                    new("fixture", ProviderDriverKind.Claude, "test", "default"), RuntimeMode.ApprovalRequired,
+                    InteractionMode.Default, new(executable, [], new Dictionary<string, string> { ["CLAUDE_CONFIG_DIR"] = root.FullName }));
+                await foreach (var evt in driver.ExecuteTurnAsync(request, deadline.Token)) received.Add(evt);
+                return received;
+            });
+            var terminal = Assert.Single(events, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
+            Assert.Equal(ProviderStreamEventKind.Completed, terminal.Kind);
+            Assert.Equal(new ClaudeTurnUsage(ClaudeUsageStatus.Complete, true, 150, 40, 10, 20, 20), terminal.ClaudeUsage);
+            Assert.All(events.Where(evt => !ReferenceEquals(evt, terminal)), evt => Assert.Null(evt.ClaudeContext));
+            var snapshot = Assert.IsType<ClaudeContextSnapshot>(terminal.ClaudeContext);
+            Assert.Equal(Session, snapshot.NativeSessionId);
+            Assert.Equal(293_611L, snapshot.UsedTokens);
+            Assert.Equal(ttlMinutes is { } ttl ? TimeSpan.FromMinutes(ttl) : (TimeSpan?)null, snapshot.PromptCacheTtl);
+            Assert.InRange(snapshot.ObservedAt, observedAfter, DateTimeOffset.UtcNow);
+
+            var dbPath = Path.Combine(root.FullName, "context-fixture.sqlite");
+            var selection = new ModelSelection("fixture", ProviderDriverKind.Claude, "test", "default");
+            string threadId;
+            using (var database = new SqliteOrchestrationEngine(dbPath))
+            {
+                threadId = database.CreateThread("project", "Fixture", "Context", selection).ThreadId;
+                database.AppendTurn(threadId, "synthetic prompt", "synthetic reply", selection,
+                    execution: new TurnExecutionInfo(selection, null, null, SessionScope: "exact-fixture-scope",
+                        SessionId: Session, NativeSessionConfirmed: true) { ClaudeContext = snapshot });
+            }
+            using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(dbPath);
+            var saved = Assert.Single(reopened.GetThread(threadId)!.Turns).Execution;
+            Assert.Equal(snapshot, saved!.ClaudeContext);
+            Assert.Equal(Session, saved.SessionId);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
     [InlineData("""{"input_tokens":9007199254740991,"cache_read_input_tokens":1,"output_tokens":0}""", null)]
     [InlineData("""{"input_tokens":5,"cache_creation_input_tokens":"2","output_tokens":3}""", null)]
     [InlineData("""{"input_tokens":5,"output_tokens":-1}""", 5L)]

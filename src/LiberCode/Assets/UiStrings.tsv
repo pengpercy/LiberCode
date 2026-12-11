@@ -2101,3 +2101,5 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 当前版本无法打开此工作区数据库。请使用与该数据库兼容的 LiberCode 版本。	This version cannot open the workspace database. Use a compatible version of LiberCode.
 无法读取或写入工作区数据库。请检查本机存储和访问权限后重试。	Could not read or write the workspace database. Check local storage and access permissions, then try again.
 重试	Retry
+Claude 上下文缓存已过期。	The Claude context cache has expired.
+保留完整历史	Keep Full History

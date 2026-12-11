@@ -146,6 +146,17 @@
                 </local:AnimatedDisclosure>
             </StackPanel>
         </Border>
+        <Border x:Name="ClaudeResumeCompactionOffer" IsVisible="{Binding HasClaudeResumeCompactionOffer}"
+                Padding="9,5" CornerRadius="7" BorderThickness="1"
+                BorderBrush="{DynamicResource BorderHairlineBrush}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBlock Text="{local:UiString 'Claude 上下文缓存已过期。'}" Classes="muted" FontSize="12"
+                           VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button Grid.Column="1" x:Name="KeepFullHistoryButton" Classes="ghost soft"
+                        Content="{local:UiString '保留完整历史'}" Command="{Binding KeepFullClaudeHistoryCommand}"
+                        CommandParameter="{Binding ClaudeResumeCompaction}" />
+            </Grid>
+        </Border>
         <Border x:Name="UsageLimitRecoveryBanner" IsVisible="{Binding UsageLimitBannerVisible}"
                 Padding="11,7" CornerRadius="9" BorderThickness="1"
                 Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}">

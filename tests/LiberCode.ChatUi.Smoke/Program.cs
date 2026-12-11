@@ -332,6 +332,11 @@ if (only == "native-desktop-startup-incompatible")
     ChatControlChecks.DesktopStartupIncompatible();
     return 0;
 }
+if (only == "native-claude-resume-context-owner")
+{
+    ChatControlChecks.NativeClaudeResumeContextOwner();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
