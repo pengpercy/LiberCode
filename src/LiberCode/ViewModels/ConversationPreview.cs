@@ -283,6 +283,59 @@ public sealed partial class MainWindowViewModel
     }
 
     private sealed class TerminalUsageLimitException() : Exception;
+    private sealed class ConfirmedCodexStopException() : Exception;
+
+    private readonly Dictionary<string, QueuedCodexStop> _queuedCodexStops = new();
+
+    private sealed class QueuedCodexStop(CancellationTokenSource owner) : IDisposable
+    {
+        private readonly object _sync = new();
+        private readonly CancellationTokenSource _signal = new();
+        private readonly CancellationTokenSource _watchdog = new();
+        private bool _available;
+        private bool _requested;
+        private bool _disposed;
+        public CancellationTokenSource Owner { get; } = owner;
+        public CancellationToken Token => _signal.Token;
+
+        public void SetAvailable(bool available)
+        {
+            lock (_sync)
+                if (!_disposed && !_requested) _available = available;
+        }
+
+        public bool Request()
+        {
+            lock (_sync)
+            {
+                if (_disposed || !_available || _requested) return false;
+                _requested = true;
+                _ = BackgroundCancellation.Request(_signal);
+                _ = GuardAsync(_watchdog.Token);
+                return true;
+            }
+        }
+
+        private async Task GuardAsync(CancellationToken token)
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(6), token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            lock (_sync)
+                if (!_disposed && !token.IsCancellationRequested) _ = BackgroundCancellation.Request(Owner);
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _watchdog.Cancel();
+                _watchdog.Dispose();
+                _signal.Dispose();
+            }
+        }
+    }
 
     private sealed class NativeResumeRefusedException(ProviderResumeRefusal refusal) : Exception
     {
@@ -368,6 +421,7 @@ public sealed partial class MainWindowViewModel
         var contextTransferAttached = false;
         var sharedContinuation = false;
         NativeFollowUpOwner? nativeFollowUpOwner = null;
+        QueuedCodexStop? queuedCodexStop = null;
         var started = false;
         ProviderResumeRefusal? resumeRefusal = null;
         DelegatedTaskRecord[] restartNoticeTasks = [];
@@ -660,6 +714,13 @@ public sealed partial class MainWindowViewModel
                 nativeFollowUpOwner = new(run, Guid.ParseExact(turn.TurnId, "N"), model);
                 _nativeFollowUps[id] = nativeFollowUpOwner;
             }
+            if (selection.Driver == ProviderDriverKind.Codex && launch.Remote is null && command is null &&
+                manualResume is null && inbound is null && delegatedTask is null &&
+                !submission.IsAgentWake && !externallyTriggeredSchedule)
+            {
+                queuedCodexStop = new(run);
+                _queuedCodexStops[id] = queuedCodexStop;
+            }
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) :
@@ -683,6 +744,8 @@ public sealed partial class MainWindowViewModel
                 MuseRecovery: museRecovery)
             {
                 ExpandPiSkillReferences = expandPiSkills,
+                ExplicitCodexStop = queuedCodexStop?.Token ?? default,
+                SetCodexQueuedStopAvailable = queuedCodexStop is null ? null : queuedCodexStop.SetAvailable,
                 ClaudeSkillAttachmentContext = claudeSkillAttachmentContext,
                 ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
                     checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
@@ -765,6 +828,9 @@ public sealed partial class MainWindowViewModel
                         evt.ResumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
                             ProviderResumeRefusal.CodexManualNativeIdentityChanged:
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
+                    case ProviderStreamEventKind.Error when evt.ExplicitCodexStopConfirmed &&
+                        selection.Driver == ProviderDriverKind.Codex && queuedCodexStop?.Token.IsCancellationRequested == true:
+                        throw new ConfirmedCodexStopException();
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
                     case ProviderStreamEventKind.ApprovalRequired when evt.Approval is { } approval:
@@ -931,6 +997,10 @@ public sealed partial class MainWindowViewModel
                 ? ThreadStatus.Cancelled : ThreadStatus.Interrupted;
 
         }
+        catch (ConfirmedCodexStopException)
+        {
+            status = ThreadStatus.Interrupted;
+        }
         catch (TerminalUsageLimitException)
         {
             status = ThreadStatus.Failed;
@@ -956,6 +1026,12 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
+            if (queuedCodexStop is not null)
+            {
+                if (ReferenceEquals(_queuedCodexStops.GetValueOrDefault(id), queuedCodexStop))
+                    _queuedCodexStops.Remove(id);
+                queuedCodexStop.Dispose();
+            }
             model.StopActivityClock();
             if (nativeFollowUpOwner is not null)
             {
@@ -1285,8 +1361,13 @@ public sealed partial class MainWindowViewModel
         _restartAfterSteer.Remove(threadId);
         // If a provider already finished, cancelling only suppresses subsequent
         // work; the write path retains its authoritative terminal reply.
-        var failures = BackgroundCancellation.Request(run);
-        if (failures != 0) AppDiagnostics.Event("conversation.stop.cancel-callback-faults", value: failures);
+        var softStop = !IsStaticPreview && _queuedCodexStops.GetValueOrDefault(threadId) is { } queued &&
+            ReferenceEquals(queued.Owner, run) && queued.Request();
+        if (!softStop)
+        {
+            var failures = BackgroundCancellation.Request(run);
+            if (failures != 0) AppDiagnostics.Event("conversation.stop.cancel-callback-faults", value: failures);
+        }
         if (!IsStaticPreview && !_turnWrites.ContainsKey(threadId))
             _delegations.CancelChildren(threadId);
         NotifyComposerStopPresentation(threadId);

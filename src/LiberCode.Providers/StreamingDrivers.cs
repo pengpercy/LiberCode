@@ -54,6 +54,7 @@ public sealed record ProviderStreamEvent(
     public string? ToolDisplayName { get; init; }
     public int? CommandExitCode { get; init; }
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
+    public bool ExplicitCodexStopConfirmed { get; init; }
 }
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
@@ -92,6 +93,8 @@ public sealed record ProviderTurnRequest(
     MuseMissingSessionRecovery? MuseRecovery = null)
 {
     public bool ImportedNativeSession { get; init; }
+    public CancellationToken ExplicitCodexStop { get; init; }
+    public Action<bool>? SetCodexQueuedStopAvailable { get; init; }
     public bool ExpandPiSkillReferences { get; init; }
     public bool ClaudeSkillAttachmentContext { get; init; }
     public CodexManualResumeAnchor? ManualCodexResume { get; init; }

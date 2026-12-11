@@ -199,6 +199,17 @@ public sealed partial class CodexCliDriver
                 () => Volatile.Read(ref activeTurnId), HasCurrentAuth, ct)
             : null;
         var steerRegistered = false;
+        var nativeStartPending = false;
+        var queuedStopOffered = false;
+        var transportTerminal = 0;
+        CancellationToken explicitStop = hasLocalAuthority && !request.IsDelegated && request.Command is null &&
+            request.ManualCodexResume is null ? request.ExplicitCodexStop : default;
+        void RetireQueuedStopOffer()
+        {
+            if (!queuedStopOffered) return;
+            queuedStopOffered = false;
+            request.SetCodexQueuedStopAvailable?.Invoke(false);
+        }
         ProviderResumeRefusal? startupRefusal = null;
         var supportsPlanMode = reuseCandidate;
         var questionState = new CodexQuestionState();
@@ -213,6 +224,10 @@ public sealed partial class CodexCliDriver
                 var frame = Parse(line);
                 var body = frame.Field("params");
                 var method = frame.Text("method");
+                if (explicitStop.CanBeCanceled && method == "turn/completed" && frame.RpcId() is null &&
+                    Volatile.Read(ref activeThreadId) is { } terminalThread && body.Text("threadId") == terminalThread &&
+                    Volatile.Read(ref activeTurnId) is { } terminalTurn && body.Field("turn").Text("id") == terminalTurn)
+                    Volatile.Write(ref transportTerminal, 1);
                 if (useRetainedBridge && connection.Bridge is { } bridge)
                 {
                     if (pending != 0 && frame.IsResponse(pending) &&
@@ -280,6 +295,12 @@ public sealed partial class CodexCliDriver
                 steerRegistered = true;
                 request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync,
                     retainCorrelatedReceiptOnTerminal: true, allowsCodexFastSteer: true)));
+            }
+            if (explicitStop.CanBeCanceled && nativeStartPending && HasCurrentAuth() &&
+                !output.Disconnected.IsCancellationRequested && Volatile.Read(ref transportTerminal) == 0)
+            {
+                queuedStopOffered = true;
+                request.SetCodexQueuedStopAvailable?.Invoke(true);
             }
             yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
@@ -358,11 +379,93 @@ public sealed partial class CodexCliDriver
             var retry = new CodexProviderRetry();
             var fileChanges = new Dictionary<string, string>(StringComparer.Ordinal);
             string? stoppedHookReason = null;
-            while ((earlyFrames.TryDequeue(out var early) ? early : await output.ReadAsync(ct)) is { } line)
+            var stopRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var stopRegistration = explicitStop.Register(() => stopRequested.TrySetResult());
+            using var stopGrace = explicitStop.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(ct) : null;
+            var stopping = false;
+            var interruptClaimed = false;
+            var interruptWritten = false;
+            var interruptRequestId = 0;
+            var interruptAccepted = false;
+            var stopExpired = false;
+            void ArmStop()
             {
+                if (stopping) return;
+                stopping = true;
+                stopGrace!.CancelAfter(TimeSpan.FromSeconds(4));
+            }
+            async Task<bool> TryInterruptAsync()
+            {
+                if (!stopping || nativeStartPending || interruptClaimed || !HasCurrentAuth() ||
+                    output.Disconnected.IsCancellationRequested || Volatile.Read(ref transportTerminal) != 0)
+                    return true;
+                // Claim the one write before flushing; a failed flush is ambiguous.
+                interruptClaimed = true;
+                var deadline = stopGrace!.Token;
+                try
+                {
+                    await connection.Writes.WaitAsync(deadline).ConfigureAwait(false);
+                    try
+                    {
+                        deadline.ThrowIfCancellationRequested();
+                        if (!HasCurrentAuth() || output.Disconnected.IsCancellationRequested ||
+                            Volatile.Read(ref transportTerminal) != 0) return true;
+                        interruptRequestId = connection.RequestId();
+                        await SendAsync(writer, Request(interruptRequestId, "turn/interrupt",
+                            "{\"threadId\":" + Quote(threadId) + ",\"turnId\":" + Quote(turnId) + "}"), deadline);
+                        interruptWritten = true;
+                        return true;
+                    }
+                    finally { connection.Writes.Release(); }
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested && deadline.IsCancellationRequested)
+                { return false; }
+                catch (IOException) when (!ct.IsCancellationRequested) { return false; }
+            }
+
+            async Task<string?> ReadNextTurnFrameAsync()
+            {
+                if (earlyFrames.TryDequeue(out var queued)) return queued;
+                if (stopGrace is null) return await output.ReadAsync(ct);
+                // Keep the existing pending read if Stop arrives while it is waiting.
+                var read = output.ReadAsync(stopGrace.Token).AsTask();
+                if (!stopping && await Task.WhenAny(read, stopRequested.Task) != read)
+                {
+                    ArmStop();
+                    if (!await TryInterruptAsync())
+                    {
+                        stopExpired = true;
+                        stopGrace.Cancel();
+                        try { await read; }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+                        return null;
+                    }
+                }
+                try { return await read; }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested && stopGrace.IsCancellationRequested)
+                { stopExpired = true; return null; }
+            }
+
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (explicitStop.IsCancellationRequested) ArmStop();
+                if (stopping && !HasCurrentAuth()) yield break;
+                if (earlyFrames.Count == 0 && !await TryInterruptAsync()) { stopExpired = true; break; }
+                if (await ReadNextTurnFrameAsync() is not { } line) break;
+                ct.ThrowIfCancellationRequested();
+                if (stopping && !HasCurrentAuth()) yield break;
                 var frame = Parse(line);
                 var method = frame.Text("method");
-                if (method is null) continue;
+                if (method is null)
+                {
+                    if (interruptWritten && frame.IsResponse(interruptRequestId) &&
+                        frame.Field("error").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null &&
+                        frame.Field("result").ValueKind is JsonValueKind.Object or JsonValueKind.Null)
+                        interruptAccepted = true;
+                    continue;
+                }
                 var body = frame.Field("params");
                 if (frame.RpcId() is { } id)
                 {
@@ -444,6 +547,12 @@ public sealed partial class CodexCliDriver
                 {
                     limitEvidence.ObserveSnapshot(body.Field("rateLimits"));
                     continue;
+                }
+                if (explicitStop.CanBeCanceled && method == "turn/started" && frame.RpcId() is null &&
+                    body.Text("threadId") == threadId && body.Field("turn").Text("id") == turnId)
+                {
+                    nativeStartPending = false;
+                    RetireQueuedStopOffer();
                 }
                 var eventTurn = body.Text("turnId") ?? (method == "turn/completed" ? body.Field("turn").Text("id") : null);
                 var matchesThread = body.Text("threadId") == threadId &&
@@ -543,9 +652,13 @@ public sealed partial class CodexCliDriver
                         };
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
-                        : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ?? eligibleHook ??
+                        : new ProviderStreamEvent(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ?? eligibleHook ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
-                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage);
+                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage)
+                        {
+                            ExplicitCodexStopConfirmed = interruptAccepted && eventTurn == turnId &&
+                                result.Text("status") == "interrupted" && HasCurrentAuth()
+                        };
                     if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
                         if (useRetainedBridge)
@@ -572,6 +685,12 @@ public sealed partial class CodexCliDriver
             }
             RetireSteering();
             ct.ThrowIfCancellationRequested();
+            if (stopping && !HasCurrentAuth()) yield break;
+            if (stopExpired)
+            {
+                yield return new(ProviderStreamEventKind.Error, "Codex 未确认中断，已结束本地连接。");
+                yield break;
+            }
             // EOF is terminal for this turn even when the process still has other streams open.
             // Let the existing release path retire the connection; stderr can contain credentials or paths.
             var exit = process.HasExited ? $"（退出码 {process.ExitCode}）" : "";
@@ -581,6 +700,7 @@ public sealed partial class CodexCliDriver
         finally
         {
             RetireSteering();
+            RetireQueuedStopOffer();
             questionState.RetireActive();
             connection.Observe(null);
             connection.Bridge?.End();
@@ -757,6 +877,7 @@ public sealed partial class CodexCliDriver
                 await SendAsync(writer, Request(turnRequestId, "turn/start", turn), setupToken);
                 var result = await ReadReplyAsync(output, writer, approvals, turnRequestId, setupToken, earlyFrames, redactProviderError: reuseCandidate);
                 var turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
+                nativeStartPending = result.Field("turn").Field("startedAt").ValueKind == JsonValueKind.Null;
                 Volatile.Write(ref activeTurnId, turnId);
                 return (threadId, turnId, null);
             }

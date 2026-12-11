@@ -792,6 +792,87 @@ public sealed class CodexLiveAppServerTests
         Assert.Equal(2, fixture.Frames().Count(frame => Method(frame) == "turn/start"));
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task OnlyExplicitStopInterruptsTheExactAcknowledgedQueuedTurn(bool explicitlyStopped, bool acknowledged)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        using var hard = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stop = new CancellationTokenSource();
+        string Marker(string name) => Path.Combine(fixture.Root, name);
+        File.WriteAllText(Marker("queued-stop"), "");
+        if (explicitlyStopped && !acknowledged) File.WriteAllText(Marker("reject-interrupt"), "");
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var events = new List<ProviderStreamEvent>();
+        var request = fixture.Request("queued-stop-owner", "unused") with
+        { Orchestrator = null, ExplicitCodexStop = stop.Token };
+        var run = ReadEvents();
+        try
+        {
+            await released.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!explicitlyStopped)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+                Assert.DoesNotContain(fixture.Frames(), IsInterrupt);
+                return;
+            }
+            try { await run.WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (TimeoutException)
+            {
+                Assert.Fail("Codex must send an interrupt and settle after the exact queued turn starts.");
+            }
+            Assert.Single(fixture.Frames(), frame => Method(frame) == "turn/start");
+            var interrupt = Assert.Single(fixture.Frames(), IsInterrupt).GetProperty("params");
+            Assert.Equal("native-fixture", interrupt.GetProperty("threadId").GetString());
+            Assert.Equal("turn-1", interrupt.GetProperty("turnId").GetString());
+            var terminal = Assert.Single(events, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
+            Assert.Equal(ProviderStreamEventKind.Error, terminal.Kind);
+            Assert.Equal(acknowledged, terminal.ExplicitCodexStopConfirmed);
+        }
+        finally
+        {
+            hard.Cancel();
+            try { await run; } catch (OperationCanceledException) when (hard.IsCancellationRequested) { }
+        }
+
+        async Task ReadEvents()
+        {
+            try
+            {
+                await foreach (var evt in driver.ExecuteTurnAsync(request, hard.Token))
+                {
+                    events.Add(evt);
+                    if (evt.Kind == ProviderStreamEventKind.SessionIdentity)
+                    {
+                        Assert.Equal("native-fixture", evt.Text);
+                        Assert.Equal("turn-1", evt.NativeTurnId);
+                        if (!explicitlyStopped)
+                        {
+                            hard.Cancel();
+                            released.TrySetResult();
+                            continue;
+                        }
+                        stop.Cancel();
+                        File.WriteAllText(Marker("stop-requested"), "");
+                    }
+                    if (evt is { Kind: ProviderStreamEventKind.TextDelta, Text: "foreign-start-processed" })
+                    {
+                        Assert.DoesNotContain(fixture.Frames(), IsInterrupt);
+                        File.WriteAllText(Marker("release-start"), "");
+                        released.TrySetResult();
+                    }
+                }
+            }
+            catch (Exception ex) { released.TrySetException(ex); throw; }
+        }
+
+        static bool IsInterrupt(JsonElement frame) => Method(frame) == "turn/interrupt";
+    }
+
     private static string? Method(JsonElement frame) => frame.GetProperty("method").GetString();
     private static string[] BridgeArgs(JsonElement frame) =>
         frame.GetProperty("params").GetProperty("config").GetProperty("mcp_servers.libercode").GetProperty("args")
@@ -849,6 +930,14 @@ public sealed class CodexLiveAppServerTests
                     printf '%s\n' "$@" >> "$CODEX_HOME/argv"
                     version=$(cat "$CODEX_HOME/version")
                     turn=0
+                    wait_marker() {
+                      tries=0
+                      until [ -f "$CODEX_HOME/$1" ]; do
+                        tries=$((tries + 1))
+                        [ "$tries" -le 250 ] || exit 74
+                        sleep 0.02
+                      done
+                    }
                     while IFS= read -r line; do
                       printf '%s\n' "$line" >> "$CODEX_HOME/frames"
                       id=${line#*\"id\":}; id=${id%%,*}
@@ -870,8 +959,26 @@ public sealed class CodexLiveAppServerTests
                           printf '{"method":"item/started","params":{"threadId":"%s","turnId":"compact-fixture","item":{"id":"compact-item","type":"contextCompaction"}}}\n' "$native"
                           printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"compact-fixture","item":{"id":"compact-item","type":"contextCompaction"}}}\n' "$native"
                           printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"compact-fixture","status":"completed"}}}\n' "$native" ;;
+                        *'"method":"turn/interrupt"'*)
+                          if [ -f "$CODEX_HOME/reject-interrupt" ]; then
+                            printf '{"id":%s,"error":{"code":-32603,"message":"synthetic interrupt refused"}}\n' "$id"
+                          else
+                            printf '{"id":%s,"result":{}}\n' "$id"
+                          fi
+                          printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"interrupted"}}}\n' "$native" "$turn" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
+                          if [ -f "$CODEX_HOME/queued-stop" ]; then
+                            printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress","startedAt":null}}}\n' "$id" "$turn"
+                            wait_marker stop-requested
+                            printf '{"method":"turn/started","params":{"threadId":"other-fixture","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"other-turn","status":"inProgress"}}}\n' "$native"
+                            printf '{"method":"item/agentMessage/delta","params":{"threadId":"%s","turnId":"turn-%s","itemId":"fixture-barrier","delta":"foreign-start-processed"}}\n' "$native" "$turn"
+                            wait_marker release-start
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            continue
+                          fi
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
                           if [ -f "$CODEX_HOME/hook-mode" ]; then
                             hook_mode=$(cat "$CODEX_HOME/hook-mode")
