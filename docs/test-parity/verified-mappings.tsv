@@ -9018,7 +9018,7 @@ dd42eb3462ccf317	apps/server/src/vcs/GitVcsDriverCore.test.ts	4435	partial_verif
 dae16590e33e04c9	apps/server/src/vcs/GitVcsDriverCore.test.ts	5665	partial_verified		GitWorkspaceService 按当前检出读分支，GitRollbackPreflight 区分公共和独立目录；无限定兄弟工作树输入的轮询快照。
 8d382b319c682772	apps/server/src/vcs/GitVcsDriverCore.test.ts	6383	gap_confirmed		WorktreeManager 使用独立检出，未提供同名本地分支冲突时拒绝原地切换并保留 HEAD、跟踪及脏文件。
 9737915e7146e7c1	apps/server/src/vcs/GitVcsDriverCore.test.ts	6435	partial_verified	ProjectParityTests.MissingBranchNeverChecksOutADirtyFileOfTheSameName	使用真实 Git 验证已不存在的分支不能覆盖同名脏文件，原分支和内容不变；建回真实分支后能切换，同名文件改动仍保留。未声明 T3 错误对象等价。
-c574e85ad2e3b997	apps/server/src/vcs/GitVcsDriverCore.test.ts	6560	partial_verified		WorktreeManager 未就绪时按归属和未改动条件回滚本次创建；未覆盖不同检出模式中提前取消和重试后无锁。
+c574e85ad2e3b997	apps/server/src/vcs/GitVcsDriverCore.test.ts	6560	partial_verified	T3WorktreeKeyedLockTests.CancellationAfterGitAddsBeforeClaimRollsBackOnlyTheOwnedDirectoryAndBranch	实际本机 Git 在成功创建但尚未交付时收到取消，主检出与链接检出均回滚新目录和分支，保留起始检出且同路径重试成功；不声明 Git 子进程半途终止或外部钩子合同等价。
 2a5cf28f158909d2	apps/server/src/vcs/GitVcsDriverCore.test.ts	6732	partial_verified		WorktreeManager 按退出状态判断创建；未验证大量进度和输出同时存在时仍检出准确提交。
 f39e5a334b487137	apps/server/src/vcs/GitVcsDriverCore.test.ts	6833	partial_verified		WorktreeManager 创建带分支工作树；维护锁不覆盖共享仓库的并发创建、重命名和配置写入。
 a9cbeaa1dfbea233	apps/server/src/vcs/GitVcsDriverCore.test.ts	7013	partial_verified		WorktreeManager 等待递归子模块更新；无慢检出的流式进度、单次完成、准确提交和干净状态联合证据。

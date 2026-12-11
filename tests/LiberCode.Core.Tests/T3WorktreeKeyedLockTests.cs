@@ -189,6 +189,49 @@ public sealed class T3WorktreeKeyedLockTests : IDisposable
         Assert.Equal(4, paths.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationAfterGitAddsBeforeClaimRollsBackOnlyTheOwnedDirectoryAndBranch(bool linked)
+    {
+        var repo = await NewRepository("source");
+        var cwd = repo;
+        if (linked)
+        {
+            cwd = Path.Combine(_temp.FullName, "linked-fixture");
+            await RequireGit(repo, "worktree", "add", "--detach", cwd, "HEAD");
+        }
+        var root = Directory.CreateDirectory(Path.Combine(_temp.FullName, "claim-tests")).FullName;
+        var target = Path.Combine(root, "cancelled ü");
+        const string branch = "t3/cancel";
+        using var cancellation = new CancellationTokenSource();
+        var completedAdd = false;
+        var executor = new ProjectMachine(command: async (directory, executable, args, input, _, token) =>
+        {
+            Assert.Equal("git", executable);
+            var result = await RunGit(directory, args, input, token);
+            if (result.ExitCode == 0 && args.Count >= 2 && args[0] == "worktree" && args[1] == "add")
+            {
+                completedAdd = true;
+                cancellation.Cancel();
+            }
+            return result;
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new WorktreeManager(executor).CreateWorktreeAsync(cwd, branch, "HEAD", root,
+                cancellation.Token, destination: target));
+        Assert.True(completedAdd);
+        Assert.False(Directory.Exists(target));
+        Assert.Empty((await RequireGit(repo, "branch", "--list", branch)).Trim());
+        Assert.DoesNotContain("branch refs/heads/" + branch, await RequireGit(repo, "worktree", "list", "--porcelain"),
+            StringComparison.Ordinal);
+        Assert.True(Directory.Exists(cwd));
+
+        var retry = await new WorktreeManager().CreateWorktreeAsync(cwd, branch, "HEAD", root, destination: target);
+        Assert.True(retry.Success, retry.ErrorMessage);
+        Assert.Equal(branch, (await RequireGit(target, "branch", "--show-current")).Trim());
+    }
+
     private async Task<string> NewRepository(string name)
     {
         var path = _temp.CreateSubdirectory(name).FullName;

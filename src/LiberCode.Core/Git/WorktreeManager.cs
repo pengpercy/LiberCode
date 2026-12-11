@@ -130,6 +130,10 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         var ready = false;
         try
         {
+            // Git may have completed while the caller cancelled just before
+            // receiving the checkout. We now own this add and may run the
+            // existing ownership-checked rollback instead of claiming it.
+            ct.ThrowIfCancellationRequested();
             if (patterns is not null)
             {
                 var sparse = await RunGitAsync(targetPath, ["sparse-checkout", "set", "--no-cone", "--stdin"], ct, patterns);
@@ -150,6 +154,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             var projectPath = _machine.Resolve(relativeProject, targetPath);
             if (!await _machine.DirectoryExistsAsync(projectPath, ct))
                 return new(false, projectPath, safeBranch, "The selected branch does not contain the project folder.");
+            ct.ThrowIfCancellationRequested();
             ready = true;
             return new(true, projectPath, safeBranch);
         }
