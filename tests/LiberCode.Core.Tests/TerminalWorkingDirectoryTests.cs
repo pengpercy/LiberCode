@@ -41,6 +41,48 @@ public sealed class TerminalWorkingDirectoryTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinuxPtyPrefersAnExplicitUsableShellOverTheAmbientDefault(bool usable)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/bin/sh")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-terminal-explicit-shell-");
+        const string key = "LIBERCODE_TERMINAL_SHELL";
+        var oldOverride = Environment.GetEnvironmentVariable(key);
+        var oldHome = Environment.GetEnvironmentVariable("HOME");
+        var oldShell = Environment.GetEnvironmentVariable("SHELL");
+        try
+        {
+            var preferred = Path.Combine(root.FullName, "preferred fixture shell");
+            var ambient = Path.Combine(root.FullName, "ambient fixture shell");
+            foreach (var executable in new[] { preferred, ambient })
+            {
+                await File.WriteAllTextAsync(executable, """
+                    #!/bin/sh
+                    printf '%s\n%s\n' "$SHELL" "$1" > selected-shell.txt
+                    """);
+                File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                    (executable == ambient || usable ? UnixFileMode.UserExecute : 0));
+            }
+            Environment.SetEnvironmentVariable("HOME", root.FullName);
+            Environment.SetEnvironmentVariable("SHELL", ambient);
+            Environment.SetEnvironmentVariable(key, "  " + preferred + "  ");
+            using var terminal = new InteractivePtySession("terminal-shell-preference", root.FullName);
+            _ = await terminal.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            var selected = await File.ReadAllLinesAsync(Path.Combine(root.FullName, "selected-shell.txt"));
+            Assert.True(selected.SequenceEqual(new[] { usable ? preferred : ambient, "-l" }),
+                "A usable explicit terminal executable wins over the ambient shell, with surrounding whitespace trimmed.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, oldOverride);
+            Environment.SetEnvironmentVariable("HOME", oldHome);
+            Environment.SetEnvironmentVariable("SHELL", oldShell);
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task StandaloneLinuxTerminalDoesNotInheritAnotherMultiplexerSession()
     {

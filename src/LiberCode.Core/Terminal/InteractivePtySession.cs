@@ -14,6 +14,8 @@ public enum InteractiveTerminalKind { Redirected, LocalScriptPty, MacPty, Window
 /// </summary>
 public sealed class InteractivePtySession : IDisposable
 {
+    private const string ConfiguredShellVariable = "LIBERCODE_TERMINAL_SHELL";
+
     private readonly Process? _process;
     private readonly ITerminalPtyTransport? _native;
 
@@ -54,7 +56,8 @@ public sealed class InteractivePtySession : IDisposable
                 throw new DirectoryNotFoundException("The requested terminal working directory is unavailable.");
             if (customLaunch is null && OperatingSystem.IsWindows())
             {
-                var nativeStart = WindowsConPtyTransport.LocalShell(WorkingDirectory);
+                var nativeStart = WindowsConPtyTransport.LocalShell(WorkingDirectory,
+                    Environment.GetEnvironmentVariable(ConfiguredShellVariable));
                 ApplyTerminalEnvironment(nativeStart, cols, rows);
                 _native = WindowsConPtyTransport.Start(nativeStart, cols, rows);
                 Kind = InteractiveTerminalKind.WindowsConPty;
@@ -138,9 +141,11 @@ public sealed class InteractivePtySession : IDisposable
     {
         if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/script"))
         {
+            var preferred = Environment.GetEnvironmentVariable(ConfiguredShellVariable)?.Trim();
             var requested = Environment.GetEnvironmentVariable("SHELL");
-            var shell = requested is not null && IsExecutableLinuxShell(requested)
-                ? requested : IsExecutableLinuxShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            var shell = preferred is not null && IsExecutableLinuxShell(preferred) ? preferred
+                : requested is not null && IsExecutableLinuxShell(requested) ? requested
+                : IsExecutableLinuxShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
             // script takes command text, not an argument vector. Use a fixed
             // POSIX interpreter and preserve the selected shell's exact path.
             var quotedShell = "'" + shell.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
