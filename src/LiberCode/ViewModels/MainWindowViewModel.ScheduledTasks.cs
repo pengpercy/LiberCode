@@ -32,7 +32,8 @@ public sealed partial class MainWindowViewModel
                 .Select(p => new ScheduledProjectChoice(p.Id, p.Name, Host: p.Configuration.RemoteHost)).ToArray(),
             () => Providers.Where(p => IsRegisteredScheduledHost(p.Configuration?.RemoteHost))
                 .SelectMany(p => p.Models.Select(m => new ScheduledModelChoice(p.InstanceId, p.Driver.ToString(),
-                    m.Id, $"{p.DisplayName} · {m.Label}", Host: p.Configuration?.RemoteHost))).ToArray(),
+                    m.Id, $"{p.DisplayName} · {m.Label}", Host: p.Configuration?.RemoteHost,
+                    EffortOptions: ScheduledModelEffortOptions(m)))).ToArray(),
             project => Threads.Where(t => t.ProjectId == project && IsScheduledThreadAvailable(t))
                 .Select(t => new ScheduledThreadChoice(t.ThreadId, t.Title, t.Selection.InstanceId, t.Selection.Driver.ToString(), t.Selection.ModelId)).ToArray(),
             task => RunLocalScheduledTaskAsync(task.TaskId, null, task),
@@ -60,6 +61,10 @@ public sealed partial class MainWindowViewModel
     private static bool SameScheduledHost(string? first, string? second) =>
         string.Equals(first ?? "", second ?? "", StringComparison.Ordinal);
 
+    private static IReadOnlyList<ModelEffortOption> ScheduledModelEffortOptions(ModelDescriptor model) =>
+        model.EffortOptions is { Count: > 0 } options ? options :
+        model.EffortLevels.Where(id => id.Length > 0).Select(id => new ModelEffortOption(id, UiText.T(id))).ToArray();
+
     private (ExecutionEnvironmentRoute Route, ModelSelection Selection)? ResolveScheduledRoute(
         ScheduledTaskRecord task, ProjectOption project)
     {
@@ -74,7 +79,9 @@ public sealed partial class MainWindowViewModel
             !SameScheduledHost(provider.Configuration?.RemoteHost, task.EnvironmentHost) ||
             _providerRouter.Resolve(provider.Driver) is null ||
             provider.Models.FirstOrDefault(model => model.Id == task.ModelId) is not { } model) return null;
-        var selection = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, model.DefaultEffort);
+        if (task.ReasoningEffort is { } effort && (task.DestinationThreadId is not null ||
+            !ScheduledModelEffortOptions(model).Any(option => option.Id == effort))) return null;
+        var selection = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, task.ReasoningEffort ?? model.DefaultEffort);
         var route = ExecutionEnvironmentRoute.Resolve(selection, task.EnvironmentHost, candidates, Settings.ProviderDevices);
         return route.Provider is null ? null : (route, selection);
     }

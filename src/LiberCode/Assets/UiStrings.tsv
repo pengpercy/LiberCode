@@ -2080,3 +2080,4 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 所选提供方、模型或选项已不可用，未保存编辑。	The selected provider, model, or option is no longer available. The edit was not saved.
 排队消息的提供方和模型	Queued message provider and model
 查看最近的合并请求	Show recent pull requests
+所选推理强度已不可用，请重新选择。	The selected reasoning effort is no longer available. Choose it again.

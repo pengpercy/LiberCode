@@ -257,6 +257,11 @@ if (only == "native-thread-details-current-pr")
     ChatControlChecks.ThreadDetailsCurrentPr();
     return 0;
 }
+if (only == "native-scheduled-reasoning-effort")
+{
+    ChatControlChecks.ScheduledReasoningEffort();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

@@ -1136,7 +1136,7 @@ ca3dbf4d3af323f9	apps/web/src/components/settings/ProviderSettingsPanel.logic.te
 47951213da9c4957	apps/web/src/components/settings/ProviderSettingsPanel.logic.test.ts	108	partial_verified	native-provider-panel-device-scope	原生先本机并按合成设备标识隔离同名节点，无网页置顶与排序规则。
 0682944adcacd5d0	apps/web/src/components/settings/ProviderSetupSection.browser.test.tsx	186	partial_verified	ProviderSettingsViewModel.cs	原生不将未验证视为认证成功，但无按环境提交回调及验证状态结束通知。
 45181ddd1fde1ca2	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	253	partial_verified	-	本机有独立删除确认和捕获目标，非同一远端任务标识语义。
-955f5f0a5e87713a	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	281	gap_confirmed	-	任务模型和持久化均无推理强度字段。
+955f5f0a5e87713a	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	281	verified	native-scheduled-reasoning-effort	实际原生定时任务编辑器与临时 SQLite：选 High 后重新选择相同准确模型仍保留，暂停任务保存重开复现，换不兼容模型清除旧值；不执行任务。
 c9ca36504f669abf	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	307	gap_confirmed	-	需要持久化及执行变更的同层授权复核；未暴露无法执行的选项。
 de8cce223bd93eb0	apps/web/src/components/settings/ScheduledTasksSettings.browser.test.tsx	342	gap_confirmed	-	无随远端权限联动的辅助默认目标。
 e2e6bb27bdf15be8	apps/web/src/components/settings/SecretProviderDialog.logic.test.ts	7	gap_confirmed	-	原生实例独立密钥栏非网页可插拔密钥提供者命名及账户校验。
