@@ -454,7 +454,7 @@ a6f30c210b5642d0	apps/web/src/components/ComposerPromptEditorTiptap.citationDraf
 6e21b20bef3430ad	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	218	gap_confirmed		无 ProseMirror Android 输入事件回放。
 e1b2801a37e9c156	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	243	partial_verified	composer; Composer source	原生有各范围的应用快捷键，缺 T3 Mod+E 仲裁。
 75baaae7eb044dd3	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	287	partial_verified	composer; Composer source	原生输入法预编辑优先，未模拟上游 UMLAUT 的 Android/DOM。
-54216568a087492d	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	307	gap_confirmed		无网页选区自动用富格式标记包裹。
+54216568a087492d	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	307	verified	MarkdownInlineEmphasisTests; native-composer-inline-emphasis	真实非预编辑键入星号包裹选中的 word，正常撤销和换会话落库，未发送或排队；空选区与代码保持本机普通输入。
 d3033827bc24f2b1	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	321	verified	composer	真实原生编辑器加载草稿仍保持下划线字面。
 8e1b1942a01f54d0	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	329	partial_verified	composer; Composer source	原生编辑字面货币符号和选择技能可显示文字，无整套网页 token 状态。
 145d3260105fccec	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	351	verified	composer	真实 Headless 合成粘贴的两个输入均逐字保持。

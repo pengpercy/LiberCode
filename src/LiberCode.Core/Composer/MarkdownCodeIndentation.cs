@@ -46,6 +46,30 @@ public static class MarkdownCodeIndentation
         return null;
     }
 
+    internal static bool IsLiteralCodeLine(string text, int offset)
+    {
+        var start = 0;
+        var open = '\0';
+        var length = 0;
+        while (start <= offset)
+        {
+            var tail = text.AsSpan(start);
+            var boundary = tail.IndexOfAny('\r', '\n');
+            var line = boundary >= 0 ? tail[..boundary] : tail;
+            var end = start + line.Length;
+            var syntax = Fence(line);
+            if (offset <= end) return open != '\0' || syntax.Count >= 3 && syntax.CanOpen;
+            if (open == '\0')
+            {
+                if (syntax.Count >= 3 && syntax.CanOpen) (open, length) = (syntax.Marker, syntax.Count);
+            }
+            else if (Closes(syntax, open, length)) (open, length) = ('\0', 0);
+            if (end == text.Length) break;
+            start = end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+        }
+        return false;
+    }
+
     private static bool Closes((char Marker, int Count, bool CanOpen, bool IsOnlyFence) syntax, char fence, int length) =>
         syntax.Marker == fence && syntax.Count >= length && syntax.IsOnlyFence;
 

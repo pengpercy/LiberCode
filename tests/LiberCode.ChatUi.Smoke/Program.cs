@@ -512,6 +512,11 @@ if (only == "native-palette-thread-picks")
     ChatControlChecks.NativePaletteRemembersThreadPicks();
     return 0;
 }
+if (only == "native-composer-inline-emphasis")
+{
+    ChatControlChecks.NativeComposerInlineEmphasis();
+    return 0;
+}
 if (only == "native-composer-code-indentation")
 {
     ChatControlChecks.NativeComposerCodeIndentation();

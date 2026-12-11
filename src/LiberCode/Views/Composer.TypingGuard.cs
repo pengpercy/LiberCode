@@ -52,6 +52,7 @@ public partial class Composer
         MessageInput.AddHandler(TextInputEvent, (_, args) =>
         {
             if (!string.IsNullOrEmpty(args.Text)) TrackComposerTyping();
+            if (TryWrapInlineEmphasis(args)) args.Handled = true;
         }, RoutingStrategies.Tunnel);
         MessageInput.AddHandler(KeyDownEvent, (_, args) =>
         {
