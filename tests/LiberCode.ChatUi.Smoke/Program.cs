@@ -332,6 +332,11 @@ if (only == "native-unborn-tracking-status")
     ChatControlChecks.UnbornTrackingStatus();
     return 0;
 }
+if (only == "native-codex-mcp-startup")
+{
+    ChatControlChecks.NativeCodexMcpStartup();
+    return 0;
+}
 if (only == "native-explicit-codex-stop")
 {
     ChatControlChecks.NativeExplicitCodexStop();

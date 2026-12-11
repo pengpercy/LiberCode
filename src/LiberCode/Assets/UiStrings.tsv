@@ -2139,3 +2139,5 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 已请求审阅	Review requested
 搜索项目审阅者	Search project reviewers
 名单未完整显示，请缩小搜索范围。	Only part of the roster is shown. Narrow the search.
+MCP 服务 {0} 启动失败	MCP server {0} failed to start
+此 MCP 服务需要登录。	Sign-in required for this MCP server.

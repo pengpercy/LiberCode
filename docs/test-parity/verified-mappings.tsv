@@ -9465,7 +9465,7 @@ dde316883ae729c4	apps/server/src/preview/ServerBrowser.test.ts	2783	gap_confirme
 b1beef7909be4345	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2723	partial_verified		本机 Codex 可为会话提供自己的 stdio orchestrator 配置；未验证 T3 同时向其他 stdio server 提供该线程身份的组合。
 d72127f40c106573	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	2820	partial_verified		本机 Codex 可构造自身会话 MCP config；未覆盖同一轮叠加 T3 用户配置各 server 和技能开关键。
 19b126374e087aa3	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3566	gap_confirmed		桌面有 provider 正常登录入口；未发现 T3 仅在线程的某个 Codex MCP server 未连接时对该 server 登录的流程。
-a2cf2ac2214a14ab	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3662	gap_confirmed		本机可展示 app-server 失败，未实现在用户 MCP server 启动失败时按需附上线程内登录提示的 T3 分支。
+a2cf2ac2214a14ab	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3662	verified	CodexLiveAppServerTests.ProjectsOnlyExactThreadMcpStartupFailuresWithoutStartingLogin; native-codex-mcp-startup	真实本机协议在原生轮次前和运行中都显示归属正确的两条 MCP 启动失败；只为已知未登录的服务标出登录需求，不转述或运行工具命令，原轮正常完成；桌面可展开实际提示。
 462c0ca23f732084	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	9681	partial_verified		本机 Codex 会使用已验证线程续接；没有 T3 因 MCP 资源读取失败重新加载原线程并重试读取的组合。
 1d6f1378b6cbe0b1	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	9810	gap_confirmed		桌面本机投影可显示被动 MCP 活动；无 Codex 轮为捕获 MCP app 资源保持未结束的 T3 生命周期。
 322326bc0f737bb2	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	191	partial_verified		桌面 CodexAppServer 构造运行模式下的请求参数；未覆盖 T3 每个 runtime mode 的同一策略对象矩阵。

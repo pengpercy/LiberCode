@@ -278,7 +278,8 @@ public sealed partial class CodexCliDriver
                 connection.Initialized ? "ready" : "starting";
             yield return new(ProviderStreamEventKind.StartupPhase, startupPhase);
             var earlyFrames = new Queue<string>();
-            var startup = await StartTurnAsync(policy, earlyFrames);
+            var earlyMcpStartup = new Queue<string>();
+            var startup = await StartTurnAsync(policy, earlyFrames, earlyMcpStartup);
             ct.ThrowIfCancellationRequested();
             if (startup.Failure is { } failure)
             {
@@ -305,6 +306,7 @@ public sealed partial class CodexCliDriver
             yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
+            var mcpFailures = new HashSet<string>(StringComparer.Ordinal);
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);
             var activeCommandReviews = new Dictionary<string, string?>(StringComparer.Ordinal);
             var runningImages = new HashSet<string>(StringComparer.Ordinal);
@@ -426,7 +428,7 @@ public sealed partial class CodexCliDriver
 
             async Task<string?> ReadNextTurnFrameAsync()
             {
-                if (earlyFrames.TryDequeue(out var queued)) return queued;
+                if (earlyMcpStartup.TryDequeue(out var queued) || earlyFrames.TryDequeue(out queued)) return queued;
                 if (stopGrace is null) return await output.ReadAsync(ct);
                 // Keep the existing pending read if Stop arrives while it is waiting.
                 var read = output.ReadAsync(stopGrace.Token).AsTask();
@@ -452,7 +454,8 @@ public sealed partial class CodexCliDriver
                 ct.ThrowIfCancellationRequested();
                 if (explicitStop.IsCancellationRequested) ArmStop();
                 if (stopping && !HasCurrentAuth()) yield break;
-                if (earlyFrames.Count == 0 && !await TryInterruptAsync()) { stopExpired = true; break; }
+                if (earlyMcpStartup.Count == 0 && earlyFrames.Count == 0 && !await TryInterruptAsync())
+                { stopExpired = true; break; }
                 if (await ReadNextTurnFrameAsync() is not { } line) break;
                 ct.ThrowIfCancellationRequested();
                 if (stopping && !HasCurrentAuth()) yield break;
@@ -467,6 +470,24 @@ public sealed partial class CodexCliDriver
                     continue;
                 }
                 var body = frame.Field("params");
+                if (method == McpStartupStatus && frame.Field("id").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+                {
+                    var startupTurn = body.Field("turnId");
+                    if (hasLocalAuthority && !request.IsDelegated && HasCurrentAuth() &&
+                        body.Text("threadId") == threadId && body.Text("status") == "failed" &&
+                        (startupTurn.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null || body.Text("turnId") == turnId) &&
+                        body.Text("name") is { Length: > 0 and <= 128 } server && server != "libercode" &&
+                        char.IsAsciiLetterOrDigit(server[0]) && server.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' or '.') &&
+                        mcpFailures.Count < 32 && mcpFailures.Add(server))
+                    {
+                        var signIn = body.Text("failureReason") == "reauthenticationRequired" ||
+                            body.Text("error") == $"The {server} MCP server is not logged in. Run `codex mcp login {server}`.";
+                        // The notice carries only a scoped server name, not vendor error text or a command.
+                        yield return new(ProviderStreamEventKind.PermissionNotice, $"MCP server {server} failed to start")
+                        { CodexMcpStartup = new(server, signIn) };
+                    }
+                    continue;
+                }
                 if (frame.RpcId() is { } id)
                 {
                     var matches = body.Text("threadId") == threadId && body.Text("turnId") == turnId;
@@ -772,7 +793,8 @@ public sealed partial class CodexCliDriver
             throw new EndOfStreamException("Codex 未返回上下文压缩轮次。");
         }
 
-        async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(CodexPolicy policy, Queue<string> earlyFrames)
+        async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(
+            CodexPolicy policy, Queue<string> earlyFrames, Queue<string> earlyMcpStartup)
         {
             using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
             setup.CancelAfter(_startupDeadline);
@@ -827,7 +849,8 @@ public sealed partial class CodexCliDriver
                         (resume && reuseCandidate ? ",\"excludeTurns\":true" : "") + scopedMcp + "}";
                     var threadRequestId = connection.RequestId();
                     await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
-                    var loaded = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
+                    var loaded = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken,
+                        redactProviderError: reuseCandidate, earlyMcpStartup: earlyMcpStartup);
                     var loadedId = loaded.Field("thread").Text("id");
                     if (request.ManualCodexResume is not null && loadedId != request.ResumeSessionId)
                     {
@@ -944,7 +967,7 @@ public sealed partial class CodexCliDriver
 
     private static async Task<JsonElement> ReadReplyAsync(ProviderLineReader output, StreamWriter writer, ProviderApprovals approvals,
         int id, CancellationToken ct,
-        Queue<string>? earlyFrames = null, bool redactProviderError = false)
+        Queue<string>? earlyFrames = null, bool redactProviderError = false, Queue<string>? earlyMcpStartup = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
@@ -954,6 +977,12 @@ public sealed partial class CodexCliDriver
                 if (frame.Field("result").ValueKind == JsonValueKind.Object) return frame.Field("result");
                 throw new InvalidOperationException(redactProviderError ? "Codex App Server 拒绝了会话请求。" :
                     frame.Field("error").Text("message") ?? "Codex App Server 拒绝了会话请求。");
+            }
+            if (earlyMcpStartup is not null && frame.Text("method") == McpStartupStatus &&
+                frame.Field("id").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            {
+                if (earlyMcpStartup.Count < 32) earlyMcpStartup.Enqueue(line);
+                continue;
             }
             if (earlyFrames is not null && frame.Text("method") is not null)
             {
@@ -972,6 +1001,7 @@ public sealed partial class CodexCliDriver
         throw new EndOfStreamException("Codex App Server 在握手完成前断开。");
     }
 
+    private const string McpStartupStatus = "mcpServer/startupStatus/updated";
     private const string UserInputRequest = "item/tool/requestUserInput";
     private static string UserInputError(string id, int code, string message) =>
         "{\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(message) + "}}";

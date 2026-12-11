@@ -57,7 +57,10 @@ public sealed record ProviderStreamEvent(
     public bool ExplicitCodexStopConfirmed { get; init; }
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
     public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
+    public CodexMcpStartupNotice? CodexMcpStartup { get; init; }
 }
+
+public sealed record CodexMcpStartupNotice(string Server, bool RequiresSignIn);
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
 

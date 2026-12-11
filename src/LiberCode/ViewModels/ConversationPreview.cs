@@ -904,6 +904,13 @@ public sealed partial class MainWindowViewModel
                         if (ProviderTurnPlanProjection.Apply(activities, plan, DateTimeOffset.UtcNow.ToString("O")))
                             model.SetLiveActivities(activities);
                         break;
+                    case ProviderStreamEventKind.PermissionNotice when evt.CodexMcpStartup is { } mcpNotice:
+                        activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool,
+                            TimelineWorkText.Format("MCP 服务 {0} 启动失败", mcpNotice.Server),
+                            mcpNotice.RequiresSignIn ? UiText.T("此 MCP 服务需要登录。") : "",
+                            DateTimeOffset.UtcNow.ToString("O")));
+                        model.SetLiveActivities(activities);
+                        break;
                     case ProviderStreamEventKind.PermissionNotice:
                         activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool, UiText.T("运行权限"),
                             UiText.T(evt.Text), DateTimeOffset.UtcNow.ToString("O")));

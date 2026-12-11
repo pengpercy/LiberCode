@@ -873,6 +873,30 @@ public sealed class CodexLiveAppServerTests
         static bool IsInterrupt(JsonElement frame) => Method(frame) == "turn/interrupt";
     }
 
+    [Theory]
+    [InlineData("before")]
+    [InlineData("during")]
+    public async Task ProjectsOnlyExactThreadMcpStartupFailuresWithoutStartingLogin(string timing)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        File.WriteAllText(Path.Combine(fixture.Root, "mcp-startup-timing"), timing);
+        using var driver = new CodexCliDriver();
+        var events = await fixture.RunAsync(driver, fixture.Request("mcp-startup-owner", "use example_mcp") with { Orchestrator = null });
+        Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity && evt.Text == "native-fixture");
+        Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
+        var notices = events.Where(evt => evt.CodexMcpStartup is not null).ToArray();
+        Assert.Equal(new[] { new CodexMcpStartupNotice("example_mcp", false), new CodexMcpStartupNotice("login_mcp", true) },
+            notices.Select(evt => evt.CodexMcpStartup!));
+        Assert.Equal(new[] { "MCP server example_mcp failed to start", "MCP server login_mcp failed to start" },
+            notices.Select(evt => evt.Text));
+        Assert.All(events, evt => Assert.DoesNotContain("UNTRUSTED-FIXTURE", evt.Text + evt.Detail, StringComparison.Ordinal));
+        var calls = fixture.Frames().Select(Method).ToArray();
+        Assert.Single(calls, method => method == "turn/start");
+        Assert.DoesNotContain(calls, method => method?.Contains("login", StringComparison.OrdinalIgnoreCase) == true);
+        Assert.Single(fixture.Pids());
+    }
+
     private static string? Method(JsonElement frame) => frame.GetProperty("method").GetString();
     private static string[] BridgeArgs(JsonElement frame) =>
         frame.GetProperty("params").GetProperty("config").GetProperty("mcp_servers.libercode").GetProperty("args")
@@ -930,6 +954,15 @@ public sealed class CodexLiveAppServerTests
                     printf '%s\n' "$@" >> "$CODEX_HOME/argv"
                     version=$(cat "$CODEX_HOME/version")
                     turn=0
+                    mcp_timing=
+                    if [ -f "$CODEX_HOME/mcp-startup-timing" ]; then mcp_timing=$(cat "$CODEX_HOME/mcp-startup-timing"); fi
+                    emit_mcp_startup() {
+                      printf '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"%s","name":"example_mcp","status":"starting","error":null,"failureReason":null}}\n' "$native"
+                      printf '%s\n' '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"other-native","name":"foreign_mcp","status":"failed","error":"UNTRUSTED-FIXTURE"}}'
+                      printf '%s\n' '{"method":"mcpServer/startupStatus/updated","params":{"name":"unscoped_mcp","status":"failed","error":"UNTRUSTED-FIXTURE"}}'
+                      printf '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"%s","name":"example_mcp","status":"failed","error":"UNTRUSTED-FIXTURE handshake failed","failureReason":null}}\n' "$native"
+                      printf '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"%s","name":"login_mcp","status":"failed","error":"The login_mcp MCP server is not logged in. Run `codex mcp login login_mcp`.","failureReason":null}}\n' "$native"
+                    }
                     wait_marker() {
                       tries=0
                       until [ -f "$CODEX_HOME/$1" ]; do
@@ -948,6 +981,7 @@ public sealed class CodexLiveAppServerTests
                         *'"method":"thread/start"'*|*'"method":"thread/resume"'*)
                           native=native-fixture
                           if [ -f "$CODEX_HOME/native-id" ]; then native=$(cat "$CODEX_HOME/native-id"); fi
+                          [ "$mcp_timing" != before ] || emit_mcp_startup
                           printf '{"id":%s,"result":{"thread":{"id":"%s"}}}\n' "$id" "$native" ;;
                         *'"method":"thread/compact/start"'*)
                           printf '%s\n' '{"method":"turn/started","params":{"threadId":"foreign-fixture","turn":{"id":"foreign-turn"}}}'
@@ -968,6 +1002,13 @@ public sealed class CodexLiveAppServerTests
                           printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"interrupted"}}}\n' "$native" "$turn" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
+                          if [ -n "$mcp_timing" ]; then
+                            printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            [ "$mcp_timing" != during ] || emit_mcp_startup
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn"
+                            continue
+                          fi
                           if [ -f "$CODEX_HOME/queued-stop" ]; then
                             printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress","startedAt":null}}}\n' "$id" "$turn"
                             wait_marker stop-requested
