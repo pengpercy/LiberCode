@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
@@ -15,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -28,6 +29,8 @@ internal static partial class ChatControlChecks
             const string project = "save-fixture";
             engine.WriteSetting($"project.location:{project}", root);
             var thread = engine.CreateThread(project, "Fixture", "Save an existing file", Selection);
+            var firstDestination = sidebarNavigation ? engine.CreateThread(project, "Fixture", "First destination", Selection) : null;
+            var latestDestination = sidebarNavigation ? engine.CreateThread(project, "Fixture", "Latest destination", Selection) : null;
             var target = Path.Combine(root, cancelAfterAutosave ? "README.md" : " plan.txt");
             var neighbor = Path.Combine(root, "plan.txt");
             var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
@@ -37,7 +40,7 @@ internal static partial class ChatControlChecks
             var vm = new MainWindowViewModel(engine) { ActiveThread = thread };
             workspace = vm;
             RightPanelTabs inspector;
-            if (tabFlush || hideFlush)
+            if (tabFlush || hideFlush || sidebarNavigation)
             {
                 var main = new MainWindow { Width = 1180, Height = 690, DataContext = vm };
                 window = main;
@@ -115,6 +118,109 @@ internal static partial class ChatControlChecks
                 Require(savedAtSwitch, "clicking another inspector tab writes the pending draft before hiding Files");
                 Require(File.ReadAllText(neighbor) == "untouched", "switching tabs never changes the adjacent file");
                 return;
+            }
+
+            if (sidebarNavigation)
+            {
+                const string draft = "sidebar draft waiting for disk";
+                const string external = "newer external contents";
+                const string original = "旧内容\n";
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var writes = 0;
+                Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer = DelayedSave;
+                typeof(MainWindowViewModel).GetField("_writeInspectorText", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(vm, writer);
+
+                var destinations = new List<string>();
+                void WatchThread(object? _, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == nameof(vm.ActiveThread) && vm.ActiveThread is { } selected)
+                    {
+                        destinations.Add(selected.ThreadId);
+                        Require(File.ReadAllText(target) == draft, "the sidebar must only switch after the save lands on disk");
+                    }
+                }
+                Button Row(string id) => window.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("threadRow") &&
+                    button.DataContext is ThreadRow row && row.Thread.ThreadId == id);
+                vm.PropertyChanged += WatchThread;
+                try
+                {
+                    editor.Text = draft;
+                    Select(firstDestination!);
+                    Await(() => writes > 0, "first sidebar click triggers a guarded file save");
+                    Require(vm.ActiveThread?.ThreadId == thread.ThreadId && File.ReadAllText(target) == original,
+                        "selection stays in the old conversation until the file write finishes");
+                    Select(sidebarReselect ? thread : latestDestination!);
+                    if (sidebarConflict) File.WriteAllText(target, external, utf8Bom);
+                    release.SetResult();
+
+                    if (sidebarConflict)
+                    {
+                        Await(() => vm.InspectorTextSaveStatus.Contains("未覆盖", StringComparison.Ordinal) ||
+                            vm.InspectorTextSaveStatus.Contains("not overwritten", StringComparison.Ordinal),
+                            "the sidebar shows a real external-write conflict");
+                        Pump(100);
+                        Require(destinations.Count == 0 && vm.ActiveThread?.ThreadId == thread.ThreadId &&
+                            editor.IsEffectivelyVisible && editor.Text == draft && File.ReadAllText(target) == external &&
+                            writes == 1, "one conflict blocks both clicks while preserving the visible draft and external file");
+                    }
+                    else if (sidebarReselect)
+                    {
+                        Await(() => File.ReadAllText(target) == draft && !vm.IsSavingInspectorText,
+                            "the interrupted navigation still completes its save");
+                        Pump(100);
+                        Require(destinations.Count == 0 && vm.ActiveThread?.ThreadId == thread.ThreadId && writes == 1,
+                            "clicking the original conversation cancels the earlier destination without losing the file edit");
+                    }
+                    else
+                    {
+                        Await(() => destinations.Count > 0, "a queued sidebar destination becomes active");
+                        Require(destinations.SequenceEqual(new[] { latestDestination!.ThreadId }) && writes == 1,
+                            "only the most recent sidebar click wins, with a single file write");
+                    }
+                }
+                finally
+                {
+                    vm.PropertyChanged -= WatchThread;
+                    release.TrySetResult();
+                }
+                return;
+
+                void Select(ThreadRecord destination)
+                {
+                    if (!paletteNavigation)
+                    {
+                        Click(window, Row(destination.ThreadId), settleMs: 0);
+                        return;
+                    }
+
+                    vm.OpenCommandPaletteCommand.Execute(null);
+                    var paletteField = typeof(MainWindow).GetField("_commandPalette",
+                        BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    Await(() => paletteField.GetValue(window) is Window { IsVisible: true }, "the main window opens its real command palette");
+                    var palette = (Window)paletteField.GetValue(window)!;
+                    try
+                    {
+                        var input = palette.GetVisualDescendants().OfType<TextBox>().Single(item => item.Name == "PaletteSearchBox");
+                        var results = palette.GetVisualDescendants().OfType<ListBox>().Single(item => item.Name == "PaletteResults");
+                        input.Text = destination.Title;
+                        Await(() => results.SelectedItem?.GetType().GetProperty("Label")?.GetValue(results.SelectedItem)
+                            as string == destination.Title, "the requested thread is selected in the command palette");
+                        input.Focus();
+                        palette.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                        Await(() => paletteField.GetValue(window) is null, "Enter invokes the selected palette command");
+                    }
+                    finally { if (palette.IsVisible) palette.Close(); }
+                }
+
+                async Task<WorkspaceTextSaveOutcome> DelayedSave(WorkspaceTextSnapshot snapshot, string content,
+                    CancellationToken token)
+                {
+                    writes++;
+                    await release.Task.WaitAsync(token);
+                    return await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                }
             }
 
             if (threadNavigationFlush)
