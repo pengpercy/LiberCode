@@ -20,6 +20,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     Action Execute, Func<bool>? Available = null, string? Detail = null, int Kind = 0,
     DateTimeOffset? LastActivity = null, bool IsPinned = false, bool IsSettled = false)
 {
+    internal string BranchTerm { get; init; } = "";
     internal bool CanRun => Available?.Invoke() != false;
 }
 
@@ -149,6 +150,9 @@ internal sealed class WorkspaceCommandPalette : Window
         var label = query.ScorePaletteTerm(item.Label);
         if (!query.HasPaletteTerms) return label;
         var secondary = Math.Max(query.ScorePaletteTerm(item.Keywords), query.ScorePaletteTerm(item.Category));
+        if (item.Kind == 1)
+            secondary = Math.Max(secondary, Math.Max(query.ScorePaletteTerm(item.BranchTerm),
+                query.ScorePaletteThreadFields(item.Label, item.Keywords, item.BranchTerm)));
         // Prefer the displayed title only at equal match quality. A title
         // prefix must not hide a command's exact keyword or a whole thread word.
         return secondary > label ? secondary * 2 : label >= 0 ? label * 2 + 1 : -1;
@@ -164,7 +168,8 @@ internal sealed class WorkspaceCommandPalette : Window
                 if (_workspace.FindPaletteThread(id) is { } current && _workspace.SelectThreadCommand.CanExecute(current))
                     _workspace.SelectThreadCommand.Execute(current);
             }, () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
-                IsPinned: thread.IsPinned, IsSettled: thread.IsSettled);
+                IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
+                { BranchTerm = _workspace.PaletteBranchTerm(thread) };
         }
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote))
         {

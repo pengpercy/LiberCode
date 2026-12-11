@@ -3042,7 +3042,7 @@ fbce407672b1ce12	packages/shared/src/paletteSearch.test.ts	34	partial_verified	T
 1a77bac0dd196b99	packages/shared/src/paletteSearch.test.ts	104	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	使用现有本机活动时间；不记累计打开次数。
 b1d0aca1aef37c52	packages/shared/src/paletteSearch.test.ts	122	gap_confirmed		无持久化查询选择记忆。
 6976457783f7706b	packages/shared/src/paletteSearch.test.ts	202	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机标题优先于项目词；不索引仓库分支。
-8e0574ee6b8dcc95	packages/shared/src/paletteSearch.test.ts	222	gap_confirmed		没有 PR 编号、分支和项目的多字段匹配。
+8e0574ee6b8dcc95	packages/shared/src/paletteSearch.test.ts	222	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.PaletteThreadMetadata.cs (native-palette-thread-metadata)	真实桌面命令面板允许同一会话标题、项目和已保存分支的词共同限定结果；不混不同会话字段，隐藏 Git 内部前缀不命中，引号不跨字段。不声称 PR 编号、标题或远程环境等价。
 e1fbbfc9454aae69	packages/shared/src/paletteSearch.test.ts	234	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机短语支持弯引号；不猜测拼写或拼接。
 7996403ea4610525	packages/shared/src/paletteSearch.test.ts	288	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机独立字段不会拼接出假命中；无跨环境数据。
 1cf096dbdbc7b657	packages/shared/src/paletteSearch.test.ts	321	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生引号仅匹配连续完整词组；不新增 PR/分支语义。

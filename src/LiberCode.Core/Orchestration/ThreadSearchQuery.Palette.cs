@@ -28,6 +28,26 @@ public sealed partial class ThreadSearchQuery
         return rank * 4 + (FindPaletteWord(source, _phrase) == 3 ? 2 : 0) - (joined ? 1 : 0);
     }
 
+    /// <summary>Qualifies all query terms against one conversation's own displayed metadata.</summary>
+    public int ScorePaletteThreadFields(string title, string project, string branch)
+    {
+        if (!HasPaletteTerms) return 0;
+        var fields = new[] { title, project, branch }.Select(BoundPaletteText).Select(Normalize).ToArray();
+        if (_exact) return fields.Any(field => FindPaletteWord(field, _phrase, exact: true) == 3) ? 15 : -1;
+        var quality = 3;
+        foreach (var word in _words)
+        {
+            var hit = fields.Max(field => FindPaletteWord(field, word));
+            if (hit == 0 && fields.Any(field => FindJoinedPaletteWord(field, word) is not null))
+                hit = 1;
+            if (hit == 0) return -1;
+            quality = Math.Min(quality, hit);
+        }
+        // Cross-field qualification is weaker than the same match in one
+        // visible label. Ranking of non-thread commands stays intact.
+        return quality * 4 - 1;
+    }
+
     public IReadOnlyList<SearchSpan> PaletteHighlightSpans(string text)
     {
         var source = BoundPaletteText(text).Replace('’', '\'').Replace('‘', '\'');
