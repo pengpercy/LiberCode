@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using LiberCode.Core.Terminal;
+using LiberCode.Helpers;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Controls;
@@ -407,7 +408,7 @@ public sealed class TerminalCanvas : Control
         if (_boundSession is null || string.IsNullOrEmpty(text)) return;
         _scrollOffset = 0;
         _selStart = _selEnd = null;
-        QueueTerminalInput(target => target.SendText(text));
+        QueueTerminalInput(text, static (target, value) => target.SendText(value));
         e.Handled = true;
     }
 
@@ -456,9 +457,8 @@ public sealed class TerminalCanvas : Control
             {
                 // Interrupt reaches the terminal even while a clipboard read is held.
                 _inputAttachment.Invalidate();
-                _boundSession.SendBytes([ctrlByte]);
             }
-            else QueueTerminalInput(target => target.SendBytes([ctrlByte]));
+            QueueTerminalInput(ctrlByte, static (target, value) => target.SendBytes([value]));
             e.Handled = true;
             return;
         }
@@ -486,7 +486,7 @@ public sealed class TerminalCanvas : Control
         {
             _scrollOffset = 0;
             _selStart = _selEnd = null;
-            QueueTerminalInput(target => target.SendText(seq));
+            QueueTerminalInput(seq, static (target, value) => target.SendText(value));
             e.Handled = true;
         }
     }
@@ -528,14 +528,10 @@ public sealed class TerminalCanvas : Control
         catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or IOException) { return null; }
     }
 
-    private void QueueTerminalInput(Action<TerminalTab> send)
+    private void QueueTerminalInput<T>(T input, Action<TerminalTab, T> send)
     {
         if (_boundSession is not { } target) return;
-        _ = _inputAttachment.Enqueue((_, _) =>
-        {
-            send(target);
-            return Task.CompletedTask;
-        });
+        _inputAttachment.Send(target, input, send, static error => AppDiagnostics.Event("terminal.input_dispatch_failed", error));
     }
 
     private (int Row, int Col) PointToCell(Point p)
