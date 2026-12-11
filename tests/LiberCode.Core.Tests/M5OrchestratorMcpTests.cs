@@ -16,6 +16,47 @@ public sealed class M5OrchestratorMcpTests : IDisposable
 
     public M5OrchestratorMcpTests() => Directory.CreateDirectory(_tempDir);
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PublicMcpRejectionsAreBoundedWithoutSplittingUnicode(bool tool)
+    {
+        var (engine, parent, _) = CreateParent();
+        using var coordinator = new DelegationCoordinator(engine, (_, _) =>
+            Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, "unused")));
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [], new(parent, "offline-fixture", _tempDir));
+        var unknown = string.Concat(Enumerable.Repeat("🙂", 1100));
+        var request = JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0", id = 42, method = tool ? "tools/call" : unknown,
+            @params = new { name = unknown, arguments = new { } }
+        });
+        using var reply = JsonDocument.Parse((await server.HandleJsonRpcLineAsync(request))!);
+        var message = tool
+            ? reply.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()
+            : reply.RootElement.GetProperty("error").GetProperty("message").GetString();
+        var prefix = tool ? "Unknown tool: " : "Method not found: ";
+        var expected = prefix + string.Concat(Enumerable.Repeat("🙂", 1000 - prefix.Length));
+        Assert.True(message == expected, "Public MCP rejections are bounded at whole Unicode scalars.");
+    }
+
+    [Fact]
+    public async Task UnexpectedCatalogFailureDoesNotBecomeAPublicMcpRejectionDetail()
+    {
+        var (engine, parent, _) = CreateParent();
+        using var coordinator = new DelegationCoordinator(engine, (_, _) =>
+            Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, "unused")));
+        var server = new OrchestratorMcpServer(engine, coordinator,
+            () => throw new InvalidOperationException("fixture-only internal diagnostic"),
+            new(parent, "offline-fixture", _tempDir));
+        using var reply = JsonDocument.Parse((await server.HandleJsonRpcLineAsync(
+            """{"id":42,"method":"tools/call","params":{"name":"orchestrator_capabilities","arguments":{}}}"""))!);
+        var result = reply.RootElement.GetProperty("result");
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.Equal("Tool execution failed due to an internal server error.",
+            result.GetProperty("content")[0].GetProperty("text").GetString());
+    }
+
     [Fact]
     public async Task OrchestratorToolsDispatchAndCancelThroughHostPipe()
     {

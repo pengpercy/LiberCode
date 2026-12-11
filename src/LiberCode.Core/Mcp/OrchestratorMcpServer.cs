@@ -90,7 +90,31 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
     }
 
     private static string ToolError(string id, string message) =>
-        Result(id, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":" + Quote(message) + "}]}");
+        Result(id, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":" + Quote(BoundPublicError(message)) + "}]}");
+
+    private static string BoundPublicError(string message)
+    {
+        const int limit = 1000;
+        if (message.Length <= limit) return message;
+        var length = 0;
+        var count = 0;
+        foreach (var rune in message.EnumerateRunes())
+        {
+            if (count++ == limit) return message[..length];
+            length += rune.Utf16SequenceLength;
+        }
+        return message;
+    }
+
+    private IReadOnlyList<ProviderInstanceInfo> ReadProviderCatalog()
+    {
+        try { return providerCatalog(); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException)
+        {
+            // Catalog implementation errors are not authored tool rejections.
+            throw new IOException("Could not read the configured provider catalog.", ex);
+        }
+    }
 
     internal bool IncludesCommunication => communication is not null;
 
@@ -196,7 +220,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         var providerId = Text(target, "providerInstanceId");
         var driver = Text(target, "driverKind") ?? Text(args, "driver");
         var requestedModel = Text(target, "model") ?? Text(args, "model");
-        var providers = providerCatalog();
+        var providers = ReadProviderCatalog();
         var provider = providerId is not null ? providers.FirstOrDefault(item => item.InstanceId == providerId)
             : driver is not null && (Enum.TryParse<ProviderDriverKind>(driver, true, out var kind) ||
                 driver == "claudeAgent" && (kind = ProviderDriverKind.Claude) == ProviderDriverKind.Claude)
@@ -291,7 +315,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         {
             writer.WriteStartObject();
             writer.WriteStartArray("providers");
-            foreach (var provider in providerCatalog())
+            foreach (var provider in ReadProviderCatalog())
             {
                 var omitted = 0;
                 var visible = provider.Models;
@@ -389,7 +413,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
     private static string? Text(JsonElement elem, string prop) => Field(elem, prop) is { ValueKind: JsonValueKind.String } item ? item.GetString() : null;
     private static string Quote(string value) => JsonSerializer.Serialize(value, LiberCodeJsonContext.Default.String);
     private static string Result(string id, string body) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + body + "}";
-    private static string Error(string id, int code, string message) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(message) + "}}";
+    private static string Error(string id, int code, string message) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(BoundPublicError(message)) + "}}";
 
     private const string ThreadTools = """
         {"name":"t3_thread_list","description":"Find existing conversations. Defaults to the current project.","inputSchema":{"type":"object","properties":{"maxResponseBytes":{"type":"integer","minimum":4096,"maximum":30000},"projectId":{"type":"string"},"allProjects":{"type":"boolean"},"snoozed":{"type":"boolean"},"titleContains":{"type":"string"},"statuses":{"type":"array","items":{"type":"string"}},"includeSubagents":{"type":"boolean"},"settled":{"type":"boolean"},"cursor":{"type":"integer"},"limit":{"type":"integer"}}}},

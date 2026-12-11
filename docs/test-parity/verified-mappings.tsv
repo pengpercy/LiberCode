@@ -9953,7 +9953,7 @@ e086bddde41e40f6	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	113	gap_
 932cfd1a3c89b588	apps/server/src/mcp/toolkits/workflow/handlers.test.ts	138	gap_confirmed		本机无此 workflow toolkit；未映射服务端拒绝在缺用户交互客户端时派发相关请求的规则。
 ae05e5bb25437d6a	apps/server/src/mcp/toolkits/orchestrator/tools.test.ts	7	gap_confirmed		本机编排工具未暴露 t3_thread_update，未找到按动作校验重命名和重新生成标题字段的 schema。
 3ad868b707722250	apps/server/src/mcp/toolkits/core.test.ts	115	partial_verified		本机编排按连接能力列出部分工具并按运行绑定分派；未映射 T3 生产注册层的 capability 核对。
-d3696656b5d9b3da	apps/server/src/mcp/toolkits/core.test.ts	142	partial_verified		本机有 JSON-RPC 参数和请求错误形状；未映射 T3 的公开错误字符上限及内部原因隐藏策略。
+d3696656b5d9b3da	apps/server/src/mcp/toolkits/core.test.ts	142	partial_verified	tests/LiberCode.Core.Tests/M5OrchestratorMcpTests.cs:PublicMcpRejectionsAreBoundedWithoutSplittingUnicode; tests/LiberCode.Core.Tests/M5OrchestratorMcpTests.cs:UnexpectedCatalogFailureDoesNotBecomeAPublicMcpRejectionDetail	本地 JSON-RPC 断言公开的未知方法及工具错误最多 1000 个完整 Unicode 标量；来源目录的意外失败走现有通用错误，不回传内部消息。其他 T3 dispatcher 错误类型仍非完全等价。
 159ac04982f4c35b	apps/server/src/mcp/toolkits/core.test.ts	293	gap_confirmed		本机有线程消息回执；未映射 provider 丢弃 MCP 输出时替代保存 send_to_user 结果的合同。
 376b98c5eb272ff4	apps/server/src/mcp/toolkits/core.test.ts	334	gap_confirmed		本机编排无该归档工具；对应未知目标不产生归档的 T3 分派路径未覆盖。
 cc8c4c6d1e673058	apps/server/src/mcp/toolkits/core.test.ts	376	partial_verified	ThreadCommunicationTests.McpUnexpectedHandlerFailureReturnsOnlyPublicError	真实 .NET JSON-RPC 工具入口中，回归先在原实现失败，修复后只返回公共错误且不带内部细节；另有取消回归。T3 专有注册和归档工具仍未移植，保留部分。
