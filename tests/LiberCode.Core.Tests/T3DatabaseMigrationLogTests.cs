@@ -53,6 +53,28 @@ public sealed class T3DatabaseMigrationLogTests : IDisposable
     }
 
     [Fact]
+    public async Task AReadyDesktopDatabaseOpensWhileAnIndependentWriterIsActive()
+    {
+        SeedLegacy();
+        using (var initialized = new SqliteOrchestrationEngine(Database)) { }
+        var observed = new ConcurrentQueue<DatabaseMigrationObservation>();
+        using var connection = Connect();
+        using var writer = connection.BeginTransaction(deferred: false);
+        var opening = Task.Run(() =>
+        {
+            using var reopened = new SqliteOrchestrationEngine(Database, observed.Enqueue);
+            return reopened.ReadSetting("missing-fixture-setting");
+        });
+        var completedWithWriter = false;
+        try { completedWithWriter = await Task.WhenAny(opening, Task.Delay(TimeSpan.FromSeconds(3))) == opening; }
+        finally { writer.Rollback(); }
+
+        Assert.Null(await opening.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(completedWithWriter, "An already current desktop database must not wait on the writer.");
+        Assert.Empty(observed);
+    }
+
+    [Fact]
     public void DesktopDiagnosticMappingWritesStructuredNumbersWithoutSqlPathsOrWorkspaceValues()
     {
         SeedLegacy();

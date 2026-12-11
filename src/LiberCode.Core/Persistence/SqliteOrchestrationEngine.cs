@@ -64,6 +64,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 if (schema.Status == DatabaseSchemaStatus.Current) return;
                 if (schema.Status != DatabaseSchemaStatus.Pending) RequireCurrentSchema(schema);
             }
+            if (allowCreate && schema.Status == DatabaseSchemaStatus.Current && HasCompleteDesktopInitialization())
+                return;
             if (InitializeSchema(legacyWorker: !allowCreate, observeMigration))
                 EnsureJournalMode();
         }
@@ -100,6 +102,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             ApplySchemaChanges(cmd, upgrading, Report);
             RefreshVisibleSearchIndex(cmd, conn, migration);
+            RememberDesktopInitialization(cmd);
             migration.Commit();
         }
         catch

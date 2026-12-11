@@ -1,0 +1,59 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+
+namespace LiberCode.Core.Persistence;
+
+public sealed partial class SqliteOrchestrationEngine
+{
+    private const string InitializationReceiptKey = "storage.desktop-initialization";
+    // Bump this revision when adding a startup repair or a derived-index refresh
+    // without changing the public database schema version.
+    private const int InitializationRevision = 1;
+
+    private static string ReadInitializationStamp(SqliteCommand command)
+    {
+        command.CommandText = "PRAGMA schema_version;";
+        var schemaCookie = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+        return FormattableString.Invariant($"{InitializationRevision}:{schemaCookie}");
+    }
+
+    private bool HasCompleteDesktopInitialization()
+    {
+        using var connection = OpenSchemaReader(DatabasePath);
+        using var read = connection.BeginTransaction(deferred: true);
+        using var command = connection.CreateCommand();
+        command.Transaction = read;
+        if (CheckSchemaVersion(command).Status != DatabaseSchemaStatus.Current) return false;
+        // A crash after the schema transaction but before WAL setup must still
+        // take the existing repair path.
+        command.CommandText = "PRAGMA journal_mode;";
+        if (!string.Equals(command.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase)) return false;
+        var expected = ReadInitializationStamp(command);
+        command.CommandText = """
+            SELECT value FROM app_settings WHERE key = $key AND EXISTS (
+                SELECT 1 FROM app_settings WHERE key = $search AND value = '1'
+            );
+            """;
+        command.Parameters.AddWithValue("$key", InitializationReceiptKey);
+        command.Parameters.AddWithValue("$search", VisibleSearchIndexReceipt);
+        try { return string.Equals(command.ExecuteScalar() as string, expected, StringComparison.Ordinal); }
+        catch (SqliteException error) when (error.SqliteErrorCode == 1) { return false; }
+    }
+
+    private static void RememberDesktopInitialization(SqliteCommand command)
+    {
+        var stamp = ReadInitializationStamp(command);
+        command.CommandText = """
+            INSERT INTO app_settings(key, value) VALUES ($key, $stamp)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+            """;
+        var key = command.Parameters.AddWithValue("$key", InitializationReceiptKey);
+        var value = command.Parameters.AddWithValue("$stamp", stamp);
+        try { command.ExecuteNonQuery(); }
+        finally
+        {
+            command.Parameters.Remove(key);
+            command.Parameters.Remove(value);
+        }
+    }
+}
