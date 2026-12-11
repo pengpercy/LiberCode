@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Orchestration;
 
@@ -53,6 +54,7 @@ public sealed class DelegationCoordinator : IDisposable
     private readonly IOrchestrationEngine _engine;
     private readonly SqliteOrchestrationEngine? _store;
     private readonly WorktreeManager _worktrees = new();
+    private readonly ManagedProjectWorktrees? _managedWorktrees;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, DelegatedTaskRecord> _tasks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CancellationTokenSource> _running = new(StringComparer.Ordinal);
@@ -65,8 +67,9 @@ public sealed class DelegationCoordinator : IDisposable
 
     public DelegationCoordinator(IOrchestrationEngine engine,
         Func<DelegationExecution, CancellationToken, Task<DelegationResult>> run,
-        IReadOnlyList<DelegatedTaskRecord>? previewHistory = null)
+        IReadOnlyList<DelegatedTaskRecord>? previewHistory = null, ManagedProjectWorktrees? managedWorktrees = null)
     {
+        _managedWorktrees = managedWorktrees;
         _engine = engine;
         _store = engine as SqliteOrchestrationEngine;
         _run = run;
@@ -138,10 +141,19 @@ public sealed class DelegationCoordinator : IDisposable
             if (execution.Task.Isolation == DelegationIsolation.Worktree)
             {
                 // Git uses the parent's checkout HEAD, including unpublished commits, as the new worktree base.
-                var checkout = await _worktrees.CreateWorktreeAsync(execution.Directory, $"delegate-{id[5..17]}", "HEAD", ct: source.Token);
-                if (!checkout.Success) throw new InvalidOperationException(checkout.ErrorMessage ?? "Unable to create the child worktree.");
-                execution = execution with { Directory = checkout.WorktreePath };
-                Update(id, task => task with { WorktreePath = checkout.WorktreePath, WorkingDirectory = checkout.WorktreePath }, allowTerminal: true);
+                var branch = $"delegate-{id[5..17]}";
+                var checkout = await _worktrees.CreateWorktreeAsync(execution.Directory, branch, "HEAD", ct: source.Token);
+                if (checkout.Success)
+                {
+                    execution = execution with { Directory = checkout.WorktreePath };
+                    Update(id, task => task with { WorktreePath = checkout.WorktreePath, WorkingDirectory = checkout.WorktreePath }, allowTerminal: true);
+                }
+                else if (checkout.DiscoveryFailure == WorktreeDiscoveryFailure.NotARepository)
+                {
+                    var path = await PrepareManagedDelegationAsync(execution, branch, source.Token);
+                    execution = execution with { Directory = path };
+                }
+                else throw new InvalidOperationException(checkout.ErrorMessage ?? "Unable to create the child worktree.");
             }
             source.Token.ThrowIfCancellationRequested();
             var result = await _run(execution with { Task = GetTask(id)! }, source.Token);
@@ -154,6 +166,45 @@ public sealed class DelegationCoordinator : IDisposable
             lock (_gate) _running.Remove(id);
             source.Dispose();
         }
+    }
+
+    private async Task<string> PrepareManagedDelegationAsync(DelegationExecution execution, string branch, CancellationToken token)
+    {
+        var projectId = execution.Thread.ProjectId;
+        if (_store is not { } store || _managedWorktrees is not { } manager ||
+            store.ReadManagedDelegationSource(execution.Task.ParentThreadId, projectId, execution.Directory) is not { } source)
+            throw new IOException("The parent does not own a live local managed worktree in this project.");
+
+        var child = await manager.CreateDelegationFromContainerAsync(source.Workspace, branch, token);
+        var retained = false;
+        try
+        {
+            DelegatedTaskRecord prepared;
+            lock (_gate)
+            {
+                token.ThrowIfCancellationRequested();
+                var current = _tasks[execution.Task.TaskId];
+                if (!current.IsActive || current.WorktreePath is not null)
+                    throw new IOException("The delegated task is no longer waiting for its worktree.");
+                prepared = current with { WorktreePath = child.ProjectPath, WorkingDirectory = child.ProjectPath };
+                if (!store.TryBindManagedDelegation(projectId, execution.Directory, source, child, current, prepared))
+                    throw new IOException("The parent workspace changed before the delegated worktree could be assigned.");
+                retained = true;
+                ApplySavedTask(prepared);
+            }
+            Publish(prepared);
+            return child.ProjectPath;
+        }
+        finally
+        {
+            if (!retained) await manager.DiscardUnstartedDelegationAsync(child);
+        }
+    }
+
+    public bool HasActiveWorktree(string path)
+    {
+        lock (_gate) return _tasks.Values.Any(task => task.IsActive && task.WorktreePath == path) ||
+            (_store?.ReadDelegatedTasks().Any(task => task.IsActive && task.WorktreePath == path) ?? false);
     }
 
     public DelegatedTaskRecord? GetTask(string id)
@@ -415,6 +466,11 @@ public sealed class DelegationCoordinator : IDisposable
     private void Save(DelegatedTaskRecord task, bool writeChildStatus)
     {
         _store?.WriteDelegatedTask(task, writeChildStatus);
+        ApplySavedTask(task);
+    }
+
+    private void ApplySavedTask(DelegatedTaskRecord task)
+    {
         _tasks[task.TaskId] = task;
         var previous = _changed;
         _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);

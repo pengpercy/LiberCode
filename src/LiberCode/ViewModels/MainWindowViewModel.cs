@@ -104,7 +104,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         // records. The worker owns one scheduled attempt, not desktop recovery.
         var communication = scheduledWorker ? new InMemoryOrchestrationEngine() : engine;
         _threadMailbox = new ThreadMailbox(communication);
-        _delegations = new DelegationCoordinator(communication, ExecuteDelegatedAsync, IsImportedPreview ? snapshot?.Agents : null);
+        _delegations = new DelegationCoordinator(communication, ExecuteDelegatedAsync,
+            IsImportedPreview ? snapshot?.Agents : null, IsImportedPreview ? null : _managedWorktrees);
         if (!scheduledWorker) _delegations.TaskChanged += AgentTaskChanged;
         var catalog = BuiltInProviderCatalog.GetDefaultInstances();
         var providerData = staticPreview

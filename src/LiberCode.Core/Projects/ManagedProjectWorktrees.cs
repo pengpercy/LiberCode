@@ -137,6 +137,67 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         }
     }
 
+    internal async Task<ManagedProjectWorktree> CreateDelegationFromContainerAsync(ManagedProjectWorktree parent,
+        string branch, CancellationToken token)
+    {
+        if (_machine.IsRemote || parent.UsesCustomLayout || parent.Host is not null || parent.Checkouts.Length is 0 or > DefaultRepositoryLimit ||
+            !await IsPresentAsync(parent, token) || await _workspace.GetRepositoryRootAsync(parent.ProjectPath, token) is not null)
+            throw new IOException("The parent managed workspace no longer has a supported local repository layout.");
+
+        // Child paths are projected from the already verified repository registrations,
+        // never from RPC fields, project scripts, or readonly links to nonselected folders.
+        var root = _machine.Resolve($"workspace-{Guid.NewGuid():N}", _storage);
+        var checkouts = new List<ManagedCheckout>();
+        var sources = new HashSet<string>(_machine.PathComparer);
+        foreach (var registered in parent.Checkouts)
+        {
+            if (_machine.SamePath(parent.ProjectRoot, registered.Source) ||
+                !_machine.Contains(parent.ProjectRoot, registered.Source) || !sources.Add(registered.Source))
+                throw new IOException("The parent workspace has a repository outside the delegated project layout.");
+            await _machine.EnsureWorkspacePathAsync(parent.ProjectRoot, registered.Source, token);
+            var relative = _machine.Relative(parent.ProjectRoot, registered.Source);
+            if (!_machine.SamePath(_machine.Resolve(relative, parent.ProjectPath), registered.Path))
+                throw new IOException("The parent workspace repository projection has changed.");
+            var commit = await _git.ResolveWorktreeBaseCommitAsync(registered.Path, "HEAD", token);
+            if (commit is null || commit != await _git.ResolveWorktreeBaseCommitAsync(registered.Source, "refs/heads/" + parent.Branch, token))
+                throw new IOException("The parent branch changed while creating the child worktree.");
+            checkouts.Add(new(registered.Source, _machine.Resolve(relative, root), commit, "none", null));
+        }
+
+        var child = new ManagedProjectWorktree(root, parent.ProjectRoot, root, branch, parent.Branch,
+            checkouts.OrderBy(checkout => checkout.Path.Length).ToArray(), []);
+        await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync(sources.ToArray(), _machine, _workspace, token);
+        await VerifyNestedLayoutAsync(child.Checkouts, token);
+        await ValidateAsync(child, token);
+        var created = new List<ManagedCheckout>();
+        try
+        {
+            foreach (var checkout in child.Checkouts)
+            {
+                await AddCheckoutAsync(child, checkout, existingBranch: false, token);
+                created.Add(checkout);
+            }
+
+            foreach (var checkout in child.Checkouts)
+            {
+                var registered = parent.Checkouts.Single(item => _machine.SamePath(item.Source, checkout.Source));
+                await VerifyCheckoutAsync(parent, registered, token);
+                await VerifyCheckoutAsync(child, checkout, token);
+                if (checkout.BaseCommit != await _git.ResolveWorktreeBaseCommitAsync(registered.Path, "HEAD", token) ||
+                    checkout.BaseCommit != await _git.ResolveWorktreeBaseCommitAsync(checkout.Path, "HEAD", token))
+                    throw new IOException("The exact parent branch changed before the delegated checkout was ready.");
+            }
+            return child;
+        }
+        catch
+        {
+            await RollBackAsync(child, created);
+            throw;
+        }
+    }
+
+    internal Task DiscardUnstartedDelegationAsync(ManagedProjectWorktree child) => RollBackAsync(child, child.Checkouts);
+
     private async Task<string?> DefaultCommitAsync(string repository, CancellationToken token)
     {
         // origin/HEAD tells us the default *branch*, not which tip to use.
