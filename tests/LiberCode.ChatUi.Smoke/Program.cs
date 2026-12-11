@@ -638,6 +638,11 @@ if (only == "native-terminal-display-close")
     ChatControlChecks.T3NativeTerminalDisplayClose();
     return 0;
 }
+if (only == "native-terminal-paste-order")
+{
+    ChatControlChecks.TerminalPasteOrder();
+    return 0;
+}
 if (only == "native-terminal-control-nul")
 {
     ChatControlChecks.TerminalControlNul();
