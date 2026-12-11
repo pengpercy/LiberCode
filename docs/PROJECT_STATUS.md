@@ -4183,3 +4183,5 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 - W647：Linux AppImage 启动的子进程不再继承之前的 LiberCode 临时挂载 PATH；保留其他应用和相邻路径。
 
 - W648：本地 Linux PTY 与 Windows ConPTY 可通过 `LIBERCODE_TERMINAL_SHELL` 指定绝对 shell 可执行文件路径（不接受参数）；无效路径保留正常回退。
+
+- W649：macOS 本地终端也采用 `LIBERCODE_TERMINAL_SHELL`，保留原生登录参数，无效配置回退，子进程 SHELL 与实际选择一致。

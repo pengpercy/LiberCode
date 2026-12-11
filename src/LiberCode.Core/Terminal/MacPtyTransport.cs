@@ -46,12 +46,15 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
 
     public static ProcessStartInfo CreateLoginStartInfo(string workingDirectory)
     {
-        // Respect an existing absolute login shell; never interpret $SHELL as
-        // shell syntax or prepend a user-supplied script/wrapper.
-        var shell = Environment.GetEnvironmentVariable("SHELL");
-        if (string.IsNullOrWhiteSpace(shell) || !Path.IsPathFullyQualified(shell) || !File.Exists(shell))
-            shell = File.Exists("/bin/zsh") ? "/bin/zsh" : "/bin/sh";
+        // Accept only the path of an executable. The broker receives it as
+        // a single filename, never a shell command.
+        var preferred = Environment.GetEnvironmentVariable(InteractivePtySession.ConfiguredShellVariable)?.Trim();
+        var ambient = Environment.GetEnvironmentVariable("SHELL");
+        var shell = preferred is not null && InteractivePtySession.IsExecutableUnixShell(preferred) ? preferred
+            : ambient is not null && InteractivePtySession.IsExecutableUnixShell(ambient) ? ambient
+            : InteractivePtySession.IsExecutableUnixShell("/bin/zsh") ? "/bin/zsh" : "/bin/sh";
         var start = new ProcessStartInfo(shell) { WorkingDirectory = workingDirectory };
+        start.Environment["SHELL"] = shell;
         start.ArgumentList.Add("-l");
         if (string.Equals(Path.GetFileName(shell), "zsh", StringComparison.Ordinal))
         {

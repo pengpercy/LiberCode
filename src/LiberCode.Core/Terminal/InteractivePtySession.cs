@@ -14,7 +14,7 @@ public enum InteractiveTerminalKind { Redirected, LocalScriptPty, MacPty, Window
 /// </summary>
 public sealed class InteractivePtySession : IDisposable
 {
-    private const string ConfiguredShellVariable = "LIBERCODE_TERMINAL_SHELL";
+    internal const string ConfiguredShellVariable = "LIBERCODE_TERMINAL_SHELL";
 
     private readonly Process? _process;
     private readonly ITerminalPtyTransport? _native;
@@ -143,9 +143,9 @@ public sealed class InteractivePtySession : IDisposable
         {
             var preferred = Environment.GetEnvironmentVariable(ConfiguredShellVariable)?.Trim();
             var requested = Environment.GetEnvironmentVariable("SHELL");
-            var shell = preferred is not null && IsExecutableLinuxShell(preferred) ? preferred
-                : requested is not null && IsExecutableLinuxShell(requested) ? requested
-                : IsExecutableLinuxShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            var shell = preferred is not null && IsExecutableUnixShell(preferred) ? preferred
+                : requested is not null && IsExecutableUnixShell(requested) ? requested
+                : IsExecutableUnixShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
             // script takes command text, not an argument vector. Use a fixed
             // POSIX interpreter and preserve the selected shell's exact path.
             var quotedShell = "'" + shell.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
@@ -190,9 +190,9 @@ public sealed class InteractivePtySession : IDisposable
         return (fallback, false);
     }
 
-    private static bool IsExecutableLinuxShell(string path)
+    internal static bool IsExecutableUnixShell(string path)
     {
-        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(path) ||
+        if ((!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || !Path.IsPathFullyQualified(path) ||
             path.Any(char.IsControl) || !File.Exists(path)) return false;
 
         try
