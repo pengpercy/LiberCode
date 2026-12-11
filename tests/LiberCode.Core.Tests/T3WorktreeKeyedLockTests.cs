@@ -123,6 +123,72 @@ public sealed class T3WorktreeKeyedLockTests : IDisposable
         return manager.CreateWorktreeAsync(source, name, "HEAD", storage, token, destination: Path.Combine(storage, name));
     }
 
+    [Fact]
+    public async Task GeneratedWorktreesUseConfiguredRepositoryFolderAndKeepOldContents()
+    {
+        var source = await NewRepository("source");
+        var root = Directory.CreateDirectory(Path.Combine(_temp.FullName, "chosen-worktrees")).FullName;
+        var manager = new WorktreeManager();
+        var first = await manager.CreateWorktreeAsync(source, "feature/custom-dir", "HEAD", root);
+        Assert.True(first.Success, first.ErrorMessage);
+        Assert.True(Path.GetDirectoryName(first.WorktreePath) == Path.Combine(root, Path.GetFileName(source)),
+            "The generated checkout sits under the requested repository folder.");
+        Assert.Matches("^feature-custom-dir-[0-9a-f]{16}$", Path.GetFileName(first.WorktreePath));
+        Assert.True(Directory.Exists(first.WorktreePath));
+        Assert.True(await manager.RemoveWorktreeAsync(source, first.WorktreePath, force: false));
+        await RequireGit(source, "branch", "-d", "feature/custom-dir");
+        Directory.CreateDirectory(first.WorktreePath);
+        await File.WriteAllTextAsync(Path.Combine(first.WorktreePath, "notes.txt"), "keep these notes");
+        var second = await manager.CreateWorktreeAsync(source, "feature/custom-dir", "HEAD", root);
+        Assert.True(second.Success, second.ErrorMessage);
+        Assert.NotEqual(first.WorktreePath, second.WorktreePath);
+        Assert.Equal("feature/custom-dir", (await RequireGit(second.WorktreePath, "branch", "--show-current")).Trim());
+        var note = Assert.Single(Directory.GetFiles(first.WorktreePath));
+        Assert.Equal("keep these notes", await File.ReadAllTextAsync(note));
+        var relative = await manager.CreateWorktreeAsync(source, "feature/relative-dir", "HEAD", "relative/worktrees");
+        Assert.False(relative.Success);
+        Assert.Contains("absolute", relative.ErrorMessage ?? "", StringComparison.Ordinal);
+
+        // A fake POSIX machine exercises drive-root rejection without letting
+        // a failing assertion ever create anything outside the temp fixture.
+        var observed = new List<string>();
+        var simulated = new ProjectMachine("inert-test-host", (_, executable, args, _, _, _) =>
+        {
+            observed.Add(executable + ":" + args[0]);
+            if (executable == "git" && args[0] == "rev-parse")
+                return Task.FromResult((0, "/fixture/repository\n\n", ""));
+            if (executable == "git" && args[0] == "check-ref-format")
+                return Task.FromResult((0, "feature/root-dir\n", ""));
+            throw new InvalidOperationException("The simulated root selection must never run a worktree mutation.");
+        });
+        var driveRoot = await new WorktreeManager(simulated)
+            .CreateWorktreeAsync("/fixture/repository", "feature/root-dir", "HEAD", "/");
+        Assert.False(driveRoot.Success);
+        Assert.Contains("drive root", driveRoot.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.Equal(["git:rev-parse", "git:check-ref-format"], observed);
+    }
+
+    [Fact]
+    public async Task GeneratedWorktreePathsRemainDistinctAcrossSameBasenameAndSimilarBranchNames()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(_temp.FullName, "chosen-worktrees")).FullName;
+        var paths = new HashSet<string>(ProjectWorkspace.PathComparer);
+        var manager = new WorktreeManager();
+        foreach (var owner in new[] { "one", "two" })
+        {
+            Directory.CreateDirectory(Path.Combine(_temp.FullName, owner));
+            var source = await NewRepository(Path.Combine(owner, "repository"));
+            foreach (var branch in new[] { "feat/a", "feat-a" })
+            {
+                var result = await manager.CreateWorktreeAsync(source, branch, "HEAD", root);
+                Assert.True(result.Success, result.ErrorMessage);
+                Assert.True(paths.Add(result.WorktreePath));
+                Assert.Equal(branch, (await RequireGit(result.WorktreePath, "branch", "--show-current")).Trim());
+            }
+        }
+        Assert.Equal(4, paths.Count);
+    }
+
     private async Task<string> NewRepository(string name)
     {
         var path = _temp.CreateSubdirectory(name).FullName;

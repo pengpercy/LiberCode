@@ -70,7 +70,21 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             return new(false, repoRoot, branchName, InvalidBranchNameMessage);
         var safeBranch = branchName;
         var root = worktreesRoot ?? _machine.Resolve(".libercode/worktrees", await _machine.HomeAsync(ct));
-        var targetPath = destination ?? _machine.Resolve($"{safeBranch}-{Guid.NewGuid().ToString("N")[..8]}", root);
+        if (!_machine.IsAbsolute(root))
+            return new(false, repoRoot, safeBranch, "The worktrees directory must be an absolute folder on this machine.");
+        root = _machine.Resolve(root, root);
+        if (_machine.Parent(root) is null)
+            return new(false, repoRoot, safeBranch, "The worktrees directory must not be a drive root.");
+        var targetPath = destination;
+        if (targetPath is null)
+        {
+            var repository = GitNamingPolicy.FormatGeneratedBranchName(_machine.Name(gitRoot)).Replace('/', '-');
+            if (OperatingSystem.IsWindows() && !_machine.IsRemote && IsWindowsDeviceName(repository))
+                repository = "repo-" + repository;
+            var branchSlug = GitNamingPolicy.FormatGeneratedBranchName(safeBranch).Replace('/', '-');
+            var repositoryDirectory = _machine.Resolve(repository, root);
+            targetPath = _machine.Resolve($"{branchSlug}-{Guid.NewGuid().ToString("N")[..16]}", repositoryDirectory);
+        }
         await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
         if ((await _machine.EntryAsync(targetPath, ct)).Exists)
             return new(false, targetPath, safeBranch, $"The checkout path is occupied: {targetPath}");
@@ -377,6 +391,11 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         ct.ThrowIfCancellationRequested();
         return await RemoveWorktreeCoreAsync(repoRoot, worktreePath, force, ct);
     }
+
+    private static bool IsWindowsDeviceName(string name) =>
+        name is "con" or "prn" or "aux" or "nul" ||
+        name.Length == 4 && (name.StartsWith("com", StringComparison.Ordinal) || name.StartsWith("lpt", StringComparison.Ordinal)) &&
+        name[3] is >= '1' and <= '9';
 
     private async Task<bool> RemoveWorktreeCoreAsync(string repoRoot, string worktreePath, bool force, CancellationToken ct)
     {
