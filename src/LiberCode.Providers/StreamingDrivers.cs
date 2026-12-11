@@ -92,6 +92,8 @@ public sealed record ProviderTurnRequest(
     MuseMissingSessionRecovery? MuseRecovery = null)
 {
     public bool ImportedNativeSession { get; init; }
+    public CodexManualResumeAnchor? ManualCodexResume { get; init; }
+    public Func<bool>? ConfirmManualCodexResume { get; init; }
 }
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,

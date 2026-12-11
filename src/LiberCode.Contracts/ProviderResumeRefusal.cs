@@ -4,5 +4,7 @@ namespace LiberCode.Contracts;
 public enum ProviderResumeRefusal
 {
     EmptyClaudeTranscript,
-    MissingImportedClaudeTranscript
+    MissingImportedClaudeTranscript,
+    CodexManualAuthorizationChanged,
+    CodexManualNativeIdentityChanged
 }

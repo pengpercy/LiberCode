@@ -249,7 +249,7 @@ public sealed partial class MainWindowViewModel
         if (!_hostLifetime.IsCancellationRequested)
         {
             var stopped = run.IsCancellationRequested || status == ThreadStatus.Interrupted;
-            if (stopped && resumeAfterStop)
+            if (stopped && resumeAfterStop && (!nativeResumeRefused || submission.ManualCodexResume is null))
             {
                 // A new user send supplies its own queue admission, independently of
                 // the stopped run's scheduled or background continuation policy.
@@ -303,6 +303,7 @@ public sealed partial class MainWindowViewModel
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         var inbound = submission.ThreadDelivery;
         var delegatedTask = _delegations.FindByChild(id);
+        var manualResume = submission.ManualCodexResume;
         if (delegatedTask is not null)
             thread = BoundSubmittedPermissions(thread, delegatedTask.RuntimeCeiling ?? RuntimeMode.ApprovalRequired,
                 delegatedTask.InteractionCeiling ?? _engine.GetThread(delegatedTask.ParentThreadId)?.InteractionMode);
@@ -468,7 +469,8 @@ public sealed partial class MainWindowViewModel
                 scope = ProviderSetup.MuseNativeResumeScope(scope, launch, thread.RuntimeMode, thread.InteractionMode, directory) ??
                     throw new InvalidOperationException("无法确认原会话可续接，未发送消息，也未新建会话。");
             OrchestratorPipe? runPipe = null;
-            var orchestrator = usingAcpPreview || externallyTriggeredSchedule ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
+            var orchestrator = usingAcpPreview || externallyTriggeredSchedule || manualResume is not null
+                ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
             canAnchorUsageLimit = canResume && endpointReady && !usingOpenCodeServer && !usingMuseNative && launch.Remote is null && inbound is null && delegatedTask is null &&
                 !submission.IsAgentWake && !externallyTriggeredSchedule;
@@ -503,7 +505,33 @@ public sealed partial class MainWindowViewModel
                         !usingMuseNative && !usingManagedPi
                         ? ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope) : null)
                 : null;
-            var handoff = usageRetry is { Anchor: { } retryAnchor }
+            bool OwnsManualResume()
+            {
+                if (manualResume is not { } captured || !OwnsProviderRun(id, run) || token.IsCancellationRequested ||
+                    captured.DraftVisit != _composerDraftVisit || !ManualResumeComposerIsClear(id) ||
+                    CurrentSelection() != selection || ActiveThread is not { } foreground ||
+                    foreground.RuntimeMode != captured.Anchor.RuntimeMode ||
+                    foreground.InteractionMode != captured.Anchor.InteractionMode ||
+                    _engine.GetThread(id) is not { } latest || ReadManualResumeAnchor(latest, selection) != captured.Anchor ||
+                    captured.Anchor.SessionScope != scope || !string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
+                    return false;
+                try
+                {
+                    RequireExecutionRoute(foreground, selection, currentRoute.Route);
+                    RequireTurnWorkspacePath(foreground, preparedWorkspace);
+                    return true;
+                }
+                catch (InvalidOperationException) { return false; }
+            }
+
+            if (manualResume is not null && (!canResume || !endpointReady || launch.Remote is not null ||
+                inbound is not null || delegatedTask is not null || submission.IsAgentWake || externallyTriggeredSchedule ||
+                usageRetry is not null || fresh || attachments.Count != 0 || command is not null || !OwnsManualResume()))
+                throw new InvalidOperationException("原 Codex 会话的归属或权限已变更，未发送消息。");
+
+            var handoff = manualResume is { } resume
+                ? new ProviderHandoff(resume.Anchor.SessionId, null, null)
+                : usageRetry is { Anchor: { } retryAnchor }
                 ? new ProviderHandoff(retryAnchor.SessionId, null, null)
                 : ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
             if (!fresh && canResume && handoff.NativeSessionId is null &&
@@ -567,6 +595,8 @@ public sealed partial class MainWindowViewModel
                 ? workspace.Checkouts.Select(checkout => checkout.Path)
                     .Where(path => !machine.Contains(directory, path) && machine.Contains(workspace.Root, path)).Distinct().ToArray()
                 : [];
+            if (manualResume is not null && (additionalDirectories.Length != 0 || !OwnsManualResume()))
+                throw new InvalidOperationException("原 Codex 会话的归属或权限已变更，未发送消息。");
             if (additionalDirectories.Length > 0)
                 input += "\n\nAdditional Git checkouts belonging to this workspace:\n" +
                     string.Join('\n', additionalDirectories.Select(path => "- " + path));
@@ -585,7 +615,7 @@ public sealed partial class MainWindowViewModel
             token.ThrowIfCancellationRequested();
             // Live stdio/ACP alone is not proof that the provider accepts guidance.
             // Pi only opts in for a scoped compact command on a verified native session.
-            if ((selection.Driver is (ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Antigravity) ||
+            if (manualResume is null && (selection.Driver is (ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Antigravity) ||
                  usingManagedPi && command != "compact" && handoff.NativeSessionId is not null) && launch.Remote is null &&
                 inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule)
             {
@@ -607,7 +637,7 @@ public sealed partial class MainWindowViewModel
                     steerOwner.Register(registration);
                     NotifyNativeSteerAvailability(id);
                 },
-                RequireExactResume: usageRetry is not null ||
+                RequireExactResume: manualResume is not null || usageRetry is not null ||
                     (managedAntigravity || usingMuseNative) && handoff.NativeSessionId is not null ||
                     usingManagedPi && command == "compact",
                 CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null,
@@ -615,7 +645,9 @@ public sealed partial class MainWindowViewModel
                 MuseRecovery: museRecovery)
             {
                 ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
-                    checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId
+                    checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
+                ManualCodexResume = manualResume?.Anchor,
+                ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume
             };
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
@@ -686,6 +718,10 @@ public sealed partial class MainWindowViewModel
                         throw new TerminalUsageLimitException();
                     case ProviderStreamEventKind.Error when selection.Driver == ProviderDriverKind.Claude &&
                         evt.ResumeRefusal is ProviderResumeRefusal.EmptyClaudeTranscript or ProviderResumeRefusal.MissingImportedClaudeTranscript:
+                        throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
+                    case ProviderStreamEventKind.Error when manualResume is not null && reportedSessionId is null &&
+                        evt.ResumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
+                            ProviderResumeRefusal.CodexManualNativeIdentityChanged:
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
@@ -902,6 +938,29 @@ public sealed partial class MainWindowViewModel
             }
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+        if (manualResume is not null && resumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
+            ProviderResumeRefusal.CodexManualNativeIdentityChanged)
+        {
+            // Native authorization was withdrawn before turn/start. Keep the last
+            // confirmed durable turn as the retry anchor, not an unsent placeholder.
+            _turnModels.Remove(turn.TurnId);
+            if (ActiveThread?.ThreadId == id)
+            {
+                ActiveTurns.Remove(model);
+                AttachmentFeedback = UiText.T(resumeRefusal == ProviderResumeRefusal.CodexManualNativeIdentityChanged
+                    ? "Codex 返回了不匹配的会话 ID，未发送消息。"
+                    : "原 Codex 会话的归属或权限已变更，未发送消息。");
+            }
+            if (_engine.GetThread(id) is { } durable)
+            {
+                ReplaceSidebarThread(durable);
+                if (ActiveThread?.ThreadId == id) RefreshPendingHandoffPresentation();
+                RefreshSideConversationPresentation(id);
+                return durable.Status;
+            }
+            return ThreadStatus.Interrupted;
+        }
+
         if (submission.UsageLimitRecovery is { } abandoned && !recoveryPromptAcknowledged)
         {
             // A rejected or ambiguous native opening must not present a

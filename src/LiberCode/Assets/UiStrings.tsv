@@ -2044,3 +2044,6 @@ GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab di
 已保存本机关联。	Local link saved.
 已移除本机关联。	Local link removed.
 暂时无法保存本机关联。	Local link could not be saved.
+继续原 Codex 会话	Continue Codex session
+无法继续原 Codex 会话。请确认会话可续接，且没有未发送的草稿、附件或排队消息。	Could not continue the original Codex session. Check that it can be resumed and that there are no drafts, attachments, or queued messages.
+Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a different conversation ID. Nothing was sent.

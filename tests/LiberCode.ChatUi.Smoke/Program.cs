@@ -379,6 +379,11 @@ if (only == "native-codex-fast-steer")
     ChatControlChecks.NativeCodexFastSteer();
     return 0;
 }
+if (only == "native-codex-manual-resume")
+{
+    ChatControlChecks.NativeCodexManualResume();
+    return 0;
+}
 if (only == "native-claude-imported-resume-refusal")
 {
     ChatControlChecks.ClaudeImportedResumeRefusal();

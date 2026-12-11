@@ -37,6 +37,18 @@ public sealed partial class CodexCliDriver
     public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
+        if (request.ManualCodexResume is { } manual &&
+            (!manual.Matches(request) || request.ConfirmManualCodexResume is null))
+        {
+            yield return new(ProviderStreamEventKind.Error, "无法确认原 Codex 会话可续接，未发送消息。");
+            yield break;
+        }
+        if (request.ManualCodexResume is null && string.IsNullOrWhiteSpace(request.Prompt) &&
+            request.Attachments is not { Count: > 0 })
+        {
+            yield return new(ProviderStreamEventKind.Error, "没有要发送的 Codex 消息。");
+            yield break;
+        }
         if (request.RequireExactResume && !ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId))
         {
             yield return new(ProviderStreamEventKind.Error, "Codex 原生会话不可用，未发送消息。");
@@ -184,6 +196,7 @@ public sealed partial class CodexCliDriver
                 () => Volatile.Read(ref activeTurnId), HasCurrentAuth, ct)
             : null;
         var steerRegistered = false;
+        ProviderResumeRefusal? startupRefusal = null;
         var supportsPlanMode = reuseCandidate;
         var questionState = new CodexQuestionState();
         connection.Observe(line =>
@@ -251,7 +264,7 @@ public sealed partial class CodexCliDriver
             ct.ThrowIfCancellationRequested();
             if (startup.Failure is { } failure)
             {
-                yield return new(ProviderStreamEventKind.Error, failure);
+                yield return new(ProviderStreamEventKind.Error, failure) { ResumeRefusal = startupRefusal };
                 yield break;
             }
             var threadId = startup.ThreadId!;
@@ -691,7 +704,13 @@ public sealed partial class CodexCliDriver
                     var threadRequestId = connection.RequestId();
                     await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
                     var loaded = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
-                    threadId = loaded.Field("thread").Text("id") ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
+                    var loadedId = loaded.Field("thread").Text("id");
+                    if (request.ManualCodexResume is not null && loadedId != request.ResumeSessionId)
+                    {
+                        startupRefusal = ProviderResumeRefusal.CodexManualNativeIdentityChanged;
+                        return (null, null, "Codex 返回了不匹配的会话 ID，未发送消息。");
+                    }
+                    threadId = loadedId ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
                     if (resume && threadId != request.ResumeSessionId ||
                         hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
                             !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
@@ -715,7 +734,7 @@ public sealed partial class CodexCliDriver
 
                 var effort = request.Selection.Effort.ToLowerInvariant();
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
-                var input = BuildInput(request);
+                var input = request.ManualCodexResume is not null ? "[]" : BuildInput(request);
                 var collaboration = supportsPlanMode && request.InteractionMode == InteractionMode.Plan &&
                     request.Launch?.Remote is null && !request.IsDelegated && model.Length != 0
                     ? ",\"collaborationMode\":{\"mode\":\"plan\",\"settings\":{" + model[1..] + "}}"
@@ -723,6 +742,11 @@ public sealed partial class CodexCliDriver
                 var turn = "{\"threadId\":" + Quote(threadId) + ",\"input\":" + input + model + effortField +
                     ServiceTierField(request.Selection.ServiceTier) + policy.ApprovalFields + ",\"sandboxPolicy\":" + policy.SandboxPolicy + collaboration + "}";
                 if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
+                if (request.ManualCodexResume is not null && request.ConfirmManualCodexResume?.Invoke() != true)
+                {
+                    startupRefusal = ProviderResumeRefusal.CodexManualAuthorizationChanged;
+                    return (null, null, "原 Codex 会话的归属或权限已变更，未发送消息。");
+                }
                 stage = "启动轮次";
                 var turnRequestId = connection.RequestId();
                 if (useRetainedBridge) Volatile.Write(ref pendingTurnRequest, turnRequestId);
