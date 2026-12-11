@@ -357,6 +357,11 @@ if (only == "native-drawer-terminal-exit-owner")
     ChatControlChecks.DrawerTerminalExitOwner();
     return 0;
 }
+if (only == "native-terminal-compiler-location")
+{
+    ChatControlChecks.TerminalCompilerLocation();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

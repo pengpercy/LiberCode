@@ -1736,7 +1736,7 @@ fff81b4911b64aa3	apps/web/src/terminal-links.test.ts	124	gap_confirmed		无默�
 63b9330e62cc8510	apps/web/src/terminal-links.test.ts	139	gap_confirmed		无 Python 错误行列目标转换。
 df3a62da05c26a35	apps/web/src/terminal-links.test.ts	149	gap_confirmed		无 Windows 路径 Unix 分隔混合自动识别。
 5aef7407003e08ae	apps/web/src/terminal-links.test.ts	163	gap_confirmed		无终端行内富文本标记剥离。
-c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	gap_confirmed		无编译器冒号指示的文件定位。
+c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	verified	native-terminal-compiler-location; T3TerminalCompilerLinkTests	终端实际匹配 ./main.go:10:5，末尾诊断分隔冒号和正文不算链接。修饰键打开当前工作区内的精确文件、行、列；越界折行片段不被误认。
 d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
 273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	partial_verified	T3TerminalLinkSelectionBoundaryTests	原生手动可取得跨行原文，保留换行；无 T3 wrapped link 重组和从任一行定位。
 5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	gap_confirmed		无 TypeScript 位置转换或自动解析工作区目标。

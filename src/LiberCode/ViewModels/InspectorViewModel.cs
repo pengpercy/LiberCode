@@ -773,8 +773,11 @@ public sealed partial class MainWindowViewModel
     private int _inspectorOpenFileRequest;
 
     [RelayCommand]
-    private async Task OpenFileInRightPanelAsync(InlineFileReference file)
+    private Task OpenFileInRightPanelAsync(InlineFileReference file) => OpenFileInRightPanelCoreAsync(file, null);
+
+    private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains)
     {
+        if (ownerRemains?.Invoke() == false) return;
         var request = ++_inspectorOpenFileRequest;
         if (!IsStaticPreview)
         {
@@ -812,6 +815,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        if (ownerRemains?.Invoke() == false) return;
         // Reselect by path, updating the target line without adding a duplicate tab.
         var previous = OpenFiles.FirstOrDefault(item => item.FullPath == file.FullPath);
         if (previous is null)
