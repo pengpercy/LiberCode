@@ -8,6 +8,7 @@ public enum ProviderPlanStepStatus { Pending, InProgress, Completed }
 
 public sealed record ProviderPlanStep(string Text, ProviderPlanStepStatus Status)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Id { get; init; }
     [JsonIgnore] public bool IsPending => Status == ProviderPlanStepStatus.Pending;
     [JsonIgnore] public bool IsInProgress => Status == ProviderPlanStepStatus.InProgress;
     [JsonIgnore] public bool IsCompleted => Status == ProviderPlanStepStatus.Completed;

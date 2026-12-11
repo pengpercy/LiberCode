@@ -8814,7 +8814,7 @@ b32cee33616143b5	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 20b2319635764008	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10307	partial_verified		StreamingDrivers 将 Claude 工具呈现为通用活动；无独立类型化计划待办在通用完成后保留并防重复。
 45bc2e483263cdd8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9654	partial_verified		ClaudeLiveQuery 按范围、会话与健康情况淘汰进程；未用外部记录新增来换进程同时保留原会话。
 b6dc7b7a1ce66e28	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	9668	partial_verified		ClaudeLiveQuery 有暖连接复用；未区分文件记录滞后、仅记账追加或后台忙时保留同一进程。
-926668ca63152c3b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10762	gap_confirmed		ConversationPreview 投影收到的计划事件；无按线程或兼容任务目录恢复持久任务并忽略内部或不可读项。
+926668ca63152c3b	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	10762	verified	ClaudeTaskChecklistTests.ResumedTaskUpdateRecoversOnePersistedChecklist	本机合成 Claude 两条现有/旧版存储路径，已确认续接后首次成功更新只发布一份清单，顺序、稳定 ID 和完成状态一致，真实临时 SQLite 重开保留。
 4f6aafbcb06c095a	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	11598	partial_verified		ProviderOrchestration 按任务标识投影状态，ClaudeLiveQuery 只记见过后台活动；无逐任务待等标记及名单转移。
 461b05d53b3bcd54	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	11749	partial_verified		ClaudeLiveQuery 识别初始原生标识并防非预期唤醒占暖连接；没有采纳新标识后重绑待等任务、匹配完成并自动续轮。
 c06aeab1f77a42f3	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	11915	partial_verified		ClaudeLiveQuery 观察会话和后台活动，StreamingDrivers 绑定取消；无按采纳身份跟踪并在中断后清除对应待办列表。

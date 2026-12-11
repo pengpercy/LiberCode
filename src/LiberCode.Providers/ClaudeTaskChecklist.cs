@@ -7,7 +7,7 @@ using LiberCode.Core.Orchestration;
 namespace LiberCode.Providers;
 
 /// <summary>Projects correlated, successful root task-tool results to the current turn's display-only checklist.</summary>
-internal sealed class ClaudeTaskChecklist
+internal sealed class ClaudeTaskChecklist(Func<IEnumerable<(string Id, ProviderPlanStep Step)>>? restore = null)
 {
     private const int MaximumToolCalls = ProviderTurnPlanProjection.MaximumSteps * 2;
     private readonly string _planId = "claude-tasks-" + Guid.NewGuid().ToString("N");
@@ -15,6 +15,7 @@ internal sealed class ClaudeTaskChecklist
     private readonly Dictionary<string, TaskToolCall> _pending = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProviderPlanStep> _steps = new(StringComparer.Ordinal);
     private int _characters;
+    private bool _attemptedRestore;
 
     public ProviderTurnPlan? Observe(JsonElement frame)
     {
@@ -69,27 +70,45 @@ internal sealed class ClaudeTaskChecklist
         if (call.Create)
         {
             var task = output.Field("task");
-            if (_steps.Count >= ProviderTurnPlanProjection.MaximumSteps ||
-                ReadText(task, "id", 64) is not { } taskId || _steps.ContainsKey(taskId) ||
-                ReadText(task, "subject", ProviderTurnPlanProjection.MaximumStepCharacters) is not { } subject ||
-                subject.Length > ProviderTurnPlanProjection.MaximumChecklistCharacters - _characters)
+            if (ReadText(task, "id", 64) is not { } taskId ||
+                ReadText(task, "subject", ProviderTurnPlanProjection.MaximumStepCharacters) is not { } subject)
                 return null;
+            var restored = Restore();
+            if (_steps.ContainsKey(taskId) || _steps.Count >= ProviderTurnPlanProjection.MaximumSteps ||
+                subject.Length > ProviderTurnPlanProjection.MaximumChecklistCharacters - _characters)
+                return restored ? Snapshot() : null;
             _steps.Add(taskId, new(subject, ProviderPlanStepStatus.Pending));
             _characters += subject.Length;
         }
         else
         {
             if (output.Field("success").ValueKind != JsonValueKind.True || call.TaskId is not { } taskId ||
-                ReadText(output, "taskId", 64) != taskId || !_steps.TryGetValue(taskId, out var previous))
+                ReadText(output, "taskId", 64) != taskId)
                 return null;
-            var updated = new ProviderPlanStep(call.Subject ?? previous.Text, call.Status ?? previous.Status);
+            var restored = Restore();
+            if (!_steps.TryGetValue(taskId, out var previous))
+                return restored ? Snapshot() : null;
+            var updated = previous with { Text = call.Subject ?? previous.Text, Status = call.Status ?? previous.Status };
             var nextSize = _characters - previous.Text.Length + updated.Text.Length;
             if (updated == previous || nextSize > ProviderTurnPlanProjection.MaximumChecklistCharacters)
-                return null;
+                return restored ? Snapshot() : null;
             _steps[taskId] = updated;
             _characters = nextSize;
         }
-        return new(ProviderTurnPlanKind.TodoList, _planId, "", _steps.Values.ToImmutableArray(), "");
+        return Snapshot();
+    }
+
+    private ProviderTurnPlan Snapshot() =>
+        new(ProviderTurnPlanKind.TodoList, _planId, "", _steps.Values.ToImmutableArray(), "");
+
+    private bool Restore()
+    {
+        if (_attemptedRestore) return false;
+        _attemptedRestore = true;
+        if (restore is null) return false;
+        foreach (var (id, step) in restore())
+            if (_steps.TryAdd(id, step)) _characters += step.Text.Length;
+        return _steps.Count != 0;
     }
 
     private static string? ReadText(JsonElement container, string name, int maximum)

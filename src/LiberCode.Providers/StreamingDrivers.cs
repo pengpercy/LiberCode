@@ -409,7 +409,10 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
             var streamedText = false;
             var usageLimit = new ClaudeUsageLimit();
-            var taskChecklist = new ClaudeTaskChecklist();
+            var taskChecklist = new ClaudeTaskChecklist(request.Launch?.Remote is null &&
+                request.ConversationOwnerId is { Length: > 0 } taskOwner && resumeId is { } requestedTaskSession
+                ? () => sessionId == requestedTaskSession ? ClaudeStoredTaskList.Read(psi, taskOwner, requestedTaskSession) : []
+                : null);
             string? heldOriginal = null;
             var startsSteerReply = false;
             var crossedSteer = false;
