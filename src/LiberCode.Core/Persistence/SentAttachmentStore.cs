@@ -14,7 +14,7 @@ public static class SentAttachmentStore
         var basename = Path.GetFileName(item.Name.Replace('\\', '/'));
         var invalid = Path.GetInvalidFileNameChars();
         var safeName = string.Concat(basename.Select(character =>
-            character is ',' or ':' || char.IsControl(character) || invalid.Contains(character) ? '_' : character));
+            character is ',' or ':' or '"' || char.IsControl(character) || invalid.Contains(character) ? '_' : character));
         if (safeName is "" or "." or "..") safeName = "attachment";
         var path = Path.Combine(folder, safeName);
 
