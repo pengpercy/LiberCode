@@ -9049,7 +9049,7 @@ f6b42fa38da72b86	apps/server/src/vcs/GitVcsDriverCore.test.ts	645	partial_verifi
 630094d6f7154b39	apps/server/src/vcs/GitVcsDriverCore.test.ts	1049	gap_confirmed		GitWorkspaceService 本地读、WorktreeMutationQueue 排变更；无拉取分流后让回所认领的状态刷新且目标仅刷新一次。
 12436cca8995136d	apps/server/src/vcs/GitVcsDriverCore.test.ts	1302	partial_verified	ChatControlChecks.PullCurrentUpstream	Native pull of a known ordinary or custom-mapped Git upstream advances the branch and its exact tracking ref despite an unrelated lock. The real filesystem-only fixture preserves the unrelated lock; native does not use T3 typed pull statuses.
 2cb34d94b9465e3f	apps/server/src/vcs/GitVcsDriverCore.test.ts	1359	gap_confirmed		WorktreeManager 创建新检出；无现有检出拉取与刷新均可越过三十秒并成功推进 HEAD 的结果。
-d60f7586631e83d0	apps/server/src/vcs/GitVcsDriverCore.test.ts	1686	gap_confirmed		GitWorkspaceService 读取本地状态，未像上游区分认证、连接、仓库、引用和损坏的获取失败诊断。
+d60f7586631e83d0	apps/server/src/vcs/GitVcsDriverCore.test.ts	1686	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.SafeGitPullFeedback.cs (native-safe-git-pull-feedback)	真实本地裸仓库：手动 Pull 分别提示本地引用被锁、远端分支缺失、仓库不可访问，只显示安全文案及退出码；不删原锁、不暴露路径。尚未对齐 T3 的独立 Fetch 分类、认证/DNS 损坏分型与重试。
 b0f5968c362e0453	apps/server/src/vcs/GitVcsDriverCore.test.ts	1771	gap_confirmed		WorktreeMutationQueue 串行本机变更，不按远端获取引用竞争失败只重试一次。
 ed80b6ef432370ac	apps/server/src/vcs/GitVcsDriverCore.test.ts	1807	gap_confirmed		GitWorkspaceService 无后台远端刷新，也无为该刷新选择受信配置或由空配置拒绝。
 6484cdbf4d855764	apps/server/src/vcs/GitVcsDriverCore.test.ts	2011	gap_confirmed		原生创建 PR 的截止是不同操作；没有冻结启用的模拟健康 fetch 在三十秒后仍成功的计时证据。

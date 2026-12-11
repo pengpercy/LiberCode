@@ -600,11 +600,19 @@ public sealed partial class MainWindowViewModel
                 "could not read from remote repository", "does not appear to be a git repository",
                 "could not resolve host", "authentication failed", "failed to connect", "permission denied"
             }.Any(marker => result.StdErr.Contains(marker, StringComparison.OrdinalIgnoreCase));
-            var label = canNotReachRemote
-                ? "无法访问远端仓库（Git 退出码 {0}）。请检查远端地址、网络和权限。"
-                : "拉取失败（Git 退出码 {0}）。请检查上游分支和本地改动。";
-            return (false, string.Format(System.Globalization.CultureInfo.CurrentCulture,
-                UiText.T(label), result.ExitCode));
+            var errorLines = result.StdErr.Split('\n');
+            var label = errorLines.Any(line =>
+                line.StartsWith("error: cannot lock ref 'refs/", StringComparison.Ordinal) ||
+                line.StartsWith("fatal: cannot lock ref 'refs/", StringComparison.Ordinal))
+                ? GitPublicationText("无法更新本地 Git 引用（Git 退出码 {0}）。等其他 Git 操作完成后再重试。",
+                    "Git could not update a local Git reference (Git exit code {0}). Wait for other Git operations to finish, then retry.")
+                : errorLines.Any(line => line.StartsWith("fatal: couldn't find remote ref ", StringComparison.Ordinal))
+                    ? GitPublicationText("远端已不存在所跟踪的分支（Git 退出码 {0}）。请核对当前分支的上游设置。",
+                        "The tracked branch no longer exists on the remote (Git exit code {0}). Check this branch's upstream setting.")
+                    : UiText.T(canNotReachRemote
+                        ? "无法访问远端仓库（Git 退出码 {0}）。请检查远端地址、网络和权限。"
+                        : "拉取失败（Git 退出码 {0}）。请检查上游分支和本地改动。");
+            return (false, string.Format(System.Globalization.CultureInfo.CurrentCulture, label, result.ExitCode));
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
