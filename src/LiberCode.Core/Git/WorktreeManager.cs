@@ -531,9 +531,35 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         if (!admission.Allowed) return WorktreeRemovalStatus.Refused;
         ct.ThrowIfCancellationRequested();
         if (!await IsRegisteredCheckoutForRemovalAsync(repoRoot, worktreePath, ct)) return WorktreeRemovalStatus.Refused;
+        // A Git process launched inside the target can hold its directory open.
+        // Move only the command's cwd, not the caller's, to a verified checkout
+        // of this repository before asking Git to unregister the original path.
+        var removalDirectory = repoRoot;
+        if (_machine.Contains(worktreePath, repoRoot) ||
+            await _git.GetRepositoryRootAsync(repoRoot, ct) is { } discoveredRoot &&
+            _machine.Contains(worktreePath, discoveredRoot))
+        {
+            var outside = (await _git.ListCurrentWorktreesAsync(repoRoot, ct))
+                .FirstOrDefault(entry => !_machine.Contains(worktreePath, entry.Path));
+            if (outside is not null)
+                removalDirectory = outside.Path;
+            else
+            {
+                // A bare primary is also a valid anchor, but is omitted from the
+                // current-checkout display list. Require its registered path to
+                // equal the independently resolved common directory.
+                var common = await _git.GetCommonGitDirectoryAsync(repoRoot, ct);
+                if (common is null || _machine.Contains(worktreePath, common) ||
+                    !(await _git.ListWorktreesAsync(repoRoot, ct)).Any(entry => _machine.SamePath(entry.Path, common)))
+                    return WorktreeRemovalStatus.Refused;
+                removalDirectory = common;
+            }
+            if (!await IsRegisteredCheckoutForRemovalAsync(removalDirectory, worktreePath, ct))
+                return WorktreeRemovalStatus.Refused;
+        }
         if (validateBeforeGit is not null && !await validateBeforeGit(ct)) return WorktreeRemovalStatus.Refused;
         ct.ThrowIfCancellationRequested();
-        return await RemoveWorktreeCoreAsync(repoRoot, worktreePath, force, ct);
+        return await RemoveWorktreeCoreAsync(removalDirectory, worktreePath, force, ct);
     }
 
     private async Task<bool> IsRegisteredCheckoutForRemovalAsync(string repository, string checkout, CancellationToken token)

@@ -315,7 +315,12 @@ public static class MacAppUpdateInstaller
             /bin/sleep 1
         done
         [ -f "$dir/approved" ] && [ ! -e "$dir/cancel" ] || exit 1
-        [ -d "$target" ] && [ ! -L "$target" ] && [ -d "$staged" ] && [ ! -L "$staged" ] || exit 1
+        [ -d "$target" ] && [ ! -L "$target" ] || exit 1
+        # Unexpected entries (including dangling links) keep the transaction
+        # untouched. A truly missing stage can recover after verifying the old app.
+        if [ -e "$staged" ] || [ -L "$staged" ]; then
+            [ -d "$staged" ] && [ ! -L "$staged" ] || exit 1
+        fi
         check_codesign=$9
         check_plist=${10}
         startup_token=${11}
@@ -332,6 +337,10 @@ public static class MacAppUpdateInstaller
         reopen_old() { "$opener" -n "$target" >/dev/null 2>&1 || :; }
         clean_transaction() { /bin/rm -rf "$dir"; }
         [ ! -e "$backup" ] && [ ! -L "$backup" ] && [ ! -e "$failed" ] && [ ! -L "$failed" ] || exit 1
+        if [ ! -e "$staged" ] && [ ! -L "$staged" ]; then
+            verify_bundle "$target" "$old_version" "$old_requirement" || exit 1
+            reopen_old; clean_transaction; exit 1
+        fi
         if ! verify_bundle "$target" "$old_version" "$old_requirement" ||
             ! verify_bundle "$staged" "$new_version" "$new_requirement"; then
             reopen_old; clean_transaction; exit 1

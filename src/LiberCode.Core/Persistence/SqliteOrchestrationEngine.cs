@@ -11,6 +11,7 @@ public sealed record ThreadUiState(
     bool AutoSettleEnabled, int? SortIndex, string? Branch, string? WorktreePath)
 {
     public DateTimeOffset? SettledAt { get; init; }
+    internal DateTimeOffset? PersistableSettledAt => IsSettled || IsArchived ? SettledAt : null;
 }
 
 public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
@@ -387,7 +388,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT thread_id, is_pinned, is_settled, is_archived, snoozed_until,
-                   auto_settle, sort_index, branch, worktree_path, settled_at FROM thread_ui_state;
+                   auto_settle, sort_index, branch, worktree_path,
+                   CASE WHEN is_settled OR is_archived THEN settled_at END FROM thread_ui_state;
             """;
         using var reader = cmd.ExecuteReader();
         var states = new Dictionary<string, ThreadUiState>(StringComparer.Ordinal);
@@ -446,7 +448,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 cmd.Parameters.AddWithValue("$sort", (object?)state.SortIndex ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$branch", (object?)state.Branch ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$worktree", (object?)state.WorktreePath ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$settledAt", (object?)state.SettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$settledAt", (object?)state.PersistableSettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();

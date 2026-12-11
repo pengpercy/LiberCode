@@ -171,6 +171,10 @@ public sealed class MacAppUpdateInstallerTests
     [Theory]
     [InlineData(false, false, "ready", false, false, 1, false)]
     [InlineData(true, true, "ready", false, false, 1, false)]
+    [InlineData(true, false, "missing-staged", false, false, 1, false)]
+    [InlineData(true, false, "missing-staged-changed-target", false, false, 1, false)]
+    [InlineData(true, false, "staged-file", false, false, 1, false)]
+    [InlineData(true, false, "staged-dangling-link", false, false, 1, false)]
     [InlineData(true, false, "ready", true, false, 1, false)]
     [InlineData(true, false, "reject", false, false, 1, true)]
     [InlineData(true, false, "exit-before-ready", false, false, 1, true)]
@@ -187,7 +191,8 @@ public sealed class MacAppUpdateInstallerTests
         var target = Path.Combine(fixture.Directory, "Installed 'App'.app");
         var transaction = Path.Combine(fixture.Directory, Transaction);
         var staged = Path.Combine(transaction, "new.app");
-        WriteBundle(target, "1.0.0");
+        var targetVersion = launchMode == "missing-staged-changed-target" ? "1.0.1" : "1.0.0";
+        WriteBundle(target, targetVersion);
         WriteBundle(staged, rejectStaged ? "0.1.0" : "1.2.3");
         File.WriteAllText(Path.Combine(target, "hash"), OldHash);
         File.WriteAllText(Path.Combine(staged, "hash"), tamperAfterStaging ? OldHash : NewHash);
@@ -235,6 +240,14 @@ public sealed class MacAppUpdateInstallerTests
         var script = Path.Combine(transaction, "apply.sh");
         File.WriteAllText(script, MacAppUpdateInstaller.SwapScript);
         if (approved) File.WriteAllText(Path.Combine(transaction, "approved"), "");
+        var unsafeRecovery = launchMode is "missing-staged-changed-target" or "staged-file" or "staged-dangling-link";
+        var linkDestination = Path.Combine(fixture.Directory, "absent stage target");
+        if (launchMode == "missing-staged" || unsafeRecovery)
+            System.IO.Directory.Delete(staged, recursive: true);
+        if (launchMode == "staged-file")
+            File.WriteAllText(staged, "retained file");
+        if (launchMode == "staged-dangling-link")
+            System.IO.Directory.CreateSymbolicLink(staged, linkDestination);
         var processStart = new ProcessStartInfo(MacAppUpdateInstaller.SwapShell) { UseShellExecute = false };
         processStart.Environment["FIXTURE_LAUNCHES"] = launches;
         var team = signed ? TestTeam : null;
@@ -252,15 +265,24 @@ public sealed class MacAppUpdateInstallerTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await process.WaitForExitAsync(timeout.Token);
         Assert.Equal(exit, process.ExitCode);
-        Assert.Equal(exit == 0 || keepBackup ? "1.2.3" : "1.0.0",
+        Assert.Equal(exit == 0 || keepBackup ? "1.2.3" : targetVersion,
             File.ReadAllText(Path.Combine(target, "Contents", "Info.plist")));
-        Assert.Equal(!approved || keepBackup, System.IO.Directory.Exists(transaction));
+        if (launchMode == "missing-staged")
+            Assert.False(System.IO.Directory.Exists(transaction),
+                "A missing staged bundle after approval must reopen the verified old app and clean the unused transaction.");
+        Assert.Equal(!approved || keepBackup || unsafeRecovery, System.IO.Directory.Exists(transaction));
+        if (unsafeRecovery)
+            Assert.False(File.Exists(Path.Combine(transaction, "pending-startup")));
+        if (launchMode == "staged-file")
+            Assert.Equal("retained file", File.ReadAllText(staged));
+        if (launchMode == "staged-dangling-link")
+            Assert.Equal(linkDestination, new DirectoryInfo(staged).LinkTarget);
         if (keepBackup)
         {
             Assert.Equal("1.0.0", File.ReadAllText(Path.Combine(transaction, "old.app", "Contents", "Info.plist")));
             Assert.True(File.Exists(Path.Combine(transaction, "startup-unconfirmed")));
         }
-        Assert.Equal(!approved ? [] : exit == 0 || keepBackup ? ["1.2.3"] : ["1.0.0"],
+        Assert.Equal(!approved || unsafeRecovery ? [] : exit == 0 || keepBackup ? ["1.2.3"] : ["1.0.0"],
             File.Exists(launches) ? File.ReadAllLines(launches) : []);
 
         string WriteTool(string name, string command)

@@ -36,7 +36,7 @@ public sealed partial class SqliteOrchestrationEngine
                 command.Parameters.AddWithValue("$sort", (object?)state.SortIndex ?? DBNull.Value);
                 command.Parameters.AddWithValue("$branch", (object?)state.Branch ?? DBNull.Value);
                 command.Parameters.AddWithValue("$worktree", (object?)state.WorktreePath ?? DBNull.Value);
-                command.Parameters.AddWithValue("$settledAt", (object?)state.SettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
+                command.Parameters.AddWithValue("$settledAt", (object?)state.PersistableSettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
                 command.Parameters.AddWithValue("$promote", id == promotedThreadId);
                 command.ExecuteNonQuery();
             }
