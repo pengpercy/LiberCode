@@ -48,7 +48,8 @@ internal static partial class ChatControlChecks
             Environment.SetEnvironmentVariable(queryEnv, entered);
             Environment.SetEnvironmentVariable(releaseEnv, release);
 
-            workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
+            var engine = new InMemoryOrchestrationEngine();
+            workspace = new MainWindowViewModel(engine);
             Require(AddLocalProjectFixture(workspace, repo.FullName) is null, "the local-only repository is selected");
             var view = new RightPanelTabs { DataContext = workspace };
             window = new Window { Width = 720, Height = 540, Content = view };
@@ -81,6 +82,26 @@ internal static partial class ChatControlChecks
             search.Text = "not-a-branch";
             Wait(() => choices.Items.Count == 0 &&
                 status is { IsVisible: true, Text: "没有匹配的 Git 引用。" or "No matching Git refs." }, "a finished empty search has a distinct message");
+            flyout.Hide();
+
+            var project = workspace.DraftProject!;
+            var first = engine.CreateThread(project.Id, project.Name, "First real checkout scope", Selection);
+            var next = engine.CreateThread(project.Id, project.Name, "Second real checkout scope", Selection);
+            workspace.ActiveThread = first;
+            if (!workspace.IsDiffTab) workspace.SelectInspectorTabCommand.Execute("Diff");
+            Wait(() => workspace.IsRightPanelOpen && workspace.IsDiffTab, "the first real thread owns Changes");
+            File.Delete(release);
+            File.Delete(entered);
+            pid = 0;
+            flyout.ShowAt(button);
+            Wait(() => File.Exists(entered) && int.TryParse(File.ReadAllText(entered), out pid) && Alive(pid),
+                "the comparison ref read has started for the first conversation");
+            workspace.ActiveThread = next;
+            Wait(() => !Alive(pid), "A local comparison ref query stops when its owning conversation is replaced.", 2000);
+            Require(!flyout.IsOpen, "the stale comparison popup is no longer open in the new conversation");
+            File.WriteAllText(release, "allow fresh ref scan");
+            flyout.ShowAt(button);
+            Wait(() => choices.Items.Count == 3, "the next thread opens a freshly scoped comparison picker");
             flyout.Hide();
         }
         finally

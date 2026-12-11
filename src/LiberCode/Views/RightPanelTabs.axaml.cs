@@ -27,7 +27,10 @@ public partial class RightPanelTabs : UserControl
         DataContextChanged += (_, _) =>
         {
             if (_workspace is not null)
+            {
+                if (DiffCompareTargetButton.Flyout is { IsOpen: true } current) current.Hide();
                 _workspace.PropertyChanged -= WorkspaceChanged;
+            }
             _workspace = DataContext as MainWindowViewModel;
             if (_workspace is not null)
                 _workspace.PropertyChanged += WorkspaceChanged;
@@ -103,6 +106,12 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is (nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject)
+                or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveRightPanelTab)) &&
+            _workspace is { IsDiffBasePickerScopeCurrent: false } &&
+            DiffCompareTargetButton.Flyout is { IsOpen: true } stale)
+            stale.Hide();
+
         if (args.PropertyName == nameof(MainWindowViewModel.IsInspectorTerminal) && _workspace?.IsInspectorTerminal == true)
         {
             Dispatcher.UIThread.Post(() => InspectorTerminalView.FocusTerminal(), DispatcherPriority.Loaded);

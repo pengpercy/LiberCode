@@ -4036,3 +4036,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - OrchestratorMcpService.test.ts:4264, partial: native live filters include a completed parent waiting for an owned local child result. Projection is read-only and retains the stored completed status independently.
 - The actual RPC handler distinguishes wake-enabled vs unawaited children and other projects and no longer shows the thread as waiting after an inert in-memory result settles. No command fixtures are launched.
+
+### W590: Keep comparison reference selection on its owning conversation
+
+- Supplements DiffPanel.browser.test.tsx:676 without increasing its equivalence count. A visible native ref picker is dismissed and its pending Git query is cancelled when the selected thread changes, even when both threads use the same checkout.
+- A gated real local ref read on the first thread proves cancellation and a clean reopen on the second. Ordinary revisions of the same selected thread do not retire its picker.

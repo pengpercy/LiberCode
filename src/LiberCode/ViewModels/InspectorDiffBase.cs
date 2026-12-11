@@ -13,6 +13,7 @@ public sealed partial class MainWindowViewModel
     private IReadOnlyList<GitDiffBaseReference> _diffBaseReferences = [];
 
     internal IReadOnlyList<GitDiffBaseReference> DiffBaseReferences => _diffBaseReferences;
+    internal bool IsDiffBasePickerScopeCurrent => _diffPickerOwner is { } owner && OwnsDiffBasePicker(owner);
 
     internal async Task<bool> OpenDiffBasePickerAsync()
     {
@@ -20,6 +21,7 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview || CurrentProject is not { IsRemote: false } || !IsDiffTab ||
             !Directory.Exists(InspectorWorkingDirectory)) return false;
         var owner = new DiffBaseOwner(ComposerContextId, InspectorWorkingDirectory);
+        _diffPickerOwner = owner;
         var request = _diffPickerRequest;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
@@ -28,7 +30,6 @@ public sealed partial class MainWindowViewModel
         {
             var choices = await _gitWorkspace.ListDiffBaseReferencesAsync(owner.Directory, timeout.Token);
             if (request != _diffPickerRequest || !OwnsDiffBasePicker(owner)) return false;
-            _diffPickerOwner = owner;
             _diffBaseReferences = [new(null, "HEAD"), .. choices];
             return true;
         }
