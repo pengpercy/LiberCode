@@ -11,9 +11,34 @@ public sealed class T3ShellPathProjectionTests
     {
         if (!OperatingSystem.IsLinux()) return;
         Assert.Equal("/opt/homebrew/bin:/usr/bin:/Users/test/.local/bin",
-            ProviderSetup.BuildSearchPath("/opt/homebrew/bin:/usr/bin", ["/Users/test/.local/bin", "/usr/bin"]));
+            ProviderSetup.BuildSearchPath("/opt/homebrew/bin:/usr/bin", ["/Users/test/.local/bin", "/usr/bin"], _ => true));
         Assert.Equal("/opt/bin :/opt/bin:/usr/bin",
             ProviderSetup.BuildSearchPath("/opt/bin :/opt/bin:.:rel:/fixture\nbad::/opt/bin ", ["/opt/bin ", "/usr/bin"]));
+    }
+
+    [Fact]
+    public void ProviderSearchPathAddsOnlyExistingFallbackDirectoriesWithoutRemovingInheritedEntries()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-fallback-path-");
+        try
+        {
+            var inheritedExisting = root.CreateSubdirectory("inherited").FullName;
+            var inheritedMissing = Path.Combine(root.FullName, "inherited-missing");
+            var extra = root.CreateSubdirectory("local bin").FullName;
+            var missingFallback = Path.Combine(root.FullName, "missing-fallback");
+            var fileFallback = Path.Combine(root.FullName, "not-a-directory");
+            File.WriteAllText(fileFallback, "fixture");
+            var inherited = string.Join(Path.PathSeparator, inheritedMissing, inheritedExisting, inheritedExisting);
+            var actual = ProviderSetup.BuildSearchPath(inherited, [missingFallback, fileFallback, extra, inheritedExisting]);
+            Assert.Equal(new[] { inheritedMissing, inheritedExisting, extra },
+                actual.Split(Path.PathSeparator));
+
+            Directory.CreateDirectory(missingFallback);
+            var afterInstall = ProviderSetup.BuildSearchPath(inherited, [missingFallback, fileFallback, extra]);
+            Assert.Equal(new[] { inheritedMissing, inheritedExisting, missingFallback, extra },
+                afterInstall.Split(Path.PathSeparator));
+        }
+        finally { root.Delete(recursive: true); }
     }
 
     [Fact]

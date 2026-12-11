@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiberCode.Controls;
+using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 using Avalonia.Controls;
 
@@ -21,19 +22,96 @@ public partial class RightPanelTabs : UserControl
     public RightPanelTabs()
     {
         InitializeComponent();
+        WireDiffBasePicker();
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
             if (_workspace is not null)
+            {
+                if (DiffCompareTargetButton.Flyout is { IsOpen: true } current) current.Hide();
                 _workspace.PropertyChanged -= WorkspaceChanged;
+            }
             _workspace = DataContext as MainWindowViewModel;
             if (_workspace is not null)
                 _workspace.PropertyChanged += WorkspaceChanged;
         };
     }
 
+    private void WireDiffBasePicker()
+    {
+        if (DiffCompareTargetButton.Flyout is not Flyout { Content: StackPanel panel } flyout ||
+            panel.Children.OfType<TextBox>().SingleOrDefault() is not { } search ||
+            panel.Children.OfType<TextBlock>().SingleOrDefault() is not { } status ||
+            panel.Children.OfType<ScrollViewer>().SingleOrDefault()?.Content is not ItemsControl choices) return;
+
+        var opening = 0;
+        var ready = false;
+        void RefreshChoices()
+        {
+            if (!ready) return;
+            var query = search.Text?.Trim() ?? "";
+            var matches = _workspace?.DiffBaseReferences.Where(item =>
+                item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(100).ToArray() ?? [];
+            choices.ItemsSource = matches;
+            status.IsVisible = matches.Length == 0;
+            if (matches.Length == 0) status.Text = UiText.T("没有匹配的 Git 引用。");
+        }
+
+        flyout.Opened += async (_, _) =>
+        {
+            var current = ++opening;
+            ready = false;
+            choices.ItemsSource = Array.Empty<GitDiffBaseReference>();
+            status.Text = UiText.T("正在读取 Git 引用…");
+            status.IsVisible = true;
+            search.Text = "";
+            search.Focus();
+            if (_workspace is not { } workspace) return;
+            var loaded = await workspace.OpenDiffBasePickerAsync();
+            if (current != opening || !ReferenceEquals(_workspace, workspace)) return;
+            if (!loaded)
+            {
+                status.Text = UiText.T("无法读取 Git 引用。");
+                return;
+            }
+            ready = true;
+            RefreshChoices();
+        };
+        flyout.Closed += (_, _) =>
+        {
+            ++opening;
+            ready = false;
+            choices.ItemsSource = Array.Empty<GitDiffBaseReference>();
+            status.IsVisible = false;
+            _workspace?.InvalidateDiffBasePicker();
+        };
+        search.TextChanged += (_, _) => RefreshChoices();
+        search.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
+                choices.Items.Cast<GitDiffBaseReference>().FirstOrDefault() is not { } choice) return;
+            if (_workspace?.SelectDiffBase(choice) == true)
+            {
+                args.Handled = true;
+                flyout.Hide();
+            }
+        };
+    }
+
+    private void SelectDiffBaseClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: GitDiffBaseReference choice } && _workspace?.SelectDiffBase(choice) == true)
+            DiffCompareTargetButton.Flyout?.Hide();
+    }
+
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is (nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject)
+                or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveRightPanelTab)) &&
+            _workspace is { IsDiffBasePickerScopeCurrent: false } &&
+            DiffCompareTargetButton.Flyout is { IsOpen: true } stale)
+            stale.Hide();
+
         if (args.PropertyName == nameof(MainWindowViewModel.IsInspectorTerminal) && _workspace?.IsInspectorTerminal == true)
         {
             Dispatcher.UIThread.Post(() => InspectorTerminalView.FocusTerminal(), DispatcherPriority.Loaded);

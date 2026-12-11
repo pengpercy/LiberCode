@@ -95,6 +95,7 @@ public sealed partial class MainWindowViewModel
         _delegations.TaskChanged -= AgentTaskChanged;
         CancelSidebarSearch();
         CloseThreadFind();
+        StopInspectorWriteAccessWatch();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
         _providerSetup.CloseCodexSkillsAppServer();
         _providerRouter.Dispose();

@@ -13,7 +13,10 @@ public sealed partial class MainWindowViewModel
     private enum UpdatePhase { Idle, Checking, Current, Available, Downloading, Ready, Installing, CheckFailed, DownloadFailed }
     private const string AutoDownloadAppUpdatesKey = "appUpdates.autoDownload";
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan UpdateRetryInterval = TimeSpan.FromMinutes(2);
+    private bool _backgroundUpdateRetryPending;
     private readonly UpdateService _updateService;
+    private Func<AvailableUpdate, string, IProgress<double>?, CancellationToken, Task<string>> _getOrDownloadUpdateAsset;
     private readonly string _updateCacheDirectory;
     private readonly bool? _updateMotionEnabled;
     private UpdatePhase _updatePhase;
@@ -22,6 +25,7 @@ public sealed partial class MainWindowViewModel
     private CancellationTokenSource? _updateDownload;
     private string? _downloadedUpdatePath;
     private double _updateDownloadProgress;
+    private int? _updateDownloadHttpStatus;
     private DateTimeOffset? _lastUpdateCheck;
     private bool _automaticUpdatePreferencesLoaded;
     private bool _automaticallyDownloadAppUpdates;
@@ -29,6 +33,7 @@ public sealed partial class MainWindowViewModel
     private string? _dismissedUpdateTag;
     private string? _cancelledUpdateTag;
     private bool _updateOpenFailed;
+    private bool _updateDownloadBusy;
     private bool _openingManualInstaller;
     private string? _updateInstallNotice;
     private bool _checkedUpdateCacheCleanup;
@@ -88,6 +93,9 @@ public sealed partial class MainWindowViewModel
             UpdatePhase.Ready => ManualPackageDescription,
             UpdatePhase.Installing => "正在准备安装。验证完成后将正常退出并重新打开 LiberCode。",
             UpdatePhase.CheckFailed => "暂时无法检查更新，请稍后重试。",
+            UpdatePhase.DownloadFailed when _updateDownloadBusy => "另一个更新正在下载。下载结束后可以重试。",
+            UpdatePhase.DownloadFailed when _updateDownloadHttpStatus is { } status => string.Format(
+                UiText.T("下载未完成（HTTP {0}）。可重试，现有安装未更改。"), status),
             UpdatePhase.DownloadFailed => "下载未完成。可重试，现有安装未更改。",
             _ => "尚未检查软件更新。"
         }));
@@ -147,14 +155,19 @@ public sealed partial class MainWindowViewModel
     private async void OnBackgroundUpdateTick(object? sender, EventArgs args)
     {
         if (_updateTimer is not { } timer) return;
-        if (timer.Interval != UpdateCheckInterval)
-        {
-            timer.Stop();
-            timer.Interval = UpdateCheckInterval;
-            timer.Start();
-        }
-        if (_lastUpdateCheck is null || DateTimeOffset.UtcNow - _lastUpdateCheck >= UpdateCheckInterval)
-            await RunUpdateCheckAsync(automatic: true);
+        var retry = _backgroundUpdateRetryPending;
+        _backgroundUpdateRetryPending = false;
+        SetUpdateTimerInterval(timer, UpdateCheckInterval);
+        if (retry || _lastUpdateCheck is null || DateTimeOffset.UtcNow - _lastUpdateCheck >= UpdateCheckInterval)
+            await RunUpdateCheckAsync(automatic: true, mayRetry: !retry);
+    }
+
+    private static void SetUpdateTimerInterval(DispatcherTimer timer, TimeSpan interval)
+    {
+        if (timer.Interval == interval) return;
+        timer.Stop();
+        timer.Interval = interval;
+        timer.Start();
     }
 
     internal void DisposeUpdater()
@@ -187,14 +200,20 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(CanExecute = nameof(UpdateCanCheck))]
     private Task CheckForUpdateAsync() => RunUpdateCheckAsync(automatic: false);
 
-    private async Task RunUpdateCheckAsync(bool automatic)
+    private async Task RunUpdateCheckAsync(bool automatic, bool mayRetry = false)
     {
         if (!UpdateCanCheck || IsStaticPreview || IsImportedPreview || _hostLifetime.IsCancellationRequested) return;
         if (automatic && _updatePhase == UpdatePhase.Ready) return;
+        if (!automatic && _backgroundUpdateRetryPending && _updateTimer is { } timer)
+        {
+            _backgroundUpdateRetryPending = false;
+            SetUpdateTimerInterval(timer, UpdateCheckInterval);
+        }
         LoadUpdatePreferences();
         _lastUpdateCheck = DateTimeOffset.UtcNow;
         var previousDownload = _downloadedUpdatePath;
         var previousUpdate = _pendingUpdate;
+        var previousInstallNotice = _updateInstallNotice;
         SetUpdatePhase(UpdatePhase.Checking);
         try
         {
@@ -213,6 +232,19 @@ public sealed partial class MainWindowViewModel
             }
             var update = await _updateService.CheckForUpdateAsync(current, _hostLifetime.Token);
             if (_hostLifetime.IsCancellationRequested) return;
+            string? retainedPath = null;
+            if (previousDownload is not null && previousUpdate is { } cached && cached.Version > current &&
+                (update is null || update.Version < cached.Version) &&
+                await FindVerifiedCachedUpdateAsync(cached, _hostLifetime.Token) is { } verified &&
+                string.Equals(previousDownload, verified, StringComparison.Ordinal))
+            {
+                // Release feeds can momentarily omit an offered release. Only an
+                // intact previously verified local package may remain available;
+                // nothing here installs the package or starts another download.
+                update = cached;
+                retainedPath = verified;
+            }
+            if (_hostLifetime.IsCancellationRequested) return;
             _pendingUpdate = update;
             if (update is null)
             {
@@ -222,18 +254,21 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _showUpdateIndicator = update.TagName != _dismissedUpdateTag;
-            _downloadedUpdatePath = await FindVerifiedCachedUpdateAsync(update, _hostLifetime.Token);
+            _downloadedUpdatePath = retainedPath ?? await FindVerifiedCachedUpdateAsync(update, _hostLifetime.Token);
             if (_hostLifetime.IsCancellationRequested) return;
             if (_downloadedUpdatePath is not null)
             {
                 AppDiagnostics.Event("update.cache_verified");
                 _updateDownloadProgress = 100;
-                SetUpdatePhase(UpdatePhase.Ready);
-                if (OperatingSystem.IsMacOS() && File.Exists(InstallAttemptMarker(_downloadedUpdatePath)))
-                {
-                    _updateInstallNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
-                    NotifyUpdate();
-                }
+                var notice = previousUpdate is { MatchedAsset: { } previousAsset } &&
+                    previousUpdate.TagName == update.TagName && previousAsset == update.MatchedAsset &&
+                    string.Equals(previousDownload, _downloadedUpdatePath, StringComparison.Ordinal)
+                    ? previousInstallNotice : null;
+                if (HasRecentInstallAttempt(_downloadedUpdatePath, update))
+                    notice = PreviousInstallAttemptNotice;
+                else if (notice == PreviousInstallAttemptNotice)
+                    notice = null;
+                SetUpdatePresentation(UpdatePhase.Ready, notice);
                 return;
             }
             SetUpdatePhase(UpdatePhase.Available);
@@ -249,9 +284,25 @@ public sealed partial class MainWindowViewModel
             // exception text or a modal when a background refresh fails.
             _pendingUpdate = previousUpdate;
             _downloadedUpdatePath = previousDownload;
-            SetUpdatePhase(previousDownload is null ? UpdatePhase.CheckFailed : UpdatePhase.Ready);
+            var notice = previousDownload is null ? null : previousInstallNotice;
+            if (notice == PreviousInstallAttemptNotice && previousDownload is not null &&
+                !HasRecentInstallAttempt(previousDownload, previousUpdate))
+                notice = null;
+            var failurePhase = previousDownload is not null ? UpdatePhase.Ready
+                : automatic && previousUpdate is not null ? UpdatePhase.Available : UpdatePhase.CheckFailed;
+            SetUpdatePresentation(failurePhase, notice);
+            if (automatic && mayRetry && _updateTimer is { } backgroundTimer && IsTransientUpdateCheckFailure(exception))
+            {
+                _backgroundUpdateRetryPending = true;
+                SetUpdateTimerInterval(backgroundTimer, UpdateRetryInterval);
+            }
         }
     }
+
+    private static bool IsTransientUpdateCheckFailure(Exception error) =>
+        error is IOException or OperationCanceledException ||
+        error is HttpRequestException http && (http.StatusCode is not { } status ||
+            (int)status is 408 or >= 500 and <= 599);
 
     private Task<string?> FindVerifiedCachedUpdateAsync(AvailableUpdate update, CancellationToken cancellationToken) =>
         UpdateService.FindVerifiedCachedAssetAsync(update, Path.Combine(_updateCacheDirectory, update.Version.ToString()), cancellationToken);
@@ -288,17 +339,23 @@ public sealed partial class MainWindowViewModel
             });
             // A retry, or an older copy of the app reopened after updating, may
             // already have the complete official payload. Never GET it again.
-            var path = await _updateService.GetOrDownloadOfficialAssetAsync(update, directory, progress, timeout.Token);
+            var path = await _getOrDownloadUpdateAsset(update, directory, progress, timeout.Token);
             if (_hostLifetime.IsCancellationRequested) return;
+            // Cancellation can win after the transfer verifies the cache but before the UI resumes.
+            timeout.Token.ThrowIfCancellationRequested();
             _downloadedUpdatePath = path;
             AppDiagnostics.Event("update.package_verified");
             _updateDownloadProgress = 100;
             SetUpdatePhase(UpdatePhase.Ready);
         }
         catch (Exception) when (_hostLifetime.IsCancellationRequested) { }
-        catch (OperationCanceledException) when (download.IsCancellationRequested) { SetUpdatePhase(UpdatePhase.Available); }
+        // A cancelled transfer can report a transport error rather than cancellation.
+        catch (Exception) when (download.IsCancellationRequested) { SetUpdatePhase(UpdatePhase.Available); }
         catch (Exception exception)
         {
+            _updateDownloadBusy = exception is UpdateDownloadAlreadyInProgressException;
+            _updateDownloadHttpStatus = exception is HttpRequestException { StatusCode: { } status } &&
+                (int)status is >= 400 and <= 599 ? (int)status : null;
             AppDiagnostics.Event("update.download_failed", exception);
             SetUpdatePhase(UpdatePhase.DownloadFailed);
         }
@@ -345,7 +402,10 @@ public sealed partial class MainWindowViewModel
         await OpenInstallerManuallyAsync();
     }
 
-    private static string InstallAttemptMarker(string verifiedPackage) => verifiedPackage + ".install-attempt";
+    private const string PreviousInstallAttemptNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
+
+    private static bool HasRecentInstallAttempt(string path, AvailableUpdate? update) =>
+        OperatingSystem.IsMacOS() && InstallAttemptNotice.Remaining(path, update?.MatchedAsset?.Digest, DateTimeOffset.UtcNow) is not null;
 
     private async Task InstallAndRestartAsync(string target, string path, AvailableUpdate update)
     {
@@ -384,12 +444,7 @@ public sealed partial class MainWindowViewModel
                 handoff.ApproveOnExit();
                 // This is only a UX hint, not authorization or proof of a successful
                 // install. It lets an older process explain why it offers this release.
-                try
-                {
-                    using var marker = new FileStream(InstallAttemptMarker(path), FileMode.CreateNew);
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                InstallAttemptNotice.Remember(path, update.MatchedAsset?.Digest, DateTimeOffset.UtcNow);
             }
             desktop.Exit += Approve;
             try
@@ -474,11 +529,18 @@ public sealed partial class MainWindowViewModel
         if (process.ExitCode != 0) throw new IOException("Unable to mark the downloaded installer.");
     }
 
-    private void SetUpdatePhase(UpdatePhase phase)
+    private void SetUpdatePhase(UpdatePhase phase) => SetUpdatePresentation(phase, null);
+
+    private void SetUpdatePresentation(UpdatePhase phase, string? installNotice)
     {
         _updatePhase = phase;
+        if (phase != UpdatePhase.DownloadFailed)
+        {
+            _updateDownloadHttpStatus = null;
+            _updateDownloadBusy = false;
+        }
         _updateOpenFailed = false;
-        _updateInstallNotice = null;
+        _updateInstallNotice = installNotice;
         NotifyUpdate();
     }
 

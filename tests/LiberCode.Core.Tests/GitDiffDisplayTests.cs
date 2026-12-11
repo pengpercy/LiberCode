@@ -259,6 +259,188 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.DoesNotContain('\t', row.Content);
     }
 
+    [Theory]
+    [InlineData("sha1")]
+    [InlineData("sha256")]
+    public async Task UnbornWorkspaceDiffIncludesStagedFilesWithoutChangingItsIndex(string objectFormat)
+    {
+        const string name = "first staged file.txt";
+        const string untracked = "separate draft.txt";
+        var root = _checkout.FullName;
+        var tracked = Path.Combine(root, name);
+        await Git("init", "-b", "first/topic", $"--object-format={objectFormat}");
+        await File.WriteAllTextAsync(tracked, "staged version\n");
+        await Git("add", "--", name);
+        await File.WriteAllTextAsync(tracked, "worktree version\n");
+        await File.WriteAllTextAsync(Path.Combine(root, untracked), "private draft\n");
+        var index = Path.Combine(root, ".git", "index");
+        var original = await File.ReadAllBytesAsync(index);
+        var indexTime = File.GetLastWriteTimeUtc(index);
+
+        var service = new GitWorkspaceService();
+        var entries = await service.GetWorkspaceFileDiffsAsync(root);
+        Assert.True(entries.Any(row => row.RelativePath == name),
+            "The working-tree diff must include staged files before the first commit.");
+        var first = Assert.Single(entries, row => row.RelativePath == name);
+        Assert.Equal(("A", 1, 0), (first.Status, first.AddedLines, first.RemovedLines));
+        Assert.Equal("worktree version", Assert.Single(first.Lines).Content);
+        Assert.Equal("private draft", Assert.Single(Assert.Single(entries, row => row.RelativePath == untracked).Lines).Content);
+        var patch = await service.GetUnifiedDiffAsync(root, name);
+        Assert.Contains("+worktree version", patch);
+        Assert.DoesNotContain("staged version", patch);
+        Assert.DoesNotContain("private draft", patch);
+        var summary = await service.GetDiffSummaryAsync(root);
+        Assert.Equal((1, 0), (summary.AddedLines, summary.RemovedLines));
+        Assert.Equal(name, Assert.Single(summary.Files).RelativePath);
+
+        Assert.Equal(original, await File.ReadAllBytesAsync(index));
+        Assert.Equal(indexTime, File.GetLastWriteTimeUtc(index));
+        var head = await ProjectMachine.Local.RunAsync(root, "git", ["rev-parse", "--verify", "--quiet", "HEAD"], CancellationToken.None);
+        Assert.Equal(1, head.ExitCode);
+    }
+
+    [Fact]
+    public async Task WorkspaceDiffOmitsUnbornNestedRepositoryAndKeepsOtherChanges()
+    {
+        await SetupMetadataFixture();
+        var readme = Path.Combine(_checkout.FullName, "README.md");
+        await File.WriteAllTextAsync(readme, "# original\n");
+        await Git("add", "--", "README.md");
+        await Git("commit", "-m", "add tracked file");
+        await Git("init", "scaffold");
+        await Git("init", "committed");
+        await Git("-C", "committed", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", $"core.hooksPath={Path.Combine(_checkout.FullName, ".disabled-test-hooks")}",
+            "commit", "--allow-empty", "-m", "nested baseline");
+
+        await File.WriteAllTextAsync(readme, "# changed\n");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, " untracked.txt"), "untracked contents\n");
+        var rows = await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName);
+
+        Assert.DoesNotContain(rows, row => row.RelativePath.StartsWith("scaffold", StringComparison.Ordinal));
+        var tracked = Assert.Single(rows, row => row.RelativePath == "README.md");
+        Assert.Contains(tracked.Lines, line => line is { Marker: "+", Content: "# changed" });
+        var local = Assert.Single(rows, row => row.RelativePath == " untracked.txt");
+        Assert.Equal(new GitFileDiffLine("1", "+", "untracked contents"), Assert.Single(local.Lines));
+        var nested = Assert.Single(rows, row => row.RelativePath == "committed");
+        Assert.StartsWith("Subproject commit ", Assert.Single(nested.Lines).Content);
+        Assert.Equal((3, 1), (rows.Sum(row => row.AddedLines), rows.Sum(row => row.RemovedLines)));
+        Assert.Equal(3, rows.Count);
+    }
+
+    [Fact]
+    public async Task WorkspaceDiffOmitsOversizedUntrackedFileButKeepsTheOtherChanges()
+    {
+        await SetupMetadataFixture();
+        var tracked = Path.Combine(_checkout.FullName, "README.md");
+        await File.WriteAllTextAsync(tracked, "# original\n");
+        await Git("add", "--", "README.md");
+        await Git("commit", "-m", "add readme");
+        await File.WriteAllTextAsync(tracked, "# tracked change\n");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "ordinary.txt"), "new\n");
+        var oversized = Path.Combine(_checkout.FullName, "large.data");
+        using (var sparse = File.Create(oversized))
+            sparse.SetLength(257L * 1024 * 1024);
+
+        var rows = await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName);
+
+        Assert.DoesNotContain(rows, row => row.RelativePath == "large.data");
+        Assert.Contains(rows, row => row.RelativePath == "ordinary.txt" && row.AddedLines == 1);
+        Assert.Contains(rows, row => row.RelativePath == "README.md" && row.Lines.Any(line => line.Content == "# tracked change"));
+        Assert.Equal(257L * 1024 * 1024, new FileInfo(oversized).Length);
+    }
+
+    [Fact]
+    public async Task RealGitBlankContextRetainsPatchPrefixesAndAccurateLineNumbers()
+    {
+        await SetupMetadataFixture();
+        var tracked = Path.Combine(_checkout.FullName, "README.md");
+        await File.WriteAllTextAsync(tracked, "# Title\n\ncommitted\n");
+        await Git("add", "--", "README.md");
+        await Git("commit", "-m", "add readme");
+        await Git("config", "diff.noprefix", "true");
+        await Git("config", "diff.mnemonicPrefix", "true");
+        await Git("config", "diff.suppressBlankEmpty", "true");
+        await File.WriteAllTextAsync(tracked, "# Title\n\nworking\n");
+
+        var service = new GitWorkspaceService();
+        var patch = await service.GetUnifiedDiffAsync(_checkout.FullName);
+        Assert.Contains("diff --git a/README.md b/README.md", patch);
+        Assert.Contains(" # Title\n \n-committed\n+working\n", patch);
+
+        var row = Assert.Single(await service.GetWorkspaceFileDiffsAsync(_checkout.FullName));
+        Assert.Contains(new GitFileDiffLine("2", " ", ""), row.Lines);
+        Assert.Contains(new GitFileDiffLine("3", "-", "committed"), row.Lines);
+        Assert.Contains(new GitFileDiffLine("3", "+", "working"), row.Lines);
+        Assert.Equal("true", (await ProjectMachine.Local.RunAsync(_checkout.FullName, "git",
+            ["config", "--get", "diff.suppressBlankEmpty"], CancellationToken.None)).StdOut.Trim());
+    }
+
+    [Fact]
+    public async Task StructuredWorkspaceDiffUsesTheActualFileNameForAQuotedRename()
+    {
+        if (OperatingSystem.IsWindows()) return; // Quoted filenames are not legal on Windows.
+        await SetupMetadataFixture();
+        const string oldName = "早先 \"quoted\".txt";
+        const string newName = "新文件夹/ b/后来 \"quoted\".txt";
+        const string other = "café notes.md";
+        var text = string.Join('\n', Enumerable.Range(1, 20).Select(n => $"common fixture {n}")) + "\n";
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, oldName), text);
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, other), "draft\n");
+        await Git("add", "--", oldName, other);
+        await Git("commit", "-m", "base paths");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_checkout.FullName, newName))!);
+        await Git("mv", "--", oldName, newName);
+        await File.AppendAllTextAsync(Path.Combine(_checkout.FullName, newName), "new content\n");
+        await File.AppendAllTextAsync(Path.Combine(_checkout.FullName, other), "more\n");
+
+        var entries = await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName);
+        var moved = Assert.Single(entries, row => row.Status == "R");
+        Assert.Equal(newName, moved.RelativePath);
+        Assert.Equal(1, moved.AddedLines);
+        Assert.True(File.Exists(Path.Combine(_checkout.FullName, moved.RelativePath)));
+        Assert.Single(entries, row => row.RelativePath == other && row.AddedLines == 1);
+    }
+
+    [Fact]
+    public async Task StructuredWorkspaceDiffKeepsSourceLinesThatLookLikeHeaders()
+    {
+        await SetupMetadataFixture();
+        var tracked = Path.Combine(_checkout.FullName, "literal.txt");
+        await File.WriteAllTextAsync(tracked, "-- original source marker\nunchanged\n");
+        await Git("add", "--", "literal.txt");
+        await Git("commit", "-m", "add literal source");
+        await File.WriteAllTextAsync(tracked, "++ new source marker\nunchanged\n");
+
+        var row = Assert.Single(await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName));
+        Assert.Equal("literal.txt", row.RelativePath);
+        Assert.Equal((1, 1), (row.AddedLines, row.RemovedLines));
+        Assert.Equal(new[]
+        {
+            new GitFileDiffLine("1", "-", "-- original source marker"),
+            new GitFileDiffLine("1", "+", "++ new source marker"),
+            new GitFileDiffLine("2", " ", "unchanged")
+        }, row.Lines);
+    }
+
+    [Fact]
+    public async Task StructuredWorkspaceDiffPreservesTheRepeatedPathOfATrackedFile()
+    {
+        await SetupMetadataFixture();
+        var name = OperatingSystem.IsWindows() ? "notes b/中文 文件.txt" : "notes b/中文 \"文件\".txt";
+        var path = Path.Combine(_checkout.FullName, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "before\n");
+        await Git("add", "--", name);
+        await Git("commit", "-m", "add tracked file");
+        await File.WriteAllTextAsync(path, "after\n");
+
+        var row = Assert.Single(await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName));
+        Assert.Equal(name, row.RelativePath);
+        Assert.Equal((1, 1), (row.AddedLines, row.RemovedLines));
+        Assert.True(File.Exists(Path.Combine(_checkout.FullName, row.RelativePath)));
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");

@@ -30,11 +30,27 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         if (_machine.IsRemote)
             project = await ProjectWorkspace.ResolveFolderAsync(_machine, project, project, token)
                 ?? throw new IOException($"Project folder is unavailable: {project}");
+        var requestedProject = project;
         var prefix = await _workspace.GetRepositoryPrefixAsync(project, token);
         var projectRepository = prefix is null ? null : project;
-        if (prefix is { Length: > 0 })
+        if (prefix is not null && file?.WorktreeLayout is null)
+        {
+            // Git reports a prefix in the physical checkout. The caller's
+            // spelling could be a symlink at any nesting depth, not ancestors.
+            var repository = await _workspace.GetRepositoryRootAsync(project, token);
+            if (prefix.Length > 0 && !await _git.IsTrackedProjectDirectoryAsync(project, token))
+                throw new IOException(WorktreeManager.UntrackedProjectDirectoryMessage(project, repository));
+            if (repository is null)
+                throw new IOException("Could not verify the project Git checkout.");
+            projectRepository = repository;
+            project = prefix.Length == 0 ? repository : _machine.Resolve(prefix, repository);
+        }
+        else if (prefix is { Length: > 0 })
+        {
+            // Explicit layouts are relative to their configured project path.
             foreach (var segment in prefix.Split('/', StringSplitOptions.RemoveEmptyEntries))
                 projectRepository = _machine.Parent(projectRepository!)!;
+        }
         var folders = (await ProjectWorkspace.ListFoldersAsync(_machine, project, configuration, file, token))
             .Where(folder => folder.Exists && folder.Source != "workspace").ToArray();
         var eligible = folders.Where(folder => folder.IsRepository && !_machine.PathComparer.Equals(folder.Path, projectRepository))
@@ -52,6 +68,9 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
 
         var root = _machine.Resolve($"workspace-{Guid.NewGuid():N}", _storage);
         var checkoutSources = projectRepository is null ? repositories : [projectRepository, ..repositories];
+        if (checkoutSources.FirstOrDefault() is { } branchRepository &&
+            !await _git.IsExactBranchNameAsync(branchRepository, branch, token))
+            throw new IOException(WorktreeManager.InvalidBranchNameMessage);
         await WorktreeRepositorySelection.VerifyIndependentCheckoutsAsync(checkoutSources, _machine, _workspace, token);
         var sharedFolders = checkoutSources.Concat(folders.Where(folder => !folder.IsRepository).Select(folder => folder.Path));
         var anchor = project;
@@ -71,7 +90,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                 ? await _git.ResolveCommitAsync(repository, requested, token) : null;
             if (commit is null && repository != projectRepository) commit = await DefaultCommitAsync(repository, token);
             if (commit is null)
-                throw new IOException($"Cannot resolve {requested} in {repository}.");
+                throw new IOException(WorktreeManager.MissingBaseMessage);
             var target = Map(repository);
             checkouts.Add(new(repository, target, commit, mode, repository == projectRepository ? file?.WorktreeSparsePatternsPath : null));
         }
@@ -93,7 +112,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         foreach (var folder in folders.Where(folder => !folder.IsRepository && !_machine.Contains(project, folder.Path)))
             links.Add(new(folder.Path, Map(folder.Path)));
 
-        var record = new ManagedProjectWorktree(root, project, workspaceProject, branch, baseRef ?? "HEAD", checkouts.ToArray(), links.ToArray(), Host: _machine.Host);
+        var record = new ManagedProjectWorktree(root, requestedProject, workspaceProject, branch, baseRef ?? "HEAD", checkouts.ToArray(), links.ToArray(), Host: _machine.Host);
         await ValidateAsync(record, token);
         onPlanned?.Invoke(record);
         var created = new List<ManagedCheckout>();
@@ -265,7 +284,8 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
     }
 
     public async Task RemoveAsync(ManagedProjectWorktree record, ProjectConfiguration settings,
-        bool allowCustomCommand, CancellationToken token, bool automatic = false)
+        bool allowCustomCommand, CancellationToken token, bool automatic = false,
+        Func<CancellationToken, Task>? validateBeforeRemoval = null)
     {
         await ValidateAsync(record, token);
         var present = (await PresentCheckoutsAsync(record, token)).OrderByDescending(checkout => checkout.Path.Length).ToArray();
@@ -295,6 +315,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             {
                 if (!settings.IsLayoutApproved("remove", command))
                     throw new IOException("Approve the current t3.json remove command before removing this workspace.");
+                if (validateBeforeRemoval is not null) await validateBeforeRemoval(token);
                 await RunLayoutAsync(record, command, token);
             }
         }
@@ -320,10 +341,17 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                     if (await _git.LocalCleanupBlockerAsync(checkout.Path, record.Branch, [], validationToken,
                             protectHiddenLocalFiles: true) is { } reason)
                         throw new IOException(reason);
+                    if (validateBeforeRemoval is not null) await validateBeforeRemoval(validationToken);
                     return true;
                 }, token))
                 throw new IOException($"Git kept the worktree at {checkout.Path}. Check its local files and submodules.");
         }
+        if (!record.UsesCustomLayout)
+        {
+            foreach (var missing in record.Checkouts.Except(present))
+                await RemoveMissingRegistrationAsync(record, missing, validateBeforeRemoval, token);
+        }
+        if (validateBeforeRemoval is not null) await validateBeforeRemoval(token);
         await RemoveEmptyLayoutAsync(record, token);
         if (await _machine.DirectoryExistsAsync(record.Root, token))
             throw new IOException($"The workspace still contains files: {record.Root}");
@@ -331,6 +359,29 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         string[] NestedUnder(ManagedCheckout checkout) => present
             .Where(item => item != checkout && _machine.Contains(checkout.Path, item.Path))
             .Select(item => _machine.Relative(checkout.Path, item.Path).Replace(Path.DirectorySeparatorChar, '/')).ToArray();
+    }
+
+    private async Task RemoveMissingRegistrationAsync(ManagedProjectWorktree record, ManagedCheckout checkout,
+        Func<CancellationToken, Task>? validateBeforeRemoval, CancellationToken token)
+    {
+        await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, token);
+        if ((await _machine.EntryAsync(checkout.Path, token)).Exists) return;
+        async Task<GitWorktreeEntry?> Registration(CancellationToken ct) =>
+            (await _workspace.ListWorktreesAsync(checkout.Source, ct))
+                .FirstOrDefault(item => _machine.SamePath(item.Path, checkout.Path));
+        if (await Registration(token) is not { } expected) return;
+        if (expected.Branch != record.Branch)
+            throw new IOException($"Git does not own the expected checkout at {checkout.Path}.");
+
+        // Remove only this recorded path, never prune every missing path in the repository.
+        var removed = await _git.RemoveValidatedWorktreeAsync(checkout.Source, checkout.Path, force: false, async ct =>
+        {
+            if (validateBeforeRemoval is not null) await validateBeforeRemoval(ct);
+            await _machine.EnsureWorkspacePathAsync(record.Root, checkout.Path, ct);
+            return !(await _machine.EntryAsync(checkout.Path, ct)).Exists && await Registration(ct) == expected;
+        }, token);
+        if (!removed)
+            throw new IOException($"Git kept the missing worktree registration at {checkout.Path}.");
     }
 
     private async Task<ManagedProjectWorktree> CreateCustomAsync(ManagedProjectWorktree record, ProjectConfiguration settings,

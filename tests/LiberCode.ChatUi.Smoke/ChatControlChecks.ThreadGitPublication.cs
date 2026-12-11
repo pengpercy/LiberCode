@@ -63,6 +63,10 @@ internal static partial class ChatControlChecks
             Put("file.txt", "staged");
             Git(checkout, "add", "file.txt");
             Put("private.txt", "unstaged");
+            workspace.SelectInspectorTabCommand.Execute("Diff");
+            WaitUntil(() => workspace.InspectorDiffFiles.Any(row => row.RelativePath == "file.txt") &&
+                workspace.InspectorDiffFiles.Any(row => row.RelativePath == "private.txt"),
+                "the open diff initially shows the staged and unrelated untracked files");
 
             Click(owner, entry, settleMs: 0);
             var review = FindReview();
@@ -77,6 +81,22 @@ internal static partial class ChatControlChecks
             var cancel = review.GetVisualDescendants().OfType<Button>().Single(x => x.IsCancel);
             Click(review, cancel);
             Require(Git(checkout, "rev-parse", "HEAD") == before && !review.IsVisible, "cancel leaves commit unchanged");
+
+            Click(owner, entry, settleMs: 0);
+            review = FindReview();
+            Git(checkout, "checkout", "-qb", "another-branch");
+            var wrongBranchAccept = review.GetVisualDescendants().OfType<Button>()
+                .Single(x => x.Classes.Contains("gitPublicationConfirm"));
+            Click(review, wrongBranchAccept, settleMs: 0);
+            WaitUntil(() => workspace.DetailsGitFeedback is
+                "分支“fixture”当前未检出，未推送。" or "Branch fixture is no longer checked out. Nothing was pushed.",
+                "Stale push review names the branch it refused to publish.");
+            Require(Git(checkout, "rev-parse", "HEAD") == before &&
+                Git(checkout, "diff", "--cached", "--name-only") == "file.txt" &&
+                Git(remote, "rev-parse", "refs/heads/review") == before &&
+                Git(remote, "for-each-ref", "refs/heads/another-branch") == "",
+                "the stale review leaves staged files, commits and the disposable remote untouched");
+            Git(checkout, "checkout", "-q", "fixture");
 
             Click(owner, entry, settleMs: 0);
             review = FindReview();
@@ -97,10 +117,33 @@ internal static partial class ChatControlChecks
             WaitUntil(() => workspace.DetailsGitFeedback.Contains("推送成功") ||
                 workspace.DetailsGitFeedback.Contains("Pushed", StringComparison.OrdinalIgnoreCase) ||
                 workspace.DetailsGitFeedback.Contains("Push succeeded", StringComparison.OrdinalIgnoreCase), "accepted review reports completed push");
+            Require(workspace.DetailsGitFeedback is "推送成功：fixture → disposable/review。" or
+                "Push succeeded: fixture → disposable/review.", "Successful push names the reviewed local and remote branches.");
             var published = Git(remote, "rev-parse", "refs/heads/review");
             Require(published != before && Git(remote, "show", $"{published}:file.txt") == "staged" &&
                     Git(remote, "diff-tree", "--no-commit-id", "--name-only", "-r", published) == "file.txt",
                 "actual accepted dialog publishes only the staged file to the displayed ref");
+            WaitUntil(() => workspace.InspectorDiffFiles.All(row => row.RelativePath != "file.txt") &&
+                workspace.InspectorDiffFiles.Any(row => row.RelativePath == "private.txt"),
+                "the open diff removes only the committed file without a manual refresh");
+            ClickMenu("DetailsResumePushButton");
+            WaitUntil(() => workspace.DetailsGitFeedback.Contains("未重复推送") ||
+                workspace.DetailsGitFeedback.Contains("nothing was sent again", StringComparison.Ordinal),
+                "the already confirmed push is not presented as a new upload");
+            Require(workspace.DetailsGitFeedback is "已确认远端收到此提交，未重复推送：fixture → disposable/review。" or
+                "This commit is already confirmed as pushed; nothing was sent again: fixture → disposable/review.",
+                "Duplicate push feedback names the exact same local and remote branches.");
+            Require(Git(remote, "rev-parse", "refs/heads/review") == published,
+                "already confirmed publication keeps its bare destination at the same commit");
+            Git(remote, "update-ref", "-d", "refs/heads/review");
+            ClickMenu("DetailsResumePushButton");
+            WaitUntil(() => workspace.DetailsGitFeedback is
+                "远端已没有此前确认的分支：fixture → disposable/review。未重新推送。" or
+                "The previously confirmed remote branch is gone: fixture → disposable/review. Nothing was pushed.",
+                "removed confirmed destination is reported instead of claiming the branch is current");
+            Require(Git(remote, "for-each-ref", "refs/heads/review") == "" &&
+                Git(checkout, "rev-parse", "HEAD") == published, "checking the saved publication never re-creates the removed branch");
+            Git(remote, "update-ref", "refs/heads/review", published);
             if (!OperatingSystem.IsWindows())
             {
                 var hook = Path.Combine(checkout, ".git", "hooks", "pre-push");

@@ -29,6 +29,7 @@ internal static class ThreadFork
             inherited.Add(turn with
             {
                 TurnId = copiedId,
+                IsInherited = true,
                 ReplyTo = reply,
                 Execution = turn.Execution is { } execution ? execution with
                 {

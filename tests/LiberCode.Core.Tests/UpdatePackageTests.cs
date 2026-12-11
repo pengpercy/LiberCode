@@ -39,6 +39,63 @@ public sealed class UpdatePackageTests
     }
 
     [Fact]
+    public async Task CompetingReleaseInTheSameCacheFailsWhileFirstTransferIsHeld()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-competing-release-");
+        var payload = AppImage();
+        var first = Release(AppImageName, payload);
+        const string nextTag = "v1.2.4";
+        var nextName = AppImageName.Replace("1.2.3", "1.2.4", StringComparison.Ordinal);
+        var next = new AvailableUpdate(new Version(1, 2, 4), nextTag, "", Root + "/tag/" + nextTag,
+            new(nextName, Root + "/download/" + nextTag + "/" + nextName, payload.Length,
+                "sha256:" + Convert.ToHexString(SHA256.HashData(payload))));
+        var handler = new HeldAssetHandler(payload);
+        using var firstUpdater = new UpdateService(handler);
+        using var secondUpdater = new UpdateService(new AssetHandler(payload));
+        var firstDirectory = Path.Combine(root.FullName, "1.2.3");
+        var nextDirectory = Path.Combine(root.FullName, "1.2.4");
+        Task<string>? firstResult = null;
+        Task<string>? other = null;
+        try
+        {
+            firstResult = firstUpdater.GetOrDownloadOfficialAssetAsync(first, firstDirectory);
+            await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(8));
+            other = secondUpdater.GetOrDownloadOfficialAssetAsync(next, nextDirectory);
+            Assert.True(other.IsCompleted, "A different official release is rejected before the first transfer is released.");
+            var rejected = await Record.ExceptionAsync(async () => { await other!; });
+            Assert.Equal("UpdateDownloadAlreadyInProgressException", rejected?.GetType().Name);
+            Assert.False(Directory.Exists(nextDirectory));
+            Assert.False(firstResult.IsCompleted);
+
+            handler.Release.TrySetResult();
+            var installed = await firstResult;
+            Assert.Equal(payload, await File.ReadAllBytesAsync(installed));
+            var retry = await secondUpdater.GetOrDownloadOfficialAssetAsync(next, nextDirectory);
+            Assert.Equal(payload, await File.ReadAllBytesAsync(retry));
+        }
+        finally
+        {
+            handler.Release.TrySetResult();
+            if (firstResult is not null) await Record.ExceptionAsync(async () => { await firstResult!; });
+            if (other is not null) await Record.ExceptionAsync(async () => { await other!; });
+            root.Delete(recursive: true);
+        }
+    }
+
+    private sealed class HeldAssetHandler(byte[] bytes) : HttpMessageHandler
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+        }
+    }
+
+    [Fact]
     public async Task CorrectDigestForWrongAppImageArchitectureDoesNotOverwriteOldFile()
     {
         var root = Directory.CreateTempSubdirectory("libercode-invalid-image-");

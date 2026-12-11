@@ -152,9 +152,16 @@ public sealed partial class CodexCliDriver
         string? scope, string? managedHome, long authEpoch, [EnumeratorCancellation] CancellationToken ct)
     {
         var reuseCandidate = scope is not null;
+        var nativeCompact = reuseCandidate && request.Launch?.Remote is null &&
+            !request.IsDelegated && request.Command is null && request.InteractionMode != InteractionMode.Plan &&
+            request.Attachments is not { Count: > 0 } &&
+            ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) &&
+            request.Prompt.AsSpan().Trim().SequenceEqual("/compact".AsSpan());
         var useRetainedBridge = reuseCandidate && CanRetainOrchestrator(request);
+        // Compact's reply does not carry a turn ID. A clean process ensures
+        // an older same-thread turn cannot be mistaken for this admission.
         var connection = await RentLiveAsync(start, scope, request.ConversationOwnerId, request.ResumeSessionId,
-            request.Launch?.Remote is null, ct);
+            request.Launch?.Remote is null, ct, requireFresh: nativeCompact);
         var process = connection.Process;
         var output = connection.Output;
         var writer = process.StandardInput;
@@ -331,6 +338,7 @@ public sealed partial class CodexCliDriver
             }
             var retry = new CodexProviderRetry();
             var fileChanges = new Dictionary<string, string>(StringComparer.Ordinal);
+            string? stoppedHookReason = null;
             while ((earlyFrames.TryDequeue(out var early) ? early : await output.ReadAsync(ct)) is { } line)
             {
                 var frame = Parse(line);
@@ -430,6 +438,12 @@ public sealed partial class CodexCliDriver
                         yield return orchestration;
                     }
                 if (!matchesThread) continue;
+                if (method == "hook/completed")
+                {
+                    if (eventTurn == turnId && HasCurrentAuth() && ReadStoppedHookReason(body.Field("run")) is { } reason)
+                        stoppedHookReason = reason;
+                    continue;
+                }
                 if (method == "error" && eventTurn == turnId)
                 {
                     limitEvidence.ObserveError(body);
@@ -482,9 +496,17 @@ public sealed partial class CodexCliDriver
                     if (result.Text("status") == "failed" && retry.Fail(turnError) is { } failedRetry)
                         yield return new(ProviderStreamEventKind.ProviderRetryUpdated, "", ProviderRetry: failedRetry);
                     var reportedUsage = HasCurrentAuth() ? tokens.Report(completed) : null;
+                    var eligibleHook = HasCurrentAuth() && result.Text("status") is ("interrupted" or "completed")
+                        ? stoppedHookReason : null;
+                    if (eligibleHook is not null)
+                        yield return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted,
+                            eligibleHook, "codex_hook_stop", ActivityId: "codex-hook-stop:" + turnId, Activity: ActivityKind.Tool)
+                        {
+                            ToolDisplayName = "Codex 钩子停止了操作"
+                        };
                     yield return completed
                         ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
-                        : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ??
+                        : new(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ?? eligibleHook ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
                             UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage);
                     if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
@@ -506,11 +528,17 @@ public sealed partial class CodexCliDriver
                     yield break;
                 }
                 if (ObserveImage(method, body) is { } generated) yield return generated;
+                if (changedItem.Text("type") == "contextCompaction" && (eventTurn != turnId || !HasCurrentAuth()))
+                    continue;
                 if (ProjectNotification(method, body, streamedItems) is { } item) yield return item;
             }
             RetireSteering();
-            await process.WaitForExitAsync(ct);
-            yield return new(ProviderStreamEventKind.Error, $"Codex App Server 在返回结果前退出（{process.ExitCode}）。{(!questionState.HasQuestions ? (await connection.Error.WaitAsync(ct)).Trim() : "")}");
+            ct.ThrowIfCancellationRequested();
+            // EOF is terminal for this turn even when the process still has other streams open.
+            // Let the existing release path retire the connection; stderr can contain credentials or paths.
+            var exit = process.HasExited ? $"（退出码 {process.ExitCode}）" : "";
+            yield return new(ProviderStreamEventKind.Error,
+                $"Codex App Server 在返回结果前断开{exit}。请重试；如果仍失败，请检查 Codex 日志。");
         }
         finally
         {
@@ -558,6 +586,32 @@ public sealed partial class CodexCliDriver
         }
 
         bool HasCurrentAuth() => managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch;
+
+        async Task<string> ReadCompactionTurnAsync(string threadId, Queue<string> buffered, CancellationToken token)
+        {
+            var waiting = new Queue<string>(buffered);
+            buffered.Clear();
+            while ((waiting.TryDequeue(out var queued) ? queued : await output.ReadAsync(token)) is { } line)
+            {
+                token.ThrowIfCancellationRequested();
+                var frame = Parse(line);
+                var method = frame.Text("method");
+                var body = frame.Field("params");
+                if (method == "turn/started" && frame.RpcId() is null && body.Text("threadId") == threadId &&
+                    body.Field("turn").Text("id") is { } turn && ProviderOrchestrationEvents.IsSessionId(turn))
+                {
+                    while (waiting.TryDequeue(out var remainder)) buffered.Enqueue(remainder);
+                    return turn;
+                }
+                if (method is not null && body.Text("threadId") == threadId)
+                {
+                    if (buffered.Count + waiting.Count >= 64)
+                        throw new IOException("Codex 返回压缩轮次 ID 前的消息过多。");
+                    buffered.Enqueue(line);
+                }
+            }
+            throw new EndOfStreamException("Codex 未返回上下文压缩轮次。");
+        }
 
         async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(CodexPolicy policy, Queue<string> earlyFrames)
         {
@@ -623,6 +677,20 @@ public sealed partial class CodexCliDriver
                     if (useRetainedBridge) connection.MarkLoaded(threadId);
                 }
                 Volatile.Write(ref activeThreadId, threadId);
+                if (nativeCompact)
+                {
+                    stage = "启动上下文压缩";
+                    if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
+                    var compactId = connection.RequestId();
+                    await SendAsync(writer, Request(compactId, "thread/compact/start",
+                        "{\"threadId\":" + Quote(threadId) + "}"), setupToken);
+                    await ReadReplyAsync(output, writer, approvals, compactId, setupToken, earlyFrames, redactProviderError: true);
+                    var compactTurn = await ReadCompactionTurnAsync(threadId, earlyFrames, setupToken);
+                    if (!HasCurrentAuth()) return (null, null, "Codex 登录状态已变化，请重新发起请求。");
+                    Volatile.Write(ref activeTurnId, compactTurn);
+                    return (threadId, compactTurn, null);
+                }
+
                 var effort = request.Selection.Effort.ToLowerInvariant();
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
                 var input = BuildInput(request);
@@ -872,6 +940,19 @@ public sealed partial class CodexCliDriver
             body.Field("turn").Text("id") == turnId) approvals.Close();
     }
 
+    private static string? ReadStoppedHookReason(JsonElement run)
+    {
+        if (run.Text("status") != "stopped" || run.Field("entries") is not { ValueKind: JsonValueKind.Array } entries)
+            return null;
+        foreach (var entry in entries.EnumerateArray().Take(32))
+        {
+            if (entry.Text("kind") != "stop" || entry.Text("text") is not { Length: > 0 and <= 4096 } text) continue;
+            var bounded = TimelineToolOutput.RetainTail(text, maxCharacters: 512, maxLines: 4)?.Trim();
+            if (!string.IsNullOrWhiteSpace(bounded)) return bounded;
+        }
+        return null;
+    }
+
     internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {
         if (method == "item/agentMessage/delta" && body.Text("delta") is { } delta && body.Text("itemId") is { } id)
@@ -887,6 +968,14 @@ public sealed partial class CodexCliDriver
         {
             case "agentMessage" when complete && (itemId is null || !streamed.Contains(itemId)):
                 return new(ProviderStreamEventKind.TextDelta, item.Text("text") ?? "", StartsMessage: true);
+            case "contextCompaction" when itemId is { Length: > 0 and <= 256 } &&
+                    !string.IsNullOrWhiteSpace(itemId) && !itemId.Any(char.IsControl):
+                return new ProviderStreamEvent(kind, "context_compaction", "context_compaction",
+                    ActivityId: "codex-compaction:" + itemId, Activity: ActivityKind.Tool,
+                    ToolFailed: complete && item.Text("status") == "failed")
+                {
+                    ToolDisplayName = "压缩上下文"
+                };
             case "commandExecution":
                 var exit = item.Field("exitCode");
                 var exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;

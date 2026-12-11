@@ -63,7 +63,7 @@ internal static partial class ChatControlChecks
         DiffFileGroupViewModel Row(string path) => workspace.InspectorDiffFiles.Single(row => row.RelativePath == path);
         void Publish(params GitFileDiffEntry[] entries)
         {
-            apply.Invoke(workspace, ["fixture-checkout", "HEAD", entries]);
+            apply.Invoke(workspace, ["fixture-checkout", "HEAD", entries, null]);
             Pump(100);
         }
         static GitFileDiffEntry File(string path, string content) => new("A", path, 1, 0, [new("1", "+", content)]);

@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void DiffHunks()
+    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false, bool binaryNotice = false, bool hiddenRefresh = false)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         var sandbox = Directory.CreateTempSubdirectory("libercode-diff-hunks-ui-");
@@ -28,16 +28,26 @@ internal static partial class ChatControlChecks
             Git("config", "user.email", "fixture@example.invalid");
             Git("config", "user.name", "Fixture");
             Git("config", "commit.gpgsign", "false");
-            var file = Path.Combine(root, "change[1].txt");
+            var file = Path.Combine(root, binaryNotice ? "binary.dat" : "change[1].txt");
             var baseline = Enumerable.Range(1, 35).Select(i => $"Line {i}").ToArray();
-            File.WriteAllText(file, string.Join('\n', baseline) + "\n");
+            if (binaryNotice) File.WriteAllBytes(file, [0, 1, 0, 2]);
+            else File.WriteAllText(file, string.Join('\n', baseline) + "\n");
             Git("add", "--", ".");
             Git("commit", "-m", "fixture");
             var before = Git("rev-parse", "HEAD");
             var edit = (string[])baseline.Clone();
             edit[3] = "not staged";
             edit[23] = "stage this";
-            File.WriteAllText(file, string.Join('\n', edit) + "\n");
+            if (binaryNotice) File.WriteAllBytes(file, [0, 1, 0, 3]);
+            else File.WriteAllText(file, string.Join('\n', edit) + "\n");
+            if (truncatedTracked)
+                File.AppendAllLines(file, Enumerable.Range(1, 280).Select(i => $"Extra line {i}"));
+            if (oversizedUntracked)
+            {
+                File.WriteAllText(Path.Combine(root, "ordinary.txt"), "new\n");
+                using var largest = File.Create(Path.Combine(root, "large.data"));
+                largest.SetLength(257L * 1024 * 1024);
+            }
             var originalIndex = File.ReadAllBytes(Path.Combine(root, ".git/index"));
 
             var engine = new InMemoryOrchestrationEngine();
@@ -51,7 +61,73 @@ internal static partial class ChatControlChecks
             window = new Window { Width = 640, Height = 690, Content = inspector };
             window.Show();
             workspace.SelectInspectorTabCommand.Execute("Diff");
+            if (oversizedUntracked)
+            {
+                Wait(() => !workspace.IsDiffLoading && workspace.InspectorDiffFiles.Count >= 2,
+                    "tracked and ordinary untracked changes load in the native Diff panel");
+                Require(workspace.InspectorDiffFiles.All(row => row.RelativePath != "large.data") &&
+                    workspace.InspectorDiffFiles.Any(row => row.RelativePath == "ordinary.txt"),
+                    "the actual diff does not show the oversized untracked file");
+                var notice = workspace.InspectorWorkspaceStatus;
+                Require(notice.Contains("256 MiB", StringComparison.Ordinal) && File.Exists(Path.Combine(root, "large.data")),
+                    "visible notice explains the omission without touching the actual file");
+                return;
+            }
             Wait(() => workspace.InspectorDiffFiles.Count == 1, "the actual diff inspection loads the file");
+            if (hiddenRefresh)
+            {
+                workspace.ToggleRightPanelCommand.Execute(null);
+                Require(!workspace.IsRightPanelOpen, "the existing native Diff closes");
+                File.WriteAllText(Path.Combine(root, "changed-while-hidden.txt"), "new local content\n");
+                var loadedWhileHidden = false;
+                void TrackHiddenLoad(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName == nameof(workspace.IsDiffLoading) && workspace.IsDiffLoading)
+                        loadedWhileHidden = true;
+                }
+                workspace.PropertyChanged += TrackHiddenLoad;
+                try
+                {
+                    workspace.RefreshDiffFilesCommand.Execute(null);
+                    Pump(650);
+                }
+                finally { workspace.PropertyChanged -= TrackHiddenLoad; }
+                Require(!loadedWhileHidden && workspace.InspectorDiffFiles.All(row => row.RelativePath != "changed-while-hidden.txt"),
+                    "a hidden native diff does not start or publish a workspace refresh");
+                workspace.ToggleRightPanelCommand.Execute(null);
+                Wait(() => workspace.IsRightPanelOpen && workspace.InspectorDiffFiles.Any(row =>
+                    row.RelativePath == "changed-while-hidden.txt"), "revealing Diff loads edits made while it was hidden");
+                return;
+            }
+            if (binaryNotice)
+            {
+                var row = workspace.InspectorDiffFiles.Single();
+                Require(row.RelativePath == "binary.dat" && row.Lines.Count == 0 &&
+                    row is { AddedLines: 0, RemovedLines: 0 }, "native binary entry keeps zero text statistics");
+                Pump(100);
+                var label = inspector.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(text =>
+                    text.IsEffectivelyVisible && (text.Text?.Contains("不显示文本差异", StringComparison.Ordinal) == true ||
+                    text.Text?.Contains("No text diff", StringComparison.Ordinal) == true));
+                Require(label is not null, "the binary file's native diff explicitly says there is no text diff");
+                Require(!row.OffersUnstagedHunks, "the binary file does not offer text hunk staging");
+                Require(File.ReadAllBytes(file).SequenceEqual(new byte[] { 0, 1, 0, 3 }),
+                    "inspecting the binary file does not touch its bytes");
+                return;
+            }
+            if (truncatedTracked)
+            {
+                var row = workspace.InspectorDiffFiles.Single();
+                Require(row is { AddedLines: 282, RemovedLines: 2 } && row.Lines.Count == 250,
+                    "the actual file row displays bounded patch lines but reports the complete counts");
+                Require(row.Lines.Any(line => line.Source.Contains("Extra line 1", StringComparison.Ordinal)) &&
+                    row.Lines.All(line => !line.Source.Contains("Extra line 280", StringComparison.Ordinal)),
+                    "the actual preview includes early changes and stops before the tail");
+                var label = inspector.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(text =>
+                    text.IsEffectivelyVisible && (text.Text?.Contains("显示的改动不完整", StringComparison.Ordinal) == true ||
+                    text.Text?.Contains("Changes shown are incomplete", StringComparison.Ordinal) == true));
+                Require(label is not null, "the native Diff shows an incomplete-preview notice for a capped patch");
+                return;
+            }
 
             ClickVisible(Control<Button>("OpenDiffHunksButton"));
             Wait(() => workspace.InspectorHunks?.Rows.Count == 2, "actual inspector opens two frozen unstaged hunks");

@@ -180,6 +180,12 @@ public sealed class DelegationCoordinator : IDisposable
         }
     }
 
+    internal IReadOnlySet<string> ParentsAwaitingActiveLocalResults()
+    {
+        lock (_gate) return _tasks.Values.Where(task => !task.IsNative && task.IsActive && task.WakeParent)
+            .Select(task => task.ParentThreadId).ToHashSet(StringComparer.Ordinal);
+    }
+
     public IReadOnlyList<string> ParentsWithPendingResults()
     {
         lock (_gate) return _tasks.Values.Where(task => !task.IsActive && task.WakeParent && !task.WakeDelivered)

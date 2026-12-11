@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
-             xmlns:integrations="using:LiberCode.Core.Integrations"
+             xmlns:integrations="using:LiberCode.Core.Integrations" xmlns:git="using:LiberCode.Core.Git"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
@@ -134,7 +134,29 @@
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="{local:UiString '改动'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                             <TextBlock Text="{local:UiString '对比'}" Classes="muted" FontSize="12.5" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding DiffCompareRef}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />
+                            <Button x:Name="DiffCompareTargetButton" Classes="ghost" Padding="5,1"
+                                    AutomationProperties.Name="{local:UiString '更改对比目标'}">
+                                <TextBlock Text="{Binding DiffCompareRef}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" />
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <StackPanel Width="270" Spacing="6" x:DataType="vm:MainWindowViewModel">
+                                            <TextBox Name="DiffCompareSearchBox" PlaceholderText="{local:UiString '搜索 Git 引用…'}" />
+                                            <TextBlock Name="DiffComparePickerStatus" Classes="muted" Margin="3,1"
+                                                       TextWrapping="Wrap" IsVisible="False" />
+                                            <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                                <ItemsControl Name="DiffCompareChoices">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="git:GitDiffBaseReference">
+                                                            <Button Classes="ghost" Content="{Binding Label}" Click="SelectDiffBaseClick"
+                                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
@@ -161,7 +183,7 @@
                 <ScrollViewer x:Name="InspectorDiffScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                               LayoutUpdated="RestoreDiffReadingOffset" ScrollChanged="RememberDiffReadingOffset">
                     <StackPanel Spacing="0" Margin="0,4,0,16">
-                        <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5"
+                        <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5" TextWrapping="Wrap"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
                         <TextBlock Text="{Binding DiffHunkFeedback}" Classes="muted" TextWrapping="Wrap"
                                    Margin="12,6" FontSize="12" IsVisible="{Binding !!DiffHunkFeedback}" />
@@ -214,8 +236,9 @@
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffFileGroupViewModel">
                                 <StackPanel x:Name="DiffChangeFileRow" Spacing="0" IsVisible="{Binding IsShown}">
                                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
-                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="7" Margin="10,7,12,7">
+                                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="7" Margin="10,7,12,7">
                                             <Button Classes="ghost" Padding="0" Background="Transparent" VerticalAlignment="Center"
+                                                    AutomationProperties.Name="{Binding DiffDisclosureLabel}"
                                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileExpandedCommand}"
                                                     CommandParameter="{Binding}">
                                                 <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsExpanded}"
@@ -227,15 +250,21 @@
                                                                   Stroke="{Binding StatusBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
                                             <Button Grid.Column="2" Classes="ghost" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileExpandedCommand}"
+                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPrimaryDiffFileCommand}"
                                                     CommandParameter="{Binding}">
                                                 <TextBlock Text="{Binding RelativePath}" FontSize="12.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                             </Button>
-                                            <Button Grid.Column="3" Classes="ghost tool" Width="22" Height="22"
-                                                    ToolTip.Tip="{local:UiString '复制路径'}" Click="CopyDiffPathClick" Tag="{Binding RelativePath}">
+                                            <Button x:Name="CopyDiffWorkspacePathButton" Grid.Column="3" Classes="ghost tool" Width="22" Height="22"
+                                                    ToolTip.Tip="{local:UiString '复制路径'}" Click="CopyDiffPathClick" Tag="{Binding ClipboardPath}">
                                                 <local:SymbolIcon Classes="icon xs" IconKey="CopyIcon" Width="11" Height="11" />
                                             </Button>
-                                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Button x:Name="OpenDiffFilePreviewButton" Grid.Column="4" Classes="ghost tool" Width="22" Height="22"
+                                                    IsVisible="{Binding OffersFilePreview}" AutomationProperties.Name="{local:UiString '预览文件'}"
+                                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenDiffFilePreviewCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <local:SymbolIcon Classes="icon xs" IconKey="FileIcon" Width="11" Height="11" />
+                                            </Button>
+                                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding AddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" />
                                                 <TextBlock Text="{Binding RemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" />
                                             </StackPanel>
@@ -245,9 +274,13 @@
                                             Margin="12,4" HorizontalAlignment="Left" Content="{local:UiString '未暂存片段'}"
                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenDiffHunksCommand}"
                                             CommandParameter="{Binding}" />
+                                    <TextBlock Text="{local:UiString '二进制文件已变更，不显示文本差异。'}"
+                                               IsVisible="{Binding IsBinary}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
+                                               IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
-                                            <Grid ColumnDefinitions="3,38,*" MinHeight="21">
+                                            <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21">
                                                 <Border Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
                                                 <Border Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
                                                 <Border Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
@@ -337,22 +370,43 @@
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
-                                    Command="{Binding ShowFileTreeCommand}">
+                                    Command="{Binding BackToInspectorFileTreeCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <local:SymbolIcon Classes="icon" IconKey="LeftIcon" Width="10" Height="10" VerticalAlignment="Center" />
                                     <TextBlock Text="{local:UiString '文件'}" FontSize="12" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                                <TextBlock Text="{Binding ActiveInspectorFile?.FileName}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="InspectorFileTitle" Text="{Binding ActiveInspectorFile?.FileName}"
+                                           FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{local:UiString '在编辑器中打开'}"
+                                                      Command="{Binding OpenActiveInspectorFileInEditorCommand}" />
+                                        </ContextMenu>
+                                    </TextBlock.ContextMenu>
+                                </TextBlock>
                                 <TextBlock Text="{Binding ActiveInspectorFile?.FileSizeLabel}" Classes="muted" FontSize="10.5" IsVisible="{Binding !!ActiveInspectorFile?.FileSizeLabel}" />
                             </StackPanel>
-                            <Button Grid.Column="2" Name="CopyInspectorContents" Classes="ghost tool" Height="24"
-                                    Content="{local:UiString '复制内容'}" AutomationProperties.Name="{local:UiString '复制内容'}"
-                                    IsEnabled="{Binding !CopyingInspectorContents}" Click="CopyInspectorFile" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3">
+                                <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
+                                        IsVisible="{Binding CanStartInspectorTextEdit}" />
+                                <Button Name="SaveInspectorText" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '保存'}" Command="{Binding SaveInspectorTextCommand}"
+                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
+                                <Button Name="CancelInspectorTextEdit" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '取消'}" Command="{Binding CancelInspectorTextEditCommand}"
+                                        IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
+                                <Button Name="CopyInspectorContents" Classes="ghost tool" Height="24"
+                                        Content="{local:UiString '复制内容'}" AutomationProperties.Name="{local:UiString '复制内容'}"
+                                        IsEnabled="{Binding !CopyingInspectorContents}" IsVisible="{Binding !IsInspectorTextEditing}"
+                                        Click="CopyInspectorFile" />
+                            </StackPanel>
                             <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24"
                                     ToolTip.Tip="{local:UiString '关闭文件'}" AutomationProperties.Name="{local:UiString '关闭文件'}"
-                                    Command="{Binding CloseFileCommand}" CommandParameter="{Binding ActiveInspectorFile}">
+                                    Command="{Binding CloseFileCommand}" CommandParameter="{Binding ActiveInspectorFile}"
+                                    IsEnabled="{Binding !IsSavingInspectorText}">
                                 <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
                             </Button>
                         </Grid>
@@ -365,6 +419,13 @@
                             <TextBlock Name="InspectorCopyStatus" Classes="muted" TextWrapping="Wrap"
                                        Text="{Binding InspectorCopyFeedback}" IsVisible="{Binding !!InspectorCopyFeedback}"
                                        AutomationProperties.LiveSetting="Polite" />
+
+                            <TextBlock Name="InspectorTextSaveStatus" Classes="muted" TextWrapping="Wrap"
+                                       Text="{Binding InspectorTextSaveStatus}" IsVisible="{Binding !!InspectorTextSaveStatus}"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <TextBox Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
+                                     MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
+                                     IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
 
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
@@ -382,6 +443,7 @@
                                                 IsVisible="{Binding CanOpenInspectorPdf}" />
                                     </StackPanel>
                                     <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
+                                        <Panel IsVisible="{Binding !IsInspectorTextEditing}">
                                         <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
                                             Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
                                             FontSize="12" TextWrapping="Wrap" />
@@ -395,6 +457,7 @@
                                                 </Grid>
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        </Panel>
                                     </Panel>
                                 </Panel>
                             </Border>
@@ -797,6 +860,7 @@
                                             <TextBlock Text="{Binding Reference}" Classes="muted mono" />
                                             <TextBlock Text="{Binding Kind}" Classes="muted" />
                                             <TextBlock Text="{Binding Badge}" Classes="muted" />
+                                            <TextBlock Text="{Binding ForkBadge}" Classes="muted" IsVisible="{Binding ShowForkBadge}" />
                                         </StackPanel>
                                         <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding Labels}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !!Labels}" />

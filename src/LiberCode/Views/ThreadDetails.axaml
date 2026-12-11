@@ -147,15 +147,21 @@
                         </Grid>
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
-                                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding DetailsBranches}" Width="210">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
-                                            <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
-                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                    Content="{Binding}" Click="SelectBranchClick" />
-                                        </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
+                                <StackPanel Width="210" Spacing="4">
+                                    <TextBox Classes="compact" Margin="4,2" MaxLength="200"
+                                             PlaceholderText="{local:UiString '搜索分支'}"
+                                             AutomationProperties.Name="{local:UiString '搜索分支'}"
+                                             Text="{Binding DetailsBranchSearch, Mode=TwoWay}" />
+                                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl ItemsSource="{Binding VisibleDetailsBranches}">
+                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
+                                                <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                        Content="{Binding}" Click="SelectBranchClick" />
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
                             </Flyout>
                         </Button.Flyout>
                     </Button>

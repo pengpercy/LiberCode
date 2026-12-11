@@ -63,15 +63,17 @@ public sealed partial class ThreadSearchQuery
     private static double UseBoost(ThreadRecord thread, DateTimeOffset now)
     {
         // Native records have activity and pin/settled state, but not T3's open-count telemetry.
-        var activity = Activities.GetValue(thread, static record => new(
-            record.Turns.Any(turn => turn.Execution is { IsAgentWake: true, Started: true }) &&
-            !record.Turns.Any(turn => ComposerPromptHistory.CanRecall(turn) ||
-                turn.Execution is { NativeFollowUps.Count: > 0 })));
-        if (activity.UntouchedAutomated) return 0.65;
+        if (IsUntouchedAutomation(thread)) return 0.65;
         var recent = thread.LastActivityAt is { } lastActivity
             ? Math.Pow(2, -Math.Max(0, (now - lastActivity).TotalDays) / 14) : 0;
         return 1 + recent + (thread.IsPinned ? 0.15 : 0) - (thread.IsSettled ? 0.15 : 0);
     }
+
+    public static bool IsUntouchedAutomation(ThreadRecord thread) =>
+        Activities.GetValue(thread, static record => new(
+            record.Turns.Any(turn => turn.Execution is { IsAgentWake: true, Started: true }) &&
+            !record.Turns.Any(turn => ComposerPromptHistory.CanRecall(turn) ||
+                turn.Execution is { NativeFollowUps.Count: > 0 }))).UntouchedAutomated;
 
     private sealed record SearchActivity(bool UntouchedAutomated);
 
@@ -133,7 +135,7 @@ public sealed partial class ThreadSearchQuery
             {
                 if (MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
                     yield return user;
-                if (turn.Attachments is { Count: > 0 } attachments)
+                if (SentAttachmentPresentation.DisplayedRecords(turn.Attachments) is { Count: > 0 } attachments)
                 {
                     // Sent attachment metadata is already in the loaded transcript.
                     // Search only what the card shows; no file lookup or path indexing.
@@ -142,9 +144,22 @@ public sealed partial class ThreadSearchQuery
                             yield return new(turn.TurnId, true, attachments[index].Name, Quality: 3, AttachmentIndex: index);
                 }
             }
-            if (MatchMessage(turn.TurnId, turn.AssistantMarkdown, false) is { } assistant)
+            if (MatchMessage(turn.TurnId, SearchableAssistantText(turn), false) is { } assistant)
                 yield return assistant;
         }
+    }
+
+    internal static string SearchableAssistantText(ChatTurnRecord turn)
+    {
+        if (turn.Execution is { Started: false } || turn.Execution?.Status is
+            ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or ThreadStatus.Running or ThreadStatus.Waiting)
+            return "";
+        var displayed = turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown ?? "";
+        // Do not parse plain responses on a hot indexing path. The existing
+        // renderer projection hides link targets while preserving literal code.
+        return displayed.Contains("](", StringComparison.Ordinal)
+            ? ThreadFind.VisibleMarkdown(displayed, turn.ReferencedFiles)
+            : displayed;
     }
 
     /// <summary>Uses the spelling displayed in a sidebar result for the transcript's literal find.</summary>
@@ -208,7 +223,7 @@ public sealed partial class ThreadSearchQuery
     private ThreadMessageHit? MatchMessage(string turnId, string text, bool isUser)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var displayed = Normalize(MarkdownLink.Replace(text, "$1").Replace("**", "").Replace("`", ""));
+        var displayed = Normalize((isUser ? MarkdownLink.Replace(text, "$1") : text).Replace("**", "").Replace("`", ""));
         if (Match(displayed, _words, requireWordStart: true) is not { } match) return null;
 
         var start = PreviousTextBoundary(displayed, 0, Math.Max(0, match.Offset - 24));

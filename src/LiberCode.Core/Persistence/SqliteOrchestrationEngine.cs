@@ -64,6 +64,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 if (schema.Status == DatabaseSchemaStatus.Current) return;
                 if (schema.Status != DatabaseSchemaStatus.Pending) RequireCurrentSchema(schema);
             }
+            if (allowCreate && schema.Status == DatabaseSchemaStatus.Current && HasCompleteDesktopInitialization())
+                return;
             if (InitializeSchema(legacyWorker: !allowCreate, observeMigration))
                 EnsureJournalMode();
         }
@@ -99,6 +101,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         try
         {
             ApplySchemaChanges(cmd, upgrading, Report);
+            RefreshVisibleSearchIndex(cmd, conn, migration);
+            RestoreInheritedForkTurns(cmd, conn, migration);
+            RememberDesktopInitialization(cmd);
             migration.Commit();
         }
         catch
@@ -397,6 +402,20 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         return states;
     }
 
+    internal IReadOnlySet<string> ReadActiveThreadSnoozes(DateTimeOffset now)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT thread_id, snoozed_until FROM thread_ui_state WHERE is_archived = 0 AND snoozed_until IS NOT NULL;";
+        using var reader = cmd.ExecuteReader();
+        var active = new HashSet<string>(StringComparer.Ordinal);
+        while (reader.Read())
+            if (DateTimeOffset.TryParse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadline) &&
+                deadline > now)
+                active.Add(reader.GetString(0));
+        return active;
+    }
+
     public void WriteThreadUiStates(IEnumerable<KeyValuePair<string, ThreadUiState>> states)
     {
         lock (_sync)
@@ -563,12 +582,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     SELECT t.rowid AS thread_rowid, t.updated_at, MIN(f.rowid) AS match_rowid
                     FROM threads_fts f
                     JOIN threads t ON t.thread_id = f.thread_id
-                    WHERE threads_fts MATCH $q
+                    WHERE threads_fts MATCH $q AND json_valid(t.payload_json)
                     GROUP BY t.rowid, t.updated_at
                     ORDER BY t.updated_at DESC, match_rowid
                     LIMIT 50
                 )
-                SELECT t.payload_json, m.updated_at
+                SELECT t.payload_json, m.updated_at, t.thread_id
                 FROM top_matches m
                 JOIN threads t ON t.rowid = m.thread_rowid
                 ORDER BY m.updated_at DESC, m.match_rowid;
@@ -578,9 +597,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             var results = new List<ThreadRecord>();
             while (reader.Read())
             {
-                var rec = ReadThread(reader);
-                if (rec is not null)
-                    results.Add(rec);
+                try
+                {
+                    if (ReadThread(reader) is { Turns: not null } rec && rec.ThreadId == reader.GetString(2))
+                        results.Add(rec);
+                }
+                catch (JsonException) { /* Malformed stored shapes are not searchable results. */ }
             }
             return results;
         }
@@ -889,7 +911,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             del.ExecuteNonQuery();
         }
 
-        var content = string.Join("\n", record.Turns.Select(t => $"{t.UserMessage}\n{t.AssistantMarkdown}"));
+        var content = string.Join("\n", record.Turns.Select(turn =>
+            $"{(turn.Execution?.IsAgentWake == true ? "" : turn.UserMessage)}\n" +
+            ThreadSearchQuery.SearchableAssistantText(turn)));
         using var ins = conn.CreateCommand();
         ins.Transaction = tx;
         ins.CommandText = "INSERT INTO threads_fts (thread_id, title, content) VALUES ($id, $title, $content);";

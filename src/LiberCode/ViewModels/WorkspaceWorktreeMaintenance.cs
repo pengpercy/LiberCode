@@ -1,3 +1,4 @@
+using Avalonia.Threading;
 using LiberCode.Contracts;
 using LiberCode.Core.Projects;
 using LiberCode.Providers;
@@ -39,7 +40,7 @@ public sealed partial class MainWindowViewModel
         Threads.Where(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath == path);
 
     private async Task<ThreadWorkspaceTarget> RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token,
-        bool suppressAutomaticRestore = false)
+        bool suppressAutomaticRestore = false, Func<ThreadWorkspaceTarget, CancellationToken, Task>? whenReady = null)
     {
         var target = CaptureThreadWorkspaceTarget(thread);
         if (target.Path is not { } path || !target.IsWorktree)
@@ -93,6 +94,7 @@ public sealed partial class MainWindowViewModel
 
             RequireTurnWorkspacePath(thread, target);
             SetTimelineWorkspace(target, ThreadWorkspacePhase.Unknown);
+            if (whenReady is not null) await whenReady(target, token);
             return target;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -113,28 +115,61 @@ public sealed partial class MainWindowViewModel
     private Task CleanProjectWorktreeAsync(ProjectOption project, ManagedProjectWorktree workspace) =>
         CleanProjectWorktreeAsync(project, workspace, automatic: false, _hostLifetime.Token);
 
-    private async Task CleanProjectWorktreeAsync(ProjectOption project, ManagedProjectWorktree workspace, bool automatic, CancellationToken token)
+    private sealed record WorktreeCleanupThread(string ThreadId, ThreadStatus Status, DateTimeOffset? Activity,
+        bool Settled, bool Archived, DateTimeOffset? SettledAt, int Turns);
+
+    private sealed record WorktreeCleanupObservation(ProjectConfiguration Configuration, WorktreeCleanupThread[] Threads);
+
+    private WorktreeCleanupThread[] ObserveCleanupThreads(IEnumerable<ThreadRecord> threads) =>
+        threads.Select(thread => new WorktreeCleanupThread(thread.ThreadId, thread.Status, thread.LastActivityAt,
+                thread.IsSettled, _archivedThreads.Contains(thread.ThreadId),
+                _threadUiStates.GetValueOrDefault(thread.ThreadId)?.SettledAt, thread.Turns.Count))
+            .OrderBy(thread => thread.ThreadId, StringComparer.Ordinal).ToArray();
+
+    private Task CleanProjectWorktreeAsync(ProjectOption project, ManagedProjectWorktree workspace, bool automatic, CancellationToken token) =>
+        CleanProjectWorktreeAsync(project, workspace, automatic, token, automatic
+            ? new WorktreeCleanupObservation(project.Configuration, ObserveCleanupThreads(WorktreeThreads(workspace.ProjectPath)))
+            : null);
+
+    private async Task CleanProjectWorktreeAsync(ProjectOption project, ManagedProjectWorktree workspace, bool automatic,
+        CancellationToken token, WorktreeCleanupObservation? observed)
     {
         await _worktreeMaintenance.WaitAsync(token);
         try
         {
             var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
-            var threads = WorktreeThreads(workspace.ProjectPath).ToArray();
-            if (!Projects.Contains(project) || _creatingThread ||
-                threads.Any(thread => IsRunning(thread) || _liveRuns.ContainsKey(thread.ThreadId) ||
-                    HasRunningAgentChildren(thread.ThreadId) || _queues.GetValueOrDefault(thread.ThreadId)?.Count > 0 ||
-                    automatic && (thread.ThreadId == ActiveThread?.ThreadId || thread.ThreadId == SideThread?.ThreadId)) ||
-                Terminals.Any(terminal => terminal.RemoteHost == machine.Host && terminal.WorkingDirectory is { } directory &&
-                    machine.Contains(workspace.Root, directory)))
-                throw new InvalidOperationException(UiText.T("工作树正在被会话或终端使用。"));
+            var threads = CheckRemovalStillAllowed();
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
             var manager = await WorktreeManagerForAsync(machine, timeout.Token);
-            await manager.RemoveAsync(workspace, project.Configuration, allowCustomCommand: true, timeout.Token, automatic);
+            await manager.RemoveAsync(workspace, project.Configuration, allowCustomCommand: true, timeout.Token, automatic,
+                observed is null ? null : async ct =>
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        _ = CheckRemovalStillAllowed();
+                    }, DispatcherPriority.Normal, ct);
+                });
             if (threads.Length == 0) PersistentEngine?.ForgetManagedWorktree(workspace.ProjectPath);
             _composerFiles = null;
             if (ActiveThread is { } active && threads.Any(thread => thread.ThreadId == active.ThreadId)) RefreshLiveInspector();
+
+            ThreadRecord[] CheckRemovalStillAllowed()
+            {
+                var current = WorktreeThreads(workspace.ProjectPath).ToArray();
+                if (observed is not null && (project.Configuration != observed.Configuration ||
+                    !ObserveCleanupThreads(current).SequenceEqual(observed.Threads)))
+                    throw new InvalidOperationException(UiText.T("检查期间会话活动或共享工作树已改变，已保留工作树。"));
+                if (!Projects.Contains(project) || _creatingThread ||
+                    current.Any(thread => IsRunning(thread) || _liveRuns.ContainsKey(thread.ThreadId) ||
+                        HasRunningAgentChildren(thread.ThreadId) || _queues.GetValueOrDefault(thread.ThreadId)?.Count > 0 ||
+                        automatic && (thread.ThreadId == ActiveThread?.ThreadId || thread.ThreadId == SideThread?.ThreadId)) ||
+                    Terminals.Any(terminal => terminal.RemoteHost == machine.Host && terminal.WorkingDirectory is { } directory &&
+                        machine.Contains(workspace.Root, directory)))
+                    throw new InvalidOperationException(UiText.T("工作树正在被会话或终端使用。"));
+                return current;
+            }
         }
         finally { _worktreeMaintenance.Release(); }
     }
@@ -193,6 +228,7 @@ public sealed partial class MainWindowViewModel
                                 now - settledActivity >= TimeSpan.FromDays(rule.WorktreeSettledDays);
                         }
 
+                        var observed = new WorktreeCleanupObservation(rule, ObserveCleanupThreads(threads));
                         var eligible = threads.Length == 0 ? rule.CleanupDeletedWorktrees : threads.All(PastRetention);
                         try
                         {
@@ -212,7 +248,7 @@ public sealed partial class MainWindowViewModel
                                 }
                             }
                             if (eligible)
-                                await CleanProjectWorktreeAsync(project, workspace, automatic: true, token);
+                                await CleanProjectWorktreeAsync(project, workspace, automatic: true, token, observed);
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
                             or System.ComponentModel.Win32Exception or System.Data.Common.DbException or OperationCanceledException)

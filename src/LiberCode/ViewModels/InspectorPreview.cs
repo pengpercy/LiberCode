@@ -1,3 +1,5 @@
+using LiberCode.Core.Terminal;
+using LiberCode.Core.Projects;
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -65,9 +67,11 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview) return;
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
-        if (IsGitLabTab) return;
+        if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
         {
+            StopStructuredDiff();
+            IsDiffLoading = false;
             ActiveInspectorFile = null;
             _liveFiles = [];
             _liveDiffLines = [];
@@ -91,7 +95,7 @@ public sealed partial class MainWindowViewModel
         else if (surface == "Diff")
         {
             InspectorWorkspaceStatus = "正在读取工作区改动…";
-            _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
+            QueueStructuredDiff(root, request);
         }
         else if (surface is "PR" or "Linked")
         {
@@ -167,8 +171,27 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    partial void OnIsRightPanelOpenChanged(bool value)
+    {
+        if (!value) ResetGitLabPanel();
+        if (!IsDiffTab || IsStaticPreview) return;
+        if (value)
+            RefreshLiveInspector();
+        else
+        {
+            ++_workspaceRequest; // Any already-in-flight result can no longer publish.
+            StopStructuredDiff();
+            IsDiffLoading = false;
+        }
+    }
+
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "Diff")
+        {
+            StopStructuredDiff();
+            IsDiffLoading = false;
+        }
         if (value != "Preview") ClearLiveLocalWeb(clearChoices: true);
         if (value != "GitLab") ResetGitLabPanel();
         if (value.Length > 0 && !_panelOrder.Contains(value))
@@ -210,6 +233,18 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
+    private async Task CloseInspectorTabAsync(InspectorTab tab)
+    {
+        if (tab.Id == "Files" && IsInspectorTextEditing && ActiveInspectorFile is { } file)
+        {
+            var scope = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(file) || CaptureInspectorEditKey() != scope)
+                return;
+            ResetInspectorTextEdit(keepDraft: false);
+        }
+        CloseInspectorTab(tab);
+    }
+
     private void CloseInspectorTab(InspectorTab tab)
     {
         var index = _panelOrder.IndexOf(tab.Id);
@@ -226,12 +261,15 @@ public sealed partial class MainWindowViewModel
         // predecessor is only used when the removed tab was the final slot.
         ActiveRightPanelTab = _panelOrder.Count == 0 ? "" : _panelOrder[Math.Min(index, _panelOrder.Count - 1)];
         if (_panelOrder.Count == 0 && IsRightPanelOpen)
-            ToggleRightPanel();
+            ToggleRightPanelCore();
     }
 
     [RelayCommand]
-    private void CloseFile(InlineFileReference file)
+    private async Task CloseFileAsync(InlineFileReference file)
     {
+        if (!OpenFiles.Contains(file) || !await FlushInspectorTextBeforeCloseAsync(file))
+            return;
+        // Saving can finish after the tab collection has changed.
         var index = OpenFiles.IndexOf(file);
         if (index < 0)
             return;
@@ -268,11 +306,93 @@ public sealed partial class MainWindowViewModel
         EnsureTerminal();
     }
 
+    private sealed record PendingTerminalWorktree(ProjectActionRoute Owner, CancellationTokenSource Cancellation);
+    private PendingTerminalWorktree? _pendingTerminalWorktree;
+
+    private bool TryRestoreTerminalWorktree()
+    {
+        if (IsStaticPreview || ActiveThread is not { } thread || _archivedThreads.Contains(thread.ThreadId))
+            return false;
+        var owner = CurrentInteractiveTerminalRoute();
+        if (owner.Host is not null) return false;
+        // Restore may create the directory before Git has finished checking out
+        // its files. Another open must still wait for the in-progress restore.
+        if (_pendingTerminalWorktree is { } current && current.Owner.Matches(owner)) return true;
+        if (Directory.Exists(owner.Checkout)) return false;
+        var target = CaptureThreadWorkspaceTarget(thread);
+        if (target is not { Host: null, IsWorktree: true, Path: { } path } ||
+            !ProjectWorkspace.PathComparer.Equals(path, owner.Checkout) || PersistentEngine is not { } store)
+            return false;
+        try
+        {
+            if (store.ReadManagedWorktree(path) is not { } record || !target.AllowsManagedWorktree(record))
+                return false;
+        }
+        catch (System.Data.Common.DbException)
+        {
+            ShowInspectorFeedback("无法准备当前会话的工作区。");
+            return true;
+        }
+
+        _pendingTerminalWorktree?.Cancellation.Cancel();
+
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        cancellation.CancelAfter(TimeSpan.FromMinutes(3));
+        var request = new PendingTerminalWorktree(owner, cancellation);
+        _pendingTerminalWorktree = request;
+        ActiveTerminal = null;
+        _ = RestoreAndOpenTerminalAsync(thread, request);
+        return true;
+    }
+
+    private async Task RestoreAndOpenTerminalAsync(ThreadRecord thread, PendingTerminalWorktree request)
+    {
+        try
+        {
+            await RestoreWorktreeBeforeTurnAsync(thread, request.Cancellation.Token, whenReady: async (target, token) =>
+            {
+                var terminal = await Dispatcher.UIThread.InvokeAsync<TerminalTab?>(() =>
+                {
+                    if (!ReferenceEquals(_pendingTerminalWorktree, request) ||
+                        !request.Owner.Matches(CurrentInteractiveTerminalRoute()) ||
+                        (!IsTerminalOpen && !(IsRightPanelOpen && IsInspectorTerminal)) ||
+                        !Directory.Exists(target.Path))
+                        return null;
+                    var opened = CreateDetachedTerminal();
+                    ActiveTerminal = opened;
+                    return opened;
+                }, DispatcherPriority.Normal, token);
+                if (terminal is null) return;
+                // A restored checkout stays leased until the actual PTY startup
+                // finishes. Never hand the shell a different working directory.
+                try { await terminal.WaitForStartupAsync(token); }
+                catch (TerminalLaunchException) { /* The terminal presents the startup failure. */ }
+            });
+        }
+        catch (OperationCanceledException) when (request.Cancellation.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException
+            or ArgumentException or System.ComponentModel.Win32Exception or System.Data.Common.DbException)
+        {
+            if (ReferenceEquals(_pendingTerminalWorktree, request) &&
+                request.Owner.Matches(CurrentInteractiveTerminalRoute()))
+                ShowInspectorFeedback("无法准备当前会话的工作区。");
+        }
+        finally
+        {
+            if (ReferenceEquals(_pendingTerminalWorktree, request)) _pendingTerminalWorktree = null;
+            request.Cancellation.Dispose();
+        }
+    }
+
     private void EnsureTerminal()
     {
+        if (TryRestoreTerminalWorktree()) return;
         var host = CurrentProject?.Configuration.RemoteHost;
-        if (ActiveTerminal is { } active && active.RemoteHost == host && CanShowActionTerminal(active)) return;
-        if (Terminals.LastOrDefault(item => item.RemoteHost == host && CanShowActionTerminal(item)) is { } matching)
+        bool CanReuse(TerminalTab item) => CanShowActionTerminal(item) &&
+            (item.InteractiveRoute is not null || item.RemoteHost == host);
+
+        if (ActiveTerminal is { } active && CanReuse(active)) return;
+        if (Terminals.LastOrDefault(CanReuse) is { } matching)
             ActiveTerminal = matching;
         else
             CreateTerminal();

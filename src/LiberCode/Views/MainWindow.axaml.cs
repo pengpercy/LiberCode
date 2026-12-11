@@ -89,6 +89,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
         DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
@@ -585,14 +586,14 @@ public partial class MainWindow : Window
 
     private void TitleBarPointerPressed(object? sender, PointerPressedEventArgs args) => MoveTitleBar(this, args);
 
-    private void OpenInspectorPanelFromMenu(object? sender, RoutedEventArgs args)
+    private async void OpenInspectorPanelFromMenu(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { Tag: string panelId } && DataContext is MainWindowViewModel workspace)
-            workspace.SelectInspectorTabCommand.Execute(panelId);
         AddPanelButton.Flyout?.Hide();
+        if (sender is Button { Tag: string panelId } && DataContext is MainWindowViewModel workspace)
+            await workspace.SelectInspectorTabFromUserAsync(panelId);
     }
 
-    private void HandleInspectorTabPointerPressed(object? sender, PointerPressedEventArgs args)
+    private async void HandleInspectorTabPointerPressed(object? sender, PointerPressedEventArgs args)
     {
         if (sender is not Control { DataContext: InspectorTab tab } || DataContext is not MainWindowViewModel workspace)
             return;
@@ -607,8 +608,8 @@ public partial class MainWindow : Window
         }
         else if (props.IsLeftButtonPressed)
         {
-            workspace.SelectInspectorTabCommand.Execute(tab.Id);
             args.Handled = true;
+            await workspace.SelectInspectorTabFromUserAsync(tab.Id);
         }
     }
     private void PreviousThread(object? sender, RoutedEventArgs args) => StepThread(-1);

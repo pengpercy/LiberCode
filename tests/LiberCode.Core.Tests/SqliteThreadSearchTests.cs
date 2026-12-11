@@ -10,6 +10,54 @@ namespace LiberCode.Core.Tests;
 public sealed class SqliteThreadSearchTests
 {
     [Fact]
+    public void CorruptSearchRowsDoNotHideOlderValidThreadsAndReturnWhenRestored()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-search-corruption-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
+            using var store = new SqliteOrchestrationEngine(path);
+            var valid = store.CreateThread("local", "Local", "Valid thread", model);
+            store.AppendTurn(valid.ThreadId, "recoveryneedle", "visible reply", model);
+            var repairable = store.CreateThread("local", "Local", "Repairable thread", model);
+            store.AppendTurn(repairable.ThreadId, "recoveryneedle", "original answer", model);
+            var saved = store.GetThread(repairable.ThreadId)!;
+
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false }.ToString());
+            connection.Open();
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    UPDATE threads SET payload_json = '{not json', updated_at = '2040' WHERE thread_id = $repairId;
+                    WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM rows WHERE n < 55)
+                    INSERT INTO threads(thread_id, project_id, title, updated_at, payload_json)
+                    SELECT 'damaged:' || n, 'local', 'Corrupt fixture', '2041', '{not json' FROM rows;
+                    INSERT INTO threads_fts(thread_id, title, content)
+                    SELECT thread_id, title, 'recoveryneedle' FROM threads WHERE thread_id LIKE 'damaged:%';
+                    """;
+                command.Parameters.AddWithValue("$repairId", repairable.ThreadId);
+                command.ExecuteNonQuery();
+            }
+            Assert.Equal(valid.ThreadId, Assert.Single(store.SearchThreads("recoveryneedle")).ThreadId);
+
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE threads SET payload_json = $payload WHERE thread_id = $id;";
+                command.Parameters.AddWithValue("$id", repairable.ThreadId);
+                command.Parameters.AddWithValue("$payload", System.Text.Json.JsonSerializer.Serialize(
+                    saved, LiberCodeJsonContext.Default.ThreadRecord));
+                Assert.Equal(1, command.ExecuteNonQuery());
+            }
+            store.AppendTurn(repairable.ThreadId, "restoredneedle", "new visible answer", model);
+            Assert.Equal(repairable.ThreadId, Assert.Single(store.SearchThreads("restoredneedle")).ThreadId);
+            Assert.Equal(2, store.SearchThreads("recoveryneedle").Count);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void TopMatchesDeduplicateBeforeCapAndKeepActivityAndFtsTieOrderingAcrossReopen()
     {
         var root = Directory.CreateTempSubdirectory("libercode-fts-equivalence-");

@@ -322,8 +322,20 @@ public sealed partial class MainWindowViewModel
             _ = RunProjectLifecycleActionAsync(project, route, action, propagateFailure: false);
     }
 
-    private bool CanShowActionTerminal(TerminalTab terminal) => terminal.LifecycleRoute is not { } route ||
-        (CurrentProject is { } project && route.Matches(CurrentProjectActionRoute(project)));
+    private ProjectActionRoute CurrentInteractiveTerminalRoute() =>
+        new(CurrentProject?.Id ?? "", ActiveThread?.ThreadId, InspectorWorkingDirectory,
+            CurrentProject?.Configuration.RemoteHost);
+
+    private bool CanShowActionTerminal(TerminalTab terminal)
+    {
+        if (terminal.LifecycleRoute is { } action)
+            return CurrentProject is { } project && action.Matches(CurrentProjectActionRoute(project));
+        var current = CurrentInteractiveTerminalRoute();
+        if (terminal.InteractiveRoute is { } shell) return shell.Matches(current);
+        return terminal.WorkingDirectory is not { } directory ||
+            (terminal.RemoteHost == current.Host &&
+             (current.Host is null ? ProjectWorkspace.PathComparer : StringComparer.Ordinal).Equals(directory, current.Checkout));
+    }
 
     private bool LifecycleActionIsCurrent(ProjectActionRoute route, ProjectAction action) =>
         route is { Host: null, ThreadId: { Length: > 0 } thread } &&

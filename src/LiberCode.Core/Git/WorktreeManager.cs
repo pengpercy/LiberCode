@@ -1,9 +1,13 @@
 using LiberCode.Core.Projects;
-using System.Text;
 
 namespace LiberCode.Core.Git;
 
-public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null);
+public enum WorktreeDiscoveryFailure { NotARepository, Unavailable }
+
+public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null)
+{
+    public WorktreeDiscoveryFailure? DiscoveryFailure { get; init; }
+}
 
 public sealed class WorktreeManager(ProjectMachine? machine = null)
 {
@@ -19,6 +23,10 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
     public Task<IReadOnlyList<GitWorktreeEntry>> ListAsync(string repoRoot, CancellationToken ct = default) =>
         _git.ListWorktreesAsync(repoRoot, ct);
 
+    internal const string MissingBaseMessage =
+        "The worktree base is unavailable. Choose an existing branch, tag, or commit and try again.";
+    internal const string InvalidBranchNameMessage = "Choose a valid Git branch name.";
+
     public async Task<WorktreeCreationResult> CreateWorktreeAsync(
         string repoRoot,
         string branchName,
@@ -30,11 +38,27 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         string? destination = null,
         bool existingBranch = false)
     {
-        var git = await RunGitAsync(repoRoot, ["rev-parse", "--show-toplevel", "--show-prefix"], ct);
+        const string verifyCheckout = "Could not verify the Git checkout. Check the folder and try again.";
+        if (!_machine.IsRemote && !Directory.Exists(repoRoot))
+            return new(false, repoRoot, branchName, verifyCheckout) { DiscoveryFailure = WorktreeDiscoveryFailure.Unavailable };
+        var git = await _machine.RunAsync(repoRoot, "git", ["rev-parse", "--show-toplevel", "--show-prefix"], ct,
+            environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
         var location = git.StdOut.Split('\n');
-        if (git.ExitCode != 0 || location.Length < 2) return new(false, repoRoot, branchName, git.StdErr.Trim());
+        if (git.ExitCode != 0 || location.Length < 2)
+        {
+            var noRepository = git.ExitCode != 0 && git.StdErr.StartsWith("fatal: not a git repository", StringComparison.Ordinal);
+            return new(false, repoRoot, branchName, noRepository
+                ? "This folder is not a Git repository. Select a Git checkout and try again."
+                : verifyCheckout)
+            {
+                DiscoveryFailure = noRepository ? WorktreeDiscoveryFailure.NotARepository : WorktreeDiscoveryFailure.Unavailable
+            };
+        }
         var gitRoot = location[0].TrimEnd('\r');
         var relativeProject = location[1].TrimEnd('\r');
+        if (relativeProject.Length > 0 &&
+            !await IsTrackedProjectDirectoryAsync(repoRoot, ct))
+            return new(false, repoRoot, branchName, UntrackedProjectDirectoryMessage(repoRoot, gitRoot));
         // Linked checkouts share refs and registration metadata. Serialize the
         // whole validated add/initialization/rollback on that common directory.
         var admission = await AdmitMutationAsync(gitRoot, ct);
@@ -42,16 +66,33 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         if (!admission.Allowed)
             return new(false, repoRoot, branchName, "Could not verify the local Git common directory.");
         ct.ThrowIfCancellationRequested();
-        var safeBranch = SanitizeBranchSegment(branchName);
+        if (!await IsExactBranchNameAsync(gitRoot, branchName, ct))
+            return new(false, repoRoot, branchName, InvalidBranchNameMessage);
+        var safeBranch = branchName;
         var root = worktreesRoot ?? _machine.Resolve(".libercode/worktrees", await _machine.HomeAsync(ct));
-        var targetPath = destination ?? _machine.Resolve($"{safeBranch}-{Guid.NewGuid().ToString("N")[..8]}", root);
+        if (!_machine.IsAbsolute(root))
+            return new(false, repoRoot, safeBranch, "The worktrees directory must be an absolute folder on this machine.");
+        root = _machine.Resolve(root, root);
+        if (_machine.Parent(root) is null)
+            return new(false, repoRoot, safeBranch, "The worktrees directory must not be a drive root.");
+        var targetPath = destination;
+        if (targetPath is null)
+        {
+            var repository = GitNamingPolicy.FormatGeneratedBranchName(_machine.Name(gitRoot)).Replace('/', '-');
+            if (OperatingSystem.IsWindows() && !_machine.IsRemote && IsWindowsDeviceName(repository))
+                repository = "repo-" + repository;
+            var branchSlug = GitNamingPolicy.FormatGeneratedBranchName(safeBranch).Replace('/', '-');
+            var repositoryDirectory = _machine.Resolve(repository, root);
+            targetPath = _machine.Resolve($"{branchSlug}-{Guid.NewGuid().ToString("N")[..16]}", repositoryDirectory);
+        }
         await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
         if ((await _machine.EntryAsync(targetPath, ct)).Exists)
             return new(false, targetPath, safeBranch, $"The checkout path is occupied: {targetPath}");
-        await _machine.MakeDirectoryAsync(root, ct);
-
         if (existingBranch)
             baseRef = safeBranch;
+        var expectedTip = await ResolveCommitAsync(gitRoot, baseRef ?? "HEAD", ct);
+        if (expectedTip is null)
+            return new(false, targetPath, safeBranch, MissingBaseMessage);
         string? patterns = null;
         if (sparsePatternsPath is not null)
         {
@@ -62,9 +103,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 return new(false, targetPath, safeBranch, patternFile.StdErr.Trim());
             patterns = patternFile.StdOut;
         }
-        var expectedTip = await ResolveCommitAsync(gitRoot, baseRef ?? "HEAD", ct);
-        if (expectedTip is null)
-            return new(false, targetPath, safeBranch, "Could not resolve the worktree's base commit.");
+        await _machine.MakeDirectoryAsync(root, ct);
         var args = new List<string> { "worktree", "add" };
         if (patterns is not null) args.Add("--no-checkout");
         if (existingBranch)
@@ -91,6 +130,10 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         var ready = false;
         try
         {
+            // Git may have completed while the caller cancelled just before
+            // receiving the checkout. We now own this add and may run the
+            // existing ownership-checked rollback instead of claiming it.
+            ct.ThrowIfCancellationRequested();
             if (patterns is not null)
             {
                 var sparse = await RunGitAsync(targetPath, ["sparse-checkout", "set", "--no-cone", "--stdin"], ct, patterns);
@@ -111,6 +154,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             var projectPath = _machine.Resolve(relativeProject, targetPath);
             if (!await _machine.DirectoryExistsAsync(projectPath, ct))
                 return new(false, projectPath, safeBranch, "The selected branch does not contain the project folder.");
+            ct.ThrowIfCancellationRequested();
             ready = true;
             return new(true, projectPath, safeBranch);
         }
@@ -177,6 +221,16 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         ct.ThrowIfCancellationRequested();
         return await RunGitAsync(repoRoot, ["branch", "-D", "--", branch], ct);
     }
+
+    internal async Task<bool> IsTrackedProjectDirectoryAsync(string directory, CancellationToken ct)
+    {
+        // Git interprets ./ relative to the physical working directory, including symlink aliases.
+        var result = await RunGitAsync(directory, ["cat-file", "-t", "HEAD:./"], ct);
+        return result.ExitCode == 0 && result.StdOut.Trim() == "tree";
+    }
+
+    internal static string UntrackedProjectDirectoryMessage(string directory, string? repository) =>
+        $"Cannot create a worktree from '{directory}': it is not tracked by Git repository '{repository ?? "an ancestor folder"}'.";
 
     public async Task<string?> ResolveCommitAsync(string repoRoot, string reference, CancellationToken ct)
     {
@@ -343,6 +397,11 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return await RemoveWorktreeCoreAsync(repoRoot, worktreePath, force, ct);
     }
 
+    private static bool IsWindowsDeviceName(string name) =>
+        name is "con" or "prn" or "aux" or "nul" ||
+        name.Length == 4 && (name.StartsWith("com", StringComparison.Ordinal) || name.StartsWith("lpt", StringComparison.Ordinal)) &&
+        name[3] is >= '1' and <= '9';
+
     private async Task<bool> RemoveWorktreeCoreAsync(string repoRoot, string worktreePath, bool force, CancellationToken ct)
     {
         var args = force
@@ -375,17 +434,11 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return (false, null);
     }
 
-    private static string SanitizeBranchSegment(string input)
+    internal async Task<bool> IsExactBranchNameAsync(string repository, string branch, CancellationToken token)
     {
-        var sb = new StringBuilder(input.Length);
-        foreach (var ch in input.Trim())
-        {
-            if (char.IsLetterOrDigit(ch) || ch is '-' or '_' or '/')
-                sb.Append(ch);
-            else if (ch == ' ')
-                sb.Append('-');
-        }
-        return sb.Length > 0 ? sb.ToString().Trim('/') : $"wt-{DateTime.UtcNow:yyyyMMddHHmmss}";
+        if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-') || branch.Any(char.IsControl)) return false;
+        var verified = await RunGitAsync(repository, ["check-ref-format", "--branch", branch], token);
+        return verified.ExitCode == 0 && verified.StdOut.TrimEnd('\r', '\n') == branch;
     }
 
     private Task<(int ExitCode, string StdOut, string StdErr)> RunGitAsync(

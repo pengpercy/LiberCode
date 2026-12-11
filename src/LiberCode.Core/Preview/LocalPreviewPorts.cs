@@ -38,7 +38,7 @@ public static class LocalPreviewPorts
 
     public static PreviewTerminalOwner? Pin(int pid) => ReadProcessStamp(pid)?.Identity;
 
-    private sealed record ProcessStamp(PreviewTerminalOwner Identity, int Parent);
+    internal sealed record ProcessStamp(PreviewTerminalOwner Identity, int Parent);
 
     private static ProcessStamp? ReadProcessStamp(int pid)
     {
@@ -89,7 +89,7 @@ public static class LocalPreviewPorts
     {
         ct.ThrowIfCancellationRequested();
         if (Pin(proof.Root.Pid) != proof.Root || Pin(proof.Process.Pid) != proof.Process ||
-            !BelongsToOwner(proof.Process, proof.Root, ct) || !RunsInCheckout(proof.Process, proof.Checkout) ||
+            !BelongsToOwner(proof.Process, proof.Root, ReadProcessStamp, ct) || !RunsInCheckout(proof.Process, proof.Checkout) ||
             !ReadSocketDescriptors(proof.Process.Pid, ct).Contains(proof.Inode)) return false;
         var sockets = ReadListeners(proof.Root.Pid);
         return sockets.TryGetValue(proof.Inode, out var endpoint) && endpoint.Port == proof.Port &&
@@ -103,7 +103,8 @@ public static class LocalPreviewPorts
                 entry.Value.Address.Equals(IPAddress.IPv6Any) ||
                 entry.Value.Address.IsIPv4MappedToIPv6 && entry.Value.Address.MapToIPv4().Equals(owned.Address)));
 
-    private static bool BelongsToOwner(PreviewTerminalOwner process, PreviewTerminalOwner root, CancellationToken ct)
+    internal static bool BelongsToOwner(PreviewTerminalOwner process, PreviewTerminalOwner root,
+        Func<int, ProcessStamp?> read, CancellationToken ct)
     {
         // After discovery, validate only the pinned process's ancestor chain.
         // The idle liveness check never walks the machine's process table.
@@ -112,9 +113,10 @@ public static class LocalPreviewPorts
         while (visited.Count < MaxProcesses && visited.Add(current.Pid))
         {
             ct.ThrowIfCancellationRequested();
-            if (ReadProcessStamp(current.Pid) is not { } child || child.Identity != current) return false;
+            if (read(current.Pid) is not { } child || child.Identity != current) return false;
             if (current == root) return true;
-            if (Pin(child.Parent) is not { } parent) return false;
+            if (read(child.Parent)?.Identity is not { } parent ||
+                !CanBelongToParent(child.Identity, parent)) return false;
             current = parent;
         }
         return false;
@@ -127,23 +129,37 @@ public static class LocalPreviewPorts
         // Fall back once to bounded process parent/start identifiers, never
         // inspect an unrelated process's file descriptors or send any probes.
         var tree = rootChildren is null ? ReadParentIndex(ct) : null;
+        return ReadTreeFromSnapshot(root, ReadProcessStamp, Children, ct);
+
+        int[] Children(int pid) => tree is not null ? tree.GetValueOrDefault(pid) ?? [] :
+            pid == root.Pid ? rootChildren ?? [] : ReadChildren(pid) ?? [];
+    }
+
+    internal static IEnumerable<PreviewTerminalOwner> ReadTreeFromSnapshot(PreviewTerminalOwner root,
+        Func<int, ProcessStamp?> read, Func<int, int[]> childrenFor, CancellationToken ct)
+    {
         var visited = new HashSet<int>();
         var queue = new Queue<PreviewTerminalOwner>();
         queue.Enqueue(root);
         while (queue.TryDequeue(out var process) && visited.Count < MaxProcesses)
         {
             ct.ThrowIfCancellationRequested();
-            if (!visited.Add(process.Pid) || Pin(process.Pid) != process) continue;
-            var children = tree is not null ? tree.GetValueOrDefault(process.Pid) ?? [] :
-                process == root ? rootChildren ?? [] : ReadChildren(process.Pid) ?? [];
-            if (Pin(process.Pid) != process) continue;
+            if (!visited.Add(process.Pid) || read(process.Pid)?.Identity != process) continue;
+            var children = childrenFor(process.Pid);
+            if (read(process.Pid)?.Identity != process) continue;
             yield return process;
             foreach (var child in children)
                 if (queue.Count + visited.Count < MaxProcesses && !visited.Contains(child) &&
-                    ReadProcessStamp(child) is { } pinned && pinned.Parent == process.Pid)
+                    read(child) is { } pinned && pinned.Parent == process.Pid &&
+                    CanBelongToParent(pinned.Identity, process))
                     queue.Enqueue(pinned.Identity);
         }
     }
+
+    // A child cannot predate the current incarnation of its parent.
+    // Equal ticks are valid because the process clock has limited granularity.
+    private static bool CanBelongToParent(PreviewTerminalOwner child, PreviewTerminalOwner parent) =>
+        child.StartTicks >= parent.StartTicks;
 
     private static int[]? ReadChildren(int pid)
     {

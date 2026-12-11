@@ -30,7 +30,7 @@ public sealed partial class SqliteOrchestrationEngine
             }
             if (index < 0) return null;
             var target = source.Turns[index];
-            if (!ComposerPromptHistory.CanRecall(target) || target.UserMessage != expectedPrompt) return null;
+            if (target.IsInherited || !ComposerPromptHistory.CanRecall(target) || target.UserMessage != expectedPrompt) return null;
 
             var selection = target.Execution?.Selection ?? source.Turns.Take(index).LastOrDefault(row =>
                 row.Execution is { Started: true })?.Execution?.Selection ?? source.Selection;
@@ -74,7 +74,7 @@ public sealed partial class SqliteOrchestrationEngine
         // queued/delivered receipts, or reply links into the source thread.
         return turn with
         {
-            TurnId = $"turn:{Guid.NewGuid():N}", UserMessage = user, AssistantMarkdown = answer,
+            TurnId = $"turn:{Guid.NewGuid():N}", IsInherited = true, UserMessage = user, AssistantMarkdown = answer,
             WorkedDurationLabel = "", Activities = [], ReferencedFiles = [], Attachments = null, Execution = null,
             Notices = null, WorkLog = null, ReplyTo = null
         };

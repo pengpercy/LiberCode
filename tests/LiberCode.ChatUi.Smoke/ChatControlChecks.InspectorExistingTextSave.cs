@@ -1,0 +1,550 @@
+using System.Reflection;
+using System.Text;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
+using LiberCode.Core.Preview;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false)
+    {
+        var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
+        SqliteOrchestrationEngine? engine = null;
+        MainWindowViewModel? workspace = null;
+        Window? window = null;
+        try
+        {
+            engine = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "test.db"));
+            var root = fixture.CreateSubdirectory("checkout").FullName;
+            const string project = "save-fixture";
+            engine.WriteSetting($"project.location:{project}", root);
+            var thread = engine.CreateThread(project, "Fixture", "Save an existing file", Selection);
+            var target = Path.Combine(root, cancelAfterAutosave ? "README.md" : " plan.txt");
+            var neighbor = Path.Combine(root, "plan.txt");
+            var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            File.WriteAllText(target, "旧内容\n", utf8Bom);
+            File.WriteAllText(neighbor, "untouched");
+
+            var vm = new MainWindowViewModel(engine) { ActiveThread = thread };
+            workspace = vm;
+            RightPanelTabs inspector;
+            if (tabFlush || hideFlush)
+            {
+                var main = new MainWindow { Width = 1180, Height = 690, DataContext = vm };
+                window = main;
+                inspector = main.FindControl<RightPanelTabs>("Inspector")!;
+                if (tabFlush) vm.SelectInspectorTabCommand.Execute("Diff");
+            }
+            else
+            {
+                inspector = new RightPanelTabs { DataContext = vm };
+                window = new Window { Width = 810, Height = 585, DataContext = vm, Content = inspector };
+            }
+            window.Show();
+            vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+            Await(() => vm.InspectorFileText.Contains("旧内容", StringComparison.Ordinal), "existing text is visible in the real file preview");
+            var edit = inspector.FindControl<Button>("EditInspectorText");
+            Require(edit is { IsEffectivelyVisible: true, IsEnabled: true }, "an existing local text file offers native editing");
+            Click(window, edit!);
+            var editor = inspector.FindControl<TextBox>("InspectorTextEditor");
+            var save = inspector.FindControl<Button>("SaveInspectorText");
+            Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
+            Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (hideFlush)
+            {
+                const string pending = "flush before closing the inspector";
+                editor.Text = pending;
+                var hidden = false;
+                var savedWhenHidden = false;
+                void WatchPanel(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.IsRightPanelOpen) || vm.IsRightPanelOpen || hidden) return;
+                    hidden = true;
+                    savedWhenHidden = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchPanel;
+                try
+                {
+                    var closeInspector = window.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && AutomationProperties.GetName(button) is "关闭右侧检查器" or "Close right sidebar");
+                    Click(window, closeInspector, settleMs: 0);
+                    Await(() => hidden, "the actual close-inspector button hides the panel");
+                }
+                finally { vm.PropertyChanged -= WatchPanel; }
+                Require(savedWhenHidden && !vm.IsInspectorTextEditing,
+                    "closing the inspector saves the pending edit before its editor disappears");
+                Require(File.ReadAllText(neighbor) == "untouched", "closing the inspector changes no adjacent record");
+                return;
+            }
+
+            if (tabFlush)
+            {
+                const string pending = "flush before switching inspector surfaces";
+                editor.Text = pending;
+                var switched = false;
+                var savedAtSwitch = false;
+                void WatchTab(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.ActiveRightPanelTab) || !vm.IsDiffTab || switched) return;
+                    switched = true;
+                    savedAtSwitch = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchTab;
+                try
+                {
+                    var tab = window.GetVisualDescendants().OfType<Border>().Single(candidate =>
+                        candidate.IsEffectivelyVisible && candidate.Classes.Contains("inspectorTabChip") &&
+                        candidate.DataContext is InspectorTab { Id: "Diff" });
+                    var point = Center(tab, window);
+                    window.MouseMove(point);
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    Await(() => switched, "clicking the real Diff chip switches the native inspector surface");
+                }
+                finally { vm.PropertyChanged -= WatchTab; }
+                Require(savedAtSwitch, "clicking another inspector tab writes the pending draft before hiding Files");
+                Require(File.ReadAllText(neighbor) == "untouched", "switching tabs never changes the adjacent file");
+                return;
+            }
+
+            if (threadNavigationFlush)
+            {
+                const string pending = "pending until sidebar conversation selection";
+                const string external = "external changes must survive";
+                const string draft = "still pending after conflict";
+                var other = engine.CreateThread(project, "Fixture", "Switch conversation now", Selection);
+                var flushedBeforeSwitch = false;
+                void WatchThread(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == nameof(vm.ActiveThread) && vm.ActiveThread?.ThreadId == other.ThreadId)
+                        flushedBeforeSwitch = File.ReadAllText(target) == pending;
+                }
+                editor.Text = pending;
+                vm.PropertyChanged += WatchThread;
+                try
+                {
+                    vm.SelectThreadCommand.Execute(other);
+                    Await(() => vm.ActiveThread?.ThreadId == other.ThreadId, "the ordinary sidebar selection completed");
+                }
+                finally { vm.PropertyChanged -= WatchThread; }
+                Require(flushedBeforeSwitch, "The closing file is saved before the selected conversation changes.");
+                Require(File.ReadAllBytes(target).AsSpan().StartsWith(Encoding.UTF8.Preamble),
+                    "saving during selection keeps the existing BOM");
+
+                vm.SelectThreadCommand.Execute(thread);
+                Await(() => vm.ActiveThread?.ThreadId == thread.ThreadId, "the original conversation can be selected again");
+                vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "the saved file can be reopened");
+                Click(window, edit!);
+                Await(() => editor.IsEffectivelyVisible && editor.Text == pending, "the freshly saved content is the editor baseline");
+                File.WriteAllText(target, external, utf8Bom);
+                editor.Text = draft;
+                vm.SelectThreadCommand.Execute(other);
+                var conflictStatus = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                Await(() => conflictStatus.Text?.Contains("未覆盖", StringComparison.Ordinal) == true ||
+                    conflictStatus.Text?.Contains("not overwritten", StringComparison.Ordinal) == true,
+                    "navigation surfaces a real external write conflict");
+                Require(vm.ActiveThread?.ThreadId == thread.ThreadId && editor.IsEffectivelyVisible && editor.Text == draft &&
+                    File.ReadAllText(target) == external, "conflict does not lose the active draft or overwrite the other writer");
+                return;
+            }
+
+            if (rejoinQueuedSave)
+            {
+                const string first = "first confirmed write";
+                const string queued = "queued when leaving";
+                const string newest = "newest reopened edit";
+                var landed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var writes = new List<string>();
+                Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer = DelayFirstReceiptAsync;
+                typeof(MainWindowViewModel).GetField("_writeInspectorText", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(vm, writer);
+                try
+                {
+                    editor.Text = first;
+                    Await(() => landed.Task.IsCompleted && File.ReadAllText(target) == first &&
+                        vm.IsSavingInspectorText, "previous verified write reached the actual local file before its receipt");
+                    if (typeWhileSaving)
+                    {
+                        editor.Focus();
+                        editor.SelectAll();
+                        window.KeyTextInput(queued);
+                        Pump(50);
+                        Require(editor.Text == queued, "Typing continues during a background native autosave.");
+                    }
+                    else
+                    {
+                        // Exercise the coordinator's rejoin even on the old UI that blocked typing.
+                        editor.Text = queued;
+                    }
+                    var other = engine.CreateThread(project, "Fixture", "Retire the first editor", Selection);
+                    vm.ActiveThread = other;
+                    Require(!vm.IsInspectorTextEditing, "leaving stores the newer queued draft");
+                    vm.ActiveThread = thread;
+                    vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                    Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "the former file is reopened");
+                    Click(window, edit!);
+                    release.TrySetResult();
+                    Await(() => editor.IsEffectivelyVisible && editor.Text == queued, "the unsaved queued draft survived the rejoin");
+                    editor.Text = newest;
+                    Await(() => File.ReadAllText(target) == newest, "The newest rejoined edit reaches disk after its prior pending write.");
+                    Require(writes.SequenceEqual(new[] { first, newest }) &&
+                        File.ReadAllBytes(target).AsSpan().StartsWith(Encoding.UTF8.Preamble),
+                        "the final edit skips the superseded value and preserves the real file's UTF-8 BOM");
+                }
+                finally { release.TrySetResult(); }
+                return;
+
+                async Task<WorkspaceTextSaveOutcome> DelayFirstReceiptAsync(WorkspaceTextSnapshot snapshot,
+                    string content, CancellationToken token)
+                {
+                    writes.Add(content);
+                    var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                    if (writes.Count == 1)
+                    {
+                        landed.TrySetResult();
+                        await release.Task;
+                    }
+                    return outcome;
+                }
+            }
+
+            if (rejoinCompletedSave)
+            {
+                const string committed = "committed during inspector switch";
+                var wrote = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var calls = 0;
+                Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer = DelayFirstReceiptAsync;
+                typeof(MainWindowViewModel).GetField("_writeInspectorText",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, writer);
+                try
+                {
+                    editor.Text = committed;
+                    Await(() => wrote.Task.IsCompleted && File.ReadAllText(target) == committed && vm.IsSavingInspectorText,
+                        "the first write reaches disk before its completion reaches the editor");
+                    var other = engine.CreateThread(project, "Fixture", "Switch away temporarily", Selection);
+                    vm.ActiveThread = other;
+                    Require(!vm.IsInspectorTextEditing, "leaving the original thread shelves its draft");
+                    release.TrySetResult();
+                    Pump(80);
+
+                    vm.ActiveThread = thread;
+                    vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                    Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "reopening the original file joins its existing edit scope");
+                    Click(window, edit!);
+                    Await(() => editor.IsEffectivelyVisible && editor.Text == committed, "the reopened editor shows the committed draft");
+                    Pump(700);
+                    var notice = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                    Require(calls == 1 && string.IsNullOrEmpty(notice.Text),
+                        "rejoining a draft already present on disk does not retry it or report a false conflict");
+                    editor.Text = "new edit after rejoining";
+                    Await(() => File.ReadAllText(target) == "new edit after rejoining",
+                        "the next edit saves against the actual current snapshot");
+                    Require(calls == 2, "only a genuinely new edit writes again");
+                }
+                finally { release.TrySetResult(); }
+                return;
+
+                async Task<WorkspaceTextSaveOutcome> DelayFirstReceiptAsync(WorkspaceTextSnapshot snapshot,
+                    string content, CancellationToken token)
+                {
+                    var first = ++calls == 1;
+                    var outcome = await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                    if (first)
+                    {
+                        wrote.TrySetResult();
+                        await release.Task;
+                    }
+                    return outcome;
+                }
+            }
+
+            if (switchFlush)
+            {
+                const string pending = "first file pending before opening another file";
+                editor.Text = pending;
+                var switched = false;
+                var savedWhenSwitched = false;
+                void WatchSelection(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.ActiveInspectorFile) || vm.ActiveInspectorFile?.FullPath != neighbor || switched)
+                        return;
+                    switched = true;
+                    savedWhenSwitched = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchSelection;
+                try
+                {
+                    vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(neighbor), neighbor, null, "", ""));
+                    Await(() => switched, "opening another local file changes the actual native selection");
+                }
+                finally { vm.PropertyChanged -= WatchSelection; }
+                Require(savedWhenSwitched, "opening another file flushes the previous draft before switching selection");
+                Require(File.ReadAllText(neighbor) == "untouched", "the destination file is not modified by the previous editor");
+                Await(() => vm.InspectorFileText.Contains("untouched", StringComparison.Ordinal),
+                    "the newly selected file shows its own content");
+                return;
+            }
+
+            if (backFlush)
+            {
+                const string pending = "save before returning";
+                editor.Text = pending;
+                var hidViewer = false;
+                var savedWhenLeaving = false;
+                void WatchTree(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (e.PropertyName != nameof(vm.IsFileViewerVisible) || vm.IsFileViewerVisible || hidViewer) return;
+                    hidViewer = true;
+                    savedWhenLeaving = File.ReadAllText(target) == pending;
+                }
+                vm.PropertyChanged += WatchTree;
+                try
+                {
+                    Click(window, BackButton(), settleMs: 0);
+                    Await(() => hidViewer, "the real Back button returns to the Files tree");
+                }
+                finally { vm.PropertyChanged -= WatchTree; }
+                Require(savedWhenLeaving, "Back flushes the pending editor draft before showing the tree");
+
+                vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "reopening the file returns to clean preview");
+                Click(window, edit!);
+                Await(() => editor.IsEffectivelyVisible, "the reopened native file can be edited");
+                editor.Text = "keep this conflicting draft";
+                File.WriteAllText(target, "externally changed content", utf8Bom);
+                Click(window, BackButton(), settleMs: 0);
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                Await(() => feedback.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                    feedback.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true, "Back explains an external conflict");
+                Require(vm.IsFileViewerVisible && editor.IsEffectivelyVisible && editor.Text == "keep this conflicting draft" &&
+                    File.ReadAllText(target) == "externally changed content", "a conflicted Back retains the editor and both versions");
+                return;
+
+                Button BackButton() => inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && AutomationProperties.GetName(button) is "返回文件树" or "Back to Files");
+            }
+
+            if (closeInFlight)
+            {
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var writes = new List<string>();
+                var writer = (WorkspaceTextSnapshot snapshot, string content, CancellationToken token) =>
+                    HoldFirstAsync(snapshot, content, token);
+                typeof(MainWindowViewModel).GetField("_writeInspectorText",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, writer);
+
+                editor.Text = "first autosave";
+                Await(() => entered.Task.IsCompleted, "actual native autosave entered the controlled writer");
+                vm.InspectorTextDraft = "latest draft";
+                vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                Require(vm.IsFileViewerVisible && File.ReadAllText(target) == "旧内容\n" &&
+                    writes.SequenceEqual(["first autosave"]), "closing waits rather than abandoning the in-flight write");
+                release.SetResult();
+                Await(() => !vm.IsFileViewerVisible && File.ReadAllText(target) == "latest draft",
+                    "closing during autosave flushes the newest draft once before removing the file");
+                Require(writes.SequenceEqual(["first autosave", "latest draft"]),
+                    "the newest draft is the second write, not discarded or duplicated");
+                return;
+
+                async Task<WorkspaceTextSaveOutcome> HoldFirstAsync(WorkspaceTextSnapshot snapshot,
+                    string content, CancellationToken token)
+                {
+                    writes.Add(content);
+                    if (writes.Count == 1)
+                    {
+                        entered.SetResult();
+                        await release.Task.WaitAsync(token);
+                    }
+                    return await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                }
+            }
+
+            if (cancelAfterAutosave)
+            {
+                const string committed = "# Kept from autosave";
+                const string pending = "# Discard this latest draft";
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                editor.Text = committed;
+                Await(() => feedback.Text is "已保存。" or "Saved." && !vm.IsSavingInspectorText,
+                    "the first Markdown edit finishes autosave while the editor remains open");
+                Require(File.ReadAllText(target) == committed && editor.IsEffectivelyVisible,
+                    "the committed Markdown content is on disk before returning to preview");
+                editor.Text = pending;
+                var cancel = inspector.FindControl<Button>("CancelInspectorTextEdit")!;
+                Click(window, cancel, settleMs: 0);
+                Await(() => !vm.IsInspectorTextEditing, "Cancel returns to the existing file preview");
+                Pump(650);
+                Require(File.ReadAllText(target) == committed && vm.ActiveInspectorFile?.FullPath == target,
+                    "Cancel keeps the saved text and never writes the discarded draft");
+                Require(vm.InspectorFileText.Contains(committed, StringComparison.Ordinal) &&
+                    !vm.InspectorFileText.Contains(pending, StringComparison.Ordinal) && string.IsNullOrEmpty(feedback.Text),
+                    "the Markdown file preview shows the last autosaved text after leaving the editor");
+                return;
+            }
+
+            if (readonlyRetry)
+            {
+                var originalAttributes = File.GetAttributes(target);
+                var accessStatus = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                bool PendingAccess() => accessStatus.Text?.Contains("只读", StringComparison.Ordinal) == true ||
+                    accessStatus.Text?.Contains("read-only", StringComparison.OrdinalIgnoreCase) == true;
+                File.SetAttributes(target, originalAttributes | FileAttributes.ReadOnly);
+                try
+                {
+                    editor.Text = "pending until writable";
+                    Await(() => PendingAccess() || accessStatus.Text is "无法保存此文件。" or "Could not save this file.",
+                        "save is paused for a read-only current file");
+                    Require(File.ReadAllText(target) == "旧内容\n" && editor.Text == "pending until writable",
+                        "the read-only file stays intact and the draft remains in the editor");
+                }
+                finally { File.SetAttributes(target, originalAttributes); }
+                Await(() => File.ReadAllText(target) == "pending until writable",
+                    "restoring write access saves the same pending draft automatically");
+                Await(() => accessStatus.Text is "已保存。" or "Saved.", "the save accessStatus clears pending access");
+                Require(editor.IsEffectivelyVisible, "access recovery does not retire the editor");
+
+                File.SetAttributes(target, originalAttributes | FileAttributes.ReadOnly);
+                try
+                {
+                    editor.Text = "another pending draft";
+                    Await(PendingAccess, "a second draft can wait on write access");
+                }
+                finally { File.SetAttributes(target, originalAttributes); }
+                File.WriteAllText(target, "external edit during permission recovery", utf8Bom);
+                Await(() => accessStatus.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                    accessStatus.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                    "access recovery does not override a content conflict");
+                Require(File.ReadAllText(target) == "external edit during permission recovery" &&
+                    editor.Text == "another pending draft", "existing content and draft survive the conflict");
+                return;
+            }
+
+            if (closeTab)
+            {
+                editor.Text = "draft before closing Files tab";
+                var savedWhenClosed = false;
+                var tabWasRemoved = false;
+                void DetectClose(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+                {
+                    if (tabWasRemoved || e.PropertyName != nameof(vm.ActiveRightPanelTab) || vm.ActiveRightPanelTab == "Files") return;
+                    tabWasRemoved = true;
+                    savedWhenClosed = File.ReadAllText(target) == "draft before closing Files tab";
+                }
+                vm.PropertyChanged += DetectClose;
+                try
+                {
+                    vm.CloseInspectorTabCommand.Execute(vm.InspectorTabs.Single(tab => tab.Id == "Files"));
+                    Await(() => tabWasRemoved, "the Files tab closes after its write");
+                }
+                finally { vm.PropertyChanged -= DetectClose; }
+                Require(savedWhenClosed, "the pending edit is already saved when the Files tab is removed");
+                editor.Text = "retired Files tab event";
+                Pump(650);
+                Require(File.ReadAllText(target) == "draft before closing Files tab",
+                    "the retired Files editor never schedules another write");
+                return;
+            }
+
+            if (close)
+            {
+                editor.Text = "pending at close 😀";
+                vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                Await(() => !vm.IsFileViewerVisible && File.ReadAllText(target) == "pending at close 😀",
+                    "closing the active editor saves its pending edit before releasing the file");
+                editor.Text = "stale change from retired editor";
+                Pump(650);
+                Require(File.ReadAllText(target) == "pending at close 😀",
+                    "late changes from the retired editor do not change the file");
+
+                vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
+                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "reopen the saved file");
+                Click(window, edit!);
+                Await(() => editor.IsEffectivelyVisible, "reopened file is editable");
+                editor.Text = "pending conflict";
+                File.WriteAllText(target, "external new version", utf8Bom);
+                vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                Await(() => feedback.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                            feedback.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                    "close reports the external version conflict");
+                Require(vm.IsFileViewerVisible && editor.IsEffectivelyVisible && editor.Text == "pending conflict" &&
+                    File.ReadAllText(target) == "external new version", "a failed final save leaves the draft open");
+                return;
+            }
+
+            if (autosave)
+            {
+                editor.Text = "first draft";
+                Pump(80);
+                editor.Text = "latest draft 😀";
+                Pump(120);
+                Require(File.ReadAllText(target) == "旧内容\n", "the debounce does not publish an intermediate draft");
+                var feedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                var pending = feedback.Text?.Contains("待保存", StringComparison.Ordinal) == true ||
+                              feedback.Text?.Contains("pending", StringComparison.OrdinalIgnoreCase) == true;
+                Await(() => File.ReadAllText(target) == "latest draft 😀", "coalesced edits persist without clicking Save");
+                Await(() => feedback.Text is "已保存。" or "Saved.", "the native pending marker clears after the write");
+                Require(pending && editor.IsEffectivelyVisible && editor.Text == "latest draft 😀",
+                    "autosave reports pending and doesn't close the native editor");
+
+                editor.Text = "newer draft";
+                File.WriteAllText(target, "external replacement", utf8Bom);
+                Await(() => feedback.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                            feedback.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                    "autosave reports external revisions instead of overwriting");
+                Require(File.ReadAllText(target) == "external replacement" && editor.Text == "newer draft",
+                    "autosave preserves both the external revision and the unsaved draft");
+                return;
+            }
+            const string changed = "改好的内容 😀\n第二行\n";
+            editor.Text = changed;
+            Require(File.ReadAllText(target) == "旧内容\n", "the file stays unchanged before an explicit save");
+            Click(window, save!);
+            Await(() => File.ReadAllText(target) == changed, "native save updates the existing selected path");
+            Require(File.ReadAllBytes(target).AsSpan().StartsWith(utf8Bom.Preamble) &&
+                    File.ReadAllText(neighbor) == "untouched", "native save preserves encoding and does not trim a filename into its neighbor");
+
+            Await(() => edit!.IsEffectivelyVisible && edit.IsEnabled && !editor.IsEffectivelyVisible,
+                "the saved file returns to the view state");
+            Click(window, edit!);
+            Await(() => editor.IsEffectivelyVisible && editor.Text == changed, "the saved file can be edited again");
+            editor.Text = "user draft";
+            File.WriteAllText(target, "agent wrote a newer version", utf8Bom);
+            Click(window, save!);
+            var status = inspector.FindControl<TextBlock>("InspectorTextSaveStatus");
+            Await(() => status?.Text?.Contains("已变更", StringComparison.Ordinal) == true ||
+                         status?.Text?.Contains("changed", StringComparison.OrdinalIgnoreCase) == true,
+                "a pending local edit reports a newer disk revision");
+            Require(File.ReadAllText(target) == "agent wrote a newer version" && editor.Text == "user draft",
+                "saving a stale draft does not overwrite the newer file or erase the draft");
+        }
+        finally
+        {
+            window?.Close();
+            if (workspace is not null)
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, []);
+            engine?.Dispose();
+            fixture.Delete(recursive: true);
+        }
+
+        static void Await(Func<bool> predicate, string description)
+        {
+            for (var i = 0; i < 100 && !predicate(); i++) Pump(25);
+            Require(predicate(), description);
+        }
+    }
+}

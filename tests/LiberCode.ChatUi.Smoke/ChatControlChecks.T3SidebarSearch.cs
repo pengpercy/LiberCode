@@ -11,7 +11,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    private static void T3SidebarSearch()
+    internal static void T3SidebarSearch()
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-t3-sidebar-");
         try
@@ -40,6 +40,16 @@ internal static partial class ChatControlChecks
                 store.AppendTurn(childId, "work hidden behind parent", "", Selection);
             }
 
+            var ordinary = store.CreateThread("alpha", "Workspace", "A discussion", Selection);
+            store.AppendTurn(ordinary.ThreadId, "Actual user question", "answer skyplover", Selection);
+            var followedUp = store.CreateThread("alpha", "Workspace", "A follow-up", Selection);
+            var wake = new LiberCode.Contracts.TurnExecutionInfo(Selection, null, null, IsAgentWake: true);
+            store.AppendTurn(followedUp.ThreadId, "synthetic trigger", "answer skyplover", Selection, execution: wake);
+            store.AppendTurn(followedUp.ThreadId, "A genuine follow-up", "", Selection);
+            var untouched = store.CreateThread("alpha", "Workspace", "A scheduled result", Selection);
+            store.AppendTurn(untouched.ThreadId, "synthetic trigger", "answer skyplover", Selection, execution: wake);
+            store.AppendTurn(untouched.ThreadId, "another synthetic trigger", "answer skyplover", Selection, execution: wake);
+
             var vm = new MainWindowViewModel(store) { ActiveThread = exact[0] };
             vm.ToggleProjectFilter(exact[0]);
             var sidebar = new WorkspaceSidebar { DataContext = vm };
@@ -51,6 +61,12 @@ internal static partial class ChatControlChecks
                 var field = sidebar.FindControl<TextBox>("ThreadSearchField")!;
                 Require(field.IsEffectivelyVisible, "native sidebar search field is visible");
                 field.Focus();
+                field.Text = "skyplover";
+                WaitFor(() => !vm.IsSearchingMessages && vm.SearchResults.Count == 3, "three native message results settle");
+                Require(vm.SearchResults.Take(2).Select(row => row.Row.Thread.ThreadId).ToHashSet()
+                    .SetEquals([ordinary.ThreadId, followedUp.ThreadId]) &&
+                    vm.SearchResults[2].Row.Thread.ThreadId == untouched.ThreadId,
+                    "A matching wake-only thread ranks behind ordinary and user-followed message results.");
                 field.Text = "work";
                 WaitFor(() => !vm.IsSearchingMessages && vm.SearchResults.Count > 0, "sidebar settles local work query");
                 Require(vm.SearchResults.Count == ThreadSearchQuery.SidebarTitleLimit + 1 &&

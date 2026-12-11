@@ -1,3 +1,4 @@
+using LiberCode.Core.Processes;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -15,14 +16,19 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
 {
     public string Status { get; }
     public string RelativePath { get; }
+    public string ClipboardPath { get; }
     public int AddedLines { get; }
     public int RemovedLines { get; }
     public IReadOnlyList<DiffLine> Lines { get; }
     public ChangedFileKind ChangeKind { get; }
+    internal string? PreviewPath { get; }
+    internal bool PathIsWorkingDirectoryRelative { get; }
+    public bool OffersFilePreview => PreviewPath is not null;
+    public bool IsBinary { get; }
     [ObservableProperty]
     private bool _isShown = true;
 
-    public bool OffersUnstagedHunks => Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
+    public bool OffersUnstagedHunks => !IsBinary && Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
     public string AddedLabel => $"+{AddedLines}";
     public string RemovedLabel => $"-{RemovedLines}";
     public string StatusIconKey => Status switch
@@ -38,13 +44,23 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         _ => SolidColorBrush.Parse("#D97706")
     };
 
+    public string DiffDisclosureLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture,
+        UiText.T(IsExpanded ? "收起 {0}" : "展开 {0}"), RelativePath);
+    public bool IsWaitingForDiffLines => IsExpanded && !IsBinary && Lines.Count == 0 &&
+        (AddedLines > 0 || RemovedLines > 0);
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines))]
     private bool _isExpanded;
 
-    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded)
+    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null)
     {
         Status = entry.Status;
+        IsBinary = entry.IsBinary;
         RelativePath = entry.RelativePath;
+        ClipboardPath = workspacePath ?? RelativePath;
+        PreviewPath = previewPath;
+        PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
         RemovedLines = entry.RemovedLines;
@@ -352,11 +368,11 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshDiffFiles()
     {
-        if (IsStaticPreview || CurrentProject?.IsRemote == true) return;
+        if (!IsRightPanelOpen || !IsDiffTab || IsStaticPreview || CurrentProject?.IsRemote == true) return;
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
-        _ = Task.Run(() => LoadStructuredDiffAsync(root, request));
+        QueueStructuredDiff(root, request);
     }
 
     [RelayCommand]
@@ -388,7 +404,8 @@ public sealed partial class MainWindowViewModel
         if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _)) return;
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            if (OperatingSystem.IsLinux()) OpenLinuxDesktopResource(url);
+            else Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch { }
     }
@@ -436,41 +453,72 @@ public sealed partial class MainWindowViewModel
             CloseInspectorTab(tab);
     }
 
-    private async Task LoadStructuredDiffAsync(string root, int request)
+    private async Task LoadStructuredDiffAsync(string root, int request, GitDiffBaseReference? basis, CancellationToken cancelled)
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (request == _workspaceRequest) IsDiffLoading = true;
+            if (!cancelled.IsCancellationRequested && request == _workspaceRequest) IsDiffLoading = true;
         });
 
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            if (!Directory.Exists(root))
+            {
+                Dispatcher.UIThread.Post(PublishUnavailable);
+                return;
+            }
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancelled);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
-            var entries = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
+            var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
+            var entries = snapshot.Entries;
+            var checkoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative)
+                ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token)
+                : null;
             var totalAdded = entries.Sum(e => e.AddedLines);
             var totalRemoved = entries.Sum(e => e.RemovedLines);
 
             Dispatcher.UIThread.Post(() =>
             {
-                if (request != _workspaceRequest) return;
+                if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
                 IsDiffLoading = false;
-                DiffCompareRef = string.IsNullOrWhiteSpace(branch) ? "HEAD" : $"origin/{branch}";
+                if (!snapshot.IsAvailable)
+                {
+                    PublishUnavailable();
+                    return;
+                }
+                DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
-                ApplyInspectorDiffRows(root, DiffCompareRef, entries);
-                InspectorWorkspaceStatus = entries.Count == 0 ? UiText.T("工作区暂无改动。") : "";
+                var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
+                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot);
+                var status = new List<string>(2);
+                if (snapshot.OmitsOversizedUntracked)
+                    status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
+                if (snapshot.OmitsDisplayedLines)
+                    status.Add(UiText.T("差异预览已达到行数上限，显示的改动不完整。"));
+                if (status.Count == 0 && entries.Count == 0)
+                    status.Add(UiText.T("工作区暂无改动。"));
+                InspectorWorkspaceStatus = string.Join(" ", status);
             });
         }
-        catch (Exception error)
+        catch (OperationCanceledException) when (cancelled.IsCancellationRequested) { }
+        catch (Exception)
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (request != _workspaceRequest) return;
-                IsDiffLoading = false;
-                InspectorWorkspaceStatus = error.Message;
-            });
+            Dispatcher.UIThread.Post(PublishUnavailable);
+        }
+
+        void PublishUnavailable()
+        {
+            if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
+            IsDiffLoading = false;
+            DiffCompareRef = basis?.Label ?? "";
+            DiffTotalAddedLabel = "";
+            DiffTotalRemovedLabel = "";
+            _diffRowsRequest = request;
+            ApplyInspectorDiffRows(root, "unavailable", [], null);
+            InspectorWorkspaceStatus = UiText.T("无法读取此目录的 Git 差异。");
         }
     }
 
@@ -520,13 +568,28 @@ public sealed partial class MainWindowViewModel
                 Process.Start(new ProcessStartInfo("open", $"-R \"{fullPath}\"") { UseShellExecute = false });
             else if (OperatingSystem.IsWindows())
                 Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{fullPath}\"") { UseShellExecute = false });
+            else if (OperatingSystem.IsLinux())
+                _ = RevealLinuxDesktopPathAsync(Path.GetFullPath(fullPath));
             else
                 Process.Start(new ProcessStartInfo("xdg-open", Path.GetDirectoryName(fullPath) ?? fullPath) { UseShellExecute = false });
         }
         catch { }
     }
 
-    public void OpenPathInConfiguredEditor(string fullPath)
+    [RelayCommand]
+    private void OpenActiveInspectorFileInEditor()
+    {
+        if (!IsFileViewerVisible || IsInspectorTextEditing || CurrentProject?.IsRemote == true ||
+            ActiveInspectorFile is not { } file || !CanOpenChatCitation(file)) return;
+        var range = file.LineRange?.TrimStart('L') ?? "";
+        var end = range.IndexOfAny(['–', '-', ':']);
+        if (end >= 0) range = range[..end];
+        var line = int.TryParse(range, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0 ? number : (int?)null;
+        OpenPathInConfiguredEditor(file.FullPath, line, file.Column);
+    }
+
+    public void OpenPathInConfiguredEditor(string fullPath, int? line = null, int? column = null)
     {
         if (string.IsNullOrWhiteSpace(fullPath)) return;
         try
@@ -541,12 +604,112 @@ public sealed partial class MainWindowViewModel
                 };
                 Process.Start(new ProcessStartInfo("open", $"-a \"{app}\" \"{fullPath}\"") { UseShellExecute = false });
             }
+            else if (OperatingSystem.IsLinux())
+            {
+                var path = Path.GetFullPath(fullPath);
+                if (DetailsEditor == "VS Code")
+                {
+                    string[] arguments = Directory.Exists(path) ? ["--new-window", path] : [path];
+                    if (line is > 0 && File.Exists(path) && !Path.GetFileName(path).Contains(':'))
+                    {
+                        var position = column is > 0 ? FormattableString.Invariant($":{line}:{column}") :
+                            FormattableString.Invariant($":{line}");
+                        var located = path + position;
+                        if (!File.Exists(located) && !Directory.Exists(located))
+                            arguments = ["--goto", located];
+                    }
+                    if (TryStartLinuxDesktopCommand("code", arguments)) return;
+                }
+                OpenLinuxDesktopResource(path);
+            }
             else
             {
                 Process.Start(new ProcessStartInfo(fullPath) { UseShellExecute = true });
             }
         }
         catch { }
+    }
+
+    private static async Task RevealLinuxDesktopPathAsync(string path)
+    {
+        try
+        {
+            // Escape one segment at a time: a Linux backslash is part of a
+            // filename, never a directory separator in a file URI.
+            var uri = "file://" + string.Join('/', path.Split('/').Select(segment => Uri.EscapeDataString(segment)));
+            using var reveal = StartLinuxDesktopCommand("gdbus",
+                ["call", "--session", "--dest", "org.freedesktop.FileManager1",
+                 "--object-path", "/org/freedesktop/FileManager1",
+                 "--method", "org.freedesktop.FileManager1.ShowItems", "[\"" + uri + "\"]", ""], redirectOutput: true);
+            if (reveal is not null)
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try
+                {
+                    await Task.WhenAll(reveal.WaitForExitAsync(deadline.Token),
+                        reveal.StandardOutput.ReadToEndAsync(deadline.Token),
+                        reveal.StandardError.ReadToEndAsync(deadline.Token)).ConfigureAwait(false);
+                    if (reveal.ExitCode == 0) return;
+                }
+                catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+                {
+                    try { if (!reveal.HasExited) reveal.Kill(entireProcessTree: true); }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or UnauthorizedAccessException or ArgumentException) { }
+
+        try { OpenLinuxDesktopResource(Path.GetDirectoryName(path) ?? path); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or
+            System.ComponentModel.Win32Exception or UnauthorizedAccessException) { }
+    }
+
+    private static void OpenLinuxDesktopResource(string resource) =>
+        _ = TryStartLinuxDesktopCommand("xdg-open", [resource]);
+
+    private static bool TryStartLinuxDesktopCommand(string command, IReadOnlyList<string> arguments)
+    {
+        using var launched = StartLinuxDesktopCommand(command, arguments);
+        return launched is not null;
+    }
+
+    private static Process? StartLinuxDesktopCommand(string command, IReadOnlyList<string> arguments, bool redirectOutput = false)
+    {
+        if (!OperatingSystem.IsLinux()) return null;
+        var start = new ProcessStartInfo
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = redirectOutput,
+            RedirectStandardError = redirectOutput
+        };
+        AppImageChildEnvironment.StripInherited(start.Environment, linux: true);
+        // A GUI Electron application must not start as a Node.js process
+        // just because the launcher inherited an Electron CLI setting.
+        start.Environment.Remove("ELECTRON_RUN_AS_NODE");
+        start.Environment.TryGetValue("PATH", out var path);
+        // Process.Start may search the parent's PATH for a bare executable
+        // name. Resolve from the cleaned child PATH, never from the mount.
+        var candidates = (path ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
+            .Concat(new[] { "/usr/bin", "/bin" });
+        foreach (var directory in candidates)
+        {
+            if (!Path.IsPathFullyQualified(directory)) continue;
+            var executable = Path.Combine(directory, command);
+            try
+            {
+                const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+                if (!File.Exists(executable) || (File.GetUnixFileMode(executable) & execute) == 0) continue;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            start.FileName = executable;
+            start.ArgumentList.Clear();
+            foreach (var argument in arguments) start.ArgumentList.Add(argument);
+            try { if (Process.Start(start) is { } launched) return launched; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+        }
+        return null;
     }
 
     public void MentionRelativePathInComposer(string relativePath)

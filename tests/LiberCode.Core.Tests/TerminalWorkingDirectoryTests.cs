@@ -1,0 +1,154 @@
+using LiberCode.Core.Terminal;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+[CollectionDefinition("Temporary terminal environment", DisableParallelization = true)]
+public sealed class TemporaryTerminalEnvironment { }
+
+[Collection("Temporary terminal environment")]
+public sealed class TerminalWorkingDirectoryTests
+{
+    [Fact]
+    public async Task LinuxPtyStartsConfiguredShellWhosePathContainsSpaces()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/bin/sh")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-shell-path-");
+        var oldHome = Environment.GetEnvironmentVariable("HOME");
+        var oldShell = Environment.GetEnvironmentVariable("SHELL");
+        try
+        {
+            var shell = Path.Combine(root.FullName, "fixture shell with spaces");
+            var marker = Path.Combine(root.FullName, "native-start.txt");
+            await File.WriteAllTextAsync(shell, """
+                #!/bin/sh
+                if [ "$1" = "-c" ]; then exec /bin/sh -c "$2"; fi
+                printf '%s\n%s\n' "$1" "$SHELL" > native-start.txt
+                """);
+            File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("HOME", root.FullName);
+            Environment.SetEnvironmentVariable("SHELL", shell);
+            using var terminal = new InteractivePtySession("shell-path-fixture", root.FullName);
+            _ = await terminal.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(File.Exists(marker), "Linux PTY starts the exact configured shell even when its path contains spaces.");
+            Assert.Equal(new[] { "-l", shell }, await File.ReadAllLinesAsync(marker));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", oldHome);
+            Environment.SetEnvironmentVariable("SHELL", oldShell);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StandaloneLinuxTerminalDoesNotInheritAnotherMultiplexerSession()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/bin/sh")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-terminal-multiplexer-");
+        var shell = Path.Combine(root.FullName, "fixture-shell");
+        var values = new Dictionary<string, string>
+        {
+            ["HOME"] = root.FullName,
+            ["SHELL"] = shell,
+            ["TMUX"] = "/fixture/tmux/socket,123,0",
+            ["TMUX_PANE"] = "%3",
+            ["ZELLIJ"] = "0",
+            ["ZELLIJ_SESSION_NAME"] = "existing",
+            ["ZELLIJ_CONFIG_DIR"] = "/fixture/keep-zellij-config",
+            ["LC_FIXTURE_TERMINAL_KEEP"] = "keep",
+        };
+        var previous = values.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
+        try
+        {
+            await File.WriteAllTextAsync(shell, """
+                #!/bin/sh
+                printf '%s\n' "${TMUX-unset}" "${TMUX_PANE-unset}" "${ZELLIJ-unset}" "${ZELLIJ_SESSION_NAME-unset}" \
+                    "$ZELLIJ_CONFIG_DIR" "$LC_FIXTURE_TERMINAL_KEEP" "$TERM" > fixture-environment.txt
+                """);
+            File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var (name, value) in values) Environment.SetEnvironmentVariable(name, value);
+            using var terminal = new InteractivePtySession("multiplexer-scope", root.FullName);
+            _ = await terminal.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            var marker = Path.Combine(root.FullName, "fixture-environment.txt");
+            Assert.True(File.Exists(marker), "the inert fixture reached the actual PTY shell");
+            var child = await File.ReadAllLinesAsync(marker);
+            Assert.True(child.SequenceEqual(new[]
+                { "unset", "unset", "unset", "unset", "/fixture/keep-zellij-config", "keep", "xterm-256color" }),
+                "A standalone terminal does not inherit another tmux or Zellij session.");
+            Assert.Equal(values["TMUX"], Environment.GetEnvironmentVariable("TMUX"));
+            Assert.Equal(values["ZELLIJ_SESSION_NAME"], Environment.GetEnvironmentVariable("ZELLIJ_SESSION_NAME"));
+        }
+        finally
+        {
+            foreach (var (name, value) in previous) Environment.SetEnvironmentVariable(name, value);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("bash", "0")]
+    [InlineData("zsh", "2|-o|nopromptsp")]
+    public async Task LinuxPtyUsesTheSelectedShellsNativeStartupArguments(string executableName, string arguments)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/bin/sh")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-terminal-args-");
+        var home = Environment.GetEnvironmentVariable("HOME");
+        var selected = Environment.GetEnvironmentVariable("SHELL");
+        try
+        {
+            var shell = Path.Combine(root.FullName, executableName);
+            var marker = Path.Combine(root.FullName, "terminal-args.txt");
+            await File.WriteAllTextAsync(shell, """
+                #!/bin/sh
+                { printf '%s\n' "$SHELL" "$#"; for arg do printf '%s\n' "$arg"; done; } > terminal-args.txt
+                """);
+            File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("HOME", root.FullName);
+            Environment.SetEnvironmentVariable("SHELL", shell);
+            using var terminal = new InteractivePtySession("shell-arguments-fixture", root.FullName);
+            _ = await terminal.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(File.Exists(marker), "the known-shell fixture starts on the actual Linux PTY");
+            var lines = await File.ReadAllLinesAsync(marker);
+            Assert.Equal(shell, lines[0]);
+            Assert.True(lines.Skip(1).SequenceEqual(arguments.Split('|')),
+                "Linux launches Bash without login arguments and Zsh with nopromptsp.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", home);
+            Environment.SetEnvironmentVariable("SHELL", selected);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void InteractiveTerminalRejectsMissingCheckout()
+    {
+        // Old code reaches the system PTY utility. In the fixture its only
+        // child is true, not an interactive user shell or profile.
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/usr/bin/true")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-terminal-cwd-");
+        var previousHome = Environment.GetEnvironmentVariable("HOME");
+        var previousShell = Environment.GetEnvironmentVariable("SHELL");
+        try
+        {
+            Environment.SetEnvironmentVariable("HOME", root.FullName);
+            Environment.SetEnvironmentVariable("SHELL", "/usr/bin/true");
+            var gone = Path.Combine(root.FullName, "missing-checkout");
+            var failure = Record.Exception(() =>
+            {
+                using var terminal = new InteractivePtySession("missing-fixture", gone);
+            });
+            Assert.True(failure is TerminalLaunchException { InnerException: DirectoryNotFoundException },
+                "A missing checkout must not start a shell in another directory.");
+            Assert.False(Directory.Exists(gone));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", previousHome);
+            Environment.SetEnvironmentVariable("SHELL", previousShell);
+            root.Delete(recursive: true);
+        }
+    }
+}

@@ -11,6 +11,13 @@ public sealed partial class MainWindowViewModel
         return Threads.Where(thread => local.Contains(thread.ProjectId) && IsInSidebarSearchScope(thread));
     }
 
+    internal string PaletteBranchTerm(ThreadRecord thread)
+    {
+        var name = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch ?? "";
+        const string prefix = "refs/heads/";
+        return name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : name;
+    }
+
     internal ThreadRecord? FindPaletteThread(string id) =>
         PaletteThreads().FirstOrDefault(record => record.ThreadId == id);
 }

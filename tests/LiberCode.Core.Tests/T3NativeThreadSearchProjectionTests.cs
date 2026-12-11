@@ -54,6 +54,128 @@ public sealed class T3NativeThreadSearchProjectionTests
     }
 
     [Fact]
+    public void DurableSearchOmitsHiddenWakeInputsAndUnfinishedAnswersAcrossStartupBackfill()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-visible-search-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            string id;
+            using (var store = new SqliteOrchestrationEngine(path))
+            {
+                id = store.CreateThread("local", "Local", "Transcript fixture", Selection).ThreadId;
+                store.AppendTurn(id, "legacyvisibleword", "rawadapterword", Selection,
+                    workLog: new("00:00", null, [], "answerword"));
+                store.AppendTurn(id, "syntheticwakeword", "visibledeliveryword", Selection,
+                    execution: new(Selection, null, null, IsAgentWake: true));
+                store.AppendTurn(id, "visiblepromptword", "unfinishedanswerword", Selection,
+                    execution: new(Selection, null, null, Status: ThreadStatus.Running));
+
+                Assert.Empty(store.SearchThreads("syntheticwakeword"));
+                Assert.Empty(store.SearchThreads("unfinishedanswerword"));
+                Assert.Empty(store.SearchThreads("rawadapterword"));
+            }
+
+            // Simulate an existing index created by the old projection; the
+            // durable transcript stays exactly as it was written by the app.
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                using var edit = connection.CreateCommand();
+                edit.CommandText = """
+                    UPDATE threads_fts
+                    SET content = 'syntheticwakeword unfinishedanswerword rawadapterword'
+                    WHERE thread_id = $id;
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
+                    """;
+                edit.Parameters.AddWithValue("$id", id);
+                Assert.True(edit.ExecuteNonQuery() > 0);
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            Assert.Empty(reopened.SearchThreads("syntheticwakeword"));
+            Assert.Empty(reopened.SearchThreads("unfinishedanswerword"));
+            Assert.Empty(reopened.SearchThreads("rawadapterword"));
+            foreach (var word in new[] { "legacyvisibleword", "answerword", "visiblepromptword", "visibledeliveryword" })
+                Assert.Equal(id, Assert.Single(reopened.SearchThreads(word)).ThreadId);
+            var transcript = reopened.GetThread(id)!;
+            Assert.Equal("syntheticwakeword", transcript.Turns[1].UserMessage);
+            Assert.Empty(new ThreadSearchQuery("unfinishedanswerword").FindMessages(transcript));
+            reopened.DeleteThread(id);
+            Assert.Empty(reopened.SearchThreads("answerword"));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void SidebarAttachmentHitsUseDisplayedIndicesAndDeduplicatedImageIdentity()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-search-attachment-index-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "fixture.sqlite"));
+            var id = store.CreateThread("local", "Local", "Fixture", Selection).ThreadId;
+            var picture = new MessageAttachment("uniquephoto.png", "image/png", Path.Combine(root.FullName, "owned.png"));
+            var document = new MessageAttachment("notes.pdf", "application/pdf", Path.Combine(root.FullName, "notes.pdf"));
+            var crop = new MessageAttachment("separatecrop.png", "image/png", Path.Combine(root.FullName, "crop.png"));
+            var turn = store.AppendTurn(id, "Fixture prompt", "Text only", Selection,
+                attachments: [picture, picture with { }, document, crop]);
+
+            var saved = store.GetThread(id)!;
+            Assert.Equal(4, Assert.Single(saved.Turns).Attachments!.Count);
+            var hit = Assert.Single(new ThreadSearchQuery("separatecrop").FindMessages(saved));
+            Assert.Equal(turn.TurnId, hit.TurnId);
+            Assert.Equal(2, hit.AttachmentIndex);
+            var image = Assert.Single(new ThreadSearchQuery("uniquephoto").FindMessages(saved));
+            Assert.Equal(0, image.AttachmentIndex);
+            Assert.Equal(1, Assert.Single(new ThreadSearchQuery("notes.pdf").FindMessages(saved)).AttachmentIndex);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void DurableSearchIndexesRenderedAssistantLinksAndVisibleCodeButNotHiddenDestinations()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-search-markdown-ftx-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            string id;
+            using (var store = new SqliteOrchestrationEngine(path))
+            {
+                id = store.CreateThread("local", "Local", "Fixture", Selection).ThreadId;
+                store.AppendTurn(id, "Fixture prompt", "See [visiblelabel](https://example.invalid/hiddenpath).",
+                    Selection);
+                store.AppendTurn(id, "Another fixture prompt", "```text\n[example](literalcodepath)\n```", Selection);
+
+                Assert.Equal(id, Assert.Single(store.SearchThreads("visiblelabel")).ThreadId);
+                Assert.Equal(id, Assert.Single(store.SearchThreads("literalcodepath")).ThreadId);
+                Assert.Empty(store.SearchThreads("hiddenpath"));
+            }
+
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                using var edit = connection.CreateCommand();
+                edit.CommandText = """
+                    UPDATE threads_fts SET content = 'hiddenpath' WHERE thread_id = $id;
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
+                    """;
+                edit.Parameters.AddWithValue("$id", id);
+                edit.ExecuteNonQuery();
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            Assert.Empty(reopened.SearchThreads("hiddenpath"));
+            Assert.Equal(id, Assert.Single(reopened.SearchThreads("literalcodepath")).ThreadId);
+            Assert.Equal(id, Assert.Single(reopened.SearchThreads("visiblelabel")).ThreadId);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void SqliteSearchReadsCommittedIndexWhileIndependentWriterHoldsTransaction()
     {
         var root = Directory.CreateTempSubdirectory("libercode-search-reader-");

@@ -227,6 +227,44 @@ public sealed class CodexLiveAppServerTests
     }
 
     [Fact]
+    public async Task UnexpectedCodexEventStreamCloseReleasesProcessAndShowsSafeRetryGuidance()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var legacy = await Fixture.CreateAsync();
+        using var legacyDriver = new CodexCliDriver();
+        await File.WriteAllTextAsync(Path.Combine(legacy.Root, "close-event-stream"), "exit");
+        var failed = await legacy.RunAsync(legacyDriver, legacy.Request("owner-legacy", "pipe-one") with
+        {
+            CodexThreadReuseScope = null
+        });
+        var error = Assert.Single(failed, item => item.Kind == ProviderStreamEventKind.Error);
+        Assert.Contains("重试", error.Text);
+        Assert.DoesNotContain("PRIVATE-FIXTURE", error.Text);
+        Assert.DoesNotContain(failed, item => item.Kind == ProviderStreamEventKind.Completed);
+
+        using var scoped = await Fixture.CreateAsync();
+        using var scopedDriver = new CodexCliDriver();
+        var control = Path.Combine(scoped.Root, "close-event-stream");
+        await File.WriteAllTextAsync(control, "stay-alive");
+        var request = scoped.Request("owner-scoped", "pipe-one");
+        var interrupted = await scoped.RunAsync(scopedDriver, request);
+        Assert.Equal(ProviderStreamEventKind.Error, interrupted[^1].Kind);
+        Assert.Contains("重试", interrupted[^1].Text);
+        var session = Assert.Single(interrupted, item => item.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        Assert.Equal("native-fixture", session);
+        File.Delete(control);
+        var retried = await scoped.RunAsync(scopedDriver, request with
+        {
+            ResumeSessionId = session, RequireExactResume = true, Prompt = "explicit retry only"
+        });
+        Assert.Equal(ProviderStreamEventKind.Completed, retried[^1].Kind);
+        Assert.Equal(2, scoped.Pids().Distinct().Count());
+        Assert.Single(scoped.Frames(), frame => Method(frame) == "thread/start");
+        var resumed = Assert.Single(scoped.Frames(), frame => Method(frame) == "thread/resume");
+        Assert.Equal(session, resumed.GetProperty("params").GetProperty("threadId").GetString());
+    }
+
+    [Fact]
     public async Task UsagePersistsExactTurnCountersAndNeverImportsResumeReplay()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -294,6 +332,98 @@ public sealed class CodexLiveAppServerTests
         Assert.Single(fixture.Frames(), frame => Method(frame) == "thread/resume");
     }
 
+    [Theory]
+    [InlineData(" /compact ", false, true)]
+    [InlineData("/compact", true, false)]
+    [InlineData("Continue the work", false, false)]
+    public async Task CodexUsesNativeCompactionOnlyForTheAttachmentFreeExactCommand(
+        string prompt, bool attachment, bool native)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var path = Path.Combine(fixture.Root, "notes.txt");
+        await File.WriteAllTextAsync(path, "synthetic attachment\n");
+        var request = fixture.Request("owner-a", "pipe-a", resume: "native-fixture") with
+        {
+            Prompt = prompt,
+            RequireExactResume = true,
+            Attachments = attachment ? [new("notes.txt", "text/plain", path)] : []
+        };
+        var previousFrames = 0;
+        if (native)
+        {
+            var warm = await fixture.RunAsync(driver, request with { Prompt = "warm the same fixture session" });
+            Assert.Equal(ProviderStreamEventKind.Completed, warm[^1].Kind);
+            Assert.Single(fixture.Pids());
+            previousFrames = fixture.Frames().Length;
+        }
+        var events = await fixture.RunAsync(driver, request);
+        Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind);
+        var wire = fixture.Frames().Skip(previousFrames);
+        var actions = wire.Where(f => Method(f) is "thread/compact/start" or "turn/start").ToArray();
+        Assert.True(actions.Length == 1 && Method(actions[0]) == (native ? "thread/compact/start" : "turn/start"),
+            "An exact attachment-free compact request uses the native command rather than a prompt.");
+        var parameters = actions[0].GetProperty("params");
+        Assert.Equal("native-fixture", parameters.GetProperty("threadId").GetString());
+        if (native)
+        {
+            Assert.False(parameters.TryGetProperty("input", out _));
+            Assert.Equal(2, fixture.Pids().Distinct().Count());
+            Assert.Equal("compact-fixture", Assert.Single(events, e => e.Kind == ProviderStreamEventKind.SessionIdentity).NativeTurnId);
+            var compact = events.Where(e => e.ToolName == "context_compaction").ToArray();
+            Assert.True(compact.Length == 2,
+                "The scoped native compaction projects exactly one running and one completed update.");
+            Assert.Equal(new[] { ProviderStreamEventKind.ToolCallStarted, ProviderStreamEventKind.ToolCallCompleted },
+                compact.Select(e => e.Kind));
+            Assert.All(compact, e =>
+            {
+                Assert.Equal("codex-compaction:compact-item", e.ActivityId);
+                Assert.Equal("压缩上下文", e.ToolDisplayName);
+                Assert.False(e.ToolFailed);
+            });
+            Assert.DoesNotContain(events, e => e.Kind == ProviderStreamEventKind.Error);
+
+        }
+        else if (attachment)
+        {
+            Assert.Contains("notes.txt", parameters.GetProperty("input").GetRawText(), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("stopped", true, false)]
+    [InlineData("completed-turn", true, true)]
+    [InlineData("wrong-thread", false, false)]
+    [InlineData("wrong-turn", false, false)]
+    [InlineData("unscoped", false, false)]
+    [InlineData("warning", false, false)]
+    [InlineData("failed", false, false)]
+    public async Task ScopedStoppedCodexHookExplainsOnlyTheOwningTurn(string mode, bool expected, bool completed)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var marker = Path.Combine(fixture.Root, "hook-mode");
+        await File.WriteAllTextAsync(marker, mode);
+        var request = fixture.Request("owner-a", "pipe-a", resume: "native-fixture") with { RequireExactResume = true };
+        var events = await fixture.RunAsync(driver, request);
+        var activity = events.Where(item => item.ToolName == "codex_hook_stop").ToArray();
+        Assert.True(activity.Length == (expected ? 1 : 0),
+            "Only a matching stopped Codex hook explains its owning turn.");
+        if (expected)
+            Assert.Contains("Save a checkpoint before compacting.", activity[0].Text);
+        Assert.DoesNotContain(events, item => item.Text.Contains("unrelated diagnostic", StringComparison.Ordinal));
+        Assert.Equal(completed ? ProviderStreamEventKind.Completed : ProviderStreamEventKind.Error, events[^1].Kind);
+        if (expected && !completed)
+            Assert.Contains("Save a checkpoint before compacting.", events[^1].Text);
+
+        File.Delete(marker);
+        var next = await fixture.RunAsync(driver, request with { Prompt = "new turn after the fixture" });
+        Assert.Equal(ProviderStreamEventKind.Completed, next[^1].Kind);
+        Assert.DoesNotContain(next, item => item.ToolName == "codex_hook_stop");
+    }
+
     [Fact]
     public async Task IdleExpiryReleasesTheServerWithoutForgettingTheNativeConversation()
     {
@@ -354,6 +484,38 @@ public sealed class CodexLiveAppServerTests
         var order = fixture.Frames().Select(frame => Method(frame) ?? "").ToArray();
         Assert.Equal(["initialize", "initialized", "thread/start", "turn/start", "thread/unsubscribe",
             "thread/start", "turn/start", "thread/unsubscribe", "thread/resume", "turn/start", "thread/unsubscribe"], order);
+    }
+
+    [Fact]
+    public async Task UnrelatedFailedScopeKeepsExistingWarmCodexProcess()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var request = fixture.Request("owner-a", "pipe-a");
+        var first = await fixture.RunAsync(driver, request);
+        Assert.Equal(ProviderStreamEventKind.Completed, first[^1].Kind);
+        var native = Assert.Single(first, item => item.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        var originalPid = int.Parse(Assert.Single(fixture.Pids()));
+
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), "native-b");
+        var failTurn = Path.Combine(fixture.Root, "fail-turn");
+        await File.WriteAllTextAsync(failTurn, "503");
+        var other = fixture.Request("owner-b", "pipe-b") with { CodexThreadReuseScope = "fixture-scope-b" };
+        var failed = await fixture.RunAsync(driver, other);
+        Assert.Equal(ProviderStreamEventKind.Error, failed[^1].Kind);
+        var pids = fixture.Pids();
+        Assert.Equal(2, pids.Length);
+        Assert.Equal(originalPid, int.Parse(pids[0]));
+        await AssertReapedAsync(int.Parse(pids[1]));
+
+        File.Delete(failTurn);
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), native);
+        var returned = await fixture.RunAsync(driver, request with { ResumeSessionId = native, RequireExactResume = true });
+        Assert.Equal(ProviderStreamEventKind.Completed, returned[^1].Kind);
+        Assert.True(fixture.Pids().SequenceEqual(pids), "The resumed original turn should not start a third process.");
+        var resumed = Assert.Single(fixture.Frames(), frame => Method(frame) == "thread/resume");
+        Assert.Equal(native, resumed.GetProperty("params").GetProperty("threadId").GetString());
     }
 
     [Fact]
@@ -545,9 +707,45 @@ public sealed class CodexLiveAppServerTests
                           native=native-fixture
                           if [ -f "$CODEX_HOME/native-id" ]; then native=$(cat "$CODEX_HOME/native-id"); fi
                           printf '{"id":%s,"result":{"thread":{"id":"%s"}}}\n' "$id" "$native" ;;
+                        *'"method":"thread/compact/start"'*)
+                          printf '%s\n' '{"method":"turn/started","params":{"threadId":"foreign-fixture","turn":{"id":"foreign-turn"}}}'
+                          printf '{"id":%s,"result":{}}\n' "$id"
+                          printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"compact-fixture","status":"inProgress"}}}\n' "$native"
+                          printf '%s\n' '{"method":"item/completed","params":{"threadId":"foreign-fixture","turnId":"compact-fixture","item":{"id":"foreign-item","type":"contextCompaction"}}}'
+                          printf '{"method":"item/started","params":{"threadId":"%s","turnId":"different-turn","item":{"id":"old-run-item","type":"contextCompaction"}}}\n' "$native"
+                          printf '{"method":"item/started","params":{"threadId":"%s","item":{"id":"unscoped-item","type":"contextCompaction"}}}\n' "$native"
+                          printf '{"method":"item/started","params":{"threadId":"%s","turnId":"compact-fixture","item":{"id":"compact-item","type":"contextCompaction"}}}\n' "$native"
+                          printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"compact-fixture","item":{"id":"compact-item","type":"contextCompaction"}}}\n' "$native"
+                          printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"compact-fixture","status":"completed"}}}\n' "$native" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
                           printf '{"id":%s,"result":{"turn":{"id":"turn-%s"}}}\n' "$id" "$turn"
+                          if [ -f "$CODEX_HOME/hook-mode" ]; then
+                            hook_mode=$(cat "$CODEX_HOME/hook-mode")
+                            hook_thread="$native"
+                            hook_turn="\"turn-$turn\""
+                            hook_status=interrupted
+                            hook_entry=stop
+                            case "$hook_mode" in
+                              wrong-thread) hook_thread=other-fixture ;;
+                              wrong-turn) hook_turn='"other-turn"' ;;
+                              unscoped) hook_turn=null ;;
+                              warning) hook_entry=warning ;;
+                              failed) hook_status=failed ;;
+                              completed-turn) hook_status=completed ;;
+                            esac
+                            printf '{"method":"hook/completed","params":{"threadId":"%s","turnId":%s,"run":{"id":"checkpoint-hook","status":"stopped","eventName":"preCompact","source":"project","entries":[{"kind":"warning","text":"unrelated diagnostic"},{"kind":"%s","text":"Save a checkpoint before compacting."}]}}}\n' "$hook_thread" "$hook_turn" "$hook_entry"
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"%s"}}}\n' "$native" "$turn" "$hook_status"
+                            continue
+                          fi
+                          if [ -f "$CODEX_HOME/close-event-stream" ]; then
+                            printf '%s\n' 'PRIVATE-FIXTURE: inert stderr' >&2
+                            if [ "$(cat "$CODEX_HOME/close-event-stream")" = 'stay-alive' ]; then
+                              exec 1>&-
+                              exec sleep 12
+                            fi
+                            exit 73
+                          fi
                           if [ -f "$CODEX_HOME/usage" ]; then
                             usage=$(cat "$CODEX_HOME/usage")
                             totals='{"inputTokens":110,"cachedInputTokens":40,"outputTokens":22,"reasoningOutputTokens":4}'

@@ -59,7 +59,9 @@ public static partial class MarkdownFileLinks
 
         if (path.Length >= 4 && path[0] == '/' && IsDrivePath(path[1..])) path = path[1..];
         if (!SafePath(path) || sandbox && (IsNetwork(path) || (!path.StartsWith('/') && !IsDrivePath(path)))) return null;
-        var position = SplitFilePathPosition(path, hash);
+        // A file URI's path is literal when it carries an explicit source anchor.
+        // For example, report.txt:12#L5C3 points at line 5 of the file named report.txt:12.
+        var position = SplitFilePathPositionCore(path, hash, anchorFirst: fileUrl);
         path = position.Path;
         if (!SafePath(path)) return null;
         if (fileUrl || sandbox || path.StartsWith('/') || IsDrivePath(path) || IsNetwork(path) ||
@@ -172,17 +174,25 @@ public static partial class MarkdownFileLinks
         try { return Uri.UnescapeDataString(text); }
         catch (UriFormatException) { return text; }
     }
-    public static MarkdownFilePosition SplitFilePathPosition(string path, string hash = "")
+    public static MarkdownFilePosition SplitFilePathPosition(string path, string hash = "") =>
+        SplitFilePathPositionCore(path, hash, anchorFirst: false);
+
+    private static MarkdownFilePosition SplitFilePathPositionCore(string path, string hash, bool anchorFirst)
     {
         if (path.Length > MaxLength || hash.Length > MaxLength) return new(path);
         static int? EndAfter(int line, int? end) => end > line ? end : null;
+        MarkdownFilePosition? ReadAnchor()
+        {
+            var anchor = LineAnchor().Match(hash);
+            return anchor.Success && Positive(anchor.Groups["line"].Value) is { } line
+                ? new(path, line, Positive(anchor.Groups["column"].Value), EndAfter(line, Positive(anchor.Groups["end"].Value)))
+                : null;
+        }
+        if (anchorFirst && ReadAnchor() is { } explicitPosition) return explicitPosition;
         var suffix = LineSuffix().Match(path);
         if (suffix.Success && Positive(suffix.Groups["line"].Value) is { } line)
             return new(path[..suffix.Index], line, Positive(suffix.Groups["column"].Value), EndAfter(line, Positive(suffix.Groups["end"].Value)));
-        var anchor = LineAnchor().Match(hash);
-        return anchor.Success && Positive(anchor.Groups["line"].Value) is { } anchorLine
-            ? new(path, anchorLine, Positive(anchor.Groups["column"].Value), EndAfter(anchorLine, Positive(anchor.Groups["end"].Value)))
-            : new(path);
+        return (anchorFirst ? null : ReadAnchor()) ?? new(path);
     }
     private static int? Positive(string value) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;

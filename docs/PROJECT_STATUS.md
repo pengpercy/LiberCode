@@ -3451,3 +3451,664 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 - 登记 16 条后端生命周期及登录 shell 变量来源的源码证据。
 - 仅运行 Linux 桌面增量验证，不把静态分类算作等价通过。
 - 累计核对 **10,051 / 12,555**：等价 356，部分 4,049，平台 414，差距 5,232；待核对 2,504。
+
+### 第 474 批：WSL 运行时、连接目录与下载
+
+- 登记 18 条 WSL、连接目录与下载恢复源码核对结果。
+- 仅运行 Linux 桌面增量验证，不把静态分类算作等价通过。
+- 累计核对 **10,069 / 12,555**：等价 356，部分 4,052，平台 414，差距 5,247；待核对 2,486。
+
+### 第 475 批：更新下载空闲超时
+
+- 60 秒无进展取消更新下载，收到响应或后续数据会刷新计时。保留原有重定向、完整性验证和暂存提交保护。
+- 新增 3 个离线回归，确认慢下载仍能持续，停滞不会覆盖上次完整文件。上游两条超时行为升为已验证等价；未实现续传。累计核对 **10,069 / 12,555**，等价 **358**。
+
+### 第 476 批：Claude 会话、配置及 MCP 展示
+
+- 登记 14 条 Claude 环境、会话复用和 MCP 展示的源码核对结果。
+- 仅运行 Linux 桌面增量验证，不把静态分类算作等价通过。
+- 累计核对 **10,083 / 12,555**：等价 358，部分 4,058，平台 414，差距 5,253；待核对 2,472。
+
+### 第 477 批：OpenCode 服务器生命周期与版本
+
+- 登记 14 条 OpenCode 启动、服务复用、续接和版本的源码核对证据。
+- 仅运行 Linux 桌面增量验证，不把静态分类算作等价通过。
+- 累计核对 **10,097 / 12,555**：等价 358，部分 4,068，平台 414，差距 5,257；待核对 2,458。
+
+### 第 478 批：Cursor SDK 生命周期与 ACP 终端
+
+- 登记 15 条 worker、会话与终端源码核对结果。
+- 仅运行 Linux 桌面增量验证，不把静态分类算作等价通过。
+- 累计核对 **10,112 / 12,555**：等价 358，部分 4,079，平台 414，差距 5,261；待核对 2,443。
+
+### 第 479 批：ACP 协议边界和 Pi 启动
+
+- 登记 16 条 ACP 传输、注册和 Pi 启动合同的源码核对结果。
+- 仅运行 Linux 桌面增量验证，不把静态分类算作等价通过。
+- 累计核对 **10,128 / 12,555**：等价 358，部分 4,092，平台 414，差距 5,264；待核对 2,427。
+
+### 第 481 批：重做 MCP 工具错误边界
+
+- 先在真实 JSON-RPC 分派入口补回归并确认旧实现失败，再统一返回公开错误、保留调用方取消语义。
+- 既有上游条目已绑定可执行回归；专用 T3 工具路径仍为部分对齐，不增加核对总数或完整等价数。
+
+### 第 482 批：重做 MCP 长线程分页合同
+
+- 限制序列化线程页大小；默认页保留最新消息，向前查询保留连续位置，至少返回一个可继续读取的 Unicode 文本片段。
+- 三个真实 JSON-RPC 回归先在旧版未通过，修复后验证；两条既有上游用例补测试，原生消息与 T3 完整活动视图仍为部分对齐。
+
+### 第 483 批：重做 MCP 线程旧消息分页
+
+- 实现 beforePosition，返回该位置之前的最新消息，同时使用两个排他游标时保持范围与顺序；既有 byte budget 仍生效。
+- 两个真实 JSON-RPC 回归先失败后通过；相关 T3 activity 测试仍保持部分对齐。
+
+### 第 484 批：重做共享工作区的分支切换保护
+
+- 同一工作区有线程运行或等待时阻止切换分支，并显示占用线程。不同 Git worktree 继续可操作。
+- 一个真实本地 Git / Avalonia 回归包含运行、等待与不同 worktree 三个断言；旧版先失败，修复后验证。
+
+### 第 485 批：重做多仓任务的分支切换保护
+
+- 受管任务容器本身不是仓库时，按登记的 checkout 判断子仓库是否正在使用，不靠外层路径前缀扩大锁定。
+- 新增真实本地 Git / Avalonia 的多仓回归，旧版先失败。仍仅部分对齐远程与外部跟踪场景。
+
+### 第 486 批：修复空线程页的 hasMore 与预算边界
+
+- 空页不再提示还有可继续读取的内容，非空旧页的行为不变。区分文本结束与元数据无法装入预算。
+- 为两种空范围、有效后续页、文本末尾及元数据超限补回归。
+
+### 第 487 批：重做工作区已有文本文件的保存
+
+- 本地纯文本预览可以显式编辑并保存；保留 UTF-8 BOM 和原文件名，检测外部修改并保留草稿。
+- 增加真实桌面保存回归。T3 自动保存与远程写入仍未对齐，不计完整等价。
+
+### 第 488 批：重做本地文件编辑的防抖自动保存
+
+- 本地文本输入停 500ms 后自动保存最新草稿，继续显示编辑器。保留手动保存，冲突时不覆盖新磁盘内容。
+- 真实桌面回归先在旧版无法自动保存，再验证合并输入、待保存标记、冲突和手动流程；未宣称 T3 多表面会话全量等价。
+
+### 第 489 批：重做文件关闭时的未保存草稿
+
+- 关闭当前编辑文件先保存最后草稿；磁盘有冲突或写入失败时不关编辑器，避免丢草稿。关闭后的旧输入不续写。
+- 真实桌面回归先在旧版失败再通过；T3 多编辑表面释放仍是部分对齐。
+
+### 第 490 批：重做关闭整个文件面板时的草稿处理
+
+- Files 面板关闭请求先等待当前文本保存；冲突时保留文件面板与草稿。通过原生面板事件核对写入发生在面板移除之前。
+- 真实桌面回归先失败再验证。闭环覆盖原生文件面板，未宣称 T3 多编辑表面完全等价。
+
+### 第 491 批：保留只读文件及待保存草稿
+
+- 本地保存不会用目录级替换权限覆盖只读文件；恢复写权限后可手动保存同一个草稿。
+- 使用真实临时文件做旧版失败、新版通过的回归；尚未复刻 T3 自动等待恢复写权限。
+
+### 第 492 批：恢复写权限后自动保存
+
+- 只读文件恢复写属性后自动保存同一个待保存草稿，不需要再点击。
+- 真实临时文件双主题验证旧版失败、新版通过；权限恢复时若磁盘内容变化仍不写入。
+
+### 第 493 批：保护登记文件夹共享的 checkout
+
+- 本地线程使用基础工作区时，登记文件夹对应的 Git checkout 也参与切分支保护；隔离 worktree 不采用基础项目登记路径。
+- 双主题本地 Git 桌面回归覆盖实际运行中阻止、空闲后允许；仍为部分等价。
+
+### 第 494 批：Provider PATH 仅补入实际存在的备用目录
+
+- 保留用户继承的 PATH 原顺序及绝对路径，去重；不存在、或不是目录的备用路径不注入。
+- 临时文件系统回归旧版失败、新版通过；未复刻 T3 登录 Shell 探测流程。
+
+### 第 495 批：在原生 Diff 预览嵌套工作目录中的文件
+
+- 按 Git 路径来源区分仓库相对与工作目录相对路径；在当前工作目录内打开原生 Files 预览，保持现有展开按钮和外部编辑器不变。
+- 明暗主题桌面回归使用同一临时仓库的 tracked Dockerfile 和 untracked notes；T3 第 18 行仍为 partial，未复制浏览器面板键。
+
+### 第 496 批：原生项目操作的自动角色转移
+
+- 保存时分别转移工作树创建和收尾角色，不清除未被声明的角色；改变自动标志会使旧批准失效，不给新持有者自动授权。
+- 桌面回归使用临时项目和实际设置命令，未执行任何项目脚本；只覆盖 T3 第 30 行的原生行为。
+
+### 第 497 批：Diff 仅在当前项目范围显示预览入口
+
+- 仓库中的相邻目录改动保留在 Diff，但不再显示不可用的 Files 预览动作；当前项目内文件仍可直接预览。
+- 明暗主题回归使用临时 Git 仓库的两个相邻目录；T3 第 79 行仍为部分等价。
+
+### 第 498 批：输入框分页在边缘转交对话时间线
+
+- PageUp/PageDown 在输入框可滚动时保留原生行为，触及对应边缘才转交对话；不改变焦点、草稿或 IME 所有权。
+- 使用原生窗口、输入框和实际键事件回归上下方向及修饰键；T3 第 23 行保留为 partial。
+
+### 第 499 批：Diff 重新打开优先恢复到原来那一行
+
+- 按文件、行号及增删侧恢复阅读位置。如果该行消失或无法唯一找到，仍使用原来的像素偏移。
+- 真正的桌面控件回归覆盖同一会话重建且前方出现新行后的恢复、不同会话隔离；T3 第 87 行保持部分等价。
+
+### 第 500 批：自动保存后退出编辑，预览显示已保存的版本
+
+- 取消只丢弃尚未保存的草稿，并重新加载当前文件预览，不再显示上次打开时的旧内容。
+- 两种主题的桌面回归实际编辑 README.md，等待已保存，再取消下一次编辑；确认磁盘和预览都保留已保存文本。T3 第 54 行仍为部分等价。
+
+### 第 501 批：工作区 Diff 正确区分内嵌 Git 仓库
+
+- 不再把没有提交的内嵌仓库当成待添加文件；有提交的内嵌仓库显示提交引用而不提供普通文件预览。普通修改、未跟踪文件及文件名空白保留。
+- 使用真实的临时 Git 仓库验证路径、内容和行数；不声称等同 T3 组合 patch 或分支状态接口。
+
+### 第 502 批：Diff 跳过超大未跟踪文件并提示
+
+- 超过 256 MiB 的未跟踪文件只从 Diff 省略，不读取、不改动文件；普通改动不受影响。
+- 使用稀疏临时文件做 Core 回归和原生明暗主题提示验证，T3 第 5475 行保留为部分等价。
+
+### 第 503 批：提交后刷新仍打开的 Diff
+
+- 原生 Git 菜单完成提交后刷新同一会话的 Diff，已提交项消失，未提交项保留。推送结果不影响已经发生的本地提交刷新。
+- 明暗主题回归使用临时 Git checkout 和本地 bare 仓库，不访问外部服务。T3 第 336 行仍为部分等价。
+
+### 第 504 批：Diff 明确提示预览不是完整改动
+
+- 超过每文件展示上限时保留文件和完整增删数，并显示预览不完整提示；保持原渲染上限。
+- 桌面回归实际修改超过 250 行，验证第一批内容、真实总数和可见提示；T3 第 447 行仍为部分等价。
+
+### 第 505 批：保留空白上下文行，避免 Diff 行号错位
+
+- 读取 Git 补丁时保留可解析的前缀及空白上下文标记，不修改仓库配置，后续增删行号仍准确。
+- 真实 Git 回归使用非默认差异配置；按约定，同一候选另跑云 Linux 全量 Core 和已审阅桌面选择器。T3 第 4243 行保持部分等价。
+
+### 第 506 批：Codex 事件流断开时尽快结束并允许安全重试
+
+- 不等待仍活着但已关闭事件流的进程，不把原始 stderr 写入聊天；主动重试仍可续接同一个已确认的会话。
+- 用临时协议夹具覆盖正常退出及仅关闭事件流两种情况，不连接真实提供方；T3 第 3552 行仍为部分等价。
+
+### 第 507 批：Diff 重命名行使用真实目标文件名
+
+- 使用 Git 的单路径重命名元数据，保留 Unicode 和可打印引号，避免从双路径头取错位置。
+- 临时 Git 仓库覆盖重命名后的真实目标文件、普通非 ASCII 文件及行数；T3 第 5500 行仍为部分等价。
+
+### 第 508 批：Diff 不把看似文件头的源码行丢掉
+
+- 仅在差异片段前识别文件元数据；片段中的字面加号、减号保留，行计数和上下文行号仍准确。
+- 真实临时 Git 回归覆盖两种字面前缀，为冻结第 4243 行的本机解析边界补充证据，不升为完全等价。
+
+### 第 509 批：普通 Diff 行保留完整的带空格路径
+
+- 普通文件的两侧路径相同，从成对 Git 头恢复路径，避免合法文件夹名被误认为分隔符。重命名仍使用其单路径元数据。
+- 用真实临时 Git 仓库验证中文、空格和适用平台的引号路径能找到原文件；T3 第 5500 行保持部分等价。
+
+### 第 510 批：二进制文件不显示为无说明的空 Diff
+
+- 二进制改动显示明确的无文本差异提示，不展示文本片段暂存，但仍保留文件预览入口及零文本增删数。
+- 使用实际 Git 二进制更新及明暗主题桌面回归；T3 第 4581 行仍为部分等价。
+
+### 第 511 批：隐藏 Diff 时不刷新，显示后读取新改动
+
+- 面板关闭后不再启动 Diff 刷新，旧读取结果失效；重新打开时自动读取当前工作区。
+- 使用临时 Git 仓库覆盖关闭时新增文件和再次打开。T3 第 539 行仍为部分等价。
+
+### 第 512 批：关闭文件前等当前保存完成并刷新最终草稿
+
+- 关闭不再在自动保存进行时被丢弃；等待当前写入，再保存同一文件的最新草稿。若期间切换上下文，旧请求不作用于新文件。
+- 受控桌面回归使用真实临时文件原子写入，断言顺序和写入次数；T3 第 69 行保持部分等价。
+
+### 第 513 批：返回文件树前保存正在编辑的文件
+
+- 使用真实返回按钮时，如果当前草稿待保存，先保存再切换到文件树；遇到外部修改仍保留编辑器和草稿。
+- 明暗主题实测离开编辑器时的磁盘内容和冲突反馈；T3 第 54 行仍为部分等价。
+
+### 第 514 批：直接打开另一个文件也先保存当前草稿
+
+- 打开其他文件前刷新当前编辑会话；等待期间若切换项目、选中项或发起新导航，不执行旧导航。
+- 使用临时目录的两个真实文件，回归在切换发生前保存旧草稿且新文件不受影响。T3 第 70 行仍为部分等价。
+
+### 第 515 批：重开已落盘的草稿不误报冲突
+
+- 切换会话时若写入已完成但确认尚未到编辑器，重开后核对内容，已一致则采用新快照，不重复写入。
+- 真文件回归只延迟保存回执，确认不误报冲突，并验证下一次新编辑正常。T3 第 84 行仍为部分等价。
+
+### 第 516 批：切换右侧面板前保存当前文件草稿
+
+- 点击其他面板或面板菜单离开文件编辑时先等待保存，保留冲突草稿，并拒绝滞后的切换请求。
+- 原生窗口真实点击标签回归确认切换之前磁盘已写入；T3 第 54 行仍为部分等价。
+
+### 第 517 批：关闭检查器前先保存文件草稿
+
+- 点击关闭右侧检查器时，待保存草稿先写入；保存失败仍保留编辑器。
+- 明暗主题实际点击关闭按钮，并检查关闭发生前磁盘内容已更新；T3 第 54 行仍为部分等价。
+
+### 第 518 批：取消更新后忽略迟到的下载确认
+
+- 即使完成校验的回执晚一步到达，用户已取消的请求不会把界面切到可安装；之后可以重新请求。
+- 明暗主题桌面回归仅使用受控确认，不下载和运行包；T3 第 528 行保持部分等价。
+
+### 第 519 批：更新下载失败时显示可用的 HTTP 状态码
+
+- 官方安装包下载遇到 HTTP 错误时显示状态码和重试，同时不向界面回显原始错误文本。成功重试后清除旧状态。
+- 明暗主题用无网络夹具覆盖 504 及后续重试。冻结第 180 行仍为部分等价。
+
+### 第 520 批：已取消的更新下载忽略迟到的传输错误
+
+- 下载取消后收到 HTTP 错误时仍回到可下载状态，不错误显示下载失败，可重新发起独立下载。
+- 明暗主题使用无网络夹具覆盖取消后的迟到 503 和下一次成功。冻结第 528 行仍为部分等价。
+
+### 第 521 批：空格激活原生会话菜单的已聚焦操作
+
+- 真实会话菜单中的已启用子项可用空格激活；抬键时关闭菜单并触发一次，不干扰 Enter 或含修饰键的快捷键。
+- 明暗主题验证真实重命名菜单和输入焦点。冻结第 65 行仍为部分等价，不计网页默认焦点。
+
+### 第 522 批：键盘打开会话菜单时以会话行为锚点
+
+- 非指针请求把菜单放在发起会话行下方，聚焦第一个可用菜单项。鼠标仍按指针位置打开。
+- 明暗主题覆盖真实键盘请求、Escape 逐层关闭、发起会话焦点恢复。冻结第 46、65 行仍为部分等价。
+
+### 第 523 批：失败的独立 Codex 会话不提前回收原会话进程
+
+- 不同会话且不同启动作用域的请求不能租用已停放进程；新进程失败不会提前回收原来的可复用进程。同会话的作用域切换仍淘汰旧进程。
+- 通过本机模拟协议进程验证两个独立 PID、失败回收和精确续聊；不调用真实供应商。冻结第 4543 行仍为部分等价。
+
+### 第 524 批：完整下载拒绝未请求的响应片段
+
+- 新下载未发送 Range 时只接受 HTTP 200；拒绝 206 或 204，避免以片段或空文件覆盖以前的完整下载。
+- 无联网回归覆盖 HTTP 206、204 和保留现有文件。冻结合约第 171 行仍为部分等价，不计断点续传。第 147、158 行补回已存在测试的引用列，验证等级不变。
+
+### 第 525 批：官方更新在写入后停滞时续传一次
+
+- 仅续传本次临时文件里的前缀；要求响应的字节区间与发布大小严格匹配，完整包仍经 SHA-256 和平台格式校验才替换目标。
+- 离线假时钟覆盖正确续传、错误区间、损坏前缀；取消和普通 HTTP 200 下载保留独立回归。冻结第 171、194 行仍为部分等价，不计 Electron 的多次重试和退避。
+
+### 第 526 批：官方更新最多重试三次，不采用外部文件
+
+- 官方下载停滞后按 2、4、8 秒退避，最多三次；没有本次暂存前缀时重试不发送 Range。取消在退避期间立即生效，其他文件和此前安装包保持原样。
+- 离线假时钟回归覆盖请求上限、精确退避、取消及文件所有权边界。冻结第 171、203 行保持部分等价。
+
+### 第 527 批：续传请求在响应头前超时时保留已有偏移
+
+- 响应头前的传输超时进入固定上限的原有退避，不丢已暂存的偏移；调用方取消和明确 HTTP 错误不在这一规则内。完整包仍先验摘要和格式。
+- 离线回归验证两次续传使用同一 Range，之前的目标文件不会被提前替换。冻结第 171 行保持部分等价。
+
+### 第 528 批：工作树自动清理不会沿用过时的会话状态
+
+- 从检查到执行期间，自动清理重新核对会话活动、收尾设置、共享归属和项目配置。Git 移除前发现变化就保留工作树。
+- 用真实临时 Git 工作树在最终检查中取消收尾并更新活动，确认未发出移除命令。冻结第 3001 行保持部分等价。
+
+### 第 529 批：首次提交前也显示已暂存文件的实际变化
+
+- 对尚未提交的分支，变化列表、单文件补丁和行数统计以该仓库格式的空树为基准；不会写 Git 对象或刷新真实索引。
+- 真实临时仓库覆盖 SHA-1、SHA-256、暂存后继续编辑及未跟踪文件。冻结第 691 行仍为部分等价，不计上游布局缓存。
+
+### 第 530 批：会话详情不再假定远端都是 origin
+
+- 显示 Git 实际跟踪的上游，包括非 origin 和本地、远端异名分支；无上游时只显示工作树。现有行数仍明确表示工作树改动。
+- 本机 Git 夹具覆盖设置和取消上游，不请求网络。冻结第 5052 行保持部分等价，不计比较已记录基准的分支区间。
+
+### 第 531 批：Diff 标题显示实际比较基准
+
+- 工作树补丁与 HEAD 比较时显示 HEAD；首次提交前实际使用空树时显示空树，不再把 origin 写成基准。
+- 明暗主题用真实临时 Git 仓库验证两种基准和行数。冻结第 691、5052 行仍为部分等价，不计上游分支区间或布局缓存。
+
+### 第 532 批：默认终端不跨会话误复用
+
+- 默认交互终端按会话、检出目录及主机归属；切换会话不继续把旧终端或分屏绑定为当前输入。返回后仍复用先前的会话终端。
+- 明暗主题在同一检出目录的两个会话之间反复打开真实终端界面；夹具不启动 shell。冻结第 678 行仍为部分等价。
+
+### 第 533 批：检出目录不可用时不在其他目录启动终端
+
+- 本机终端校验实际工作目录；不可用时明确拒绝，不再悄悄退回用户主目录。受控远程启动不变。
+- Linux PTY 无副作用夹具验证缺失检出目录，不计后续管理工作树自动恢复。冻结第 537 行仍为部分等价。
+
+### 第 534 批：打开本机会话终端时恢复受管工作树
+
+- 明确打开终端时，恢复当前会话有登记的本机工作树，并持有原工作树租约直到 PTY 启动。等待时重复打开不产生第二次恢复，切换后不把终端绑定给其他会话。
+- 明暗主题用真实临时 Git 工作树并用无副作用进程验证恢复，未登记路径仍不会回退。冻结第 537 行保持部分等价。
+
+### 第 535 批：Git 拉取错误只展示可用且安全的诊断
+
+- 识别远端不可访问，显示 Git 退出码和检查建议。不再直接把可能含凭据或私有路径的远端输出放进界面。
+- 明暗主题用真实 Git 及不存在的本机远端验证，分支保持不变。冻结第 7753 行仍为部分等价，不计上游的结构化 fetch 错误。
+
+### 第 536 批：拉取当前分支只取已核对的上游
+
+- 查到唯一且有效的已配置上游时，只拉该引用，避免无关远端跟踪锁阻塞当前分支；仍使用 Git 原有合并或变基设置。无法核对则保持原有 Git 行为。
+- 两种本机 Git 远端映射验证真实快进，保留无关锁。冻结第 1302 行仍为部分等价，不计 T3 返回结构。
+
+### 第 537 批：Linux PTY 按配置的完整 shell 路径启动
+
+- 含空格的有效 shell 路径仍以一个可执行文件处理，保留登录参数和 SHELL 环境。不可执行的配置在启动前回退，不假装重试已退出的进程。
+- 无副作用的本机脚本夹具验证实际 PTY 启动和入参。冻结第 1929 行仍为部分等价。
+
+### 第 538 批：Codex 的精确压缩指令走原生协议
+
+- 已有可恢复的本机 Codex 会话中，无附件的精确 /compact 单独调用原生压缩；带附件或普通提示仍走原有发送。压缩请求用独立启动的 App Server 避免把旧轮次事件误认为当前轮次。
+- 离线协议夹具验证压缩方法、附件保留、普通请求和其他会话启动事件被忽略。冻结第 889 行保持部分等价。
+
+### 第 539 批：Linux 外部程序不继承 AppImage 运行时环境
+
+- 文件定位、打开编辑器和浏览器改用清理后的主机 xdg-open，保留桌面 DISPLAY 和完整单个路径/URL，不选中 AppImage 内部同名程序。
+- 明暗主题使用本机无联网的替身程序实测参数及环境。冻结第 258 行仍为部分等价，未实现上游独立的 code 调度。
+
+### 第 540 批：Linux 尊重 VS Code 选择和项目窗口规则
+
+- Linux 选择 VS Code 时，存在 code 就直接打开。目录用新窗口，普通文件按字面路径交给既有编辑器；找不到 code 则保留系统关联。
+- 离线的两个替身程序验证真实启动参数，含冒号和空格的目录与文件保持原名。冻结第 347 行仍为部分等价。
+
+### 第 541 批：Linux 在文件管理器中定位选中的文件
+
+- 通过桌面 FileManager1 服务选择实际文件，正确编码空格、引号和特殊字符；服务不可用时才打开父目录。
+- 本机无联网替身验证真实调用、成功不重复打开、失败回退。冻结第 752 行仍为部分等价，不计 WSLg 路由。
+
+### 第 542 批：外部图形应用不继承 Electron 的 Node 模式
+
+- Linux 浏览器、编辑器等桌面子进程不继承 ELECTRON_RUN_AS_NODE；桌面会话环境及主应用本身保持不变。
+- 无联网替身程序分别验证浏览器和 VS Code，未打包或未从 AppImage 运行时同样生效。冻结第 211 行仍为部分等价。
+
+### 第 543 批：文件引用可从预览标题直接跳到编辑器行列
+
+- 右键已打开的本机文件标题可在编辑器中打开，Linux VS Code 会定位引用原有行列；已有冒号路径不被误作定位参数。
+- 明暗主题通过真实预览上下文和无联网 VS Code 替身检验 argv。冻结第 167 行仍为部分等价，不计服务器主目录展开。
+
+### W544: Refuse untracked worktree project folders before mutation
+
+- Original parity rework: GitVcsDriverCore.test.ts:573. Git resolves the physical current directory and verifies it is a tree in HEAD; both native entry points reject before Git worktree add; explicit custom layouts retain their existing behavior.
+- A real disposable repository with an intercepted Git command proves no add or persistence occurred; the same folder succeeds once committed. Linux exercises a literal symlink alias.
+
+### W545: Preserve literal file URIs carrying explicit editor anchors
+
+- Original parity rework: editorPreferences.test.ts:55. URI fragment positions take precedence without consuming a literal colon suffix.
+- Regression covers matching the correct known file, rejecting a same-stem distractor, escaped spaces/colons, and keeping line and column separate.
+
+### W546: Explain a safe way to recover a blocked branch switch
+
+- Original parity rework: GitVcsDriverCore.test.ts:6462. A Git refusal to overwrite local work is shown as a localized actionable notice; no automatic stash or discard.
+- Real disposable Git fixture verifies branch and work remain untouched and the notice clears after an explicit stash and successful manual retry.
+
+### W547: Reject missing worktree bases without side effects or private diagnostics
+
+- Original parity rework: GitVcsDriverCore.test.ts:2220. Resolve the selected Git commit before making worktree storage; both native modes offer the same retry guidance without exposing the ref or repository.
+- Disposable real Git fixture verifies no planned state, storage, or branch is left, and that retrying the same branch from an existing base succeeds.
+
+### W548: Keep standalone terminal sessions independent from the desktop parent
+
+- Original parity rework: terminal Manager.test.ts:2073. A default native PTY does not inherit an unrelated tmux or Zellij session marker. User configuration and ordinary environment remain.
+- An inert shell on a real Linux PTY records child variables, including the preserved configuration and independent TERM; the desktop environment remains unchanged.
+
+### W549: Mark cross-project GitLab merge requests without widening read scope
+
+- Original parity rework: GitLabSourceControlProvider.git.test.ts:21. Mark a fork only if its source project ID is known and differs from the already verified target. No extra read or external request.
+- Mocked GitLab transport and native controls verify the badge on the cross-project row only; existing project consent, triage and stale-origin protections remain.
+
+### W550: Surface the scoped Codex native compaction lifecycle
+
+- Original parity rework: CodexAdapterV2.test.ts:4245. The confirmed native compaction item appears as one work-log activity from start to completion; stale, foreign and unscoped items do not surface.
+- Offline app-server fixture exercises the exact thread/turn, both activity states, and successful turn settlement. Attachments and normal prompts still use the existing route.
+
+### W551: Switch a branch without falling back to a same-named file
+
+- Original parity rework: GitVcsDriverCore.test.ts:6435. The branch picker uses Git branch switching, not the ambiguous checkout path operation. Stale local selections cannot restore a tracked file.
+- A disposable Git fixture deletes a branch with the same name as a dirty file, verifies neither HEAD nor the file changes, recreates that branch and verifies the intended switch preserves the edit.
+
+### W552: Keep valid custom worktree branch spellings exact
+
+- Original parity rework: GitVcsDriverCore.test.ts:6336. Use Git to validate, not rewrite, a supplied branch name; native worktree record and actual checkout agree on case and dots.
+- Disposable real Git exercise covers the formerly conflicting lossy spelling, exact-name conflict, cleanup, and rejecting invalid names before planning.
+
+### W553: Remove only the stale registration of a vanished managed checkout
+
+- Original parity rework: GitVcsDriverCore.test.ts:7635. Confirm exact recorded branch and missing path before non-force removal under the repository gate; do not perform a global prune or delete the branch.
+- Real disposable repositories cover an unrelated stale registration, no remaining managed workspace, preserved branch, and idempotent repeated cleanup.
+
+### W554: Resolve worktree project aliases with the actual Git root and prefix
+
+- Supplements already mapped GitVcsDriverCore.test.ts:573 without counting a new case. Tracked Git project aliases keep their intended subtree; nonexistent content is still rejected before add.
+- Disposable Linux aliases cover the repo root and nested tracked project, preserve the original project identity and data, and leave explicit custom-layout behavior untouched.
+
+### W555: Preserve literal ref-namespace segments inside worktree branch names
+
+- Supplements the exact spelling rule in GitVcsDriverCore.test.ts:6336 without counting a new case. Parse only the leading refs/heads/ prefix of a worktree registration.
+- Real Git records the legal branch feature/refs/heads/cleanup with its literal name; the native manager can then verify ownership and remove its worktree.
+
+### W556: Give actionable guidance when a worktree source is not a Git checkout
+
+- Original parity rework: GitVcsDriverCore.test.ts:2197. Classify the Git discovery error and report a safe specific instruction for an ordinary folder instead of raw Git output.
+- Real local plain and missing directory fixtures verify no storage is created and existing file content remains untouched.
+
+### W557: Keep the native branch picker bound to the selected checkout
+
+- Original parity rework: GitVcsDriverCore.test.ts:645. Read branch names through the same checkout-bound Git runner as the branch and worktree counts.
+- Disposable native fixture uses two local Git repositories and verifies that an inherited GIT_DIR does not mix their branch lists. No network or external connector runs.
+
+### W558: Keep same-spelled Git paths distinct across repository and project scopes
+
+- Original parity rework: diffFileActions.test.ts:38. Compare tracked and untracked names in repository coordinates for deduplication; preserve their own scope for display and preview.
+- Real nested project fixture keeps a changed root file and new project file with the same displayed name. Only the project file opens in Files.
+
+### W559: Keep diff row identity and disclosure tied to the file scope
+
+- Supplements diffFileActions.test.ts:38 without counting a new case. A file name repeated in a nested project and its repository parent keeps separate expansion state and row identity.
+- Real preview fixture removes only the outside change and refreshes; the unchanged nested row remains expanded and opens the original file.
+
+### W560: Refresh branch choices when opening the native picker
+
+- GitVcsDriverCore.test.ts:664 is test-backed for the native picker. Open the real flyout after an external local branch switch; it displays the newly current branch and keeps the previous local choice.
+- The flyout refresh uses local branch/status reads only; stale project results and older branch reads do not replace newer choices.
+
+### W561: Distinguish an unavailable Git diff from a clean checkout
+
+- Native GitVcsDriverCore.test.ts:142 boundary: the Files project may not be a Git checkout; the Diff surface shows unavailable rather than misrepresenting it as clean.
+- A real disposable plain directory is untouched and renders neither a false HEAD label nor invented changes.
+
+### W562: Open the in-project changed file from its name in Diff
+
+- Native diff file primary action follows the in-workspace side of DiffPanel.browser.test.tsx:294. Title click opens the same scoped native preview, while the disclosure arrow still expands inline.
+- A real Git/Avalonia fixture tests title and explicit icon separately. Out-of-scope and deleted entries do not initiate any external open.
+
+### W563: Use the matching startup flags for Bash and Zsh on Linux
+
+- Original parity rework: terminal Manager.test.ts:2329. Bash does not use login flags on Linux; Zsh uses nopromptsp. Preserve exact SHELL and the established behavior for unknown configured shells.
+- An actual Linux PTY launches inert fixture executables that record their arguments; no user profile is loaded and no other platform is claimed.
+
+### W564: Display the configured branch before the first Git commit
+
+- Supplements GitVcsDriverCore.test.ts:691 without counting a new case. Native current-branch lookup distinguishes a missing commit from a valid symbolic branch in a newly initialized checkout.
+- Real Git verifies the configured branch before and after the first commit and retains the detached HEAD behavior.
+
+### W565: Do not split Unicode at the thread wait reply preview limit
+
+- Supplemental native tool boundary for OrchestratorMcpService.activity.test.ts:665, without a new case count. The wait summary clips on a whole scalar and leaves the archived reply intact.
+- Actual in-memory .NET JSON-RPC tool runs short and long replies; a positioned read still retrieves the omitted emoji and exact suffix after the bounded preview.
+
+### W566: Clear stale native Diff rows when the checkout disappears
+
+- Supplements the existing GitVcsDriverCore.test.ts:142 native unavailability evidence; a vanished checkout never publishes old rows or raw launch details, and old request generations cannot clear a new view.
+- Real disposable Git and Avalonia fixture displays a new file, removes the temporary checkout, and observes the explicit unavailable state with no stale rows.
+
+### W567: Materialize only the requested window of native conversation history
+
+- Supplements OrchestratorMcpService.activity.test.ts:536 without incrementing the count. Native cursor windows and byte limits are unchanged; small pages no longer construct the whole transcript.
+- Actual .NET JSON-RPC regression observes at most five indexed reads for two bounded requests over a 4,096-turn fixture, while preserving exact positions and total.
+
+### W568: Show a terminal Codex hook stop only for the owning turn
+
+- Original parity rework: CodexAdapterV2.test.ts:4495. Only confirmed same-thread/same-turn stopped hook entries may describe a stopped operation, without changing unrelated failures or carrying the reason to the next turn.
+- Offline synthetic App Server frames exercise both completed and interrupted turns, wrong scopes, warning-only data, failure handling and the next turn; no hook is executed.
+
+### W569: Search local branch choices without changing their Git identities
+
+- Native implementation of the GitVcsDriverCore.test.ts:1458 query behavior. Case-insensitive search finds Greek sigma variants while retaining the exact local branch name.
+- Real Git and the actual flyout textbox verify filtered choices and restoring the full list. No additional remote requests.
+
+### W570: Keep an in-flight local pull from being redirected by the branch picker
+
+- Original parity rework: GitVcsDriverCore.test.ts:1400. The same native checkout will not accept a competing branch selection while its explicit pull is running.
+- Real Git fixture uses a disposable file-only remote and a process gate. Only the intended branch advances; the selector works again after the operation.
+
+### W571: Keep a concurrent pull out of an in-flight local branch switch
+
+- Supplements GitVcsDriverCore.test.ts:1400 without incrementing the count. The native branch switch and pull share checkout ownership in both directions, leaving other checkouts independent.
+- Real file-only Git fixture gates both command orderings and confirms the selection and requested pull become available again after completion.
+
+### W572: Keep native Git feedback on the checkout it belongs to
+
+- Supplements the scoped pull behavior mapped to GitVcsDriverCore.test.ts:1400 without adding an equivalence count. A view switch clears progress from the old checkout, but changing the same checkout still preserves its latest feedback.
+- Real file-only Git fixture switches projects during a gated pull and verifies the new view gets neither the old progress nor its eventual completion.
+
+### W573: Name the reviewed branch when refusing a stale push
+
+- Original parity rework: GitVcsDriverCore.test.ts:8718. Confirming a review from an old branch never mutates Git and names the branch the user reviewed. The existing backend checks remain active.
+- Real native confirmation against a disposable local bare remote verifies staged and committed data plus remote refs are unchanged.
+
+### W574: Show exactly which Git branch was published
+
+- GitVcsDriverCore.test.ts:8655 now has executable local coverage of distinguishing a new push from an already-confirmed publication, and identifying both branches. Still partial: the native flow requires a configured upstream.
+- A disposable bare repository verifies the pushed commit and unchanged destination when reopening the confirmed push. Feedback displays only the reviewed branch names and remote alias, not its endpoint.
+
+### W575: Verify the remote before treating a previous push as current
+
+- GitVcsDriverCore.test.ts:8770, partial: both native publication entries read the reviewed remote branch before showing an up-to-date result for a confirmed receipt. Missing or changed remote branches are reported distinctly and never replay the previous authorization.
+- Disposable local bare remotes validate deletion and ref movement, no write to the remote, and preservation of the local commit/receipt. T3 auto-selection and recreation of an upstream are not claimed.
+
+### W576: Expose native diff disclosure while patch text is absent
+
+- DiffPanel.browser.test.tsx:407, partial: the native per-file chevron has an accessible Expand/Collapse name; expanding a row with only counts shows a waiting hint rather than a blank body.
+- A deterministic native view fixture publishes metadata and then patch text. The first click is retained on the updated row and a second click closes the text. This does not add a server-side lazy fetch.
+
+### W577: Search native Changes comparison targets
+
+- DiffPanel.browser.test.tsx:516, partial: after opening the pick list, search local/remote-tracking branch names and press Enter to use the first matching base. Native comparison reads worktree changes from the actual merge base without switching or fetching any branch.
+- A real disposable repository distinguishes the chosen base from HEAD, verifies untracked rows and original checkout remain intact, then switches back to the working-tree comparison.
+
+### W578: Cancel comparison choices when the picker closes
+
+- DiffPanel.browser.test.tsx:676, partial: the opened native picker owns its ref read. Closing it cancels the active process instead of presenting old choices. Loading, empty search, and read failure have distinct messages.
+- File-only Git test proves the unchanged diff panel does not read refs, opening starts the correct local command, closing kills it, and reopening loads the current local and remote-tracking refs.
+
+### W579: Stop in-flight native diff reads when Changes is hidden
+
+- DiffPanel.browser.test.tsx:539 keeps its existing partial classification. Closing or leaving the native surface now cancels in-flight Git work, while replacing a diff cancels its older request. Cancellation is not published as unavailable.
+- A disposable local repository gates the actual diff process. The UI hides while it is running, verifies the process stops without releasing the gate, and opens again to read the latest worktree.
+
+### W580: Save the latest draft when returning to an in-flight file edit
+
+- fileSaveSessions.test.ts:93, partial: typing remains available during background autosave, and reacquiring the same native editor receives its retired write receipt without treating the original save as an external conflict. The queued draft remains available and the newest edit wins.
+- Real local file fixture delays the first receipt after disk commit, switches conversations, reopens the original draft, and writes only the latest replacement while retaining UTF-8 BOM. Rebase requires the original owner and an exact current on-disk snapshot.
+
+### W581: Flush the current file before user-selected conversation navigation
+
+- fileSaveCoordinator.test.ts:49, partial: the native SelectThread action awaits the existing guarded file flush when it retires the active file editor. Conflicts keep the original editor open.
+- A disposable file proves the draft is on disk before the sidebar changes the active conversation, and a real intervening write is preserved at the same path without discarding the native draft.
+
+### W582: Send genuine Linux terminal NUL key chords
+
+- terminalInput.test.ts:6 is verified on Linux. Actual native key events for Ctrl+Space and layout-resolved Ctrl+@ each deliver one NUL byte; ordinary input and AltGr are not intercepted.
+- The smoke test uses a disposable non-shell subprocess that reports each actual byte, with Ctrl+A, literal @ and Tab control cases.
+
+### W583: Copy an in-project diff path relative to that project
+
+- diffFileActions.test.ts:64, partial: native Changes projects a safely resolved in-workspace absolute file into a relative clipboard path. Raw Git paths still identify rows and out-of-scope previews stay unavailable.
+- A disposable nested project proves the actual clipboard receives src/index.ts and Files opens the same existing file. No broader cross-platform parser claim.
+
+### W584: Refuse competing downloads in the same official installer cache
+
+- selfUpdate.test.ts:323, partial: a different official release is rejected promptly while a download in that installer cache owns the selection. Same-artifact callers still share a verified on-disk result.
+- Local fake HTTP holds a live official download and verifies no other release starts until the owner finishes. The native update card reports the busy case without changing the existing installation or leaving stale error copy after retry.
+
+### W585: Find stable updates beyond a full nightly release page
+
+- selfUpdate.test.ts:267, partial: native official update checks query the latest full GitHub release only when the first complete results page has no valid stable tags, and reapply the ordinary tag, version and package checks. Managed mirror behavior is not claimed.
+- Offline fake HTTP verifies a stable offer with ten nightly entries, while a short list, prerelease fallback, older release, and missing stable offer do not change existing install or download state.
+
+### W586: Match canonical and unaccented names in read-only provider capabilities
+
+- OrchestratorMcpService.test.ts:2066, partial: the native capability catalog supports a bounded optional search and matches equivalent composed, decomposed and unaccented labels without altering provider/model identifiers or starting a provider.
+- The JSON-RPC test compares the selected provider, exact display label, model ID and effort; blank search retains the existing full list. Full T3 capability response projection is not claimed.
+
+### W587: Bound explicit model capability search results per provider
+
+- OrchestratorMcpService.test.ts:2029, partial: nonempty native catalog searches retain up to eight matching models per provider, reporting omissions. Provider-only searches skip legacy rows, while an exact model search may still find them. Blank search preserves the prior full list.
+- Real in-memory JSON-RPC tests verify two independent providers, stable results, omitted counts and a selected legacy model. No provider is launched and T3 settings-specific ordering is not claimed.
+
+### W588: Describe reasoning choices in the read-only capability catalog
+
+- OrchestratorMcpService.test.ts:2084, partial: native model tool output distinguishes stable ID from display label and adds the known effort values and valid default in a structured list. Unreported options and invalid defaults are not invented.
+- A local JSON-RPC test verifies the actual output and that no provider is started. Provider-specific execution inputs remain unchanged.
+
+### W589: Filter persisted active snoozes in native capability thread lists
+
+- OrchestratorMcpService.test.ts:4223, partial: native t3_thread_list filters active persisted snoozes, composes with allProjects, and preserves pin and project information. Existing unfiltered results remain unchanged.
+- Local SQLite plus the actual JSON-RPC handler verify both active projects, expiration and the complementary filter without dispatching a provider. The T3 background task projection is not claimed.
+
+#### Keep a completed conversation visible while its child result is pending
+
+- OrchestratorMcpService.test.ts:4264, partial: native live filters include a completed parent waiting for an owned local child result. Projection is read-only and retains the stored completed status independently.
+- The actual RPC handler distinguishes wake-enabled vs unawaited children and other projects and no longer shows the thread as waiting after an inert in-memory result settles. No command fixtures are launched.
+
+### W590: Keep comparison reference selection on its owning conversation
+
+- Supplements DiffPanel.browser.test.tsx:676 without increasing its equivalence count. A visible native ref picker is dismissed and its pending Git query is cancelled when the selected thread changes, even when both threads use the same checkout.
+- A gated real local ref read on the first thread proves cancellation and a clean reopen on the second. Ordinary revisions of the same selected thread do not retire its picker.
+
+### W591: Preserve safe retry guidance when one GitLab read is rate limited
+
+- GitLabPullRequestProvider.rateLimit.test.ts:12, partial: a typed native limit on the later read retains a bounded HTTP Retry-After value, without publishing the earlier rows or displaying raw error text.
+- Local fake HTTP and the actual panel verify the third read can be limited, the prior issue is not shown as a partial snapshot, the input token clears, and the UI gives the safe wait time. T3 CLI reactions are outside the native read.
+
+#### Match a typed GitLab IID exactly in the same read-only panel
+
+- GitLabPullRequestCli.test.ts:2215, partial: numeric and prefixed inputs now select exact local IDs and respect the issue/MR kind. Ordinary text search remains local.
+- The native search field distinguishes #3 from #30 and selects the matching !3 without more requests. The upstream remote search fan-out is not claimed.
+
+#### Distinguish a rejected GitLab token without exposing partial activity
+
+- GitLabPullRequestProvider.test.ts:658, partial: a later HTTP 401 distinctly requires a valid read-only token; 403 and 404 keep their general access result. The error and panel do not disclose partial data or the upstream text.
+
+### W592: Honor the GitLab retry window on another manual read
+
+- Supplements GitLabPullRequestProvider.rateLimit.test.ts:12 without increasing its equivalence count. Native panel keeps the bounded cooldown per confirmed GitLab project, and a manual click inside it does not make a request or consume a one-read token.
+- Deterministic panel clock and fake HTTP verify remaining wait, no fourth request, a fresh explicit read after expiry with its own token, and local origin revalidation during cooldown.
+
+### W593: Bound native thread list responses without skipping the next row
+
+- OrchestratorMcpService.test.ts:4278, partial: native JSON-RPC list pages project ordered rows through a byte budget and advance the cursor by the actual returned rows, not the nominal limit. Titles share the existing scalar-safe truncation.
+- The actual handler test reads four long Unicode titles through several pages, preserving order, total and project scope under both 4 KiB and 8 KiB budgets. T3 internal shell construction is not claimed.
+
+### W594: Reject mistyped native thread filters instead of returning an unfiltered catalog
+
+- Supplements the prior executable snooze/list mapping without inflating the distinct case count. The native handler checks boolean, string, integer and status-array inputs before reading any thread metadata. Existing valid and omitted filters keep their behavior.
+- Real JSON-RPC tests verify a mistyped snooze flag, status element and byte budget return a typed tool error with zero catalog reads.
+
+#### Accept the explicit preparing filter on the native startup phase
+
+- Both preparing and starting now find the real native Preparing state without redefining the existing starting wire label or returning running rows.
+
+- W595：再次检查且验证到同一份官方缓存包时，保留此前安全安装拒绝的提示；同版本更换摘要或换版本时清除。原生回归使用本地惰性包和模拟发布响应，不执行真实安装，也不等同上游状态接口。
+
+- W596：新建分叉时持久化继承历史标记，关闭继承提示的编辑分叉入口；读、复制及回填不受影响，首条本地提示照常可编辑。旧数据不猜测来源，未覆盖上游 Git 还原索引。
+
+- W597：已发送消息内重复的同一图片只显示一张，保留按顺序出现的其他图片、裁剪图和文件；搜索索引与显示一致，原始回执不变。
+
+- W598：实际全文索引跳过隐藏唤醒输入、未完成答复；启动时一次回填旧索引，保留可见对话及原始回执。只修派生索引，不改会话或发布数据库版本。
+
+- W599：本地预览筛选和复核都拒绝早于现父进程启动的子树，保留同一时钟 tick 的合法子进程；纯合成测试复查旧子树和缺失根，不探测任何网络端口。
+
+- W600：旧索引中的损坏 JSON 不会挤掉有效搜索结果；有效数据恢复后正常追加消息会重新建立该会话的搜索索引。
+
+- W601：已初始化的桌面数据库经只读检查直接进入应用，不再争抢写锁；结构或初始化版本变化、未完成 WAL 设置时仍走原有修复。
+
+- W602：利用旧分叉创建回执精确恢复已有副本的只读标记，同文本的新提示仍可编辑。没有有效来源凭据的记录不猜。
+
+- W603：安装尝试提示仅关联同一份已核验更新包，且会过期；同版本换包不会沿用旧提示。不改变安装、退出、授权或启动顺序。
+
+- W604：原生终端按用户操作顺序提交剪贴板和键盘输入；Ctrl+C 可取消未提交的旧输入，后续输入不等待旧读取。测试使用真实终端控件和惰性本地字节接收端。
+
+- W605：发布源短暂返回空结果或较旧版本时保留已核验的较新本地更新包；文件改坏即清除就绪状态，不额外下载或触发安装。
+
+- W606：后台检查短暂失败时保留已知更新，2 分钟后只补试一次；手动检查仍可看到失败，不为持续错误制造请求风暴。
+
+- W607：侧栏搜索与聊天附件卡共用显示序号，跳转到重复图片之后的裁剪图或文件时不会偏一位。原始已发送记录保持原样。
+
+- W608：助手正文的搜索索引保留链接标签和代码块文字，不命中不可见的链接目标；应用打开时升级受影响的旧索引。
+
+- W609：同等匹配质量下，侧栏搜索优先显示正常对话及已有跟进的会话，不让重复出现的无人跟进自动输出挤到前面。
+
+- W610：命令面板支持相邻词连写，例如 fixsid 两段高亮，不把任意首字母缩写当成命中。
+
+- W611：命令面板按本机会话的标题、项目和分支联合检索；不把不同会话的字段拼接成命中，也不把 Git 内部前缀作为可搜索名称。
+
+- W612：自动生成本地工作树目录时在所选根内按仓库归组，分支斜线不变成路径层级；保留旧目录，拒绝相对路径及文件系统根。显式目标仍保留原约定。
+
+- W613：Git 成功创建工作树到应用交付之间收到取消时，按现有归属检查回滚这一次的目录和分支，保留主/链接起始检出并可重试。

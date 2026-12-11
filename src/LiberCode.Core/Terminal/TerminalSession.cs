@@ -82,9 +82,7 @@ public sealed class TerminalSession : IDisposable
     {
         Id = id;
         ActiveTransport = transport;
-        WorkingDirectory = launch is not null || Directory.Exists(workingDirectory)
-            ? workingDirectory
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        WorkingDirectory = workingDirectory;
 
         var (shell, args) = OperatingSystem.IsWindows()
             ? ("cmd.exe", "/Q")
@@ -101,6 +99,8 @@ public sealed class TerminalSession : IDisposable
         OutputReceived = initialOutputReceiver;
         try
         {
+            if (launch is null && (!Path.IsPathFullyQualified(WorkingDirectory) || !Directory.Exists(WorkingDirectory)))
+                throw new DirectoryNotFoundException("The requested terminal working directory is unavailable.");
             _process = Process.Start(psi) ?? throw new TerminalLaunchException();
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException or ArgumentException or

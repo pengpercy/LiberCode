@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -59,17 +60,44 @@ internal static partial class ChatControlChecks
             Apply("HEAD", late, early, lateSibling);
             Require(!ContentVisible(late) && ContentVisible(lateSibling),
                 "an explicitly collapsed file stays closed even when it returns first");
+
+            var pending = new GitFileDiffEntry("M", "pending/first.txt", 1, 1, []);
+            var ready = pending with { Lines = [new("1", "+", "Late fixture content")] };
+            Apply("pending-ref", early, pending);
+            var pendingRow = Row(pending);
+            var toggle = pendingRow.GetVisualDescendants().OfType<Button>().Single(control =>
+                control.Command == workspace.ToggleDiffFileExpandedCommand);
+            Require(AutomationProperties.GetName(toggle) is "展开 pending/first.txt" or "Expand pending/first.txt",
+                "Collapsed pending diff has its own Expand action for assistive tools.");
+            Require(!PendingVisible(), "the collapsed diff does not show an empty loading body");
+            Click(window, toggle);
+            Require(AutomationProperties.GetName(toggle) is "收起 pending/first.txt" or "Collapse pending/first.txt",
+                "one click changes the accessible action to Collapse");
+            Require(PendingVisible(), "one click exposes a waiting indicator while text is unavailable");
+            Apply("pending-ref", early, ready);
+            Require(!PendingVisible() && ContentVisible(ready), "late text replaces waiting without another click");
+            var loadedToggle = Row(ready).GetVisualDescendants().OfType<Button>().Single(control =>
+                control.Command == workspace.ToggleDiffFileExpandedCommand);
+            Require(AutomationProperties.GetName(loadedToggle) is "收起 pending/first.txt" or "Collapse pending/first.txt",
+                "the updated row preserves the user's expanded state");
+            Click(window, loadedToggle);
+            Require(!ContentVisible(ready), "the same toggle can collapse the loaded text");
         }
         finally { window.Close(); }
 
         bool ContentVisible(GitFileDiffEntry entry) => panel.GetVisualDescendants().OfType<SelectableTextBlock>()
             .Any(control => control.IsEffectivelyVisible && control.Text == entry.Lines.Single().Content);
 
+        bool PendingVisible() => panel.GetVisualDescendants().OfType<TextBlock>()
+            .Any(control => control.Name == "DiffPendingLineText" && control.IsEffectivelyVisible);
+
+        StackPanel Row(GitFileDiffEntry entry) => panel.GetVisualDescendants().OfType<StackPanel>().Single(control =>
+            control.Name == "DiffChangeFileRow" && control.DataContext is DiffFileGroupViewModel current &&
+            current.RelativePath == entry.RelativePath);
+
         void ClickFile(GitFileDiffEntry entry)
         {
-            var row = panel.GetVisualDescendants().OfType<StackPanel>().Single(control =>
-                control.Name == "DiffChangeFileRow" && control.DataContext is DiffFileGroupViewModel current &&
-                current.RelativePath == entry.RelativePath);
+            var row = Row(entry);
             var button = row.GetVisualDescendants().OfType<Button>().Single(control =>
                 control.Content is TextBlock label && label.Text == entry.RelativePath);
             var pointer = Center(button, window);
@@ -81,7 +109,7 @@ internal static partial class ChatControlChecks
 
         void Apply(string reference, params GitFileDiffEntry[] entries)
         {
-            publish.Invoke(workspace, ["fixture-checkout", reference, entries]);
+            publish.Invoke(workspace, ["fixture-checkout", reference, entries, null]);
             Pump(120);
         }
 

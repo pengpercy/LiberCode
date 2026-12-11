@@ -654,11 +654,36 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void SelectThread(ThreadRecord thread) => SelectThread(thread, fromSidebar: false);
+    private Task SelectThreadAsync(ThreadRecord? thread) => SelectThreadAsync(thread, fromSidebar: false);
 
-    internal void SelectSidebarThread(ThreadRow row) => SelectThread(row.Thread, fromSidebar: true);
+    internal void SelectSidebarThread(ThreadRow row)
+    {
+        if (ActiveThread?.ThreadId != row.Thread.ThreadId && IsInspectorTextEditing &&
+            ActiveInspectorFile is not null)
+        {
+            _ = SelectThreadAsync(row.Thread, fromSidebar: true);
+            return;
+        }
+        SelectThread(row.Thread, fromSidebar: true);
+    }
 
-    private void SelectThread(ThreadRecord thread, bool fromSidebar)
+    private async Task SelectThreadAsync(ThreadRecord? thread, bool fromSidebar)
+    {
+        if (thread is null) return;
+        if (ActiveThread?.ThreadId != thread.ThreadId && IsInspectorTextEditing &&
+            ActiveInspectorFile is { } active)
+        {
+            // The visible editor is about to leave its conversation. Complete
+            // the guarded save, or keep the current file/draft on a conflict.
+            var request = ++_inspectorOpenFileRequest;
+            var owner = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
+                owner != CaptureInspectorEditKey() || active != ActiveInspectorFile) return;
+        }
+        SelectThread(thread, fromSidebar);
+    }
+
+    private void SelectThread(ThreadRecord thread, bool fromSidebar = false)
     {
         _unreadThreads.Remove(thread.ThreadId);
         _batchSelection.Clear();

@@ -194,6 +194,33 @@ public sealed class GitQuickPublicationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConfirmedPublicationRechecksTheDestinationBeforeSkipping(bool removed)
+    {
+        await InitializeAsync();
+        await StageAsync();
+        var publication = new GitQuickPublication(new GitPublicationJournal(Path.Combine(_sandbox.FullName, "publications")));
+        var first = Assert.IsType<GitQuickPublicationPlan>((await publication.PrepareAsync(_checkout, true)).Plan);
+        Assert.Equal(GitQuickPublicationStatus.Pushed, await publication.ExecuteConfirmedAsync(first, () => true));
+        var receipt = Assert.IsType<GitQuickPublicationReceipt>(await publication.GetCurrentReceiptAsync(_checkout));
+        Assert.True(receipt.Pushed);
+        Assert.Equal(GitQuickPublicationStatus.AlreadyPushed, await publication.ResumePushConfirmedAsync(receipt, () => true));
+
+        if (removed) await Git(_remote, "update-ref", "-d", "refs/heads/review");
+        else await Git(_remote, "update-ref", "refs/heads/review", _before);
+        var expected = removed ? "ConfirmedDestinationMissing" : "ConfirmedDestinationChanged";
+        var repeat = Assert.IsType<GitQuickPublicationPlan>((await publication.PrepareAsync(_checkout, false)).Plan);
+        var result = await publication.ExecuteConfirmedAsync(repeat, () => true);
+        var resume = await publication.ResumePushConfirmedAsync(receipt, () => true);
+        Assert.Equal(expected, result.ToString());
+        Assert.Equal(expected, resume.ToString());
+        Assert.Equal(removed ? "" : _before, await Git(_remote, "for-each-ref", "--format=%(objectname)", "refs/heads/review"));
+        Assert.Equal(receipt.Commit, await Git(_checkout, "rev-parse", "HEAD"));
+        Assert.Equal(receipt, await publication.GetCurrentReceiptAsync(_checkout));
+    }
+
+    [Theory]
     [InlineData("create")]
     [InlineData("already-exists")]
     [InlineData("uncertain")]

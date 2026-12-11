@@ -76,6 +76,295 @@ public sealed class ProjectParityTests : IDisposable
         Assert.True(File.Exists(Path.Combine(externalPath, "tracked.txt")));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RefusesUntrackedWorktreeProjectsBeforeGitAdd(bool managed, bool aliased)
+    {
+        if (aliased && OperatingSystem.IsWindows()) return;
+        var repository = await RepositoryAsync(Path.Combine(_root, "repository"));
+        var nested = Directory.CreateDirectory(Path.Combine(repository, "local folder")).FullName;
+        File.WriteAllText(Path.Combine(nested, "local.txt"), "untracked");
+        var source = aliased ? Path.Combine(_root, "project alias") : nested;
+        if (aliased) Directory.CreateSymbolicLink(source, nested);
+        var storage = Path.Combine(_root, "worktrees");
+        var addAttempts = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "add" }))
+                Interlocked.Increment(ref addAttempts);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        const string branch = "fixture-untracked-project";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var manager = new WorktreeManager(machine);
+        var managedWorktrees = new ManagedProjectWorktrees(storage, machine);
+        var planned = false;
+        string error;
+        if (managed)
+        {
+            error = (await Assert.ThrowsAsync<IOException>(() => managedWorktrees.CreateAsync(source,
+                new(), null, branch, null, timeout.Token, _ => planned = true))).Message;
+        }
+        else
+        {
+            var result = await manager.CreateWorktreeAsync(source, branch, worktreesRoot: storage, ct: timeout.Token);
+            Assert.False(result.Success);
+            error = result.ErrorMessage ?? "";
+        }
+        Assert.True(addAttempts == 0 && !planned,
+            "An untracked project directory is rejected before worktree add or persistence.");
+        Assert.Contains(source, error);
+        Assert.Contains(repository, error);
+        Assert.False(Directory.Exists(storage));
+        Assert.Null(await manager.ResolveCommitAsync(repository, "refs/heads/" + branch, timeout.Token));
+
+        await GitAsync(repository, "add", "--", "local folder/local.txt");
+        await GitAsync(repository, "commit", "-qm", "track package");
+        if (managed)
+        {
+            var created = await managedWorktrees.CreateAsync(nested, new(), null, branch, null, timeout.Token);
+            Assert.True(File.Exists(Path.Combine(created.ProjectPath, "local.txt")));
+            await managedWorktrees.RemoveAsync(created, new(), true, timeout.Token);
+        }
+        else
+        {
+            var created = await manager.CreateWorktreeAsync(source, branch, worktreesRoot: storage, ct: timeout.Token);
+            Assert.True(created.Success, created.ErrorMessage);
+            Assert.True(File.Exists(Path.Combine(created.WorktreePath, "local.txt")));
+        }
+        Assert.Equal(1, addAttempts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingWorktreeBaseDoesNotExposePrivateRefsOrLeaveAWorkspace(bool managed)
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var storage = Path.Combine(_root, "worktrees");
+        var worktrees = new WorktreeManager();
+        var manager = new ManagedProjectWorktrees(storage);
+        const string requestedBase = "fixture/previous-base";
+        const string branch = "fixture-recoverable";
+        const string expected = "The worktree base is unavailable. Choose an existing branch, tag, or commit and try again.";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var planned = false;
+        string error;
+        if (managed)
+        {
+            var failure = await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(repository, new(), null, branch,
+                requestedBase, timeout.Token, _ => planned = true));
+            error = failure.Message;
+        }
+        else
+        {
+            var failure = await worktrees.CreateWorktreeAsync(repository, branch, requestedBase, storage, timeout.Token);
+            Assert.False(failure.Success);
+            error = failure.ErrorMessage ?? "";
+        }
+
+        Assert.True(error == expected && !planned && !Directory.Exists(storage),
+            "An unresolved worktree base reports a private-safe recovery message before creating storage.");
+        Assert.DoesNotContain(requestedBase, error);
+        Assert.DoesNotContain(repository, error);
+        Assert.Null(await worktrees.ResolveCommitAsync(repository, "refs/heads/" + branch, timeout.Token));
+
+        if (managed)
+        {
+            var retried = await manager.CreateAsync(repository, new(), null, branch, "main", timeout.Token);
+            Assert.True(File.Exists(Path.Combine(retried.ProjectPath, "tracked.txt")));
+        }
+        else
+        {
+            var retried = await worktrees.CreateWorktreeAsync(repository, branch, "main", storage, timeout.Token);
+            Assert.True(retried.Success, retried.ErrorMessage);
+            Assert.True(File.Exists(Path.Combine(retried.WorktreePath, "tracked.txt")));
+        }
+    }
+
+    [Fact]
+    public async Task MissingBranchNeverChecksOutADirtyFileOfTheSameName()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        const string name = "obsolete-branch";
+        var path = Path.Combine(repository, name);
+        await File.WriteAllTextAsync(path, "committed content");
+        await GitAsync(repository, "add", "--", name);
+        await GitAsync(repository, "commit", "-qm", "add colliding filename");
+        await GitAsync(repository, "branch", name);
+        await GitAsync(repository, "branch", "-d", name);
+        await File.WriteAllTextAsync(path, "uncommitted work");
+
+        var git = new GitWorkspaceService();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var refused = await git.SwitchBranchWhenIdleAsync(repository, name, () => [], () => true, timeout.Token);
+        Assert.True(!refused.Switched && await File.ReadAllTextAsync(path) == "uncommitted work",
+            "An obsolete branch cannot silently restore a same-named file.");
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+
+        await GitAsync(repository, "branch", name);
+        var switched = await git.SwitchBranchWhenIdleAsync(repository, name, () => [], () => true, timeout.Token);
+        Assert.True(switched.Switched, switched.Error);
+        Assert.Equal(name, await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("uncommitted work", await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
+    public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var storage = Path.Combine(_root, "worktrees");
+        var manager = new ManagedProjectWorktrees(storage);
+        var git = new GitWorkspaceService();
+        const string branch = "Review/ABC-124.v2";
+        const string changedSpelling = "Review/ABC-124v2";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        // The requested legal spelling must not be reduced to the old lossy spelling.
+        var worktree = await manager.CreateAsync(repository, new(), null, branch, null, timeout.Token);
+        Assert.True(worktree.Branch == branch && await git.GetCurrentBranchAsync(worktree.ProjectPath, timeout.Token) == branch,
+            "A managed worktree uses the exact requested legal Git branch name.");
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+        await GitAsync(repository, "branch", changedSpelling);
+
+        await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(repository, new(), null, branch, null, timeout.Token));
+        Assert.Equal(2, (await git.ListWorktreesAsync(repository, timeout.Token)).Count);
+        await manager.RemoveAsync(worktree, new(), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        Assert.Single(await git.ListWorktreesAsync(repository, timeout.Token));
+
+        var planned = false;
+        await Assert.ThrowsAsync<IOException>(() => manager.CreateAsync(repository, new(), null, "invalid branch",
+            null, timeout.Token, _ => planned = true));
+        Assert.False(planned);
+    }
+
+    [Fact]
+    public async Task RemovingAMissingManagedCheckoutClearsOnlyItsOwnRegistration()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var storage = Path.Combine(_root, "managed");
+        var manager = new ManagedProjectWorktrees(storage);
+        var git = new GitWorkspaceService();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var owned = await manager.CreateAsync(repository, new(), null, "fixture-managed", null, timeout.Token);
+        var other = Path.Combine(_root, "unrelated worktree");
+        await GitAsync(repository, "worktree", "add", "-b", "fixture-unrelated", "--", other);
+        // Only disposable fixtures are removed out of band; both Git registrations are left intact.
+        Directory.Delete(owned.ProjectPath, recursive: true);
+        Directory.Delete(other, recursive: true);
+        Assert.Equal(3, (await git.ListWorktreesAsync(repository, timeout.Token)).Count);
+
+        await manager.RemoveAsync(owned, new(), true, timeout.Token);
+        var remaining = await git.ListWorktreesAsync(repository, timeout.Token);
+        Assert.True(remaining.All(entry => entry.Branch != "fixture-managed"),
+            "Removing a vanished managed worktree clears its stale Git registration.");
+        Assert.Contains(remaining, entry => entry.Branch == "fixture-unrelated");
+        Assert.NotNull(await new WorktreeManager().ResolveCommitAsync(repository, "refs/heads/fixture-managed", timeout.Token));
+        Assert.False(Directory.Exists(owned.Root));
+        await manager.RemoveAsync(owned, new(), true, timeout.Token);
+        Assert.Equal(2, (await git.ListWorktreesAsync(repository, timeout.Token)).Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ManagedWorktreeFromATrackedAliasPreservesTheRequestedSubtree(bool nested)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var repository = await RepositoryAsync(Path.Combine(_root, "repository"));
+        var child = Directory.CreateDirectory(Path.Combine(repository, "nested project")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(child, "subtree.txt"), "tracked");
+        await GitAsync(repository, "add", "--", "nested project/subtree.txt");
+        await GitAsync(repository, "commit", "-qm", "track nested project");
+        var alias = Path.Combine(_root, "project alias");
+        Directory.CreateSymbolicLink(alias, nested ? child : repository);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "worktrees"));
+        ManagedProjectWorktree? result = null;
+        var failure = await Record.ExceptionAsync(async () =>
+            result = await manager.CreateAsync(alias, new(), null, "fixture-tracked-alias", null, timeout.Token));
+        Assert.True(failure is null && result is not null,
+            "A tracked project reached through a symlink uses Git's physical root and prefix.");
+        var worktree = result!;
+        var checkout = Assert.Single(worktree.Checkouts);
+        Assert.Equal(repository, checkout.Source);
+        Assert.Equal(alias, worktree.ProjectRoot);
+        Assert.Equal(nested ? Path.Combine(checkout.Path, "nested project") : checkout.Path, worktree.ProjectPath);
+        Assert.True(File.Exists(Path.Combine(worktree.ProjectPath, nested ? "subtree.txt" : "tracked.txt")));
+        await manager.RemoveAsync(worktree, new(), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        Assert.True(Directory.Exists(alias));
+        Assert.True(File.Exists(Path.Combine(child, "subtree.txt")));
+    }
+
+    [Fact]
+    public async Task WorktreeListRemovesOnlyTheLeadingRefNamespace()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "managed"));
+        var git = new GitWorkspaceService();
+        const string branch = "feature/refs/heads/cleanup";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        var worktree = await manager.CreateAsync(repository, new(), null, branch, null, timeout.Token);
+        Assert.Equal(branch, await git.GetCurrentBranchAsync(worktree.ProjectPath, timeout.Token));
+        var registered = Assert.Single(await git.ListWorktreesAsync(repository, timeout.Token),
+            entry => WorktreeManager.PathsMatch(entry.Path, worktree.ProjectPath));
+        Assert.True(registered.Branch == branch, "A Git worktree entry retains internal ref-namespace text in the branch name.");
+        await manager.RemoveAsync(worktree, new(), true, timeout.Token);
+        Assert.False(Directory.Exists(worktree.Root));
+        Assert.Single(await git.ListWorktreesAsync(repository, timeout.Token));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NonRepositoryWorktreeRequestReturnsSafeActionableGuidance(bool folderExists)
+    {
+        var folder = Path.Combine(_root, "ordinary folder");
+        var local = Path.Combine(folder, "unchanged.txt");
+        if (folderExists)
+        {
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(local, "local data");
+        }
+        var storage = Path.Combine(_root, "worktrees");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var result = await new WorktreeManager().CreateWorktreeAsync(folder, "fixture-branch",
+            worktreesRoot: storage, ct: timeout.Token);
+
+        var expected = folderExists
+            ? "This folder is not a Git repository. Select a Git checkout and try again."
+            : "Could not verify the Git checkout. Check the folder and try again.";
+        Assert.True(!result.Success && result.ErrorMessage == expected,
+            "A worktree request outside Git receives safe, actionable guidance.");
+        Assert.DoesNotContain(folder, result.ErrorMessage!);
+        Assert.False(Directory.Exists(storage));
+        Assert.Equal(folderExists, Directory.Exists(folder));
+        if (folderExists) Assert.Equal("local data", await File.ReadAllTextAsync(local));
+    }
+
+    [Fact]
+    public async Task AnUnbornCheckoutReportsItsConfiguredBranchWithoutCreatingHead()
+    {
+        var repository = Directory.CreateDirectory(Path.Combine(_root, "new checkout")).FullName;
+        await GitAsync(repository, "init", "-q", "-b", "initial-project-branch");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var workspace = new GitWorkspaceService();
+        Assert.True(await workspace.GetCurrentBranchAsync(repository, timeout.Token) == "initial-project-branch",
+            "An empty Git checkout reports its configured branch before the first commit.");
+        Assert.Null(await new WorktreeManager().ResolveCommitAsync(repository, "HEAD", timeout.Token));
+
+        await GitAsync(repository, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "first commit");
+        Assert.Equal("initial-project-branch", await workspace.GetCurrentBranchAsync(repository, timeout.Token));
+        await GitAsync(repository, "checkout", "--detach", "HEAD");
+        Assert.Equal("HEAD", await workspace.GetCurrentBranchAsync(repository, timeout.Token));
+    }
+
     [Fact]
     public async Task FailedNestedCheckoutRollsBackPreviouslyCreatedCheckouts()
     {

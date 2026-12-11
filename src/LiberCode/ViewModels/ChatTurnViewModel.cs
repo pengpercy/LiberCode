@@ -291,7 +291,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void SetMessageAttachments(IReadOnlyList<MessageAttachment>? attachments)
     {
-        SentAttachmentRecords = attachments ?? [];
+        SentAttachmentRecords = SentAttachmentPresentation.DisplayedRecords(attachments);
         MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment, _attachmentSnapshotRoot)).ToArray();
         MarkAttachmentFindHit(_foundAttachmentIndex);
         OnPropertyChanged(nameof(MessageAttachments));
@@ -302,6 +302,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     public bool IsReadOnlyConversation { get; init; }
     public bool CanRefillPrompt => !IsReadOnlyConversation && !IsLive && ComposerPromptHistory.CanRecall(Record);
+    public bool CanEditPrompt => !Record.IsInherited && CanRefillPrompt;
     public string UserMessage => UiText.T(Record.UserMessage);
     public string UserMessageDisplayText => UserMessagePresentation.WithoutTrailingBlankLines(UserMessage);
     public bool HasUserMessageDisplayText => !string.IsNullOrWhiteSpace(UserMessageDisplayText);
@@ -369,7 +370,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
-    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning), nameof(ShowProviderRetry),
+    [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(CanEditPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning), nameof(ShowProviderRetry),
         nameof(ProviderRetryLabel), nameof(ProviderRetryFailed), nameof(ProviderRetryDetail),
         nameof(HasProviderRetryDetail))]
     private bool _isLive;
@@ -674,6 +675,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         _liveProgress.Clear();
         _keyedReply = new();
         OnPropertyChanged(nameof(Record));
+        OnPropertyChanged(nameof(CanEditPrompt));
         OnPropertyChanged(nameof(UserMessage));
         OnPropertyChanged(nameof(UserMessageDisplayText));
         OnPropertyChanged(nameof(HasUserMessageDisplayText));

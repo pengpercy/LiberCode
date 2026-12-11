@@ -38,6 +38,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     public string? WorkingDirectory { get; }
     public string? RemoteHost { get; }
     internal ProjectActionRoute? LifecycleRoute { get; private init; }
+    internal ProjectActionRoute? InteractiveRoute { get; set; }
     public VtScreenBuffer ScreenBuffer { get; } = new(110, 32);
 
     public string? TransportDescription => LifecycleRoute is not null
@@ -123,6 +124,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     internal void AppendLifecycleText(string line) => AppendLine(line);
     internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
 
+    internal Task WaitForStartupAsync(CancellationToken token)
+    {
+        Task? startup = _ptySession is { } pty ? pty : _session;
+        return startup?.WaitAsync(token) ?? Task.CompletedTask;
+    }
+
     internal PreviewTerminalOwner? PinLocalPreviewOwner()
     {
         if (_disposed || RemoteHost is not null || LifecycleRoute is not null || WorkingDirectory is null) return null;
@@ -139,7 +146,9 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
             if (_disposed) return;
             _transportFailed = true;
             OnPropertyChanged(nameof(TransportDescription));
-            AppendLine(UiText.T(error is ControlledSshPtyException ssh ? ssh.Failure switch
+            AppendLine(UiText.T(error is TerminalLaunchException { InnerException: DirectoryNotFoundException }
+                ? "终端工作目录不可用，未启动。"
+                : error is ControlledSshPtyException ssh ? ssh.Failure switch
             {
                 ControlledSshPtyFailure.Timeout => "确认 SSH PTY 超时，未开启终端。",
                 ControlledSshPtyFailure.DirectoryUnavailable => "SSH 工作目录不可用，未开启终端。",
@@ -531,6 +540,14 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
+        ResetInspectorTextEdit(keepDraft: true);
+        ReloadInspectorFilePreview(value);
+    }
+
+    private void ReloadInspectorFilePreview(InlineFileReference? value)
+    {
+        CanEditInspectorText = false;
+        InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
         InspectorDelimitedSummary = "";
         if (IsStaticPreview) return;
@@ -568,6 +585,7 @@ public sealed partial class MainWindowViewModel
         StyledTextDocument? richText = null;
         string text = "";
         var delimitedSummary = "";
+        var canEditText = false;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -589,7 +607,11 @@ public sealed partial class MainWindowViewModel
                 else if (preview.Failure == InspectorTextFailure.None && DelimitedPreviewReader.DelimiterFor(full) is { } delimiter)
                     (text, delimitedSummary) = FormatDelimitedInspectorText(preview, delimiter);
                 else
+                {
                     text = FormatInspectorText(preview);
+                    canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
+                        WorkspaceFilePreviewRoute.Resolve(full, root, [root]).Kind == WorkspaceFilePreviewKind.File;
+                }
             }
             else text = UiText.T("无法读取当前项目文件");
         }
@@ -607,6 +629,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
             InspectorImage = image;
@@ -641,7 +664,22 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void ToggleRightPanel()
+    private async Task ToggleRightPanelAsync()
+    {
+        var request = ++_inspectorOpenFileRequest;
+        if (IsRightPanelOpen && IsFilesTab && IsFileViewerVisible && IsInspectorTextEditing &&
+            ActiveInspectorFile is { } active)
+        {
+            var key = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
+                key != CaptureInspectorEditKey() || active != ActiveInspectorFile || !IsRightPanelOpen || !IsFilesTab)
+                return;
+            if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
+        }
+        ToggleRightPanelCore();
+    }
+
+    private void ToggleRightPanelCore()
     {
         IsRightPanelOpen = !IsRightPanelOpen;
         if (!IsRightPanelOpen)
@@ -657,6 +695,21 @@ public sealed partial class MainWindowViewModel
     {
         if (IsRightPanelOpen)
             IsRightPanelMaximized = !IsRightPanelMaximized;
+    }
+
+    internal async Task SelectInspectorTabFromUserAsync(string tab)
+    {
+        var request = ++_inspectorOpenFileRequest;
+        if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
+            IsInspectorTextEditing && ActiveInspectorFile is { } active)
+        {
+            var key = CaptureInspectorEditKey();
+            if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
+                key != CaptureInspectorEditKey() || active != ActiveInspectorFile || !IsFilesTab || !IsRightPanelOpen)
+                return;
+            if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
+        }
+        SelectInspectorTab(tab);
     }
 
     [RelayCommand]
@@ -688,9 +741,12 @@ public sealed partial class MainWindowViewModel
         return roots.Length > 0 && WorkspaceFilePreviewRoute.Resolve(file.FullPath, root, roots).Kind == WorkspaceFilePreviewKind.File;
     }
 
+    private int _inspectorOpenFileRequest;
+
     [RelayCommand]
-    private void OpenFileInRightPanel(InlineFileReference file)
+    private async Task OpenFileInRightPanelAsync(InlineFileReference file)
     {
+        var request = ++_inspectorOpenFileRequest;
         if (!IsStaticPreview)
         {
             var roots = InspectorLocalPreviewRoots(InspectorWorkingDirectory);
@@ -699,6 +755,11 @@ public sealed partial class MainWindowViewModel
                 : WorkspaceFilePreviewRoute.Resolve(file.FullPath, InspectorWorkingDirectory, roots);
             if (route.Kind == WorkspaceFilePreviewKind.Explorer)
             {
+                if (IsRightPanelOpen && IsFilesTab && IsInspectorTextEditing)
+                {
+                    await BackToInspectorFileTreeAsync();
+                    return;
+                }
                 ShowFileTree();
                 SelectInspectorTab("Files");
                 return;
@@ -709,6 +770,17 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             file = file with { FullPath = full };
+            if (IsRightPanelOpen && IsFilesTab && IsInspectorTextEditing &&
+                ActiveInspectorFile is { } editing && editing != file)
+            {
+                var editKey = CaptureInspectorEditKey();
+                if (!await FlushInspectorTextBeforeCloseAsync(editing) || request != _inspectorOpenFileRequest ||
+                    !IsRightPanelOpen || !IsFilesTab || ActiveInspectorFile != editing || CaptureInspectorEditKey() != editKey)
+                    return;
+                var root = InspectorWorkingDirectory;
+                if (WorkspaceFilePreviewRoute.Resolve(file.FullPath, root, InspectorLocalPreviewRoots(root)).Kind !=
+                    WorkspaceFilePreviewKind.File) return;
+            }
         }
 
         // Reselect by path, updating the target line without adding a duplicate tab.
@@ -749,6 +821,7 @@ public sealed partial class MainWindowViewModel
     private void SplitTerminalRight()
     {
         EnsureTerminal();
+        if (_pendingTerminalWorktree is not null && ActiveTerminal is null) return;
         if (SecondaryTerminal is null)
             SecondaryTerminal = CreateDetachedTerminal();
         IsTerminalSplitHorizontal = true;
@@ -759,6 +832,7 @@ public sealed partial class MainWindowViewModel
     private void SplitTerminalDown()
     {
         EnsureTerminal();
+        if (_pendingTerminalWorktree is not null && ActiveTerminal is null) return;
         if (SecondaryTerminal is null)
             SecondaryTerminal = CreateDetachedTerminal();
         IsTerminalSplitHorizontal = false;
@@ -789,6 +863,7 @@ public sealed partial class MainWindowViewModel
         }
         else
             terminal = new TerminalTab(id, title, initial, IsStaticPreview ? null : cwd) { DisplayNumber = number };
+        terminal.InteractiveRoute = CurrentInteractiveTerminalRoute();
         Terminals.Add(terminal);
         return terminal;
     }
@@ -946,8 +1021,16 @@ public sealed partial class MainWindowViewModel
         SyncPreviewProject();
         if (ActiveTerminal is { } active && !CanShowActionTerminal(active))
             ActiveTerminal = Terminals.LastOrDefault(CanShowActionTerminal);
+        if (SecondaryTerminal is { } secondary && !CanShowActionTerminal(secondary))
+        {
+            SecondaryTerminal = null;
+            IsTerminalSplitHorizontal = false;
+            IsTerminalSplitVertical = false;
+        }
         if (switchedThread && Terminals.LastOrDefault(tab => tab.LifecycleRoute is not null && CanShowActionTerminal(tab)) is { } owned)
             ActiveTerminal = owned;
+        if (switchedThread && ActiveTerminal is null)
+            IsTerminalOpen = false;
         OnPropertyChanged(nameof(CurrentProjectActions));
         if (switchedThread)
         {

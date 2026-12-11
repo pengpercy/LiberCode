@@ -25,7 +25,7 @@ internal static partial class ChatControlChecks
             var lines = inspector.FindControl<ItemsControl>("FileLines")!;
             Require(workspace.IsFilesTab && workspace.IsFileTreeVisible && !workspace.IsFileViewerVisible &&
                 VisibleButtons().Any(button => ReferenceEquals(button.Command, workspace.RefreshFileTreeCommand)) &&
-                !VisibleButtons().Any(button => ReferenceEquals(button.Command, workspace.ShowFileTreeCommand)),
+                !VisibleButtons().Any(button => ReferenceEquals(button.Command, workspace.BackToInspectorFileTreeCommand)),
                 "the seeded Files tab shows explorer tools but no viewer navigation");
 
             // Static preview deliberately supplies canned in-memory text only;
@@ -51,7 +51,7 @@ internal static partial class ChatControlChecks
                 Label(canned.FileName) && Label(canned.FileSizeLabel) && !Label(empty.FileName),
                 "changing the in-memory file renders its own numbered literal XAML preview and metadata");
 
-            var back = VisibleButtons().Single(button => ReferenceEquals(button.Command, workspace.ShowFileTreeCommand));
+            var back = VisibleButtons().Single(button => ReferenceEquals(button.Command, workspace.BackToInspectorFileTreeCommand));
             Click(window, back);
             Require(workspace.IsFileTreeVisible && !workspace.IsFileViewerVisible &&
                 VisibleButtons().Any(button => ReferenceEquals(button.Command, workspace.RefreshFileTreeCommand)) &&

@@ -2,6 +2,8 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
 
+public sealed record GitDiffBaseReference(string? FullName, string Label);
+
 public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyList<GitChangedFile> Files);
 
 public sealed record GitChangedFile(string Status, string RelativePath, int AddedLines, int RemovedLines);
@@ -13,11 +15,27 @@ public sealed record GitFileDiffEntry(
     string RelativePath,
     int AddedLines,
     int RemovedLines,
-    IReadOnlyList<GitFileDiffLine> Lines);
+    IReadOnlyList<GitFileDiffLine> Lines)
+{
+    public bool PathIsWorkingDirectoryRelative { get; init; }
+    public bool IsGitLink { get; init; }
+    public bool IsBinary { get; init; }
+    public bool OmitsDisplayedLines { get; init; }
+}
+
+public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked)
+{
+    public bool OmitsDisplayedLines => Entries.Any(entry => entry.OmitsDisplayedLines);
+    public bool UsesEmptyTree { get; init; }
+    public bool IsAvailable { get; init; } = true;
+}
 
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
+public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle);
+public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, string? BlockingThreadTitle = null,
+    bool WorkspaceChanged = false, bool LocalChangesWouldBeOverwritten = false);
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 {
@@ -47,6 +65,37 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
         var root = output.TrimEnd('\r', '\n');
         return code == 0 && _machine.IsAbsolute(root) ? root : null;
+    }
+
+    public async Task<GitBranchSwitchResult> SwitchBranchWhenIdleAsync(string directory, string branch,
+        Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct = default)
+    {
+        if (await GetRepositoryRootAsync(directory, ct) is not { } checkout)
+            return new(false);
+        var busy = readBusy().ToArray();
+        foreach (var thread in busy)
+        {
+            if (!_machine.IsAbsolute(thread.WorkingDirectory)) continue;
+            if (_machine.SamePath(checkout, thread.WorkingDirectory) ||
+                await GetRepositoryRootAsync(thread.WorkingDirectory, ct) is { } threadCheckout &&
+                _machine.SamePath(checkout, threadCheckout))
+                return new(false, BlockingThreadTitle: thread.ThreadTitle);
+        }
+        // A provider can start while Git is resolving another checkout. Stop
+        // rather than use an older snapshot of which threads own the workspace.
+        if (!stillSelected() || !busy.SequenceEqual(readBusy()))
+            return new(false, WorkspaceChanged: true);
+        // checkout also accepts paths. After a branch disappears from the
+        // dropdown, the same string must never restore an edited file.
+        if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-') || branch.StartsWith("@{", StringComparison.Ordinal))
+            return new(false);
+        var (code, _, error) = await _machine.RunAsync(directory, "git", ["switch", "--no-guess", "--", branch], ct,
+            environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
+        if (code != 0 && error.Split('\n').Any(line =>
+                line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal) ||
+                line.StartsWith("error: The following untracked working tree files would be overwritten by checkout:", StringComparison.Ordinal)))
+            return new(false, LocalChangesWouldBeOverwritten: true);
+        return new(code == 0, error.TrimEnd());
     }
 
     internal async Task<string?> GetCommonGitDirectoryAsync(string directory, CancellationToken token)
@@ -79,12 +128,71 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<string?> GetCurrentBranchAsync(string workingDirectory, CancellationToken ct = default)
     {
         var (code, stdout, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--abbrev-ref", "HEAD"], ct);
-        return code == 0 ? stdout.Trim() : null;
+        if (code == 0) return stdout.Trim();
+        // Before the first commit HEAD has a branch name but no commit to resolve.
+        const string heads = "refs/heads/";
+        var (symbolicCode, symbolicOutput, _) = await RunGitAsync(workingDirectory, ["symbolic-ref", "--quiet", "HEAD"], ct);
+        var reference = symbolicOutput.TrimEnd('\r', '\n');
+        return symbolicCode == 0 && reference.StartsWith(heads, StringComparison.Ordinal) &&
+            reference.Length > heads.Length && !reference.Any(char.IsControl) ? reference[heads.Length..] : null;
+    }
+
+    public async Task<IReadOnlyList<string>> ListLocalBranchesAsync(string workingDirectory, CancellationToken ct = default)
+    {
+        // Use the same project-bound Git environment as current-branch and diff reads.
+        const string heads = "refs/heads/";
+        var (code, output, _) = await RunGitAsync(workingDirectory,
+            ["for-each-ref", "--format=%(refname)", heads], ct);
+        return code == 0 ? output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.TrimEnd('\r'))
+            .Where(line => line.StartsWith(heads, StringComparison.Ordinal) && line.Length > heads.Length)
+            .Select(line => line[heads.Length..]).ToArray() : [];
+    }
+
+    public async Task<IReadOnlyList<GitDiffBaseReference>> ListDiffBaseReferencesAsync(string workingDirectory,
+        CancellationToken ct = default)
+    {
+        var (code, output, _) = await RunGitAsync(workingDirectory,
+            ["for-each-ref", "--format=%(refname)%09%(symref)", "refs/heads/", "refs/remotes/"], ct);
+        if (code != 0) return [];
+        var refs = new List<GitDiffBaseReference>();
+        foreach (var raw in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var parts = raw.TrimEnd('\r').Split('\t');
+            if (parts.Length != 2 || parts[1].Length != 0 || parts[0].Any(char.IsControl)) continue;
+            var prefix = parts[0].StartsWith("refs/heads/", StringComparison.Ordinal) ? "refs/heads/" :
+                parts[0].StartsWith("refs/remotes/", StringComparison.Ordinal) ? "refs/remotes/" : "";
+            if (prefix.Length != 0 && parts[0].Length > prefix.Length)
+                refs.Add(new(parts[0], parts[0][prefix.Length..]));
+        }
+        return refs;
+    }
+
+    public async Task<string?> GetTrackingBranchAsync(string workingDirectory, string branch, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsControl)) return null;
+        var localRef = "refs/heads/" + branch;
+        var (code, stdout, _) = await RunGitAsync(workingDirectory,
+            ["for-each-ref", "--format=%(refname)%09%(upstream)", localRef], ct);
+        if (code != 0) return null;
+        var ownRow = localRef + '\t';
+        foreach (var line in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!line.StartsWith(ownRow, StringComparison.Ordinal)) continue;
+            var reference = line[ownRow.Length..].TrimEnd('\r');
+            if (reference.Any(char.IsControl)) return null;
+            foreach (var prefix in new[] { "refs/remotes/", "refs/heads/" })
+                if (reference.StartsWith(prefix, StringComparison.Ordinal) && reference.Length > prefix.Length)
+                    return reference[prefix.Length..];
+            return null;
+        }
+        return null;
     }
 
     public async Task<GitDiffSummary> GetDiffSummaryAsync(string workingDirectory, CancellationToken ct = default)
     {
-        var (code, stdout, _) = await RunGitAsync(workingDirectory, ["diff", "--numstat", "HEAD"], ct);
+        var (code, stdout, _, _) = await ReadDiffFromHeadAsync(workingDirectory,
+            ["diff", "--numstat", "--no-ext-diff", "--no-textconv"], [], ct);
         if (code != 0)
             return new GitDiffSummary(0, 0, []);
 
@@ -117,37 +225,137 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             .Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToArray();
     }
 
-    public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default)
+    public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default) =>
+        (await ReadUnifiedDiffAsync(workingDirectory, relativePath, repositoryRelative: false, ct)).Patch;
+
+    private async Task<(string Patch, bool UsesEmptyTree, bool IsAvailable)> ReadUnifiedDiffAsync(
+        string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct, string? diffBaseReference = null)
     {
-        string[] baseArgs = ["-c", "core.quotepath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
-            "--src-prefix=a/", "--dst-prefix=b/", "HEAD"];
-        var args = relativePath is null ? baseArgs : [.. baseArgs, "--", relativePath];
-        var (_, stdout, _) = await _machine.RunAsync(workingDirectory, "git", args, ct,
-            environment: new Dictionary<string, string> { ["LC_ALL"] = "C" });
-        return stdout;
+        // Blank context must still carry its diff marker so native line numbers do not drift.
+        string[] baseArgs = ["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
+            "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
+            "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
+        if (diffBaseReference is not null)
+        {
+            if (!(diffBaseReference.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+                  diffBaseReference.StartsWith("refs/remotes/", StringComparison.Ordinal)) ||
+                diffBaseReference.Any(char.IsControl)) return ("", false, false);
+            var env = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0", ["GIT_NO_LAZY_FETCH"] = "1" };
+            Task<(int ExitCode, string StdOut, string StdErr)> Git(string[] args) =>
+                _machine.RunAsync(workingDirectory, "git", args, ct, environment: env);
+            var exact = await Git(["check-ref-format", diffBaseReference]);
+            if (exact.ExitCode != 0) return ("", false, false);
+            var resolved = await Git(["rev-parse", "--verify", "--end-of-options", diffBaseReference + "^{commit}"]);
+            var tip = resolved.StdOut.TrimEnd('\r', '\n');
+            if (resolved.ExitCode != 0 || !IsObjectId(tip)) return ("", false, false);
+            var merge = await Git(["merge-base", "HEAD", tip]);
+            var baseline = merge.StdOut.TrimEnd('\r', '\n');
+            if (merge.ExitCode != 0 || !IsObjectId(baseline)) return ("", false, false);
+            var compared = await Git([.. baseArgs, baseline, "--", .. (relativePath is null ? Array.Empty<string>() : new[] { relativePath })]);
+            return (compared.StdOut, false, compared.ExitCode == 0);
+
+            static bool IsObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
+        }
+
+        var (code, stdout, _, usesEmptyTree) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
+            relativePath is null ? [] : [relativePath], ct);
+        return (stdout, usesEmptyTree, code == 0);
     }
 
-    public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default)
+    private async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree)> ReadDiffFromHeadAsync(string directory,
+        string[] options, string[] paths, CancellationToken ct)
     {
+        var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0" };
+        Task<(int ExitCode, string StdOut, string StdErr)> Git(string[] args, string? input = null) =>
+            _machine.RunAsync(directory, "git", args, ct, input, environment);
+        async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree)> Diff(
+            string baseline, bool usesEmptyTree = false)
+        {
+            var (code, output, error) = await Git([.. options, baseline, "--", .. paths]);
+            return (code, output, error, code == 0 && usesEmptyTree);
+        }
+
+        var head = await Diff("HEAD");
+        if (head.ExitCode == 0) return head;
+        // An unborn branch has staged files but no HEAD tree. Generate the
+        // empty tree's ID without writing an object, in the repo's own format.
+        if (await ReadUnbornBranchAsync() is not { } branch) return head;
+        var empty = await Git(["hash-object", "-t", "tree", "--stdin"], "");
+        var tree = empty.StdOut.TrimEnd('\r', '\n');
+        if (empty.ExitCode != 0 || tree.Length is not (40 or 64) || !tree.All(char.IsAsciiHexDigit))
+            return head;
+        var preview = await Diff(tree, usesEmptyTree: true);
+        return await ReadUnbornBranchAsync() == branch ? preview : await Diff("HEAD");
+
+        async Task<string?> ReadUnbornBranchAsync()
+        {
+            var symbolic = await Git(["symbolic-ref", "--quiet", "HEAD"]);
+            var reference = symbolic.StdOut.TrimEnd('\r', '\n');
+            if (symbolic.ExitCode != 0 || !reference.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+                reference.Any(char.IsControl)) return null;
+            var existing = await Git(["show-ref", "--verify", "--quiet", reference]);
+            return existing.ExitCode == 1 ? reference : null;
+        }
+    }
+
+    public async Task<IReadOnlyList<GitFileDiffEntry>> GetWorkspaceFileDiffsAsync(string workingDirectory, CancellationToken ct = default) =>
+        (await GetWorkspaceFileDiffSnapshotAsync(workingDirectory, ct)).Entries;
+
+    public Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory, CancellationToken ct = default) =>
+        GetWorkspaceFileDiffSnapshotAsync(workingDirectory, diffBaseReference: null, ct);
+
+    public async Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory,
+        string? diffBaseReference, CancellationToken ct)
+    {
+        const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
+        var omitsOversizedUntracked = false;
         var entries = new List<GitFileDiffEntry>();
-        var rawDiff = await GetUnifiedDiffAsync(workingDirectory, null, ct);
+        var (rawDiff, usesEmptyTree, isAvailable) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
+        if (!isAvailable) return new([], false) { IsAvailable = false };
         ParseMultiFileUnifiedDiff(rawDiff, entries);
 
         // Also include untracked workspace files (matching T3 Diff's green [+] files).
         var (untrackedCode, untrackedOut, _) = await RunGitAsync(workingDirectory,
-            ["ls-files", "--others", "--exclude-standard"], ct);
-        if (untrackedCode == 0 && !string.IsNullOrWhiteSpace(untrackedOut))
+            ["ls-files", "--others", "--exclude-standard", "-z"], ct);
+        if (untrackedCode == 0 && untrackedOut.Length != 0)
         {
+            // The parsed patch is repository-relative; ls-files emits names relative to
+            // this project folder. Compare Git names only after projecting to one root.
+            var prefix = await GetRepositoryPrefixAsync(workingDirectory, ct);
             var existing = new HashSet<string>(entries.Select(e => e.RelativePath), StringComparer.Ordinal);
-            foreach (var rel in untrackedOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            bool AlreadyListed(string path) => prefix is not null &&
+                existing.Contains(prefix.Length == 0 ? path : prefix + "/" + path);
+            foreach (var rel in untrackedOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (existing.Contains(rel) || entries.Count >= 120) continue;
+                if (AlreadyListed(rel) || entries.Count >= 120) continue;
                 var full = Path.Combine(workingDirectory, rel);
+                if (!_machine.IsRemote && rel.EndsWith('/'))
+                {
+                    // Git emits an embedded repository as a directory entry. An unborn
+                    // repository has no commit to represent in a worktree review.
+                    var nestedPath = rel.TrimEnd('/');
+                    if (AlreadyListed(nestedPath) || !Directory.Exists(full)) continue;
+                    var (code, output, _) = await RunGitAsync(full,
+                        ["rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}"], ct);
+                    var nested = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                    if (code != 0 || nested.Length != 2 ||
+                        !WorktreeManager.PathsMatch(full, nested[0].TrimEnd('\r'))) continue;
+                    var head = nested[1].Trim();
+                    if (head.Length is not (40 or 64) || !head.All(Uri.IsHexDigit)) continue;
+                    entries.Add(new GitFileDiffEntry("A", nestedPath, 1, 0, [new("", "+", "Subproject commit " + head)])
+                        { PathIsWorkingDirectoryRelative = true, IsGitLink = true });
+                    continue;
+                }
                 var lines = new List<GitFileDiffLine>();
                 var added = 0;
                 try
                 {
                     var fi = new FileInfo(full);
+                    if (fi.Exists && fi.Length > reviewUntrackedMaxBytes)
+                    {
+                        omitsOversizedUntracked = true;
+                        continue;
+                    }
                     if (fi.Exists && fi.Length <= 256 * 1024)
                     {
                         var text = await File.ReadAllTextAsync(full, ct);
@@ -164,11 +372,12 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                     }
                 }
                 catch { }
-                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines));
+                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines)
+                    { PathIsWorkingDirectoryRelative = true, OmitsDisplayedLines = added > 200 });
             }
         }
 
-        return entries;
+        return new(entries, omitsOversizedUntracked) { UsesEmptyTree = usesEmptyTree };
     }
 
     private static void ParseMultiFileUnifiedDiff(string rawDiff, List<GitFileDiffEntry> entries)
@@ -178,15 +387,31 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         string? currentPath = null;
         var currentStatus = "M";
         var currentLines = new List<GitFileDiffLine>();
+        var omitsLines = false;
+        var isBinary = false;
+        var inHunk = false;
         var added = 0;
         var removed = 0;
         var oldLine = 0;
         var newLine = 0;
 
+        void AppendPreviewLine(int number, string marker, string rawLine)
+        {
+            const int trackedPreviewLineLimit = 250;
+            if (currentLines.Count < trackedPreviewLineLimit)
+                currentLines.Add(new(number.ToString(), marker, rawLine[1..]));
+            else
+                omitsLines = true;
+        }
+
         void Flush()
         {
             if (currentPath is null) return;
-            entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray()));
+            entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
+                { OmitsDisplayedLines = omitsLines, IsBinary = isBinary });
+            isBinary = false;
+            omitsLines = false;
+            inHunk = false;
             currentPath = null;
             currentStatus = "M";
             currentLines.Clear();
@@ -199,24 +424,29 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             if (line.StartsWith("diff --git ", StringComparison.Ordinal))
             {
                 Flush();
-                var bIdx = line.IndexOf(" b/", StringComparison.Ordinal);
-                currentPath = bIdx >= 0 ? line[(bIdx + 3)..] : line[11..];
+                var paths = line["diff --git ".Length..];
+                var bIdx = paths.IndexOf(" b/", StringComparison.Ordinal);
+                currentPath = GitPatchPath.TryReadRepeatedPath(paths) ?? (bIdx >= 0 ? paths[(bIdx + 3)..] : paths);
                 currentStatus = "M";
                 continue;
             }
             if (currentPath is null) continue;
-            if (line.StartsWith("new file mode ", StringComparison.Ordinal)) { currentStatus = "A"; continue; }
-            if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) { currentStatus = "D"; continue; }
-            if (line.StartsWith("rename from ", StringComparison.Ordinal)) { currentStatus = "R"; continue; }
-            if (line.StartsWith("index ", StringComparison.Ordinal) ||
-                line.StartsWith("--- ", StringComparison.Ordinal) ||
-                line.StartsWith("+++ ", StringComparison.Ordinal) ||
-                line.StartsWith("rename to ", StringComparison.Ordinal) ||
-                line.StartsWith("similarity index ", StringComparison.Ordinal))
+            if (!inHunk && !line.StartsWith("@@ ", StringComparison.Ordinal))
+            {
+                if (line.StartsWith("new file mode ", StringComparison.Ordinal)) currentStatus = "A";
+                else if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) currentStatus = "D";
+                else if (line.StartsWith("rename from ", StringComparison.Ordinal)) currentStatus = "R";
+                else if (currentStatus == "R" && line.StartsWith("rename to ", StringComparison.Ordinal))
+                    currentPath = GitPatchPath.ForDisplay(line["rename to ".Length..]);
+                else if (line == "GIT binary patch" || (line.StartsWith("Binary files ", StringComparison.Ordinal) &&
+                    line.EndsWith(" differ", StringComparison.Ordinal)))
+                    isBinary = true;
                 continue;
+            }
 
             if (line.StartsWith("@@ ", StringComparison.Ordinal))
             {
+                inHunk = true;
                 var parts = line.Split(' ');
                 if (parts.Length >= 3)
                 {
@@ -229,21 +459,18 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             if (line.StartsWith("+", StringComparison.Ordinal))
             {
                 added++;
-                if (currentLines.Count < 250)
-                    currentLines.Add(new(newLine.ToString(), "+", line[1..]));
+                AppendPreviewLine(newLine, "+", line);
                 newLine++;
             }
             else if (line.StartsWith("-", StringComparison.Ordinal))
             {
                 removed++;
-                if (currentLines.Count < 250)
-                    currentLines.Add(new(oldLine.ToString(), "-", line[1..]));
+                AppendPreviewLine(oldLine, "-", line);
                 oldLine++;
             }
             else if (line.StartsWith(" ", StringComparison.Ordinal))
             {
-                if (currentLines.Count < 250)
-                    currentLines.Add(new(newLine.ToString(), " ", line[1..]));
+                AppendPreviewLine(newLine, " ", line);
                 oldLine++;
                 newLine++;
             }
@@ -288,7 +515,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             else if (trimmed.StartsWith("HEAD ", StringComparison.Ordinal))
                 head = trimmed["HEAD ".Length..];
             else if (trimmed.StartsWith("branch ", StringComparison.Ordinal))
-                branch = trimmed["branch ".Length..].Replace("refs/heads/", string.Empty);
+            {
+                const string heads = "refs/heads/";
+                var reference = trimmed["branch ".Length..];
+                branch = reference.StartsWith(heads, StringComparison.Ordinal) ? reference[heads.Length..] : reference;
+            }
         }
         Flush();
         return entries;

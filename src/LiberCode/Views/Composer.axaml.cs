@@ -37,6 +37,8 @@ public partial class Composer : UserControl
         InputCard.AddHandler(DragDrop.DropEvent, DropIntoComposer, handledEventsToo: true);
     }
 
+    internal Func<Key, bool>? NavigateTimelinePage { get; set; }
+
     internal void FocusEditor() => MessageInput.Focus();
     internal void FocusModelEffort()
     {
@@ -115,6 +117,21 @@ public partial class Composer : UserControl
         // Avalonia's native IME forwards processed keys to the platform only
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
+
+        if (!workspace.IsComposerMenuOpen && args.KeyModifiers == KeyModifiers.None &&
+            args.Key is Key.PageUp or Key.PageDown && NavigateTimelinePage is { } navigate)
+        {
+            var scroll = MessageInput.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if (scroll is not null)
+            {
+                var remaining = args.Key == Key.PageUp ? scroll.Offset.Y : scroll.ScrollBarMaximum.Y - scroll.Offset.Y;
+                if (remaining <= 1 && navigate(args.Key))
+                {
+                    args.Handled = true;
+                    return;
+                }
+            }
+        }
 
         if (args.Key == Key.S && args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control))
         {

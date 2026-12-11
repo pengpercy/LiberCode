@@ -525,7 +525,9 @@ public partial class WorkspaceSidebar : UserControl
         if (row is null) return;
         ToolTip.SetIsOpen(button, false);
         var thread = row.Thread;
-        var menu = new ContextMenu();
+        var pointerRequest = args.TryGetPosition(button, out _);
+        var menu = new ContextMenu { Placement = pointerRequest ? PlacementMode.Pointer : PlacementMode.Bottom };
+        BindThreadMenuSpaceActivation(menu);
         var batch = workspace.SelectedThreads.ToArray();
         if (batch.Length > 1 && batch.Any(item => item.ThreadId == thread.ThreadId))
         {
@@ -583,6 +585,33 @@ public partial class WorkspaceSidebar : UserControl
         }
         args.Handled = true;
         menu.Open(button);
+        if (!pointerRequest)
+            menu.Items.OfType<MenuItem>().FirstOrDefault(item => item.IsEnabled)?.Focus();
+    }
+
+    private static void BindThreadMenuSpaceActivation(ContextMenu menu)
+    {
+        MenuItem? armed = null;
+        menu.AddHandler(KeyDownEvent, (_, key) =>
+        {
+            if (key.Key != Key.Space || key.KeyModifiers != KeyModifiers.None ||
+                key.Source is not MenuItem { IsEffectivelyEnabled: true, HasSubMenu: false } item)
+                return;
+            armed = item;
+            key.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        menu.AddHandler(KeyUpEvent, (_, key) =>
+        {
+            if (key.Key != Key.Space || armed is not { } item) return;
+            armed = null;
+            key.Handled = true;
+            if (key.KeyModifiers != KeyModifiers.None || !menu.IsOpen ||
+                !ReferenceEquals(key.Source, item) || !item.IsEffectivelyEnabled)
+                return;
+            menu.Close();
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        }, RoutingStrategies.Tunnel);
+        menu.Closed += (_, _) => armed = null;
     }
 
     private async void SendThreadMessage(MainWindowViewModel workspace, ThreadRecord source, ThreadRecord target)

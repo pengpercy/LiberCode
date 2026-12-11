@@ -11,6 +11,8 @@ public enum GitLabReviewKind { Issue, MergeRequest }
 public sealed record GitLabReviewItem(GitLabReviewKind Kind, int Number, string Title, string Url,
     IReadOnlyList<string> Labels, IReadOnlyList<string> Assignees, IReadOnlyList<string> Reviewers, bool Draft)
 {
+    public bool IsCrossRepository { get; init; }
+
     public bool NeedsTriage => Kind == GitLabReviewKind.Issue
         ? Assignees.Count == 0 || Labels.Count == 0
         : !Draft && Reviewers.Count == 0;
@@ -28,11 +30,13 @@ public sealed class GitLabCheckout
     public string DisplayEndpoint => "https://gitlab.com/" + Project;
 }
 
-public enum GitLabReadFailure { ScopeChanged, InvalidToken, AccessDenied, RateLimited, UnexpectedResponse, Unavailable }
+public enum GitLabReadFailure { ScopeChanged, InvalidToken, AccessDenied, RateLimited, UnexpectedResponse, Unavailable, AuthenticationRequired }
 
-public sealed class GitLabReadException(GitLabReadFailure failure) : IOException("Could not read the selected GitLab project.")
+public sealed class GitLabReadException(GitLabReadFailure failure, TimeSpan? retryAfter = null)
+    : IOException("Could not read the selected GitLab project.")
 {
     public GitLabReadFailure Failure { get; } = failure;
+    public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
 /// <summary>Project-scoped, read-only GitLab.com API, with no browser session, shared auth, redirects or pagination handoffs.</summary>
@@ -108,11 +112,20 @@ public sealed class GitLabReviewService
         if (accessToken.Length > 0) request.Headers.Add("PRIVATE-TOKEN", accessToken);
         using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
         if (response.RequestMessage?.RequestUri != endpoint) throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var retry = response.Headers.RetryAfter;
+            var delay = retry?.Delta ?? (retry?.Date is { } at ? at - DateTimeOffset.UtcNow : (TimeSpan?)null);
+            // Do not relay raw headers or arbitrary upstream response text.
+            var bounded = delay is { } remaining && remaining > TimeSpan.Zero && remaining <= TimeSpan.FromDays(1)
+                ? remaining : (TimeSpan?)null;
+            throw new GitLabReadException(GitLabReadFailure.RateLimited, bounded);
+        }
         if (response.StatusCode != HttpStatusCode.OK)
             throw new GitLabReadException(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound => GitLabReadFailure.AccessDenied,
-                HttpStatusCode.TooManyRequests => GitLabReadFailure.RateLimited,
+                HttpStatusCode.Unauthorized => GitLabReadFailure.AuthenticationRequired,
+                HttpStatusCode.Forbidden or HttpStatusCode.NotFound => GitLabReadFailure.AccessDenied,
                 _ => GitLabReadFailure.UnexpectedResponse
             });
 
@@ -152,9 +165,13 @@ public sealed class GitLabReviewService
                 throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
             var title = Clean(Text(row, "title"), 280);
             if (title.Length == 0) throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+            var sourceProject = merge ? Number(row, "source_project_id") : 0;
             rows.Add(new(kind, (int)iid, title, url, Strings(row, "labels", null),
                 Strings(row, "assignees", "username"), merge ? Strings(row, "reviewers", "username") : [],
-                merge && Property(row, "draft").ValueKind == JsonValueKind.True));
+                merge && Property(row, "draft").ValueKind == JsonValueKind.True)
+            {
+                IsCrossRepository = sourceProject > 0 && sourceProject != project
+            });
         }
         return rows;
     }

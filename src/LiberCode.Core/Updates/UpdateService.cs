@@ -58,6 +58,7 @@ public sealed record GitHubReleaseDto(
 
 [JsonSerializable(typeof(List<GitHubReleaseDto>))]
 [JsonSerializable(typeof(GitHubReleaseDto))]
+[JsonSerializable(typeof(GitHubReleaseDto))]
 public partial class UpdateJsonContext : JsonSerializerContext;
 
 public sealed record AvailableUpdate(
@@ -67,13 +68,22 @@ public sealed record AvailableUpdate(
     string ReleasePageUrl,
     GitHubReleaseAssetDto? MatchedAsset);
 
+public sealed class UpdateDownloadAlreadyInProgressException() :
+    InvalidOperationException("Another official update download is already in progress.")
+{
+}
+
 public sealed class UpdateService : IDisposable
 {
     private const string DefaultReleaseRepository = "pengpercy/LiberCode";
     private static readonly SemaphoreSlim OfficialTransfer = new(1, 1);
+    private sealed record OfficialTransferSelection(string Directory, GitHubReleaseAssetDto Asset, string Repository);
+    private static readonly Dictionary<string, (OfficialTransferSelection Selection, int Users)> OfficialSelections =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     private readonly HttpClient _apiClient;
     private readonly HttpClient _downloadClient;
+    private readonly TimeProvider _downloadTime;
     private readonly string _repoSlug;
 
     public UpdateService(string repoSlug = DefaultReleaseRepository)
@@ -85,7 +95,11 @@ public sealed class UpdateService : IDisposable
         }, repoSlug) { }
 
     internal UpdateService(HttpMessageHandler handler, string repoSlug = DefaultReleaseRepository)
+        : this(handler, TimeProvider.System, repoSlug) { }
+
+    internal UpdateService(HttpMessageHandler handler, TimeProvider downloadTime, string repoSlug = DefaultReleaseRepository)
     {
+        _downloadTime = downloadTime;
         _repoSlug = repoSlug;
         _apiClient = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
         _apiClient.DefaultRequestHeaders.UserAgent.ParseAdd("LiberCode-Updater/1.0");
@@ -97,15 +111,31 @@ public sealed class UpdateService : IDisposable
 
     public async Task<AvailableUpdate?> CheckForUpdateAsync(Version currentVersion, CancellationToken ct = default)
     {
-        var url = $"https://api.github.com/repos/{_repoSlug}/releases?per_page=10";
-        using var response = await _apiClient.GetAsync(url, ct).ConfigureAwait(false);
+        const int pageSize = 10;
+        var url = $"https://api.github.com/repos/{_repoSlug}/releases";
+        using var response = await _apiClient.GetAsync($"{url}?per_page={pageSize}", ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var releases = await JsonSerializer.DeserializeAsync(stream, UpdateJsonContext.Default.ListGitHubReleaseDto, ct).ConfigureAwait(false);
         var latest = SelectBestUpdate(releases, currentVersion);
+        GitHubReleaseDto? fallback = null;
+        // A whole page of drafts, nightly, or invalid tags is not evidence
+        // that the repository has no stable release.
+        if (latest is null && releases is { Count: >= pageSize } &&
+            releases.All(release => !TryReadPublishedStableVersion(release, out _)))
+        {
+            using var stableResponse = await _apiClient.GetAsync($"{url}/latest", ct).ConfigureAwait(false);
+            if (stableResponse.StatusCode == HttpStatusCode.NotFound) return null;
+            stableResponse.EnsureSuccessStatusCode();
+            await using var stableStream = await stableResponse.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            fallback = await JsonSerializer.DeserializeAsync(stableStream, UpdateJsonContext.Default.GitHubReleaseDto, ct).ConfigureAwait(false);
+            if (fallback is not null)
+                latest = SelectBestUpdate([fallback], currentVersion);
+        }
         if (latest is null) return null;
-        var assets = releases!.FirstOrDefault(release => release.TagName == latest.TagName)?.Assets;
+        var assets = fallback is not null ? fallback.Assets
+            : releases!.FirstOrDefault(release => release.TagName == latest.TagName)?.Assets;
         var matching = (assets ?? []).Select(asset => (Asset: asset, Package: UpdatePackage.ForRelease(latest.Version, asset.Name)))
             .Where(item => item.Package?.MatchesCurrentPlatform() == true &&
                 AllowsOfficialAssetLocation(latest with { MatchedAsset = item.Asset }))
@@ -141,18 +171,45 @@ public sealed class UpdateService : IDisposable
         if (!AllowsOfficialAsset(update) || update.MatchedAsset is not { } asset ||
             UpdatePackage.ForRelease(update.Version, asset.Name) is not { } package)
             throw new ArgumentException("The update asset must match the verified official release.", nameof(update));
-        await OfficialTransfer.WaitAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationDirectory));
+        var cacheRoot = Path.GetDirectoryName(directory) ?? directory;
+        var selection = new OfficialTransferSelection(directory, asset, _repoSlug);
+        lock (OfficialSelections)
+        {
+            if (OfficialSelections.TryGetValue(cacheRoot, out var active) &&
+                (active.Selection.Asset != asset || active.Selection.Repository != _repoSlug ||
+                 !OfficialSelections.Comparer.Equals(active.Selection.Directory, directory)))
+                throw new UpdateDownloadAlreadyInProgressException();
+            OfficialSelections[cacheRoot] = (selection, active.Users + 1);
+        }
+
         try
         {
-            var cached = await FindVerifiedCachedAssetAsync(update, destinationDirectory, ct).ConfigureAwait(false);
-            if (cached is not null)
+            // Requests for exactly the same verified artifact can still share
+            // the cached copy rather than downloading it a second time.
+            await OfficialTransfer.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                progress?.Report(100);
-                return cached;
+                var cached = await FindVerifiedCachedAssetAsync(update, directory, ct).ConfigureAwait(false);
+                if (cached is not null)
+                {
+                    progress?.Report(100);
+                    return cached;
+                }
+                return await DownloadAssetCoreAsync(asset, directory, progress, ct, package).ConfigureAwait(false);
             }
-            return await DownloadAssetCoreAsync(asset, destinationDirectory, progress, ct, package).ConfigureAwait(false);
+            finally { OfficialTransfer.Release(); }
         }
-        finally { OfficialTransfer.Release(); }
+        finally
+        {
+            lock (OfficialSelections)
+            {
+                var current = OfficialSelections[cacheRoot];
+                if (current.Users == 1) OfficialSelections.Remove(cacheRoot);
+                else OfficialSelections[cacheRoot] = (current.Selection, current.Users - 1);
+            }
+        }
     }
 
     public Task<string> DownloadAssetAsync(GitHubReleaseAssetDto asset, string destinationDirectory,
@@ -177,32 +234,28 @@ public sealed class UpdateService : IDisposable
 
         try
         {
-            using (var response = await OpenDownloadAsync(asset.DownloadUrl, restrictRedirects: package is not null, ct).ConfigureAwait(false))
+            await using (var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                16 * 1024, useAsync: true))
             {
-                response.EnsureSuccessStatusCode();
-                var totalBytes = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
-                if (asset.Size > 0 && response.Content.Headers.ContentLength is > 0 and var declaredLength && declaredLength != asset.Size)
-                    throw new IOException("The update content length does not match release metadata.");
-                await using var input = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                await using var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16 * 1024, useAsync: true);
-                var buffer = new byte[16 * 1024];
-                long downloaded = 0;
-                int read;
-                while ((read = await input.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                const int maxRetries = 3;
+                for (var attempt = 0; ; attempt++)
                 {
-                    downloaded += read;
-                    if (totalBytes > 0 && downloaded > totalBytes)
-                        throw new IOException("The update download exceeded its expected length.");
-                    await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                    if (totalBytes > 0)
-                        progress?.Report(Math.Clamp((double)downloaded / totalBytes * 100.0, 0, 99));
+                    try
+                    {
+                        await DownloadAssetSegmentAsync(asset, package is not null, output, progress, ct).ConfigureAwait(false);
+                        break;
+                    }
+                    catch (Exception failure) when (package is not null && !ct.IsCancellationRequested &&
+                        attempt < maxRetries && output.Position < asset.Size && IsTransientDownloadTimeout(failure))
+                    {
+                        // An untouched staging file retries with no Range. Only
+                        // this transfer's own bytes can become the next prefix.
+                        await Task.Delay(TimeSpan.FromSeconds(2 << attempt), _downloadTime, ct).ConfigureAwait(false);
+                    }
                 }
-                if (totalBytes > 0 && downloaded < totalBytes)
-                    throw new IOException("The update download ended before its expected length.");
             }
 
-            // Release the response and both streams before the commit boundary.
-            // Closing a response can itself deliver cancellation.
+            // Close the HTTP response and staged stream before publishing.
             ct.ThrowIfCancellationRequested();
             if (asset.Digest is not null)
             {
@@ -230,6 +283,69 @@ public sealed class UpdateService : IDisposable
         return targetPath;
     }
 
+    private static bool IsTransientDownloadTimeout(Exception error) =>
+        error is TimeoutException
+            or HttpRequestException { StatusCode: null, InnerException: TimeoutException }
+            or OperationCanceledException { InnerException: TimeoutException };
+
+    private async Task DownloadAssetSegmentAsync(GitHubReleaseAssetDto asset, bool official, FileStream output,
+        IProgress<double>? progress, CancellationToken ct)
+    {
+        var from = output.Position;
+        var idleLimit = TimeSpan.FromSeconds(60);
+        using var stalled = new CancellationTokenSource();
+        using var transfer = CancellationTokenSource.CreateLinkedTokenSource(ct, stalled.Token);
+        await using var watchdog = _downloadTime.CreateTimer(static state =>
+            ((CancellationTokenSource)state!).Cancel(), stalled, idleLimit, Timeout.InfiniteTimeSpan);
+        var transferToken = transfer.Token;
+
+        try
+        {
+            using (var response = await OpenDownloadAsync(asset.DownloadUrl, official, from, transferToken).ConfigureAwait(false))
+            {
+                response.EnsureSuccessStatusCode();
+                if (from == 0 && response.StatusCode != HttpStatusCode.OK)
+                    throw new IOException("The update response did not contain a complete file.");
+                if (from > 0 && (response.StatusCode != HttpStatusCode.PartialContent ||
+                    response.Content.Headers.ContentRange is not { } range ||
+                    !string.Equals(range.Unit, "bytes", StringComparison.OrdinalIgnoreCase) ||
+                    range.From != from || range.To != asset.Size - 1 || range.Length != asset.Size))
+                    throw new IOException("The update response range does not match the requested suffix.");
+
+                watchdog.Change(idleLimit, Timeout.InfiniteTimeSpan);
+                var totalBytes = asset.Size > 0 ? asset.Size : response.Content.Headers.ContentLength ?? 0;
+                if (asset.Size > 0 && response.Content.Headers.ContentLength is { } declaredLength &&
+                    declaredLength != asset.Size - from)
+                    throw new IOException("The update content length does not match release metadata.");
+
+                await using var input = await response.Content.ReadAsStreamAsync(transferToken).ConfigureAwait(false);
+                var buffer = new byte[16 * 1024];
+                var downloaded = from;
+                int read;
+                while ((read = await input.ReadAsync(buffer, transferToken).ConfigureAwait(false)) > 0)
+                {
+                    watchdog.Change(idleLimit, Timeout.InfiniteTimeSpan);
+                    downloaded += read;
+                    if (totalBytes > 0 && downloaded > totalBytes)
+                        throw new IOException("The update download exceeded its expected length.");
+                    await output.WriteAsync(buffer.AsMemory(0, read), transferToken).ConfigureAwait(false);
+                    if (totalBytes > 0)
+                        progress?.Report(Math.Clamp((double)downloaded / totalBytes * 100.0, 0, 99));
+                }
+                watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                if (totalBytes > 0 && downloaded < totalBytes)
+                    throw new IOException("The update download ended before its expected length.");
+            }
+
+            // A cancellation raised while closing the response still wins.
+            transferToken.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException error) when (stalled.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new TimeoutException("Update download made no progress for 60 seconds.", error);
+        }
+    }
+
     public static bool TryReadSha256(string? digest, out byte[] bytes)
     {
         bytes = [];
@@ -254,12 +370,15 @@ public sealed class UpdateService : IDisposable
         IsOfficialGithubPath(asset.DownloadUrl,
             $"/{DefaultReleaseRepository}/releases/download/{update.TagName}/{asset.Name}");
 
-    private async Task<HttpResponseMessage> OpenDownloadAsync(string rawUri, bool restrictRedirects, CancellationToken ct)
+    private async Task<HttpResponseMessage> OpenDownloadAsync(string rawUri, bool restrictRedirects,
+        long from, CancellationToken ct)
     {
         var uri = new Uri(rawUri, UriKind.Absolute);
         for (var attempt = 0; ; attempt++)
         {
-            var result = await _downloadClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (from > 0) request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(from, null);
+            var result = await _downloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!restrictRedirects) return result;
             // Only official HTTPS release-storage hops are allowed. They can carry
             // short-lived query tokens; never include that URL in application diagnostics.
@@ -383,12 +502,9 @@ public sealed class UpdateService : IDisposable
         var installed = CompareKey(currentVersion);
         foreach (var rel in releases)
         {
-            if (rel.Draft || rel.Prerelease)
-                continue;
             // Do not let a higher malformed tag hide an offer that the
             // existing canonical release/asset checks would actually allow.
-            if (rel.TagName is { } tag && Version.TryParse(tag.TrimStart('v', 'V'), out var ver) &&
-                IsCanonicalTag(tag, ver) && CompareKey(ver) > installed)
+            if (TryReadPublishedStableVersion(rel, out var ver) && CompareKey(ver) > installed)
                 candidates.Add((ver, rel));
         }
 
@@ -398,6 +514,18 @@ public sealed class UpdateService : IDisposable
         var best = candidates.OrderByDescending(c => c.Version).First();
         var asset = MatchAssetForPlatform(best.Release.Assets, osHint, archHint);
         return new AvailableUpdate(best.Version, best.Release.TagName, best.Release.Body ?? string.Empty, best.Release.HtmlUrl, asset);
+    }
+
+    private static bool TryReadPublishedStableVersion(GitHubReleaseDto release, out Version version)
+    {
+        if (!release.Draft && !release.Prerelease && release.TagName is { } tag &&
+            Version.TryParse(tag.TrimStart('v', 'V'), out var parsed) && IsCanonicalTag(tag, parsed))
+        {
+            version = parsed;
+            return true;
+        }
+        version = new Version(0, 0, 0);
+        return false;
     }
 
     // Compare a two-part version as x.y.0 without changing the release's package identity.

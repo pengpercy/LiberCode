@@ -403,10 +403,11 @@ public sealed class TerminalCanvas : Control
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
-        if (_boundSession is null || string.IsNullOrEmpty(e.Text)) return;
+        var text = e.Text;
+        if (_boundSession is null || string.IsNullOrEmpty(text)) return;
         _scrollOffset = 0;
         _selStart = _selEnd = null;
-        _boundSession.SendText(e.Text);
+        QueueTerminalInput(target => target.SendText(text));
         e.Handled = true;
     }
 
@@ -440,13 +441,24 @@ public sealed class TerminalCanvas : Control
             return;
         }
 
-        // Ctrl+A..Z control codes (Ctrl+C, Ctrl+D, Ctrl+L, Ctrl+R, Ctrl+U, Ctrl+W, etc.)
-        if (mods == KeyModifiers.Control && e.Key is >= Key.A and <= Key.Z)
+        // Use the layout-provided symbol for Ctrl+@ rather than treating
+        // the US keyboard's Shift+2 as an at sign on every layout.
+        var ctrlNul = OperatingSystem.IsLinux() &&
+            (mods == KeyModifiers.Control && e.Key == Key.Space ||
+             (mods == KeyModifiers.Control || mods == (KeyModifiers.Control | KeyModifiers.Shift)) && e.KeySymbol == "@");
+        // Ctrl+A..Z continue to produce their existing control bytes.
+        if (ctrlNul || (mods == KeyModifiers.Control && e.Key is >= Key.A and <= Key.Z))
         {
-            var ctrlByte = (byte)(e.Key - Key.A + 1);
+            var ctrlByte = ctrlNul ? (byte)0 : (byte)(e.Key - Key.A + 1);
             _scrollOffset = 0;
             _selStart = _selEnd = null;
-            _boundSession.SendBytes([ctrlByte]);
+            if (ctrlByte == 3)
+            {
+                // Interrupt reaches the terminal even while a clipboard read is held.
+                _inputAttachment.Invalidate();
+                _boundSession.SendBytes([ctrlByte]);
+            }
+            else QueueTerminalInput(target => target.SendBytes([ctrlByte]));
             e.Handled = true;
             return;
         }
@@ -474,7 +486,7 @@ public sealed class TerminalCanvas : Control
         {
             _scrollOffset = 0;
             _selStart = _selEnd = null;
-            _boundSession.SendText(seq);
+            QueueTerminalInput(target => target.SendText(seq));
             e.Handled = true;
         }
     }
@@ -489,18 +501,41 @@ public sealed class TerminalCanvas : Control
             await clipboard.SetTextAsync(text);
     }
 
-    private async Task PasteClipboardAsync()
+    private Task PasteClipboardAsync() => TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard
+        ? PasteFromAsync(async () => await clipboard.TryGetTextAsync())
+        : Task.CompletedTask;
+
+    private Task PasteFromAsync(Func<Task<string?>> readText)
     {
-        if (_boundSession is not { } target || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        var owner = _inputAttachment.Capture();
-        var text = await clipboard.TryGetTextAsync();
-        if (!_inputAttachment.IsCurrent(owner) || string.IsNullOrEmpty(text)) return;
-        _scrollOffset = 0;
-        var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
-        if (target.ScreenBuffer.BracketedPasteMode)
-            target.SendText($"\x1B[200~{normalized}\x1B[201~");
-        else
-            target.SendText(normalized);
+        if (_boundSession is not { } target) return Task.CompletedTask;
+        var pendingText = ReadClipboardTextAsync(readText);
+        return _inputAttachment.Enqueue(async (owner, cancellation) =>
+        {
+            var text = await pendingText.WaitAsync(cancellation);
+            if (!_inputAttachment.IsCurrent(owner) || string.IsNullOrEmpty(text)) return;
+            _scrollOffset = 0;
+            var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
+            if (target.ScreenBuffer.BracketedPasteMode)
+                target.SendText($"\x1B[200~{normalized}\x1B[201~");
+            else
+                target.SendText(normalized);
+        });
+    }
+
+    private static async Task<string?> ReadClipboardTextAsync(Func<Task<string?>> readText)
+    {
+        try { return await readText(); }
+        catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or IOException) { return null; }
+    }
+
+    private void QueueTerminalInput(Action<TerminalTab> send)
+    {
+        if (_boundSession is not { } target) return;
+        _ = _inputAttachment.Enqueue((_, _) =>
+        {
+            send(target);
+            return Task.CompletedTask;
+        });
     }
 
     private (int Row, int Col) PointToCell(Point p)

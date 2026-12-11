@@ -753,6 +753,10 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 当前智能体没有匹配的技能	No matching skills for this agent
 未找到匹配的命令	No matching commands
 无法读取当前项目文件	Could not read the current project files
+预览文件	Preview file
+二进制文件已变更，不显示文本差异。	Binary file changed. No text diff is available.
+Diff 未显示超过 256 MiB 的未跟踪文件。	Diff omits untracked files larger than 256 MiB.
+差异预览已达到行数上限，显示的改动不完整。	This preview has reached its line limit. Changes shown are incomplete.
 无法读取智能体能力	Could not read agent capabilities
 切换会话模型	Switch model for this conversation
 运行技能	Run skill
@@ -1137,6 +1141,7 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 下载完成。可显示文件，并按系统提示安装。	Download complete. Show the file and follow the system prompts.
 暂时无法检查更新，请稍后重试。	Couldn’t check for updates. Try again shortly.
 下载未完成。可重试，现有安装未更改。	Download didn’t finish. You can retry; your current installation hasn’t changed.
+下载未完成（HTTP {0}）。可重试，现有安装未更改。	Download didn’t finish (HTTP {0}). You can retry; your current installation hasn’t changed.
 暂时无法打开下载文件，可重新下载或前往发布页。	Couldn’t open the downloaded file. Try downloading again or visit the release page.
 软件更新	Software Update
 正在下载更新	Downloading update
@@ -1972,3 +1977,29 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 会话已不可用	Thread no longer available
 另一台设备上的会话	Thread on another machine
 复制会话链接	Copy thread link
+检查期间会话活动或共享工作树已改变，已保留工作树。	The worktree was kept because conversation activity or ownership changed during inspection.
+仅工作树	Working tree only
+工作树 · 上游 {0}	Working tree · upstream {0}
+空树	Empty tree
+终端工作目录不可用，未启动。	The terminal was not started because its working directory is unavailable.
+无法访问远端仓库（Git 退出码 {0}）。请检查远端地址、网络和权限。	Could not access the remote repository (Git exit code {0}). Check the remote address, network, and permissions.
+拉取失败（Git 退出码 {0}）。请检查上游分支和本地改动。	Pull failed (Git exit code {0}). Check the upstream branch and local changes.
+拉取前分支已切换，请重试。	The branch changed before the pull started. Please retry.
+本地改动会被覆盖，未切换分支。请先提交或储藏改动，再重试。	Switching branches would overwrite local changes. Commit or stash them, then try again.
+来自派生仓库	From a fork
+无法读取此目录的 Git 差异。	Git diff is unavailable for this folder.
+Codex 钩子停止了操作	A Codex hook stopped an operation
+搜索分支	Search branches
+此工作区正在拉取，完成后再切换分支。	This checkout is pulling changes. Wait before switching branches.
+此工作区正在切换分支，完成后再拉取。	This checkout is switching branches. Wait before pulling changes.
+展开 {0}	Expand {0}
+收起 {0}	Collapse {0}
+差异内容尚未加载。	Diff content has not loaded yet.
+更改对比目标	Change comparison target
+搜索 Git 引用…	Search Git refs…
+没有匹配的 Git 引用。	No matching Git refs.
+正在读取 Git 引用…	Reading Git refs…
+无法读取 Git 引用。	Could not read Git refs.
+另一个更新正在下载。下载结束后可以重试。	Another update is downloading. You can retry when it finishes.
+GitLab 请求过于频繁。请至少等 {0} 秒后重试。	GitLab is receiving too many requests. Wait at least {0} seconds before retrying.
+GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab did not accept authentication. Retry with a valid read-only token.

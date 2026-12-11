@@ -1,14 +1,57 @@
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
 using LiberCode.Core.Git;
+using LiberCode.Core.Preview;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
     private readonly record struct DiffDisclosureScope(string? Conversation, string Directory, string CompareRef);
-    private readonly record struct DiffDisclosureKey(DiffDisclosureScope Scope, string Path);
+    private readonly record struct DiffDisclosureKey(DiffDisclosureScope Scope, string Path, bool ProjectRelative);
 
     private DiffDisclosureScope? _diffProjectionScope;
     private readonly Dictionary<DiffDisclosureKey, bool> _diffDisclosures = new();
+
+    [RelayCommand]
+    private Task OpenPrimaryDiffFileAsync(DiffFileGroupViewModel? row)
+    {
+        if (row is { OffersFilePreview: true }) return OpenDiffFilePreviewAsync(row);
+        // Deleted or out-of-scope files still offer their inline diff only.
+        ToggleDiffFileExpanded(row);
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private async Task OpenDiffFilePreviewAsync(DiffFileGroupViewModel? row)
+    {
+        if (row?.PreviewPath is not { } full || _diffProjectionScope is not { } scope) return;
+        var request = _diffRowsRequest;
+        bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest &&
+            _diffProjectionScope == scope && ComposerContextId == scope.Conversation &&
+            ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
+            InspectorDiffFiles.Contains(row);
+        if (!StillCurrent()) return;
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, scope.Directory, [scope.Directory], timeout.Token)
+                    is not null)
+            {
+                if (StillCurrent())
+                    await OpenFileInRightPanelAsync(new InlineFileReference(Path.GetFileName(full), full, null, "", ""));
+                return;
+            }
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            // A stale or inaccessible preview is never routed to the external editor.
+        }
+
+        if (StillCurrent()) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+    }
 
     private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
     {
@@ -17,7 +60,7 @@ public sealed partial class MainWindowViewModel
             !string.Equals(conversation, ComposerContextId, StringComparison.Ordinal)) return;
 
         // Window-only, just explicit choices; cache the exact path even while it is absent.
-        var key = new DiffDisclosureKey(scope, row.RelativePath);
+        var key = new DiffDisclosureKey(scope, row.RelativePath, row.PathIsWorkingDirectoryRelative);
         const int capacity = 512;
         if (_diffDisclosures.Count == capacity && !_diffDisclosures.ContainsKey(key))
             _diffDisclosures.Remove(_diffDisclosures.Keys.First());
@@ -26,7 +69,8 @@ public sealed partial class MainWindowViewModel
 
     // Reconcile only the loaded, finite snapshot. Do not reuse a view model from
     // another conversation/checkout/ref, even if it shows the same relative path.
-    private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries)
+    private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries,
+        string? checkoutRoot)
     {
         var scope = new DiffDisclosureScope(ComposerContextId, directory, compareRef);
         if (_diffProjectionScope != scope)
@@ -36,22 +80,28 @@ public sealed partial class MainWindowViewModel
         }
 
         var existing = InspectorDiffFiles
-            .GroupBy(row => row.RelativePath, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => new Queue<DiffFileGroupViewModel>(group), StringComparer.Ordinal);
+            .GroupBy(row => (row.RelativePath, row.PathIsWorkingDirectoryRelative))
+            .ToDictionary(group => group.Key, group => new Queue<DiffFileGroupViewModel>(group));
         var firstSnapshot = InspectorDiffFiles.Count == 0;
         var desired = new DiffFileGroupViewModel[entries.Count];
         for (var i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
-            var previous = existing.TryGetValue(entry.RelativePath, out var matching) && matching.TryDequeue(out var row)
+            // Resolve each Git path against its own origin without widening the local preview scope.
+            var pathRoot = entry.PathIsWorkingDirectoryRelative ? directory : checkoutRoot;
+            var previewPath = entry.Status != "D" && !entry.IsGitLink && pathRoot is not null &&
+                WorkspaceFilePreviewRoute.Resolve(entry.RelativePath, pathRoot, [directory]) is
+                    { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved } ? resolved : null;
+            var previous = existing.TryGetValue((entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : null;
             var expanded = previous?.IsExpanded ??
-                (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath), out var remembered)
+                (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
-            desired[i] = previous is not null && Matches(previous, entry)
+            desired[i] = previous is not null && Matches(previous, entry, previewPath)
                 ? previous
-                : new DiffFileGroupViewModel(entry, expanded);
+                : new DiffFileGroupViewModel(entry, expanded, previewPath,
+                    previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'));
         }
 
         var keep = desired.ToHashSet();
@@ -71,9 +121,11 @@ public sealed partial class MainWindowViewModel
         UpdateDiffTestFileVisibility();
     }
 
-    private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry)
+    private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath)
     {
-        if (row.Status != entry.Status || row.AddedLines != entry.AddedLines ||
+        if (row.Status != entry.Status || row.IsBinary != entry.IsBinary ||
+            !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
+            row.AddedLines != entry.AddedLines ||
             row.RemovedLines != entry.RemovedLines || row.Lines.Count != entry.Lines.Count)
             return false;
 

@@ -91,10 +91,16 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     // Ignore the same cwd-relative entries for both discovery and the PATH
     // passed to children. Path text itself is literal: do not trim/expand it.
-    internal static string BuildSearchPath(string? inherited, IEnumerable<string> fallback) =>
-        string.Join(Path.PathSeparator, (inherited ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Concat(fallback).Where(IsSearchDirectory)
+    internal static string BuildSearchPath(string? inherited, IEnumerable<string> fallback,
+        Func<string, bool>? directoryExists = null)
+    {
+        directoryExists ??= Directory.Exists;
+        var supplied = (inherited ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(IsSearchDirectory);
+        var availableFallback = fallback.Where(path => IsSearchDirectory(path) && directoryExists(path));
+        return string.Join(Path.PathSeparator, supplied.Concat(availableFallback)
             .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+    }
 
     private static bool IsSearchDirectory(string path) => !path.Any(char.IsControl) && Path.IsPathFullyQualified(path);
     private static string? FindCommand(string command) => FindCommand(command, SearchPath);

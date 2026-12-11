@@ -45,13 +45,13 @@ public sealed class InteractivePtySession : IDisposable
     public InteractivePtySession(string id, string workingDirectory, ProcessStartInfo? customLaunch = null, int cols = 110, int rows = 32, VtScreenBuffer? buffer = null)
     {
         Id = id;
-        WorkingDirectory = customLaunch is not null || Directory.Exists(workingDirectory)
-            ? workingDirectory
-            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        WorkingDirectory = workingDirectory;
         Buffer = buffer ?? new VtScreenBuffer(cols, rows);
         Buffer.ResponseRequested += OnBufferResponseRequested;
         try
         {
+            if (customLaunch is null && (!Path.IsPathFullyQualified(WorkingDirectory) || !Directory.Exists(WorkingDirectory)))
+                throw new DirectoryNotFoundException("The requested terminal working directory is unavailable.");
             if (customLaunch is null && OperatingSystem.IsWindows())
             {
                 var nativeStart = WindowsConPtyTransport.LocalShell(WorkingDirectory);
@@ -138,9 +138,12 @@ public sealed class InteractivePtySession : IDisposable
     {
         if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/script"))
         {
-            var shell = Environment.GetEnvironmentVariable("SHELL");
-            if (string.IsNullOrWhiteSpace(shell) || !File.Exists(shell))
-                shell = File.Exists("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            var requested = Environment.GetEnvironmentVariable("SHELL");
+            var shell = requested is not null && IsExecutableLinuxShell(requested)
+                ? requested : IsExecutableLinuxShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            // script takes command text, not an argument vector. Use a fixed
+            // POSIX interpreter and preserve the selected shell's exact path.
+            var quotedShell = "'" + shell.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
             var psi = new ProcessStartInfo("/usr/bin/script")
             {
@@ -154,9 +157,18 @@ public sealed class InteractivePtySession : IDisposable
             psi.ArgumentList.Add("-q");
             psi.ArgumentList.Add("-f");
             psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add($"{shell} -l");
+            // Match the native Linux session defaults for these standard shells.
+            // Unknown configured shells retain the existing login behavior.
+            var shellArguments = Path.GetFileName(shell) switch
+            {
+                "bash" => "",
+                "zsh" => " -o nopromptsp",
+                _ => " -l"
+            };
+            psi.ArgumentList.Add("SHELL=" + quotedShell + " exec " + quotedShell + shellArguments);
             psi.ArgumentList.Add("/dev/null");
             ApplyTerminalEnvironment(psi, cols, rows);
+            psi.Environment["SHELL"] = "/bin/sh";
             return (psi, true);
         }
 
@@ -173,9 +185,29 @@ public sealed class InteractivePtySession : IDisposable
         return (fallback, false);
     }
 
+    private static bool IsExecutableLinuxShell(string path)
+    {
+        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(path) ||
+            path.Any(char.IsControl) || !File.Exists(path)) return false;
+
+        try
+        {
+            const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            return (File.GetUnixFileMode(path) & execute) != 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     internal static void ApplyTerminalEnvironment(ProcessStartInfo psi, int cols, int rows)
     {
         AppImageChildEnvironment.StripInherited(psi.Environment, OperatingSystem.IsLinux());
+        // This PTY is independent of whichever multiplexer launched the GUI.
+        // Keep ordinary user configuration, but do not claim an unrelated session.
+        foreach (var key in new[] { "TMUX", "TMUX_PANE", "ZELLIJ", "ZELLIJ_SESSION_NAME" })
+            psi.Environment.Remove(key);
         psi.Environment["TERM"] = "xterm-256color";
         psi.Environment["COLORTERM"] = "truecolor";
         psi.Environment["TERM_PROGRAM"] = "LiberCode";

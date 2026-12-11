@@ -13,13 +13,39 @@ public sealed partial class ThreadSearchQuery
         var source = Normalize(BoundPaletteText(text));
         if (_exact) return FindPaletteWord(source, _phrase, exact: true) == 3 ? 16 : -1;
         var rank = 3;
+        var joined = false;
         foreach (var word in _words)
         {
             var found = FindPaletteWord(source, word);
-            if (found == 0) return -1;
+            if (found == 0)
+            {
+                if (FindJoinedPaletteWord(source, word) is null) return -1;
+                found = 1;
+                joined = true;
+            }
             rank = Math.Min(rank, found);
         }
-        return rank * 4 + (FindPaletteWord(source, _phrase) == 3 ? 2 : 0);
+        return rank * 4 + (FindPaletteWord(source, _phrase) == 3 ? 2 : 0) - (joined ? 1 : 0);
+    }
+
+    /// <summary>Qualifies all query terms against one conversation's own displayed metadata.</summary>
+    public int ScorePaletteThreadFields(string title, string project, string branch)
+    {
+        if (!HasPaletteTerms) return 0;
+        var fields = new[] { title, project, branch }.Select(BoundPaletteText).Select(Normalize).ToArray();
+        if (_exact) return fields.Any(field => FindPaletteWord(field, _phrase, exact: true) == 3) ? 15 : -1;
+        var quality = 3;
+        foreach (var word in _words)
+        {
+            var hit = fields.Max(field => FindPaletteWord(field, word));
+            if (hit == 0 && fields.Any(field => FindJoinedPaletteWord(field, word) is not null))
+                hit = 1;
+            if (hit == 0) return -1;
+            quality = Math.Min(quality, hit);
+        }
+        // Cross-field qualification is weaker than the same match in one
+        // visible label. Ranking of non-thread commands stays intact.
+        return quality * 4 - 1;
     }
 
     public IReadOnlyList<SearchSpan> PaletteHighlightSpans(string text)
@@ -30,6 +56,7 @@ public sealed partial class ThreadSearchQuery
         {
             var cjk = word.Any(IsCjk);
             if (word.EnumerateRunes().Count() < 3 && !cjk) continue;
+            var startCount = spans.Count;
             for (var index = 0; index < source.Length;)
             {
                 if (FindSpan(source, word, index) is not { } span) break;
@@ -38,6 +65,8 @@ public sealed partial class ThreadSearchQuery
                     spans.Add(span);
                 index = span.Start + span.Length;
             }
+            if (!_exact && spans.Count == startCount && FindJoinedPaletteWord(source, word) is { } joined)
+                spans.AddRange(joined);
         }
         var ordered = new List<SearchSpan>();
         foreach (var span in spans.OrderBy(span => span.Start))
@@ -47,6 +76,47 @@ public sealed partial class ThreadSearchQuery
             else ordered.Add(span);
         }
         return ordered;
+    }
+
+    // A whole word followed by an adjacent prefix, never initials or a
+    // subsequence of distant words. The usual Unicode path remains unchanged.
+    private static List<SearchSpan>? FindJoinedPaletteWord(string source, string word)
+    {
+        if (word.Length < 2 || !word.All(char.IsAsciiLetterOrDigit)) return null;
+        var firstWord = -1;
+        for (var start = 0; start < source.Length; start++)
+        {
+            if (!char.IsLetterOrDigit(source, start) || !PaletteBoundary(source, start)) continue;
+            if (firstWord < 0) firstWord = start;
+            var cursor = start;
+            var consumed = 0;
+            List<SearchSpan>? ranges = null;
+            while (cursor < source.Length && consumed < word.Length && char.IsAsciiLetterOrDigit(source[cursor]))
+            {
+                var end = cursor + 1;
+                while (end < source.Length && char.IsAsciiLetterOrDigit(source[end]) && !PaletteBoundary(source, end))
+                    end++;
+                if (!PaletteBoundary(source, end) || end < source.Length && IsCombiningMark(source, end)) break;
+                var take = Math.Min(end - cursor, word.Length - consumed);
+                if (!source.AsSpan(cursor, take).Equals(word.AsSpan(consumed, take), StringComparison.OrdinalIgnoreCase))
+                    break;
+                (ranges ??= []).Add(new(cursor, take));
+                consumed += take;
+                if (consumed == word.Length)
+                {
+                    if (ranges.Count >= 2 && (take == end - cursor || take >= 3 || start == firstWord ||
+                        ranges.Take(ranges.Count - 1).All(part => part.Length >= 3)))
+                        return ranges;
+                    break;
+                }
+
+                cursor = end;
+                while (cursor < source.Length && !char.IsLetterOrDigit(source, cursor))
+                    cursor++;
+                if (!PaletteBoundary(source, cursor)) break;
+            }
+        }
+        return null;
     }
 
     private static string BoundPaletteText(string text) => text.Length <= 1024 ? text :

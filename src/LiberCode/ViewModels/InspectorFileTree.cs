@@ -262,7 +262,7 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void ActivateFileTreeNode(FileTreeNode? node)
+    private async Task ActivateFileTreeNodeAsync(FileTreeNode? node)
     {
         if (node is null) return;
         SelectFileTreeNode(node);
@@ -280,7 +280,7 @@ public sealed partial class MainWindowViewModel
         }
 
         var file = CreateFileReference(node.FullPath);
-        OpenFileInRightPanel(file);
+        await OpenFileInRightPanelAsync(file);
     }
 
     [RelayCommand]
@@ -304,6 +304,20 @@ public sealed partial class MainWindowViewModel
         Collapse(_fileTreeRoots);
         if (string.IsNullOrWhiteSpace(FileTreeSearchQuery))
             RebuildVisibleFileTree();
+    }
+
+    [RelayCommand]
+    private async Task BackToInspectorFileTreeAsync()
+    {
+        var request = ++_inspectorOpenFileRequest;
+        var file = ActiveInspectorFile;
+        var key = CaptureInspectorEditKey();
+        if (file is not null && !await FlushInspectorTextBeforeCloseAsync(file)) return;
+        if (request != _inspectorOpenFileRequest || file != ActiveInspectorFile ||
+            key != CaptureInspectorEditKey() || !IsRightPanelOpen || !IsFilesTab)
+            return;
+        if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
+        ShowFileTree();
     }
 
     [RelayCommand]
