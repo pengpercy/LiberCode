@@ -191,6 +191,14 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
+    internal bool TryClearSidebarBatchSelection()
+    {
+        if (_batchSelection.Count == 0) return false;
+        _batchSelection.Clear();
+        RefreshSidebarAfterSelection();
+        return true;
+    }
+
     public void ToggleThreadSelection(ThreadRecord thread)
     {
         if (!IsInSidebarTagScope(thread.ThreadId)) return;

@@ -1710,7 +1710,7 @@ d4788e25afb8b57d	apps/web/src/session-logic.test.ts	92	partial_verified	T3Sessio
 480a50e575e647e6	apps/web/src/session-logic.test.ts	1501	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	保持独立活动邻行，非 V2 浏览器缓存更新。
 ad9802b48eb37eb1	apps/web/src/session-logic.test.ts	1536	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生单清单槽更新内容/步骤状态，未验证上游 artifact 完整状态。
 717c937f40c74674	apps/web/src/session-logic.test.ts	1593	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生唤醒标记不计入用户提示历史；只源码有证，不声称网页 V2 投影。
-3b27b2f4cbbd73f3	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	58	gap_confirmed	-	原生没有 T3 按聊天路由、模态层和选择器优先级清除多选的 Escape 行为。
+3b27b2f4cbbd73f3	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	58	partial_verified	native-escape-sidebar-batch	实际按键穿过原生会话与设置：普通 Escape 清除真实侧栏多选并保留草稿和焦点，设置及已打开的查找层优先。
 8ecef7227ce8f5b4	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	75	gap_confirmed	-	原生预览不是网页浏览器焦点专用刷新、地址和缩放快捷键路由。
 d7842d9133e79f0e	apps/web/src/shortcuts/chatRouteCommands.browser.test.ts	97	gap_confirmed	-	原生主界面查找键不按 Diff、Files 与 Preview 的当前焦点分流。
 714e734000885c93	apps/web/src/shortcuts/chatRouteCommands.test.ts	31	partial_verified	WorkspaceViewModel.cs	有两个项目时原生先开选择窗口，未等价一个项目直接新建或按浏览器最近项目快捷新建。

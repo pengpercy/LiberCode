@@ -106,6 +106,7 @@ public partial class MainWindow : Window
             Grid.SetRowSpan(SidebarDivider, 2);
         }
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
         SizeChanged += (_, _) =>
@@ -691,6 +692,28 @@ public partial class MainWindow : Window
             _conversationDeletionInvoker?.Focus();
         _conversationDeletionInvoker = null;
         confirmation.TrySetResult(confirmed);
+    }
+
+    private void HandleSidebarBatchEscape(object? sender, KeyEventArgs args)
+    {
+        // Handle only a plain, otherwise unclaimed Escape in the conversation/its sidebar.
+        // Child editors, terminals, search, and transient windows retain their own routing.
+        if (args.Handled || args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None ||
+            _workspace is not { ActiveThread: not null, IsBatchSelection: true } workspace ||
+            workspace.IsOverlayOpen || workspace.IsSettingsOpen || workspace.IsAddProjectOpen ||
+            workspace.IsModelPickerOpen || workspace.IsThreadFindOpen || Sidebar.IsSearchFocused ||
+            DeleteConversationOverlay.IsVisible || DetailsPopup.IsOpen || _commandPalette is { IsVisible: true } ||
+            !ConversationPane.IsEffectivelyVisible || args.Source is not Visual origin ||
+            !(origin == Sidebar || Sidebar.IsVisualAncestorOf(origin) ||
+              origin == ConversationPane || ConversationPane.IsVisualAncestorOf(origin)))
+            return;
+
+        var input = origin as TextBox ?? origin.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+        if (input is not null && (!ChatComposer.IsVisualAncestorOf(input) || input.Name != "MessageInput" ||
+            input.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 })))
+            return;
+
+        args.Handled = workspace.TryClearSidebarBatchSelection();
     }
 
     private void HandleWorkspaceKeys(object? sender, KeyEventArgs args)

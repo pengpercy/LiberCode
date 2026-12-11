@@ -262,6 +262,11 @@ if (only == "native-scheduled-reasoning-effort")
     ChatControlChecks.ScheduledReasoningEffort();
     return 0;
 }
+if (only == "native-escape-sidebar-batch")
+{
+    ChatControlChecks.NativeEscapeSidebarBatch();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
