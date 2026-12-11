@@ -152,6 +152,9 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
             manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
 
         Assert.Contains("Git kept the worktree", error.Message);
+        Assert.True(error.Message.Contains("contains modified or untracked files", StringComparison.Ordinal),
+            "The late-write cleanup refusal explains Git's actual modified-file blocker.");
+        Assert.DoesNotContain("--force", error.Message, StringComparison.Ordinal);
         Assert.Equal(1, removalCalls);
         Assert.Equal(newContents, File.ReadAllText(path));
         Assert.Equal(before, await Git(checkout.Path, "rev-parse", "HEAD"));

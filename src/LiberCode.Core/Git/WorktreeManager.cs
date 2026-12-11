@@ -3,6 +3,7 @@ using LiberCode.Core.Projects;
 namespace LiberCode.Core.Git;
 
 public enum WorktreeDiscoveryFailure { NotARepository, Unavailable }
+internal enum WorktreeRemovalStatus { Refused, Removed, ModifiedOrUntracked }
 
 public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null)
 {
@@ -220,7 +221,8 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                     await ResolveCommitAsync(targetPath, "HEAD", cleanup.Token) != expectedTip ||
                     await LocalCleanupBlockerAsync(targetPath, safeBranch, [], cleanup.Token, protectHiddenLocalFiles: true) is not null)
                     return;
-                if (await RemoveWorktreeCoreAsync(gitRoot, targetPath, force: false, cleanup.Token) && !existingBranch)
+                if (await RemoveWorktreeCoreAsync(gitRoot, targetPath, force: false, cleanup.Token) == WorktreeRemovalStatus.Removed &&
+                    !existingBranch)
                     await DeleteNewBranchCoreAsync(gitRoot, safeBranch, expectedTip, cleanup.Token);
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
@@ -509,14 +511,19 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         RemoveValidatedWorktreeAsync(repoRoot, worktreePath, force, null, ct);
 
     internal async Task<bool> RemoveValidatedWorktreeAsync(string repoRoot, string worktreePath, bool force,
-        Func<CancellationToken, Task<bool>>? validateBeforeGit, CancellationToken ct)
+        Func<CancellationToken, Task<bool>>? validateBeforeGit, CancellationToken ct) =>
+        await RemoveValidatedWorktreeWithStatusAsync(repoRoot, worktreePath, force, validateBeforeGit, ct) ==
+            WorktreeRemovalStatus.Removed;
+
+    internal async Task<WorktreeRemovalStatus> RemoveValidatedWorktreeWithStatusAsync(
+        string repoRoot, string worktreePath, bool force, Func<CancellationToken, Task<bool>>? validateBeforeGit, CancellationToken ct)
     {
         var admission = await AdmitMutationAsync(repoRoot, ct);
         using var mutation = admission.Lease;
-        if (!admission.Allowed) return false;
+        if (!admission.Allowed) return WorktreeRemovalStatus.Refused;
         ct.ThrowIfCancellationRequested();
-        if (!await IsRegisteredCheckoutForRemovalAsync(repoRoot, worktreePath, ct)) return false;
-        if (validateBeforeGit is not null && !await validateBeforeGit(ct)) return false;
+        if (!await IsRegisteredCheckoutForRemovalAsync(repoRoot, worktreePath, ct)) return WorktreeRemovalStatus.Refused;
+        if (validateBeforeGit is not null && !await validateBeforeGit(ct)) return WorktreeRemovalStatus.Refused;
         ct.ThrowIfCancellationRequested();
         return await RemoveWorktreeCoreAsync(repoRoot, worktreePath, force, ct);
     }
@@ -543,13 +550,18 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         name.Length == 4 && (name.StartsWith("com", StringComparison.Ordinal) || name.StartsWith("lpt", StringComparison.Ordinal)) &&
         name[3] is >= '1' and <= '9';
 
-    private async Task<bool> RemoveWorktreeCoreAsync(string repoRoot, string worktreePath, bool force, CancellationToken ct)
+    private async Task<WorktreeRemovalStatus> RemoveWorktreeCoreAsync(string repoRoot, string worktreePath, bool force, CancellationToken ct)
     {
         var args = force
             ? new[] { "worktree", "remove", "--force", "--", worktreePath }
             : new[] { "worktree", "remove", "--", worktreePath };
-        var (code, _, _) = await RunGitAsync(repoRoot, args, ct);
-        return code == 0;
+        var (code, _, error) = await _machine.RunAsync(repoRoot, "git", args, ct, environment:
+            new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
+        if (code == 0) return WorktreeRemovalStatus.Removed;
+        if (!force && error.Split('\n').Any(line => line.StartsWith("fatal: ", StringComparison.Ordinal) &&
+            line.TrimEnd('\r').EndsWith(" contains modified or untracked files, use --force to delete it", StringComparison.Ordinal)))
+            return WorktreeRemovalStatus.ModifiedOrUntracked;
+        return WorktreeRemovalStatus.Refused;
     }
 
     private async Task<(bool Allowed, IDisposable? Lease)> AdmitMutationAsync(string repository, CancellationToken token)

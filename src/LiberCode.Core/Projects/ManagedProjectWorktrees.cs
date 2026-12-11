@@ -325,7 +325,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             if (!await _machine.DirectoryExistsAsync(checkout.Path, token)) continue;
             // Acquiring a local repo lease can wait behind another mutation.
             // Recheck ownership and hidden files only after that wait.
-            if (!await _git.RemoveValidatedWorktreeAsync(checkout.Source, checkout.Path, force: false, async validationToken =>
+            var removal = await _git.RemoveValidatedWorktreeWithStatusAsync(checkout.Source, checkout.Path, force: false, async validationToken =>
                 {
                     await VerifyCheckoutAsync(record, checkout, validationToken);
                     if (await _git.ResolveCommitAsync(checkout.Path, "HEAD", validationToken) != safeHeads[checkout.Path])
@@ -343,7 +343,10 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                         throw new IOException(reason);
                     if (validateBeforeRemoval is not null) await validateBeforeRemoval(validationToken);
                     return true;
-                }, token))
+                }, token);
+            if (removal == WorktreeRemovalStatus.ModifiedOrUntracked)
+                throw new IOException($"Git kept the worktree at {checkout.Path} because it contains modified or untracked files.");
+            if (removal != WorktreeRemovalStatus.Removed)
                 throw new IOException($"Git kept the worktree at {checkout.Path}. Check its local files and submodules.");
         }
         if (!record.UsesCustomLayout)
