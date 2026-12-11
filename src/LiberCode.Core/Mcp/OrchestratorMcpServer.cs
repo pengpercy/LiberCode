@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
@@ -110,9 +111,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         switch (name)
         {
             case "orchestrator_capabilities":
-                return "{\"providers\":[" + string.Join(',', providerCatalog().Select(provider => JsonSerializer.Serialize(
-                    provider with { Configuration = null }, LiberCodeJsonContext.Default.ProviderInstanceInfo))) +
-                    "],\"features\":{\"shared\":true,\"worktree\":true,\"linkedEnvironments\":false}}";
+                return ReadCapabilities(args);
             case "delegate_task":
                 return await DelegateAsync(args, ct);
             case "task_status":
@@ -279,6 +278,48 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
+    private string ReadCapabilities(JsonElement args)
+    {
+        var value = Field(args, "search");
+        if (value.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.String))
+            throw new ArgumentException("The capability search must be a string.");
+        var search = value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+        if (search.Length > 256) throw new ArgumentException("The capability search exceeds 256 characters.");
+        var terms = FoldCatalogText(search).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        IEnumerable<ProviderInstanceInfo> providers = providerCatalog();
+        if (terms.Length > 0)
+        {
+            providers = providers.Select(provider =>
+            {
+                var providerNames = FoldCatalogText(string.Join(' ', provider.InstanceId, provider.DisplayName,
+                    ModelPickerSearch.DriverId(provider.Driver)));
+                var models = provider.Models.Where(model =>
+                {
+                    var fields = providerNames + " " + FoldCatalogText(string.Join(' ', model.Id, model.Label,
+                        model.ShortName, model.SubProvider, string.Join(' ', model.Aliases ?? [])));
+                    return terms.All(term => fields.Contains(term, StringComparison.OrdinalIgnoreCase));
+                }).ToArray();
+                return provider with { Models = models };
+            });
+        }
+        return "{\"providers\":[" + string.Join(',', providers.Select(provider => JsonSerializer.Serialize(
+            provider with { Configuration = null }, LiberCodeJsonContext.Default.ProviderInstanceInfo))) +
+            "],\"features\":{\"shared\":true,\"worktree\":true,\"linkedEnvironments\":false}}";
+    }
+
+    private static string FoldCatalogText(string value)
+    {
+        string decomposed;
+        try { decomposed = value.Normalize(NormalizationForm.FormD); }
+        catch (ArgumentException) { decomposed = value; } // tolerate an incomplete provider label
+        var folded = new StringBuilder(decomposed.Length);
+        foreach (var rune in decomposed.EnumerateRunes())
+            if (Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.NonSpacingMark or
+                UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark))
+                folded.Append(rune);
+        return folded.ToString();
+    }
+
     private static T ReadMode<T>(string? value, T inherited) where T : struct, Enum => value is null or "inherit" ? inherited
         : Enum.GetNames<T>().Any(name => name.Equals(value.Replace("-", ""), StringComparison.OrdinalIgnoreCase)) &&
             Enum.TryParse<T>(value.Replace("-", ""), true, out var mode) ? mode : throw new ArgumentException("Unknown mode.");
@@ -299,7 +340,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
 
     private const string Tools = """
         {"tools":[
-          {"name":"orchestrator_capabilities","description":"List configured LiberCode providers and models for delegation.","inputSchema":{"type":"object","properties":{}}},
+          {"name":"orchestrator_capabilities","description":"List configured LiberCode providers and models. Optionally filter by model or provider name.","inputSchema":{"type":"object","properties":{"search":{"type":"string","maxLength":256}}}},
           {"name":"delegate_task","description":"Start a child agent in this thread's project. Async completion wakes this thread. Wait only when the current turn needs the result.","inputSchema":{"type":"object","required":["task"],"properties":{"task":{"type":"string"},"title":{"type":"string"},"role":{"type":"string","enum":["implementation","research","review","design","test","general"]},"target":{"type":"object","properties":{"providerInstanceId":{"type":"string"},"model":{"type":"string"}}},"clientRequestId":{"type":"string"},"mode":{"enum":["async","wait"]},"timeoutMs":{"type":"number","maximum":45000},"isolation":{"enum":["shared","worktree"]},"runtimeMode":{"enum":["inherit","approval-required","auto-accept-edits","auto","full-access"]},"interactionMode":{"enum":["inherit","default","plan"]}}}},
           {"name":"task_status","description":"Read a child agent's task status.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"}}}},
           {"name":"task_cancel","description":"Stop a delegated child and its descendants.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"},"reason":{"type":"string"}}}},

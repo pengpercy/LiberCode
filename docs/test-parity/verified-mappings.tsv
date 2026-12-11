@@ -9906,7 +9906,7 @@ a049b78a2dcf3c86	apps/server/src/mcp/OrchestratorMcpService.test.ts	1193	partial
 05261d00f5c5641a	apps/server/src/mcp/OrchestratorMcpService.test.ts	1702	partial_verified		本机委派入口按 adapter 能力核对；未对齐 T3 按 provider 推导完整 capability 目录的合同。
 1cfb6f6c3e64dbc9	apps/server/src/mcp/OrchestratorMcpService.test.ts	2002	gap_confirmed		本机模型目录与编排查找的形状不同；未找到跳过 legacy 后前八项和固定项的组合。
 b7eb6d6114b46bb4	apps/server/src/mcp/OrchestratorMcpService.test.ts	2029	partial_verified		本机模型目录有独立匹配逻辑；未证明编排搜索按词全部命中并对每个 provider 单独限额。
-142062ed3620872f	apps/server/src/mcp/OrchestratorMcpService.test.ts	2066	gap_confirmed		未发现编排模型搜索将预组合重音字符与组合附加符视作同一输入的钩子。
+142062ed3620872f	apps/server/src/mcp/OrchestratorMcpService.test.ts	2066	partial_verified	OrchestratorCatalogSearchTests.CapabilitiesSearchMatchesCanonicalAndUnaccentedModelNames	只读原生 MCP 能力目录以实际 JSON-RPC 调用验证：cafe、café 和组合附加符均匹配同一个模型，保留原标签和身份。未声明 T3 全部目录字段、排序和限额等价。
 88760138866b7bca	apps/server/src/mcp/OrchestratorMcpService.test.ts	2105	partial_verified		ResolveSelection 会按当前进程目录查找显式模型；无 T3 每种 provider 广播状态下的重验流程。
 190dc2c234f42efe	apps/server/src/mcp/OrchestratorMcpService.test.ts	2196	gap_confirmed		本机支持委派 worktree；未找到以父任务所在目录为多仓项目选择基准分支的完整流程。
 d100c1745ffc4ce5	apps/server/src/mcp/OrchestratorMcpService.test.ts	2305	gap_confirmed		本机可创建隔离 worktree；未找到把父线程分支用作多仓协调匹配基准的步骤。

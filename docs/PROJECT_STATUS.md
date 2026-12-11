@@ -4011,3 +4011,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - selfUpdate.test.ts:267, partial: native official update checks query the latest full GitHub release only when the first complete results page has no valid stable tags, and reapply the ordinary tag, version and package checks. Managed mirror behavior is not claimed.
 - Offline fake HTTP verifies a stable offer with ten nightly entries, while a short list, prerelease fallback, older release, and missing stable offer do not change existing install or download state.
+
+### W586: Match canonical and unaccented names in read-only provider capabilities
+
+- OrchestratorMcpService.test.ts:2066, partial: the native capability catalog supports a bounded optional search and matches equivalent composed, decomposed and unaccented labels without altering provider/model identifiers or starting a provider.
+- The JSON-RPC test compares the selected provider, exact display label, model ID and effort; blank search retains the existing full list. Full T3 capability response projection is not claimed.
