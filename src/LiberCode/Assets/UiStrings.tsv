@@ -2127,3 +2127,8 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 可以编辑标签	Can edit labels
 无标签编辑权限	Cannot edit labels
 标签编辑权限未知	Label permission unknown
+
+项目合并方式 · 合并提交：{0} · 压缩：{1} · 变基式：{2}	Project merge strategies · Merge commit: {0} · Squash: {1} · Rebase-style: {2}
+允许	Allowed
+不允许	Not allowed
+未知	Unknown

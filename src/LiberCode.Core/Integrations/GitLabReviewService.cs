@@ -20,7 +20,12 @@ public sealed record GitLabReviewItem(GitLabReviewKind Kind, int Number, string 
         : !Draft && Reviewers.Count == 0;
 }
 
-public sealed record GitLabReviewSnapshot(IReadOnlyList<GitLabReviewItem> Items, bool MayHaveMore);
+public sealed record GitLabReviewSnapshot(IReadOnlyList<GitLabReviewItem> Items, bool MayHaveMore)
+{
+    public GitLabProjectMergeStrategies? MergeStrategies { get; init; }
+}
+
+public sealed record GitLabProjectMergeStrategies(bool? Merge, bool? Squash, bool? Rebase);
 
 public sealed record GitLabMergeRequestPermissions(bool? ViewerCanMerge, bool? ViewerCanEditLabels, bool? MaintainerCanModify);
 
@@ -103,7 +108,10 @@ public sealed class GitLabReviewService
             if (!await IsCurrentAsync(checkout, read)) throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
             foreach (var item in rows.Where(item => item.Kind == GitLabReviewKind.MergeRequest))
                 _authorizedMergeRows.Add(item, new(checkout, project, item.Number));
-            return new(rows, issues.GetArrayLength() == PageSize || merges.GetArrayLength() == PageSize);
+            return new(rows, issues.GetArrayLength() == PageSize || merges.GetArrayLength() == PageSize)
+            {
+                MergeStrategies = ReadProjectMergeStrategies(target)
+            };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         { throw new GitLabReadException(GitLabReadFailure.Unavailable); }
@@ -272,6 +280,23 @@ public sealed class GitLabReviewService
 
     private static JsonElement Property(JsonElement value, string key) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(key, out var item) ? item : default;
+    private static GitLabProjectMergeStrategies? ReadProjectMergeStrategies(JsonElement project)
+    {
+        bool? merge = Text(project, "merge_method")?.Trim().ToLowerInvariant() switch
+        {
+            "merge" => true,
+            "rebase_merge" or "ff" => false,
+            _ => null
+        };
+        bool? squash = Text(project, "squash_option")?.Trim().ToLowerInvariant() switch
+        {
+            "always" or "default_on" or "default_off" => true,
+            "never" => false,
+            _ => null
+        };
+        return merge is null && squash is null ? null : new(merge, squash, !merge);
+    }
+
     private static string? Text(JsonElement value, string key) =>
         Property(value, key) is { ValueKind: JsonValueKind.String } item ? item.GetString() : null;
     private static long Number(JsonElement value, string key) =>

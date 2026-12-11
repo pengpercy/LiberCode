@@ -38,6 +38,45 @@ public sealed class GitLabReviewServiceTests
     public void RestrictsRepoRouteToCanonicalDotComPaths(string remote, string? project) =>
         Assert.Equal(project, GitLabReviewService.ParseProject(remote));
 
+    [Theory]
+    [InlineData("ff", "never", false, false, true)]
+    [InlineData("rebase_merge", "default_on", false, true, true)]
+    [InlineData("merge", "always", true, true, false)]
+    [InlineData(" MERGE ", "default_off", true, true, false)]
+    [InlineData("unknown", "never", null, false, null)]
+    [InlineData(null, null, null, null, null)]
+    public async Task ProjectMergeStrategiesAreReadFromTheAlreadyVerifiedProject(string? method, string? squash,
+        bool? expectedMerge, bool? expectedSquash, bool? expectedRebase)
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        var project = ProjectBody[..^1] +
+            (method is null ? "" : ",\"merge_method\":" + JsonSerializer.Serialize(method)) +
+            (squash is null ? "" : ",\"squash_option\":" + JsonSerializer.Serialize(squash)) + "}";
+        using var transport = new MockTransport((index, _) => index switch
+        {
+            0 => Json(project),
+            1 or 2 => Json("[]"),
+            _ => throw new InvalidOperationException("No extra reads follow the normal project list.")
+        });
+        using var http = new HttpClient(transport);
+        var snapshot = await new GitLabReviewService(http).ReadAsync(checkout, "glpat-merge-strategy-inert", default);
+        var property = typeof(GitLabReviewSnapshot).GetProperty("MergeStrategies");
+        Assert.True(property is not null, "the authorized project snapshot retains its merge strategies");
+        var strategies = property!.GetValue(snapshot);
+        if (expectedMerge is null && expectedSquash is null && expectedRebase is null)
+            Assert.Null(strategies);
+        else
+        {
+            Assert.NotNull(strategies);
+            Assert.Equal(expectedMerge, (bool?)strategies.GetType().GetProperty("Merge")!.GetValue(strategies));
+            Assert.Equal(expectedSquash, (bool?)strategies.GetType().GetProperty("Squash")!.GetValue(strategies));
+            Assert.Equal(expectedRebase, (bool?)strategies.GetType().GetProperty("Rebase")!.GetValue(strategies));
+        }
+        Assert.Equal(3, transport.Sent.Count);
+        Assert.All(transport.Sent, call => Assert.Equal(HttpMethod.Get, call.Method));
+    }
+
     [Fact]
     public async Task ProjectIdentityIsVerifiedBeforeExactGetOnlyIssuesAndIncomingMergeRequests()
     {

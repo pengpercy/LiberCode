@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false, bool honorCooldown = false, bool mrPermissions = false)
+    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false, bool honorCooldown = false, bool mrPermissions = false, bool mergeStrategies = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         using var folder = new GitLabSmokeFolder();
@@ -26,7 +26,7 @@ internal static partial class ChatControlChecks
             typeof(MainWindowViewModel).GetField("_gitLabClock", BindingFlags.Instance | BindingFlags.NonPublic)?
                 .SetValue(workspace, clock);
         }
-        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences, honorCooldown, mrPermissions);
+        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences, honorCooldown, mrPermissions, mergeStrategies);
         using var client = new HttpClient(handler);
         var service = typeof(GitLabReviewService).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
             null, [typeof(HttpClient)], null)!.Invoke([client]);
@@ -132,6 +132,17 @@ internal static partial class ChatControlChecks
                     handler.Requests.Count == 3,
                 "The GitLab inspector labels only the confirmed cross-project merge request without more requests");
 
+            if (mergeStrategies)
+            {
+                var policy = inspector.FindControl<TextBlock>("GitLabProjectMergeStrategiesStatus");
+                Require(policy is { IsEffectivelyVisible: true }, "The GitLab inspector shows the authorized project's merge strategies.");
+                Require(policy!.Text is "项目合并方式 · 合并提交：不允许 · 压缩：不允许 · 变基式：允许" or
+                    "Project merge strategies · Merge commit: Not allowed · Squash: Not allowed · Rebase-style: Allowed",
+                    "fast-forward with squash disabled projects all three project-level strategies");
+                Require(handler.Requests.Count == 3 && token.Text == "" && handler.Requests.All(call => call.Method == HttpMethod.Get),
+                    "project strategies reuse the existing scoped GET without requesting more credentials or data");
+            }
+
             if (mrPermissions)
             {
                 var details = inspector.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
@@ -176,6 +187,9 @@ internal static partial class ChatControlChecks
             WaitFor(() => !workspace.HasGitLabConsent);
             Require(handler.Requests.Count == 3 && workspace.GitLabRows.Count == 0 && token.Text == "",
                 "a changed origin revokes the previous UI consent before any more requests");
+            if (mergeStrategies)
+                Require(inspector.FindControl<TextBlock>("GitLabProjectMergeStrategiesStatus") is { IsEffectivelyVisible: false },
+                    "changing the checkout origin hides the previous project's merge strategies");
             workspace.ToggleRightPanelCommand.Execute(null);
             Require(workspace.GitLabEndpoint.Length == 0 && workspace.GitLabToken.Length == 0, "closing the inspector clears the scoped state");
             Console.WriteLine("GitLab Inspector: current checkout consent, exact APIs, one-read token, local triage and stale-origin rejection.");
@@ -226,7 +240,7 @@ internal static partial class ChatControlChecks
         public void Dispose() => Directory.Delete(Path, true);
     }
 
-    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences, bool honorCooldown, bool mrPermissions) : HttpMessageHandler
+    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences, bool honorCooldown, bool mrPermissions, bool mergeStrategies) : HttpMessageHandler
     {
         internal List<(HttpMethod Method, string Host, string? Token)> Requests { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -260,6 +274,9 @@ internal static partial class ChatControlChecks
             }
             var body = phase switch
             {
+                1 when mergeStrategies => """
+                    {"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view","merge_method":"ff","squash_option":"never"}
+                    """,
                 1 => """{"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view"}""",
                 2 => """
                     [{"project_id":8,"iid":3,"title":"Issue needs triage","state":"opened","web_url":"https://gitlab.com/demo/view/-/issues/3",

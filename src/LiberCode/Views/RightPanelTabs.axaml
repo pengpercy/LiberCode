@@ -990,6 +990,8 @@
                                   Content="{local:UiString '仅显示待分类'}" />
                     </StackPanel>
                     <TextBlock Text="{Binding GitLabStatus}" TextWrapping="Wrap" Classes="muted" />
+                    <TextBlock x:Name="GitLabProjectMergeStrategiesStatus" Text="{Binding GitLabProjectMergeStrategiesStatus}"
+                               IsVisible="{Binding HasGitLabProjectMergeStrategiesStatus}" TextWrapping="Wrap" Classes="muted" />
                     <TextBlock x:Name="GitLabMergeRequestPermissionsStatus" Text="{Binding GitLabMergeRequestPermissionsStatus}"
                                IsVisible="{Binding HasGitLabMergeRequestPermissionsStatus}" TextWrapping="Wrap" Classes="muted" />
                     <ItemsControl ItemsSource="{Binding GitLabRows}">

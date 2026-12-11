@@ -39,6 +39,9 @@ public sealed partial class MainWindowViewModel
     public string GitLabEndpoint => _gitLabConsent?.DisplayEndpoint ?? "";
     [ObservableProperty] private string _gitLabToken = "";
     [ObservableProperty] private string _gitLabStatus = "";
+    public bool HasGitLabProjectMergeStrategiesStatus => GitLabProjectMergeStrategiesStatus.Length > 0;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGitLabProjectMergeStrategiesStatus))]
+    private string _gitLabProjectMergeStrategiesStatus = "";
     public bool HasGitLabMergeRequestPermissionsStatus => GitLabMergeRequestPermissionsStatus.Length > 0;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasGitLabMergeRequestPermissionsStatus))]
     private string _gitLabMergeRequestPermissionsStatus = "";
@@ -50,6 +53,13 @@ public sealed partial class MainWindowViewModel
     partial void OnGitLabSearchChanged(string value) => FilterGitLabRows();
     partial void OnGitLabOnlyTriageChanged(bool value) => FilterGitLabRows();
     partial void OnGitLabBusyChanged(bool value) => OnPropertyChanged(nameof(CanReadGitLab));
+
+    private static string FormatGitLabProjectStrategy(bool? allowed) => UiText.T(allowed switch
+    {
+        true => "允许",
+        false => "不允许",
+        null => "未知"
+    });
 
     private void FilterGitLabRows()
     {
@@ -100,6 +110,7 @@ public sealed partial class MainWindowViewModel
 
     private void SetGitLabConsent(GitLabCheckout? target)
     {
+        if (!ReferenceEquals(_gitLabConsent, target)) GitLabProjectMergeStrategiesStatus = "";
         _gitLabConsent = target;
         OnPropertyChanged(nameof(HasGitLabConsent));
         OnPropertyChanged(nameof(CanReadGitLab));
@@ -206,6 +217,7 @@ public sealed partial class MainWindowViewModel
         GitLabToken = "";
         ClearGitLabMergePermissions();
         GitLabRows = _gitLabAllRows = [];
+        GitLabProjectMergeStrategiesStatus = "";
         GitLabStatus = UiText.T("正在读取 GitLab…");
         using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _gitLabPanelWork = work;
@@ -217,6 +229,11 @@ public sealed partial class MainWindowViewModel
             if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
             _gitLabAllRows = data.Items.OrderByDescending(item => item.NeedsTriage).Select(item => new GitLabInspectorRow(item)).ToArray();
             FilterGitLabRows();
+            GitLabProjectMergeStrategiesStatus = data.MergeStrategies is { } strategy
+                ? string.Format(UiText.T("项目合并方式 · 合并提交：{0} · 压缩：{1} · 变基式：{2}"),
+                    FormatGitLabProjectStrategy(strategy.Merge), FormatGitLabProjectStrategy(strategy.Squash),
+                    FormatGitLabProjectStrategy(strategy.Rebase))
+                : "";
             GitLabStatus = UiText.T(data.Items.Count == 0 ? "此项目没有打开的议题或合并请求。"
                 : data.MayHaveMore ? "已读取最近的议题和合并请求，每类最多 20 条。" : "只读列表已更新。");
         }
