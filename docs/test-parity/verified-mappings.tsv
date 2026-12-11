@@ -9869,7 +9869,7 @@ be934ccf659c6ff9	packages/client-runtime/src/state/resumeThread.test.ts	60	parti
 ca3224e36de8cc58	packages/client-runtime/src/state/resumeThread.test.ts	77	partial_verified		本机有独立的队列恢复入口；未用 T3 在无需续轮时直接恢复 held queue 的分支验证。
 f65e0bde116b8cab	apps/server/src/orchestration-v2/ProjectCommands.test.ts	87	partial_verified		本机项目绑定校验工作区归属；未验证 T3 活跃项目已经持有根路径时拒绝另一项目的命令入口。
 3bfa863b2588158f	apps/server/src/orchestration-v2/ProjectCommands.test.ts	123	partial_verified		桌面项目有持久创建和更新；不存在 T3 的服务命令同时规定创建必须不存在、其他操作必须存在的测试入口。
-67bc2f96df337bd4	apps/server/src/issue/linkedThreads.test.ts	12	gap_confirmed		桌面可展示本机线程；没有 T3 关联到同一 issue 的全部线程按最新活动排序的查询。
+67bc2f96df337bd4	apps/server/src/issue/linkedThreads.test.ts	12	verified	native-local-issue-threads	实际 SQLite 重开及桌面关联项面板查找：排除已有数据库关联的侧聊、已删除及不同 Issue 会话，普通会话仍按 UTC 最近活动排序，并保持归档与结案的区别；普通分叉可以新增关联。
 dd176652142f3ba4	apps/server/src/orchestration-v2/WorktreeBranchSync.test.ts	20	partial_verified	ChatControlChecks.LiveBranchPickerRefresh (RefreshSharedWorktreeBranchMetadata)	真实 Git 与 Avalonia：本机分支观察将同一项目及同一已登记检出下的活跃和归档线程标签同步，保持归档属性、其他检出、主检出与 detached 读数不变；SQLite 按预期路径和旧分支条件更新，不覆盖其他偏好。持久层移动冲突不会被过期观察覆盖，未复现 T3 服务端事件流或物理别名。 本机另验证两次真实改名：详情和分支选择器在持久化前复读分支，已过期的观察不写入共享标签；不声称原子 Git 锁。
 c9fee60792760cd0	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	140	partial_verified		本机 edit fork 可保留之前的可见对话；未验证首次发送才在 Claude SDK 中原生分叉的桥。
 bf997145b7787747	apps/server/src/orchestration-v2/testkit/ThreadFork.integration.test.ts	282	partial_verified		Composer edit fork 会选择本机可见边界；未实现按选定 Codex app-server native turn boundary 新建原生分叉。
