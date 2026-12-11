@@ -102,6 +102,22 @@ internal static partial class ChatControlChecks
                 Require(workspace.ComposerText == composerDraft && workspace.Attachments.Single() == original &&
                     !SnapshotTemp().Except(draftFiles).Any() && store.GetThread(thread.ThreadId)!.Turns.Count == 0,
                     "I/O failure leaves both draft and old attachment unchanged, without sending");
+                var secondThread = store.CreateThread("fixture", "Fixture", "Different draft", selection);
+                var grouped = workspaceType.GetField("_composerDraftOperations", access)?.GetValue(workspace);
+                Require(grouped is not null, "the native composer owns its pending attachment work per draft");
+                var start = grouped!.GetType().GetMethod("Begin")!;
+                IDisposable Operation(string id) => (IDisposable)start.Invoke(grouped, [id, CancellationToken.None])!;
+                static CancellationToken Token(IDisposable op) =>
+                    (CancellationToken)op.GetType().GetProperty("Token")!.GetValue(op)!;
+                using var checkA = Operation(thread.ThreadId);
+                using var checkB = Operation(thread.ThreadId);
+                using var independent = Operation(secondThread.ThreadId);
+                workspace.ActiveThread = secondThread;
+                Require(Token(checkA).IsCancellationRequested && Token(checkB).IsCancellationRequested &&
+                    !Token(independent).IsCancellationRequested, "switching conversation cancels only the old draft's attachment checks");
+                workspace.ActiveThread = thread;
+                Require(workspace.ComposerText == composerDraft && workspace.Attachments.Single() == original,
+                    "cancelling attachment checks does not discard the saved draft or attachment");
                 HashSet<string> SnapshotTemp() => Directory.Exists(root) ? Directory.GetFiles(root).ToHashSet() : [];
             }
             finally

@@ -175,6 +175,7 @@ public sealed partial class MainWindowViewModel
                 }
                 _composerTextDraftRetries.Remove(thread.ThreadId);
                 ClearPendingStashEdit(thread.ThreadId);
+                CancelComposerDraftOperations(thread.ThreadId);
                 SetComposerDraftFields("", null, persist: false, files: []);
                 AttachmentFeedback = UiText.T("提示词已暂存。输入框为空时再次使用暂存命令即可取回。");
             }

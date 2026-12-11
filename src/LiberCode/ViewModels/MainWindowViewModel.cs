@@ -327,7 +327,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private void RestoreComposerDraft(string? previous, string? next)
     {
-        if (previous != next) CancelComposerMedia();
+        if (previous != next)
+        {
+            CancelComposerMedia();
+            CancelComposerDraftOperations(previous);
+        }
         LeaveComposerHistory();
         FlushComposerTextDraft();
         AttachmentFeedback = "";
