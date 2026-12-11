@@ -1555,7 +1555,7 @@ ab93bcff23a0077f	apps/web/src/lib/softwareKeyboard.test.ts	29	platform_specific	
 4b0a787003e4af51	apps/web/src/lib/softwareKeyboard.test.ts	71	platform_specific		浏览器工具栏变化过滤和软键盘 viewport 检测。
 ecb75131bc66ea1a	apps/web/src/lib/softwareKeyboard.test.ts	81	platform_specific		网页桌面模式不绑定浏览器软键盘接口，非原生键盘行为。
 2ff9f1a9f6747105	apps/web/src/lib/terminalFocus.browser.test.ts	48	partial_verified	native-terminal-focus	原生隐藏抽屉不抢焦点，显示后显式可聚焦；无挂起请求队列。
-07a71a82773a2abc	apps/web/src/lib/terminalFocus.browser.test.ts	118	gap_confirmed		没有 T3 记录每线程多个终端焦点目标再导航恢复。
+07a71a82773a2abc	apps/web/src/lib/terminalFocus.browser.test.ts	118	partial_verified	native-drawer-thread-focus-return	真实主窗口、侧栏导航与无进程终端夹具：回到原会话恢复仍可见的同一抽屉终端，新焦点优先，快速导航不跨会话抢焦点，也不重开隐藏抽屉。未覆盖右侧独立终端、编辑器及重新挂载的其余冻版分支。
 0335b1781bd7ab8e	apps/web/src/lib/terminalFocus.browser.test.ts	160	partial_verified	native-terminal-focus	切换原生右区到终端目标从输入区域转移焦点；未验证网页记忆与导航优先级。
 c19dcae3080e1d3e	apps/web/src/lib/terminalFocus.browser.test.ts	175	gap_confirmed		无 T3 目标抽屉终端关闭后的恢复优先级算法。
 470145019663e669	apps/web/src/lib/terminalFocus.browser.test.ts	188	gap_confirmed		无等待挂起终端注册与输入取消协议。

@@ -207,6 +207,11 @@ if (only == "native-sidebar-layout")
     ChatControlChecks.T3NativeSidebarLayout();
     return 0;
 }
+if (only == "native-drawer-thread-focus-return")
+{
+    ChatControlChecks.NativeDrawerThreadFocusReturn();
+    return 0;
+}
 if (only == "native-terminal-focus")
 {
     ChatControlChecks.T3NativeTerminalFocus();

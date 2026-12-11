@@ -101,6 +101,7 @@ public partial class MainWindow : Window
             Grid.SetRowSpan(SidebarDivider, 2);
         }
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
+        AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
         SizeChanged += (_, _) =>
         {
@@ -109,6 +110,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            ++_drawerFocusRevision;
             _paneAnimating = false;
             _commandPalette?.Close();
             CompleteConversationDeletion(false);
@@ -147,6 +149,12 @@ public partial class MainWindow : Window
             _workspace.Settings.PropertyChanged -= SettingsChanged;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
             _workspace.ConfirmComposerSideChat = null;
+        }
+        if (!ReferenceEquals(_workspace, workspace))
+        {
+            _drawerFocusByThread.Clear();
+            _drawerFocusThread = workspace?.ActiveThread?.ThreadId;
+            ++_drawerFocusRevision;
         }
         _workspace = workspace;
         if (workspace is null)
@@ -191,6 +199,9 @@ public partial class MainWindow : Window
 
         switch (args.PropertyName)
         {
+            case nameof(MainWindowViewModel.ActiveThread):
+                RestoreDrawerFocus(workspace);
+                break;
             case nameof(MainWindowViewModel.IsSettingsOpen):
                 ShowSettings(workspace);
                 break;
