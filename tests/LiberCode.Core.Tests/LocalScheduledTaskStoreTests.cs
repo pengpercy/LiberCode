@@ -43,6 +43,48 @@ public sealed class LocalScheduledTaskStoreTests
     }
 
     [Fact]
+    public void UnreadableFutureSlotDoesNotHideNewHealthySchedulesFromTheInventory()
+    {
+        using var folder = new FixtureDirectory();
+        var clock = new FixtureClock(DateTimeOffset.UnixEpoch.AddHours(8));
+        var store = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Empty(store.PreviewDue());
+        Assert.Empty(store.List());
+        var future = new ScheduledTaskRecord("future", "Far future", "Fixture", ScheduleTriggerKind.Interval,
+            true, IntervalMs: long.MaxValue);
+        var near = new ScheduledTaskRecord("near", "Healthy near task", "Fixture", ScheduleTriggerKind.Interval,
+            true, IntervalMs: 60_000);
+        store.Upsert(future);
+        store.Upsert(near);
+        var due = clock.Now.AddMinutes(1);
+
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = folder.Database, Pooling = false }.ToString());
+        connection.Open();
+        const string beyondNativeTime = "10000-01-01T00:00:00.0000000+00:00";
+        using var mark = connection.CreateCommand();
+        mark.CommandText = "UPDATE local_scheduled_tasks SET next_at = $slot WHERE task_id = 'future';";
+        var slot = mark.Parameters.AddWithValue("$slot", beyondNativeTime);
+        Assert.Equal(1, mark.ExecuteNonQuery());
+
+        var reopened = ScheduledTaskService.OpenLocal(folder.Database, TimeZoneInfo.Utc, clock);
+        Assert.Equal(near, Assert.Single(reopened.List()));
+        Assert.Throws<InvalidDataException>(() => reopened.GetNextDueAt(future.TaskId));
+        Assert.Empty(reopened.PreviewDue());
+        clock.Now = due;
+        Assert.Equal(new ScheduledOccurrence(near.TaskId, due), Assert.Single(reopened.PreviewDue()));
+        Assert.Equal(new ScheduledOccurrence(near.TaskId, due), reopened.TryClaimDue(near.TaskId));
+        Assert.Empty(reopened.PreviewDue());
+
+        using var read = connection.CreateCommand();
+        read.CommandText = "SELECT next_at FROM local_scheduled_tasks WHERE task_id = 'future';";
+        Assert.Equal(beyondNativeTime, read.ExecuteScalar());
+        slot.Value = DBNull.Value;
+        Assert.Equal(1, mark.ExecuteNonQuery());
+        Assert.Equal(new[] { future, near }, reopened.List().ToArray());
+    }
+
+    [Fact]
     public async Task IndependentSqlitePollersClaimEachIntervalAtMostOnceAcrossRestartAndRollback()
     {
         using var folder = new FixtureDirectory();

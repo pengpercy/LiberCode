@@ -203,6 +203,7 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         start.StandardOutputEncoding = start.StandardErrorEncoding = Encoding.UTF8;
         if (input is not null) start.StandardInputEncoding = new UTF8Encoding(false);
         var operation = GitChildDiagnostics.Track(start);
+        var gitStartedAt = operation is null ? (long?)null : Stopwatch.GetTimestamp();
         using var process = Start();
         var pid = operation is null ? (int?)null : process.Id;
         GitChildDiagnostics.Publish(operation, GitChildStage.Started, pid);
@@ -223,26 +224,29 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
             }
             await process.WaitForExitAsync(token);
             var result = (process.ExitCode, await output, await errors);
-            GitChildDiagnostics.Publish(operation, GitChildStage.Exited, pid, result.ExitCode);
+            GitChildDiagnostics.Publish(operation, GitChildStage.Exited, pid, result.ExitCode, GitElapsedMicroseconds());
             return result;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            GitChildDiagnostics.Publish(operation, GitChildStage.Cancelled, pid);
+            GitChildDiagnostics.Publish(operation, GitChildStage.Cancelled, pid, elapsedMicroseconds: GitElapsedMicroseconds());
             throw;
         }
         catch
         {
-            GitChildDiagnostics.Publish(operation, GitChildStage.Failed, pid);
+            GitChildDiagnostics.Publish(operation, GitChildStage.Failed, pid, elapsedMicroseconds: GitElapsedMicroseconds());
             throw;
         }
+
+        long? GitElapsedMicroseconds() => gitStartedAt is { } timestamp
+            ? Stopwatch.GetElapsedTime(timestamp).Ticks / TimeSpan.TicksPerMicrosecond : null;
 
         Process Start()
         {
             try { return Process.Start(start) ?? throw new IOException($"Could not launch {start.FileName}."); }
             catch
             {
-                GitChildDiagnostics.Publish(operation, GitChildStage.StartFailed);
+                GitChildDiagnostics.Publish(operation, GitChildStage.StartFailed, elapsedMicroseconds: GitElapsedMicroseconds());
                 throw;
             }
         }

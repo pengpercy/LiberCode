@@ -34,7 +34,8 @@ internal static class AppDiagnostics
             GitChildStage.Failed => "failed",
             _ => "exit-" + observation.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
-        Event($"git.child.{observation.Operation}.{suffix}", value: observation.Pid);
+        _log?.Write($"git.child.{observation.Operation}.{suffix}", value: observation.Pid,
+            phase: _phase, elapsedMicroseconds: observation.ElapsedMicroseconds);
     }
 
     public static void RecordPreviousDesktopRun()

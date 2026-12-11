@@ -278,6 +278,46 @@ public sealed class UpdatePackageTests
         finally { root.Delete(true); }
     }
 
+    [Fact]
+    public void CacheCleanupRemovesOnlyStaleReceiptsForSupersededOwnedMacPackages()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-stale-install-cache-");
+        try
+        {
+            var now = new DateTimeOffset(2026, 2, 11, 12, 0, 0, TimeSpan.Zero);
+            const string suffix = ".install-attempt";
+            string Package(string version, string architecture = "x64") =>
+                $"LiberCode_{version}.osx-{architecture}.dmg";
+            string Item(string version, string name, int ageDays)
+            {
+                var path = Path.Combine(root.CreateSubdirectory(version).FullName, name);
+                File.WriteAllText(path, "inert fixture contents");
+                File.SetLastWriteTimeUtc(path, now.UtcDateTime.AddDays(-ageDays));
+                return path;
+            }
+
+            var oldPackage = Item("1.2.2", Package("1.2.2"), 8);
+            var oldReceipt = Item("1.2.2", Package("1.2.2") + suffix, 8);
+            var orphanReceipt = Item("1.2.1", Package("1.2.1", "arm64") + suffix, 8);
+            var recentReceipt = Item("1.2.2", Package("1.2.2", "arm64") + suffix, 1);
+            var installedReceipt = Item("1.2.3", Package("1.2.3") + suffix, 10);
+            var futureReceipt = Item("1.2.4", Package("1.2.4") + suffix, 10);
+            var wrongVersion = Item("1.2.2", Package("1.2.0") + suffix, 10);
+            var userFile = Item("1.2.2", "my-manual-update.dmg" + suffix, 10);
+            var unsupportedReceipt = Item("1.2.2", "LiberCode_1.2.2.win-x64.zip" + suffix, 10);
+            var notCache = Item("notes", Package("1.2.0") + suffix, 10);
+
+            UpdateService.PruneOwnedUpdateCache(root.FullName, PublishedVersion, now);
+
+            Assert.True(!File.Exists(oldReceipt) && !File.Exists(orphanReceipt),
+                "Pruning superseded Mac packages also removes their stale advisory install receipts.");
+            Assert.False(File.Exists(oldPackage));
+            Assert.All(new[] { recentReceipt, installedReceipt, futureReceipt, wrongVersion, userFile, unsupportedReceipt, notCache },
+                path => Assert.Equal("inert fixture contents", File.ReadAllText(path)));
+        }
+        finally { root.Delete(true); }
+    }
+
     private static AvailableUpdate Release(string name, byte[] payload) =>
         new(PublishedVersion, "v1.2.3", "", Root + "/tag/v1.2.3",
             new(name, Root + "/download/v1.2.3/" + name, payload.Length,

@@ -29,7 +29,8 @@ public sealed partial class LocalDiagnosticLog
             : Path.Combine(user, ".libercode", "logs");
     }
 
-    public void Write(string eventCode, Exception? exception = null, int? value = null, string? phase = null)
+    public void Write(string eventCode, Exception? exception = null, int? value = null, string? phase = null,
+        long? elapsedMicroseconds = null)
     {
         try
         {
@@ -38,6 +39,8 @@ public sealed partial class LocalDiagnosticLog
                 .Append(' ').Append(eventCode);
             if (phase is not null) line.Append(" phase=").Append(phase);
             if (value is { } numeric) line.Append(" value=").Append(numeric.ToString(CultureInfo.InvariantCulture));
+            if (elapsedMicroseconds is >= 0)
+                line.Append(" elapsed_us=").Append(elapsedMicroseconds.Value.ToString(CultureInfo.InvariantCulture));
             for (var depth = 0; exception is not null && depth < 4; depth++, exception = exception.InnerException)
             {
                 var typeName = exception.GetType().FullName;

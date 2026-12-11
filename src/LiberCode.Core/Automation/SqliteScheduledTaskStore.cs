@@ -94,8 +94,9 @@ public sealed partial class ScheduledTaskService
             using var command = connection.CreateCommand();
             command.CommandText = $"SELECT {Fields} FROM local_scheduled_tasks;";
             using var reader = command.ExecuteReader();
-            var rows = new List<ScheduleState>();
-            while (reader.Read()) rows.Add(Decode(reader));
+            var rows = DecodeMany(reader, out var corrupt);
+            if (corrupt > 0)
+                System.Diagnostics.Trace.TraceWarning("Skipped {0} unreadable schedule records; stored data was not modified.", corrupt);
             return rows;
         }
 
@@ -113,20 +114,24 @@ public sealed partial class ScheduledTaskService
             command.Parameters.AddWithValue("$now", StoreDate(now));
             command.Parameters.AddWithValue("$fixedOnly", fixedOnly);
             command.Parameters.AddWithValue("$fixed", (int)ScheduleTriggerKind.FixedTime);
-            var rows = new List<ScheduleState>();
-            var corrupt = 0;
-            using (var reader = command.ExecuteReader())
-            {
-                while (reader.Read())
-                {
-                    try { rows.Add(Decode(reader)); }
-                    catch (Exception error) when (error is InvalidDataException or InvalidOperationException or
-                        FormatException or OverflowException)
-                    { corrupt++; }
-                }
-            }
+            using var reader = command.ExecuteReader();
+            var rows = DecodeMany(reader, out var corrupt);
             if (corrupt > 0 && !fixedOnly)
                 System.Diagnostics.Trace.TraceWarning("Skipped {0} unreadable due schedule records; stored data was not modified.", corrupt);
+            return rows;
+        }
+
+        private IReadOnlyList<ScheduleState> DecodeMany(SqliteDataReader reader, out int corrupt)
+        {
+            var rows = new List<ScheduleState>();
+            corrupt = 0;
+            while (reader.Read())
+            {
+                try { rows.Add(Decode(reader)); }
+                catch (Exception error) when (error is InvalidDataException or InvalidOperationException or
+                    FormatException or OverflowException)
+                { corrupt++; }
+            }
             return rows;
         }
 

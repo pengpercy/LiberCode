@@ -41,6 +41,58 @@ public sealed class GitChildDiagnosticsTests
     }
 
     [Fact]
+    public async Task RealGitRecordsOneElapsedTerminalObservationPerCommand()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-git-duration-");
+        var owned = new AsyncLocal<bool>();
+        var events = new ConcurrentQueue<GitChildObservation>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        void Record(GitChildObservation item)
+        {
+            if (owned.Value) events.Enqueue(item);
+        }
+
+        try
+        {
+            await Git("init", "-qb", "fixture");
+            await Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "-c", "commit.gpgsign=false", "-c", $"core.hooksPath={Path.Combine(directory.FullName, ".no-hooks")}",
+                "commit", "-qm", "fixture", "--allow-empty");
+            GitChildDiagnostics.Observed += Record;
+            owned.Value = true;
+            Assert.Equal(await Git("rev-parse", "HEAD"), await Git("rev-parse", "refs/heads/fixture"));
+            var seen = events.ToArray();
+            Assert.Equal(new[] { GitChildStage.Started, GitChildStage.Exited, GitChildStage.Started, GitChildStage.Exited },
+                seen.Select(item => item.Stage));
+            Assert.All(seen, item => Assert.Equal("rev-parse", item.Operation));
+            Assert.True(seen.Where(item => item.Stage == GitChildStage.Exited)
+                .All(item => item.ElapsedMicroseconds is >= 0 && item.ExitCode == 0),
+                "Every completed local Git command records its elapsed time exactly once.");
+            Assert.All(seen.Where(item => item.Stage == GitChildStage.Started), item => Assert.Null(item.ElapsedMicroseconds));
+            var logDirectory = directory.CreateSubdirectory("logs");
+            var log = new LocalDiagnosticLog(logDirectory.FullName);
+            var firstExit = seen[1];
+            log.Write("git.child.rev-parse.exit-0", value: firstExit.Pid, elapsedMicroseconds: firstExit.ElapsedMicroseconds);
+            var line = File.ReadAllText(Assert.Single(logDirectory.EnumerateFiles("*.log")).FullName);
+            Assert.Contains(FormattableString.Invariant($"value={firstExit.Pid} elapsed_us={firstExit.ElapsedMicroseconds}"), line);
+        }
+        finally
+        {
+            GitChildDiagnostics.Observed -= Record;
+            directory.Delete(recursive: true);
+        }
+
+        async Task<string> Git(params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(directory.FullName, "git", args, timeout.Token,
+                environment: new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "file",
+                    ["GIT_CONFIG_NOSYSTEM"] = "1", ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null" });
+            Assert.True(result.ExitCode == 0, result.StdErr);
+            return result.StdOut;
+        }
+    }
+
+    [Fact]
     public async Task LocalGitFailureKeepsSameResultWithDiagnosticsAbsentAndThrowing()
     {
         const string privateKey = "libercode-private-fixture-key";
@@ -64,8 +116,12 @@ public sealed class GitChildDiagnosticsTests
             Assert.Equal(disabled, await Run());
             Assert.Collection(events,
                 start => Assert.True(start is { Operation: "config", Stage: GitChildStage.Started, Pid: > 0, ExitCode: null }),
-                exit => Assert.Equal(new GitChildObservation("config", GitChildStage.Exited,
-                    events.First().Pid, disabled.ExitCode), exit));
+                exit =>
+                {
+                    Assert.Equal(new GitChildObservation("config", GitChildStage.Exited,
+                        events.First().Pid, disabled.ExitCode), exit with { ElapsedMicroseconds = null });
+                    Assert.True(exit.ElapsedMicroseconds is >= 0);
+                });
             Assert.All(events, item => Assert.DoesNotContain(privateKey, item.ToString()));
             Assert.All(events, item => Assert.DoesNotContain("private-fixture-value", item.ToString()));
         }
@@ -92,7 +148,10 @@ public sealed class GitChildDiagnosticsTests
             launch.ArgumentList.Add("status");
             launch.ArgumentList.Add("private-launch-argument");
             await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => ProjectMachine.RunProcessAsync(launch, null, default));
-            Assert.Equal(new GitChildObservation("status", GitChildStage.StartFailed, null, null), Assert.Single(events));
+            var failure = Assert.Single(events);
+            Assert.Equal(new GitChildObservation("status", GitChildStage.StartFailed, null, null),
+                failure with { ElapsedMicroseconds = null });
+            Assert.True(failure.ElapsedMicroseconds is >= 0);
         }
         finally
         {
@@ -126,8 +185,12 @@ public sealed class GitChildDiagnosticsTests
             Assert.Equal(source.Token, error.CancellationToken);
             Assert.Collection(events,
                 start => Assert.True(start is { Operation: "other", Stage: GitChildStage.Started, Pid: > 0, ExitCode: null }),
-                cancel => Assert.Equal(new GitChildObservation("other", GitChildStage.Cancelled,
-                    events.First().Pid, null), cancel));
+                cancel =>
+                {
+                    Assert.Equal(new GitChildObservation("other", GitChildStage.Cancelled,
+                        events.First().Pid, null), cancel with { ElapsedMicroseconds = null });
+                    Assert.True(cancel.ElapsedMicroseconds is >= 0);
+                });
         }
         finally
         {

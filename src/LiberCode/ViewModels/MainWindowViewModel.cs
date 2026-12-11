@@ -122,7 +122,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         InitializeLocalDevicePairing();
         if (scheduledWorker)
         {
-            Settings.InitializeProviderDevices(LoadProviderDevices(PersistentEngine));
+            Settings.InitializeProviderDevices(PersistentEngine?.ReadProviderDeviceCatalog() ?? []);
             LoadScheduledWorkerInventory();
             return;
         }
@@ -153,7 +153,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.ManagedWorktreeReader = VisibleProjectWorktreesAsync;
         Settings.WorktreeCleanupRequested = CleanProjectWorktreeAsync;
         Settings.ProjectActionRequested += RunSelectedProjectAction;
-        Settings.InitializeProviderDevices(LoadProviderDevices(PersistentEngine));
+        Settings.InitializeProviderDevices(PersistentEngine?.ReadProviderDeviceCatalog(quarantineMalformed: true) ?? []);
         Settings.ProviderDevicesChanged += devices =>
         {
             if (PersistentEngine is { } sqliteStore)
@@ -411,14 +411,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             list.Add(template with { DisplayName = name, Configuration = new(BinaryPath: binary) });
         }
         return list;
-    }
-
-    private static IReadOnlyList<ProviderDevice> LoadProviderDevices(SqliteOrchestrationEngine? sqlite)
-    {
-        var raw = sqlite?.ReadSetting("providers.devices");
-        if (string.IsNullOrEmpty(raw)) return [];
-        try { return JsonSerializer.Deserialize(raw, LiberCodeJsonContext.Default.ListProviderDevice) ?? []; }
-        catch (JsonException) { return []; }
     }
 
     private static ProviderInstanceInfo WithoutProviderStatus(ProviderInstanceInfo item) =>

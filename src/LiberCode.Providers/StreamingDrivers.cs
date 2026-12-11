@@ -344,7 +344,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             var requestedFast = request.Selection.ServiceTier == "fast";
             (bool FastBlocked, string? Error, string? SessionId) startup = warm
                 ? (false, null, resumeId)
-                : await InitializeClaudeTurnAsync(input, output, request.Selection, cancellationToken);
+                : await InitializeClaudeTurnAsync(input, output, request.Selection, resumeId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (startup.Error is not null)
                 ProviderProcess.Stop(proc);
@@ -645,7 +645,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         {
             await input.SendAsync("{\"type\":\"control_request\",\"request_id\":" + ProviderWire.Quote(requestId) +
                 ",\"request\":{\"subtype\":\"mcp_set_servers\",\"servers\":" + servers + "}}", token);
-            var (response, sessionId, ended) = await ReadClaudeStartupResponseAsync(owner.Output, requestId, token);
+            var (response, sessionId, ended, _) = await ReadClaudeStartupResponseAsync(owner.Output, requestId, token);
             if (ended || response.Text("subtype") != "success") return (false, null);
             var result = response.Field("response");
             var errors = result.Field("errors");
@@ -719,20 +719,21 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
     }
 
     private async Task<(bool FastBlocked, string? Error, string? SessionId)> InitializeClaudeTurnAsync(
-        ClaudeTurnInput input, ProviderLineReader output, ModelSelection selection, CancellationToken ct)
+        ClaudeTurnInput input, ProviderLineReader output, ModelSelection selection, string? resumeId, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(_startupTimeout);
         var token = deadline.Token;
         var stage = "初始化";
         var fastBlocked = false;
+        const string missingResume = "Claude Code 找不到要恢复的会话。未发送消息，也没有新建会话。";
         try
         {
             const string init = "libercode-initialize";
             await input.SendAsync("{\"type\":\"control_request\",\"request_id\":\"" + init +
                 "\",\"request\":{\"subtype\":\"initialize\"}}", token);
-            var (initialized, sessionId, ended) = await ReadClaudeStartupResponseAsync(output, init, token);
-            if (ended) return (false, "Claude Code 在初始化完成前结束了会话，未发送消息。", null);
+            var (initialized, sessionId, ended, missing) = await ReadClaudeStartupResponseAsync(output, init, token, resumeId);
+            if (ended) return (false, missing ? missingResume : "Claude Code 在初始化完成前结束了会话，未发送消息。", null);
             if (initialized.ValueKind == JsonValueKind.Undefined)
                 return (false, "Claude Code 在初始化时关闭了连接，未发送消息。", null);
             if (initialized.Text("subtype") != "success")
@@ -747,8 +748,10 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 await input.SendAsync(
                     "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
                     "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", token);
-                var (applied, appliedSessionId, endedDuringFlags) = await ReadClaudeStartupResponseAsync(output, requestId, token);
-                if (endedDuringFlags) return (fastBlocked, "Claude Code 在应用模型选项前结束了会话，未发送消息。", null);
+                var (applied, appliedSessionId, endedDuringFlags, missingDuringFlags) =
+                    await ReadClaudeStartupResponseAsync(output, requestId, token, resumeId);
+                if (endedDuringFlags)
+                    return (fastBlocked, missingDuringFlags ? missingResume : "Claude Code 在应用模型选项前结束了会话，未发送消息。", null);
                 if (applied.ValueKind == JsonValueKind.Undefined)
                     return (fastBlocked, "Claude Code 在应用模型选项时关闭了连接，未发送消息。", null);
                 if (applied.Text("subtype") != "success")
@@ -770,15 +773,16 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         }
     }
 
-    private static async Task<(JsonElement Response, string? SessionId, bool Ended)> ReadClaudeStartupResponseAsync(
-        ProviderLineReader output, string requestId, CancellationToken ct)
+    private static async Task<(JsonElement Response, string? SessionId, bool Ended, bool ResumeMissing)> ReadClaudeStartupResponseAsync(
+        ProviderLineReader output, string requestId, CancellationToken ct, string? resumeId = null)
     {
         string? sessionId = null;
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = ProviderWire.Parse(line);
             if (frame.Field("parent_tool_use_id").ValueKind == JsonValueKind.String) continue;
-            if (frame.Text("type") == "result") return (default, null, true);
+            if (frame.Text("type") == "result")
+                return (default, null, true, HasExactMissingClaudeResume(frame, resumeId));
             // The SDK's message reader runs during initialize; remember only a validated
             // parent identity here, not arbitrary startup frames, payloads or approvals.
             if (frame.Text("type") == "system" && frame.Text("subtype") == "init" &&
@@ -787,9 +791,25 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             if (frame.Text("type") != "control_response") continue;
             var response = frame.Field("response");
             if (response.Text("request_id") == requestId && response.Text("subtype") is "success" or "error")
-                return (response, sessionId, false);
+                return (response, sessionId, false, false);
         }
         return default;
+    }
+
+    private static bool HasExactMissingClaudeResume(JsonElement result, string? resumeId)
+    {
+        if (resumeId is null || result.Field("is_error").ValueKind != JsonValueKind.True ||
+            result.Field("errors") is not { ValueKind: JsonValueKind.Array } errors)
+            return false;
+        var session = result.Field("session_id");
+        if (session.ValueKind != JsonValueKind.Undefined &&
+            (session.ValueKind != JsonValueKind.String || !session.ValueEquals(resumeId)))
+            return false;
+
+        // Match the provider's explicit diagnosis for this request only. No
+        // provider output or native session identifier reaches the UI message.
+        var expected = "No conversation found with session ID: " + resumeId;
+        return errors.EnumerateArray().Take(16).Any(error => error.ValueKind == JsonValueKind.String && error.ValueEquals(expected));
     }
 
     internal static string? ClaudeModelFlags(ModelSelection selection)

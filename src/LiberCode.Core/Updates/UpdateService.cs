@@ -469,6 +469,7 @@ public sealed class UpdateService : IDisposable
         {
             if (!IsPlainDirectory(directory) || !Version.TryParse(directory.Name, out var version) ||
                 directory.Name != version.ToString()) continue;
+            var superseded = CompareKey(version) < installedKey;
             foreach (var file in directory.EnumerateFiles())
             {
                 if (!IsPlainDirectory(root) || !IsPlainDirectory(directory)) break;
@@ -477,8 +478,13 @@ public sealed class UpdateService : IDisposable
                     file.Name.EndsWith(".partial", StringComparison.Ordinal) &&
                     Guid.TryParseExact(file.Name[18..^8], "N", out _);
                 var knownPackage = UpdatePackage.ForRelease(version, file.Name) is not null;
+                const string receiptSuffix = InstallAttemptNotice.ReceiptSuffix;
+                // The native installer creates advisory receipts only for Mac DMGs.
+                // Leave arbitrary files and all other receipt-shaped names alone.
+                var macReceipt = file.Name.EndsWith(receiptSuffix, StringComparison.Ordinal) &&
+                    UpdatePackage.ForRelease(version, file.Name[..^receiptSuffix.Length]) is { Kind: UpdatePackageKind.MacDiskImage };
                 if (!(partial && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-1)) &&
-                    !(knownPackage && CompareKey(version) < installedKey && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-7)))
+                    !(superseded && (knownPackage || macReceipt) && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-7)))
                     continue;
                 try { file.Delete(); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }

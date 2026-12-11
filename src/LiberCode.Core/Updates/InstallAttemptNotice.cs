@@ -9,6 +9,7 @@ public static class InstallAttemptNotice
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
     private const int MaximumMarkerSize = 128;
+    internal const string ReceiptSuffix = ".install-attempt";
 
     public static TimeSpan? Remaining(string verifiedPackage, string? digest, DateTimeOffset now)
     {
@@ -75,5 +76,5 @@ public static class InstallAttemptNotice
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private static string Marker(string package) => package + ".install-attempt";
+    private static string Marker(string package) => package + ReceiptSuffix;
 }
