@@ -87,7 +87,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         {
             var requested = baseRef ?? "HEAD";
             var commit = baseRef is not null || repository == projectRepository
-                ? await _git.ResolveCommitAsync(repository, requested, token) : null;
+                ? await _git.ResolveWorktreeBaseCommitAsync(repository, requested, token) : null;
             if (commit is null && repository != projectRepository) commit = await DefaultCommitAsync(repository, token);
             if (commit is null)
                 throw new IOException(WorktreeManager.MissingBaseMessage);

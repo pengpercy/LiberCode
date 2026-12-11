@@ -344,6 +344,54 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task ManagedWorktreeUsesOnlyAnUnambiguousShortBaseFromOtherRefNamespaces()
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "worktree short ref source"));
+        var adds = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "add" }))
+                Interlocked.Increment(ref adds);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "output checkouts"), machine);
+        var git = new WorktreeManager(machine);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var baseline = (await git.ResolveCommitAsync(repo, "HEAD", timeout.Token))!;
+        await GitAsync(repo, "switch", "-c", "temporary-tip");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "explicit ref content");
+        await GitAsync(repo, "commit", "-qam", "tip");
+        var chosen = (await git.ResolveCommitAsync(repo, "HEAD", timeout.Token))!;
+        await GitAsync(repo, "update-ref", "refs/remotes/team/feature/topic", chosen);
+        await GitAsync(repo, "symbolic-ref", "refs/remotes/team/short-alias", "refs/remotes/team/feature/topic");
+        await GitAsync(repo, "update-ref", "refs/mirror/team/mirrored", chosen);
+        await GitAsync(repo, "switch", "main");
+        await GitAsync(repo, "branch", "-D", "temporary-tip");
+
+        var destinations = new[] { "feature/topic", "short-alias", "mirrored" };
+        for (var i = 0; i < destinations.Length; i++)
+        {
+            var from = destinations[i];
+            ManagedProjectWorktree? created = null;
+            var error = await Record.ExceptionAsync(async () =>
+                created = await manager.CreateAsync(repo, new(), null, $"target-{i}", from, timeout.Token));
+            Assert.True(error is null && created is not null,
+                "An unambiguous short base name in another ref namespace can create the real checkout.");
+            Assert.Equal(from, created!.BaseRef);
+            Assert.Equal(chosen, await git.ResolveCommitAsync(created.ProjectPath, "HEAD", timeout.Token));
+            Assert.Equal("explicit ref content", await File.ReadAllTextAsync(Path.Combine(created.ProjectPath, "tracked.txt")));
+        }
+        Assert.Equal(3, adds);
+        await GitAsync(repo, "update-ref", "refs/remotes/other/feature/topic", baseline);
+        foreach (var invalid in new[] { "feature/topic", "feature/*", "not-recorded" })
+            await Assert.ThrowsAsync<IOException>(() =>
+                manager.CreateAsync(repo, new(), null, "must-not-be-created", invalid, timeout.Token));
+        Assert.Equal(3, adds);
+        Assert.Equal(baseline, await git.ResolveCommitAsync(repo, "HEAD", timeout.Token));
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+    }
+
+    [Fact]
     public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
     {
         var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));

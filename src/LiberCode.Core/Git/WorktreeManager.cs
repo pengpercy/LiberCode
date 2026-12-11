@@ -249,6 +249,44 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return result.ExitCode == 0 ? result.StdOut.Trim() : null;
     }
 
+    public async Task<string?> ResolveWorktreeBaseCommitAsync(string repository, string reference, CancellationToken ct)
+    {
+        // Prefer a revision Git already understands. The fallback is for visible short names
+        // from an exact, unique ref in an alternate namespace, not revision expressions.
+        var env = new Dictionary<string, string>
+        {
+            ["GIT_OPTIONAL_LOCKS"] = "0",
+            ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = ""
+        };
+        async Task<string?> ResolveAsync(string name)
+        {
+            var result = await _machine.RunAsync(repository, "git",
+                ["rev-parse", "--verify", "--end-of-options", name + "^{commit}"], ct, environment: env);
+            var id = result.StdOut.TrimEnd('\r', '\n');
+            return result.ExitCode == 0 && IsObjectId(id) ? id : null;
+        }
+        static bool IsObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
+
+        if (string.IsNullOrWhiteSpace(reference) || reference.Any(char.IsControl)) return null;
+        if (await ResolveAsync(reference) is { } exact) return exact;
+        if (reference.StartsWith("refs/", StringComparison.Ordinal) || reference.StartsWith('-') ||
+            IsObjectId(reference) || reference == "HEAD") return null;
+        var validName = await _machine.RunAsync(repository, "git",
+            ["check-ref-format", "refs/heads/" + reference], ct, environment: env);
+        if (validName.ExitCode != 0) return null;
+
+        var listed = await _machine.RunAsync(repository, "git", ["for-each-ref", "--format=%(refname)"], ct,
+            environment: env);
+        if (listed.ExitCode != 0) return null;
+        var suffix = "/" + reference;
+        var matches = listed.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(name => name.TrimEnd('\r'))
+            .Where(name => name.StartsWith("refs/", StringComparison.Ordinal) &&
+                name.EndsWith(suffix, StringComparison.Ordinal) && !name.Any(char.IsControl))
+            .Take(2).ToArray();
+        return matches.Length == 1 ? await ResolveAsync(matches[0]) : null;
+    }
+
     internal async Task<bool> IsNestedPathUnoccupiedAsync(string repository, string commit,
         string relative, CancellationToken token)
     {
