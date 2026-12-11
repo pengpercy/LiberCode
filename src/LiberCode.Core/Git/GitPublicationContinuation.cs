@@ -95,5 +95,10 @@ public sealed partial class GitQuickPublication
     private async Task<bool> MatchesReceiptAsync(GitRollbackExpectation identity, GitQuickPublicationReceipt receipt,
         CancellationToken token) => identity.CheckoutRoot == receipt.Checkout && identity.BranchReference == receipt.Branch &&
         identity.Tip == receipt.Commit && await ReadTargetAsync(identity, token) is { } target &&
-        target == (receipt.Remote, receipt.Endpoint, receipt.Destination);
+        (target.Remote, target.Endpoint, target.Destination) == (receipt.Remote, receipt.Endpoint, receipt.Destination) &&
+        (receipt.PullRemote is null && receipt.PullReference is null && receipt.ExplicitPushRemote is null
+            // Older receipts cannot authorize a triangular push that was not supported when they were created.
+            ? !target.IsTriangular
+            : (target.PullRemote, target.PullReference, target.ExplicitPushRemote) ==
+                (receipt.PullRemote, receipt.PullReference, receipt.ExplicitPushRemote));
 }

@@ -6,7 +6,12 @@ using System.Text.Json.Serialization;
 namespace LiberCode.Core.Git;
 
 public sealed record GitQuickPublicationReceipt(string Checkout, string Branch, string Commit, string Remote,
-    string Endpoint, string Destination, bool Pushed, GitPublicationPullRequestAttempt? PullRequest = null);
+    string Endpoint, string Destination, bool Pushed, GitPublicationPullRequestAttempt? PullRequest = null)
+{
+    public string? PullRemote { get; init; }
+    public string? PullReference { get; init; }
+    public string? ExplicitPushRemote { get; init; }
+}
 
 public sealed record GitPublicationPullRequestAttempt(long RepositoryId, string Repository, string Base, string Head,
     string? ConfirmedUrl = null);

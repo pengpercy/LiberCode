@@ -103,6 +103,67 @@ public sealed class GitQuickPublicationTests : IDisposable
     }
 
     [Fact]
+    public async Task PushesToTheConfiguredForkWithoutChangingPullUpstream()
+    {
+        await InitializeAsync();
+        var publication = new GitQuickPublication(new GitPublicationJournal(Path.Combine(_sandbox.FullName, "fork-journal")));
+        await Git(_checkout, "branch", "-m", "topic");
+        await Git(_checkout, "remote", "rename", "target", "upstream");
+        await Git(_checkout, "push", "-u", "upstream", "HEAD:refs/heads/topic");
+        var fork = Directory.CreateDirectory(Path.Combine(_sandbox.FullName, "fork.git")).FullName;
+        await Git(fork, "init", "--bare");
+        fork = await Git(fork, "rev-parse", "--absolute-git-dir");
+        await Git(_checkout, "remote", "add", "fork", fork);
+        await Git(_checkout, "push", "fork", "HEAD:refs/heads/topic", "HEAD:refs/heads/untouched");
+        await Git(_checkout, "config", "branch.topic.pushRemote", "fork");
+        await File.WriteAllTextAsync(Path.Combine(_checkout, "fork.txt"), "fork update\n");
+        await Git(_checkout, "add", "--", "fork.txt");
+        await Git(_checkout, "commit", "-qm", "Add fork update");
+        var commit = await Git(_checkout, "rev-parse", "HEAD");
+        var dirty = Path.Combine(_checkout, "tracked.txt");
+        await File.WriteAllTextAsync(dirty, "local working edit not ready to publish");
+        var beforeIndex = await File.ReadAllBytesAsync(Path.Combine(_checkout, ".git", "index"));
+        var beforeUpstream = await Git(_remote, "show-ref");
+
+        var prepared = await publication.PrepareAsync(_checkout, includeCommit: false);
+        Assert.Equal(GitQuickPublicationStatus.Ready, prepared.Status);
+        var plan = Assert.IsType<GitQuickPublicationPlan>(prepared.Plan);
+        Assert.Equal("fork", plan.Remote);
+        Assert.Equal(fork, plan.Endpoint);
+        Assert.Equal("refs/heads/topic", plan.RemoteBranch);
+        Assert.Equal(commit, plan.CurrentCommit);
+        Assert.Equal(_before, await Git(fork, "rev-parse", "refs/heads/topic"));
+
+        await Git(_checkout, "config", "branch.topic.pushRemote", "upstream");
+        Assert.Equal(GitQuickPublicationStatus.Stale, await publication.ExecuteConfirmedAsync(plan, () => true));
+        Assert.Equal(beforeUpstream, await Git(_remote, "show-ref"));
+        Assert.Equal(_before, await Git(fork, "rev-parse", "refs/heads/topic"));
+
+        await Git(_checkout, "config", "branch.topic.pushRemote", "fork");
+        var confirmed = Assert.IsType<GitQuickPublicationPlan>((await publication.PrepareAsync(_checkout, includeCommit: false)).Plan);
+        Assert.Equal(GitQuickPublicationStatus.Pushed, await publication.ExecuteConfirmedAsync(confirmed, () => true));
+        Assert.Equal(commit, await Git(fork, "rev-parse", "refs/heads/topic"));
+        Assert.Equal("Add fork update", await Git(fork, "log", "-1", "--format=%s", "refs/heads/topic"));
+        Assert.Equal(_before, await Git(fork, "rev-parse", "refs/heads/untouched"));
+        Assert.Equal(beforeUpstream, await Git(_remote, "show-ref"));
+        Assert.Equal("upstream/topic", await Git(_checkout, "rev-parse", "--abbrev-ref", "@{upstream}"));
+        Assert.Equal(commit, await Git(_checkout, "rev-parse", "HEAD"));
+        Assert.Equal(beforeIndex, await File.ReadAllBytesAsync(Path.Combine(_checkout, ".git", "index")));
+        Assert.Equal("local working edit not ready to publish", await File.ReadAllTextAsync(dirty));
+        Assert.Equal("initial", await Git(fork, "show", "refs/heads/topic:tracked.txt"));
+
+        var receipt = Assert.IsType<GitQuickPublicationReceipt>(await publication.GetCurrentReceiptAsync(_checkout));
+        Assert.Equal("upstream", receipt.PullRemote);
+        Assert.Equal("refs/heads/topic", receipt.PullReference);
+        Assert.Equal("fork", receipt.ExplicitPushRemote);
+        await Git(_checkout, "config", "branch.topic.merge", "refs/heads/review");
+        Assert.Null(await publication.GetCurrentReceiptAsync(_checkout));
+        Assert.Equal(GitQuickPublicationStatus.Stale, await publication.ResumePushConfirmedAsync(receipt, () => true));
+        Assert.Equal(commit, await Git(fork, "rev-parse", "refs/heads/topic"));
+        Assert.Equal(beforeUpstream, await Git(_remote, "show-ref"));
+    }
+
+    [Fact]
     public async Task PushOnlyPublishesExistingCommitWithoutStagingAnUntrackedDirectory()
     {
         await InitializeAsync();

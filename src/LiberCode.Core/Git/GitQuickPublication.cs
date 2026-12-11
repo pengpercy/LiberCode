@@ -17,14 +17,11 @@ public sealed class GitQuickPublicationPlan
 {
     private int _used;
 
-    internal GitQuickPublicationPlan(GitRollbackExpectation checkout, GitPreparedCommit? staged, string remote,
-        string endpoint, string remoteBranch)
+    internal GitQuickPublicationPlan(GitRollbackExpectation checkout, GitPreparedCommit? staged, GitQuickPublicationTarget target)
     {
         Identity = checkout;
         Staged = staged;
-        Remote = remote;
-        Endpoint = endpoint;
-        RemoteBranch = remoteBranch;
+        Target = target;
     }
 
     internal GitRollbackExpectation Identity { get; }
@@ -32,13 +29,20 @@ public sealed class GitQuickPublicationPlan
     public string Checkout => Identity.CheckoutRoot;
     public string Branch => Identity.BranchReference;
     public string CurrentCommit => Identity.Tip;
-    public string Remote { get; }
-    public string Endpoint { get; }
-    public string RemoteBranch { get; }
+    internal GitQuickPublicationTarget Target { get; }
+    public string Remote => Target.Remote;
+    public string Endpoint => Target.Endpoint;
+    public string RemoteBranch => Target.Destination;
     internal bool Consume() => Interlocked.Exchange(ref _used, 1) == 0;
 }
 
-/// <summary>Produces a read-only confirmation plan for the checked-out branch and its unique upstream.</summary>
+internal sealed record GitQuickPublicationTarget(string Remote, string Endpoint, string Destination,
+    string PullRemote, string PullReference, string? ExplicitPushRemote)
+{
+    public bool IsTriangular => Remote != PullRemote;
+}
+
+/// <summary>Produces a read-only confirmation plan for the checked-out branch's exact publication target.</summary>
 public sealed partial class GitQuickPublication
 {
     private readonly GitPublicationJournal? journal;
@@ -77,9 +81,10 @@ public sealed partial class GitQuickPublication
                 staged = snapshot;
             }
             var identity = staged?.Identity ?? await ReadIdentityAsync(checkout, token);
-            if (identity is null || await ReadTargetAsync(identity, token) is not { } target)
+            if (identity is null || await ReadTargetAsync(identity, token) is not { } target ||
+                includeCommit && target.IsTriangular)
                 return new(GitQuickPublicationStatus.TargetUnavailable);
-            return new(GitQuickPublicationStatus.Ready, new(identity, staged, target.Remote, target.Endpoint, target.Ref));
+            return new(GitQuickPublicationStatus.Ready, new(identity, staged, target));
         }
         catch (Exception error) when (Expected(error)) { return new(GitQuickPublicationStatus.TargetUnavailable); }
     }
@@ -175,7 +180,12 @@ public sealed partial class GitQuickPublication
             if (journal is not null)
             {
                 receipt = new(plan.Checkout, plan.Branch, commit, plan.Remote, plan.Endpoint, plan.RemoteBranch, false,
-                    prior?.Endpoint == plan.Endpoint && prior.Destination == plan.RemoteBranch ? prior.PullRequest : null);
+                    prior?.Endpoint == plan.Endpoint && prior.Destination == plan.RemoteBranch ? prior.PullRequest : null)
+                {
+                    PullRemote = plan.Target.PullRemote,
+                    PullReference = plan.Target.PullReference,
+                    ExplicitPushRemote = plan.Target.ExplicitPushRemote
+                };
                 if (prior is not null && prior.Commit == commit && prior.Endpoint == plan.Endpoint && prior.Destination == plan.RemoteBranch)
                 {
                     // A second click on either old entry is not authority to
@@ -238,8 +248,7 @@ public sealed partial class GitQuickPublication
     }
 
     private async Task<bool> MatchesTargetAsync(GitQuickPublicationPlan plan, CancellationToken token) =>
-        await ReadTargetAsync(plan.Identity, token) is { } target &&
-        target == (plan.Remote, plan.Endpoint, plan.RemoteBranch);
+        await ReadTargetAsync(plan.Identity, token) == plan.Target;
 
     private async Task<GitRollbackExpectation?> ReadIdentityAsync(string checkout, CancellationToken token)
     {
@@ -249,7 +258,7 @@ public sealed partial class GitQuickPublication
         return identity?.Tip == tip ? identity : null;
     }
 
-    private async Task<(string Remote, string Endpoint, string Ref)?> ReadTargetAsync(GitRollbackExpectation checkout,
+    private async Task<GitQuickPublicationTarget?> ReadTargetAsync(GitRollbackExpectation checkout,
         CancellationToken token)
     {
         var target = await GetLineAsync(checkout.CheckoutRoot, ["for-each-ref",
@@ -261,15 +270,23 @@ public sealed partial class GitQuickPublication
             !fields[2].StartsWith("refs/heads/", StringComparison.Ordinal) ||
             (await GitAsync(checkout.CheckoutRoot, ["check-ref-format", fields[2]], token)).ExitCode != 0)
             return null;
-        // Do not silently fall through to an upstream when a triangular
-        // workflow explicitly configured a different publication remote.
-        foreach (var key in new[] { $"branch.{checkout.BranchReference["refs/heads/".Length..]}.pushRemote", "remote.pushDefault" })
+        var branch = checkout.BranchReference["refs/heads/".Length..];
+        var (explicitOk, explicitRemote) = await ReadUniqueConfigAsync($"branch.{branch}.pushRemote");
+        if (!explicitOk) return null;
+        var publicationRemote = explicitRemote ?? fields[1];
+        if (!IsRemoteName(publicationRemote)) return null;
+        var triangular = publicationRemote != fields[1];
+        if (!triangular)
         {
-            var remote = await GitAsync(checkout.CheckoutRoot, ["config", "--get", key], token);
-            if (remote.ExitCode != 1 && (remote.ExitCode != 0 || remote.StdOut.TrimEnd('\r', '\n') != fields[1]))
-                return null;
+            // Do not use the global default to add a different publication
+            // destination implicitly. A triangular push requires branch intent.
+            var (defaultOk, defaultRemote) = await ReadUniqueConfigAsync("remote.pushDefault");
+            if (!defaultOk || defaultRemote is not null && defaultRemote != publicationRemote) return null;
         }
-        var endpoint = await GetLineAsync(checkout.CheckoutRoot, ["remote", "get-url", "--push", "--all", fields[1]], token);
+        var destination = triangular ? checkout.BranchReference : fields[2];
+        if ((await GitAsync(checkout.CheckoutRoot, ["check-ref-format", destination], token)).ExitCode != 0)
+            return null;
+        var endpoint = await GetLineAsync(checkout.CheckoutRoot, ["remote", "get-url", "--push", "--all", "--", publicationRemote], token);
         if (endpoint is null || !IsSupportedEndpoint(endpoint)) return null;
 
         // Passing a literal endpoint avoids an altered remote name or
@@ -279,7 +296,21 @@ public sealed partial class GitQuickPublication
             entry.IndexOf('\n') is var separator && (separator < 0 || endpoint.StartsWith(entry[(separator + 1)..], StringComparison.Ordinal))) ||
             await GetLineAsync(checkout.CheckoutRoot, ["ls-remote", "--get-url", "--", endpoint], token) != endpoint)
             return null;
-        return (fields[1], endpoint, fields[2]);
+        return new(publicationRemote, endpoint, destination, fields[1], fields[2], explicitRemote);
+
+        async Task<(bool Ok, string? Value)> ReadUniqueConfigAsync(string key)
+        {
+            var config = await GitAsync(checkout.CheckoutRoot, ["config", "--null", "--get-all", key], token);
+            if (config.ExitCode == 1 && config.StdOut.Length == 0) return (true, null);
+            if (config.ExitCode != 0 || config.StdOut.Length < 2 || config.StdOut.IndexOf('\0') != config.StdOut.Length - 1)
+                return (false, null);
+            var value = config.StdOut[..^1];
+            return IsRemoteName(value) ? (true, value) : (false, null);
+        }
+
+        static bool IsRemoteName(string value) => value.Length is > 0 and <= 4096 && value != "." &&
+            !value.StartsWith('-') && !value.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch) ||
+                char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format);
     }
 
     private static bool IsSupportedEndpoint(string endpoint)
