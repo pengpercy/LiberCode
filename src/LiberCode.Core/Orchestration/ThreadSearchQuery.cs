@@ -133,7 +133,7 @@ public sealed partial class ThreadSearchQuery
             {
                 if (MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
                     yield return user;
-                if (turn.Attachments is { Count: > 0 } attachments)
+                if (SentAttachmentPresentation.DisplayedRecords(turn.Attachments) is { Count: > 0 } attachments)
                 {
                     // Sent attachment metadata is already in the loaded transcript.
                     // Search only what the card shows; no file lookup or path indexing.

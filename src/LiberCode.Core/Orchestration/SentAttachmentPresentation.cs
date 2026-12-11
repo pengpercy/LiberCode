@@ -21,6 +21,28 @@ public static class SentAttachmentPresentation
 {
     public const int MaximumPreviewBytes = 10 * 1024 * 1024;
 
+    // Same projection for cards, in-thread find and sidebar result navigation.
+    public static IReadOnlyList<MessageAttachment> DisplayedRecords(IReadOnlyList<MessageAttachment>? attachments)
+    {
+        if (attachments is null || attachments.Count == 0) return [];
+        if (attachments.Count == 1) return attachments;
+        HashSet<MessageAttachment>? seenImages = null;
+        List<MessageAttachment>? projected = null;
+        for (var i = 0; i < attachments.Count; i++)
+        {
+            var item = attachments[i];
+            var image = Classify(item.MimeType) == SentAttachmentKind.Image ||
+                AttachmentImagePolicy.IsSvgPreviewHint(item.Name, item.MimeType);
+            if (image && !(seenImages ??= []).Add(item))
+            {
+                projected ??= attachments.Take(i).ToList();
+                continue;
+            }
+            projected?.Add(item);
+        }
+        return projected ?? attachments;
+    }
+
     // Presentation only. The declared MIME neither authorizes reading a path
     // nor proves that a decoder can open the attachment.
     public static SentAttachmentKind Classify(string? mime)

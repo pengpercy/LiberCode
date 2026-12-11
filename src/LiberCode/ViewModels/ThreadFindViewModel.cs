@@ -217,7 +217,7 @@ public sealed partial class MainWindowViewModel
             live ? model!.ProgressMessages.ToArray() : record.WorkLog?.ProgressMessages ?? [],
             live ? model!.VisibleActivities.Select(activity => activity.Item).ToArray() : record.Activities,
             record.ReferencedFiles,
-            wake ? [] : model?.SentAttachmentRecords ?? ChatTurnViewModel.DisplayedAttachmentRecords(record.Attachments),
+            wake ? [] : model?.SentAttachmentRecords ?? SentAttachmentPresentation.DisplayedRecords(record.Attachments),
             model?.NativeSteerInputs ?? record.Execution?.SteerTexts() ?? []);
     }
 

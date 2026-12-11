@@ -109,6 +109,32 @@ public sealed class T3NativeThreadSearchProjectionTests
     }
 
     [Fact]
+    public void SidebarAttachmentHitsUseDisplayedIndicesAndDeduplicatedImageIdentity()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-search-attachment-index-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "fixture.sqlite"));
+            var id = store.CreateThread("local", "Local", "Fixture", Selection).ThreadId;
+            var picture = new MessageAttachment("uniquephoto.png", "image/png", Path.Combine(root.FullName, "owned.png"));
+            var document = new MessageAttachment("notes.pdf", "application/pdf", Path.Combine(root.FullName, "notes.pdf"));
+            var crop = new MessageAttachment("separatecrop.png", "image/png", Path.Combine(root.FullName, "crop.png"));
+            var turn = store.AppendTurn(id, "Fixture prompt", "Text only", Selection,
+                attachments: [picture, picture with { }, document, crop]);
+
+            var saved = store.GetThread(id)!;
+            Assert.Equal(4, Assert.Single(saved.Turns).Attachments!.Count);
+            var hit = Assert.Single(new ThreadSearchQuery("separatecrop").FindMessages(saved));
+            Assert.Equal(turn.TurnId, hit.TurnId);
+            Assert.Equal(2, hit.AttachmentIndex);
+            var image = Assert.Single(new ThreadSearchQuery("uniquephoto").FindMessages(saved));
+            Assert.Equal(0, image.AttachmentIndex);
+            Assert.Equal(1, Assert.Single(new ThreadSearchQuery("notes.pdf").FindMessages(saved)).AttachmentIndex);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void SqliteSearchReadsCommittedIndexWhileIndependentWriterHoldsTransaction()
     {
         var root = Directory.CreateTempSubdirectory("libercode-search-reader-");
