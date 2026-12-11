@@ -18,10 +18,25 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("无法从此草稿启动本机侧聊。原草稿已保留。");
             return;
         }
+        if (parent.LocalSideChatParentId is not null)
+        {
+            AttachmentFeedback = UiText.T("侧聊不能再启动侧聊。原草稿已保留。");
+            return;
+        }
+        if (_delegations.FindByChild(parent.ThreadId) is not null)
+        {
+            AttachmentFeedback = UiText.T("已委派的子会话不能启动侧聊。原草稿已保留。");
+            return;
+        }
         if (_unavailablePickerModel is not null || CurrentSelection() is not { } selection ||
             SelectedProvider?.Configuration?.RemoteHost is { Length: > 0 })
         {
             AttachmentFeedback = UiText.T("当前模型无法用于本机侧聊。原草稿已保留。");
+            return;
+        }
+        if (IsProjectProviderDisabled(project.Id, selection.InstanceId))
+        {
+            AttachmentFeedback = ProjectProviderDisabledFeedback(selection.InstanceId);
             return;
         }
         using var operation = TryBeginComposerQueueOperation();
@@ -55,12 +70,17 @@ public sealed partial class MainWindowViewModel
             if (submission.Attachments.Any(file => file.QueueSnapshot is not null) &&
                 !await VerifyComposerAttachmentsBeforeSendAsync(submission, operation.Token)) return;
             if (!StillOwned() || ComposerImportInProgress()) return;
+            if (IsProjectProviderDisabled(project.Id, selection.InstanceId))
+            {
+                AttachmentFeedback = ProjectProviderDisabledFeedback(selection.InstanceId);
+                return;
+            }
             var child = store.CreateLocalSideChat(parent.ThreadId, project.Id,
                 ThreadTitlePresentation.FromPrompt(prompt, UiText.T("侧聊")), selection,
                 submission.RuntimeCeiling ?? parent.RuntimeMode, submission.InteractionCeiling ?? parent.InteractionMode);
             if (child is null)
             {
-                AttachmentFeedback = UiText.T("此会话已经变更。原草稿已保留。");
+                AttachmentFeedback = UiText.T("此会话或其权限已经变更。请重新确认，原草稿已保留。");
                 return;
             }
             if (_threadUiStates.TryGetValue(parent.ThreadId, out var sourceState))

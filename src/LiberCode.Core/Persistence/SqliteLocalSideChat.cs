@@ -15,7 +15,8 @@ public sealed partial class SqliteOrchestrationEngine
             connection.DefaultTimeout = 1;
             using var transaction = connection.BeginTransaction(deferred: false);
             if (LoadThreadInternal(connection, transaction, parentId) is not { } parent ||
-                parent.ThreadId != parentId || parent.ProjectId != projectId) return null;
+                parent.ThreadId != parentId || parent.ProjectId != projectId || parent.LocalSideChatParentId is not null ||
+                parent.RuntimeMode != runtime) return null;
             using var scoped = connection.CreateCommand();
             scoped.Transaction = transaction;
             scoped.CommandText = """
@@ -23,6 +24,7 @@ public sealed partial class SqliteOrchestrationEngine
                 LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
                 LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
                 WHERE t.thread_id = $parent AND COALESCE(u.is_archived,0) = 0
+                  AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.child_id = t.thread_id)
                   AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value)
                     THEN COALESCE(json_extract(p.value,'$.archived'),0) = 0
                       AND COALESCE(json_extract(p.value,'$.remoteHost'),'') = '' ELSE 0 END;
@@ -32,7 +34,7 @@ public sealed partial class SqliteOrchestrationEngine
             var side = parent with
             {
                 ThreadId = $"thread:{Guid.NewGuid():N}", LocalSideChatParentId = parentId, Title = title,
-                Status = ThreadStatus.Idle, Selection = selection, RuntimeMode = runtime, InteractionMode = interaction,
+                Status = ThreadStatus.Idle, Selection = selection, RuntimeMode = parent.RuntimeMode, InteractionMode = interaction,
                 UpdatedRelative = "刚刚", LastActivityAt = DateTimeOffset.UtcNow, IsPinned = false, IsSettled = false,
                 ImportedConversation = null, ForkedFrom = null, Turns = [], ParticipatingDrivers = [selection.Driver]
             };

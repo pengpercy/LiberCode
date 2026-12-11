@@ -4587,7 +4587,7 @@ db628321731c4a66	packages/client-runtime/src/state/threadDetail.test.ts	558	gap_
 871efc5436f689e4	packages/client-runtime/src/state/threadDetail.test.ts	649	partial_verified	-	Native scoped checkpoint and tool rows retained, not T3 thread graph updates/stop promotion/mutation identity.
 3dd3e1bdb701db09	apps/server/src/orchestration-v2/ThreadForkService.test.ts	135	partial_verified	-	Native fork origin and safe source/reset checks, not T3 side chat inheritance matrix.
 0bda6389e043e72f	apps/server/src/orchestration-v2/ThreadForkService.test.ts	200	partial_verified	-	Native fork origin and safe source/reset checks, not T3 side chat inheritance matrix.
-cceed31080b5605d	apps/server/src/orchestration-v2/ThreadForkService.test.ts	213	gap_confirmed	-	Native fork origin and safe source/reset checks, not T3 side chat inheritance matrix.
+cceed31080b5605d	apps/server/src/orchestration-v2/ThreadForkService.test.ts	213	partial_verified	native-side-chat-inheritance	本机 SQLite 重开验证四个权限模式精确继承，普通 fork 没有侧聊身份；拒绝本机嵌套及委派来源，确认期间父权限或项目实例变化不派发，保留原稿。未覆盖跨环境委派链接。
 f5167929a09f1c5e	apps/server/src/orchestration-v2/threadSnapshotBody.test.ts	235	gap_confirmed	-	No long-thread HTTP source/fork encoded endpoint.
 489e3ce3998292c1	packages/client-runtime/src/state/boundedThreadSnapshotHttp.test.ts	132	gap_confirmed	-	No HTTP snapshot encoding negotiation or wire fallback/error taxonomy.
 dba84cc5cae2f321	packages/client-runtime/src/state/boundedThreadSnapshotHttp.test.ts	172	gap_confirmed	-	No HTTP snapshot encoding negotiation or wire fallback/error taxonomy.

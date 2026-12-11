@@ -242,6 +242,11 @@ if (only == "native-closed-drawer-focus-fallback")
     ChatControlChecks.NativeClosedDrawerFocusFallback();
     return 0;
 }
+if (only == "native-side-chat-inheritance")
+{
+    ChatControlChecks.SideChatInheritance();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
