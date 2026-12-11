@@ -550,6 +550,7 @@ public sealed partial class MainWindowViewModel
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
         InspectorDelimitedSummary = "";
+        SetInspectorArchive(null);
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
         ResetInspectorPdf();
@@ -583,6 +584,7 @@ public sealed partial class MainWindowViewModel
     {
         Bitmap? image = null;
         StyledTextDocument? richText = null;
+        LocalArchivePreview? archive = null;
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
@@ -596,7 +598,7 @@ public sealed partial class MainWindowViewModel
             else if (GetExtendedInspectorFormat(full) is { } format)
             {
                 var content = await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText) = (content.Text, content.Styled);
+                (text, richText, archive) = (content.Text, content.Styled, content.Archive);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -632,6 +634,7 @@ public sealed partial class MainWindowViewModel
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
+            SetInspectorArchive(archive);
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));

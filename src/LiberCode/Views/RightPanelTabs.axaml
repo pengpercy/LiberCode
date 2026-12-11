@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
              xmlns:integrations="using:LiberCode.Core.Integrations" xmlns:git="using:LiberCode.Core.Git"
+             xmlns:preview="using:LiberCode.Core.Preview"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
@@ -461,19 +462,37 @@
                                     </StackPanel>
                                     <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
                                         <Panel IsVisible="{Binding !IsInspectorTextEditing}">
-                                        <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
-                                            Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
-                                            FontSize="12" TextWrapping="Wrap" />
-                                        <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
-                                                      IsVisible="{Binding !HasInspectorStyledDocument}">
-                                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
-                                                <Grid ColumnDefinitions="37,*" MinHeight="20">
-                                                    <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
-                                                    <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
-                                                    <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
-                                                </Grid>
-                                            </DataTemplate></ItemsControl.ItemTemplate>
-                                        </ItemsControl>
+                                        <StackPanel IsVisible="{Binding HasInspectorArchive}" Margin="10,8" Spacing="8">
+                                            <ListBox x:Name="InspectorArchiveMembers" MaxHeight="296"
+                                                     ItemsSource="{Binding InspectorArchive.Entries}"
+                                                     SelectedItem="{Binding SelectedInspectorArchiveEntry, Mode=TwoWay}"
+                                                     AutomationProperties.Name="{local:UiString '归档条目'}">
+                                                <ListBox.ItemTemplate><DataTemplate x:DataType="preview:LocalArchiveEntry">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Size}" />
+                                                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Modified}" />
+                                                    </Grid>
+                                                </DataTemplate></ListBox.ItemTemplate>
+                                            </ListBox>
+                                            <TextBlock x:Name="InspectorArchiveEntryStatus" Text="{Binding InspectorArchiveEntryStatus}" TextWrapping="Wrap" />
+                                            <SelectableTextBlock x:Name="InspectorArchiveEntryText" Text="{Binding InspectorArchiveEntryText}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Panel IsVisible="{Binding !HasInspectorArchive}">
+                                            <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
+                                                Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
+                                                FontSize="12" TextWrapping="Wrap" />
+                                            <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
+                                                          IsVisible="{Binding !HasInspectorStyledDocument}">
+                                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
+                                                    <Grid ColumnDefinitions="37,*" MinHeight="20">
+                                                        <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
+                                                        <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                                        <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                    </Grid>
+                                                </DataTemplate></ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Panel>
                                         </Panel>
                                     </Panel>
                                 </Panel>

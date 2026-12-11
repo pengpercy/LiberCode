@@ -5,8 +5,8 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Odp, Epub }
-    private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null);
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Odp, Epub, Archive }
+    private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null, LocalArchivePreview? Archive = null);
 
     private static ExtendedInspectorFormat? GetExtendedInspectorFormat(string path) =>
         PreviewFileFormat.LiteralKind(path) switch
@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel
             PreviewFileKind.Odt => ExtendedInspectorFormat.Odt,
             PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
             PreviewFileKind.Epub => ExtendedInspectorFormat.Epub,
+            PreviewFileKind.Archive when Path.GetExtension(path).ToLowerInvariant() is ".tar" or ".gz" or ".tgz" => ExtendedInspectorFormat.Archive,
             _ => null
         };
 
@@ -38,6 +39,7 @@ public sealed partial class MainWindowViewModel
             ExtendedInspectorFormat.Odt => OdtPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odp => OdpPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Epub => EpubPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Archive => LocalArchivePreview.MaximumArchiveBytes,
             _ => SavedNotebookPreview.MaximumBytes
         };
         var length = stream.Length;
@@ -47,6 +49,9 @@ public sealed partial class MainWindowViewModel
         if (stream.ReadByte() != -1 || modified != File.GetLastWriteTimeUtc(full) ||
             await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, roots) != identity)
             return unavailable;
+
+        if (format == ExtendedInspectorFormat.Archive)
+            return new("", Archive: LocalArchivePreview.Open(Path.GetFileName(full), bytes));
 
         if (format == ExtendedInspectorFormat.Rtf)
         {

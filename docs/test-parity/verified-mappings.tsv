@@ -939,8 +939,8 @@ dbfebba60276b4f4	apps/web/src/components/files/ProjectFilePicker.logic.test.ts	1
 9dc1f5ca71b73d3f	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	13	partial_verified	T3RenderedMarkdownFindBoundaryTests	公开原生聊天正文投影中，稀疏多块可沿两方向查找循环；文件预览暂无 Markdown 命中。
 fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	28	gap_confirmed		没有原生文件渲染单元重新计数时保留远处命中。
 71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	gap_confirmed		没有原生已渲染文件在行消失时迁移当前命中的规则。
-725293bf5da53f72	apps/web/src/components/files/binaryPreview.worker.test.ts	26	gap_confirmed	-	没有 TAR 条目枚举/大小检查及按条目保留。
-2fedeb0e4c5469ef	apps/web/src/components/files/binaryPreview.worker.test.ts	113	gap_confirmed	-	不读取 GZIP 根记录判断 TAR，也无同样首部验证。
+725293bf5da53f72	apps/web/src/components/files/binaryPreview.worker.test.ts	26	partial_verified	LocalArchivePreviewTests.OnlyPreviewableTarMembersExposeBytesWithoutCopyingTheSnapshot; chat-browser-links	Linux 深浅主题真实原生条目列表、超限/空与硬链接、继续预览与缺少条目；零拷贝持有快照切片，不复用上游 Worker 的精确复制字节计数。
+2fedeb0e4c5469ef	apps/web/src/components/files/binaryPreview.worker.test.ts	113	verified	LocalArchivePreviewTests.PlainGzipOnlyBecomesTarWhenFirstHeaderChecksOut; chat-browser-links	两种冻结 GZIP 首部数据，真 TAR 列 notes.txt / 3 字节并读出正文，伪首部保持普通 GZIP notes / 2048 字节；用原生点击深浅主题验证。
 378209a03d3160f6	apps/web/src/components/files/largeText.worker.test.ts	46	partial_verified	T3LargeTextWorkerContentBoundaryTests	保留原生有界 TSV 行和内部 BOM，不涵盖 worker 页面索引。
 1836488f3f3de41f	apps/web/src/components/files/largeText.worker.test.ts	60	partial_verified	T3LargeTextWorkerContentBoundaryTests	离线验证带引号跨行、空记录和分号 CSV，不分块读取。
 cffe3ee10d3483b1	apps/web/src/components/files/largeText.worker.test.ts	90	partial_verified	T3LargeTextWorkerContentBoundaryTests	验证两行 CP949 单元格，未验证 worker 流式加载分页。
