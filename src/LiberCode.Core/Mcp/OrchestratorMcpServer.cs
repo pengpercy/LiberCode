@@ -286,25 +286,49 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         var search = value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
         if (search.Length > 256) throw new ArgumentException("The capability search exceeds 256 characters.");
         var terms = FoldCatalogText(search).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        IEnumerable<ProviderInstanceInfo> providers = providerCatalog();
-        if (terms.Length > 0)
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
         {
-            providers = providers.Select(provider =>
+            writer.WriteStartObject();
+            writer.WriteStartArray("providers");
+            foreach (var provider in providerCatalog())
             {
-                var providerNames = FoldCatalogText(string.Join(' ', provider.InstanceId, provider.DisplayName,
-                    ModelPickerSearch.DriverId(provider.Driver)));
-                var models = provider.Models.Where(model =>
+                var omitted = 0;
+                var visible = provider.Models;
+                if (terms.Length > 0)
                 {
-                    var fields = providerNames + " " + FoldCatalogText(string.Join(' ', model.Id, model.Label,
-                        model.ShortName, model.SubProvider, string.Join(' ', model.Aliases ?? [])));
-                    return terms.All(term => fields.Contains(term, StringComparison.OrdinalIgnoreCase));
-                }).ToArray();
-                return provider with { Models = models };
-            });
+                    const int queryLimit = 8;
+                    var providerNames = FoldCatalogText(string.Join(' ', provider.InstanceId, provider.DisplayName,
+                        ModelPickerSearch.DriverId(provider.Driver)));
+                    var providerOnly = AllTermsIn(providerNames);
+                    bool Matches(ModelDescriptor model)
+                    {
+                        var modelText = FoldCatalogText(string.Join(' ', model.Id, model.Label,
+                            model.ShortName, model.SubProvider, string.Join(' ', model.Aliases ?? [])));
+                        return AllTermsIn(providerNames + " " + modelText);
+                    }
+                    var matches = providerOnly ? provider.Models : provider.Models.Where(Matches).ToArray();
+                    visible = matches.Where(model => !providerOnly || !model.IsLegacy).Take(queryLimit).ToArray();
+                    omitted = matches.Count - visible.Count;
+                }
+                var payload = JsonSerializer.SerializeToElement(provider with { Models = visible, Configuration = null },
+                    LiberCodeJsonContext.Default.ProviderInstanceInfo);
+                writer.WriteStartObject();
+                foreach (var property in payload.EnumerateObject()) property.WriteTo(writer);
+                if (omitted > 0) writer.WriteNumber("omittedModels", omitted);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            writer.WriteStartObject("features");
+            writer.WriteBoolean("shared", true);
+            writer.WriteBoolean("worktree", true);
+            writer.WriteBoolean("linkedEnvironments", false);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
         }
-        return "{\"providers\":[" + string.Join(',', providers.Select(provider => JsonSerializer.Serialize(
-            provider with { Configuration = null }, LiberCodeJsonContext.Default.ProviderInstanceInfo))) +
-            "],\"features\":{\"shared\":true,\"worktree\":true,\"linkedEnvironments\":false}}";
+        return Encoding.UTF8.GetString(buffer.ToArray());
+
+        bool AllTermsIn(string fields) => terms.All(term => fields.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string FoldCatalogText(string value)

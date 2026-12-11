@@ -4016,3 +4016,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - OrchestratorMcpService.test.ts:2066, partial: the native capability catalog supports a bounded optional search and matches equivalent composed, decomposed and unaccented labels without altering provider/model identifiers or starting a provider.
 - The JSON-RPC test compares the selected provider, exact display label, model ID and effort; blank search retains the existing full list. Full T3 capability response projection is not claimed.
+
+### W587: Bound explicit model capability search results per provider
+
+- OrchestratorMcpService.test.ts:2029, partial: nonempty native catalog searches retain up to eight matching models per provider, reporting omissions. Provider-only searches skip legacy rows, while an exact model search may still find them. Blank search preserves the prior full list.
+- Real in-memory JSON-RPC tests verify two independent providers, stable results, omitted counts and a selected legacy model. No provider is launched and T3 settings-specific ordering is not claimed.
