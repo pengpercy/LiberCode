@@ -234,6 +234,9 @@
                                         Content="{local:UiString '显示差异'}" Click="LoadCommitReviewClick"
                                         IsEnabled="{Binding !IsCommitReviewBusy}" />
                             </Grid>
+                            <Button x:Name="LoadRootCommitMetadataButton" Classes="ghost"
+                                    HorizontalAlignment="Left" IsEnabled="{Binding !IsCommitReviewBusy}"
+                                    Content="{local:UiString '仅列出根提交文件'}" Click="LoadRootCommitMetadataClick" />
                             <TextBlock x:Name="SelectedCommitReviewRange" Classes="muted mono" Text="{Binding CommitReviewRange}"
                                        IsVisible="{Binding !!CommitReviewRange}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding CommitReviewStatus}" Classes="muted" IsVisible="{Binding !!CommitReviewStatus}" />

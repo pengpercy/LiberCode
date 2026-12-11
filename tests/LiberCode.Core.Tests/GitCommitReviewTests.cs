@@ -73,6 +73,80 @@ public sealed class GitCommitReviewTests : IDisposable
         Assert.Equal(bytes, await File.ReadAllBytesAsync(index));
     }
 
+    [Fact]
+    public async Task RootReviewUsesTheEmptyTreeButDoesNotTreatAShallowBoundaryAsRoot()
+    {
+        await InitializeAsync();
+        var cwd = _repo.FullName;
+        var readme = Path.Combine(cwd, "README.md");
+        var emptyFile = Path.Combine(cwd, ".git", "fixture-empty");
+        await File.WriteAllBytesAsync(emptyFile, []);
+        var empty = await Git("hash-object", "-t", "tree", emptyFile);
+        await File.WriteAllTextAsync(readme, "# test\n");
+        await CommitAsync("root");
+        var root = await Git("rev-parse", "HEAD");
+        await File.WriteAllTextAsync(readme, "# boundary\n");
+        await CommitAsync("boundary");
+        var head = await Git("rev-parse", "HEAD");
+        await File.WriteAllTextAsync(readme, "uncommitted\n");
+        var index = Path.Combine(cwd, ".git", "index");
+        var indexBefore = await File.ReadAllBytesAsync(index);
+        string[] Objects() => Directory.GetFiles(Path.Combine(cwd, ".git", "objects"), "*", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal).ToArray();
+        var objectsBefore = Objects();
+        var service = new GitWorkspaceService();
+        var full = Assert.IsType<GitCommitReview>(await service.ReadCommitReviewAsync(cwd, root, CancellationToken.None));
+        Assert.Equal(empty, full.Base);
+        Assert.Equal(root, full.Head);
+        Assert.Contains("+# test", full.Patch, StringComparison.Ordinal);
+        Assert.DoesNotContain("boundary", full.Patch, StringComparison.Ordinal);
+        var file = Assert.Single(full.Files);
+        Assert.Equal(("A", "README.md", 1, 0), (file.Status, file.RelativePath, file.AddedLines, file.RemovedLines));
+        var cheap = Assert.IsType<GitCommitReview>(await ReadDeferred(service, cwd, root));
+        Assert.Equal(empty, cheap.Base);
+        Assert.Empty(cheap.Patch);
+        Assert.True(typeof(GitCommitReview).GetProperty("PatchesDeferred")?.GetValue(cheap) is true);
+        Assert.Equal(full.Files.ToArray(), cheap.Files.ToArray());
+        var picked = Assert.IsType<GitCommitFileReview>(await service.ReadCommitReviewFileAsync(cwd, cheap, Assert.Single(cheap.Files), CancellationToken.None));
+        Assert.Equal(new GitDiffFileVersions("", "# test\n"), picked.Versions);
+        var shallow = Directory.CreateTempSubdirectory("libercode-shallow-review-");
+        try
+        {
+            await RunGit("file", "clone", "--quiet", "--depth=1", new Uri(cwd).AbsoluteUri, shallow.FullName);
+            Assert.True(File.Exists(Path.Combine(shallow.FullName, ".git", "shallow")));
+            Assert.Null(await service.ReadCommitReviewAsync(shallow.FullName, head, CancellationToken.None));
+            Assert.Null(await ReadDeferred(service, shallow.FullName, head));
+            Assert.Null(await service.ReadCommitReviewFileAsync(shallow.FullName,
+                cheap with { Checkout = shallow.FullName, Head = head }, Assert.Single(cheap.Files), CancellationToken.None));
+        }
+        finally { shallow.Delete(recursive: true); }
+        Assert.Equal(head, await Git("rev-parse", "HEAD"));
+        Assert.Equal(indexBefore, await File.ReadAllBytesAsync(index));
+        Assert.Equal("uncommitted\n", await File.ReadAllTextAsync(readme));
+        Assert.Equal(objectsBefore, Objects());
+    }
+
+    [Fact]
+    public async Task RootMetadataDoesNotReadOrRequireAnOversizedPatch()
+    {
+        await InitializeAsync();
+        await File.WriteAllTextAsync(Path.Combine(_repo.FullName, "large.txt"), new string('x', 2 * 1024 * 1024 + 100) + "\n");
+        await CommitAsync("oversized root");
+        var root = await Git("rev-parse", "HEAD");
+        var service = new GitWorkspaceService();
+        var result = Assert.IsType<GitCommitReview>(await ReadDeferred(service, _repo.FullName, root));
+        Assert.Empty(result.Patch);
+        Assert.Equal(1, Assert.Single(result.Files).AddedLines);
+        Assert.Null(await service.ReadCommitReviewAsync(_repo.FullName, root, CancellationToken.None));
+    }
+
+    private static Task<GitCommitReview?> ReadDeferred(GitWorkspaceService service, string cwd, string head)
+    {
+        var method = typeof(GitWorkspaceService).GetMethod("ReadCommitReviewMetadataAsync", [typeof(string), typeof(string), typeof(CancellationToken)]);
+        Assert.NotNull(method);
+        return Assert.IsAssignableFrom<Task<GitCommitReview?>>(method.Invoke(service, [cwd, head, CancellationToken.None]));
+    }
+
     private async Task InitializeAsync()
     {
         await Git("init", "-qb", "main");
@@ -88,14 +162,16 @@ public sealed class GitCommitReviewTests : IDisposable
         await Git("commit", "-qm", subject);
     }
 
-    private async Task<string> Git(params string[] args)
+    private Task<string> Git(params string[] args) => RunGit("", args);
+
+    private async Task<string> RunGit(string protocol, params string[] args)
     {
         var start = new ProcessStartInfo("git") { WorkingDirectory = _repo.FullName };
         foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
             start.Environment.Remove(key);
         start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
-        start.Environment["GIT_ALLOW_PROTOCOL"] = "";
+        start.Environment["GIT_ALLOW_PROTOCOL"] = protocol;
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var result = await ProjectMachine.RunProcessAsync(start, null, timeout.Token);

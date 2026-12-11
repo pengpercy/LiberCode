@@ -43,7 +43,7 @@ public sealed partial class MainWindowViewModel
         await LoadCommitReviewAsync(file: null);
     }
 
-    internal async Task LoadCommitReviewAsync(GitFileDiffEntry? file)
+    internal async Task LoadCommitReviewAsync(GitFileDiffEntry? file, bool metadataOnly = false)
     {
         if (!IsCommitReviewOpen || !DiffEntryStillCurrent()) return;
         var directory = InspectorWorkingDirectory;
@@ -72,11 +72,15 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            var review = await _gitWorkspace.ReadCommitReviewAsync(directory, input, owner.Token);
+            var review = metadataOnly
+                ? await _gitWorkspace.ReadCommitReviewMetadataAsync(directory, input, owner.Token)
+                : await _gitWorkspace.ReadCommitReviewAsync(directory, input, owner.Token);
             if (!Matches()) return;
             if (review is null)
             {
-                CommitReviewStatus = UiText.T("无法读取此提交。请输入已有的完整提交 ID。");
+                CommitReviewStatus = UiText.T(metadataOnly
+                    ? "无法列出根提交文件。请输入本机根提交的完整 ID。"
+                    : "无法读取此提交。请输入已有的完整提交 ID。");
                 return;
             }
             _selectedCommitReview = review;

@@ -2116,3 +2116,5 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 显示 Markdown 源码	Show Markdown source
 显示渲染后的 Markdown	Show rendered Markdown
 在文件中查找	Find in file
+仅列出根提交文件	List root commit files only
+无法列出根提交文件。请输入本机根提交的完整 ID。	To list root commit files, enter a full local root commit ID.

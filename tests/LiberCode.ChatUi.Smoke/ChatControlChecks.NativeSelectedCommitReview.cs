@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -29,6 +30,7 @@ internal static partial class ChatControlChecks
             Git("config", "core.hooksPath", Path.Combine(repo, ".git", "no-hooks"));
             File.WriteAllText(readme, "# test\n");
             Commit("seed", "README.md");
+            var root = Git("rev-parse", "HEAD");
             Git("switch", "-qc", "feature/merge-preview");
             Git("switch", "-qc", "feature/side");
             File.WriteAllText(readme, "# side commit\n");
@@ -94,6 +96,43 @@ internal static partial class ChatControlChecks
             Require(Git("rev-parse", "HEAD") == merge && File.ReadAllText(readme) == "# dirty tree\n" &&
                 index.SequenceEqual(File.ReadAllBytes(indexPath)) && !File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")),
                 "historical review never changes checkout, local edits, staging or network state");
+
+            input.Text = root;
+            Click(submit);
+            Wait(() => !vm.IsCommitReviewBusy && range.Text?.Contains(root, StringComparison.Ordinal) == true &&
+                patch.Text?.Contains("+# test", StringComparison.Ordinal) == true,
+                "a true root commit compares to the empty tree");
+            var metadata = panel.FindControl<Button>("LoadRootCommitMetadataButton")!;
+            var trace = Path.Combine(repo, ".git", "metadata-trace.ndjson");
+            const string traceKey = "GIT_TRACE2_EVENT";
+            var previousTrace = Environment.GetEnvironmentVariable(traceKey);
+            try
+            {
+                Environment.SetEnvironmentVariable(traceKey, trace);
+                Click(metadata);
+                Wait(() => !vm.IsCommitReviewBusy && paths.Items.Count == 1 && FileName(paths.Items[0]) == "README.md" &&
+                    string.IsNullOrEmpty(patch.Text), "root metadata lists files without rendering a patch");
+            }
+            finally { Environment.SetEnvironmentVariable(traceKey, previousTrace); }
+            var operations = File.ReadLines(trace).Select(line =>
+            {
+                using var frame = JsonDocument.Parse(line);
+                return frame.RootElement.TryGetProperty("event", out var kind) && kind.GetString() == "start" &&
+                    frame.RootElement.TryGetProperty("argv", out var args)
+                    ? args.EnumerateArray().Select(arg => arg.GetString()).ToArray() : [];
+            }).ToArray();
+            Require(operations.Any(args => args.Contains("--numstat")) &&
+                operations.All(args => !args.Contains("--src-prefix=a/")),
+                "native root metadata actually invokes the list-only Git path and never asks Git for a patch");
+            Wait(() => (file = paths.GetVisualDescendants().OfType<Button>().SingleOrDefault(
+                button => button.IsEffectivelyVisible && FileName(button.DataContext) == "README.md")) is not null,
+                "the deferred root README can be opened on demand");
+            Click(file!);
+            Wait(() => old is { IsEffectivelyVisible: true, Text: "" } &&
+                current is { IsEffectivelyVisible: true, Text: "# test\n" },
+                "deferred root file reads the new complete text and empty old side");
+            Require(Git("rev-parse", "HEAD") == merge && File.ReadAllText(readme) == "# dirty tree\n" &&
+                index.SequenceEqual(File.ReadAllBytes(indexPath)), "root metadata and file review never mutate current working data");
 
             void Commit(string subject, string file) { Git("add", "--", file); Git("commit", "-qm", subject); }
             void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

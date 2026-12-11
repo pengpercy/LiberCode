@@ -17,6 +17,11 @@ public partial class RightPanelTabs
         if (DataContext is MainWindowViewModel vm) await vm.LoadCommitReviewAsync(file: null);
     }
 
+    private async void LoadRootCommitMetadataClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel vm) await vm.LoadCommitReviewAsync(file: null, metadataOnly: true);
+    }
+
     private async void OpenCommitReviewFileClick(object? sender, RoutedEventArgs args)
     {
         if (DataContext is MainWindowViewModel vm && sender is Button { DataContext: GitFileDiffEntry file })
