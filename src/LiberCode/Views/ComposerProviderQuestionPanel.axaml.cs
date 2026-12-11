@@ -49,17 +49,22 @@ public partial class ComposerProviderQuestionPanel : UserControl
             source is TextBox || source.FindAncestorOfType<TextBox>() is not null)
             return;
 
-        var index = e.Key switch
+        e.Handled = TryChooseDigit(question, e.Key);
+    }
+
+    internal static bool TryChooseDigit(ComposerProviderQuestion question, Key key)
+    {
+        var index = key switch
         {
-            >= Key.D1 and <= Key.D9 => e.Key - Key.D1,
-            >= Key.NumPad1 and <= Key.NumPad9 => e.Key - Key.NumPad1,
+            >= Key.D1 and <= Key.D9 => key - Key.D1,
+            >= Key.NumPad1 and <= Key.NumPad9 => key - Key.NumPad1,
             _ => -1
         };
-        if (index < 0 || index >= question.Choices.Count) return;
+        if (index < 0 || index >= question.Choices.Count) return false;
         var option = question.Choices[index];
-        if (!question.ChooseCommand.CanExecute(option)) return;
-        e.Handled = true;
+        if (!question.ChooseCommand.CanExecute(option)) return false;
         // Shortcut selection is never a response. Next and Submit still need an explicit action.
         question.ChooseCommand.Execute(option);
+        return true;
     }
 }

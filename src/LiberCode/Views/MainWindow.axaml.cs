@@ -710,6 +710,22 @@ public partial class MainWindow : Window
         }
         if (workspace.IsModelPickerOpen) return;
 
+        if (!workspace.IsOverlayOpen && !workspace.IsThreadFindOpen && workspace.CanWriteMainConversation &&
+            workspace.ProviderQuestion is { } question && Timeline.OwnsQuestionTypingFocus &&
+            args.KeyModifiers == KeyModifiers.None && args.Key is not (Key.ImeProcessed or Key.DeadCharProcessed) &&
+            args.KeySymbol is { Length: > 0 } symbol && !symbol.All(char.IsWhiteSpace) && !symbol.Any(char.IsControl))
+        {
+            if (symbol is [>= '1' and <= '9'] && ComposerProviderQuestionPanel.TryChooseDigit(question, args.Key))
+            {
+                args.Handled = true;
+                return;
+            }
+            // Move focus before the platform's subsequent TextInput event.
+            // Leave the key unhandled; reinserting its symbol here would
+            // duplicate input and lose keyboard-layout/IME text semantics.
+            if (ChatComposer.TryFocusEditorForTimelineTyping()) return;
+        }
+
         if (!workspace.IsOverlayOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "f"))
         {
             workspace.OpenThreadFindCommand.Execute(null);

@@ -81,13 +81,19 @@ public partial class Composer : UserControl
         return true;
     }
 
-    internal void FocusEditorAtEnd()
+    internal void FocusEditorAtEnd() => FocusEditorAtEndCore();
+
+    internal bool TryFocusEditorForTimelineTyping() =>
+        MessageInput.IsEffectivelyVisible && !ImeOwnsEditorKey(Key.None) && FocusEditorAtEndCore();
+
+    private bool FocusEditorAtEndCore()
     {
-        if (!MessageInput.Focus()) return;
+        if (!MessageInput.Focus()) return false;
         var end = MessageInput.Text?.Length ?? 0;
         MessageInput.CaretIndex = end;
         MessageInput.SelectionStart = end;
         MessageInput.SelectionEnd = end;
+        return true;
     }
 
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)

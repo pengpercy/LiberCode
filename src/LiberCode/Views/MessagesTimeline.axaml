@@ -175,7 +175,7 @@
         </Grid>
         <Grid Grid.Row="1" Grid.Column="1">
             <ScrollViewer x:Name="MessageScroll" Padding="12,20,26,40" ScrollChanged="OnScrollChanged"
-                          VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
+                          VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False" Focusable="True">
                 <!-- Keep pending UI outside ItemsSource and the virtualizing panel. -->
                 <Grid RowDefinitions="Auto,Auto,Auto" MaxWidth="736">
                 <Border x:Name="ConversationOpeningExtent" Height="0" IsHitTestVisible="False" />

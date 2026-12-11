@@ -581,7 +581,7 @@ f1a54cb767946250	apps/web/src/components/chat/CollapsedComposerPromptPreview.bro
 b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。
 034d379cd8f476b7	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	46	partial_verified	native-question-digit-focus	原生卡片内数字键切换选项，不截获兄弟控件；与网页全局捕获不同。
 acc229acf6dde351	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	76	platform_specific	-	原生无 Shadow DOM 焦点转发。原生卡片编辑器保护为另一份契约。
-432b4c4253fc3a8e	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	152	gap_confirmed	-	原生无卡片外数字键优先及转交主编辑器的全页输入回退。
+432b4c4253fc3a8e	apps/web/src/components/chat/ComposerPendingUserInputPanel.browser.test.tsx	152	verified	composer; ChatControlChecks.TimelineQuestionShortcut	真实 MainWindow 时间线按 1、2、a：1 先选择展开中的真实选项一次，不进入草稿；2 和 a 依序移交输入框，隐藏卡片后 1 只写草稿。不干扰快捷键、搜索、IME，也未提交回答或消息。
 b1fef623761a8969	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	124	partial_verified	native-pending-question-navigation	本机切开再切回保留位置和答案，不验证 React 重挂载或加载。
 d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	177	partial_verified	native-pending-question-navigation	本机未回答不允许推进，输入后可选下一题，不调用提交。
 31c07cebf36f1bab	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	193	partial_verified	native-pending-question-navigation	本机线程加请求身份独立并精确清理；非远程环境广播。

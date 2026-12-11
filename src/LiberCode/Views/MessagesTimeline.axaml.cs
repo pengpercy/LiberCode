@@ -197,6 +197,7 @@ public partial class MessagesTimeline : UserControl
         MessageScroll.LayoutUpdated += (_, _) => KeepWorkDisclosureHeader();
         MessageScroll.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(PointerPressedEvent, InterruptScrollOnPress, RoutingStrategies.Tunnel);
+        MessageScroll.AddHandler(PointerPressedEvent, FocusTimelineForQuestionTyping, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(PointerWheelChangedEvent, AnimateWheel, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(KeyDownEvent, AnimateScrollKeys, RoutingStrategies.Tunnel);
         Minimap.TurnSelected += SelectMinimapTurn;
@@ -415,6 +416,20 @@ public partial class MessagesTimeline : UserControl
             progressIndex: hit.ProgressIndex, attachmentIndex: hit.AttachmentIndex,
             planActivityIndex: hit.PlanActivityIndex, planItemId: hit.PlanItemId, nativeSteerIndex: hit.NativeSteerIndex,
             threadFind: true, planTitle: hit.IsPlanTitle);
+    }
+
+    internal bool OwnsQuestionTypingFocus => MessageScroll.IsFocused && !IsFindFocused && !IsFindComposing;
+
+    private void FocusTimelineForQuestionTyping(object? sender, PointerPressedEventArgs args)
+    {
+        if (_workspace is not { ProviderQuestion: not null, IsThreadFindOpen: false, IsOverlayOpen: false } ||
+            args.Handled || args.KeyModifiers != KeyModifiers.None ||
+            args.GetCurrentPoint(MessageScroll).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+            args.Source is not Visual source ||
+            source.GetSelfAndVisualAncestors().TakeWhile(ancestor => ancestor != MessageScroll).Any(ancestor =>
+                ancestor is Button or TextBox or SelectableTextBlock or ScrollBar or MenuItem or ToggleSwitch))
+            return;
+        MessageScroll.Focus(NavigationMethod.Pointer);
     }
 
     internal bool IsFindFocused => ThreadFindField.IsFocused;
