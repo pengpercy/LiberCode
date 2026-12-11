@@ -267,6 +267,11 @@ if (only == "native-escape-sidebar-batch")
     ChatControlChecks.NativeEscapeSidebarBatch();
     return 0;
 }
+if (only == "native-configured-changes-base")
+{
+    ChatControlChecks.ConfiguredChangesBase();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

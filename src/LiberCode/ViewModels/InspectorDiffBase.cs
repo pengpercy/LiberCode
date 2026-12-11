@@ -84,7 +84,8 @@ public sealed partial class MainWindowViewModel
             {
                 await Task.Run(async () =>
                 {
-                    var basis = selected ?? await ReadManagedDiffBaseAsync(directory, registeredPath, load.Token);
+                    var basis = selected ?? await ReadManagedDiffBaseAsync(directory, registeredPath, load.Token) ??
+                        await _gitWorkspace.GetConfiguredChangesBaseAsync(directory, load.Token);
                     await LoadStructuredDiffAsync(directory, request, basis, load.Token);
                 });
             }

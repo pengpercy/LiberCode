@@ -191,22 +191,14 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         string workingDirectory, string branch, CancellationToken ct = default)
     {
         const string heads = "refs/heads/";
-        const string remotes = "refs/remotes/";
         if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsControl) ||
             await GetTrackingBranchAsync(workingDirectory, branch, ct) is not null) return null;
         var refs = await ReadComparisonRefsAsync(workingDirectory, ct);
         var current = heads + branch;
         if (!refs.Choices.Any(choice => choice.FullName == current)) return null;
         var branchIsDefault = refs.Choices.Any(choice => choice.FullName == current && choice.IsDefault);
-        GitDiffBaseReference? Find(string? full) => refs.Choices.FirstOrDefault(choice => full is not null && choice.FullName == full);
-        var configured = await RunReadOnlyComparisonAsync(workingDirectory,
-            ["config", "--get", $"branch.{branch}.t3-merge-base-ref"], ct);
-        var recorded = configured.ExitCode == 0 ? Find(configured.StdOut.TrimEnd('\r', '\n')) : null;
-        var basis = recorded ??
-            (refs.DefaultRemote is { } defaultRef ? Find(defaultRef) : null) ??
-            new[] { "main", "master" }.Where(name => name != branch)
-                .Select(name => Find(refs.PrimaryRemote is { } remote ? remotes + remote + "/" + name : null) ?? Find(heads + name))
-                .FirstOrDefault(choice => choice is not null);
+        var (_, recorded) = await ReadConfiguredBaseAsync(workingDirectory, branch, refs.Choices, refs.PrimaryRemote, ct);
+        var basis = recorded ?? FindDefaultComparisonBase(refs.Choices, refs.PrimaryRemote, refs.DefaultRemote, branch);
         if (basis?.FullName is not { } baseRef) return null;
         if (baseRef == current || branchIsDefault) return new(basis.Label, branchIsDefault, 0);
 
@@ -215,6 +207,61 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         if (count.ExitCode != 0 || !int.TryParse(count.StdOut.Trim(), System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var ahead)) return null;
         return new(basis.Label, false, ahead);
+    }
+
+    public async Task<GitDiffBaseReference?> GetConfiguredChangesBaseAsync(string directory, CancellationToken token = default)
+    {
+        if (await GetCurrentBranchAsync(directory, token) is not { Length: > 0 } branch || branch.Any(char.IsControl))
+            return null;
+        var refs = await ReadComparisonRefsAsync(directory, token);
+        var (hasConfig, selected) = await ReadConfiguredBaseAsync(directory, branch, refs.Choices, refs.PrimaryRemote, token);
+        return hasConfig ? selected ?? FindDefaultComparisonBase(refs.Choices, refs.PrimaryRemote, refs.DefaultRemote, branch) : null;
+    }
+
+    private async Task<(bool HasConfig, GitDiffBaseReference? Selected)> ReadConfiguredBaseAsync(string directory, string branch,
+        IReadOnlyList<GitDiffBaseReference> choices, string? remote, CancellationToken token)
+    {
+        const string heads = "refs/heads/";
+        const string remotes = "refs/remotes/";
+        GitDiffBaseReference? Find(string full) => choices.FirstOrDefault(choice => choice.FullName == full);
+        var hasConfig = false;
+        foreach (var key in new[] { "t3-merge-base-ref", "t3-merge-base", "gh-merge-base" })
+        {
+            var configured = await RunReadOnlyComparisonAsync(directory, ["config", "--get", $"branch.{branch}.{key}"], token);
+            if (configured.ExitCode != 0) continue;
+            hasConfig = true;
+            var value = configured.StdOut.TrimEnd('\r', '\n');
+            if (key == "t3-merge-base-ref")
+            {
+                if ((value.StartsWith(heads, StringComparison.Ordinal) || value.StartsWith(remotes, StringComparison.Ordinal)) &&
+                    Find(value) is { } exactRef)
+                    return (true, exactRef);
+                // The exact setting can outlive a removed ref. Its typed value
+                // must not mask the branch's still-valid older base setting.
+                continue;
+            }
+            if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl)) return (true, null);
+            if (value.StartsWith("refs/", StringComparison.Ordinal))
+            {
+                var exact = Find(value);
+                return (true, key == "gh-merge-base" && exact is not null ? exact with { Label = value } : exact);
+            }
+            if (value.Contains('/')) return (true, Find(heads + value) ?? Find(remotes + value));
+            var tracking = await GetTrackingBranchAsync(directory, value, token);
+            return (true, (tracking is null ? null : Find(remotes + tracking)) ??
+                (remote is null ? null : Find(remotes + remote + "/" + value)) ?? Find(heads + value));
+        }
+        return (hasConfig, null);
+    }
+
+    private static GitDiffBaseReference? FindDefaultComparisonBase(IReadOnlyList<GitDiffBaseReference> choices,
+        string? remote, string? defaultRemote, string branch)
+    {
+        GitDiffBaseReference? Find(string? full) => choices.FirstOrDefault(choice => full is not null && choice.FullName == full);
+        return Find(defaultRemote) ??
+            new[] { "main", "master" }.Where(name => name != branch)
+                .Select(name => (remote is null ? null : Find("refs/remotes/" + remote + "/" + name)) ?? Find("refs/heads/" + name))
+                .FirstOrDefault(choice => choice is not null);
     }
 
     private async Task<(IReadOnlyList<GitDiffBaseReference> Choices, string? PrimaryRemote, string? DefaultRemote)>
