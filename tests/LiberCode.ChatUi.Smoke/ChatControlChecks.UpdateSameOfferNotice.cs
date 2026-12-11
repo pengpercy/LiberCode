@@ -58,6 +58,22 @@ internal static partial class ChatControlChecks
             handler.Release = Cache("99.1.1", 37);
             Check("v99.1.1", 5);
             Require(active.UpdateStatusText != beforeCheck, "a different release does not carry the prior refusal");
+
+            handler.Release = null;
+            Recheck(6);
+            Require(active.AvailableUpdateVersion == "v99.1.1" && active.UpdateCanOpenDownload &&
+                active.UpdateDownloadProgress == 100,
+                "An empty release feed does not discard the still-verified newer local update.");
+            handler.Release = Cache("99.1.0", 61);
+            Recheck(7);
+            Require(active.AvailableUpdateVersion == "v99.1.1" && active.UpdateCanOpenDownload,
+                "an older feed cannot replace the still-verified newer installer");
+            File.WriteAllText(Path.Combine(root.FullName, "99.1.1", "LiberCode-99.1.1.linux.x86_64.AppImage"),
+                "not a verified package");
+            handler.Release = null;
+            Recheck(8);
+            Require(!active.UpdateHasVersion && !active.UpdateCanOpenDownload,
+                "an altered cache never stays ready on empty feed");
         }
         finally
         {
@@ -81,6 +97,16 @@ internal static partial class ChatControlChecks
             return new("v" + version, null, null, url + "/tag/v" + version, false, false,
                 [new(name, url + "/download/v" + version + "/" + name, package.Length,
                     "sha256:" + Convert.ToHexString(SHA256.HashData(package)))]);
+        }
+
+        void Recheck(int expectedRequests)
+        {
+            var vm = workspace!;
+            vm.CheckForUpdateCommand.Execute(null);
+            var stopwatch = Stopwatch.StartNew();
+            bool Finished() => handler.Requests == expectedRequests && vm.UpdateCanCheck;
+            while (!Finished() && stopwatch.Elapsed < TimeSpan.FromSeconds(8)) Pump(10);
+            Require(Finished(), "the actual release recheck finished");
         }
 
         void Check(string tag, int expectedRequests)
@@ -112,7 +138,7 @@ internal static partial class ChatControlChecks
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(
-                    new List<GitHubReleaseDto> { Release! }, UpdateJsonContext.Default.ListGitHubReleaseDto))
+                    Release is { } release ? [release] : [], UpdateJsonContext.Default.ListGitHubReleaseDto))
             });
         }
     }

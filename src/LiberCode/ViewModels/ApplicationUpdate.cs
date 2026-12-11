@@ -220,6 +220,19 @@ public sealed partial class MainWindowViewModel
             }
             var update = await _updateService.CheckForUpdateAsync(current, _hostLifetime.Token);
             if (_hostLifetime.IsCancellationRequested) return;
+            string? retainedPath = null;
+            if (previousDownload is not null && previousUpdate is { } cached && cached.Version > current &&
+                (update is null || update.Version < cached.Version) &&
+                await FindVerifiedCachedUpdateAsync(cached, _hostLifetime.Token) is { } verified &&
+                string.Equals(previousDownload, verified, StringComparison.Ordinal))
+            {
+                // Release feeds can momentarily omit an offered release. Only an
+                // intact previously verified local package may remain available;
+                // nothing here installs the package or starts another download.
+                update = cached;
+                retainedPath = verified;
+            }
+            if (_hostLifetime.IsCancellationRequested) return;
             _pendingUpdate = update;
             if (update is null)
             {
@@ -229,7 +242,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _showUpdateIndicator = update.TagName != _dismissedUpdateTag;
-            _downloadedUpdatePath = await FindVerifiedCachedUpdateAsync(update, _hostLifetime.Token);
+            _downloadedUpdatePath = retainedPath ?? await FindVerifiedCachedUpdateAsync(update, _hostLifetime.Token);
             if (_hostLifetime.IsCancellationRequested) return;
             if (_downloadedUpdatePath is not null)
             {
