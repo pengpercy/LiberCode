@@ -233,8 +233,12 @@ public sealed partial class MainWindowViewModel
     {
         if (string.IsNullOrWhiteSpace(title))
             return;
-        PersistentEngine?.RenameThread(thread.ThreadId, title.Trim());
-        ReplaceSidebarThread(thread with { Title = title.Trim() });
+        // A menu may hold a snapshot from before the latest turn arrived.
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null) return;
+        var nextTitle = title.Trim();
+        PersistentEngine?.RenameThread(current.ThreadId, nextTitle);
+        ReplaceSidebarThread(current with { Title = nextTitle });
     }
 
     public void SetPinned(ThreadRecord thread, bool pinned)

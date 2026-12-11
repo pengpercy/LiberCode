@@ -210,6 +210,40 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task BranchSwitchPreservesAnIgnoredLocalFileTrackedByTheTarget()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "ignored-file-checkout"));
+        const string file = "local.settings";
+        const string target = "track-settings";
+        var localFile = Path.Combine(repository, file);
+        await File.WriteAllTextAsync(Path.Combine(repository, ".gitignore"), file + "\n");
+        await GitAsync(repository, "add", ".gitignore");
+        await GitAsync(repository, "commit", "-qm", "ignore developer-local settings");
+        await GitAsync(repository, "switch", "-c", target);
+        await File.WriteAllTextAsync(localFile, "branch default\n");
+        await GitAsync(repository, "add", "-f", "--", file);
+        await GitAsync(repository, "commit", "-qm", "add shared branch settings");
+        await GitAsync(repository, "switch", "main");
+        await File.WriteAllTextAsync(localFile, "local settings to preserve\n");
+        await GitAsync(repository, "check-ignore", "--", file);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var git = new GitWorkspaceService();
+        var refused = await git.SwitchBranchWhenIdleAsync(repository, target, () => [], () => true, timeout.Token);
+        Assert.True(!refused.Switched && refused.LocalChangesWouldBeOverwritten,
+            "Switching branches must not silently overwrite ignored developer-local files.");
+        Assert.True(refused.GetType().GetProperty("UntrackedFilesWouldBeOverwritten")?.GetValue(refused) is true);
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("local settings to preserve\n", await File.ReadAllTextAsync(localFile, timeout.Token));
+        Assert.DoesNotContain(file, refused.ToString(), StringComparison.Ordinal);
+        var saved = Path.Combine(_root, "saved settings");
+        File.Move(localFile, saved);
+        Assert.True((await git.SwitchBranchWhenIdleAsync(repository, target, () => [], () => true, timeout.Token)).Switched);
+        Assert.Equal(target, await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("branch default\n", await File.ReadAllTextAsync(localFile, timeout.Token));
+        Assert.Equal("local settings to preserve\n", await File.ReadAllTextAsync(saved, timeout.Token));
+    }
+
+    [Fact]
     public async Task MissingBranchNeverChecksOutADirtyFileOfTheSameName()
     {
         var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));

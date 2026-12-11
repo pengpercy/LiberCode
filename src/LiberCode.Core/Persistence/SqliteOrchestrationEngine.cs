@@ -407,7 +407,13 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 reader.GetBoolean(5), reader.IsDBNull(6) ? null : reader.GetInt32(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
                 reader.IsDBNull(8) ? null : reader.GetString(8))
-            { SettledAt = reader.IsDBNull(9) ? null : DateTimeOffset.Parse(reader.GetString(9), CultureInfo.InvariantCulture) });
+            {
+                // This timestamp is auxiliary: an old unreadable value must not
+                // erase the explicit settled state or block other sidebar rows.
+                SettledAt = !reader.IsDBNull(9) &&
+                    DateTimeOffset.TryParse(reader.GetString(9), CultureInfo.InvariantCulture, DateTimeStyles.None, out var settledAt)
+                    ? settledAt : null
+            });
         }
         return states;
     }

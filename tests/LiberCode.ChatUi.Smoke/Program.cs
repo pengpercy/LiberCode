@@ -122,6 +122,7 @@ if (only == "native-worktree-cleanup-activity")
 if (only == "native-sidebar-menu-keyboard-request")
 {
     ChatControlChecks.T3NativeSidebarRenameFocus(keyboardRequest: true);
+    ChatControlChecks.T3SidebarStableNavigation();
     return 0;
 }
 if (only == "native-sidebar-menu-levels")

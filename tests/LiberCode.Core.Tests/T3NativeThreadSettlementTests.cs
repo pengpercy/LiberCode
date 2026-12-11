@@ -44,6 +44,44 @@ public sealed class T3NativeThreadSettlementTests
     }
 
     [Fact]
+    public void UnreadableSettlementTimeDoesNotHideSettledOrHealthySidebarRows()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-settlement-legacy-value-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            using var store = new SqliteOrchestrationEngine(path);
+            var damaged = store.CreateThread("p", "Fixture", "Damaged metadata", Selection).ThreadId;
+            var healthy = store.CreateThread("p", "Fixture", "Valid metadata", Selection).ThreadId;
+            var settled = new ThreadUiState(true, true, false, null, false, 7, "fixture", null) { SettledAt = Now };
+            var healthyState = settled with { IsPinned = false, SortIndex = 3, SettledAt = Now.AddHours(-1) };
+            store.WriteThreadUiStates([new(damaged, settled), new(healthy, healthyState)]);
+
+            using var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+            raw.Open();
+            using var sql = raw.CreateCommand();
+            const string oldValue = "unreadable legacy timestamp";
+            sql.CommandText = "UPDATE thread_ui_state SET settled_at = $value WHERE thread_id = $thread;";
+            sql.Parameters.AddWithValue("$value", oldValue);
+            var id = sql.Parameters.AddWithValue("$thread", damaged);
+            Assert.Equal(1, sql.ExecuteNonQuery());
+            sql.Parameters.RemoveAt("$value");
+            sql.CommandText = "SELECT settled_at FROM thread_ui_state WHERE thread_id = $thread;";
+            id.Value = healthy;
+            var healthyRaw = Assert.IsType<string>(sql.ExecuteScalar());
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            var restored = reopened.ReadThreadUiStates();
+            Assert.Equal(settled with { SettledAt = null }, restored[damaged]);
+            Assert.Equal(healthyState, restored[healthy]);
+            Assert.Equal(healthyRaw, sql.ExecuteScalar());
+            id.Value = damaged;
+            Assert.Equal(oldValue, sql.ExecuteScalar());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void ActiveThreadCannotRecoverOrPersistAStaleSettlementTimestamp()
     {
         var root = Directory.CreateTempSubdirectory("libercode-settlement-timestamps-");

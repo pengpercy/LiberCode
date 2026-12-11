@@ -397,6 +397,10 @@ public sealed partial class MainWindowViewModel
             {
                 DetailsGitFeedback = UiText.T("工作区状态已变更，未切换分支。请重试。");
             }
+            else if (result.UntrackedFilesWouldBeOverwritten)
+            {
+                DetailsGitFeedback = UiText.T("切换分支会覆盖本地未跟踪的文件。请先将冲突文件移走，再重试。");
+            }
             else if (result.LocalChangesWouldBeOverwritten)
             {
                 DetailsGitFeedback = UiText.T("本地改动会被覆盖，未切换分支。请先提交或储藏改动，再重试。");

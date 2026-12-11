@@ -43,6 +43,7 @@ public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, 
 {
     public int? ExitCode { get; init; }
     public int? StandardErrorByteLength { get; init; }
+    public bool UntrackedFilesWouldBeOverwritten { get; init; }
 }
 
 public sealed class GitWorkspaceService(ProjectMachine? machine = null)
@@ -97,16 +98,19 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         // dropdown, the same string must never restore an edited file.
         if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-') || branch.StartsWith("@{", StringComparison.Ordinal))
             return new(false);
-        var (code, _, error) = await _machine.RunAsync(directory, "git", ["switch", "--no-guess", "--", branch], ct,
+        var (code, _, error) = await _machine.RunAsync(directory, "git", ["switch", "--no-guess", "--no-overwrite-ignore", "--", branch], ct,
             environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
         if (code == 0) return new(true);
         // Keep only structured recovery information. Git's text can
         // include user paths, arguments and arbitrary hook diagnostics.
-        var wouldOverwrite = error.Split('\n').Any(line =>
-            line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal) ||
+        var diagnosticLines = error.Split('\n');
+        var untrackedWouldBeOverwritten = diagnosticLines.Any(line =>
             line.StartsWith("error: The following untracked working tree files would be overwritten by checkout:", StringComparison.Ordinal));
+        var wouldOverwrite = untrackedWouldBeOverwritten || diagnosticLines.Any(line =>
+            line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal));
         return new(false, LocalChangesWouldBeOverwritten: wouldOverwrite)
         {
+            UntrackedFilesWouldBeOverwritten = untrackedWouldBeOverwritten,
             ExitCode = code,
             StandardErrorByteLength = System.Text.Encoding.UTF8.GetByteCount(error)
         };

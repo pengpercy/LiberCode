@@ -38,5 +38,17 @@ internal static partial class ChatControlChecks
         Require(changes.Count == 0 && model.RecentThreads
             .Select((row, index) => ReferenceEquals(row, unreadRows[index])).All(same => same),
             "replaying the same passive unread indicator does not remount navigation");
+
+        var stale = model.Threads.Single(thread => thread.ThreadId == b.ThreadId);
+        var arrived = new ChatTurnRecord("late-rename-fixture", "First user request", "Latest answer",
+            Selection.Driver.ToString(), Selection.ModelId, "", "", [], []);
+        var fresh = stale with { Turns = [arrived], Status = ThreadStatus.Completed, IsPinned = true };
+        model.Threads[model.Threads.IndexOf(stale)] = fresh;
+        model.ActiveThread = fresh;
+        model.RenameThread(stale, "Updated fixture title");
+        var renamed = model.Threads.Single(thread => thread.ThreadId == b.ThreadId);
+        Require(renamed.Title == "Updated fixture title" && renamed.IsPinned && renamed.Status == ThreadStatus.Completed &&
+            renamed.Turns.SequenceEqual([arrived]) && model.ActiveThread == renamed,
+            "a native title change preserves the latest transcript, status and pin despite a stale sidebar record");
     }
 }

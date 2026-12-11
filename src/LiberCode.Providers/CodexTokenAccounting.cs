@@ -27,8 +27,13 @@ internal sealed class CodexTokenAccounting(string threadId, string turnId)
         var nextTotal = Read(usage.Field("total"));
         var response = Read(usage.Field("last"));
         if (response == Empty && nextTotal == Empty) return;
-        // Repeated totals do not charge the latest response twice.
-        if (total is { } previous && previous != Empty && nextTotal == previous && response == last) return;
+        var reportedWindow = ReadCount(usage, "modelContextWindow");
+        // Deduplicate counters independently of an explicit capacity correction.
+        if (total is { } previous && previous != Empty && nextTotal == previous && response == last)
+        {
+            if (reportedWindow is > 0) window = reportedWindow;
+            return;
+        }
         var delta = total is { } prior && nextTotal != Empty && !CountersReset(prior, nextTotal)
             ? new CodexTokenCounts(
                 Delta(prior.Input, nextTotal.Input, response.Input),
@@ -45,8 +50,7 @@ internal sealed class CodexTokenAccounting(string threadId, string turnId)
             : delta;
         total = nextTotal;
         last = response;
-        window = ReadCount(usage, "modelContextWindow");
-        if (window == 0) window = null;
+        window = reportedWindow is > 0 ? reportedWindow : null;
     }
 
     public CodexTurnUsage? Report(bool completed) => observed is { } measured

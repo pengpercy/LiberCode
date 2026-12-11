@@ -229,8 +229,19 @@ internal static partial class ChatControlChecks
                 workspace.DownloadUpdateCommand.Execute(null);
                 Pump(100);
                 Require(attempts == 1 && workspace.IsDownloadingUpdate, "the first update preparation is active");
+                var statusChanges = 0;
+                workspace.PropertyChanged += (_, change) =>
+                {
+                    if (change.PropertyName == nameof(MainWindowViewModel.UpdateStatusText)) statusChanges++;
+                };
                 workspace.CancelUpdateDownloadCommand.Execute(null);
                 Require(firstToken.IsCancellationRequested, "the user cancelled before the pending receipt");
+                Require(statusChanges > 0 && workspace.IsDownloadingUpdate && !first.Task.IsCompleted &&
+                    !workspace.CancelUpdateDownloadCommand.CanExecute(null) &&
+                    !workspace.DownloadUpdateCommand.CanExecute(null) &&
+                    (workspace.UpdateStatusText is "正在取消下载…" or "Cancelling download…") &&
+                    workspace.UpdatePillText == workspace.UpdateStatusText,
+                    "The update card must acknowledge cancellation while the old transfer is still settling.");
                 if (cancelledTransportFails)
                     first.SetException(new HttpRequestException("inert cancelled transport result", null,
                         System.Net.HttpStatusCode.ServiceUnavailable));

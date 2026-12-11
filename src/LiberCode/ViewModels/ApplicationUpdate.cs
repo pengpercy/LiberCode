@@ -49,6 +49,8 @@ public sealed partial class MainWindowViewModel
     public string UpdateReleaseNotes => ReleaseNotesPresentation.VisibleMarkdown(_pendingUpdate?.ReleaseNotes ?? "");
     public bool UpdateMotionEnabled => _updateMotionEnabled ?? (!OperatingSystem.IsMacOS() || !MacAppearance.PrefersReducedMotion());
     public bool IsDownloadingUpdate => _updatePhase == UpdatePhase.Downloading;
+    private bool IsCancellingUpdateDownload => IsDownloadingUpdate && _updateDownload?.IsCancellationRequested == true;
+    private bool CanCancelUpdateDownload => IsDownloadingUpdate && _updateDownload is { IsCancellationRequested: false };
     public bool IsPreparingUpdate => IsDownloadingUpdate && _updateDownloadProgress <= 0;
     public bool ShowUpdateProgress => IsDownloadingUpdate && (_updateDownloadProgress > 0 || UpdateMotionEnabled);
     public bool ShowUpdatePulse => _updatePhase == UpdatePhase.Checking && UpdateMotionEnabled;
@@ -73,6 +75,7 @@ public sealed partial class MainWindowViewModel
         : "有可用更新，点击查看详情");
     public string UpdatePillText => _updatePhase switch
     {
+        UpdatePhase.Downloading when IsCancellingUpdateDownload => UiText.T("正在取消下载…"),
         UpdatePhase.Downloading when !IsPreparingUpdate => $"↓ {UpdateProgressLabel}",
         UpdatePhase.Downloading => UiText.T("正在下载更新"),
         UpdatePhase.Ready => UiText.T("更新已就绪"),
@@ -91,6 +94,7 @@ public sealed partial class MainWindowViewModel
                 !UpdateService.TryReadSha256(candidate.Digest, out _) => "这个安装包没有可验证的摘要。请前往官方发布页手动下载。",
             UpdatePhase.Available when !UpdateCanDownload => "发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。",
             UpdatePhase.Available => "有稳定版可用，下载不会中断当前工作。",
+            UpdatePhase.Downloading when IsCancellingUpdateDownload => "正在取消下载…",
             UpdatePhase.Downloading => _updateDownloadProgress >= 99 ? "正在验证下载…" : "正在下载更新，你可以继续使用 LiberCode。",
             UpdatePhase.Ready when InstalledMacTarget is not null => "下载已验证。安装时会退出并重新打开 LiberCode。",
             UpdatePhase.Ready when MayOpenMacDiskImage => "下载已验证。请打开安装包，按 macOS 提示完成安装。",
@@ -388,11 +392,17 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsDownloadingUpdate))]
+    [RelayCommand(CanExecute = nameof(CanCancelUpdateDownload))]
     private void CancelUpdateDownload()
     {
+        if (!CanCancelUpdateDownload || _updateDownload is not { } download) return;
         _cancelledUpdateTag = _pendingUpdate?.TagName;
-        _updateDownload?.Cancel();
+        download.Cancel();
+        // Keep the transfer busy until it actually finishes, but acknowledge
+        // cancellation immediately and prevent another cancel or download.
+        OnPropertyChanged(nameof(UpdateStatusText));
+        OnPropertyChanged(nameof(UpdatePillText));
+        CancelUpdateDownloadCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
