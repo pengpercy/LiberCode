@@ -1177,6 +1177,16 @@ public sealed partial class MainWindowViewModel
             ReplaceSidebarThread(thread with { Status = status });
     }
 
+    private bool ShouldHoldQueueForLocalWorktree(ThreadRecord thread)
+    {
+        if (IsStaticPreview) return false;
+        var target = CaptureThreadWorkspaceTarget(thread);
+        if (target is not { Host: null, IsWorktree: true }) return false;
+        if (target.Path is not { } path || !Directory.Exists(path)) return true;
+        return _timelineWorkspace.TryGetValue(thread.ThreadId, out var observed) && observed.Target == target &&
+            observed.Phase is ThreadWorkspacePhase.Restoring or ThreadWorkspacePhase.Setup or ThreadWorkspacePhase.RecoveryFailed;
+    }
+
     private void TryRunNextQueuedPrompt(string threadId, bool manualStart = false)
     {
         if (IsOrchestrationClosing || !manualStart && UsageLimitBlocksAutomaticWork(threadId) ||
@@ -1191,6 +1201,12 @@ public sealed partial class MainWindowViewModel
             // A receipt is claimed before removing it from the visible queue and
             // before any external work. Started or cancelled receipts are not replayed.
             if (prompt.NeedsReview || prompt.NeedsContentReview || prompt.RequiresManualStart && !manualStart) return;
+            if (ShouldHoldQueueForLocalWorktree(nextThread))
+            {
+                if (manualStart && ActiveThread?.ThreadId == threadId)
+                    AttachmentFeedback = UiText.T("请先重试工作树设置。排队消息已保留，未发送。");
+                return;
+            }
             var canDispatch = TryClaimComposerQueueItem(threadId, prompt, out var deferred, out var claimedByAnotherWindow, out var modelChanged);
             if (deferred) return;
             if (canDispatch && prompt.Submission.ThreadDelivery is { } delivery)

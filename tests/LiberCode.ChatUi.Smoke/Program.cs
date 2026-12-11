@@ -589,6 +589,11 @@ if (only == "native-move-unsent-project-draft")
     ChatControlChecks.T3MoveUnsentProjectDraft();
     return 0;
 }
+if (only == "native-worktree-queue-hold")
+{
+    ChatControlChecks.NativeWorktreeQueueHold();
+    return 0;
+}
 if (only == "native-local-side-chat")
 {
     ChatControlChecks.T3LocalSideChat();

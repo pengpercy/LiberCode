@@ -8982,7 +8982,7 @@ f2b6a5b021b95853	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7279	part
 6716a179a855cd66	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7584	partial_verified	native-running-archive-guard	原生真实临时 SQLite 空闲父会话有活跃子项时阻止归档，无关会话不受影响，完成后可归档并保留记录；不含 T3 server dispatch receipt。
 c7795cbd205b49f3	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7705	gap_confirmed		ComposerQueueRecovery 按序恢复人工提示；无归档永久取消 preparing 运行、各投影及拒绝迟到事件。
 682f36c976e53522	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8295	partial_verified		恢复区分用户手动提示和线程消息；无完成后只释放 agent 项而让人类仍暂挂及再下一轮释放规则。
-cb1ea5976e436cbd	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8368	gap_confirmed		ThreadWorkspaceSettings 管理目录，ComposerQueueRecovery 负责消息；未联动工作树未就绪时保留队列并要求先重试设置。
+cb1ea5976e436cbd	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8368	partial_verified	native-worktree-queue-hold	真实本地 SQLite：已绑定的工作树路径丢失前确有尚未领取的排队项；自动和显式尝试保留同一未领取凭据，显式提示重试准备，另一会话照常发出。未覆盖从未创建、空路径的上游意图。
 76ae640a26711681	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9019	gap_confirmed		ThreadGoals 只有本机目标存取；无 Antigravity 目标暂停不支持时的专门拒绝以及无写入契约。
 510496835f635573	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9440	partial_verified		AgentOrchestration 失败唤醒可留待用户轮次，停止抑制后续；无保存未发送续跑、退避重试及停止撤回。
 57d2f86cf2b44f5e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9813	gap_confirmed		DelegationCoordinator 重启后将活跃委派视为中断；不保留原运行和消息并重新预约一次未接受提示。

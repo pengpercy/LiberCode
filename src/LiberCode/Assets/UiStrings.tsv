@@ -2065,3 +2065,4 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 草稿或项目已变化，没有移动或覆盖草稿。	The draft or project changed. No draft was moved or replaced.
 未能移动草稿，请重试。	The draft could not be moved. Try again.
 草稿已在另一窗口变更；当前输入未覆盖已保存草稿。	The draft changed in another window. The saved draft was not replaced.
+请先重试工作树设置。排队消息已保留，未发送。	Retry worktree setup first. The queued message was kept and was not sent.
