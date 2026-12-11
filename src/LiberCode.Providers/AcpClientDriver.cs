@@ -999,10 +999,14 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     var exit = driver == ProviderDriverKind.Antigravity && status.GetString() == "completed" &&
                         WorkField("kind") == "execute" && WorkField("toolCallId") is { Length: > 0 and <= 512 }
                         ? update.Field("rawOutput").Field("exit_code") : default;
-                    var nonzeroExit = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var exitCode) && exitCode != 0;
+                    int? commandExitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var exitCode)
+                        ? exitCode : null;
                     return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
                         Detail: searchOutput ?? commandOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
-                        ToolFailed: status.GetString() is "failed" or "cancelled" || nonzeroExit);
+                        ToolFailed: status.GetString() is "failed" or "cancelled" || commandExitCode is not null and not 0)
+                    {
+                        CommandExitCode = commandExitCode,
+                    };
                 }
 
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String

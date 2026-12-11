@@ -988,7 +988,10 @@ public sealed partial class MainWindowViewModel
                 TimelineToolOutput.RetainTail(title, maxCharacters: 4096, maxLines: 50) ?? "", detail, timestamp,
                 CommandOutput: TimelineToolOutput.RetainTail(evt.Detail), ChangedFiles: changedFiles,
                 Lifecycle: !completed ? TurnActivityLifecycle.Running :
-                    evt.ToolFailed ? TurnActivityLifecycle.Failed : TurnActivityLifecycle.Completed);
+                    evt.ToolFailed ? TurnActivityLifecycle.Failed : TurnActivityLifecycle.Completed)
+            {
+                CommandExitCode = completed && kind == ActivityKind.Command ? evt.CommandExitCode : null,
+            };
             if (toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed))
                 model.SetLiveActivities(activities);
         }

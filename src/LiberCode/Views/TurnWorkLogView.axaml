@@ -129,6 +129,8 @@
                                         <Button Classes="soft" Content="{local:UiString '打开差异'}" HorizontalAlignment="Right" IsVisible="{Binding HasFile}"
                                                 Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).OpenDiffInRightPanelCommand}"
                                                 CommandParameter="{Binding File}" />
+                                        <TextBlock Text="{Binding CommandExitLabel}" IsVisible="{Binding HasCommandExitCode}"
+                                                   Classes="muted" FontSize="11.5" />
                                         <StackPanel IsVisible="{Binding HasCommandOutput}" Spacing="4">
                                             <Button Classes="ghost row workOutput" Command="{Binding ToggleOutputCommand}">
                                                 <Grid ColumnDefinitions="*,10" ColumnSpacing="6">

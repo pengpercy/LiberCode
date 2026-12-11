@@ -112,6 +112,7 @@ public sealed class ToolActivityProjection
             AddedLines = ChooseCount(before.AddedLines, incoming.AddedLines, preferIncoming),
             RemovedLines = ChooseCount(before.RemovedLines, incoming.RemovedLines, preferIncoming),
             CommandOutput = ChooseText(before.CommandOutput, incoming.CommandOutput, preferIncoming),
+            CommandExitCode = ChooseCount(before.CommandExitCode, incoming.CommandExitCode, preferIncoming),
             ChangedFiles = files,
             Lifecycle = MergeLifecycle(before.Lifecycle, incoming.Lifecycle),
         };

@@ -159,7 +159,11 @@ public sealed record TurnActivityItem(
     IReadOnlyList<string>? ChangedFiles = null, TurnActivityLifecycle Lifecycle = TurnActivityLifecycle.Unknown,
     ProviderTurnPlan? Plan = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MessageAttachment? GeneratedImage = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GeneratedImageSourceKey = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GeneratedImageSourceKey = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? CommandExitCode { get; init; }
+}
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
 {

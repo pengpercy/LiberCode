@@ -52,6 +52,7 @@ public sealed record ProviderStreamEvent(
     string? PromptReceiptId = null)
 {
     public string? ToolDisplayName { get; init; }
+    public int? CommandExitCode { get; init; }
 }
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);

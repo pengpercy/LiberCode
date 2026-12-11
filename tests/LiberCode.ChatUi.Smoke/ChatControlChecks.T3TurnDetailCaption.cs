@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -56,7 +57,39 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
 
+        CheckExitCaption();
+
         void Apply(string method, params object?[] values) => typeof(ChatTurnViewModel)
             .GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(turn, values);
+    }
+
+    private static void CheckExitCaption()
+    {
+        var item = new TurnActivityItem("fixture-exit", ActivityKind.Command, "fixture command", "", Time,
+            CommandOutput: "hello from passive terminal", Lifecycle: TurnActivityLifecycle.Failed);
+        typeof(TurnActivityItem).GetProperty("CommandExitCode")?.SetValue(item, 3);
+        var terminal = new ChatTurnViewModel(new ChatTurnRecord("exit-caption-fixture", "Prompt", "Answer", "Fixture",
+            "Offline", "", Time, [item], [], Execution: new(Selection, null, null), WorkLog: MakeWork(0)));
+        var log = new TurnWorkLogView { DataContext = terminal };
+        var window = new Window { Width = 610, Height = 480, Content = log };
+        window.Show();
+        try
+        {
+            Pump(125);
+            Click(window, log.FindControl<Button>("TurnWorkHeader")!, 240);
+            var group = log.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.Classes.Contains("workGroupHeader") && button.IsEffectivelyVisible);
+            if (group is not null) Click(window, group, 245);
+            var command = log.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && button.Classes.Contains("workStep") &&
+                button.DataContext is TurnActivityViewModel row && row.Item.Id == item.Id);
+            Click(window, command, 250);
+            var text = log.GetVisualDescendants().OfType<TextBlock>()
+                .Where(label => label.IsEffectivelyVisible).Select(label => label.Text).ToArray();
+            Require(text.Contains("hello from passive terminal") &&
+                text.Any(label => label is "Exit code: 3" or "退出码：3"),
+                "The command detail places the numeric exit status alongside the original terminal output.");
+        }
+        finally { window.Close(); }
     }
 }
