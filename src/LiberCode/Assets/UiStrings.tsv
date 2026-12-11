@@ -1283,6 +1283,8 @@ ACP v2 预览	ACP v2 Preview
 本地收尾失败。	Could not finalize this turn locally.
 未能准备本轮。	Could not prepare this turn.
 提供方执行失败。	The provider could not complete this turn.
+原 Claude 会话只有元数据，没有可恢复的消息。未发送消息；如需继续，请明确开启新上下文。	The original Claude conversation contains only metadata, with no messages to resume. Nothing was sent. To continue, explicitly start a new context.
+无法确认导入的原 Claude 会话有可恢复的历史。未发送消息；如需继续，请明确开启新上下文。	Could not confirm any resumable history for the imported Claude conversation. Nothing was sent. To continue, explicitly start a new context.
 待交接上下文	Context handoff pending
 正在交接上下文	Handing off context
 上下文交接未完成	Context handoff did not finish

@@ -374,6 +374,11 @@ if (only == "native-confirmation-cancel")
     ChatControlChecks.T3ConfirmationCancellationBoundary();
     return 0;
 }
+if (only == "native-claude-imported-resume-refusal")
+{
+    ChatControlChecks.ClaudeImportedResumeRefusal();
+    return 0;
+}
 if (only == "native-composer-inline-feedback")
 {
     ChatControlChecks.T3ComposerInlineFeedbackBoundary();

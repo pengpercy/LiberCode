@@ -198,6 +198,7 @@ public sealed partial class MainWindowViewModel
         var status = ThreadStatus.Completed;
         var hasSettledTurn = false;
         var finishedAsOwner = false;
+        var nativeResumeRefused = false;
         var pending = wakeTasks ?? (submission.FreshContextRequested || submission.ThreadDelivery?.FreshContext == true ||
             submission.SuppressAutomaticContinuation ? [] : PendingAgentResults(id));
         try
@@ -211,7 +212,8 @@ public sealed partial class MainWindowViewModel
                     if (!hasSettledTurn) status = ThreadStatus.Interrupted;
                     break;
                 }
-                var result = await RunProviderTurnAsync(thread, submission, selection, run, pending);
+                var result = await RunProviderTurnAsync(thread, submission, selection, run, pending,
+                    onResumeRefused: () => nativeResumeRefused = true);
                 if (!OwnsProviderRun(id, run)) break;
                 hasSettledTurn = true;
                 if (result == ThreadStatus.Completed)
@@ -220,7 +222,7 @@ public sealed partial class MainWindowViewModel
                     pending = [];
                 }
                 else status = result;
-                if (result == ThreadStatus.Interrupted || UsageLimitBlocksAutomaticWork(id)) break;
+                if (nativeResumeRefused || result == ThreadStatus.Interrupted || UsageLimitBlocksAutomaticWork(id)) break;
             }
         }
         finally
@@ -238,7 +240,7 @@ public sealed partial class MainWindowViewModel
         if (!finishedAsOwner) return ThreadStatus.Interrupted;
         RefreshUsageLimitBanner();
         InvalidateUsageLimitRecovery();
-        if (!submission.IsAgentWake && !submission.SuppressAutomaticContinuation && !_hostLifetime.IsCancellationRequested)
+        if (!nativeResumeRefused && !submission.IsAgentWake && !submission.SuppressAutomaticContinuation && !_hostLifetime.IsCancellationRequested)
         {
             // Stopping after the provider's terminal success preserves that reply,
             // but must still suppress automatic continuation of ordinary backlog.
@@ -253,6 +255,11 @@ public sealed partial class MainWindowViewModel
     }
 
     private sealed class TerminalUsageLimitException() : Exception;
+
+    private sealed class NativeResumeRefusedException(ProviderResumeRefusal refusal) : Exception
+    {
+        public ProviderResumeRefusal Refusal { get; } = refusal;
+    }
 
     private sealed class UnattendedScheduleInteractionException()
         : InvalidOperationException(UiText.T("后台任务需要人工确认，已拒绝并结束。"));
@@ -273,7 +280,8 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task<ThreadStatus> RunProviderTurnAsync(ThreadRecord thread, ComposerSubmission submission,
-        ModelSelection selection, CancellationTokenSource run, IReadOnlyList<DelegatedTaskRecord>? deliveredTasks = null)
+        ModelSelection selection, CancellationTokenSource run, IReadOnlyList<DelegatedTaskRecord>? deliveredTasks = null,
+        Action? onResumeRefused = null)
     {
         var id = thread.ThreadId;
         var token = run.Token;
@@ -332,6 +340,7 @@ public sealed partial class MainWindowViewModel
         var sharedContinuation = false;
         NativeFollowUpOwner? nativeFollowUpOwner = null;
         var started = false;
+        ProviderResumeRefusal? resumeRefusal = null;
         try
         {
             _preparingProviderExecutions[id] = selection;
@@ -588,7 +597,11 @@ public sealed partial class MainWindowViewModel
                     usingManagedPi && command == "compact",
                 CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null,
                 PiSessionScope: usingManagedPi ? scope : null,
-                MuseRecovery: museRecovery);
+                MuseRecovery: museRecovery)
+            {
+                ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
+                    checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId
+            };
             // A started portable attempt is still a barrier in the exact
             // instance's history; unverified readiness grants no shared group.
             sessionScope = supportsNative ? scope : null;
@@ -656,6 +669,9 @@ public sealed partial class MainWindowViewModel
                             usageLimitAnchor = new(sessionId!, exactScope, observedAt, thread.RuntimeMode, thread.InteractionMode,
                                 usageCredentialProof);
                         throw new TerminalUsageLimitException();
+                    case ProviderStreamEventKind.Error when selection.Driver == ProviderDriverKind.Claude &&
+                        evt.ResumeRefusal is ProviderResumeRefusal.EmptyClaudeTranscript or ProviderResumeRefusal.MissingImportedClaudeTranscript:
+                        throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
                     case ProviderStreamEventKind.ApprovalRequired when evt.Approval is { } approval:
@@ -825,6 +841,13 @@ public sealed partial class MainWindowViewModel
             status = ThreadStatus.Failed;
             AppDiagnostics.Event("conversation.provider.usage_limit");
         }
+        catch (NativeResumeRefusedException error)
+        {
+            status = ThreadStatus.Failed;
+            started = false;
+            resumeRefusal = error.Refusal;
+            onResumeRefused?.Invoke();
+        }
         catch (ComposerAttachmentPreparationException error)
         {
             status = ThreadStatus.Failed;
@@ -882,7 +905,8 @@ public sealed partial class MainWindowViewModel
             return ThreadStatus.Interrupted;
         }
 
-        var retainedSession = ProviderHandoffPlanner.RetainExactSession(reportedSessionId, requestedNativeSessionId,
+        var retainedSession = resumeRefusal is not null ? null :
+            ProviderHandoffPlanner.RetainExactSession(reportedSessionId, requestedNativeSessionId,
             carriesProvenExactAnchor, status);
         GitTurnCheckpoint? gitCheckpoint = null;
         if (status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
@@ -906,7 +930,10 @@ public sealed partial class MainWindowViewModel
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
             ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null,
             CodexUsage: model.Record.Execution?.CodexUsage, ClaudeUsage: model.Record.Execution?.ClaudeUsage, GitCheckpoint: gitCheckpoint,
-            MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null);
+            MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
+        {
+            ResumeRefusal = resumeRefusal
+        };
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)

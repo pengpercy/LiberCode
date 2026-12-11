@@ -193,6 +193,9 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MuseCredentialProof = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClaudeTurnUsage? ClaudeUsage = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProviderResumeRefusal? ResumeRefusal { get; init; }
+
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
 

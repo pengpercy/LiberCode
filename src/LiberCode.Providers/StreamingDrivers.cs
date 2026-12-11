@@ -53,6 +53,7 @@ public sealed record ProviderStreamEvent(
 {
     public string? ToolDisplayName { get; init; }
     public int? CommandExitCode { get; init; }
+    public ProviderResumeRefusal? ResumeRefusal { get; init; }
 }
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
@@ -88,7 +89,10 @@ public sealed record ProviderTurnRequest(
     Guid? NativeSteerRunId = null,
     Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null, bool RequireExactResume = false,
     LiberCode.Core.Mcp.OrchestratorMcpServer? CodexOrchestrator = null, string? PiSessionScope = null,
-    MuseMissingSessionRecovery? MuseRecovery = null);
+    MuseMissingSessionRecovery? MuseRecovery = null)
+{
+    public bool ImportedNativeSession { get; init; }
+}
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,
     string? PiCompactScope = null);
@@ -287,7 +291,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             }
         }
         var resumeId = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? request.ResumeSessionId : null;
-        if (request.RequireExactResume && resumeId is null)
+        if ((request.RequireExactResume || request.ImportedNativeSession) && resumeId is null)
         {
             yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
             yield break;
@@ -299,6 +303,20 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         }
         var query = await _liveQueries.TakeAsync(ticket, liveScope, resumeId);
         var warm = query is not null;
+        if (!warm && request.Launch?.Remote is null && resumeId is not null &&
+            await ClaudeResumeTranscript.CheckAsync(psi, resumeId, request.ImportedNativeSession, cancellationToken) is { } refusal)
+        {
+            // Do not send a new message under an empty imported identity or
+            // replace it automatically. The composer can offer a fresh context.
+            yield return new ProviderStreamEvent(ProviderStreamEventKind.Error,
+                refusal == ProviderResumeRefusal.EmptyClaudeTranscript
+                    ? "原 Claude 会话只有元数据，没有可恢复的消息。未发送消息；如需继续，请明确开启新上下文。"
+                    : "无法确认导入的原 Claude 会话有可恢复的历史。未发送消息；如需继续，请明确开启新上下文。")
+            {
+                ResumeRefusal = refusal
+            };
+            yield break;
+        }
         if (resumeId is not null)
         {
             psi.ArgumentList.Add("--resume");

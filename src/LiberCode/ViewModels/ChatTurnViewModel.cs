@@ -191,9 +191,16 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
     }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
-    public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Where(ShowLegacyNotice)
-        .Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
-    public bool HasTimelineNotices => Record.Notices?.Any(ShowLegacyNotice) == true;
+    private string? ResumeRefusalDetail => Record.Execution?.ResumeRefusal switch
+    {
+        ProviderResumeRefusal.EmptyClaudeTranscript => UiText.T("原 Claude 会话只有元数据，没有可恢复的消息。未发送消息；如需继续，请明确开启新上下文。"),
+        ProviderResumeRefusal.MissingImportedClaudeTranscript => UiText.T("无法确认导入的原 Claude 会话有可恢复的历史。未发送消息；如需继续，请明确开启新上下文。"),
+        _ => null
+    };
+    public IReadOnlyList<TimelineNotice> TimelineNotices => ResumeRefusalDetail is { } refusal
+        ? [new TimelineNotice(new(TurnNoticeKind.Failed, refusal))]
+        : Record.Notices?.Where(ShowLegacyNotice).Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
+    public bool HasTimelineNotices => ResumeRefusalDetail is not null || Record.Notices?.Any(ShowLegacyNotice) == true;
     private bool ShowLegacyNotice(TurnNotice notice) =>
         (!(IsUsageLimitFailure || ShowProviderRetry) || notice.Kind != TurnNoticeKind.Failed) &&
         // The run divider is the sole projection of a stop result, including

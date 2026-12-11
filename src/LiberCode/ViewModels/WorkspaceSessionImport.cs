@@ -184,7 +184,10 @@ public sealed partial class MainWindowViewModel
     private static ProviderSessionCheckpoint? ImportedCheckpoint(ThreadRecord thread, IReadOnlyList<ChatTurnRecord> history,
         ProviderInstanceInfo provider, ProviderLaunch launch, string directory, string scope)
     {
-        if (thread.ImportedConversation is not { } imported || history.LastOrDefault()?.TurnId != imported.LastImportedTurn ||
+        // A typed refusal leaves the user's input visible, but it was never
+        // sent and must not move the anchor off the imported conversation.
+        var last = history.LastOrDefault(turn => turn.Execution is not { Started: false, ResumeRefusal: not null });
+        if (thread.ImportedConversation is not { } imported || last?.TurnId != imported.LastImportedTurn ||
             imported.InstanceId != provider.InstanceId || imported.Host != (launch.Remote?.Host ?? "") ||
             imported.ConfiguredHome != (provider.Configuration?.HomePath ?? "") ||
             !ProviderSessionCheckpoint.IsNativeSessionId(imported.SessionId))
