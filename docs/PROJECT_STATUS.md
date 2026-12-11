@@ -4006,3 +4006,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - selfUpdate.test.ts:323, partial: a different official release is rejected promptly while a download in that installer cache owns the selection. Same-artifact callers still share a verified on-disk result.
 - Local fake HTTP holds a live official download and verifies no other release starts until the owner finishes. The native update card reports the busy case without changing the existing installation or leaving stale error copy after retry.
+
+### W585: Find stable updates beyond a full nightly release page
+
+- selfUpdate.test.ts:267, partial: native official update checks query the latest full GitHub release only when the first complete results page has no valid stable tags, and reapply the ordinary tag, version and package checks. Managed mirror behavior is not claimed.
+- Offline fake HTTP verifies a stable offer with ten nightly entries, while a short list, prerelease fallback, older release, and missing stable offer do not change existing install or download state.

@@ -58,6 +58,7 @@ public sealed record GitHubReleaseDto(
 
 [JsonSerializable(typeof(List<GitHubReleaseDto>))]
 [JsonSerializable(typeof(GitHubReleaseDto))]
+[JsonSerializable(typeof(GitHubReleaseDto))]
 public partial class UpdateJsonContext : JsonSerializerContext;
 
 public sealed record AvailableUpdate(
@@ -110,15 +111,31 @@ public sealed class UpdateService : IDisposable
 
     public async Task<AvailableUpdate?> CheckForUpdateAsync(Version currentVersion, CancellationToken ct = default)
     {
-        var url = $"https://api.github.com/repos/{_repoSlug}/releases?per_page=10";
-        using var response = await _apiClient.GetAsync(url, ct).ConfigureAwait(false);
+        const int pageSize = 10;
+        var url = $"https://api.github.com/repos/{_repoSlug}/releases";
+        using var response = await _apiClient.GetAsync($"{url}?per_page={pageSize}", ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var releases = await JsonSerializer.DeserializeAsync(stream, UpdateJsonContext.Default.ListGitHubReleaseDto, ct).ConfigureAwait(false);
         var latest = SelectBestUpdate(releases, currentVersion);
+        GitHubReleaseDto? fallback = null;
+        // A whole page of drafts, nightly, or invalid tags is not evidence
+        // that the repository has no stable release.
+        if (latest is null && releases is { Count: >= pageSize } &&
+            releases.All(release => !TryReadPublishedStableVersion(release, out _)))
+        {
+            using var stableResponse = await _apiClient.GetAsync($"{url}/latest", ct).ConfigureAwait(false);
+            if (stableResponse.StatusCode == HttpStatusCode.NotFound) return null;
+            stableResponse.EnsureSuccessStatusCode();
+            await using var stableStream = await stableResponse.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            fallback = await JsonSerializer.DeserializeAsync(stableStream, UpdateJsonContext.Default.GitHubReleaseDto, ct).ConfigureAwait(false);
+            if (fallback is not null)
+                latest = SelectBestUpdate([fallback], currentVersion);
+        }
         if (latest is null) return null;
-        var assets = releases!.FirstOrDefault(release => release.TagName == latest.TagName)?.Assets;
+        var assets = fallback is not null ? fallback.Assets
+            : releases!.FirstOrDefault(release => release.TagName == latest.TagName)?.Assets;
         var matching = (assets ?? []).Select(asset => (Asset: asset, Package: UpdatePackage.ForRelease(latest.Version, asset.Name)))
             .Where(item => item.Package?.MatchesCurrentPlatform() == true &&
                 AllowsOfficialAssetLocation(latest with { MatchedAsset = item.Asset }))
@@ -485,12 +502,9 @@ public sealed class UpdateService : IDisposable
         var installed = CompareKey(currentVersion);
         foreach (var rel in releases)
         {
-            if (rel.Draft || rel.Prerelease)
-                continue;
             // Do not let a higher malformed tag hide an offer that the
             // existing canonical release/asset checks would actually allow.
-            if (rel.TagName is { } tag && Version.TryParse(tag.TrimStart('v', 'V'), out var ver) &&
-                IsCanonicalTag(tag, ver) && CompareKey(ver) > installed)
+            if (TryReadPublishedStableVersion(rel, out var ver) && CompareKey(ver) > installed)
                 candidates.Add((ver, rel));
         }
 
@@ -500,6 +514,18 @@ public sealed class UpdateService : IDisposable
         var best = candidates.OrderByDescending(c => c.Version).First();
         var asset = MatchAssetForPlatform(best.Release.Assets, osHint, archHint);
         return new AvailableUpdate(best.Version, best.Release.TagName, best.Release.Body ?? string.Empty, best.Release.HtmlUrl, asset);
+    }
+
+    private static bool TryReadPublishedStableVersion(GitHubReleaseDto release, out Version version)
+    {
+        if (!release.Draft && !release.Prerelease && release.TagName is { } tag &&
+            Version.TryParse(tag.TrimStart('v', 'V'), out var parsed) && IsCanonicalTag(tag, parsed))
+        {
+            version = parsed;
+            return true;
+        }
+        version = new Version(0, 0, 0);
+        return false;
     }
 
     // Compare a two-part version as x.y.0 without changing the release's package identity.

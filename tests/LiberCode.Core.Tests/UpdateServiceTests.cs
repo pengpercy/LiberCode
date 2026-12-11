@@ -244,6 +244,66 @@ public sealed class UpdateServiceTests
     }
 
     [Fact]
+    public async Task StableReleaseRemainsVisibleWhenTheListPageIsAllNightly()
+    {
+        var handler = new StableReleasePageHandler(10, "v1.2.4", prereleaseFallback: false);
+        using var updater = new UpdateService(handler);
+        var offered = await updater.CheckForUpdateAsync(new Version(1, 2, 3));
+        Assert.True(offered?.TagName == "v1.2.4",
+            "A full page of nightly entries does not hide the newer official stable release.");
+        Assert.Equal(new[] { "releases?per_page=10", "releases/latest" }, handler.Requests);
+        Assert.Equal("Stable fixture", offered!.ReleaseNotes);
+    }
+
+    [Theory]
+    [InlineData(9, "v1.2.4", false, 1)]
+    [InlineData(10, "v1.2.4-nightly.1", true, 2)]
+    [InlineData(10, "v1.2.3", false, 2)]
+    [InlineData(10, null, false, 2)]
+    public async Task StableFallbackDoesNotOfferNightlyOrDowngrade(int entries, string? fallback, bool prerelease, int requests)
+    {
+        var handler = new StableReleasePageHandler(entries, fallback, prerelease);
+        using var updater = new UpdateService(handler);
+        Assert.Null(await updater.CheckForUpdateAsync(new Version(1, 2, 3)));
+        Assert.Equal(requests, handler.Requests.Count);
+    }
+
+    private sealed class StableReleasePageHandler(int count, string? fallback, bool prereleaseFallback) : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            const string prefix = "/repos/pengpercy/LiberCode/";
+            var uri = request.RequestUri!;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("api.github.com", uri.Host);
+            Assert.StartsWith(prefix, uri.PathAndQuery, StringComparison.Ordinal);
+            var path = uri.PathAndQuery[prefix.Length..];
+            Requests.Add(path);
+            return Task.FromResult(path switch
+            {
+                "releases?per_page=10" => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(Serialize(Enumerable.Range(1, count).Select(i =>
+                        Fixture($"v2.0.0-nightly.{i}", prerelease: true)).ToList()))
+                },
+                "releases/latest" when fallback is not null => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(Serialize([Fixture(fallback, prereleaseFallback)])[1..^1])
+                },
+                "releases/latest" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                _ => throw new InvalidOperationException("Unexpected fixture endpoint.")
+            });
+        }
+
+        private static GitHubReleaseDto Fixture(string tag, bool prerelease) => new(tag, null,
+            "Stable fixture", $"https://github.com/pengpercy/LiberCode/releases/tag/{tag}", false, prerelease, []);
+        private static byte[] Serialize(List<GitHubReleaseDto> releases) =>
+            JsonSerializer.SerializeToUtf8Bytes(releases, UpdateJsonContext.Default.ListGitHubReleaseDto);
+    }
+
+    [Fact]
     public async Task CheckForUpdateUsesPublishedRepositoryAndReportsHttpFailures()
     {
         using var updater = new UpdateService(new ReleaseErrorHandler());

@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Reflection;
+using Avalonia.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
+using LiberCode.Views;
 
 namespace LiberCode.ChatUi.Smoke;
 
@@ -11,6 +13,8 @@ internal static partial class ChatControlChecks
     internal static void LiveDiffComparisonBase()
     {
         var directory = Directory.CreateTempSubdirectory("libercode-diff-base-");
+        MainWindowViewModel? workspace = null;
+        Window? window = null;
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
@@ -28,30 +32,33 @@ internal static partial class ChatControlChecks
             File.WriteAllText(Path.Combine(unborn, "first.txt"), "first change\n");
             Git(unborn, "add", "--", "first.txt");
 
-            var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine(), staticPreview: true);
-            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
-            var type = typeof(MainWindowViewModel);
-            var request = type.GetField("_workspaceRequest", hidden)!;
-            var load = type.GetMethod("LoadStructuredDiffAsync", hidden)!;
-            Load(checkout);
-            Require(workspace.InspectorDiffFiles.Count == 1 &&
-                workspace.DiffTotalAddedLabel == "+1" && workspace.DiffTotalRemovedLabel == "-1",
+            var live = workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
+            var panel = new RightPanelTabs { DataContext = live };
+            window = new Window { Width = 700, Height = 560, Content = panel };
+            window.Show();
+            Load(checkout, "file.txt");
+            Require(live.InspectorDiffFiles.Count == 1 &&
+                live.DiffTotalAddedLabel == "+1" && live.DiffTotalRemovedLabel == "-1",
                 "live Git patch counts use the checked-out content");
-            Require(workspace.DiffCompareRef == "HEAD",
+            Require(live.DiffCompareRef == "HEAD",
                 "The live Diff heading names HEAD when its files compare with HEAD");
 
-            Load(unborn);
-            Require(workspace.InspectorDiffFiles.Count == 1 &&
-                workspace.DiffTotalAddedLabel == "+1" && workspace.DiffTotalRemovedLabel == "-0" &&
-                workspace.DiffCompareRef is "空树" or "Empty tree",
+            Load(unborn, "first.txt");
+            Require(live.InspectorDiffFiles.Count == 1 &&
+                live.DiffTotalAddedLabel == "+1" && live.DiffTotalRemovedLabel == "-0" &&
+                live.DiffCompareRef is "空树" or "Empty tree",
                 "the branch without a commit shows its staged file and names the empty base");
 
-            void Load(string path)
+            void Load(string path, string expectedFile)
             {
-                var current = (int)request.GetValue(workspace)! + 1;
-                request.SetValue(workspace, current);
-                Complete((Task)load.Invoke(workspace, [path, current])!);
-                Pump(100);
+                Require(AddLocalProjectFixture(live, path) is null, "the disposable checkout is selected");
+                if (!live.IsDiffTab) live.SelectInspectorTabCommand.Execute("Diff");
+                else live.RefreshDiffFilesCommand.Execute(null);
+                var stopwatch = Stopwatch.StartNew();
+                bool Loaded() => live.IsRightPanelOpen && live.IsDiffTab && !live.IsDiffLoading &&
+                    live.InspectorDiffFiles.Any(row => row.RelativePath == expectedFile);
+                while (!Loaded() && stopwatch.Elapsed < TimeSpan.FromSeconds(8)) Pump(10);
+                Require(Loaded(), "the displayed native Changes panel loads the expected checkout");
             }
 
             void Git(string at, params string[] args)
@@ -63,7 +70,13 @@ internal static partial class ChatControlChecks
                 Require(op.Result.ExitCode == 0, $"fixture Git succeeds: {op.Result.StdErr}");
             }
         }
-        finally { directory.Delete(recursive: true); }
+        finally
+        {
+            window?.Close();
+            if (workspace is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, null);
+            directory.Delete(recursive: true);
+        }
 
         static void Complete(Task task)
         {

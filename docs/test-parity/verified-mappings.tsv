@@ -9565,7 +9565,7 @@ f4e0d40e46529183	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRu
 a1af7718fd298b23	apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts	681	gap_confirmed		桌面有会话和轮次关联，但无 T3 给每个 CLI 后代进程登记线程身份并计入 agent 直到退出。
 405f2800c9ceaeb8	apps/server/src/cloud/selfUpdate.test.ts	222	gap_confirmed		MacAppUpdateInstaller 预检 app bundle 版本和身份；不把正在运行服务 launcher 协议版本传给 T3 staged runtime。
 a0ec744e5cbcc1ff	apps/server/src/cloud/selfUpdate.test.ts	241	gap_confirmed		桌面有用户更新设置；无 T3 受管策略关闭所有服务自更新的相同入口。
-76a8ec3f04b4848b	apps/server/src/cloud/selfUpdate.test.ts	267	partial_verified		本机选择官方桌面发布及匹配安装包；未覆盖 T3 服务器用户更新只切 stable、不使用 nightly 的请求规则。
+76a8ec3f04b4848b	apps/server/src/cloud/selfUpdate.test.ts	267	partial_verified	UpdateServiceTests.StableReleaseRemainsVisibleWhenTheListPageIsAllNightly; UpdateServiceTests.StableFallbackDoesNotOfferNightlyOrDowngrade	模拟官方发布接口验证：最近 10 条均为 nightly 时，补查最新稳定版；回退为 nightly、旧版本或找不到时不提示更新。未实现 T3 管理员策略与自定义镜像。
 79682384c71d9b81	apps/server/src/cloud/selfUpdate.test.ts	299	gap_confirmed		本机更新本来就在桌面；没有服务端遇到 desktop-managed 更新时把它交给桌面客户端的协定。
 83d31550632694ea	apps/server/src/cloud/selfUpdate.test.ts	323	partial_verified	UpdatePackageTests.CompetingReleaseInTheSameCacheFailsWhileFirstTransferIsHeld; native-update-competing-download	模拟 HTTP 和真实临时缓存验证：同一更新缓存的不同发行版不排队，立即报告正在下载。现有下载不受影响，可在结束后重试；同包请求继续共用已验证缓存。未覆盖 T3 服务 launcher。
 731d5e27326abe15	apps/server/src/cloud/selfUpdate.test.ts	343	partial_verified		桌面先准备和验证更新，等退出批准再交换；没有 T3 把 runtime 暂存后不请求服务 launcher 重启的同一状态。
