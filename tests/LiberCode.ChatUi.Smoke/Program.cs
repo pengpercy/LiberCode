@@ -372,6 +372,11 @@ if (only == "native-terminal-pending-focus")
     ChatControlChecks.TerminalPendingFocus();
     return 0;
 }
+if (only == "native-claude-changed-model-guide")
+{
+    ChatControlChecks.NativeClaudeChangedModelGuide();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

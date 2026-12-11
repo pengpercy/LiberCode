@@ -182,5 +182,134 @@ public sealed class ClaudeNativeSteerDeliveryTests : IDisposable
             item.Kind == ProviderStreamEventKind.PermissionNotice && item.Text.Contains("下一段")));
     }
 
+    [Theory]
+    [InlineData("accepted", NativeSteerOutcome.AcceptedInSession)]
+    [InlineData("rejected", NativeSteerOutcome.OutcomeUnknown)]
+    public async Task SwitchesSameLiveClaudeQueryBeforeOfferingOneGuide(string mode, NativeSteerOutcome expected)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var executable = await ExecutableFixture.WriteAsync(Path.Combine(_temp.FullName, "claude"), """
+            #!/usr/bin/env python3
+            import json
+            import os
+            import pathlib
+            import select
+            import sys
+            import time
+            def emit(**frame):
+                print(json.dumps(frame), flush=True)
+            def read():
+                data = bytearray()
+                for _ in range(8192):
+                    c = os.read(0, 1)
+                    if not c:
+                        raise RuntimeError('fixture input ended unexpectedly')
+                    if c == b'\n':
+                        frame = json.loads(data)
+                        with open('model-wire.ndjson', 'a') as out:
+                            out.write(json.dumps(frame) + '\n')
+                        return frame
+                    data.extend(c)
+                raise RuntimeError('fixture input exceeded limit')
+            def no_input():
+                assert not select.select([0], [], [], 0.15)[0], 'unacknowledged or rejected control let a frame through'
+            def ack(key, subtype='success'):
+                emit(type='control_response', response={'subtype': subtype, 'request_id': key, 'response': {}})
+            def wait_for(marker):
+                for _ in range(250):
+                    if pathlib.Path(marker).exists(): return
+                    time.sleep(0.02)
+                raise RuntimeError('fixture barrier not released: ' + marker)
+            session = '736d57b8-6a70-40e2-a0c1-44366c18414c'
+            mode = os.environ['STEER_FIXTURE_MODE']
+            assert '--replay-user-messages' in sys.argv
+            assert sys.argv[sys.argv.index('--model') + 1] == 'claude-opus-5-5'
+            init = read(); assert init['request']['subtype'] == 'initialize'
+            emit(type='system', subtype='init', session_id=session)
+            ack(init['request_id'])
+            first = read(); assert first['type'] == 'user'
+            original = first['uuid']
+            emit(type='command_lifecycle', session_id=session, command_uuid=original, state='started')
+            emit(type='stream_event', session_id=session, user_message_uuid=original, event={'delta':{'text':'Opus is running'}})
+            switch = read(); assert switch['request']['subtype'] == 'set_model'
+            assert switch['request']['model'] == 'claude-sonnet-4-6'
+            ack('foreign-model-ack')
+            no_input()
+            ack(switch['request_id'])
+            flags = read(); assert flags['request']['subtype'] == 'apply_flag_settings'
+            assert flags['request_id'] != switch['request_id']
+            assert flags['request']['settings'] == {'effortLevel':'high', 'fastMode':None, 'ultracode':None}
+            ack(switch['request_id'])
+            no_input()
+            ack(flags['request_id'], 'error' if mode == 'rejected' else 'success')
+            if mode == 'rejected':
+                wait_for('guide-settled')
+                no_input()
+                emit(type='result', session_id=session, user_message_uuid=original,
+                    subtype='success', result='original complete', is_error=False)
+            else:
+                guide = read()
+                assert guide['type'] == 'user' and guide['priority'] == 'next' and guide['session_id'] == session
+                assert guide['uuid'] != original
+                emit(type='command_lifecycle', session_id=session, command_uuid=guide['uuid'], state='started')
+                emit(type='result', session_id=session, user_message_uuids=[original,guide['uuid']],
+                    subtype='success', result='guided complete', is_error=False)
+            for line in sys.stdin:
+                raise RuntimeError('unexpected second guide')
+            """);
+        using var driver = new ClaudeCliDriver();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var registered = new TaskCompletionSource<ProviderNativeSteerRegistration>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = new ModelSelection("fixture", ProviderDriverKind.Claude, "claude-opus-5-5", "high");
+        var selected = running with { ModelId = "claude-sonnet-4-6" };
+        var runId = Guid.NewGuid();
+        var request = new ProviderTurnRequest(_temp.FullName, "Start the inert task", running, RuntimeMode.ApprovalRequired,
+            InteractionMode.Default, new(executable, [], new Dictionary<string, string>
+            { ["STEER_FIXTURE_MODE"] = mode, ["CLAUDE_CONFIG_DIR"] = _temp.FullName }),
+            ConversationOwnerId: "local-thread", NativeSteerRunId: runId,
+            RegisterNativeSteer: value => { if (value is not null) registered.TrySetResult(value); });
+        var events = new List<ProviderStreamEvent>();
+        var completion = ExecutableFixture.RunAsync(async () =>
+        {
+            await foreach (var evt in driver.ExecuteTurnAsync(request, deadline.Token))
+            {
+                events.Add(evt);
+                if (evt is { Kind: ProviderStreamEventKind.TextDelta, Text: "Opus is running" }) ready.TrySetResult();
+            }
+        });
+        try
+        {
+            var started = await Task.WhenAny(ready.Task, completion).WaitAsync(deadline.Token);
+            Assert.True(started == ready.Task, "The original exact Opus stream must be alive before guiding");
+            var active = await registered.Task.WaitAsync(deadline.Token);
+            Assert.Equal(Session, active.Identity.ThreadId);
+            Assert.Equal(runId, active.Identity.RunId);
+            var admission = new NativeSteerAdmission(active.Identity, new(selected, request.RuntimeMode, request.InteractionMode),
+                true, false, false, false);
+            var outcome = await active.Lease.TrySendAsync("Which model are you?", true, () => admission, deadline.Token);
+            Assert.Equal(expected, outcome);
+            if (mode == "rejected") Assert.False(active.Lease.IsAvailable);
+            File.WriteAllText(Path.Combine(_temp.FullName, "guide-settled"), "");
+            await completion.WaitAsync(deadline.Token);
+            var frames = File.ReadAllLines(Path.Combine(_temp.FullName, "model-wire.ndjson")).Select(line =>
+            {
+                using var doc = JsonDocument.Parse(line);
+                return doc.RootElement.Clone();
+            }).ToArray();
+            Assert.Equal(mode == "accepted" ? 5 : 4, frames.Length);
+            Assert.Equal("set_model", frames[2].GetProperty("request").GetProperty("subtype").GetString());
+            Assert.Equal("apply_flag_settings", frames[3].GetProperty("request").GetProperty("subtype").GetString());
+            if (mode == "accepted") Assert.Equal("Which model are you?", frames[4].GetProperty("message").GetProperty("content").GetString());
+            Assert.Equal(mode == "accepted" ? "guided complete" : "original complete",
+                Assert.Single(events, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error).Text);
+        }
+        finally
+        {
+            deadline.Cancel();
+            try { await completion; } catch (OperationCanceledException) when (deadline.IsCancellationRequested) { }
+        }
+    }
+
     public void Dispose() => _temp.Delete(recursive: true);
 }

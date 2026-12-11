@@ -8743,7 +8743,7 @@ acd8ff3767c4314e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4087	part
 632db0d44f22eb69	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	2090	partial_verified		ProviderAttachmentInput 支持图片 MIME 和字节、非图路径及普通提示；PDF 只有路径，无原生文档块和带附件引导的块序。
 95eb1ce099af610e	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6440	partial_verified		ClaudeModelCatalog 保留云路由别名或报告的第一方 ID；无活动查询切换、自定义同名别名的固定值及切回清理的完整顺序。
 514e17231450240c	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6814	partial_verified		StreamingDrivers 将模型、力度和思考纳入启动配置，ClaudeLiveQuery 将它们纳入租约比较；不能针对后台仍活跃的进程热更新允许字段。
-e6a605087ad55ebd	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6961	gap_confirmed		ComposerNativeFollowUp.CurrentAdmission 要求选项完全匹配活动轮次；不支持引导时应用新的模型或推理设置。
+e6a605087ad55ebd	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6961	verified	native-claude-changed-model-guide; ClaudeNativeSteerDeliveryTests.SwitchesSameLiveClaudeQueryBeforeOfferingOneGuide	真实本机协议确认运行中的 Opus 在同一查询内先切换 Sonnet，再收到选项回执后只发送一次引导。外来或过时回执不能放行；失败保留草稿，不排队，原任务仍可完成。
 5b117b4a7ea685ad	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	7254	partial_verified		ClaudeLiveQuery.Scope 同时绑定模型与 CLI 文件身份；不对应 CLI 更新后相同模型保留进程、只换模型才开新版。
 64f1eb6d28739de8	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12401	gap_confirmed		ClaudeLiveQuery.TryPark 看本地轮次结束和空闲确认，无识别未触发的会话内任务并保留会话的路径。
 4b384734dfa677ca	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	12569	partial_verified		ClaudeLiveQuery.Observe 识别后台任务通知，但后台事件会使 TryPark 拒绝保温，未保留待唤醒会话至原生唤醒结束。

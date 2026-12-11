@@ -133,16 +133,27 @@ public sealed partial class MainWindowViewModel
                 ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner) == false ||
                 !ReferenceEquals(owner.Registration, registration) ||
                 _activeProviderExecutions.GetValueOrDefault(threadId) is not { IsLocal: true, IsDirectComposerTurn: true } active ||
-                (active.Selection != selection &&
-                    (!registration.Lease.AcceptsRunningSelection(new(selection, active.RuntimeMode, active.InteractionMode)) ||
-                     active.Selection != (selection with { ServiceTier = active.Selection.ServiceTier }))) ||
                 active.RuntimeMode != submission.RuntimeCeiling ||
                 active.InteractionMode != submission.InteractionCeiling || IsMultiModel ||
                 (_pendingActions.ContainsKey(threadId) || _providerQuestions.ContainsKey(threadId)) || _settlementLabels.ContainsKey(threadId) ||
                 _delegations.ListByParent(threadId).Any(task => task.IsActive) ||
                 registration.PiCompactScope is { } piScope && !IsCurrentPiCompactScope(thread, selection, piScope))
                 return null;
-            return new(registration.Identity, new ComposerRunningTurn(selection, active.RuntimeMode, active.InteractionMode),
+            var proposed = new ComposerRunningTurn(selection, active.RuntimeMode, active.InteractionMode);
+            if (active.Selection != selection)
+            {
+                if (!registration.Lease.AcceptsRunningSelection(proposed)) return null;
+                if (active.Selection.Driver == ProviderDriverKind.Claude)
+                {
+                    if (ActiveThread?.ThreadId != threadId || IsOverlayOpen || CurrentSelection() != selection ||
+                        active.NativeSessionScope is not { Length: > 0 } claudeScope ||
+                        !IsCurrentClaudeResumeScope(thread, selection, claudeScope))
+                        return null;
+                }
+                else if (active.Selection != (selection with { ServiceTier = active.Selection.ServiceTier }))
+                    return null;
+            }
+            return new(registration.Identity, proposed,
                 IsLocal: true, HasPendingApproval: false, IsMultiModel: false, HasActiveChildren: false)
             {
                 ClientUserMessageId = clientMessageId

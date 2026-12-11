@@ -97,10 +97,8 @@ internal static partial class ChatControlChecks
                 Writes.Add(input);
                 return ValueTask.FromResult(new NativeSteerReceipt(identity.NativeTurnId));
             };
-            // The test-only candidate must also build with the legacy, exact-selection lease.
-            var constructor = typeof(NativeSteerLease).GetConstructors().Single();
-            var lease = (NativeSteerLease)constructor.Invoke(constructor.GetParameters().Length == 6
-                ? [identity, expected, true, send, true, true] : [identity, expected, true, send, true]);
+            var lease = new NativeSteerLease(identity, expected, true, send,
+                retainCorrelatedReceiptOnTerminal: true, allowsCodexFastSteer: true);
             request.RegisterNativeSteer!(new(identity, lease));
             yield return new(ProviderStreamEventKind.SessionIdentity, identity.ThreadId, NativeTurnId: identity.NativeTurnId);
             await Release.Task.WaitAsync(cancellationToken);

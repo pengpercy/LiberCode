@@ -493,8 +493,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, steerSession, steer.PromptUuid);
                     request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity,
                         new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode),
-                        true, (steerRequest, ct) => steer.SendAsync(steerRequest, input, authority.Disconnected, ct),
-                        retainCorrelatedReceiptOnTerminal: true)));
+                        true, (steerRequest, ct) => steer.SendAsync(steerRequest, input, authority.Disconnected, ct,
+                            () => owner.CanGrant(authority)),
+                        retainCorrelatedReceiptOnTerminal: true, allowsClaudeModelSteer: true)));
                     steerRegistered = true;
                 }
                 if (steer?.TakeAcceptance(line) == true)
@@ -557,7 +558,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                         try
                         {
                             await authority.IdleAfterTerminal.Task.WaitAsync(TimeSpan.FromMilliseconds(400), cancellationToken);
-                            keepSessionId = sessionId;
+                            if (steer?.MutableSettingsTouched != true) keepSessionId = sessionId;
                         }
                         catch (TimeoutException) { }
                     }
@@ -701,8 +702,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             if (steerRegistered) request.RegisterNativeSteer!(null);
             // Drain the per-turn cancellation callback before transferring ownership.
             await stop.DisposeAsync();
-            if (keepSessionId is not null && liveScope is not null && !cancellationToken.IsCancellationRequested &&
-                owner.TryPark(authority))
+            if (keepSessionId is not null && liveScope is not null && steer?.MutableSettingsTouched != true &&
+                !cancellationToken.IsCancellationRequested && owner.TryPark(authority))
                 await _liveQueries.StoreAsync(ticket, liveScope, keepSessionId, owner);
             else
             {

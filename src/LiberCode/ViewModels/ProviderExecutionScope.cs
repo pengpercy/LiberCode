@@ -45,7 +45,10 @@ public sealed partial class MainWindowViewModel
 
     private sealed record ProviderExecutionScope(
         ModelSelection Selection, RuntimeMode RuntimeMode, InteractionMode InteractionMode,
-        bool IsLocal, bool IsDirectComposerTurn, string? RemoteHost);
+        bool IsLocal, bool IsDirectComposerTurn, string? RemoteHost)
+    {
+        public string? NativeSessionScope { get; init; }
+    }
 
     internal HashSet<string> ActiveHostPressureTargets() => _activeProviderExecutions.Values
         .Select(execution => execution.RemoteHost).OfType<string>().ToHashSet(StringComparer.Ordinal);
