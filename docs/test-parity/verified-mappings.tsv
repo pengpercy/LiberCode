@@ -3048,7 +3048,7 @@ e1fbbfc9454aae69	packages/shared/src/paletteSearch.test.ts	234	partial_verified	
 1cf096dbdbc7b657	packages/shared/src/paletteSearch.test.ts	321	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生引号仅匹配连续完整词组；不新增 PR/分支语义。
 b839cb7d8a01bcb6	packages/shared/src/paletteSearch.test.ts	373	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生精确通过上游中文和日文检索样例。
 c6d4ba8a8194d163	packages/shared/src/paletteSearch.test.ts	378	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	NFC 与 NFD 会命中实际标题并映射源索引；不声称评分完全相同。
-18817731534ad2ec	packages/shared/src/paletteSearch.test.ts	407	gap_confirmed		未提供松散连写检索。
+18817731534ad2ec	packages/shared/src/paletteSearch.test.ts	407	verified	T3WorkspacePaletteSearchTests.JoinedQueryMatchesAdjacentWordsAndHighlightsBothRunsRatherThanInitials	精确复跑上游生成样例：fixsid 命中开头或中段 Fix sidebar、fsl 不作缩写搜索、无关标题不命中，且分开高亮 Fix 与 sid；直接匹配仍然优先。
 e063222234127acd	packages/shared/src/paletteSearch.test.ts	422	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生无关查询不显示结果；不重放跨源字段矩阵。
 8b6be6f0aa278d16	packages/shared/src/paletteSearch.test.ts	438	gap_confirmed		不索引外部环境标识和带编号引用。
 eccf912b466c6954	packages/shared/src/paletteSearch.test.ts	467	gap_confirmed		没有跨环境正文或使用信息合并。

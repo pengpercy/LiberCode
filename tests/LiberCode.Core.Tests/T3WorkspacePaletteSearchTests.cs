@@ -45,6 +45,21 @@ public sealed class T3WorkspacePaletteSearchTests
     }
 
     [Fact]
+    public void JoinedQueryMatchesAdjacentWordsAndHighlightsBothRunsRatherThanInitials()
+    {
+        var query = new ThreadSearchQuery("fixsid");
+        Assert.True(query.ScorePaletteTerm("Fix sidebar lag") >= 0,
+            "A joined full word and next prefix match the workspace palette title.");
+        Assert.True(query.ScorePaletteTerm("Feature: Fix sidebar lag") >= 0);
+        Assert.Equal(-1, query.ScorePaletteTerm("Unrelated work"));
+        Assert.Equal([new SearchSpan(0, 3), new SearchSpan(4, 3)], query.PaletteHighlightSpans("Fix sidebar lag"));
+        Assert.Equal([new SearchSpan(9, 3), new SearchSpan(13, 3)], query.PaletteHighlightSpans("Feature: Fix sidebar lag"));
+        Assert.Equal(-1, new ThreadSearchQuery("fsl").ScorePaletteTerm("Fix sidebar lag"));
+        Assert.Equal(-1, new ThreadSearchQuery("\"fixsid\"").ScorePaletteTerm("Fix sidebar lag"));
+        Assert.True(query.ScorePaletteTerm("fixsid") > query.ScorePaletteTerm("Fix sidebar lag"));
+    }
+
+    [Fact]
     public void HighlightUsesDisplayedSourceOffsetsAndIncludesTheDecomposedAccent()
     {
         Assert.Equal([new SearchSpan(3, 4), new SearchSpan(8, 6)],
