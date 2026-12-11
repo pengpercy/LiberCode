@@ -74,6 +74,47 @@ internal static partial class ChatControlChecks
             Recheck(8);
             Require(!active.UpdateHasVersion && !active.UpdateCanOpenDownload,
                 "an altered cache never stays ready on empty feed");
+
+            handler.Release = new("v99.2.0", null, null,
+                "https://github.com/pengpercy/LiberCode/releases/tag/v99.2.0", false, false, []);
+            Recheck(9);
+            Require(active.AvailableUpdateVersion == "v99.2.0", "the independent poll fixture has an available update");
+            var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            typeof(MainWindowViewModel).GetField("_updateTimer", hidden)!.SetValue(active, timer);
+            var lastCheck = typeof(MainWindowViewModel).GetField("_lastUpdateCheck", hidden)!;
+            var tick = typeof(MainWindowViewModel).GetMethod("OnBackgroundUpdateTick", hidden)!;
+            try
+            {
+                lastCheck.SetValue(active, DateTimeOffset.UtcNow.AddHours(-7));
+                handler.Fail = true;
+                Tick(10);
+                Require(timer.Interval == TimeSpan.FromMinutes(2) &&
+                        active.AvailableUpdateVersion == "v99.2.0" && !active.ShowUpdateRetryCheck,
+                    "A transient background update failure keeps the offer and schedules exactly one short retry.");
+                Tick(11);
+                Require(timer.Interval == TimeSpan.FromHours(6) && !active.ShowUpdateRetryCheck,
+                    "a failed retry resumes the ordinary cadence without repeating");
+                tick.Invoke(active, [timer, EventArgs.Empty]);
+                Pump(60);
+                Require(handler.Requests == 11, "an immediate follow-up tick does not issue another request");
+
+                lastCheck.SetValue(active, DateTimeOffset.UtcNow.AddHours(-7));
+                Tick(12);
+                handler.Fail = false;
+                Tick(13);
+                Require(timer.Interval == TimeSpan.FromHours(6) && active.AvailableUpdateVersion == "v99.2.0",
+                    "a recovered feed is accepted on the requested retry and then resumes normal cadence");
+            }
+            finally { timer.Stop(); }
+
+            void Tick(int count)
+            {
+                tick.Invoke(active, [timer, EventArgs.Empty]);
+                var wait = Stopwatch.StartNew();
+                while ((handler.Requests != count || !active.UpdateCanCheck) && wait.Elapsed < TimeSpan.FromSeconds(8))
+                    Pump(10);
+                Require(handler.Requests == count && active.UpdateCanCheck, "the fake background request finished");
+            }
         }
         finally
         {

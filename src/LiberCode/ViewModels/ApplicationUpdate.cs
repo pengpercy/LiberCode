@@ -13,6 +13,8 @@ public sealed partial class MainWindowViewModel
     private enum UpdatePhase { Idle, Checking, Current, Available, Downloading, Ready, Installing, CheckFailed, DownloadFailed }
     private const string AutoDownloadAppUpdatesKey = "appUpdates.autoDownload";
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
+    private static readonly TimeSpan UpdateRetryInterval = TimeSpan.FromMinutes(2);
+    private bool _backgroundUpdateRetryPending;
     private readonly UpdateService _updateService;
     private Func<AvailableUpdate, string, IProgress<double>?, CancellationToken, Task<string>> _getOrDownloadUpdateAsset;
     private readonly string _updateCacheDirectory;
@@ -153,14 +155,19 @@ public sealed partial class MainWindowViewModel
     private async void OnBackgroundUpdateTick(object? sender, EventArgs args)
     {
         if (_updateTimer is not { } timer) return;
-        if (timer.Interval != UpdateCheckInterval)
-        {
-            timer.Stop();
-            timer.Interval = UpdateCheckInterval;
-            timer.Start();
-        }
-        if (_lastUpdateCheck is null || DateTimeOffset.UtcNow - _lastUpdateCheck >= UpdateCheckInterval)
-            await RunUpdateCheckAsync(automatic: true);
+        var retry = _backgroundUpdateRetryPending;
+        _backgroundUpdateRetryPending = false;
+        SetUpdateTimerInterval(timer, UpdateCheckInterval);
+        if (retry || _lastUpdateCheck is null || DateTimeOffset.UtcNow - _lastUpdateCheck >= UpdateCheckInterval)
+            await RunUpdateCheckAsync(automatic: true, mayRetry: !retry);
+    }
+
+    private static void SetUpdateTimerInterval(DispatcherTimer timer, TimeSpan interval)
+    {
+        if (timer.Interval == interval) return;
+        timer.Stop();
+        timer.Interval = interval;
+        timer.Start();
     }
 
     internal void DisposeUpdater()
@@ -193,10 +200,15 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(CanExecute = nameof(UpdateCanCheck))]
     private Task CheckForUpdateAsync() => RunUpdateCheckAsync(automatic: false);
 
-    private async Task RunUpdateCheckAsync(bool automatic)
+    private async Task RunUpdateCheckAsync(bool automatic, bool mayRetry = false)
     {
         if (!UpdateCanCheck || IsStaticPreview || IsImportedPreview || _hostLifetime.IsCancellationRequested) return;
         if (automatic && _updatePhase == UpdatePhase.Ready) return;
+        if (!automatic && _backgroundUpdateRetryPending && _updateTimer is { } timer)
+        {
+            _backgroundUpdateRetryPending = false;
+            SetUpdateTimerInterval(timer, UpdateCheckInterval);
+        }
         LoadUpdatePreferences();
         _lastUpdateCheck = DateTimeOffset.UtcNow;
         var previousDownload = _downloadedUpdatePath;
@@ -276,9 +288,21 @@ public sealed partial class MainWindowViewModel
             if (notice == PreviousInstallAttemptNotice && previousDownload is not null &&
                 !HasRecentInstallAttempt(previousDownload, previousUpdate))
                 notice = null;
-            SetUpdatePresentation(previousDownload is null ? UpdatePhase.CheckFailed : UpdatePhase.Ready, notice);
+            var failurePhase = previousDownload is not null ? UpdatePhase.Ready
+                : automatic && previousUpdate is not null ? UpdatePhase.Available : UpdatePhase.CheckFailed;
+            SetUpdatePresentation(failurePhase, notice);
+            if (automatic && mayRetry && _updateTimer is { } backgroundTimer && IsTransientUpdateCheckFailure(exception))
+            {
+                _backgroundUpdateRetryPending = true;
+                SetUpdateTimerInterval(backgroundTimer, UpdateRetryInterval);
+            }
         }
     }
+
+    private static bool IsTransientUpdateCheckFailure(Exception error) =>
+        error is IOException or OperationCanceledException ||
+        error is HttpRequestException http && (http.StatusCode is not { } status ||
+            (int)status is 408 or >= 500 and <= 599);
 
     private Task<string?> FindVerifiedCachedUpdateAsync(AvailableUpdate update, CancellationToken cancellationToken) =>
         UpdateService.FindVerifiedCachedAssetAsync(update, Path.Combine(_updateCacheDirectory, update.Version.ToString()), cancellationToken);
