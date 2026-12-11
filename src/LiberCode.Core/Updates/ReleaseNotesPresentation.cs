@@ -16,9 +16,13 @@ public static class ReleaseNotesPresentation
         if (metadata <= 3) return notes;
         var totals = first.AsSpan(metadata + 5);
         var from = totals.IndexOf(" from ", StringComparison.Ordinal);
-        if (from <= 0 || !IsGeneratedCount(totals[..from], "change", "changes") ||
-            !IsGeneratedCount(totals[(from + 6)..], "contributor", "contributors"))
-            return notes;
+        if (from <= 0 || !IsGeneratedCount(totals[..from], "change", "changes")) return notes;
+        var contributors = totals[(from + 6)..];
+        // Some existing releases use "1 contributors". Older clients accepted it
+        // with the legacy sections, not as evidence of a modern generated summary.
+        var legacyContributorCount = contributors.SequenceEqual("1 contributors") &&
+            totals[..from].EndsWith(" changes", StringComparison.Ordinal);
+        if (!legacyContributorCount && !IsGeneratedCount(contributors, "contributor", "contributors")) return notes;
 
         var end = lines.Length - 1;
         while (end > 0 && string.IsNullOrWhiteSpace(lines[end])) end--;
@@ -41,7 +45,9 @@ public static class ReleaseNotesPresentation
 
             var summary = i + 1;
             while (summary < end && string.IsNullOrWhiteSpace(lines[summary])) summary++;
-            if (!(hasHighlights && hasFixes || HasModernGeneratedSummary(lines.AsSpan(1, i - 1))) ||
+            var generated = hasHighlights && hasFixes ||
+                !legacyContributorCount && HasModernGeneratedSummary(lines.AsSpan(1, i - 1));
+            if (!generated ||
                 !lines[summary].TrimEnd('\r').Equals("<summary>Full changelog</summary>", StringComparison.OrdinalIgnoreCase))
                 return notes;
 

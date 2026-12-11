@@ -21,6 +21,28 @@ public sealed class T3ReleaseNotesPresentationTests
     }
 
     [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void ExistingLegacyPluralContributorNotesStillHideTheDuplicateFullList(string newline)
+    {
+        var shown = "**v9.2.0** · 2 changes from 1 contributors\n" +
+            "## Highlights\n- Existing highlights\n## Fixes\n- Existing fix";
+        var body = shown + "\n\n<details>\n<summary>Full changelog</summary>\n- Raw duplicate\n</details>";
+        Assert.True(ReleaseNotesPresentation.VisibleMarkdown(body.Replace("\n", newline, StringComparison.Ordinal)) ==
+                    shown.Replace("\n", newline, StringComparison.Ordinal),
+            "A legacy highlights/fixes envelope with a single pluralized contributor still hides its folded duplicate.");
+    }
+
+    [Fact]
+    public void ModernLookingNotesWithALegacyPluralCountStayUnchanged()
+    {
+        const string notes = "**v9.2.0** · 2 changes from 1 contributors\n\n" +
+            "- **Modern note.** Looks like current generated prose.\n\n" +
+            "<details>\n<summary>Full changelog</summary>\n- Authored text\n</details>";
+        Assert.Same(notes, ReleaseNotesPresentation.VisibleMarkdown(notes));
+    }
+
+    [Theory]
     [InlineData("1 change from 1 contributor")]
     [InlineData("2 changes from 1 contributor")]
     [InlineData("1 change from 2 contributors")]
