@@ -503,8 +503,10 @@ public sealed partial class MainWindowViewModel
             CloseInspectorTab(tab);
     }
 
-    private async Task LoadStructuredDiffAsync(string root, int request, GitDiffBaseReference? basis, CancellationToken cancelled)
+    private async Task LoadStructuredDiffAsync(string root, int request,
+        Func<CancellationToken, Task<GitDiffBaseReference?>> readBasis, CancellationToken cancelled)
     {
+        GitDiffBaseReference? basis = null;
         Dispatcher.UIThread.Post(() =>
         {
             if (!cancelled.IsCancellationRequested && request == _workspaceRequest) IsDiffLoading = true;
@@ -519,6 +521,10 @@ public sealed partial class MainWindowViewModel
             }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancelled);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            // Resolving a configured base is part of the request. A vanished
+            // checkout must reach the same unavailable projection even when
+            // it is lost before that configuration probe can start Git.
+            basis = await readBasis(timeout.Token);
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
             var entries = snapshot.Entries;

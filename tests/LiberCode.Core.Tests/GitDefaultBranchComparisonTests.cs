@@ -55,6 +55,33 @@ public sealed class GitDefaultBranchComparisonTests : IDisposable
         Assert.DoesNotContain(await service.ListDiffBaseReferencesAsync(_root.FullName), choice => choice.IsDefault);
     }
 
+    [Fact]
+    public async Task OnlyAnExplicitlyConfiguredChangesBaseEnumeratesBranchRefs()
+    {
+        await SetupAsync();
+        await GitAsync("switch", "-c", "workspace-topic");
+        var calls = new List<string>();
+        var service = new GitWorkspaceService(new ProjectMachine(command: async (directory, executable, arguments, input, env, token) =>
+        {
+            calls.Add(arguments[0]);
+            return await ProjectMachine.Local.RunAsync(directory, executable, arguments, token, input, env);
+        }));
+
+        Assert.Null(await service.GetConfiguredChangesBaseAsync(_root.FullName));
+        Assert.DoesNotContain("for-each-ref", calls);
+
+        await GitAsync("config", "--local", "branch.workspace-topic.t3-merge-base-ref", "refs/remotes/origin/trunk");
+        calls.Clear();
+        var configured = await service.GetConfiguredChangesBaseAsync(_root.FullName);
+        Assert.Equal("refs/remotes/origin/trunk", configured?.FullName);
+        Assert.Single(calls, command => command == "for-each-ref");
+
+        await GitAsync("config", "--local", "branch.workspace-topic.t3-merge-base-ref", "refs/heads/missing-base");
+        await GitAsync("config", "--local", "branch.workspace-topic.t3-merge-base", "origin/trunk");
+        Assert.Equal("refs/remotes/origin/trunk", (await service.GetConfiguredChangesBaseAsync(_root.FullName))?.FullName);
+        Assert.False(File.Exists(Path.Combine(_root.FullName, ".git", "FETCH_HEAD")));
+    }
+
     private async Task SetupAsync(string defaultBranch = "trunk", bool hasRemoteHead = true)
     {
         await GitAsync("init", "-qb", defaultBranch);
