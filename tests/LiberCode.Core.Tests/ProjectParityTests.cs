@@ -465,6 +465,35 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task ExistingBranchRefusalDistinguishesPrimaryAndLinkedCheckout()
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "private primary checkout"));
+        await GitAsync(repo, "switch", "-c", "feature/primary");
+        var linked = Path.Combine(_root, "private linked checkout");
+        await GitAsync(repo, "worktree", "add", "-b", "feature/linked", linked, "main");
+        await File.WriteAllTextAsync(Path.Combine(linked, "tracked.txt"), "independent uncommitted edit");
+        var storage = Path.Combine(_root, "must not be allocated");
+        var manager = new WorktreeManager();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var first = await manager.CreateWorktreeAsync(linked, "feature/primary", worktreesRoot: storage,
+            ct: timeout.Token, existingBranch: true);
+        Assert.True(!first.Success && first.ErrorMessage?.Contains("already checked out in the main repository",
+            StringComparison.Ordinal) == true, "A branch in the main repository is identified even when launched from a linked checkout.");
+        var second = await manager.CreateWorktreeAsync(repo, "feature/linked", worktreesRoot: storage,
+            ct: timeout.Token, existingBranch: true);
+        Assert.True(!second.Success && second.ErrorMessage?.Contains("already checked out in another worktree",
+            StringComparison.Ordinal) == true, "An occupied linked branch gets a different safe diagnostic.");
+        Assert.DoesNotContain(repo, first.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain(linked, second.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.False(Directory.Exists(storage));
+        Assert.Equal("independent uncommitted edit", await File.ReadAllTextAsync(Path.Combine(linked, "tracked.txt")));
+        var service = new GitWorkspaceService();
+        Assert.Equal("feature/primary", await service.GetCurrentBranchAsync(repo, timeout.Token));
+        Assert.Equal("feature/linked", await service.GetCurrentBranchAsync(linked, timeout.Token));
+        Assert.Equal(2, (await service.ListWorktreesAsync(repo, timeout.Token)).Count);
+    }
+
+    [Fact]
     public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
     {
         var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));

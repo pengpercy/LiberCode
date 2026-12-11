@@ -63,7 +63,6 @@ public sealed class T3WorktreeKeyedLockTests : IDisposable
     public async Task AbandonedWaiterNeverMutatesAndActualGitFailureReleasesTheKey()
     {
         var source = await NewRepository("source");
-        await RequireGit(source, "branch", "fixture-clash");
         var gate = await Gate(source);
         var held = gate.Hold("fixture-clash");
         var failing = Add(gate.Manager(), source, "fixture-clash");
@@ -75,6 +74,7 @@ public sealed class T3WorktreeKeyedLockTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await dropped.WaitAsync(Deadline));
         Assert.True(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
         Assert.Equal(new[] { "fixture-clash" }, gate.Mutations);
+        await RequireGit(source, "branch", "fixture-clash");
         held.Release.SetResult();
         var failed = await failing.WaitAsync(Deadline);
         Assert.False(failed.Success);

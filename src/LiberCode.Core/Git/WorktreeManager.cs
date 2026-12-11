@@ -138,15 +138,21 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 return new(false, targetPath, safeBranch, patternFile.StdErr.Trim());
             patterns = patternFile.StdOut;
         }
-        await _machine.MakeDirectoryAsync(root, ct);
         var args = new List<string> { "worktree", "add" };
         if (patterns is not null) args.Add("--no-checkout");
         if (existingBranch)
         {
             var registered = await _git.ListWorktreesAsync(gitRoot, ct);
             foreach (var entry in registered.Where(entry => entry.Branch == safeBranch))
-                if (!_machine.SamePath(entry.Path, targetPath) || await _machine.DirectoryExistsAsync(entry.Path, ct))
-                    return new(false, targetPath, safeBranch, $"Branch {safeBranch} is already checked out.");
+            {
+                var present = await _machine.DirectoryExistsAsync(entry.Path, ct);
+                if (!present && _machine.SamePath(entry.Path, targetPath)) continue;
+                var primary = present && await IsPrimaryCheckoutAsync(gitRoot, entry.Path, ct);
+                return new(false, targetPath, safeBranch, primary
+                    ? $"Branch \"{safeBranch}\" is already checked out in the main repository."
+                    : present ? $"Branch \"{safeBranch}\" is already checked out in another worktree."
+                    : $"Branch \"{safeBranch}\" is still registered to another worktree.");
+            }
             if (registered.Any(entry => _machine.SamePath(entry.Path, targetPath) && entry.Branch == safeBranch))
                 args.Add("--force");
         }
@@ -157,6 +163,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         if (!string.IsNullOrWhiteSpace(baseRef))
             args.Add(baseRef);
 
+        await _machine.MakeDirectoryAsync(root, ct);
         var (code, _, stderr) = await RunGitAsync(gitRoot, args, ct);
         // A failed add does not prove which process owns a newly observed
         // registration. Do not remove anything until our own add has succeeded.
@@ -217,6 +224,25 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                     await DeleteNewBranchCoreAsync(gitRoot, safeBranch, expectedTip, cleanup.Token);
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
+        }
+    }
+
+    private async Task<bool> IsPrimaryCheckoutAsync(string repository, string checkout, CancellationToken token)
+    {
+        try
+        {
+            if (await _git.GetCommonGitDirectoryAsync(repository, token) is not { } expectedCommon)
+                return false;
+            var result = await ReadGitAsync(checkout,
+                ["rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir"], token);
+            var paths = result.StdOut.TrimEnd('\r', '\n').Split('\n').Select(path => path.TrimEnd('\r')).ToArray();
+            return result.ExitCode == 0 && paths.Length == 2 && paths.All(_machine.IsAbsolute) &&
+                _machine.SamePath(paths[0], paths[1]) && _machine.SamePath(paths[0], expectedCommon);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is (IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception))
+        {
+            return false;
         }
     }
 
