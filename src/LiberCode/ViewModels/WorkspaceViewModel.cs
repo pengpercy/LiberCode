@@ -679,15 +679,24 @@ public sealed partial class MainWindowViewModel
 
     internal Task<bool> SelectSidebarThread(ThreadRow row) => SelectThreadAfterDraftAsync(row.Thread, fromSidebar: true);
 
-    private async Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar)
+    private Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar)
     {
-        if (thread is null) return false;
+        if (thread is null) return Task.FromResult(false);
+        return SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == thread.ThreadId, () =>
+        {
+            SelectThread(thread, fromSidebar);
+            return true;
+        });
+    }
+
+    private async Task<bool> SelectWorkspaceDestinationAfterDraftAsync(Func<bool> isCurrent, Func<bool> commit)
+    {
         var selection = ++_threadSelectionRequest;
         // Choosing the current conversation cancels the pending destination
         // without rebuilding the editor while its save is still in progress.
-        if (ActiveThread?.ThreadId == thread.ThreadId && _threadSelectionFlush is not null)
+        if (isCurrent() && _threadSelectionFlush is not null)
             return true;
-        if (ActiveThread?.ThreadId != thread.ThreadId && IsInspectorTextEditing &&
+        if (!isCurrent() && IsInspectorTextEditing &&
             ActiveInspectorFile is { } active)
         {
             var owner = CaptureInspectorEditKey();
@@ -711,8 +720,7 @@ public sealed partial class MainWindowViewModel
                     _threadSelectionFlush = null;
             }
         }
-        SelectThread(thread, fromSidebar);
-        return true;
+        return commit();
     }
 
     internal event Action<string>? SidebarRouteRevealRequested;
@@ -1098,6 +1106,7 @@ public sealed partial class MainWindowViewModel
         SyncVisibleRows(RunningThreads, running, refreshLabels);
         SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);
         RefreshShelves(refreshLabels);
+        RefreshSidebarProjectDraftRows();
         RefreshSidebarSearch();
         OnPropertyChanged(nameof(HasProjectFilter));
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));

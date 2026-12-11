@@ -2107,3 +2107,4 @@ Claude 上下文缓存已过期。	The Claude context cache has expired.
 Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context compaction. Your draft hasn’t been sent.
 未确认 Claude 已完成压缩。草稿尚未发送。	Claude didn’t confirm context compaction. Your draft hasn’t been sent.
 未收到 Claude 的本机压缩确认，草稿尚未发送。	Claude's native compaction confirmation wasn't received. Your draft hasn’t been sent.
+未发送草稿	Unsent draft

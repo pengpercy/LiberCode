@@ -487,7 +487,7 @@ e4688558bb947feb	apps/web/src/components/ReopenClosedViewShortcut.browser.test.t
 6a668c23e4cec8b3	apps/web/src/components/SavedViewsMenu.browser.test.tsx	74	gap_confirmed	-	原生 PR 列表没有命名筛选方案和重挂载恢复。
 ba77209dc4448776	apps/web/src/components/SavedViewsMenu.browser.test.tsx	94	gap_confirmed	-	原生无独立保存视图更新、名称冲突及删除。
 dc18fb6913715e10	apps/web/src/components/Sidebar.browser.test.tsx	111	partial_verified	WorkspaceSidebar.axaml.cs	原生打开新建对话窗口，未验证网页两种新建样式派发。
-74fd727d781dfce0	apps/web/src/components/Sidebar.browser.test.tsx	161	gap_confirmed	-	原生无网页未发送草稿区及跳转。
+74fd727d781dfce0	apps/web/src/components/Sidebar.browser.test.tsx	161	verified	native-sidebar-numbered-draft	原生侧栏真实未发送草稿在会话上方；按住 Ctrl 显示 Ctrl+1/Ctrl+2，Ctrl+Shift+[、Ctrl+2、Ctrl+1 切换验证，SQLite 稳定草稿 ID 和文本原样保留，不发送。
 a5171d923b209dba	apps/web/src/components/Sidebar.browser.test.tsx	232	gap_confirmed	-	原生无网页终端焦点快捷键触发时的渲染计数路径。
 a3afe3bcc32fb36f	apps/web/src/components/Sidebar.browser.test.tsx	302	partial_verified	native-sidebar-selection-rows	合成原生行仅更新原与新选择，批量打标不开会话；无网页 settled 派发与渲染计数。
 621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	gap_confirmed	-	原生侧栏处理普通点击，未等价处理网页明确的双击计数。

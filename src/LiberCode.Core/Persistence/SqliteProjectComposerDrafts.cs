@@ -2,6 +2,23 @@ namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
 {
+    public Dictionary<string, string> ReadProjectComposerDraftLocations()
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = """
+            SELECT project_id, COALESCE(draft_id, revision)
+            FROM project_composer_drafts
+            WHERE body <> '' OR CASE WHEN json_valid(attachments_json)
+                THEN json_array_length(attachments_json) > 0 ELSE 0 END;
+            """;
+        using var rows = cmd.ExecuteReader();
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (rows.Read()) result.Add(rows.GetString(0), rows.GetString(1));
+        return result;
+    }
+
     public (string Body, string Revision, IReadOnlyList<ComposerQueueAttachment> Attachments)? ReadProjectComposerDraft(string projectId)
     {
         using var conn = OpenConnection();

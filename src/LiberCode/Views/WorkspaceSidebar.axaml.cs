@@ -53,6 +53,58 @@ public partial class WorkspaceSidebar : UserControl
         ThreadSearchField.TextChanged += (_, _) => ThreadSearchScroll.ScrollToHome();
     }
 
+    private bool _showSidebarShortcutBadges;
+    private bool _sidebarBadgeRefreshQueued;
+
+    private void QueueSidebarShortcutBadgeRefresh()
+    {
+        if (!_showSidebarShortcutBadges || _sidebarBadgeRefreshQueued) return;
+        _sidebarBadgeRefreshQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _sidebarBadgeRefreshQueued = false;
+            if (_showSidebarShortcutBadges) ApplySidebarShortcutBadges();
+        }, DispatcherPriority.Loaded);
+    }
+
+    internal void SetSidebarShortcutBadges(bool show)
+    {
+        _showSidebarShortcutBadges = show;
+        ApplySidebarShortcutBadges();
+    }
+
+    private void InitializeSidebarShortcutBadge(object? sender, RoutedEventArgs args)
+    {
+        QueueSidebarShortcutBadgeRefresh();
+    }
+
+    private void ApplySidebarShortcutBadges()
+    {
+        var rows = _showSidebarShortcutBadges && IsEffectivelyVisible ? Workspace?.VisibleSidebarNavigation() : null;
+        var isMac = OperatingSystem.IsMacOS();
+        foreach (var button in this.GetVisualDescendants().OfType<Button>().Where(button =>
+                     button.Classes.Contains("threadRow") || button.Classes.Contains("draftNavigationRow")))
+        {
+            var number = rows is null ? 0 : button.DataContext switch
+            {
+                SidebarProjectDraftRow draft => Array.FindIndex(rows, item => item.Draft?.DraftId == draft.DraftId) + 1,
+                ThreadRow row => Array.FindIndex(rows, item => item.ThreadId == row.Thread.ThreadId) + 1,
+                _ => 0
+            };
+            if (button.GetVisualDescendants().OfType<Border>().FirstOrDefault(border =>
+                    border.Classes.Contains("sidebarShortcutBadge")) is not { Child: TextBlock label } badge) continue;
+            var show = number is >= 1 and <= 9 && button.IsEffectivelyVisible;
+            if (show) label.Text = (isMac ? "⌘" : "Ctrl+") + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            badge.IsVisible = show;
+        }
+    }
+
+    private async void OpenSidebarProjectDraft(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: SidebarProjectDraftRow row } && Workspace is { } workspace)
+            await workspace.NavigateSidebarTargetAsync(new(null, row));
+    }
+
     internal bool IsSearchFocused => ThreadSearchField.IsFocused;
 
     private void PrepareUpdateFlyout(object? sender, EventArgs e)
@@ -80,6 +132,11 @@ public partial class WorkspaceSidebar : UserControl
 
     private void InvalidateRouteReveal(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainWindowViewModel.SidebarProjectDraftRows) or
+            nameof(MainWindowViewModel.IsRunningSectionOpen) or nameof(MainWindowViewModel.IsSettledSectionOpen) or
+            nameof(MainWindowViewModel.IsSearchingThreads) or nameof(MainWindowViewModel.ActiveThread) or
+            nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
+            QueueSidebarShortcutBadgeRefresh();
         if (args.PropertyName == nameof(MainWindowViewModel.IsSearchingThreads))
             ++_routeRevealRevision;
         else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
@@ -149,6 +206,8 @@ public partial class WorkspaceSidebar : UserControl
 
     private void InitializeRow(object? sender, RoutedEventArgs args)
     {
+        QueueSidebarShortcutBadgeRefresh();
+
         if (sender is not Button { DataContext: ThreadRow row } button || button.Tag is true)
             return;
         button.Tag = true;

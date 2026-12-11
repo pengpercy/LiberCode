@@ -106,6 +106,11 @@ public partial class MainWindow : Window
             Grid.SetRowSpan(SidebarDivider, 2);
         }
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Deactivated += (_, _) => Sidebar.SetSidebarShortcutBadges(false);
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
@@ -742,6 +747,11 @@ public partial class MainWindow : Window
         if (workspace.IsAddProjectOpen)
             return;
 
+        if (IsSidebarPrimaryKey(args.Key) && !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen &&
+            !workspace.IsSearchingThreads && !Sidebar.IsSearchFocused &&
+            (args.Source is not Visual shortcutSource || !IsSidebarShortcutOwnedByTerminal(shortcutSource)))
+            Sidebar.SetSidebarShortcutBadges(true);
+
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
         if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
@@ -832,13 +842,36 @@ public partial class MainWindow : Window
         {
             if (WorkspaceShortcutKeys.IsAltGraphText(args)) return;
             var origin = args.Source as Visual;
-            var terminalFocused = origin is TerminalDrawer or LiberCode.Controls.TerminalCanvas ||
-                                  origin?.GetVisualAncestors().OfType<TerminalDrawer>().Any() == true ||
-                                  origin?.GetVisualAncestors().OfType<LiberCode.Controls.TerminalCanvas>().Any() == true;
+            var terminalFocused = IsSidebarShortcutOwnedByTerminal(origin);
             var input = origin as TextBox ?? origin?.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
             var composingText = args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
                 input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true;
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
+            if (args.Handled || terminalFocused || composingText || !Sidebar.IsEffectivelyVisible ||
+                Sidebar.IsSearchFocused || workspace.IsSettingsOpen || workspace.IsThreadFindOpen) return;
+            var rows = workspace.VisibleSidebarNavigation();
+            int index;
+            if (args.KeyModifiers == modifier && (int)args.Key >= (int)Key.D1 && (int)args.Key <= (int)Key.D9)
+                index = (int)args.Key - (int)Key.D1;
+            else if (args.KeyModifiers == (modifier | KeyModifiers.Shift) &&
+                     args.PhysicalKey is PhysicalKey.BracketLeft or PhysicalKey.BracketRight)
+            {
+                var current = workspace.CurrentSidebarNavigationIndex(rows);
+                if (current < 0) return;
+                index = current + (args.PhysicalKey == PhysicalKey.BracketLeft ? -1 : 1);
+            }
+            else return;
+            if (index < 0 || index >= rows.Length) return;
+            args.Handled = true;
+            _ = workspace.NavigateSidebarTargetAsync(rows[index], fromKeyboard: true);
         }
     }
+    private static bool IsSidebarPrimaryKey(Key key) => OperatingSystem.IsMacOS()
+        ? key is Key.LWin or Key.RWin
+        : key is Key.LeftCtrl or Key.RightCtrl;
+
+    private static bool IsSidebarShortcutOwnedByTerminal(Visual? origin) =>
+        origin is TerminalDrawer or LiberCode.Controls.TerminalCanvas ||
+        origin?.GetVisualAncestors().Any(ancestor => ancestor is TerminalDrawer or LiberCode.Controls.TerminalCanvas) == true;
+
 }

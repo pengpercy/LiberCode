@@ -107,6 +107,7 @@ public sealed partial class MainWindowViewModel
                     RememberProjectComposerRevision(draft.Id, revision);
                 else if (ActiveThread is null && DraftProject?.Id == draft.Id)
                     AttachmentFeedback = UiText.T("草稿已在另一窗口变更；当前输入未覆盖已保存草稿。");
+                RefreshSidebarProjectDraftRows();
             }
             else
             {
