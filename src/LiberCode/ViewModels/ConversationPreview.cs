@@ -883,6 +883,8 @@ public sealed partial class MainWindowViewModel
             _preparingProviderExecutions.Remove(id);
             RefreshProviderRuntimePicker(id);
             providerClock.Start();
+            var parkedEdit = launch.Remote is null && inbound is null && delegatedTask is null ? submission.ParkedQueueEdit : null;
+            var parkedRunAccepted = false;
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
                 var ownsRun = OwnsProviderRun(id, run);
@@ -898,6 +900,10 @@ public sealed partial class MainWindowViewModel
                     if (!ownsRun) return ThreadStatus.Interrupted;
                     continue;
                 }
+                if (parkedEdit is { } recovery && recovery.Original.Id == submission.ComposerQueueId &&
+                    recovery.Original.ThreadId == id && (parkedRunAccepted |= QueueDispatchWasAccepted(selection.Driver, evt)) &&
+                    RecoverParkedQueuedEditAfterAcceptance(recovery))
+                    parkedEdit = null;
                 if (!recoveryPromptAcknowledged && usageRetry?.Anchor is { } pendingReceipt && canResume &&
                     requestedNativeSessionId == pendingReceipt.SessionId &&
                     ProviderPromptDelivery.IsConfirmed(selection.Driver, pendingReceipt.SessionId, evt) &&
@@ -1539,6 +1545,8 @@ public sealed partial class MainWindowViewModel
             if (deferred) return;
             if (canDispatch && prompt.Submission.ThreadDelivery is { } delivery)
                 canDispatch = _threadMailbox.TryStart(delivery.RunId);
+            var parkedEdit = canDispatch && !claimedByAnotherWindow && prompt.Submission.ThreadDelivery is null
+                ? TakeParkedQueuedEditForDispatch(threadId, prompt) : null;
             queue.RemoveAt(0);
             NotifyQueue();
             // The winning window may already be sending this turn. Do not
@@ -1569,7 +1577,7 @@ public sealed partial class MainWindowViewModel
             if (IsStaticPreview)
                 _ = PlayPreviewTurnAsync(nextThread, prompt.Submission, prompt.Selection);
             else
-                _ = RunProviderTurnsAsync(nextThread, prompt.Submission, [prompt.Selection]);
+                _ = RunProviderTurnsAsync(nextThread, prompt.Submission with { ParkedQueueEdit = parkedEdit }, [prompt.Selection]);
             return;
         }
     }

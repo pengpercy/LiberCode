@@ -854,7 +854,7 @@ ccbaeeed2e720bd6	apps/web/src/components/chat/useDraftEnvironmentRouting.browser
 e38c161a460b6fd0	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	421	gap_confirmed		无 T3 正在编辑的队列稿 move-to-stash 与取消回滚事务。
 3743a78544cb390e	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	497	partial_verified	composer; queued editor source	只改文字保留已有附件和回复引用，没有网页编辑器内跨芯片剪除和重新挂接。
 92f3bd9ebe2e7736	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	592	verified	QueuedEditReturnTests; native-queued-edit-return	原生真实队列行编辑后 A→B→A，恢复同一未领取条目及未保存文字；临时 SQLite 验证未发送且未改正文，显式取消和外部领取不会重新打开旧编辑。
-84359b13560dd783	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	607	gap_confirmed		原生队列项消失后关闭编辑，无跨工作区自动保存失效编辑。
+84359b13560dd783	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	607	verified	ComposerQueueReceiptTests.ExactClaimCanRecoverAnUnsavedEditToOneEmptyDraftWithoutChangingQueuedInput; native-queued-edit-starts-away	从原生侧栏切到 B 后，A 原排队文字经惰性本机 Codex 确认开始，只有 A 的未保存编辑进入空的普通草稿；返回可恢复，另一窗口新草稿不覆盖，被移除的消息不产生草稿。
 8a8a07d9c479e49a	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	619	partial_verified	composer; queued editor source	本机保存不把编辑内容复制进主草稿，无上游运行先开始再收到 RPC ACK 的状态。
 18200eac47936c09	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	645	partial_verified	composer; queued editor source	原生保存保留已有模型选择，非网页 pin 与 manual-follow 在不同编辑。
 5072dd7877fd8802	apps/web/src/components/chat/useThreadLifecycle.browser.test.tsx	69	gap_confirmed	-	原生本地侧聊不等价按所属环境定位远程子会话的问题或批准状态。

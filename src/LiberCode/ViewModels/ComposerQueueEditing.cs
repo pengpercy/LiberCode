@@ -6,8 +6,11 @@ using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
+
+internal sealed record ParkedQueuedEditRecovery(StoredComposerPrompt Original, string Text);
 
 public sealed partial class MainWindowViewModel
 {
@@ -170,7 +173,12 @@ public sealed partial class MainWindowViewModel
         _queueEditDraftChanged = true;
 
     private bool CanRecoverQueuedEditToEmptyDraft(string threadId) =>
-        ActiveThread?.ThreadId == threadId && ComposerText.Length == 0 && Attachments.Count == 0 && ReplyDraft is null &&
+        ActiveThread?.ThreadId == threadId && QueuedEditEditorDraftIsEmpty(threadId);
+
+    // The change notification has already selected the next thread, but its
+    // composer has not been restored yet. Inspect the outgoing editor by ID.
+    private bool QueuedEditEditorDraftIsEmpty(string threadId) =>
+        ComposerText.Length == 0 && Attachments.Count == 0 && ReplyDraft is null &&
         !ComposerImportInProgress() && !IsBrowsingComposerHistory && !_archivedThreads.Contains(threadId) &&
         !_missingRestoredComposerReplies.ContainsKey(threadId) && !_composerTextDraftRetries.ContainsKey(threadId) &&
         (_pendingComposerTextDraft is not { IsProject: false } pending || pending.Id != threadId);
@@ -212,7 +220,7 @@ public sealed partial class MainWindowViewModel
         AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
     }
 
-    private sealed record SuspendedQueuedEdit(QueuedPrompt Prompt, string Text, ProjectModelOption? Route);
+    private sealed record SuspendedQueuedEdit(QueuedPrompt Prompt, string Text, ProjectModelOption? Route, bool DraftWasEmpty);
     private readonly Dictionary<string, SuspendedQueuedEdit> _suspendedQueuedEdits = new(StringComparer.Ordinal);
 
     private void SuspendQueuedPromptEdit(string? outgoing)
@@ -224,9 +232,69 @@ public sealed partial class MainWindowViewModel
         {
             if (_suspendedQueuedEdits.Count >= 32 && !_suspendedQueuedEdits.ContainsKey(edit.ThreadId))
                 _suspendedQueuedEdits.Remove(_suspendedQueuedEdits.Keys.First());
-            _suspendedQueuedEdits[edit.ThreadId] = new(edit.Prompt, QueuedEditText, QueuedEditRouteChoice);
+            var empty = edit.EmptyDraft && !_queueEditDraftChanged && !_composerDraftOperations.IsBusy(edit.ThreadId) &&
+                QueuedEditEditorDraftIsEmpty(edit.ThreadId) && QueueEditPersistentDraftIsAbsent(edit.ThreadId);
+            _suspendedQueuedEdits[edit.ThreadId] = new(edit.Prompt, QueuedEditText, QueuedEditRouteChoice, empty);
         }
         CancelQueuedPromptEdit();
+    }
+
+    private ParkedQueuedEditRecovery? TakeParkedQueuedEditForDispatch(string owner, QueuedPrompt prompt)
+    {
+        if (prompt.Submission.ComposerQueueId is not { } id || !_suspendedQueuedEdits.TryGetValue(owner, out var edit) ||
+            edit.Prompt.Id != id || !edit.DraftWasEmpty || edit.Route?.Selection is not null ||
+            edit.Prompt.Submission.Attachments.Count != 0 || edit.Prompt.Submission.ReplyTo is not null ||
+            edit.Prompt.SavedQueueReplyKey is not null || ActiveThread?.ThreadId == owner)
+            return null;
+
+        // Only the window that won this exact claim can carry the edit to
+        // the eventual acceptance. Returning to A before the acknowledgment
+        // must not erase the offer just because the queued row isn't visible.
+        _suspendedQueuedEdits.Remove(owner);
+        return new(ToStoredPrompt(owner, edit.Prompt), edit.Text);
+    }
+
+    private static bool QueueDispatchWasAccepted(ProviderDriverKind provider, ProviderStreamEvent evidence) =>
+        provider switch
+        {
+            // These exact adapter receipts do not treat startup metadata or a
+            // local claimed row as proof that the original request reached it.
+            ProviderDriverKind.Codex or ProviderDriverKind.Cursor => ProviderPromptDelivery.IsConfirmed(provider, evidence.Text, evidence),
+            _ => evidence.Kind is ProviderStreamEventKind.TextDelta or ProviderStreamEventKind.ReasoningDelta or
+                ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.Completed
+        };
+
+    private bool RecoverParkedQueuedEditAfterAcceptance(ParkedQueuedEditRecovery edit)
+    {
+        var owner = edit.Original.ThreadId;
+        if (IsOrchestrationClosing || PersistentEngine is not { } store || _archivedThreads.Contains(owner) ||
+            _composerTextDraftRetries.ContainsKey(owner) || _drafts.GetValueOrDefault(owner) is { Length: > 0 } ||
+            _draftAttachments.GetValueOrDefault(owner) is { Length: > 0 } || _replyDrafts.ContainsKey(owner))
+            return true;
+        var visible = ActiveThread?.ThreadId == owner;
+        if (visible && (!CanRecoverQueuedEditToEmptyDraft(owner) || IsSavingCurrentComposerQueue)) return true;
+
+        try
+        {
+            if (!store.TryRecoverStartedQueueEdit(edit.Original, edit.Text)) return true;
+            // A kept draft is ordinary and unsent. Reload that durable value
+            // on a later visit, or update only A's still-empty visible editor.
+            _drafts.Remove(owner);
+            _draftAttachments.Remove(owner);
+            _replyDrafts.Remove(owner);
+            if (visible)
+            {
+                SetComposerDraftFields(edit.Text, null, persist: false);
+                AttachmentFeedback = UiText.T("排队消息已离开队列，编辑内容已保留为草稿。");
+            }
+            return true;
+        }
+        catch (DbException)
+        {
+            // A later event of this already-accepted run can retry the same
+            // compare-and-insert, without touching the original submission.
+            return false;
+        }
     }
 
     private void TryResumeQueuedPromptEdit()

@@ -13,6 +13,47 @@ public sealed class ComposerQueueReceiptTests : IDisposable
     private SqliteOrchestrationEngine Open() => new(Database);
 
     [Fact]
+    public void ExactClaimCanRecoverAnUnsavedEditToOneEmptyDraftWithoutChangingQueuedInput()
+    {
+        using var owner = Open();
+        using var secondWindow = Open();
+        var first = Queue(owner, "original queued input");
+        var other = Queue(owner, "separate queued input");
+        secondWindow.WriteComposerDraft(other.ThreadId, "draft for B");
+        const string authored = "  keep my edit verbatim\n";
+        Assert.False(owner.TryRecoverStartedQueueEdit(first, authored)); // Presence alone isn't a start.
+        Assert.Null(secondWindow.ReadComposerDraft(first.ThreadId));
+
+        Assert.Equal(ComposerQueueClaim.Claimed, owner.ClaimComposerPromptAndApplyStagedModel(first, out _));
+        Assert.False(owner.TryRecoverStartedQueueEdit(first with { Text = "wrong immutable payload" }, authored));
+        Assert.False(owner.TryRecoverStartedQueueEdit(first with { ThreadId = other.ThreadId }, authored));
+        Assert.True(owner.TryRecoverStartedQueueEdit(first, authored));
+        Assert.False(owner.TryRecoverStartedQueueEdit(first, "a second call cannot overwrite"));
+        using var reopened = Open();
+        Assert.Equal(authored, reopened.ReadComposerDraft(first.ThreadId));
+        Assert.Equal("draft for B", reopened.ReadComposerDraft(other.ThreadId));
+        Assert.Equal(first.Text, reopened.ReadComposerQueue().Single(item => item.Id == first.Id).Text);
+        Assert.Empty(reopened.GetThread(first.ThreadId)!.Turns);
+    }
+
+    [Fact]
+    public void RecoveredEditNeverOverwritesPeerDraftOrReinterpretsRemovalAsAStartedRun()
+    {
+        using var owner = Open();
+        using var peer = Open();
+        var first = Queue(owner, "original");
+        Assert.Equal(ComposerQueueClaim.Claimed, owner.ClaimComposerPromptAndApplyStagedModel(first, out _));
+        peer.WriteComposerDraft(first.ThreadId, "a newer draft in the second window");
+        Assert.False(owner.TryRecoverStartedQueueEdit(first, "suspended edit"));
+        Assert.Equal("a newer draft in the second window", peer.ReadComposerDraft(first.ThreadId));
+
+        var removed = Queue(owner, "cancel me");
+        Assert.True(peer.RemoveComposerPrompt(removed.ThreadId, removed.Id));
+        Assert.False(owner.TryRecoverStartedQueueEdit(removed, "must not become a draft"));
+        Assert.Null(peer.ReadComposerDraft(removed.ThreadId));
+    }
+
+    [Fact]
     public void LosingLocalWindowCannotOvertakeTheClaimedPromptBeforeItsDurableReceipt()
     {
         using var winner = Open();
