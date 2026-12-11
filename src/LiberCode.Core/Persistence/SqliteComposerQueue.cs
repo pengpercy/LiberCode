@@ -8,13 +8,14 @@ namespace LiberCode.Core.Persistence;
 
 public sealed record StoredComposerPrompt(Guid Id, string ThreadId, string Text, ModelSelection Selection,
     RuntimeMode? RuntimeCeiling, InteractionMode? InteractionCeiling, long QueueOrder, bool Claimed = false,
-    string? ReplyTurnId = null, ComposerQueueAttachment[]? Attachments = null, bool ReviewCommandOnRestart = false)
+    string? ReplyTurnId = null, ComposerQueueAttachment[]? Attachments = null, bool ReviewCommandOnRestart = false,
+    bool SuppressStagedComposerModel = false)
 {
     public static bool RequiresCommandReview(string text) => text.StartsWith('/') ||
         text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
 }
 
-public enum ComposerQueueClaim { Unavailable, StartedElsewhere, BlockedByPriorClaim, Claimed, BlockedByPriorPrompt }
+public enum ComposerQueueClaim { Unavailable, StartedElsewhere, BlockedByPriorClaim, Claimed, BlockedByPriorPrompt, ChangedSinceSnapshot }
 
 public sealed record ComposerQueuePosition(Guid? ComposerId, string? DeliveryId);
 
@@ -181,7 +182,11 @@ public sealed partial class SqliteOrchestrationEngine
     public ComposerQueueClaim ClaimComposerPromptAndApplyStagedModel(string threadId, Guid id, out ThreadRecord? modelChanged) =>
         TryClaimComposerPromptCore(threadId, id, applyStagedModel: true, out modelChanged);
 
-    private ComposerQueueClaim TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel, out ThreadRecord? modelChanged)
+    public ComposerQueueClaim ClaimComposerPromptAndApplyStagedModel(StoredComposerPrompt expected, out ThreadRecord? modelChanged) =>
+        TryClaimComposerPromptCore(expected.ThreadId, expected.Id, applyStagedModel: true, out modelChanged, expected);
+
+    private ComposerQueueClaim TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel,
+        out ThreadRecord? modelChanged, StoredComposerPrompt? expected = null)
     {
         modelChanged = null;
         lock (_sync)
@@ -209,10 +214,13 @@ public sealed partial class SqliteOrchestrationEngine
             {
                 if (!rows.Read() || DecodeComposerPrompt(rows.GetString(0), threadId, id) is not { } prompt) return ComposerQueueClaim.Unavailable;
                 if (rows.GetBoolean(3)) return ComposerQueueClaim.StartedElsewhere;
+                if (expected is not null && !SameComposerPromptContent(prompt, expected))
+                    return ComposerQueueClaim.ChangedSinceSnapshot;
                 if (rows.GetBoolean(4)) return ComposerQueueClaim.BlockedByPriorClaim;
                 queueOrder = rows.GetInt64(5);
                 // Claiming an older queue entry must not overwrite a newer interactive pick.
-                if (applyStagedModel && !rows.IsDBNull(1) && ParseModelSelection(rows.GetString(1)) == thread.Selection &&
+                if (applyStagedModel && !prompt.SuppressStagedComposerModel && !rows.IsDBNull(1) &&
+                    ParseModelSelection(rows.GetString(1)) == thread.Selection &&
                     !rows.IsDBNull(2) && ParseModelSelection(rows.GetString(2)) is { } pick && prompt.Selection == pick)
                     staged = pick;
             }
@@ -245,7 +253,10 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     /// <summary>Edits the expected live queue entry without moving it or mutating submission metadata.</summary>
-    public bool TryEditComposerPromptText(StoredComposerPrompt expected, string text)
+    public bool TryEditComposerPromptText(StoredComposerPrompt expected, string text) =>
+        TryEditComposerPrompt(expected, text, null);
+
+    public bool TryEditComposerPrompt(StoredComposerPrompt expected, string text, ModelSelection? selection)
     {
         if (expected.Claimed || expected.Id == Guid.Empty ||
             (string.IsNullOrWhiteSpace(text) && expected.ReplyTurnId is null && expected.Attachments is not { Length: > 0 }))
@@ -268,10 +279,13 @@ public sealed partial class SqliteOrchestrationEngine
             !SameComposerPromptContent(stored, expected))
             return false;
 
-        if (stored.Text == text) return true;
+        if (stored.Text == text && (selection is null || stored.Selection == selection)) return true;
         var updated = stored with
         {
             Text = text,
+            Selection = selection ?? stored.Selection,
+            SuppressStagedComposerModel = stored.SuppressStagedComposerModel ||
+                selection is not null && selection != stored.Selection,
             ReviewCommandOnRestart = stored.ReviewCommandOnRestart || StoredComposerPrompt.RequiresCommandReview(text)
         };
         cmd.CommandText = """

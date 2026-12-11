@@ -247,6 +247,11 @@ if (only == "native-side-chat-inheritance")
     ChatControlChecks.SideChatInheritance();
     return 0;
 }
+if (only == "native-queued-edit-provider-route")
+{
+    ChatControlChecks.NativeQueuedEditProviderRoute();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

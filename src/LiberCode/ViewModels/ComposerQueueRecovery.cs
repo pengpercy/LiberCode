@@ -145,9 +145,15 @@ public sealed partial class MainWindowViewModel
         }
         try
         {
-            var claim = store.ClaimComposerPromptAndApplyStagedModel(threadId, id, out modelChanged);
+            var expected = ToStoredPrompt(threadId, prompt) with { Id = id };
+            if (expected.ReplyTurnId is null && prompt.SavedQueueReplyKey is { } saved)
+                expected = expected with { ReplyTurnId = saved };
+            var claim = store.ClaimComposerPromptAndApplyStagedModel(expected, out modelChanged);
             claimedByAnotherWindow = claim == ComposerQueueClaim.StartedElsewhere;
-            deferred = claim is ComposerQueueClaim.BlockedByPriorClaim or ComposerQueueClaim.BlockedByPriorPrompt;
+            deferred = claim is ComposerQueueClaim.BlockedByPriorClaim or ComposerQueueClaim.BlockedByPriorPrompt or
+                ComposerQueueClaim.ChangedSinceSnapshot;
+            if (claim == ComposerQueueClaim.ChangedSinceSnapshot && ActiveThread?.ThreadId == threadId)
+                AttachmentFeedback = UiText.T("排队消息已在另一窗口更改，未发送此条消息。");
             if (claim == ComposerQueueClaim.BlockedByPriorPrompt && ActiveThread?.ThreadId == threadId)
                 AttachmentFeedback = UiText.T("排队顺序已在另一窗口更改，未发送此条消息。");
             return claim == ComposerQueueClaim.Claimed;

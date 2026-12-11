@@ -124,6 +124,13 @@
                             <TextBox x:Name="QueuedEditInput" Text="{Binding QueuedEditText, Mode=TwoWay}"
                                      FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="46" MaxHeight="100"
                                      AutomationProperties.Name="{local:UiString '编辑排队消息'}" />
+                            <ComboBox x:Name="QueuedEditRoutePicker" ItemsSource="{Binding QueuedEditRouteChoices}"
+                                      SelectedItem="{Binding QueuedEditRouteChoice, Mode=TwoWay}"
+                                      AutomationProperties.Name="{local:UiString '排队消息的提供方和模型'}">
+                                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectModelOption">
+                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                                 <Button Classes="ghost" Content="{local:UiString '取消编辑'}"
                                         Command="{Binding CancelQueuedPromptEditCommand}" />

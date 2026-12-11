@@ -8723,7 +8723,7 @@ fd653bcc20fec00c	apps/server/src/orchestration-v2/runtimeLayer.test.ts	7417	part
 908246ff15e84f08	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8418	partial_verified		SqliteComposerQueue 保存模型选择，自动运行采用会话级限额门禁；无仅门控受限提供方的队首且移除后可独立恢复其他项。
 0e84c1047925248d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9148	partial_verified		ConversationPreview 停止或中断后保留 SQLite 积压手动继续；无未开始运行仍为 queued 且 queueHeld 以及恢复扫描不生成轮项的组合投影。
 3d9585a251cab9b0	apps/server/src/orchestration-v2/runtimeLayer.test.ts	9200	partial_verified		ConversationPreview 停止后不自动开积压，并按队首恢复；无优先续跑和显式恢复配套的持久运行序号及消息排序。
-135687276f533696	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10070	gap_confirmed		ComposerQueueEditing 只保存文本并保留原模型；无在编辑后按新实例、模型及选项启动这一轮而保留下一个原选择。
+135687276f533696	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10070	partial_verified	native-queued-edit-provider-route; ComposerModelDraftTests.EditingOneQueuedRouteCannotApplyACoincidingPendingComposerSelection	真实 SQLite 排队项编辑和本机合成 provider 请求：同 ID 改为明确选定新实例、模型及 Medium/Fast；下项仍走旧选择，顺序和普通稿不变。过期窗口领取被原子拒绝，不消费普通未提交的选择。不是 T3 provider-thread/run-attempt 事件协议。
 6e0e3f03e3407544	apps/server/src/orchestration-v2/runtimeLayer.test.ts	10160	partial_verified		ComposerQueueEditing 支持文本、保留原附件及取消；未支持替换模型和附件、引用感知清理及各执行项取消投影。
 bbc7d6167718261a	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12919	partial_verified	native-project-disabled-provider-queue	已运行轮次成功完成后实际原生队列尝试接续，项目已禁用的确切实例保留同一未领取记录与手动暂挂，不向备用或原实例发出；无关项目正常发送。没有复用冻版显式 queue.resume RPC 状态转换。
 640464bb2237cd96	apps/server/src/orchestration-v2/runtimeLayer.test.ts	13006	partial_verified	native-project-disabled-provider-queue	真实原生立即发送明确拒绝项目禁用的确切实例，不替换或领取原记录，且同实例在独立项目仍可运行。夹具以前轮正常完成切入，未复现冻版前轮已经中断的独立变体。

@@ -2075,3 +2075,7 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 侧聊不能再启动侧聊。原草稿已保留。	A side conversation cannot start another side conversation. Your draft was kept.
 已委派的子会话不能启动侧聊。原草稿已保留。	A delegated conversation cannot start a side conversation. Your draft was kept.
 此会话或其权限已经变更。请重新确认，原草稿已保留。	This conversation or its permissions changed. Confirm again to retry; your draft was kept.
+排队消息已在另一窗口更改，未发送此条消息。	This queued message changed in another window and was not sent.
+保留排队消息的原模型	Keep the original model for this queued message
+所选提供方、模型或选项已不可用，未保存编辑。	The selected provider, model, or option is no longer available. The edit was not saved.
+排队消息的提供方和模型	Queued message provider and model
