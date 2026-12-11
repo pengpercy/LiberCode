@@ -14,6 +14,7 @@ namespace LiberCode.Providers;
 public sealed partial class AcpClientDriver
 {
     internal TimeProvider PreviewPromptTimeProvider { get; init; } = TimeProvider.System;
+    internal Func<TimeSpan>? PreviewPromptAwakeNow { get; init; }
     private readonly ConcurrentDictionary<string, byte> _activePreviewOwners = new(StringComparer.Ordinal);
 
     private sealed class PreviewPromptOwner(ConcurrentDictionary<string, byte> active, string owner) : IDisposable
@@ -222,7 +223,7 @@ public sealed partial class AcpClientDriver
             permissionState.SetSession(sessionId!);
             using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId!);
             submitted = true; // On an interrupted write, receipt is still ambiguous; never resend.
-            await using var inactivity = new AcpPromptInactivity(PreviewPromptTimeProvider, ct);
+            await using var inactivity = new AcpPromptInactivity(PreviewPromptTimeProvider, ct, PreviewPromptAwakeNow);
             await SendAsync(writer, prompt, ct);
             if (initialized.Field("capabilities").Field("session").ValueKind == JsonValueKind.Object &&
                 (Kind != ProviderDriverKind.Antigravity || CanAttemptManagedAntigravityResume(request.Launch)))

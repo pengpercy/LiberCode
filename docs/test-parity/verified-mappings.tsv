@@ -8847,7 +8847,7 @@ ef795c2e99402470	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	
 a65cda530ac5f78f	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5022	partial_verified		AcpPreviewTurn 续接核验失败时不新建；不对应旧标识失效后创建一个替代身份并拒绝旧标识后续声明。
 013802c1e6c27e75	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5120	partial_verified		AcpPreviewTurn 每轮新建并清理进程；无持久运行时异常退出后新实例按启动、恢复及运行顺序投影。
 c906e4f0da63c353	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5218	verified	AcpPreviewPromptInactivityTests.OnlyOwnedProgressExtendsTheDeadlineAndNextExplicitTurnCanResume	本机合成 ACP：仅匹配会话的实质进展刷新静默期限；到期前 1ms 拒绝其他提交，单次超时后同会话显式续接完成，两次进程启动。
-94839f21dd541df0	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5255	gap_confirmed		AcpPreviewTurn 无按主机睡眠排除已达期限时间的提示静默计时。
+94839f21dd541df0	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5255	partial_verified	AcpPreviewPromptInactivityTests	实际惰性 ACP 进程和双时钟模拟：休眠不扣本轮清醒预算，实际到期后仍可显式续跑；Windows 使用无偏清醒时钟，未在 Windows 设备合盖实测。
 8b83e49bf4f87e2a	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5307	partial_verified		AcpClientDriver 会结束启动计时并能投影工具终态，未按工具活动暂停及重置空闲期限。
 20f92d14f2b3167e	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5345	gap_confirmed		AcpPreviewTurn 发送单次提示并不在不确定时重发；无明确忙碌拒绝后的延迟重试。
 50ebf28e157396d6	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	5422	partial_verified		AcpClientDriver 在结果前退出发错误并清理连接；无替代提示独立静默超时且后续轮完成的组合。

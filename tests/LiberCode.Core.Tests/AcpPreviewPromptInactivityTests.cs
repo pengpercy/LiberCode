@@ -10,9 +10,10 @@ namespace LiberCode.Core.Tests;
 public sealed class AcpPreviewPromptInactivityTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OnlyOwnedProgressExtendsTheDeadlineAndNextExplicitTurnCanResume(bool tryConcurrentPrompt)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task OnlyOwnedProgressExtendsTheDeadlineAndNextExplicitTurnCanResume(bool tryConcurrentPrompt, bool hostSleep)
     {
         if (OperatingSystem.IsWindows()) return;
         var fixture = Directory.CreateTempSubdirectory("libercode-acp-inactivity-fixture-");
@@ -66,6 +67,9 @@ public sealed class AcpPreviewPromptInactivityTests
             // still runs the same fixture; its real absence of the timer is observed.
             typeof(AcpClientDriver).GetProperty("PreviewPromptTimeProvider", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?.SetValue(driver, clock);
+            if (hostSleep)
+                typeof(AcpClientDriver).GetProperty("PreviewPromptAwakeNow", BindingFlags.Instance | BindingFlags.NonPublic)
+                    ?.SetValue(driver, (Func<TimeSpan>)(() => clock.AwakeElapsed));
 
             first = CollectAsync("first input", null);
             await WaitForFileAsync("first.prompt");
@@ -75,6 +79,17 @@ public sealed class AcpPreviewPromptInactivityTests
             clock.Advance(TimeSpan.FromMinutes(10));
             Touch("progress");
             await WaitForFileAsync("progress.read");
+            if (hostSleep)
+            {
+                Assert.Equal(TimeSpan.FromMinutes(15), await clock.NextArmAsync(safety.Token));
+                while (clock.TryReadArm(out _)) { } // Discard arms issued before the wire barrier.
+                clock.Advance(TimeSpan.FromHours(2), hostSleep: true);
+                Assert.True(clock.DeadlineFired, "the host timer called back on wake");
+                Assert.True(clock.TryReadArm(out var remaining) && remaining == TimeSpan.FromMinutes(15),
+                    "waking the scheduler must re-arm the full owned awake budget instead of ending the live ACP prompt");
+                Assert.False(first.IsCompleted);
+                clock.ClearFiredObservation();
+            }
             clock.Advance(TimeSpan.FromMinutes(5));
             Assert.False(first.IsCompleted);
             Assert.False(clock.DeadlineFired);
@@ -151,6 +166,10 @@ public sealed class AcpPreviewPromptInactivityTests
         private readonly object _gate = new();
         private readonly Channel<TimeSpan> _arms = Channel.CreateUnbounded<TimeSpan>();
         private TimeSpan _elapsed;
+        private TimeSpan _awakeElapsed;
+        public TimeSpan AwakeElapsed { get { lock (_gate) return _awakeElapsed; } }
+        public bool TryReadArm(out TimeSpan due) => _arms.Reader.TryRead(out due);
+        public void ClearFiredObservation() => DeadlineFired = false;
         private ManualTimer? _timer;
         public bool HasTimer { get { lock (_gate) return _timer is not null; } }
         public bool DeadlineFired { get; private set; }
@@ -169,12 +188,13 @@ public sealed class AcpPreviewPromptInactivityTests
             }
         }
 
-        public void Advance(TimeSpan amount)
+        public void Advance(TimeSpan amount, bool hostSleep = false)
         {
             ManualTimer? fired = null;
             lock (_gate)
             {
                 _elapsed += amount;
+                if (!hostSleep) _awakeElapsed += amount;
                 if (_timer?.Due is { } due && due <= _elapsed)
                 {
                     fired = _timer;
