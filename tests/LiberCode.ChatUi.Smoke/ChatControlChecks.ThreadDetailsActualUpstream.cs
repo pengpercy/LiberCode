@@ -13,6 +13,7 @@ internal static partial class ChatControlChecks
         var root = Directory.CreateTempSubdirectory("libercode-thread-tracking-");
         var previousRepo = Environment.GetEnvironmentVariable("GH_REPO");
         Environment.SetEnvironmentVariable("GH_REPO", null);
+        Avalonia.Controls.Window? detailsWindow = null;
         try
         {
             var repo = root.CreateSubdirectory("repo").FullName;
@@ -57,6 +58,32 @@ internal static partial class ChatControlChecks
             }
             finally { Environment.SetEnvironmentVariable("GIT_DIR", previousDirectory); }
 
+            var view = new LiberCode.Views.ThreadDetails { DataContext = workspace };
+            detailsWindow = new Avalonia.Controls.Window { Width = 420, Height = 640, Content = view };
+            detailsWindow.Show();
+            Refresh();
+            var trackingStatus = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.TextBlock>(
+                view, "ThreadDetailsTrackingStatus");
+            Require(trackingStatus is { IsVisible: false },
+                $"Thread details has a separate, initially hidden local upstream commit status (found={trackingStatus is not null}, visible={trackingStatus?.IsVisible}, text={trackingStatus?.Text}).");
+            Git("switch", "-c", "upstream-tip");
+            Git("commit", "--allow-empty", "-m", "remote commit one");
+            Git("commit", "--allow-empty", "-m", "remote commit two");
+            Git("update-ref", "refs/remotes/team/review/named", "HEAD");
+            Git("switch", "topic/fixture");
+            Git("commit", "--allow-empty", "-m", "one local commit");
+            Refresh();
+            Require(trackingStatus is { IsVisible: true } && trackingStatus.Text is
+                ("Local tracking info: ↑1 ↓2" or "本地上游记录：↑1 ↓2"),
+                "The inspector shows one local-only and two upstream-only commits from real refs.");
+            Require(workspace.DetailsAddedLabel == "+1" && workspace.DetailsRemovedLabel == "-1" &&
+                !File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")),
+                "The status refresh neither fetches nor mixes commit counts with uncommitted line counts.");
+            Git("update-ref", "-d", "refs/remotes/team/review/named");
+            Refresh();
+            Require(trackingStatus is { IsVisible: false } &&
+                workspace.DetailsCompareRefLabel.Contains("team/review/named", StringComparison.Ordinal),
+                "A missing tracking ref hides unknown counts without forgetting the configured label.");
             Git("branch", "--unset-upstream", "topic/fixture");
             Refresh();
             Require(workspace.IsDetailsGitAvailable &&
@@ -84,6 +111,7 @@ internal static partial class ChatControlChecks
         }
         finally
         {
+            detailsWindow?.Close();
             Environment.SetEnvironmentVariable("GH_REPO", previousRepo);
             root.Delete(recursive: true);
         }

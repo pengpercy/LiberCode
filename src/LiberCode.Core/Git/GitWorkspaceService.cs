@@ -30,6 +30,7 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
     public bool IsAvailable { get; init; } = true;
 }
 
+public sealed record GitTrackingBranchStatus(string Label, int? Ahead, int? Behind);
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
@@ -178,23 +179,57 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         return refs;
     }
 
-    public async Task<string?> GetTrackingBranchAsync(string workingDirectory, string branch, CancellationToken ct = default)
+    public async Task<string?> GetTrackingBranchAsync(string workingDirectory, string branch, CancellationToken ct = default) =>
+        (await ReadTrackingBranchAsync(workingDirectory, branch, includeCounts: false, ct))?.Label;
+
+    // Counts describe the locally observed tracking ref, not the current state of the remote.
+    public Task<GitTrackingBranchStatus?> GetTrackingBranchStatusAsync(
+        string workingDirectory, string branch, CancellationToken ct = default) =>
+        ReadTrackingBranchAsync(workingDirectory, branch, includeCounts: true, ct);
+
+    private async Task<GitTrackingBranchStatus?> ReadTrackingBranchAsync(
+        string workingDirectory, string branch, bool includeCounts, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(branch) || branch.Any(char.IsControl)) return null;
         var localRef = "refs/heads/" + branch;
-        var (code, stdout, _) = await RunGitAsync(workingDirectory,
-            ["for-each-ref", "--format=%(refname)%09%(upstream)", localRef], ct);
-        if (code != 0) return null;
-        var ownRow = localRef + '\t';
+        var environment = new Dictionary<string, string>
+        {
+            ["LC_ALL"] = "C",
+            ["GIT_OPTIONAL_LOCKS"] = "0",
+            ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = ""
+        };
+        const string fields = "--format=%(refname)%09%(upstream)";
+        var (code, stdout, _) = await _machine.RunAsync(workingDirectory, "git",
+            ["for-each-ref", includeCounts ? fields + "%09%(upstream:track,nobracket)" : fields, localRef],
+            ct, environment: environment);
+        if (code != 0)
+            return includeCounts ? await ReadTrackingBranchAsync(workingDirectory, branch, includeCounts: false, ct) : null;
         foreach (var line in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!line.StartsWith(ownRow, StringComparison.Ordinal)) continue;
-            var reference = line[ownRow.Length..].TrimEnd('\r');
+            var columns = line.TrimEnd('\r').Split('\t');
+            if (columns.Length != (includeCounts ? 3 : 2) || columns[0] != localRef) continue;
+            var reference = columns[1];
             if (reference.Any(char.IsControl)) return null;
+            string? label = null;
             foreach (var prefix in new[] { "refs/remotes/", "refs/heads/" })
                 if (reference.StartsWith(prefix, StringComparison.Ordinal) && reference.Length > prefix.Length)
-                    return reference[prefix.Length..];
-            return null;
+                    label = reference[prefix.Length..];
+            if (label is null) return null;
+            if (!includeCounts) return new(label, null, null);
+            if (columns[2].Length == 0) return new(label, 0, 0);
+            int? ahead = null, behind = null;
+            foreach (var count in columns[2].Split(", ", StringSplitOptions.None))
+            {
+                var separator = count.IndexOf(' ');
+                if (separator < 0 || !int.TryParse(count.AsSpan(separator + 1),
+                    System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value))
+                    return new(label, null, null);
+                if (count.AsSpan(0, separator).SequenceEqual("ahead") && ahead is null) ahead = value;
+                else if (count.AsSpan(0, separator).SequenceEqual("behind") && behind is null) behind = value;
+                else return new(label, null, null);
+            }
+            return new(label, ahead ?? 0, behind ?? 0);
         }
         return null;
     }

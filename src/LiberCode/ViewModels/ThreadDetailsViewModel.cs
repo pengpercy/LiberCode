@@ -48,6 +48,12 @@ public sealed partial class MainWindowViewModel
     private string _detailsCompareRefLabel = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDetailsTrackingStatus))]
+    private string _detailsTrackingStatusLabel = "";
+
+    public bool HasDetailsTrackingStatus => DetailsTrackingStatusLabel.Length != 0;
+
+    [ObservableProperty]
     private string _detailsAddedLabel = "+0";
 
     [ObservableProperty]
@@ -72,6 +78,7 @@ public sealed partial class MainWindowViewModel
         if (ProjectWorkspace.PathComparer.Equals(_detailsGitFeedbackCheckout, checkout)) return;
         _detailsGitFeedbackCheckout = checkout;
         DetailsGitFeedback = "";
+        DetailsTrackingStatusLabel = "";
     }
 
     public void RefreshThreadDetails()
@@ -99,6 +106,7 @@ public sealed partial class MainWindowViewModel
     {
         if (version != _detailsRefreshVersion) return false;
         IsDetailsGitAvailable = available;
+        if (!available) DetailsTrackingStatusLabel = "";
         return true;
     }
 
@@ -117,7 +125,7 @@ public sealed partial class MainWindowViewModel
 
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var diffs = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
-            var trackingBranch = await _gitWorkspace.GetTrackingBranchAsync(root, branch, timeout.Token);
+            var trackingBranch = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
 
@@ -155,7 +163,7 @@ public sealed partial class MainWindowViewModel
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             if (string.IsNullOrWhiteSpace(branch)) return;
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
-            var upstream = await _gitWorkspace.GetTrackingBranchAsync(root, branch, timeout.Token);
+            var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
                 ApplyDetailsBranchSnapshot(branch, branches, upstream);
@@ -166,12 +174,16 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, string? trackingBranch)
+    private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, GitTrackingBranchStatus? tracking)
     {
         DetailsBranchName = branch;
-        // These counts are local worktree changes, not a diff against the upstream.
-        DetailsCompareRefLabel = trackingBranch is null ? UiText.T("仅工作树") :
-            string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("工作树 · 上游 {0}"), trackingBranch);
+        // Worktree line changes and tracking commit counts are different comparisons.
+        DetailsCompareRefLabel = tracking is null ? UiText.T("仅工作树") :
+            string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("工作树 · 上游 {0}"), tracking.Label);
+        DetailsTrackingStatusLabel = tracking is { Ahead: int ahead, Behind: int behind } && (ahead != 0 || behind != 0)
+            ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                GitPublicationText("本地上游记录：↑{0:N0} ↓{1:N0}", "Local tracking info: ↑{0:N0} ↓{1:N0}"), ahead, behind)
+            : "";
         if (DetailsBranches.SequenceEqual(branches)) return;
         DetailsBranches.Clear();
         foreach (var candidate in branches) DetailsBranches.Add(candidate);
