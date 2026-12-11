@@ -9,6 +9,43 @@ namespace LiberCode.Core.Tests;
 public sealed class OrchestratorCatalogSearchTests
 {
     [Fact]
+    public async Task CapabilitiesExposeModelIdentityAndReasoningChoicesReadOnly()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("fixture", "Fixture", "Read model description",
+            new ModelSelection("owner", ProviderDriverKind.Codex, "gpt-6", "high"));
+        using var coordinator = new DelegationCoordinator(engine, (_, _) =>
+            throw new InvalidOperationException("Read-only fixture must not start a provider."));
+        var active = new ModelDescriptor("gpt-6", "Sol", ProviderDriverKind.Codex, ["low", "high"], "high",
+            SupportsFastMode: true);
+        var unknown = active with { Id = "unconfigured", Label = "No reported controls", EffortLevels = [], DefaultEffort = "high" };
+        var staleDefault = active with { Id = "stale", Label = "Invalid default", EffortLevels = ["low"], DefaultEffort = "invalid" };
+        var provider = new ProviderInstanceInfo("owner", ProviderDriverKind.Codex, "Local Codex", "", true, true,
+            [active, unknown, staleDefault]);
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [provider],
+            new(thread, "fixture", Path.GetTempPath()));
+        const string rpc = """
+            {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"orchestrator_capabilities","arguments":{}}}
+            """;
+        using var envelope = JsonDocument.Parse((await server.HandleJsonRpcLineAsync(rpc))!);
+        using var doc = JsonDocument.Parse(envelope.RootElement.GetProperty("result").GetProperty("content")[0]
+            .GetProperty("text").GetString()!);
+        var models = doc.RootElement.GetProperty("providers")[0].GetProperty("models");
+        Assert.Equal("gpt-6", models[0].GetProperty("id").GetString());
+        Assert.Equal("Sol", models[0].GetProperty("label").GetString());
+        Assert.True(models[0].TryGetProperty("options", out var options),
+            "Capabilities distinguish the stable model ID, display label, and read-only option values.");
+        var effort = Assert.Single(options.EnumerateArray());
+        Assert.Equal("effort", effort.GetProperty("id").GetString());
+        Assert.Equal(new[] { "low", "high" }, effort.GetProperty("values").EnumerateArray().Select(x => x.GetString()!));
+        Assert.Equal("high", effort.GetProperty("default").GetString());
+        Assert.Empty(models[1].GetProperty("options").EnumerateArray());
+        var configuredOnly = Assert.Single(models[2].GetProperty("options").EnumerateArray());
+        Assert.False(configuredOnly.TryGetProperty("default", out _));
+        Assert.Equal("low", Assert.Single(configuredOnly.GetProperty("values").EnumerateArray()).GetString());
+    }
+
+    [Fact]
     public async Task CapabilitySearchCapsEachProviderAndDoesNotHideExplicitLegacyHits()
     {
         var engine = new InMemoryOrchestrationEngine();

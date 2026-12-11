@@ -314,7 +314,11 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
                 var payload = JsonSerializer.SerializeToElement(provider with { Models = visible, Configuration = null },
                     LiberCodeJsonContext.Default.ProviderInstanceInfo);
                 writer.WriteStartObject();
-                foreach (var property in payload.EnumerateObject()) property.WriteTo(writer);
+                foreach (var property in payload.EnumerateObject())
+                {
+                    if (property.NameEquals("models")) WriteCapabilityModels(writer, property.Value, visible);
+                    else property.WriteTo(writer);
+                }
                 if (omitted > 0) writer.WriteNumber("omittedModels", omitted);
                 writer.WriteEndObject();
             }
@@ -329,6 +333,38 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         return Encoding.UTF8.GetString(buffer.ToArray());
 
         bool AllTermsIn(string fields) => terms.All(term => fields.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void WriteCapabilityModels(Utf8JsonWriter writer, JsonElement serialized,
+        IReadOnlyList<ModelDescriptor> descriptors)
+    {
+        writer.WriteStartArray("models");
+        var index = 0;
+        foreach (var model in serialized.EnumerateArray())
+        {
+            var descriptor = descriptors[index++];
+            writer.WriteStartObject();
+            foreach (var property in model.EnumerateObject()) property.WriteTo(writer);
+            writer.WriteStartArray("options");
+            var effort = descriptor.EffortLevels.Where(level => !string.IsNullOrWhiteSpace(level))
+                .Distinct(StringComparer.Ordinal).ToArray();
+            if (effort.Length != 0)
+            {
+                // These are catalog metadata. The separate delegation input
+                // must not infer support for arbitrary provider options.
+                writer.WriteStartObject();
+                writer.WriteString("id", "effort");
+                writer.WriteStartArray("values");
+                foreach (var level in effort) writer.WriteStringValue(level);
+                writer.WriteEndArray();
+                if (effort.Contains(descriptor.DefaultEffort, StringComparer.Ordinal))
+                    writer.WriteString("default", descriptor.DefaultEffort);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static string FoldCatalogText(string value)
