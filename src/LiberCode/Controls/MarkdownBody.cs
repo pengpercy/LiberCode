@@ -35,6 +35,15 @@ public sealed partial class MarkdownBody : ContentControl
     public static readonly StyledProperty<bool> RouteConversationIssueLinksProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(RouteConversationIssueLinks));
 
+    public static readonly StyledProperty<bool> PreviewMarkdownFencesProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(PreviewMarkdownFences));
+
+    public bool PreviewMarkdownFences
+    {
+        get => GetValue(PreviewMarkdownFencesProperty);
+        set => SetValue(PreviewMarkdownFencesProperty, value);
+    }
+
     public bool RouteConversationIssueLinks
     {
         get => GetValue(RouteConversationIssueLinksProperty);
@@ -58,6 +67,7 @@ public sealed partial class MarkdownBody : ContentControl
     private int _renderedLineCount;
     private IReadOnlyList<InlineFileReference>? _renderedFiles;
     private bool _renderedOpenExternally;
+    private bool _renderedPreviewMarkdownFences;
     private ChatTurnViewModel? _renderedTurn;
     private bool _renderDirty;
     private bool _canReusePrefix = true;
@@ -219,7 +229,7 @@ public sealed partial class MarkdownBody : ContentControl
     {
         base.OnPropertyChanged(change);
         if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
-            change.Property == OpenChatLinksExternallyProperty)
+            change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -258,6 +268,7 @@ public sealed partial class MarkdownBody : ContentControl
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
             ReferenceEquals(_renderedFiles, files) &&
             _renderedOpenExternally == openExternally &&
+            _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
             (!openExternally || ReferenceEquals(_renderedTurn, turn) || !source.Contains("t3-thread://", StringComparison.Ordinal)))
         {
             _canReusePrefix = true;
@@ -276,6 +287,7 @@ public sealed partial class MarkdownBody : ContentControl
         _canReusePrefix = true;
         _renderedOpenExternally = openExternally;
         _renderedTurn = turn;
+        _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         Content = Render(source, files, reusePrefix: reuse);
     }
 
@@ -569,6 +581,39 @@ public sealed partial class MarkdownBody : ContentControl
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
         var content = new StackPanel { Spacing = 6, Children = { header, codeRow } };
+        if (PreviewMarkdownFences && !InertAttachment && code.Length <= 128 * 1024 &&
+            (language.Equals("markdown", StringComparison.OrdinalIgnoreCase) ||
+             language.Equals("md", StringComparison.OrdinalIgnoreCase)))
+        {
+            var icon = new SymbolIcon { IconKey = "FileIcon", Classes = { "icon" }, Width = 11, Height = 11 };
+            var toggle = new ToggleButton
+            {
+                Content = icon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
+                Cursor = new Cursor(StandardCursorType.Hand), Classes = { "ghost", "tool", "markdownFencePreviewToggle" }
+            };
+            actions.Children.Insert(0, toggle);
+            MarkdownBody? rendered = null;
+            toggle.IsCheckedChanged += (_, _) => UpdatePreview();
+            UpdatePreview();
+
+            void UpdatePreview()
+            {
+                var show = toggle.IsChecked == true;
+                if (show && rendered is null)
+                {
+                    // Preview is a passive rendering of the exact code string,
+                    // never a second active conversation or attachment surface.
+                    rendered = new MarkdownBody { InertAttachment = true, SourceText = code, Classes = { "markdownFenceRendered" } };
+                    content.Children.Add(rendered);
+                }
+                if (rendered is not null) rendered.IsVisible = show;
+                wrap.IsVisible = codeRow.IsVisible = !show;
+                icon.IconKey = show ? "CodeIcon" : "FileIcon";
+                var label = UiText.T(show ? "显示 Markdown 源码" : "显示渲染后的 Markdown");
+                AutomationProperties.SetName(toggle, label);
+                ToolTip.SetTip(toggle, label);
+            }
+        }
         var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
             Child = content, Classes = { "card", "markdownCodeBlock" } };
         if (isClosed is { } closed) card.Classes.Add(closed ? "markdownCodeClosed" : "markdownCodeOpen");

@@ -377,7 +377,7 @@ c7be5594e7920df0	apps/web/src/components/ChatMarkdown.browser.test.tsx	298	gap_c
 4e49879b3853909f	apps/web/src/components/ChatMarkdown.browser.test.tsx	383	gap_confirmed		无朗读时数学 token 高亮。
 6e599d1a36690b28	apps/web/src/components/ChatMarkdown.browser.test.tsx	436	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	仅范围内本机或可信图片，无无环境主机和拖动路线。
 2143e9e0311323e9	apps/web/src/components/ChatMarkdown.browser.test.tsx	456	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生流式追加保留稳定控件，不等价网页扩展解析缓存重挂。
-0ca9ee8e7858bcaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	477	gap_confirmed		无已完成 Markdown 源文/渲染切换。
+0ca9ee8e7858bcaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	477	verified	native-markdown-fence-preview	真实聊天回复在流式输出期间不显示切换；结束后可预览 Markdown 标题和粗体，渲染期间复制的是精确源码，切换返回保留换行设置。
 216cd462c97143c1	apps/web/src/components/ChatMarkdown.browser.test.tsx	515	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	公共及回环文本链接保留，不加载外部 favicon 或 PR 图标。
 9a18f5eb4c59ee20	apps/web/src/components/ChatMarkdown.browser.test.tsx	536	gap_confirmed		无 HTML details 原生展开组件。
 68b553f376320422	apps/web/src/components/ChatMarkdown.browser.test.tsx	558	gap_confirmed		渲染中没有运行 shell 操作。
