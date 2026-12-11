@@ -289,9 +289,20 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             MessageAttachments[active].IsActiveFindMatch = true;
     }
 
+    internal static IReadOnlyList<MessageAttachment> DisplayedAttachmentRecords(IReadOnlyList<MessageAttachment>? attachments)
+    {
+        if (attachments is null || attachments.Count == 0) return [];
+        if (attachments.Count == 1) return attachments;
+        var seenImages = new HashSet<MessageAttachment>();
+        return attachments.Where(attachment =>
+            (SentAttachmentPresentation.Classify(attachment.MimeType) != SentAttachmentKind.Image &&
+             !AttachmentImagePolicy.IsSvgPreviewHint(attachment.Name, attachment.MimeType)) ||
+            seenImages.Add(attachment)).ToArray();
+    }
+
     internal void SetMessageAttachments(IReadOnlyList<MessageAttachment>? attachments)
     {
-        SentAttachmentRecords = attachments ?? [];
+        SentAttachmentRecords = DisplayedAttachmentRecords(attachments);
         MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment, _attachmentSnapshotRoot)).ToArray();
         MarkAttachmentFindHit(_foundAttachmentIndex);
         OnPropertyChanged(nameof(MessageAttachments));

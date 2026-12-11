@@ -35,6 +35,7 @@ internal static partial class ChatControlChecks
         {
             var png = Local("picture.png", "image/png", Convert.FromBase64String(
                 "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAAAAACcgYFdAAAAGmVYSWZJSSoACAAAAAEAEgEDAAEAAAAGAAAAAAAAALdIESkAAAALSURBVHicY2CAAgAACQAB+1K4qQAAAABJRU5ErkJggg=="));
+            var crop = Local("preview-annotation-1.png", "image/png", File.ReadAllBytes(png.FilePath));
             var audio = Local("voice.wav", "audio/wav", "RIFF fixture audio"u8.ToArray());
             var missing = Local("missing.ogg", "audio/ogg", "gone"u8.ToArray());
             File.Delete(missing.FilePath);
@@ -53,7 +54,7 @@ internal static partial class ChatControlChecks
                 threadId = store.CreateThread("sent-card-fixture", "Fixture", "Attachment cards", Selection).ThreadId;
                 store.AppendTurn(threadId, "", "", Selection, activities:
                     [new("generated", ActivityKind.Tool, "Generate image", "", Time, GeneratedImage: generated!)],
-                    attachments: [png, audio, missing, foreign]);
+                    attachments: [png, audio, png with { }, crop, missing, foreign]);
             }
             using var engine = new SqliteOrchestrationEngine(db);
             var reloaded = engine.GetThread(threadId)!;
@@ -66,7 +67,17 @@ internal static partial class ChatControlChecks
             Pump(320);
             var buttons = timeline.GetVisualDescendants().OfType<Button>().Where(button =>
                 button.IsEffectivelyVisible && button.Classes.Contains("sentAttachment") && button.Content is SentAttachmentCard).ToArray();
-            Require(buttons.Length == 4, "attachment-only turn materializes typed cards without requiring prose");
+            Require(buttons.Select(button => ((SentAttachmentViewModel)button.DataContext!).Name)
+                .SequenceEqual(new[] { png.Name, audio.Name, crop.Name, missing.Name, foreign.Name }),
+                "The sent gallery keeps the first exact image only and preserves distinct crop and file cards.");
+            Require(sent.Attachments?.Count == 6, "display de-duplication leaves the stored receipt unchanged");
+            var turnView = vm.ActiveTurns[0];
+            var markFind = typeof(ChatTurnViewModel).GetMethod("MarkAttachmentFindHit",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            markFind.Invoke(turnView, [2]);
+            Require(turnView.MessageAttachments[2] is { IsActiveFindMatch: true, Name: "preview-annotation-1.png" },
+                "find indices still point to the displayed crop after duplicate images are omitted");
+            markFind.Invoke(turnView, [null]);
             foreach (var button in buttons)
             {
                 var state = (SentAttachmentViewModel)button.DataContext!;
