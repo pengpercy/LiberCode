@@ -337,6 +337,11 @@ if (only == "native-unborn-tracking-status")
     ChatControlChecks.UnbornTrackingStatus();
     return 0;
 }
+if (only == "native-composer-stash-delete-chord")
+{
+    ChatControlChecks.NativeComposerStashKeyboard(verifyDeleteChord: true);
+    return 0;
+}
 if (only == "native-composer-stash-keyboard")
 {
     ChatControlChecks.NativeComposerStashKeyboard();

@@ -20,6 +20,8 @@ public partial class Composer
         internal string ThreadId { get; } = threadId;
         internal long Visit { get; } = visit;
         internal List<Button> RestoreButtons { get; } = [];
+        internal List<Action> DeleteActions { get; } = [];
+        internal (int Generation, int Index)? PendingDeleteKey { get; set; }
         internal int RenderGeneration { get; set; }
         internal bool ReturnToEditor { get; set; }
     }
@@ -45,6 +47,7 @@ public partial class Composer
         var state = new NativeStashPopup(flyout, list, workspace, thread, workspace.NativeStashVisit);
         _nativeStashPopup = state;
         list.AddHandler(KeyDownEvent, NativeStashKeyDown, RoutingStrategies.Tunnel);
+        list.AddHandler(KeyUpEvent, NativeStashKeyUp, RoutingStrategies.Tunnel);
         workspace.PropertyChanged += NativeStashScopeChanged;
         RefreshNativeStashRows(state, 0);
     }
@@ -63,6 +66,8 @@ public partial class Composer
         _nativeStashPopup = null;
         state.Workspace.PropertyChanged -= NativeStashScopeChanged;
         state.List.RemoveHandler(KeyDownEvent, NativeStashKeyDown);
+        state.List.RemoveHandler(KeyUpEvent, NativeStashKeyUp);
+        state.DeleteActions.Clear();
         state.List.Children.Clear();
         state.RestoreButtons.Clear();
         Dispatcher.UIThread.Post(() =>
@@ -83,6 +88,7 @@ public partial class Composer
     {
         state.List.Children.Clear();
         state.RestoreButtons.Clear();
+        state.DeleteActions.Clear();
         var generation = ++state.RenderGeneration;
         var choices = state.Workspace.ReadNativeStashChoices();
         if (choices.Count == 0)
@@ -118,12 +124,15 @@ public partial class Composer
                 state.ReturnToEditor = true;
                 state.Flyout.Hide();
             };
-            delete.Click += (_, _) =>
+            state.DeleteActions.Add(DeleteExactRow);
+            delete.Click += (_, _) => DeleteExactRow();
+
+            void DeleteExactRow()
             {
                 if (!OwnsNativeStashPopup(state) || state.RenderGeneration != generation) return;
                 if (state.Workspace.TryDeleteNativeStashChoice(choice, state.Visit) && OwnsNativeStashPopup(state))
                     RefreshNativeStashRows(state, index);
-            };
+            }
         }
 
         Dispatcher.UIThread.Post(() =>
@@ -137,13 +146,41 @@ public partial class Composer
 
     private void NativeStashKeyDown(object? sender, KeyEventArgs args)
     {
-        if (_nativeStashPopup is not { } state || !OwnsNativeStashPopup(state) || args.KeyModifiers != KeyModifiers.None ||
-            args.Key is not (Key.Down or Key.Up)) return;
+        if (_nativeStashPopup is not { } state || !OwnsNativeStashPopup(state)) return;
+
         var index = state.RestoreButtons.FindIndex(button => button.IsKeyboardFocusWithin);
-        if (index < 0) return;
+        if (args.Key == Key.Back)
+        {
+            if (state.PendingDeleteKey is not null)
+            {
+                args.Handled = true;
+                if ((args.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) != 0)
+                    state.PendingDeleteKey = (-1, -1);
+            }
+            else if (index >= 0 && args.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+            {
+                // Bind one deletion to the currently highlighted row, including across auto-repeat.
+                state.PendingDeleteKey = (state.RenderGeneration, index);
+                args.Handled = true;
+            }
+            return;
+        }
+
+        if (index < 0 || args.KeyModifiers != KeyModifiers.None || args.Key is not (Key.Down or Key.Up)) return;
         var next = Math.Clamp(index + (args.Key == Key.Down ? 1 : -1), 0, state.RestoreButtons.Count - 1);
         state.RestoreButtons[next].BringIntoView();
         state.RestoreButtons[next].Focus();
         args.Handled = true;
+    }
+
+    private void NativeStashKeyUp(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Back || _nativeStashPopup is not { PendingDeleteKey: { } pending } state) return;
+        state.PendingDeleteKey = null;
+        args.Handled = true;
+        if (OwnsNativeStashPopup(state) && state.RenderGeneration == pending.Generation &&
+            (args.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Alt)) == 0 &&
+            (uint)pending.Index < (uint)state.DeleteActions.Count && state.RestoreButtons[pending.Index].IsKeyboardFocusWithin)
+            state.DeleteActions[pending.Index]();
     }
 }
