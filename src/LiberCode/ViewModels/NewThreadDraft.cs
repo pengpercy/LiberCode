@@ -178,14 +178,14 @@ public sealed partial class MainWindowViewModel
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         var checkout = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, timeout.Token);
         var worktrees = new WorktreeManager(machine);
-        if (checkout is not null && await worktrees.ResolveCommitAsync(checkout, branch, timeout.Token) is not null) return;
+        if (checkout is not null && await worktrees.ResolveWorktreeBaseCommitAsync(checkout, branch, timeout.Token) is not null) return;
         if (checkout is null)
             foreach (var repository in repositories)
-                if (await worktrees.ResolveCommitAsync(repository, branch, timeout.Token) is not null) return;
+                if (await worktrees.ResolveWorktreeBaseCommitAsync(repository, branch, timeout.Token) is not null) return;
 
-        throw new InvalidOperationException(UiText.IsEnglish
-            ? "The selected worktree base branch is unavailable. Choose an existing branch or clear the override."
-            : "选定的工作树基准分支不可用，请选择现有分支或清空覆盖。");
+        throw new InvalidOperationException(string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.IsEnglish
+            ? "Base ref \"{0}\" does not resolve to a commit in project \"{1}\". Choose an existing branch or clear the override."
+            : "项目“{1}”中的基准引用“{0}”无法解析为提交。请选择现有分支，或清空覆盖。", branch, project.Name));
     }
 
     private bool MoveNewThreadDraft(string projectId, string threadId, string body, string? revision)
