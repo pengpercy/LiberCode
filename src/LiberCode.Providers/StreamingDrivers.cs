@@ -616,9 +616,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     }
                     yield return orchestration;
                 }
-                if (isChildFrame) continue;
                 if (sessionId is not null && frameSession == sessionId && taskChecklist.Observe(frame) is { } taskPlan)
                     yield return new(ProviderStreamEventKind.PlanUpdated, "", Plan: taskPlan);
+                if (isChildFrame) continue;
                 var partialText = false;
                 var evt = limitTerminal ?? ParseClaudeNdjsonLine(line, streamedText, out partialText);
                 streamedText |= partialText;

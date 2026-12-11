@@ -6,21 +6,37 @@ using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Providers;
 
-/// <summary>Projects correlated, successful root task-tool results to the current turn's display-only checklist.</summary>
+/// <summary>Projects correlated, successful task-tool results of the current turn to its display-only checklist.</summary>
 internal sealed class ClaudeTaskChecklist(Func<IEnumerable<(string Id, ProviderPlanStep Step)>>? restore = null)
 {
     private const int MaximumToolCalls = ProviderTurnPlanProjection.MaximumSteps * 2;
     private readonly string _planId = "claude-tasks-" + Guid.NewGuid().ToString("N");
-    private readonly HashSet<string> _seenToolCalls = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, TaskToolCall> _pending = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _ownedLocalAgents = new(StringComparer.Ordinal);
+    private readonly HashSet<(string? Parent, string Tool)> _seenToolCalls = [];
+    private readonly Dictionary<(string? Parent, string Tool), TaskToolCall> _pending = [];
     private readonly Dictionary<string, ProviderPlanStep> _steps = new(StringComparer.Ordinal);
     private int _characters;
     private bool _attemptedRestore;
 
     public ProviderTurnPlan? Observe(JsonElement frame)
     {
-        if (frame.Field("parent_tool_use_id").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ||
-            frame.Field("message").Field("content") is not { ValueKind: JsonValueKind.Array } content)
+        var rawParent = frame.Field("parent_tool_use_id");
+        string? parent = null;
+        if (rawParent.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+        {
+            parent = ReadId(frame, "parent_tool_use_id", 256);
+            if (parent is null || !_ownedLocalAgents.Contains(parent)) return null;
+        }
+        if (parent is null && frame.Text("type") == "system" && frame.Text("subtype") == "task_started" &&
+            frame.Text("task_type") == "local_agent" && _ownedLocalAgents.Count < MaximumToolCalls &&
+            ReadId(frame, "task_id", 256) is not null && ReadId(frame, "tool_use_id", 256) is { } agent)
+        {
+            // Only this session's root lifecycle confirmation admits a child.
+            // Proposed tool use or task text alone grants no display authority.
+            _ownedLocalAgents.Add(agent);
+            return null;
+        }
+        if (frame.Field("message").Field("content") is not { ValueKind: JsonValueKind.Array } content)
             return null;
 
         if (frame.Text("type") == "assistant")
@@ -28,13 +44,13 @@ internal sealed class ClaudeTaskChecklist(Func<IEnumerable<(string Id, ProviderP
             foreach (var item in content.EnumerateArray())
             {
                 if (_seenToolCalls.Count == MaximumToolCalls) break;
-                if (item.Text("type") != "tool_use" || ReadText(item, "id", 256) is not { } id ||
-                    item.Text("name") is not ("TaskCreate" or "TaskUpdate") || !_seenToolCalls.Add(id))
+                if (item.Text("type") != "tool_use" || ReadId(item, "id", 256) is not { } id ||
+                    item.Text("name") is not ("TaskCreate" or "TaskUpdate") || !_seenToolCalls.Add((parent, id)))
                     continue;
 
                 if (item.Text("name") == "TaskCreate")
                 {
-                    _pending.Add(id, new(true, null, null, null));
+                    _pending.Add((parent, id), new(true, null, null, null));
                     continue;
                 }
                 var input = item.Field("input");
@@ -51,7 +67,7 @@ internal sealed class ClaudeTaskChecklist(Func<IEnumerable<(string Id, ProviderP
                     input.Field("subject").ValueKind != JsonValueKind.Undefined && subject is null ||
                     input.Field("status").ValueKind != JsonValueKind.Undefined && status is null)
                     continue;
-                _pending.Add(id, new(false, taskId, subject, status));
+                _pending.Add((parent, id), new(false, taskId, subject, status));
             }
             return null;
         }
@@ -60,8 +76,8 @@ internal sealed class ClaudeTaskChecklist(Func<IEnumerable<(string Id, ProviderP
         // block. Do not guess which result it describes in a multi-result frame.
         if (frame.Text("type") != "user" || content.GetArrayLength() != 1) return null;
         var result = content[0];
-        if (result.Text("type") != "tool_result" || ReadText(result, "tool_use_id", 256) is not { } toolId ||
-            !_pending.Remove(toolId, out var call) ||
+        if (result.Text("type") != "tool_result" || ReadId(result, "tool_use_id", 256) is not { } toolId ||
+            !_pending.Remove((parent, toolId), out var call) ||
             result.Field("is_error").ValueKind is not (JsonValueKind.False or JsonValueKind.Undefined) ||
             frame.Field("tool_result_meta").ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
             return null;
@@ -77,7 +93,7 @@ internal sealed class ClaudeTaskChecklist(Func<IEnumerable<(string Id, ProviderP
             if (_steps.ContainsKey(taskId) || _steps.Count >= ProviderTurnPlanProjection.MaximumSteps ||
                 subject.Length > ProviderTurnPlanProjection.MaximumChecklistCharacters - _characters)
                 return restored ? Snapshot() : null;
-            _steps.Add(taskId, new(subject, ProviderPlanStepStatus.Pending));
+            _steps.Add(taskId, new(subject, ProviderPlanStepStatus.Pending) { Id = "task-" + taskId });
             _characters += subject.Length;
         }
         else
@@ -109,6 +125,12 @@ internal sealed class ClaudeTaskChecklist(Func<IEnumerable<(string Id, ProviderP
         foreach (var (id, step) in restore())
             if (_steps.TryAdd(id, step)) _characters += step.Text.Length;
         return _steps.Count != 0;
+    }
+
+    private static string? ReadId(JsonElement container, string name, int maximum)
+    {
+        var value = ReadText(container, name, maximum);
+        return value is not null && container.Text(name) == value ? value : null;
     }
 
     private static string? ReadText(JsonElement container, string name, int maximum)
