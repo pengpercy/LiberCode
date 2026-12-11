@@ -40,6 +40,8 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private const string NoFetchRepository = "未配置可用于读取 GitHub 数据的拉取仓库。";
     private const string AmbiguousFetchRepository = "无法唯一确认 GitHub 拉取仓库。请配置默认仓库后重试。";
+    private const string GitHubTimeout = "GitHub CLI 请求超时。";
+    private const string GitHubNetworkUnavailable = "GitHub 网络连接不可用。";
     private const string UnknownFetchRepository = "无法读取 Git 拉取仓库配置。";
     private sealed record FetchRepository(string Remote, string Host, string Name);
 
@@ -78,7 +80,11 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             "--limit", "20"
         ];
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
-        if (error is not null) return ([], error, null);
+        // For a recognized temporary transport failure, the locally resolved
+        // repository still establishes the scope of the read-only offline list.
+        // Authentication, authorization and ambiguous routing never do.
+        if (error is not null)
+            return ([], error, error is GitHubTimeout or GitHubNetworkUnavailable ? repo : null);
         var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
         return (ParsePullRequestDetailsJson(stdout, repoDisplay), null, repo);
     }
@@ -475,7 +481,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return ("", "GitHub CLI 请求超时。");
+            return ("", GitHubTimeout);
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {
@@ -497,10 +503,18 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         // detail, exception type or arbitrary stderr to the inspector.
         if (RateLimitFailure.IsMatch(standardError))
             return "已达到 GitHub 请求上限。请在限额重置后重试。";
+        if (standardError.Split('\n').Any(IsGitHubTransportFailure))
+            return GitHubNetworkUnavailable;
         // CLI output can contain account names, remote URLs, or credentials.
         // Present a fixed status rather than forwarding raw stderr to the inspector.
         return "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。";
     }
+
+    private static bool IsGitHubTransportFailure(string line) =>
+        line.Contains("no such host", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("network is unreachable", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("i/o timeout", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("TLS handshake timeout", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAuthenticationFailure(string line)
     {

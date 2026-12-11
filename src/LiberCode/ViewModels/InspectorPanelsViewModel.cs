@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Git;
 using LiberCode.Core.Integrations;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
@@ -244,6 +245,25 @@ public sealed partial class MainWindowViewModel
 {
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
+    private bool _showingOfflinePullRequestList;
+    private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
+
+    private void RefreshRichPullRequestScope(string checkout)
+    {
+        var project = CurrentProject;
+        var scope = (Project: project?.Id, Checkout: checkout, Remote: project?.IsRemote == true,
+            Archived: project?.IsArchived == true);
+        if (_richPullRequestScope is { } previous && previous.Project == scope.Project &&
+            ProjectWorkspace.PathComparer.Equals(previous.Checkout, scope.Checkout) &&
+            previous.Remote == scope.Remote && previous.Archived == scope.Archived)
+            return;
+
+        _richPullRequestScope = scope;
+        _showingOfflinePullRequestList = false;
+        SelectedPullRequest = null;
+        InspectorRecentPullRequests.Clear();
+        InspectorGitHubStatus = "";
+    }
 
     private const string HideDiffTestFilesPreference = "inspector.diff.hideTestFiles";
     private bool? _hideDiffTestFiles;
@@ -390,7 +410,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectPullRequest(PullRequestItemViewModel? pr)
     {
-        if (pr is null) return;
+        if (pr is null || _showingOfflinePullRequestList || !InspectorRecentPullRequests.Contains(pr)) return;
         SelectedPullRequest = pr;
         ActivePullRequestSubTab = "Summary";
         if (ActiveRightPanelTab != "PR")
@@ -548,15 +568,43 @@ public sealed partial class MainWindowViewModel
             {
                 if (request != _workspaceRequest) return;
                 RememberComposerPullRequests(root, verifiedRepository, error is null ? prs : []);
+                var offline = false;
+                if (PersistentEngine is { } sqlite && CurrentProject is { IsRemote: false, IsArchived: false } project &&
+                    ProjectWorkspace.PathComparer.Equals(root, InspectorWorkingDirectory) && verifiedRepository is { } route)
+                {
+                    try
+                    {
+                        if (error is null) sqlite.SaveOfflinePullRequestList(project.Id, root, route, prs);
+                        else if (sqlite.ReadOfflinePullRequestList(project.Id, root, route) is { } cached)
+                        {
+                            prs = cached;
+                            offline = true;
+                        }
+                    }
+                    catch (System.Data.Common.DbException)
+                    {
+                        // Offline cache availability does not change the live result.
+                    }
+                }
+                _showingOfflinePullRequestList = offline;
+                var previousSelection = SelectedPullRequest;
                 InspectorRecentPullRequests.Clear();
                 foreach (var pr in PullRequestListProjection.Rank(prs))
                     InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));
-                InspectorGitHubStatus = error is not null
-                    ? UiText.T(error)
+                InspectorGitHubStatus = offline
+                    ? UiText.T("离线显示上次保存的拉取请求列表。")
+                    : error is not null ? UiText.T(error)
                     : prs.Count == 0 ? UiText.T("此仓库暂无拉取请求。") : "";
+                // Keep a detail only when the latest successful list contains
+                // its exact repository/URL. An error or changed route must
+                // not retain the old project's live details.
+                SelectedPullRequest = error is null && previousSelection is { } previous
+                    ? InspectorRecentPullRequests.FirstOrDefault(item => item.Number == previous.Number &&
+                        item.Repository == previous.Repository && item.Url == previous.Url)
+                    : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??
@@ -567,8 +615,11 @@ public sealed partial class MainWindowViewModel
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (request == _workspaceRequest)
-                    InspectorGitHubStatus = error.Message;
+                if (request != _workspaceRequest) return;
+                _showingOfflinePullRequestList = false;
+                SelectedPullRequest = null;
+                InspectorRecentPullRequests.Clear();
+                InspectorGitHubStatus = error.Message;
             });
         }
     }

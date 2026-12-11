@@ -529,6 +529,11 @@ if (only == "native-timeline-minimap-wheel")
     ChatControlChecks.T3NativeTimelineMinimapWheel();
     return 0;
 }
+if (only == "native-offline-pr-history")
+{
+    ChatControlChecks.T3OfflinePullRequestHistory();
+    return 0;
+}
 if (only == "native-snooze-sweep")
 {
     ChatControlChecks.T3NativeSnoozeSweep();

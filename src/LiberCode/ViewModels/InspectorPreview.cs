@@ -67,6 +67,8 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview) return;
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        var root = InspectorWorkingDirectory;
+        RefreshRichPullRequestScope(root);
         if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
         {
@@ -87,7 +89,6 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var surface = ActiveRightPanelTab;
-        var root = InspectorWorkingDirectory;
         if (surface == "Files")
         {
             EnsureFileTreeLoaded();

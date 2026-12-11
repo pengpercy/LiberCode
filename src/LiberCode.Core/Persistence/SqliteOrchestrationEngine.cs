@@ -534,11 +534,14 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM threads WHERE project_id = $id;
                 DELETE FROM managed_worktrees WHERE project_id = $id;
                 DELETE FROM app_settings WHERE key IN ('project.location:' || $id, 'project.icon:' || $id, 'project.settings:' || $id, 'guest.local-project:' || $id);
+                DELETE FROM app_settings WHERE substr(key, 1, length($offlinePrScope)) = $offlinePrScope;
                 """;
             var id = cmd.Parameters.Add("$id", SqliteType.Text);
+            var offlinePrScope = cmd.Parameters.Add("$offlinePrScope", SqliteType.Text);
             foreach (var projectId in projectIds)
             {
                 id.Value = projectId;
+                offlinePrScope.Value = OfflinePullRequestScope(projectId);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
