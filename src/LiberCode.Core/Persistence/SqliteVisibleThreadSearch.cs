@@ -6,7 +6,7 @@ namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
 {
-    private const string VisibleSearchIndexReceipt = "search.visible-transcript-index-v1";
+    private const string VisibleSearchIndexReceipt = "search.visible-transcript-index-v2";
 
     private static void RefreshVisibleSearchIndex(SqliteCommand schema, SqliteConnection connection, SqliteTransaction tx)
     {
@@ -35,6 +35,8 @@ public sealed partial class SqliteOrchestrationEngine
                           WHERE CASE WHEN turn.type = 'object' THEN
                             json_extract(turn.value, '$.execution.isAgentWake') = 1 OR
                             json_extract(turn.value, '$.execution.started') = 0 OR
+                            instr(coalesce(json_extract(turn.value, '$.workLog.finalMarkdown'),
+                                json_extract(turn.value, '$.assistantMarkdown'), ''), '](') > 0 OR
                             (json_type(turn.value, '$.workLog.finalMarkdown') = 'text' AND
                              json_extract(turn.value, '$.workLog.finalMarkdown') IS NOT
                              json_extract(turn.value, '$.assistantMarkdown')) OR

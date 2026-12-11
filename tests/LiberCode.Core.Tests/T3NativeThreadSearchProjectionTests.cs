@@ -87,7 +87,7 @@ public sealed class T3NativeThreadSearchProjectionTests
                     UPDATE threads_fts
                     SET content = 'syntheticwakeword unfinishedanswerword rawadapterword'
                     WHERE thread_id = $id;
-                    DELETE FROM app_settings WHERE key = 'search.visible-transcript-index-v1';
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
                     """;
                 edit.Parameters.AddWithValue("$id", id);
                 Assert.True(edit.ExecuteNonQuery() > 0);
@@ -130,6 +130,47 @@ public sealed class T3NativeThreadSearchProjectionTests
             var image = Assert.Single(new ThreadSearchQuery("uniquephoto").FindMessages(saved));
             Assert.Equal(0, image.AttachmentIndex);
             Assert.Equal(1, Assert.Single(new ThreadSearchQuery("notes.pdf").FindMessages(saved)).AttachmentIndex);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void DurableSearchIndexesRenderedAssistantLinksAndVisibleCodeButNotHiddenDestinations()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-search-markdown-ftx-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            string id;
+            using (var store = new SqliteOrchestrationEngine(path))
+            {
+                id = store.CreateThread("local", "Local", "Fixture", Selection).ThreadId;
+                store.AppendTurn(id, "Fixture prompt", "See [visiblelabel](https://example.invalid/hiddenpath).",
+                    Selection);
+                store.AppendTurn(id, "Another fixture prompt", "```text\n[example](literalcodepath)\n```", Selection);
+
+                Assert.Equal(id, Assert.Single(store.SearchThreads("visiblelabel")).ThreadId);
+                Assert.Equal(id, Assert.Single(store.SearchThreads("literalcodepath")).ThreadId);
+                Assert.Empty(store.SearchThreads("hiddenpath"));
+            }
+
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                using var edit = connection.CreateCommand();
+                edit.CommandText = """
+                    UPDATE threads_fts SET content = 'hiddenpath' WHERE thread_id = $id;
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
+                    """;
+                edit.Parameters.AddWithValue("$id", id);
+                edit.ExecuteNonQuery();
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            Assert.Empty(reopened.SearchThreads("hiddenpath"));
+            Assert.Equal(id, Assert.Single(reopened.SearchThreads("literalcodepath")).ThreadId);
+            Assert.Equal(id, Assert.Single(reopened.SearchThreads("visiblelabel")).ThreadId);
         }
         finally { root.Delete(recursive: true); }
     }

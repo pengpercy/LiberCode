@@ -147,12 +147,18 @@ public sealed partial class ThreadSearchQuery
         }
     }
 
-    internal static string SearchableAssistantText(ChatTurnRecord turn) =>
-        turn.Execution is not { Started: false } &&
-        turn.Execution?.Status is not (ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or
-            ThreadStatus.Running or ThreadStatus.Waiting)
-        ? turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown
-        : "";
+    internal static string SearchableAssistantText(ChatTurnRecord turn)
+    {
+        if (turn.Execution is { Started: false } || turn.Execution?.Status is
+            ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or ThreadStatus.Running or ThreadStatus.Waiting)
+            return "";
+        var displayed = turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown ?? "";
+        // Do not parse plain responses on a hot indexing path. The existing
+        // renderer projection hides link targets while preserving literal code.
+        return displayed.Contains("](", StringComparison.Ordinal)
+            ? ThreadFind.VisibleMarkdown(displayed, turn.ReferencedFiles)
+            : displayed;
+    }
 
     /// <summary>Uses the spelling displayed in a sidebar result for the transcript's literal find.</summary>
     public static string FindQueryForMessageMatch(string snippet, string query)
@@ -215,7 +221,7 @@ public sealed partial class ThreadSearchQuery
     private ThreadMessageHit? MatchMessage(string turnId, string text, bool isUser)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var displayed = Normalize(MarkdownLink.Replace(text, "$1").Replace("**", "").Replace("`", ""));
+        var displayed = Normalize((isUser ? MarkdownLink.Replace(text, "$1") : text).Replace("**", "").Replace("`", ""));
         if (Match(displayed, _words, requireWordStart: true) is not { } match) return null;
 
         var start = PreviousTextBoundary(displayed, 0, Math.Max(0, match.Offset - 24));
