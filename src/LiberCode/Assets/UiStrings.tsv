@@ -2162,3 +2162,6 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 含附件或回复的提示词	Prompt with attachments or reply
 
 此会话正在另一个 Codex 客户端中使用。关闭另一客户端中的会话后可重试；未发送消息。	This conversation is in use by another Codex client. Close it there and try again. No message was sent.
+在 SSH 编辑器打开项目路径	Open Project Path in SSH Editor
+项目相对路径	Project-relative path
+无法确认此路径在当前 SSH 项目中，未打开编辑器。	Could not verify this path in the current SSH project. No editor was opened.

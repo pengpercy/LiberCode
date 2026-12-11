@@ -111,6 +111,31 @@
                     </Button>
                 </Grid>
 
+                <Button x:Name="RemoteEditorPathButton" Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                        IsVisible="{Binding IsDetailsRemoteEditor}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Content="{local:UiString '在 SSH 编辑器打开项目路径'}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
+                            <StackPanel Width="252" Spacing="7" Margin="8">
+                                <TextBox AutomationProperties.Name="{local:UiString '项目相对路径'}"
+                                         PlaceholderText="{local:UiString '项目相对路径'}" MaxLength="2048" />
+                                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="0"
+                                          AutomationProperties.Name="{local:UiString '选择编辑器'}">
+                                    <ComboBoxItem Content="VS Code" />
+                                    <ComboBoxItem Content="Cursor" />
+                                    <ComboBoxItem Content="Zed" />
+                                    <ComboBoxItem Content="PyCharm" />
+                                    <ComboBoxItem Content="IntelliJ IDEA" />
+                                </ComboBox>
+                                <Button Content="{local:UiString '打开'}" Click="OpenRemoteEditorPathClick" />
+                                <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="False"
+                                           Text="{local:UiString '无法确认此路径在当前 SSH 项目中，未打开编辑器。'}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
                 <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                         Command="{Binding OpenProjectActionsCommand}">

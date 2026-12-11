@@ -307,6 +307,11 @@ if (only == "native-provider-instance-retirement")
     ChatControlChecks.NativeProviderInstanceRetirement();
     return 0;
 }
+if (only == "native-bound-ssh-file-editor")
+{
+    ChatControlChecks.NativeBoundSshFileEditor();
+    return 0;
+}
 if (only == "native-explicit-ssh-workspace-editor")
 {
     ChatControlChecks.NativeExplicitSshWorkspaceEditor();
