@@ -16,7 +16,6 @@
         </Style>
         <Style Selector="Grid.settled:pointerover TextBlock.settledAge"><Setter Property="IsVisible" Value="False" /></Style>
         <Style Selector="Grid.settled:pointerover Button.undoSettle"><Setter Property="IsVisible" Value="True" /></Style>
-        <Style Selector="Grid.settled:pointerover TextBlock.settledTitle"><Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" /></Style>
         <Style Selector="TextBlock.settledAge"><Setter Property="Foreground" Value="{DynamicResource TertiaryTextBrush}" /></Style>
         <Style Selector="Button.drag-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
         <Style Selector="Button.drag-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,1" /></Style>
@@ -24,8 +23,9 @@
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="0" />
         </Style>
-        <Style Selector="Button.threadRow:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SessionRowHoverBrush}" />
+        <Style Selector="Button.ghost.threadRow:pointerover /template/ ContentPresenter,
+                         Button.ghost.threadRow:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.threadRow.searchResult.selected /template/ ContentPresenter,
                          Button.threadRow.batch /template/ ContentPresenter">
@@ -38,7 +38,6 @@
         <Style Selector="Button.threadRow.dragging /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SessionRowSelectedBrush}" />
         </Style>
-        <Style Selector="Grid.settled:pointerover Button.threadRow /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource SessionRowHoverBrush}" /></Style>
         <Style Selector="Button.threadRow.selected:not(.searchResult):not(.batch):not(.dragging)">
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
             <Style Selector="^ /template/ ContentPresenter">
@@ -61,8 +60,7 @@
         <Style Selector="Button.threadRow.titleReceded TextBlock.threadTitle">
             <Setter Property="Foreground" Value="{DynamicResource SidebarSessionTitleRecededBrush}" />
         </Style>
-        <Style Selector="Button.threadRow.titleReceded:pointerover TextBlock.threadTitle,
-                         Button.threadRow.titleReceded:focus-visible TextBlock.threadTitle">
+        <Style Selector="Button.threadRow.titleReceded:focus-visible TextBlock.threadTitle">
             <Setter Property="Foreground" Value="{DynamicResource SidebarSessionTitleBrush}" />
         </Style>
         <Style Selector="Button.threadRow.running local|SymbolIcon.runningStatusIcon">
@@ -295,7 +293,7 @@
                             <DataTemplate x:DataType="vm:SidebarSearchRow">
                                 <Button Classes="ghost row threadRow searchResult" Classes.selected="{Binding IsHighlighted}"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Focusable="False"
-                                        PointerEntered="HighlightThreadSearchRow" Loaded="InitializeSearchRow"
+                                        Loaded="InitializeSearchRow"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenSearchResultCommand}"
                                         CommandParameter="{Binding}">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="8,5">

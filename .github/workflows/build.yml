@@ -16,72 +16,10 @@ env:
 
 jobs:
   windows:
-    name: Windows (${{ matrix.runtime }})
-    runs-on: windows-2022
-    strategy:
-      matrix:
-        runtime: [win-x64, win-arm64]
-    steps:
-      - name: Checkout sources
-        uses: actions/checkout@v7
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 11.0.x
-      - name: Cache NuGet packages
-        uses: actions/cache@v5
-        with:
-          path: .nuget/packages
-          key: nuget-windows-${{ matrix.runtime }}-${{ hashFiles('src/**/*.csproj') }}
-          restore-keys: |
-            nuget-windows-${{ matrix.runtime }}-
-            nuget-${{ matrix.runtime }}-
-      - name: Publish and package
-        shell: pwsh
-        env:
-          RUNTIME: ${{ matrix.runtime }}
-        run: |
-          $runtime = $env:RUNTIME
-          $packages = @($runtime)
-          if ($runtime -eq 'win-x64') { $packages += 'win7-x64' }
-
-          foreach ($package in $packages) {
-            $output = Join-Path $env:RUNNER_TEMP "libercode/$package"
-            $publishOptions = @(
-              '-c', 'Release', '-r', $runtime, '-o', 'build/LiberCode',
-              '--artifacts-path', "$output/compile", '--self-contained',
-              '-p:PublishSingleFile=true', '-p:EnableCompressionInSingleFile=true'
-            )
-            if ($package -eq 'win7-x64') { $publishOptions += '-p:Win7Compat=true' }
-
-            dotnet publish src/LiberCode/LiberCode.csproj @publishOptions
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-            $symbols = New-Item -ItemType Directory -Path "$output/symbols"
-            Get-ChildItem build/LiberCode | Where-Object { $_.Extension -in '.pdb', '.dbg', '.dSYM' } |
-              Move-Item -Destination $symbols.FullName
-
-            $env:RUNTIME = $package
-            ./build/scripts/package.win.ps1
-            Move-Item build/LiberCode "$output/publish"
-          }
-      - name: Upload package
-        uses: actions/upload-artifact@v7
-        with:
-          name: package.${{ matrix.runtime }}
-          path: build/LiberCode_${{ inputs.version }}.${{ matrix.runtime }}.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-      - name: Upload Windows 7 package
-        if: matrix.runtime == 'win-x64'
-        uses: actions/upload-artifact@v7
-        with:
-          name: package.win7-x64
-          path: build/LiberCode_${{ inputs.version }}.win7-x64.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
+    name: Windows
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ inputs.version }}
 
   linux:
     name: Linux (${{ matrix.runtime }})
@@ -101,20 +39,50 @@ jobs:
           ln -fs /usr/share/zoneinfo/Etc/UTC /etc/localtime
           apt-get update
           apt-get install -y curl wget git unzip zip libicu66 tzdata clang lld zlib1g-dev libssl-dev \
-            dpkg-dev fakeroot desktop-file-utils appstream rpm libfuse2 file build-essential binutils ffmpeg
+            dpkg-dev fakeroot desktop-file-utils appstream rpm rpm2cpio cpio libfuse2 file build-essential binutils ffmpeg
       - name: Checkout sources
         uses: actions/checkout@v7
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
+      - name: Fingerprint the Linux build environment
+        if: github.ref_type == 'tag'
+        id: toolchain
+        shell: bash
+        run: |
+          bash ./build/scripts/package.linux.sh --prepare-appimage-tools
+          sdk=$(dotnet --version)
+          fingerprint=$(
+            {
+              dpkg-query -W -f='${Package}\t${Version}\n' | LC_ALL=C sort
+              sha256sum build/appimagetool "$RUNNER_TEMP/libercode-appimage-runtime" | cut -d' ' -f1
+            } | sha256sum | cut -d' ' -f1
+          )
+          printf 'key=%s-%s\n' "$sdk" "$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Cache Linux release packages
+        if: github.ref_type == 'tag'
+        id: packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            build/LiberCode-${{ inputs.version }}.linux.*.AppImage
+            build/LiberCode_${{ inputs.version }}-1_*.deb
+            build/LiberCode-${{ inputs.version }}-1.*.rpm
+          key: >-
+            libercode-package-${{ inputs.version }}-${{ matrix.runtime }}-${{ steps.toolchain.outputs.key }}-${{
+            hashFiles('src/**', 'VERSION', 'global.json', 'NuGet.Config', '.github/workflows/build.yml',
+            'build/scripts/package.linux.sh', 'build/resources/_common/**', 'build/resources/appimage/**',
+            'build/resources/deb/**', 'build/resources/rpm/**') }}
       - name: Cache NuGet packages
+        if: steps.packages.outputs.cache-hit != 'true'
         uses: actions/cache@v5
         with:
           path: .nuget/packages
           key: nuget-${{ matrix.runtime }}-${{ hashFiles('src/**/*.csproj') }}
           restore-keys: nuget-${{ matrix.runtime }}-
       - name: Publish and package
+        if: steps.packages.outputs.cache-hit != 'true'
         shell: bash
         env:
           RUNTIME: ${{ matrix.runtime }}
@@ -126,6 +94,38 @@ jobs:
           find build/LiberCode -maxdepth 1 \( -name '*.dSYM' -o -name '*.dbg' -o -name '*.pdb' \) \
             -exec mv {} "$RUNNER_TEMP/libercode/symbols/" \;
           bash ./build/scripts/package.linux.sh
+      - name: Read version from each packaged executable
+        shell: bash
+        timeout-minutes: 5
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          cd build
+          verification=$(mktemp -d "$RUNNER_TEMP/libercode-version.XXXXXX")
+          verify_version() {
+            local name=$1 executable=$2 actual
+            actual=$("$executable" --version)
+            if [[ "$actual" != "$VERSION" ]]; then
+              printf '%s reported %s, expected %s.\n' "$name" "$actual" "$VERSION" >&2
+              return 1
+            fi
+            printf '%s reports application version %s\n' "$name" "$actual" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+
+          for appimage in LiberCode-*.AppImage; do
+            verify_version "$appimage" "./$appimage"
+          done
+          for deb in LiberCode_*.deb; do
+            dpkg-deb -x "$deb" "$verification/deb"
+            verify_version "$deb" "$verification/deb/opt/LiberCode/LiberCode"
+          done
+          mkdir "$verification/rpm"
+          for rpm in LiberCode-*.rpm; do
+            # The installed /usr/bin shortcut targets /opt; only unpack the application for this check.
+            rpm2cpio "$rpm" | (cd "$verification/rpm" &&
+              cpio -id --quiet --no-absolute-filenames './opt/LiberCode/*' 'opt/LiberCode/*')
+            verify_version "$rpm" "$verification/rpm/opt/LiberCode/LiberCode"
+          done
       - name: Upload packages
         uses: actions/upload-artifact@v7
         with:

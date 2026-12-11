@@ -261,6 +261,26 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _delegations.Dispose();
     }
 
+    internal event Action<string>? SidebarConversationOpening;
+    private string? _deferredTimelineThreadId;
+
+    internal void DeferTimelineHistoryForOpening(string threadId) => _deferredTimelineThreadId = threadId;
+
+    internal void CommitDeferredTimelineHistory()
+    {
+        if (_deferredTimelineThreadId is null) return;
+        _deferredTimelineThreadId = null;
+        ResetTimelineHistory(ActiveThread);
+    }
+
+    partial void OnActiveThreadChanging(ThreadRecord? oldValue, ThreadRecord? newValue)
+    {
+        _deferredTimelineThreadId = null;
+        if (_selectingSidebarRow && !IsSearchingThreads && newValue is { Turns.Count: > 0 } &&
+            oldValue?.ThreadId != newValue.ThreadId)
+            SidebarConversationOpening?.Invoke(newValue.ThreadId);
+    }
+
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
         if (oldValue?.ThreadId != newValue?.ThreadId)
@@ -274,18 +294,25 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
             foreach (var turn in ActiveTurns)
                 turn.SecretText = "";
-            ResetTimelineHistory(newValue);
+            if (_deferredTimelineThreadId is null || _deferredTimelineThreadId != newValue?.ThreadId)
+            {
+                _deferredTimelineThreadId = null;
+                ResetTimelineHistory(newValue);
+            }
             RefreshTimelineWorkspaceForThread();
 
             SyncThreadSelection(newValue);
             if (newValue is null && IsModelPickerOpen) RefreshPicker();
-            UpdateThreadRows();
+            RefreshSidebarAfterSelection();
             NotifyQueue();
             ResetAgentPages();
             RefreshAgentRuns();
         }
         if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && newValue is not null)
+        {
+            _deferredTimelineThreadId = null;
             RefreshTimelineHistoryAfterRevision(newValue);
+        }
         if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
             QueueThreadFind(preserveSelection: true);
         RefreshDetailsGitFeedbackScope();

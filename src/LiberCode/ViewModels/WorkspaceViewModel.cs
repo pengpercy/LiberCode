@@ -120,6 +120,7 @@ public sealed partial class MainWindowViewModel
     private readonly HashSet<string> _unreadThreads = [];
     private readonly HashSet<string> _archivedThreads = [];
     private readonly HashSet<string> _batchSelection = [];
+    private bool _selectingSidebarRow;
     private readonly HashSet<string> _autoSettleDisabled = [];
     private readonly Dictionary<string, DateTimeOffset> _snoozes = [];
     private string[] _preferredProjectFilter = [];
@@ -656,11 +657,11 @@ public sealed partial class MainWindowViewModel
     private (int Request, InlineFileReference File, Task<bool> Completion)? _threadSelectionFlush;
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task SelectThreadAsync(ThreadRecord? thread) => SelectThreadAfterDraftAsync(thread);
+    private Task SelectThreadAsync(ThreadRecord? thread) => SelectThreadAfterDraftAsync(thread, fromSidebar: false);
 
-    internal Task<bool> SelectSidebarThread(ThreadRow row) => SelectThreadAfterDraftAsync(row.Thread);
+    internal Task<bool> SelectSidebarThread(ThreadRow row) => SelectThreadAfterDraftAsync(row.Thread, fromSidebar: true);
 
-    private async Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread)
+    private async Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar)
     {
         if (thread is null) return false;
         var selection = ++_threadSelectionRequest;
@@ -692,21 +693,26 @@ public sealed partial class MainWindowViewModel
                     _threadSelectionFlush = null;
             }
         }
-        SelectThread(thread);
+        SelectThread(thread, fromSidebar);
         return true;
     }
 
-    private void SelectThread(ThreadRecord thread)
+    private void SelectThread(ThreadRecord thread, bool fromSidebar = false)
     {
         _unreadThreads.Remove(thread.ThreadId);
         _batchSelection.Clear();
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        var sameThread = ActiveThread?.ThreadId == thread.ThreadId;
         if (current is null)
             Threads.Add(thread);
-        var sameThread = ActiveThread?.ThreadId == thread.ThreadId;
-        ActiveThread = current ?? thread;
-        if (sameThread)
-            UpdateThreadRows();
+        var wasSelectingSidebarRow = _selectingSidebarRow;
+        _selectingSidebarRow = fromSidebar && current is not null;
+        try
+        {
+            ActiveThread = current ?? thread;
+            if (sameThread) RefreshSidebarAfterSelection();
+        }
+        finally { _selectingSidebarRow = wasSelectingSidebarRow; }
         CloseOverlay();
     }
 
@@ -971,6 +977,48 @@ public sealed partial class MainWindowViewModel
         foreach (var member in members)
             member.SetIcon(member == project || icon?.Kind != ProjectIconKind.File
                 ? icon : ProjectIconAppearance.Read(value, member.Location));
+    }
+
+    private void RefreshSidebarAfterSelection()
+    {
+        if (!_selectingSidebarRow)
+        {
+            UpdateThreadRows();
+            return;
+        }
+
+        // Navigation leaves scope and ordering intact. Reuse each row's activity
+        // projection and clear the status caption if opening it marks it as read.
+        var activeId = ActiveThread?.ThreadId;
+        UpdateSelection(RecentThreads);
+        var runningChanged = UpdateSelection(RunningThreads);
+        var settledChanged = UpdateSelection(SettledThreads);
+        if (runningChanged || settledChanged) RefreshShelves();
+        OnPropertyChanged(nameof(IsBatchSelection));
+
+        bool UpdateSelection(ObservableCollection<ThreadRow> rows)
+        {
+            var changed = false;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                var selected = row.Thread.ThreadId == activeId;
+                var batchSelected = _batchSelection.Contains(row.Thread.ThreadId);
+                var unread = _unreadThreads.Contains(row.Thread.ThreadId);
+                if (row.IsSelected == selected && row.IsBatchSelected == batchSelected && row.IsUnread == unread)
+                    continue;
+                rows[i] = row with
+                {
+                    IsSelected = selected,
+                    IsBatchSelected = batchSelected,
+                    IsUnread = unread,
+                    Status = row.IsUnread && !unread && !row.IsRunning
+                        ? UiText.T(row.Thread.UpdatedRelative) : row.Status
+                };
+                changed = true;
+            }
+            return changed;
+        }
     }
 
     private void UpdateThreadRows(bool refreshLabels = false)

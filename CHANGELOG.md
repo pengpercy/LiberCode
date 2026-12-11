@@ -1,5 +1,151 @@
 # Changelog
 
+## 0.1.40
+
+### 中文
+
+#### 右侧检查器内置文件编辑与保存保护
+- 支持在右侧检查器内直接编辑并原子保存已有本地文本文件。
+- 为本地文本编辑增加防抖自动保存，保存发生冲突时完整保留本地草稿，并在重新打开已提交草稿时不触发误报冲突。
+- 原子保存时尊重只读文件权限，写权限恢复后自动续存挂起的编辑内容。
+- 在切换会话、关闭检查器、关闭文件面板、切换检查器标签页、打开其他文件或返回文件树之前，自动等待进行中的自动保存并完成草稿刷盘。
+- 取消后续编辑时重新加载磁盘已提交预览；较早保存落盘后重新打开文件仍保留最新编辑内容。
+
+#### Git 差异面板与比较基准
+- 差异面板支持搜索并选择本地分支及远程追踪分支作为比较基准，并以实际比较基准标注工作区差异、在会话详情中显示真实追踪引用。
+- 支持从差异面板点击文件名直接打开工作区内变更文件（含嵌套检出文件），并支持按活动项目复制相对差异路径。
+- 恢复差异面板阅读位置到同一文件行，修复差异首次展开内容晚到导致不可用的问题，并将展开状态绑定到对应文件作用域。
+- 隐藏差异面板或切换会话时自动取消正在执行的差异读取与比较基准查询，展示等待中与空状态，并在检出目录消失时清理过期差异行。
+- 支持空仓库首次提交前显示暂存区变更、读取符号 `HEAD`，并在提交后自动刷新已打开的差异视图。
+- 改进结构化差异准确性：保留空行上下文与精确行号、保留字面源码标记、正确显示重命名路径、对二进制变更给出说明而不提供文本块暂存、过滤超大未跟踪文件与未初始化嵌套仓库、区分差异不可用与干净工作区，以及为截断预览标注未完整提示。
+
+#### 分支管理、工作树与 GitLab 集成
+- 本地分支选择器支持精确搜索并在打开时自动刷新，分支列表严格绑定到当前选中的本地检出目录。
+- 同一检出目录的分支切换与拉取操作互斥，拉取始终绑定原检出分支且反馈归属原目录；切换分支时不再误恢复同名文件。
+- 仅在可验证上游配置时执行拉取，完善拉取失败、本地变更阻塞切换及过期推送（标明已评审分支）的可操作诊断；推送前验证远端分支状态并在发布结果中展示本地与远端分支。
+- 受管工作树按配置的仓库目录分组，支持通过 Git 解析已跟踪工作树别名、保留分支名中的字面引用命名空间与自定义名称并拦截冲突；基准缺失时提前报错，创建前响应取消请求，仅清理精确的过期注册，并在多仓库任务或自动清理授权过期时保护共享工作树与检出目录。
+- GitLab 集成遵循 `Retry-After` 响应头限流与重试指引、无需额外请求即可标记来自 fork 的合并请求，并保留精确的本地 Issue 引用。
+
+#### 搜索、命令面板与会话体验
+- 命令面板支持跨会话标题、项目名与分支名联合搜索，支持连写相邻词匹配并逐段高亮命中部分。
+- 持久化搜索索引支持助手渲染后的链接文本、保留字面代码片段，与附件卡片共享展示索引；在分页截断前忽略损坏记录，排除隐藏输入与未完成回复，并将仅包含无人值守唤醒输出的会话排在同等相关会话之后。
+- 恢复已有会话分叉的继承历史标识，并将继承历史排除在“编辑并分叉”目标之外。
+- 已发送图片展示自动去重且不改动底层附件回执；输入框在边界位置将翻页键平滑交还时间线；键盘唤起的侧栏会话菜单锚定到对应行并支持空格键触发。
+
+#### 内置终端与 Linux 桌面集成
+- 内置终端串行化剪贴板粘贴与后续击键顺序，同时保证 `Ctrl+C` 在等待剪贴板时仍可立即中断；修复 Linux 下 `Ctrl+Space` 和 `Ctrl+@` 发送 NUL 字节。
+- 独立终端脱离继承的终端复用器（如 tmux/screen）会话，Linux 下按精确配置路径启动 Bash/Zsh 并使用匹配启动参数；默认终端仅在所属会话内复用，打开前自动恢复受管检出目录且不隐式回退到其他目录。
+- Linux 桌面支持在系统文件管理器中定位选中文件、在新窗口打开 VS Code 工作区、从检查器文件引用按精确行号和列号跳转 VS Code、保留带锚点文件 URI 的字面路径，并在启动子应用时剥离 AppImage 运行时与 Electron Node 模式环境变量。
+
+#### 应用自动更新可靠性
+- 更新下载改用 60 秒无进度空闲超时，不再限制慢速但持续推进的传输；断流后支持对已校验安装包断点续传并限制最大重试次数，传输超时重试不丢失已下载范围。
+- 支持在满页预发布版本之后继续查找正式版更新；在发布源过期时保留已校验且完好的新版本地包；拒绝完整下载中未经请求的局部响应，并在下载失败时展示安全的 HTTP 状态信息。
+- 官方更新下载期间拒绝并发切换其他版本，将建议安装操作绑定到已校验资产及其生命周期、复检同一更新时保留安全拒绝状态；严格响应取消信号，后台更新轮询失败时自动重试一次而不移除已有更新提示。
+
+#### MCP 编排工具、Codex 与能力目录
+- `t3_thread_read` 支持 30 KB 整页 UTF-8 字节预算、按需读取本地历史窗口、`beforePosition` 向前翻页与 `afterPosition`/`beforePosition` 双排他游标边界，空页不再继续返回分页游标；`t3_thread_wait` 截断回复时保护 Unicode 字符边界。
+- `t3_thread_list` 支持字节预算分页且不漏行/不丢游标，遵循延后（snooze）与实时活跃状态过滤，并在拉取快照前拦截非法过滤参数；未预期的 MCP 工具内部异常统一收敛为通用错误，不泄露内部堆栈或路径。
+- 只读能力目录支持忽略重音组合匹配已配置模型名、按提供方限制模型搜索返回条数并明确返回省略数量，并暴露精确的推理选项 ID 与默认值。
+- Codex 集成改进：断开的事件流安全回收并给出重试指引、路由精确原生上下文压缩并展示压缩开始/完成活动、无关会话失败后保留热 Codex 进程，以及仅在所属轮次中说明 Hook 停止原因。
+
+#### 桌面启动、项目配置与本地预览
+- 桌面 SQLite 数据库已就绪且 schema/WAL/索引校验一致时跳过启动写初始化，加快桌面端启动速度。
+- 本地预览归属判定忽略过期的子进程时间戳；保存项目动作时正确转移独占自动角色；提供方 `PATH` 回退仅追加真实存在的目录。
+
+### English
+
+#### Inspector In-Place File Editing & Guarded Saves
+- Edit and atomically save existing local text files directly inside the right-hand inspector.
+- Add debounced autosave with conflicted draft retention, read-only file protection, automatic retry when write access returns, and conflict-free rejoining of already committed drafts.
+- Automatically await in-flight autosaves and flush pending text edits before switching conversations, closing the inspector or Files pane, switching inspector tabs, opening another file, or returning to the file tree.
+- Reload the committed file preview when cancelling later edits, and keep the newest reopened edit after an earlier save lands on disk.
+
+#### Git Diff Panel & Comparison Bases
+- Search and select local and remote-tracking branches as comparison bases, label working diffs with their actual comparison base, and show actual tracking refs in thread details.
+- Open in-scope changed files (including nested checkouts) directly from the Diff panel, copy project-relative diff paths, and restore the exact diff reading line.
+- Cancel hidden or stale diff and comparison-ref queries on hide or conversation switch, show waiting/empty states, keep the first diff expansion usable when content arrives late, and clear stale rows when a checkout disappears.
+- Show staged changes before a repository's first commit, read symbolic `HEAD`, and refresh the open Diff view after committing.
+- Improve structured diff accuracy: preserve blank context lines, exact line numbers, literal source markers, and renamed paths; explain binary changes without text hunk staging; omit oversized untracked files and unborn nested repos; mark truncated previews as incomplete; and separate repo-relative vs. project-relative scopes.
+
+#### Branch Management, Worktrees & GitLab Integration
+- Search exact local Git branches and refresh branch choices on picker open, keeping branch lists bound to the selected local checkout.
+- Make branch selection and pull mutually exclusive per checkout, keep in-flight pulls and feedback scoped to their owning checkout, and switch branches without restoring same-named files.
+- Pull only verified upstreams with actionable failure diagnostics, verify remote branches before reporting an earlier push as current, show local and remote branches in publication results, and name the reviewed branch when refusing stale pushes.
+- Group managed worktrees under their configured repository directory, preserve custom branch names and literal ref namespaces, fail early on missing bases or collisions, honor cancellation before claiming worktrees, clear only exact stale registrations, and protect shared active checkouts across multi-repo tasks.
+- Honor GitLab `Retry-After` headers and retry guidance, mark merge requests from forks without extra reads, and preserve exact local issue references.
+
+#### Search, Command Palette & Conversation Experience
+- Search conversation palette entries across title, project, and branch with adjacent-word matching and segmented highlights.
+- Index rendered assistant link labels while preserving literal code, share displayed attachment indices between cards and sidebar search, filter out hidden inputs, unfinished replies, and malformed records before limiting, and rank unattended wake-only output below equally relevant conversations.
+- Restore inherited history identity for existing conversation forks and keep inherited history out of edit-to-fork targets.
+- Deduplicate sent image display without mutating attachment receipts, hand composer page keys to the timeline at scroll boundaries, and anchor keyboard thread menus to their row with Space activation.
+
+#### Integrated Terminal & Linux Desktop Integration
+- Preserve clipboard paste and keystroke ordering in the native terminal (while letting `Ctrl+C` interrupt immediately) and send NUL bytes for `Ctrl+Space` and `Ctrl+@` on Linux.
+- Isolate standalone terminals from inherited multiplexer sessions, launch configured Linux Bash/Zsh paths with matching startup options, scope default terminal reuse to the owning conversation, and restore managed checkouts without falling back to an implicit directory.
+- Reveal selected files in Linux file managers, open Linux VS Code workspaces in a new window, open inspector citations at their exact VS Code line and column, preserve literal paths in anchored file URIs, and strip AppImage runtime and Electron Node variables from child launches.
+
+#### Application Updater Reliability
+- Replace hard download caps with a 60-second idle watchdog so slow active transfers finish cleanly, resume verified downloads after midstream stalls with bounded retries, and preserve download ranges across transport timeouts.
+- Find stable updates hidden behind full prerelease pages, retain intact newer local packages across stale feeds, reject unsolicited partial responses, and show safe HTTP status codes on failure.
+- Prevent concurrent downloads while an official update is in progress, bind advisory install attempts to the verified asset lifetime, retain safe install refusals on recheck, respect cancellation after late failures, and retry a failed background poll once without dropping the update offer.
+
+#### MCP Orchestration Tools, Codex & Model Catalog
+- Enforce a 30 KB UTF-8 response byte budget in `t3_thread_read` and `t3_thread_list`, read only the requested history window, support `beforePosition` backward paging and dual exclusive cursors, stop advertising pagination on empty pages, and preserve Unicode boundaries when clipping `t3_thread_wait` replies.
+- Reject invalid thread list filters early, honor snooze and live-activity states in `t3_thread_list`, and keep unexpected MCP handler errors private.
+- Match configured model names regardless of accent composition in the read-only catalog, bound per-provider model search results with explicit omitted counts, and expose exact reasoning option IDs and defaults.
+- Improve Codex disconnected stream retirement and retry guidance, native compaction routing and activity display, warm process preservation after unrelated failures, and owning-turn hook stop explanations.
+
+#### Desktop Startup, Project Config & Local Preview
+- Skip write initialization on startup when the desktop SQLite database already has a verified schema, WAL mode, and search index receipt.
+- Ignore stale child process stamps in local preview ownership, transfer exclusive automatic roles when saving project actions, and append only existing provider `PATH` fallback directories.
+
+## 0.1.39
+
+### 中文
+
+- **优化会话切换速度与交互手感**：点击侧栏会话时仅增量更新受影响的行，并将时间线容器重置延后至切换反馈上屏后执行，点击响应显著加快；修复切换时选中高亮滑动动画丢失或卡顿的问题，连续快速切换时从当前位置平滑接续。
+- **新增全可视区聊天骨架屏**：切换会话期间在聊天区展示覆盖整个可视区域的多组差异化骨架占位（包含提问气泡、工作摘要、多行正文及代码块卡片）并附带轻量呼吸动效（遵循系统减少动态效果设置），正文就绪后短暂淡入；打开新会话直接定位到最新消息，返回之前阅读到一半的会话仍恢复原阅读位置。
+- **优化 Markdown 渲染与本地图片缓存**：为 Markdown 中的本地图片预览增加基于路径、修改时间与文件大小的 LRU 缓存，避免切回会话时重复从磁盘解码缩放图片；修复虚拟化复用容器时误重渲旧会话正文的问题，跳过不可见与未变化内容的冗余渲染。
+- **精简左侧会话列表鼠标反馈**：去掉普通会话、已收尾会话与搜索结果行在鼠标悬停和按下时的背景与标题高亮，保留点击选中与键盘导航的清晰状态提示。
+- **修复 Linux AppImage 终端环境与 MCP 文本分页**：在 Linux AppImage 下启动内置终端时自动剥离继承自 AppImage 挂载目录的环境变量，避免遮蔽系统命令和库；修复 MCP 线程文本分页读取可能拆断表情符号等 Unicode 代理对的问题，并补充 `textTruncated` 字段。
+- **改进发布构建缓存与测试覆盖**：为 Windows、macOS 与 Linux 安装包加入按平台输入哈希区分的 CI 缓存，拆分 Windows 打包工作流以减少重复构建；同步合并 T3 对齐分支，补充 ACP、Codex 提问、工作树发布与线程通信等回归测试。
+
+### English
+
+- **Faster conversation switching and smoother sidebar motion**: Sidebar clicks now update only the affected rows and defer timeline container teardown until after the selection feedback paints, making clicks feel much snappier. Restore smooth selection-highlight sliding that continues cleanly from its current position during rapid switching.
+- **Full-viewport chat skeleton screen**: Show a multi-group, viewport-filling conversation skeleton (user bubbles, work summary bars, varied prose lines, and a code card placeholder) with a subtle breathing pulse (respecting reduced-motion preferences) while switching conversations, followed by a brief fade-in when the transcript is ready. Opening a conversation lands directly on the latest turn while returning to an earlier scroll position restores the exact reading anchor.
+- **Markdown rendering and local image caching**: Add an LRU preview cache keyed by path, modification time, and file size for local Markdown images so revisiting conversations avoids re-decoding images on the UI thread. Prevent virtualized container recycling from re-rendering the outgoing turn's Markdown and skip redundant renders for hidden or unchanged content.
+- **Cleaner sidebar row hover and press styling**: Remove background and title highlight changes on mouse hover and press for regular, settled, and search-result conversation rows while keeping selection and keyboard navigation indicators intact.
+- **Linux AppImage terminal isolation and MCP pagination fix**: Strip inherited AppImage mount environment variables when launching the integrated terminal on Linux so system tools and libraries are not shadowed. Preserve UTF-16 surrogate pairs (such as emoji) across MCP thread text pagination and include explicit `textTruncated` metadata.
+- **CI installer caching and parity test coverage**: Cache Windows, macOS, and Linux release installers by per-platform build input hash and split Windows packaging into a dedicated workflow while keeping version verification on every run. Merge the T3 parity branch with expanded regression coverage for ACP, Codex questions, worktree evidence, and thread communication.
+
+## 0.1.38
+
+### 中文
+
+- 修复安装 0.1.37 后「关于」仍显示 0.1.36、应用反复提示更新的问题。应用程序集和发布包统一使用仓库根目录的 `VERSION`，发布流水线会校验安装包中的版本。
+- macOS 上如果 0.1.37 无法在应用内安装此更新，请先退出 LiberCode，从此发布下载对应架构的 0.1.38 DMG，将其中的 `LiberCode.app` 拖到原安装目录并选择替换，再重新打开应用。
+- 修复切换会话时侧栏选中背景闪动，改进可见会话的范围选择和时间线定位。修复流式回复时的自动滚动，改进会话内查找的匹配高亮和结果提示。
+- Markdown 表格可复制为适合粘贴到聊天里的等宽文本，中文、日文和表情字符按显示宽度对齐。改进代码块复制、Markdown 文件链接和中日文转录的空格处理。
+- 排队消息的编辑失效时，可将内容恢复为本地草稿。改进输入框对引号、文件引用和技能补全的处理，并避免会话切换时把草稿恢复到其他会话。
+- 差异和拉取请求面板会保留阅读位置，差异文件的展开状态按会话、工作目录和比较基准记录。修复差异中的行号偏移、过期的 Git 刷新结果和文件搜索结果，并按自然顺序显示文件名。
+- 终端支持双击选词、三击选行和 `Ctrl` 加方向键，改进终端与输入框之间的焦点切换，防止切换终端时粘贴到其他会话。
+- 改进模型别名查找、推理等级和提供方状态提示。OpenCode 2.x 服务器会显示明确的模型目录兼容提示。改进 Claude API 错误提示、Pi 工具执行结果以及 Antigravity 命令失败的显示。
+- 设置搜索可以查找已配置的快捷键，移除提供方实例前需要确认。重新导入时可补齐符合条件的已有会话历史，并改进间隔定时任务和应用更新说明的展示。
+
+### English
+
+- Fix the About screen showing 0.1.36 and repeated update prompts after installing 0.1.37. The application assembly and release packages now use the repository's root `VERSION` file, and the release workflow checks the packaged version.
+- If the in-app update from 0.1.37 cannot install on macOS, quit LiberCode, download the 0.1.38 DMG for your Mac from this release, replace `LiberCode.app` in its current installation folder, then reopen it.
+- Eliminate the sidebar highlight flash when switching conversations. Improve range selection among visible conversations, timeline navigation, streaming scroll follow, and in-conversation search highlights and feedback.
+- Copy Markdown tables as aligned monospace text for chat, with display widths accounted for in Chinese, Japanese, and emoji. Improve code block copying, Markdown file links, and spacing in Chinese and Japanese transcripts.
+- Recover expired queued edits as local drafts. Improve handling of quoted text, file references, and skill suggestions in the composer, and keep draft recovery scoped to the original conversation.
+- Retain reading positions in diff and pull request panels and remember which diff files are expanded per conversation, working directory, and comparison ref. Fix diff line offsets and stale Git and file-search results, and sort file names naturally.
+- Double-click to select a word and triple-click to select a line in the terminal. Improve `Ctrl`+arrow handling and focus switching between the terminal and composer, and keep pending pastes scoped to their original terminal session.
+- Improve model alias lookup, reasoning levels, and provider status messages. Show a catalog compatibility message for OpenCode 2.x servers. Improve how Claude API errors, Pi tool results, and failed Antigravity commands are displayed.
+- Find configured shortcuts through Settings search and confirm before removing a provider instance. Refresh eligible imported conversation histories, and improve how interval schedules and app update notes are displayed.
+
 ## 0.1.36
 
 ### 中文

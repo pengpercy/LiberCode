@@ -48,6 +48,10 @@ public sealed partial class MarkdownBody : ContentControl
     private int _renderedFrontmatterEnd;
     private int _renderedLineCount;
     private IReadOnlyList<InlineFileReference>? _renderedFiles;
+    private bool _renderedOpenExternally;
+    private ChatTurnViewModel? _renderedTurn;
+    private bool _renderDirty;
+    private bool _canReusePrefix = true;
 
     internal bool HasBlockSelection => _selectedBlocks is not null;
 
@@ -105,6 +109,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     internal void SelectAllBlocks()
     {
+        EnsureRendered();
         if (_findBlocks.Count > 0)
             SelectBlocks(0, 0, _findBlocks.Count - 1, _findBlocks[^1].TextLength);
     }
@@ -169,6 +174,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     internal (FindTextBlock Text, Rect Bounds)? FindOccurrence(int occurrence)
     {
+        EnsureRendered();
         foreach (var block in _findBlocks)
         {
             var spans = block.FindSpans();
@@ -197,13 +203,61 @@ public sealed partial class MarkdownBody : ContentControl
             change.Property == OpenChatLinksExternallyProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
-            Content = Render(SourceText, Turn?.Record.ReferencedFiles ?? [], reusePrefix: change.Property == SourceTextProperty);
+            if (change.Property != SourceTextProperty) _canReusePrefix = false;
+            _renderDirty = true;
+            if (!IsVisible) return;
+            // During container recycling, Turn updates before SourceText on the same DataContext change.
+            // Deferring one render tick lets SourceText arrive first so we never re-render the old turn's markdown.
+            if (change.Property == TurnProperty && change.OldValue is not null && this.IsAttachedToVisualTree())
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(EnsureRendered, Avalonia.Threading.DispatcherPriority.Render);
+                return;
+            }
+            EnsureRendered();
+        }
+        else if (change.Property == IsVisibleProperty && IsVisible && _renderDirty)
+        {
+            EnsureRendered();
         }
         else if (change.Property == FindQueryProperty)
         {
             // Updating find should paint the realized text again without rebuilding Markdown or file links.
-            foreach (var block in _findBlocks) block.FindQuery = FindQuery;
+            if (!_renderDirty)
+                foreach (var block in _findBlocks) block.FindQuery = FindQuery;
         }
+    }
+
+    private void EnsureRendered()
+    {
+        if (!_renderDirty) return;
+        _renderDirty = false;
+        var source = SourceText ?? "";
+        var files = Turn?.Record.ReferencedFiles ?? [];
+        var openExternally = OpenChatLinksExternally;
+        var turn = Turn;
+        if (_renderedBody is not null &&
+            string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
+            ReferenceEquals(_renderedFiles, files) &&
+            _renderedOpenExternally == openExternally &&
+            (!openExternally || ReferenceEquals(_renderedTurn, turn) || !source.Contains("t3-thread://", StringComparison.Ordinal)))
+        {
+            _canReusePrefix = true;
+            return;
+        }
+        if (source.Length == 0 && _renderedBody is null)
+        {
+            _canReusePrefix = true;
+            _renderedSource = "";
+            _renderedFiles = files;
+            _renderedOpenExternally = openExternally;
+            _renderedTurn = turn;
+            return;
+        }
+        var reuse = _canReusePrefix;
+        _canReusePrefix = true;
+        _renderedOpenExternally = openExternally;
+        _renderedTurn = turn;
+        Content = Render(source, files, reusePrefix: reuse);
     }
 
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix)
@@ -798,23 +852,87 @@ public sealed partial class MarkdownBody : ContentControl
         _ownedBitmaps.Clear();
     }
 
+    private const int CachedLocalImageLimit = 32;
+    private static readonly Dictionary<(string Path, long WriteTicks, long Length), LinkedListNode<((string Path, long WriteTicks, long Length) Key, Bitmap Image)>> LocalImageCache = [];
+    private static readonly LinkedList<((string Path, long WriteTicks, long Length) Key, Bitmap Image)> LocalImageLru = new();
+
+    private static Bitmap? TryGetCachedLocalImage(string path, out (string Path, long WriteTicks, long Length) cacheKey)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                cacheKey = default;
+                return null;
+            }
+            cacheKey = (path, info.LastWriteTimeUtc.Ticks, info.Length);
+            if (LocalImageCache.TryGetValue(cacheKey, out var node))
+            {
+                LocalImageLru.Remove(node);
+                LocalImageLru.AddFirst(node);
+                return node.Value.Image;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            cacheKey = default;
+        }
+        return null;
+    }
+
+    private static void CacheLocalImage((string Path, long WriteTicks, long Length) cacheKey, Bitmap image)
+    {
+        if (string.IsNullOrEmpty(cacheKey.Path)) return;
+        if (LocalImageCache.TryGetValue(cacheKey, out var existing))
+        {
+            LocalImageLru.Remove(existing);
+            LocalImageCache.Remove(cacheKey);
+        }
+        var node = LocalImageLru.AddFirst((cacheKey, image));
+        LocalImageCache[cacheKey] = node;
+        while (LocalImageLru.Count > CachedLocalImageLimit)
+        {
+            var oldest = LocalImageLru.Last!;
+            LocalImageLru.RemoveLast();
+            LocalImageCache.Remove(oldest.Value.Key);
+        }
+    }
+
     private Control BuildImageCard(string alt, string target, double maxWidth = 420, double maxHeight = 350)
     {
         var workspaceDir = ResolveWorkspaceDirectory();
         var generated = Turn?.ResolveGeneratedImageRenderTarget(target);
         Bitmap? preview = generated?.Preview;
         string? resolvedPath = generated?.ValidatedLocalPath;
-        if (generated is null && Turn?.IsDirectManagedImagePath(target, workspaceDir) != true &&
-            LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
+        if (generated is null && Turn?.IsDirectManagedImagePath(target, workspaceDir) != true)
         {
-            try
+            var candidatePath = LocalMarkdownImage.ResolveLocalPath(target, workspaceDir);
+            var cacheKey = default((string Path, long WriteTicks, long Length));
+            if (candidatePath is not null && TryGetCachedLocalImage(candidatePath, out cacheKey) is { } cached)
             {
-                using (stream) preview = ComposerAttachment.DecodePreview(stream, 550);
-                if (preview is not null) _ownedBitmaps.Add(preview);
+                resolvedPath = candidatePath;
+                preview = cached;
             }
-            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            else if (LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
             {
-                preview = null;
+                try
+                {
+                    using (stream) preview = ComposerAttachment.DecodePreview(stream, 550);
+                    if (preview is not null)
+                    {
+                        if (!string.IsNullOrEmpty(resolvedPath) && cacheKey.Path != resolvedPath)
+                            TryGetCachedLocalImage(resolvedPath, out cacheKey);
+                        if (!string.IsNullOrEmpty(cacheKey.Path))
+                            CacheLocalImage(cacheKey, preview);
+                        else
+                            _ownedBitmaps.Add(preview);
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+                {
+                    preview = null;
+                }
             }
         }
 

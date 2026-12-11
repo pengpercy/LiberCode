@@ -32,19 +32,27 @@ internal static partial class ChatControlChecks
             Require(PassiveResults().Select(row => row.Row.Thread.ThreadId).ToHashSet().SetEquals(expected),
                 "both title-matched native rows are attached before opening a result");
             var target = results.GetVisualDescendants().OfType<Button>().Single(button =>
-                button.IsEffectivelyVisible && button.DataContext is SidebarSearchRow row && row.Row.Thread.ThreadId == first.ThreadId);
-            var open = target.Command ?? throw new InvalidOperationException("The native result is not bound.");
-            open.Execute(target.CommandParameter);
+                button.IsEffectivelyVisible && button.DataContext is SidebarSearchRow { IsHighlighted: false });
+            var targetId = ((SidebarSearchRow)target.DataContext!).Row.Thread.ThreadId;
+            var point = Center(target, window);
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            Require(!target.Classes.Contains("selected"), "hover and press leave the keyboard highlight on the original search result");
+            window.MouseUp(point, MouseButton.Left);
             Pump(80);
-            Require(workspace.ActiveThread?.ThreadId == first.ThreadId && search.Text == "search-" &&
+            Require(workspace.ActiveThread?.ThreadId == targetId && search.Text == "search-" &&
                 PassiveResults().Select(row => row.Row.Thread.ThreadId).ToHashSet().SetEquals(expected),
-                "opening an in-memory title result retains the exact search and both visible rows");
+                "clicking a result opens it and retains the exact search and both visible rows");
             search.Focus();
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            Require(PassiveResults().Single(row => row.IsHighlighted).Row.Thread.ThreadId != targetId,
+                "keyboard navigation still moves the search highlight");
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
             Pump(80);
             Require(string.IsNullOrEmpty(search.Text) && !results.IsEffectivelyVisible &&
-                workspace.SearchResults.Count == 0 && workspace.ActiveThread?.ThreadId == first.ThreadId,
+                workspace.SearchResults.Count == 0 && workspace.ActiveThread?.ThreadId == targetId,
                 "Escape clears only the native search, not the selected fixture thread");
         }
         finally { window.Close(); }

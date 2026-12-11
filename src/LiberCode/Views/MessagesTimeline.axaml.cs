@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
@@ -34,6 +35,13 @@ public partial class MessagesTimeline : UserControl
     private readonly TimelineFollowPolicy _follow = new();
     private bool _hasMeasuredTimeline;
     private bool _attachedView;
+    private string? _openingThreadId;
+    private int _conversationPresentation;
+    private readonly Transitions _conversationFade = [new DoubleTransition
+    {
+        Property = OpacityProperty,
+        Duration = TimeSpan.FromMilliseconds(110)
+    }];
     private string? _observedLiveTail;
     private ChatTurnViewModel? _anchoredTurn;
     private Border? _anchorSpacer;
@@ -125,7 +133,7 @@ public partial class MessagesTimeline : UserControl
         if (_anchorSpacer is not null) _anchorSpacer.Height = height;
     }
 
-    private bool OwnsViewport(long visit) => _attachedView && _workspace is not null &&
+    private bool OwnsViewport(long visit) => _attachedView && _openingThreadId is null && _workspace is not null &&
         _follow.Owns(visit, _workspace.ActiveThread?.ThreadId);
 
     private static string RowKey(ChatTurnViewModel turn) =>
@@ -151,7 +159,7 @@ public partial class MessagesTimeline : UserControl
 
     private void UpdateMinimapHeight()
     {
-        MinimapArea.IsVisible = _minimapRows.Length >= 2 && Bounds.Height >= 80;
+        MinimapArea.IsVisible = _openingThreadId is null && _minimapRows.Length >= 2 && Bounds.Height >= 80;
         if (!MinimapArea.IsVisible) return;
         var height = MessageScroll.Bounds.Height > 0 ? MessageScroll.Bounds.Height : Bounds.Height;
         var railHeight = Math.Min((_minimapRows.Length - 1) * TimelineMinimapRail.ItemSpacing, Math.Max(64, height - 236));
@@ -196,6 +204,7 @@ public partial class MessagesTimeline : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
+        CancelConversationOpening();
         _follow.Open(null);
         ClearFindPlanReveal();
         CancelFindNavigation();
@@ -209,6 +218,7 @@ public partial class MessagesTimeline : UserControl
         if (_workspace is not null)
         {
             _workspace.PropertyChanged -= WorkspaceChanged;
+            _workspace.SidebarConversationOpening -= BeginConversationOpening;
             _workspace.ActiveTurns.CollectionChanged -= TurnsChanged;
             _workspace.ThreadFindFocusRequested -= FocusFind;
             _workspace.AssistantMessageRequested -= ScrollToResponse;
@@ -217,6 +227,7 @@ public partial class MessagesTimeline : UserControl
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            CancelConversationOpening();
             ClearFindPlanReveal();
             _follow.Clear();
         }
@@ -231,6 +242,7 @@ public partial class MessagesTimeline : UserControl
         if (workspace is not null)
         {
             workspace.PropertyChanged += WorkspaceChanged;
+            workspace.SidebarConversationOpening += BeginConversationOpening;
             workspace.ActiveTurns.CollectionChanged += TurnsChanged;
             workspace.ThreadFindFocusRequested += FocusFind;
             workspace.AssistantMessageRequested += ScrollToResponse;
@@ -243,12 +255,18 @@ public partial class MessagesTimeline : UserControl
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (sender is not MainWindowViewModel workspace || !ReferenceEquals(workspace, _workspace)) return;
-        if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) && _threadId != workspace.ActiveThread?.ThreadId)
+        if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
+            (_openingThreadId is not null || _threadId != workspace.ActiveThread?.ThreadId))
+        {
+            if (_openingThreadId is { } opening && opening == workspace.ActiveThread?.ThreadId) return;
+            CancelConversationOpening();
             ResetThreadScroll(workspace);
+        }
         else if (args.PropertyName == nameof(MainWindowViewModel.IsThreadFindOpen))
         {
             if (workspace.IsThreadFindOpen)
             {
+                PresentOpeningConversation();
                 // Opening Find means reading history, not following new output.
                 // Do not interrupt a thread's pending initial restoration.
                 if (_jumpIndex is null && _follow.Mode != TimelineFollowMode.FreeScrolling)
@@ -280,6 +298,80 @@ public partial class MessagesTimeline : UserControl
         _findRevealedPlan?.ClearFindReveal();
         _findRevealedPlan = null;
         _findRevealedPlanKey = null;
+    }
+
+    private void BeginConversationOpening(string threadId)
+    {
+        if (!_attachedView || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } root) return;
+
+        _openingThreadId = threadId;
+        _workspace?.DeferTimelineHistoryForOpening(threadId);
+        var presentation = ++_conversationPresentation;
+        MessageScroll.Transitions = null;
+        MessageScroll.Opacity = 0;
+        MessageScroll.IsHitTestVisible = false;
+        // Seed a tall hidden extent while the skeleton is shown so MessageScroll's
+        // offset can start past the end of any target thread, letting VirtualizingStackPanel
+        // land directly on the latest turn without realizing intermediate rows first.
+        var remembered = _follow.Peek(threadId);
+        var openingAtEnd = remembered is null || remembered.AtEnd;
+        ConversationOpeningExtent.Height = openingAtEnd
+            ? Math.Max(50_000, TurnList.IsVisible ? TurnList.Bounds.Height : ConversationOpeningExtent.Height)
+            : 0;
+        TurnList.IsVisible = false;
+        ConversationOpening.Classes.Set("skeletonPulse", !DesktopWindowChrome.PrefersReducedMotion());
+        ConversationOpening.IsVisible = true;
+        ScrollLatest.IsVisible = false;
+        UpdateMinimapHeight();
+
+        // Give the new selection and skeleton a frame before committing and measuring the transcript.
+        root.RequestAnimationFrame(_ => Dispatcher.UIThread.Post(() =>
+            {
+                if (presentation == _conversationPresentation) PresentOpeningConversation();
+            }, DispatcherPriority.Background));
+    }
+
+    private void PresentOpeningConversation()
+    {
+        if (_openingThreadId is not { } threadId || _workspace is not { } workspace ||
+            workspace.ActiveThread?.ThreadId != threadId) return;
+
+        _openingThreadId = null;
+        var presentation = ++_conversationPresentation;
+        workspace.CommitDeferredTimelineHistory();
+        var remembered = _follow.Peek(threadId);
+        if (remembered is null || remembered.AtEnd)
+            ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
+        ConversationOpeningExtent.Height = 0;
+        TurnList.IsVisible = true;
+        ResetThreadScroll(workspace);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (presentation != _conversationPresentation) return;
+            ConversationOpening.Classes.Set("skeletonPulse", false);
+            ConversationOpening.IsVisible = false;
+            MessageScroll.IsHitTestVisible = true;
+            if (!DesktopWindowChrome.PrefersReducedMotion())
+            {
+                MessageScroll.Opacity = 0.7;
+                MessageScroll.Transitions = _conversationFade;
+            }
+            MessageScroll.Opacity = 1;
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void CancelConversationOpening()
+    {
+        _workspace?.CommitDeferredTimelineHistory();
+        if (!ConversationOpening.IsVisible) return;
+        _openingThreadId = null;
+        _conversationPresentation++;
+        ConversationOpeningExtent.Height = 0;
+        TurnList.IsVisible = true;
+        ConversationOpening.Classes.Set("skeletonPulse", false);
+        ConversationOpening.IsVisible = false;
+        MessageScroll.IsHitTestVisible = true;
+        MessageScroll.Opacity = 1;
     }
 
     private void CancelFindNavigation()
@@ -357,16 +449,32 @@ public partial class MessagesTimeline : UserControl
         Minimap.ResetInteraction();
         _observedLiveTail = workspace.ActiveTurns.LastOrDefault() is { IsLive: true } live ? RowKey(live) : null;
         RebuildMinimap();
-        MessageScroll.Offset = default;
         UpdateScrollButton();
-        if (!_attachedView || workspace.ActiveTurns.Count == 0) return;
+        if (!_attachedView || workspace.ActiveTurns.Count == 0)
+        {
+            MessageScroll.Offset = default;
+            return;
+        }
         if (position is null || position.AtEnd)
         {
             if (workspace.HasNewerHistory) workspace.RestoreLatestHistory();
-            JumpToIndex(workspace.ActiveTurns.Count - 1, toEnd: true, animate: false);
+            // Preserve the existing offset through the collection reset. Follow
+            // the end of the new extent without first realizing a keyed jump.
+            var visit = _follow.Visit;
+            var revision = _scrollRevision;
+            ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!OwnsViewport(visit) || _scrollRevision != revision || _follow.Mode != TimelineFollowMode.FollowingEnd)
+                    return;
+                ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
+                UpdateScrollButton();
+                SyncMinimap();
+            }, DispatcherPriority.Loaded);
             return;
         }
 
+        MessageScroll.Offset = default;
         var index = FindRowKey(position.RowKey);
         if (index < 0 && workspace.LoadEarlierHistory(position.TurnId) > 0)
             index = FindRowKey(position.RowKey);
@@ -408,8 +516,9 @@ public partial class MessagesTimeline : UserControl
         var offsetChanged = args.OffsetDelta.Y != 0;
         var passive = _passiveOffset is { } expected && Math.Abs(expected - MessageScroll.Offset.Y) <= 1;
         if (offsetChanged) _passiveOffset = null;
-        if (!_hasMeasuredTimeline) _hasMeasuredTimeline = MessageScroll.Viewport.Height > 0;
-        else if (_workDisclosureAnchor is not null)
+        var hadMeasuredTimeline = _hasMeasuredTimeline;
+        if (!hadMeasuredTimeline) _hasMeasuredTimeline = MessageScroll.Viewport.Height > 0;
+        if (_workDisclosureAnchor is not null)
         {
             // Reflow and virtualization can alter offset independently of a
             // wheel gesture. The manual click owns the viewport briefly.
@@ -422,7 +531,7 @@ public partial class MessagesTimeline : UserControl
             // before treating the notification as a passive offset echo.
             if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
                 ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
-            else if (!passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
+            else if (hadMeasuredTimeline && !passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
                 ApplyUserOffset();
             else if (!passive && layoutChanged && _follow.Mode == TimelineFollowMode.FreeScrolling)
                 RestoreFreeViewportAnchor();
@@ -540,7 +649,7 @@ public partial class MessagesTimeline : UserControl
 
     private double DistanceToBottom() => MessageScroll.Extent.Height - MessageScroll.Viewport.Height - MessageScroll.Offset.Y;
 
-    private void UpdateScrollButton() => ScrollLatest.IsVisible = !IsAtLogicalEnd();
+    private void UpdateScrollButton() => ScrollLatest.IsVisible = _openingThreadId is null && !IsAtLogicalEnd();
 
     private void ScrollToLatest(object? sender, RoutedEventArgs args)
     {
@@ -970,6 +1079,7 @@ public partial class MessagesTimeline : UserControl
         int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false,
         string? workActivityId = null, bool planTitle = false)
     {
+        PresentOpeningConversation();
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
         index = Math.Clamp(index, 0, workspace.ActiveTurns.Count - 1);
         var rowKey = RowKey(workspace.ActiveTurns[index]);

@@ -36,5 +36,28 @@ internal static partial class ChatControlChecks
             workspace.RecentThreads.Single(row => row.Thread.ThreadId == threads[3].ThreadId).IsBatchSelected &&
             replaced.SequenceEqual([threads[3].ThreadId]),
             "a local batch-selection toggle updates only its target without navigating");
+
+        var history = new InMemoryOrchestrationEngine();
+        var first = history.CreateThread("sidebar-route-fixture", "Fixture", "First", Selection);
+        var second = history.CreateThread("sidebar-route-fixture", "Fixture", "Second", Selection);
+        history.AppendTurn(first.ThreadId, "First question", "First answer", Selection);
+        history.AppendTurn(second.ThreadId, "Second question", "Second answer", Selection);
+        var withHistory = new MainWindowViewModel(history, staticPreview: true);
+        withHistory.SelectThreadCommand.Execute(first);
+        var openings = new List<string>();
+        const System.Reflection.BindingFlags hidden =
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(MainWindowViewModel).GetEvent("SidebarConversationOpening", hidden)!.GetAddMethod(nonPublic: true)!
+            .Invoke(withHistory, [(Action<string>)openings.Add]);
+        var row = withHistory.RecentThreads.Single(item => item.Thread.ThreadId == second.ThreadId);
+        var switched = (Task<bool>)typeof(MainWindowViewModel).GetMethod("SelectSidebarThread", hidden)!
+            .Invoke(withHistory, [row])!;
+        Require(switched.IsCompletedSuccessfully && switched.Result &&
+            withHistory.ActiveThread?.ThreadId == second.ThreadId && openings.SequenceEqual([second.ThreadId]),
+            "The draft-guarded sidebar route preserves the native conversation-opening signal.");
+        withHistory.SelectThreadCommand.Execute(first);
+        Require(withHistory.ActiveThread?.ThreadId == first.ThreadId && openings.SequenceEqual([second.ThreadId]),
+            "A command navigation is guarded without pretending it was a sidebar click.");
+
     }
 }

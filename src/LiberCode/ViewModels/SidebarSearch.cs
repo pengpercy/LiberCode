@@ -157,7 +157,7 @@ public sealed partial class MainWindowViewModel
         HighlightSearchResult(row ?? SearchResults.FirstOrDefault());
     }
 
-    internal void HighlightSearchResult(SidebarSearchRow? result)
+    private void HighlightSearchResult(SidebarSearchRow? result)
     {
         if (result is null) return;
         _highlightedSearchThread = result.Row.Thread.ThreadId;
