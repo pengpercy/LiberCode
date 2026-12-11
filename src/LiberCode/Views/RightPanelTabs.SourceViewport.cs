@@ -1,0 +1,106 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using LiberCode.Contracts;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Views;
+
+public partial class RightPanelTabs
+{
+    private MainWindowViewModel.FileViewportKey? _sourceViewportOwner;
+    private InlineFileReference? _sourceViewportFile;
+    private bool _sourceViewportPending;
+
+    private void WireInspectorSourceViewport()
+    {
+        InspectorFileViewport.ScrollChanged += (_, change) =>
+        {
+            // Layout changes while switching files are not a user's saved scroll position.
+            if (_sourceViewportPending || change.OffsetDelta.Y == 0 ||
+                change.ExtentDelta.Y != 0 || change.ViewportDelta.Y != 0 ||
+                CurrentSourceViewport() is not { } current || !MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key) ||
+                !ReferenceEquals(_sourceViewportFile, current.File) || !string.IsNullOrEmpty(current.File.LineRange) ||
+                !InspectorFileViewport.IsEffectivelyVisible || !FileLines.IsEffectivelyVisible) return;
+            _workspace?.SetSourceViewport(current.Key, InspectorFileViewport.Offset.Y);
+        };
+        InspectorFileViewport.LayoutUpdated += (_, _) =>
+        {
+            if (_sourceViewportPending) TryRestoreInspectorSourceViewport();
+        };
+    }
+
+    private void ResetInspectorSourceViewport()
+    {
+        ClearActiveSourceViewport();
+        ScheduleSourceViewportRestore();
+    }
+
+    private void ClearActiveSourceViewport()
+    {
+        _sourceViewportFile = null;
+        _sourceViewportOwner = null;
+        _sourceViewportPending = false;
+    }
+
+    private void ObserveInspectorSourceViewport(string? name)
+    {
+        if (name is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.ActiveThread) or
+            nameof(MainWindowViewModel.DraftProject) or nameof(MainWindowViewModel.IsFileViewerVisible) or
+            nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
+            nameof(MainWindowViewModel.IsInspectorTextEditing) or nameof(MainWindowViewModel.InspectorFileLines))) return;
+        if (CurrentSourceViewport() is not { } current || !ReferenceEquals(_sourceViewportFile, current.File) ||
+            !MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key))
+            ClearActiveSourceViewport();
+        ScheduleSourceViewportRestore();
+    }
+
+    private (MainWindowViewModel.FileViewportKey Key, InlineFileReference File)? CurrentSourceViewport()
+    {
+        if (_workspace is not { IsStaticPreview: false, IsFilesTab: true, IsRightPanelOpen: true, IsFileViewerVisible: true,
+            IsInspectorTextEditing: false, InspectorSourceViewportReady: true, ActiveInspectorFile: { } file,
+            InspectorSourceViewportProjectId: { } projectId } vm || string.IsNullOrWhiteSpace(vm.InspectorViewportCheckout)) return null;
+        return (new(vm.ActiveThread?.ThreadId, projectId, vm.InspectorViewportCheckout, file.FullPath), file);
+    }
+
+    private void ScheduleSourceViewportRestore()
+    {
+        if (CurrentSourceViewport() is not { } current || _sourceViewportPending ||
+            ReferenceEquals(_sourceViewportFile, current.File) && MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key)) return;
+        _sourceViewportPending = true;
+        Dispatcher.UIThread.Post(TryRestoreInspectorSourceViewport, DispatcherPriority.Loaded);
+    }
+
+    private void TryRestoreInspectorSourceViewport()
+    {
+        if (!_sourceViewportPending) return;
+        if (CurrentSourceViewport() is not { } current) { _sourceViewportPending = false; return; }
+        if (!InspectorFileViewport.IsEffectivelyVisible || !FileLines.IsEffectivelyVisible ||
+            InspectorFileViewport.Viewport.Height <= 0 || _workspace is not { } vm) return;
+        var lines = vm.InspectorFileLines;
+        if (lines.Count > 0 && (FileLines.ContainerFromIndex(0) is not Control first ||
+            first.DataContext is not InspectorFileLine firstLine || firstLine != lines[0] || first.Bounds.Height <= 0)) return;
+
+        var index = -1;
+        if (!string.IsNullOrEmpty(current.File.LineRange))
+            for (var i = 0; i < lines.Count; i++)
+                if (lines[i].IsTarget) { index = i; break; }
+
+        if (index >= 0)
+        {
+            if (FileLines.ContainerFromIndex(index) is not Control target || target.Bounds.Height <= 0) return;
+            target.BringIntoView();
+        }
+        else
+        {
+            var saved = string.IsNullOrEmpty(current.File.LineRange) ? vm.GetSourceViewport(current.Key) : 0;
+            var maximum = Math.Max(0, InspectorFileViewport.Extent.Height - InspectorFileViewport.Viewport.Height);
+            if (saved > 0 && maximum == 0) return;
+            var y = Math.Clamp(saved, 0, maximum);
+            InspectorFileViewport.Offset = new Vector(InspectorFileViewport.Offset.X, y);
+        }
+        _sourceViewportOwner = current.Key;
+        _sourceViewportFile = current.File;
+        _sourceViewportPending = false;
+    }
+}

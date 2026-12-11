@@ -387,6 +387,11 @@ if (only == "native-claude-guide-stop")
     ChatControlChecks.NativeClaudeGuideStop();
     return 0;
 }
+if (only == "native-inspector-source-viewport")
+{
+    ChatControlChecks.NativeInspectorSourceViewport();
+    return 0;
+}
 if (only == "native-inspector-find-routing")
 {
     ChatControlChecks.NativeInspectorFindRouting();

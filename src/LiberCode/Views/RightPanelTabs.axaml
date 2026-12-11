@@ -527,7 +527,7 @@
                             </Button>
                         </Grid>
                     </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="InspectorFileViewport" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="10,10,10,14" Spacing="8">
                             <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" FontSize="11" TextWrapping="Wrap" />
                             <TextBlock x:Name="InspectorDelimitedStatus" Classes="muted" Text="{Binding InspectorDelimitedSummary}"

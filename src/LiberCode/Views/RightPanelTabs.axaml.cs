@@ -23,6 +23,7 @@ public partial class RightPanelTabs : UserControl
     {
         InitializeComponent();
         WireDiffBasePicker();
+        WireInspectorSourceViewport();
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
@@ -33,6 +34,7 @@ public partial class RightPanelTabs : UserControl
                 _workspace.PropertyChanged -= WorkspaceChanged;
             }
             _workspace = DataContext as MainWindowViewModel;
+            ResetInspectorSourceViewport();
             if (_workspace is not null)
                 _workspace.PropertyChanged += WorkspaceChanged;
         };
@@ -119,6 +121,7 @@ public partial class RightPanelTabs : UserControl
             stale.Hide();
 
         if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
+        ObserveInspectorSourceViewport(args.PropertyName);
         if (args.PropertyName is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsFilesTab)) ||
             _workspace?.IsFilesTab != true)
             return;

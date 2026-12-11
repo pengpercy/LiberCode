@@ -522,6 +522,9 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _inspectorWorkspaceStatus = "";
 
+    internal string InspectorViewportCheckout => InspectorWorkingDirectory;
+    internal string? InspectorSourceViewportProjectId => CurrentProject is { IsRemote: false } project ? project.Id : null;
+    internal bool InspectorSourceViewportReady { get; private set; }
     private string InspectorWorkingDirectory => ComposerDirectory(ActiveThread);
 
     private async Task LoadWorkspaceInspectorAsync(string root, string surface, int request, ProjectConfiguration? settings, ManagedProjectWorktree? workspace)
@@ -610,6 +613,7 @@ public sealed partial class MainWindowViewModel
         SetInspectorArchive(null);
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
+        InspectorSourceViewportReady = false;
         ResetInspectorPdf();
         InspectorStyledDocument = null;
         _liveFileText = "";
@@ -645,6 +649,7 @@ public sealed partial class MainWindowViewModel
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
+        var sourceViewportReady = false;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -668,6 +673,7 @@ public sealed partial class MainWindowViewModel
                 else
                 {
                     text = FormatInspectorText(preview);
+                    sourceViewportReady = preview.Failure == InspectorTextFailure.None;
                     canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
                         WorkspaceFilePreviewRoute.Resolve(full, root, [root]).Kind == WorkspaceFilePreviewKind.File;
                 }
@@ -688,6 +694,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            InspectorSourceViewportReady = sourceViewportReady;
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
