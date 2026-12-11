@@ -10,6 +10,36 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("libercode-cleanup-safety-");
 
     [Fact]
+    public async Task CleanupReportsStagedAndRenamedFileCountsWithoutChangingTheIndex()
+    {
+        var (manager, workspace) = await CreateAsync();
+        var path = workspace.ProjectPath;
+        var tracked = Path.Combine(path, "tracked.txt");
+        await File.WriteAllTextAsync(tracked, "real staged content");
+        await Git(path, "add", "--", "tracked.txt");
+        var indexBefore = await Git(path, "show", ":tracked.txt");
+        var staged = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+        Assert.True(staged.Message.Contains("Has uncommitted changes (1 file)", StringComparison.Ordinal),
+            "The cleanup blocker reports one staged file instead of a generic local-changes reason.");
+        Assert.Equal(indexBefore, await Git(path, "show", ":tracked.txt"));
+        Assert.Equal("real staged content", await File.ReadAllTextAsync(tracked));
+
+        await Git(path, "checkout", "HEAD", "--", "tracked.txt");
+        await Git(path, "config", "status.renames", "true");
+        var moved = OperatingSystem.IsWindows() ? "renamed with spaces.txt" : "renamed\nwith spaces.txt";
+        await Git(path, "mv", "--", "tracked.txt", moved);
+        await File.WriteAllTextAsync(Path.Combine(path, "untracked note.txt"), "keep this too");
+        var before = await Git(path, "status", "--porcelain", "-z", "--untracked-files=all");
+        var multiple = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+        Assert.Contains("Has uncommitted changes (2 files)", multiple.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await Git(path, "status", "--porcelain", "-z", "--untracked-files=all"));
+        Assert.True(File.Exists(Path.Combine(path, moved)));
+        Assert.True(Directory.Exists(workspace.Root));
+    }
+
+    [Fact]
     public async Task AutomaticCleanupKeepsIgnoredLocalDataThatGitStatusOmits()
     {
         var (manager, workspace) = await CreateAsync();

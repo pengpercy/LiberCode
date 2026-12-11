@@ -373,7 +373,11 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             return submodule;
         var status = await ReadGitAsync(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none",
             .. paths], ct);
-        if (status.ExitCode != 0 || status.StdOut.Length != 0) return $"The worktree contains local changes: {checkout}";
+        if (status.ExitCode != 0) return $"Could not inspect local changes: {checkout}";
+        if (status.StdOut.Length != 0)
+            return CountPorcelainChanges(status.StdOut) is { } files
+                ? $"Has uncommitted changes ({files} {(files == 1 ? "file" : "files")}): {checkout}"
+                : $"The worktree contains local changes: {checkout}";
         if (!protectHiddenLocalFiles) return null;
 
         // Git status and even non-forced worktree remove can both overlook
@@ -422,6 +426,26 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 return $"The worktree contains tracked files hidden from Git status: {checkout}";
         }
         return null;
+    }
+
+    private static int? CountPorcelainChanges(string raw)
+    {
+        // Porcelain v1 -z emits one status/path record per change,
+        // plus the source path of a rename or copy as its own NUL field.
+        if (raw.Length == 0 || raw.Length > 2 * 1024 * 1024 || raw[^1] != '\0') return null;
+        const string codes = " MADRCUT?!";
+        var entries = raw.Split('\0');
+        var count = 0;
+        for (var i = 0; i < entries.Length - 1; i++)
+        {
+            var entry = entries[i];
+            if (entry.Length < 4 || entry[2] != ' ' || !codes.Contains(entry[0]) || !codes.Contains(entry[1]))
+                return null;
+            if (entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
+                if (++i >= entries.Length - 1 || entries[i].Length == 0) return null;
+            count++;
+        }
+        return count;
     }
 
     private async Task<string?> LocalSubmoduleCleanupBlockerAsync(string checkout, string[] paths, CancellationToken ct)
