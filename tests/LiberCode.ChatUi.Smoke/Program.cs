@@ -382,6 +382,11 @@ if (only == "native-branch-history")
     ChatControlChecks.NativeBranchHistory();
     return 0;
 }
+if (only == "native-claude-guide-stop")
+{
+    ChatControlChecks.NativeClaudeGuideStop();
+    return 0;
+}
 if (only == "native-inspector-find-routing")
 {
     ChatControlChecks.NativeInspectorFindRouting();

@@ -228,6 +228,9 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClaudeUnreadGuideAtStop { get; init; }
+
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
 
@@ -246,7 +249,7 @@ public sealed record TurnSteerMessage(string Text, int AfterActivityCount, int A
     [JsonIgnore] public bool ShowSessionBadge => !Pending && SessionOnly;
 }
 
-public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
+public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed, ClaudeUnreadGuide }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);
 
 // A note comes after this many activities in the turn's original order.

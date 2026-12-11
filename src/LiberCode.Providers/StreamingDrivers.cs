@@ -123,6 +123,7 @@ public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Ide
     string? PiCompactScope = null)
 {
     public Func<string, bool>? ClaudeNeedsOwnTurn { get; init; }
+    public Func<string?>? TakeClaudeUnreadGuideOnExplicitStop { get; init; }
 }
 
 public interface IStreamingProviderDriver : IProviderDriver
@@ -542,6 +543,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                         },
                         retainCorrelatedReceiptOnTerminal: true, allowsClaudeModelSteer: true))
                     {
+                        TakeClaudeUnreadGuideOnExplicitStop = request.Launch?.Remote is null
+                            ? () => owner.CanGrant(authority) ? steer.TakeUnreadGuideOnExplicitStop() : null
+                            : null,
                         ClaudeNeedsOwnTurn = skillNames is null
                             ? null : text => ClaudeSteerSkills.Mentions(text).Any(skillNames.Contains)
                     });

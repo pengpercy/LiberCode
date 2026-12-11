@@ -1364,6 +1364,8 @@ public sealed partial class MainWindowViewModel
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
+            ClaudeUnreadGuideAtStop = status == ThreadStatus.Interrupted && !providerClock.ProviderCompleted &&
+                !_hostLifetime.IsCancellationRequested ? nativeFollowUpOwner?.UnreadClaudeGuideAtStop : null,
             ClaudeTitleSync = status == ThreadStatus.Completed && observedClaudeTitle?.SessionId == retainedSession
                 ? observedClaudeTitle : null,
             ScheduledPrompt = submission.ScheduledPrompt,
@@ -1622,6 +1624,8 @@ public sealed partial class MainWindowViewModel
     {
         if (target is null || !TryLatchComposerStop(target, out var run)) return;
         var threadId = target.ThreadId;
+        if (_nativeFollowUps.GetValueOrDefault(threadId) is { } followUp && ReferenceEquals(followUp.Run, run))
+            followUp.UnreadClaudeGuideAtStop = followUp.Registration?.TakeClaudeUnreadGuideOnExplicitStop?.Invoke();
         if (_directStartupOwners.TryGetValue(threadId, out var startup) && ReferenceEquals(startup.Run, run))
             startup.Startup.Stop();
         _restartAfterSteer.Remove(threadId);

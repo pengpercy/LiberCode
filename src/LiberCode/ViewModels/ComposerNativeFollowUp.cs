@@ -16,6 +16,7 @@ public sealed partial class MainWindowViewModel
         internal int AcceptedCount { get; set; }
         internal TaskCompletionSource? PendingReceipt { get; set; }
         internal string? UncertainText { get; set; }
+        internal string? UnreadClaudeGuideAtStop { get; set; }
         internal bool AwaitingReceipt { get; set; }
         internal TurnSteerMessage? ReplyBoundary { get; set; }
 
@@ -116,6 +117,7 @@ public sealed partial class MainWindowViewModel
             }
 
             if (outcome == NativeSteerOutcome.OutcomeUnknown) owner.UncertainText = submission.Text;
+            if (owner.UnreadClaudeGuideAtStop == submission.Text) return true;
             if (ownsDraft())
                 AttachmentFeedback = UiText.T(outcome switch
                 {
