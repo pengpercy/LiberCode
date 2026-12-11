@@ -110,6 +110,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             ApplySchemaChanges(cmd, upgrading, Report);
             RefreshVisibleSearchIndex(cmd, conn, migration);
+            RefreshNativeFileCitationSearchIndex(cmd, conn, migration);
             RestoreInheritedForkTurns(cmd, conn, migration);
             RememberDesktopInitialization(cmd);
             migration.Commit();
@@ -920,18 +921,22 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             del.ExecuteNonQuery();
         }
 
-        var importedCount = ThreadSearchQuery.ImportedHistoryLength(record);
-        var importedInstance = record.ImportedConversation?.InstanceId;
-        var content = string.Join("\n", record.Turns.Select((turn, index) =>
-            $"{(turn.Execution?.IsAgentWake == true ? "" : turn.UserMessage)}\n" +
-            ThreadSearchQuery.SearchableAssistantText(turn, index < importedCount ? importedInstance : null)));
         using var ins = conn.CreateCommand();
         ins.Transaction = tx;
         ins.CommandText = "INSERT INTO threads_fts (thread_id, title, content) VALUES ($id, $title, $content);";
         ins.Parameters.AddWithValue("$id", record.ThreadId);
         ins.Parameters.AddWithValue("$title", record.Title);
-        ins.Parameters.AddWithValue("$content", content);
+        ins.Parameters.AddWithValue("$content", VisibleSearchContent(record));
         ins.ExecuteNonQuery();
+    }
+
+    private static string VisibleSearchContent(ThreadRecord record)
+    {
+        var importedCount = ThreadSearchQuery.ImportedHistoryLength(record);
+        var importedInstance = record.ImportedConversation?.InstanceId;
+        return string.Join("\n", record.Turns.Select((turn, index) =>
+            $"{(turn.Execution?.IsAgentWake == true ? "" : turn.UserMessage)}\n" +
+            ThreadSearchQuery.SearchableAssistantText(turn, index < importedCount ? importedInstance : null)));
     }
 
     public void Dispose() => SqliteConnection.ClearAllPools();

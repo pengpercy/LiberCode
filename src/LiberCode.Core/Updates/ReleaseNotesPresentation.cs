@@ -13,8 +13,11 @@ public static class ReleaseNotesPresentation
         var lines = notes.Split('\n');
         var first = lines[0].TrimEnd('\r');
         var metadata = first.IndexOf("** · ", 3, StringComparison.Ordinal);
-        if (metadata <= 3 || !first.AsSpan(metadata + 5).Contains(" changes from ", StringComparison.Ordinal) ||
-            !first.EndsWith(" contributors", StringComparison.Ordinal))
+        if (metadata <= 3) return notes;
+        var totals = first.AsSpan(metadata + 5);
+        var from = totals.IndexOf(" from ", StringComparison.Ordinal);
+        if (from <= 0 || !IsGeneratedCount(totals[..from], "change", "changes") ||
+            !IsGeneratedCount(totals[(from + 6)..], "contributor", "contributors"))
             return notes;
 
         var end = lines.Length - 1;
@@ -55,5 +58,16 @@ public static class ReleaseNotesPresentation
         }
 
         return notes;
+    }
+
+    private static bool IsGeneratedCount(ReadOnlySpan<char> label, string singular, string plural)
+    {
+        var space = label.IndexOf(' ');
+        if (space <= 0) return false;
+        var count = label[..space];
+        if (count.Length > 1 && count[0] == '0') return false;
+        foreach (var character in count)
+            if (!char.IsAsciiDigit(character)) return false;
+        return label[(space + 1)..].SequenceEqual(count.SequenceEqual("1") ? singular : plural);
     }
 }

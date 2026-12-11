@@ -533,6 +533,11 @@ if (only == "native-snooze-sweep")
     ChatControlChecks.T3NativeSnoozeSweep();
     return 0;
 }
+if (only == "native-host-pressure")
+{
+    ChatControlChecks.HostPressureWarning();
+    return 0;
+}
 if (only == "native-sidebar-refresh-focus")
 {
     ChatControlChecks.T3NativeSidebarRefreshFocus();

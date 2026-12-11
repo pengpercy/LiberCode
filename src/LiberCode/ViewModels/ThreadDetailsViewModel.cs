@@ -131,13 +131,14 @@ public sealed partial class MainWindowViewModel
             var trackingBranch = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
+            var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
 
             Dispatcher.UIThread.Post(() =>
             {
                 if (!TryPublishThreadDetailsGitAvailability(version, true)) return;
                 if (pickerVersion == _detailsBranchPickerVersion)
                 {
-                    ApplyDetailsWorktreeBranches(worktreeBranches, branch);
+                    if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch);
                 }
                 DetailsAddedLabel = $"+{added:N0}";
@@ -171,10 +172,11 @@ public sealed partial class MainWindowViewModel
             if (string.IsNullOrWhiteSpace(branch)) return;
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
             {
-                ApplyDetailsWorktreeBranches(worktreeBranches, branch);
+                if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream);
             }
         }
@@ -198,6 +200,16 @@ public sealed partial class MainWindowViewModel
             .Where(item => item.Value?.WorktreePath is { Length: > 0 } path &&
                 Path.IsPathFullyQualified(path) && ProjectMachine.Local.SamePath(path, root))
             .Select(item => KeyValuePair.Create(item.Key, item.Value!)).ToArray();
+    }
+
+    private async Task<bool> IsCurrentWorktreeBranchObservationAsync(string root, string branch,
+        IReadOnlyList<KeyValuePair<string, ThreadUiState>> captured, CancellationToken token)
+    {
+        // Read again after the slower diff/ref queries. SQLite's compare-and-set
+        // covers metadata races, not Git changes since the first branch read.
+        // This narrows the window; it does not lock the Git worktree.
+        return branch != "HEAD" && captured.Any(row => row.Value.Branch != branch) &&
+            await _gitWorkspace.GetCurrentBranchAsync(root, token) == branch;
     }
 
     private void ApplyDetailsWorktreeBranches(IReadOnlyList<KeyValuePair<string, ThreadUiState>> captured, string branch)

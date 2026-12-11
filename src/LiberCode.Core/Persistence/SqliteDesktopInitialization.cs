@@ -47,11 +47,14 @@ public sealed partial class SqliteOrchestrationEngine
                 SELECT 1 FROM app_settings WHERE key = $search AND value = '1'
             ) AND EXISTS (
                 SELECT 1 FROM app_settings WHERE key = $forks AND value = '1'
+            ) AND EXISTS (
+                SELECT 1 FROM app_settings WHERE key = $citations AND value = '1'
             );
             """;
         command.Parameters.AddWithValue("$key", InitializationReceiptKey);
         command.Parameters.AddWithValue("$search", VisibleSearchIndexReceipt);
         command.Parameters.AddWithValue("$forks", InheritedForkReceipt);
+        command.Parameters.AddWithValue("$citations", VisibleNativeCitationIndexReceipt);
         try { return string.Equals(command.ExecuteScalar() as string, expected, StringComparison.Ordinal); }
         catch (SqliteException error) when (error.SqliteErrorCode == 1) { return false; }
     }

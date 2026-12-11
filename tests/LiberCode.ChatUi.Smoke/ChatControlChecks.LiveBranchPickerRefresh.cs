@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
+using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
@@ -68,10 +69,15 @@ internal static partial class ChatControlChecks
             Require(states[moved.ThreadId] == movedState, "A stale observation cannot overwrite a persisted move.");
             picker.Flyout.Hide();
 
+            ChangingBranchDuringRefresh(workspace, store, picker, linked, focused.ThreadId, activePeer.ThreadId,
+                previous: "after-sync", observed: "first-rename", newest: "second-rename", fromPicker: false);
+            ChangingBranchDuringRefresh(workspace, store, picker, linked, focused.ThreadId, activePeer.ThreadId,
+                previous: "second-rename", observed: "first-picker-rename", newest: "second-picker-rename", fromPicker: true);
+
             Git(linked, "switch", "--detach");
             workspace.RefreshThreadDetails();
             Wait(() => workspace.DetailsBranchName == "HEAD", "the details observe that the linked checkout is detached");
-            Require(store.ReadThreadUiStates()[focused.ThreadId].Branch == "after-sync",
+            Require(store.ReadThreadUiStates()[focused.ThreadId].Branch == "second-picker-rename",
                 "A detached checkout does not overwrite the last known thread branch.");
         }
         finally
@@ -100,6 +106,77 @@ internal static partial class ChatControlChecks
             Require(condition(), description);
         }
     }
+
+    private static void ChangingBranchDuringRefresh(MainWindowViewModel workspace, SqliteOrchestrationEngine store,
+        Button picker, string linked, string focusedId, string peerId, string previous, string observed, string newest,
+        bool fromPicker)
+    {
+        var renameInjected = 0;
+        var backend = new GitWorkspaceService(new ProjectMachine(command: async (at, executable, args, input, environment, token) =>
+        {
+            var result = await ProjectMachine.Local.RunAsync(at, executable, args, token, input, environment);
+            if (args.SequenceEqual(new[] { "rev-parse", "--abbrev-ref", "HEAD" }) && result.ExitCode == 0 &&
+                result.StdOut.TrimEnd('\r', '\n') == observed && ProjectMachine.Local.SamePath(at, linked) &&
+                Interlocked.Exchange(ref renameInjected, 1) == 0)
+            {
+                // The initial branch value came from real Git. Rename it again
+                // before returning that observation so refresh cannot rely on a sleep or fake result.
+                var rename = await ProjectMachine.Local.RunAsync(linked, "git", ["branch", "-m", newest], token,
+                    environment: OfflineGit);
+                Require(rename.ExitCode == 0, $"second fixture rename succeeds: {rename.StdErr}");
+            }
+            return result;
+        }));
+        var gitField = typeof(MainWindowViewModel).GetField("_gitWorkspace", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var original = gitField.GetValue(workspace);
+        gitField.SetValue(workspace, backend);
+        try
+        {
+            RunGit("branch", "-m", observed);
+            if (fromPicker) picker.Flyout!.ShowAt(picker);
+            else workspace.RefreshThreadDetails();
+            Wait(() => workspace.DetailsBranchName == observed, "the initial details snapshot reached the presenter");
+            Require(Volatile.Read(ref renameInjected) == 1 && RunGit("branch", "--show-current") == newest,
+                "the disposable worktree had a second branch rename after the initial observation");
+            var state = store.ReadThreadUiStates();
+            Require(state[focusedId].Branch == previous && state[peerId].Branch == previous,
+                "An obsolete Git branch observation cannot be persisted after a second rename.");
+        }
+        finally
+        {
+            if (fromPicker) picker.Flyout?.Hide();
+            gitField.SetValue(workspace, original);
+        }
+
+        workspace.RefreshThreadDetails();
+        Wait(() => workspace.DetailsBranchName == newest &&
+            store.ReadThreadUiStates()[focusedId].Branch == newest &&
+            store.ReadThreadUiStates()[peerId].Branch == newest,
+            "the next stable observation correctly updates both shared threads");
+
+        string RunGit(params string[] args)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var task = ProjectMachine.Local.RunAsync(linked, "git", args, timeout.Token, environment: OfflineGit);
+            Wait(() => task.IsCompleted, "local fixture Git command completes");
+            var result = task.GetAwaiter().GetResult();
+            Require(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
+
+        static void Wait(Func<bool> condition, string description)
+        {
+            var timer = Stopwatch.StartNew();
+            while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(5)) Pump(15);
+            Require(condition(), description);
+        }
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> OfflineGit = new Dictionary<string, string>
+    {
+        ["GIT_ALLOW_PROTOCOL"] = "file", ["GIT_CONFIG_NOSYSTEM"] = "1",
+        ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null"
+    };
 
     internal static void LiveBranchPickerRefresh()
     {

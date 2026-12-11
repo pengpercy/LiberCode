@@ -7,6 +7,17 @@ namespace LiberCode.Providers;
 
 public sealed partial class ProviderSetup
 {
+    private static async Task<int?> ObservePiExitAfterEofAsync(RpcProcess rpc, CancellationToken ct)
+    {
+        // EOF can arrive just before the OS reports child exit. Do not hang
+        // the turn when a live process closes only its output pipe.
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(TimeSpan.FromMilliseconds(250));
+        try { await rpc.WaitForExitAsync(wait.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        return rpc.ObservedExitCode;
+    }
+
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecutePiTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -52,7 +63,7 @@ public sealed partial class ProviderSetup
             yield return new(ProviderStreamEventKind.Error, PiSelectionFailed);
             yield break;
         }
-        using var rpc = new RpcProcess(launch with { Arguments = [] }, args, ct, request.WorkingDirectory);
+        using var rpc = new RpcProcess(launch with { Arguments = [] }, args, ct, request.WorkingDirectory, discardError: true);
         if (await ConfirmPiTurnSelectionAsync(rpc, request.Selection, ct) is { } startupError)
         {
             yield return new(ProviderStreamEventKind.Error, startupError);
@@ -222,7 +233,12 @@ public sealed partial class ProviderSetup
                         goto FinishTurn;
                 }
             }
-            yield return new(ProviderStreamEventKind.Error, "Pi RPC 在轮次完成前断开。");
+            ct.ThrowIfCancellationRequested();
+            var observedExit = launch.Remote is null ? await ObservePiExitAfterEofAsync(rpc, ct) : null;
+            ct.ThrowIfCancellationRequested();
+            yield return new(ProviderStreamEventKind.Error, observedExit is { } code && code != 0
+                ? $"Pi RPC 在轮次完成前退出（退出码 {code}）。"
+                : "Pi RPC 在轮次完成前断开。");
             yield break;
 
             FinishTurn:

@@ -10,6 +10,7 @@ public sealed class HostPressureMonitor
 {
     private const double GiB = 1024d * 1024 * 1024;
     private (double Total, double Idle, DateTimeOffset At)? _previousCpu;
+    private DateTimeOffset? _lastSampleAt;
     private HostPressureKind _severe;
 
     private const string Probe = """
@@ -75,6 +76,7 @@ public sealed class HostPressureMonitor
     public HostPressureKind Clear()
     {
         _previousCpu = null;
+        _lastSampleAt = null;
         return _severe = HostPressureKind.None;
     }
 
@@ -83,6 +85,10 @@ public sealed class HostPressureMonitor
         var lines = output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         var header = Array.IndexOf(lines, "libercode-pressure-v1");
         if (header == -1) return Clear();
+        // A corrected clock can put the prior sample in the future.
+        // Discard its warning hysteresis as well as its CPU baseline.
+        if (_lastSampleAt is { } last && now < last) Clear();
+        _lastSampleAt = now;
         var fields = new Dictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var line in lines.Skip(header + 1))
         {

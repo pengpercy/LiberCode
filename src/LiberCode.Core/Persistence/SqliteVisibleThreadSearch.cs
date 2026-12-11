@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
@@ -7,6 +8,78 @@ namespace LiberCode.Core.Persistence;
 public sealed partial class SqliteOrchestrationEngine
 {
     private const string VisibleSearchIndexReceipt = "search.visible-transcript-index-v3";
+    private const string VisibleNativeCitationIndexReceipt = "search.visible-native-file-citations-v1";
+
+    private static void RefreshNativeFileCitationSearchIndex(SqliteCommand schema, SqliteConnection connection, SqliteTransaction tx)
+    {
+        schema.CommandText = "SELECT value FROM app_settings WHERE key = $key;";
+        var receipt = schema.Parameters.AddWithValue("$key", VisibleNativeCitationIndexReceipt);
+        try
+        {
+            if (schema.ExecuteScalar() as string == "1") return;
+
+            using var update = connection.CreateCommand();
+            update.Transaction = tx;
+            update.CommandText = "UPDATE threads_fts SET content = $content WHERE rowid = $row;";
+            var newContent = update.Parameters.Add("$content", SqliteType.Text);
+            var target = update.Parameters.Add("$row", SqliteType.Integer);
+            const int pageSize = 64;
+            long after = long.MinValue;
+            while (true)
+            {
+                var changes = new List<(long Row, string Content)>(pageSize);
+                var read = 0;
+                using (var scan = connection.CreateCommand())
+                {
+                    scan.Transaction = tx;
+                    // Use the FTS posting list, then join indexed thread IDs. The
+                    // mutable content is only updated after this page's reader closes.
+                    scan.CommandText = """
+                        SELECT f.rowid, f.content, f.thread_id, t.payload_json
+                        FROM threads_fts f JOIN threads t ON t.thread_id = f.thread_id
+                        WHERE f.content MATCH '"codex file citation"' AND f.rowid > $after
+                        ORDER BY f.rowid LIMIT $pageSize;
+                        """;
+                    scan.Parameters.AddWithValue("$after", after);
+                    scan.Parameters.AddWithValue("$pageSize", pageSize);
+                    using var rows = scan.ExecuteReader();
+                    while (rows.Read())
+                    {
+                        read++;
+                        after = rows.GetInt64(0);
+                        var original = rows.GetString(1);
+                        if (!original.Contains(TranscriptMarkdown.CodexCitationPrefix, StringComparison.Ordinal)) continue;
+                        try
+                        {
+                            if (JsonSerializer.Deserialize(rows.GetString(3), LiberCodeJsonContext.Default.ThreadRecord) is not
+                                { Turns: not null } thread || thread.ThreadId != rows.GetString(2) ||
+                                thread.Turns.Any(turn => turn is null) ||
+                                !thread.Turns.Any(turn => (turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown ?? "")
+                                    .Contains(TranscriptMarkdown.CodexCitationPrefix, StringComparison.Ordinal))) continue;
+                            var content = VisibleSearchContent(thread);
+                            if (content != original) changes.Add((after, content));
+                        }
+                        catch (JsonException) { /* Unreadable history must not block other citation repairs. */ }
+                    }
+                }
+                foreach (var (row, content) in changes)
+                {
+                    target.Value = row;
+                    newContent.Value = content;
+                    update.ExecuteNonQuery();
+                }
+                if (read < pageSize) break;
+            }
+
+            schema.CommandText = """
+                INSERT INTO app_settings (key, value) VALUES ($key, '1')
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+                """;
+            schema.ExecuteNonQuery();
+        }
+        finally { schema.Parameters.Remove(receipt); }
+    }
+
 
     private static void RefreshVisibleSearchIndex(SqliteCommand schema, SqliteConnection connection, SqliteTransaction tx)
     {

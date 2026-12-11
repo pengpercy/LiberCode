@@ -21,6 +21,31 @@ public sealed class T3ReleaseNotesPresentationTests
     }
 
     [Theory]
+    [InlineData("1 change from 1 contributor")]
+    [InlineData("2 changes from 1 contributor")]
+    [InlineData("1 change from 2 contributors")]
+    public void GeneratedSingularCountsStillHideTheDuplicateFullChangelog(string counts)
+    {
+        var visible = $"**v1.2.4** · {counts}\n" +
+            "## Highlights\nOne shorter release.\n## Fixes\n- Fix retained";
+        var body = visible + "\n\n<details>\n<summary>Full changelog</summary>\n- Raw duplicate\n</details>\n";
+        Assert.True(visible == ReleaseNotesPresentation.VisibleMarkdown(body),
+            "A generated release with singular counts must not show the duplicate folded changelog.");
+    }
+
+    [Theory]
+    [InlineData("several changes from 2 contributors")]
+    [InlineData("1 changes from 1 contributors")]
+    [InlineData("01 change from 2 contributors")]
+    public void AnAuthoredGeneratedLookingHeaderDoesNotCauseChangelogLoss(string counts)
+    {
+        var body = $"**v1.2.4** · {counts}\n" +
+            "## Highlights\nAuthored notes.\n## Fixes\n- Fix retained\n" +
+            "<details>\n<summary>Full changelog</summary>\n- Visible authored text\n</details>\n";
+        Assert.Same(body, ReleaseNotesPresentation.VisibleMarkdown(body));
+    }
+
+    [Theory]
     [InlineData("# Hand-written notes\n<details>\n<summary>Full changelog</summary>\n- authored\n</details>")]
     [InlineData("<h2>What's Changed</h2><ul><li>Older fix</li><li>Newer fix</li></ul>")]
     [InlineData("- feat: first change\n- fix: second change\n## New Contributors\n- Someone")]
