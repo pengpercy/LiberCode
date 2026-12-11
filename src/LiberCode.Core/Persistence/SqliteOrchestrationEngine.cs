@@ -102,6 +102,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             ApplySchemaChanges(cmd, upgrading, Report);
             RefreshVisibleSearchIndex(cmd, conn, migration);
+            RestoreInheritedForkTurns(cmd, conn, migration);
             RememberDesktopInitialization(cmd);
             migration.Commit();
         }

@@ -144,5 +144,47 @@ public sealed class ComposerEditForkTests : IDisposable
         Assert.Equal("copied question", Assert.Single(firstLocal.Turns).UserMessage);
     }
 
+    [Fact]
+    public void ExistingForkRestoresInheritedIdentityFromItsCreationReceiptOnly()
+    {
+        var path = Path.Combine(_fixture.FullName, "legacy-fork.db");
+        var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
+        string forkId, copiedId, localId;
+        using (var writer = new SqliteOrchestrationEngine(path))
+        {
+            var source = writer.CreateThread("project", "Project", "Source", model);
+            var shown = writer.AppendTurn(source.ThreadId, "old prompt", "first answer", model);
+            var fork = writer.ForkThread(source.ThreadId, "Old response fork", shown.TurnId);
+            forkId = fork.ThreadId;
+            copiedId = Assert.Single(fork.Turns).TurnId;
+            // Local text deliberately matches the inherited text. Identity,
+            // not text or ordinal assumptions, decides which turn is editable.
+            localId = writer.AppendTurn(forkId, "old prompt", "second answer", model).TurnId;
+        }
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var pretendLegacy = connection.CreateCommand();
+            pretendLegacy.CommandText = """
+                UPDATE threads SET payload_json = json_remove(payload_json, '$.turns[0].isInherited')
+                WHERE thread_id = $id;
+                UPDATE events SET payload_json = json_remove(payload_json, '$.turns[0].isInherited')
+                WHERE thread_id = $id AND event_type = 'thread.forked';
+                DELETE FROM app_settings WHERE key = 'storage.inherited-fork-turns-v1';
+                """;
+            pretendLegacy.Parameters.AddWithValue("$id", forkId);
+            pretendLegacy.ExecuteNonQuery();
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(path);
+        var old = reopened.GetThread(forkId)!;
+        Assert.Equal(new[] { copiedId, localId }, old.Turns.Select(turn => turn.TurnId));
+        Assert.Null(reopened.TryCreateComposerEditFork(forkId, copiedId, "old prompt", "Must remain read only"));
+        Assert.True(old.Turns[0].IsInherited);
+        Assert.False(old.Turns[1].IsInherited);
+        Assert.NotNull(reopened.TryCreateComposerEditFork(forkId, localId, "old prompt", "Editable local turn"));
+    }
+
     public void Dispose() => _fixture.Delete(recursive: true);
 }

@@ -8,7 +8,7 @@ public sealed partial class SqliteOrchestrationEngine
     private const string InitializationReceiptKey = "storage.desktop-initialization";
     // Bump this revision when adding a startup repair or a derived-index refresh
     // without changing the public database schema version.
-    private const int InitializationRevision = 1;
+    private const int InitializationRevision = 2;
 
     private static string ReadInitializationStamp(SqliteCommand command)
     {
@@ -32,10 +32,13 @@ public sealed partial class SqliteOrchestrationEngine
         command.CommandText = """
             SELECT value FROM app_settings WHERE key = $key AND EXISTS (
                 SELECT 1 FROM app_settings WHERE key = $search AND value = '1'
+            ) AND EXISTS (
+                SELECT 1 FROM app_settings WHERE key = $forks AND value = '1'
             );
             """;
         command.Parameters.AddWithValue("$key", InitializationReceiptKey);
         command.Parameters.AddWithValue("$search", VisibleSearchIndexReceipt);
+        command.Parameters.AddWithValue("$forks", InheritedForkReceipt);
         try { return string.Equals(command.ExecuteScalar() as string, expected, StringComparison.Ordinal); }
         catch (SqliteException error) when (error.SqliteErrorCode == 1) { return false; }
     }
