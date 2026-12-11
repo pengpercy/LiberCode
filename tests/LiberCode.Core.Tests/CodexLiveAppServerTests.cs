@@ -979,7 +979,7 @@ public sealed class CodexLiveAppServerTests
             {
                 var executable = Path.Combine(root.FullName, "codex-free-fixture");
                 await File.WriteAllTextAsync(Path.Combine(root.FullName, "version"), version);
-                await File.WriteAllTextAsync(executable, """
+                await ExecutableFixture.WriteAsync(executable, """
                     #!/bin/sh
                     printf '%s\n' "$$" >> "$CODEX_HOME/pids"
                     printf '%s\n' "$@" >> "$CODEX_HOME/argv"
@@ -1167,8 +1167,6 @@ public sealed class CodexLiveAppServerTests
                       esac
                     done
                     """ + "\n");
-                if (!OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 return new(root, executable);
             }
             catch
