@@ -1220,7 +1220,7 @@ f89564c69a3e9314	apps/web/src/components/settings/settingsSearch.test.ts	149	par
 8433db90119f7212	apps/web/src/components/settings/settingsSearch.test.ts	159	gap_confirmed	-	无相同实验页全范围限制。
 2fed572cc6227a07	apps/web/src/components/settings/settingsSearch.test.ts	187	gap_confirmed	-	未通过同一 PR 相关 scope 搜索导航。
 f762255af83a419e	apps/web/src/components/settings/speechModelBrowser.test.ts	65	gap_confirmed	-	原生本机只配置单个语音模型，无语音目录多筛选、排序及活跃项过滤。
-2d1f3bce09c1ad48	apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx	37	gap_confirmed	-	原生输入框保存草稿但侧栏没有草稿预览、关联引用或转正移除组。
+2d1f3bce09c1ad48	apps/web/src/components/sidebar/SidebarDraftBlock.browser.test.tsx	37	partial_verified	ProjectDraftSidebarPreviewTests; native-sidebar-project-draft-preview	实际原生侧栏显示并更新本机未发送项目草稿的有界纯文本，验证常规引用不显示内部地址、独立会话稿不受影响和转成会话后关闭精确草稿。更长引用及准备阶段取消恢复尚未完整绑定冻结验收。
 cc6cb5b476174c77	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	76	verified	runtime-indicators	原生两台合成主机仅一台有压力时，警告与无障碍名称都明确标出对应主机。
 ad57f2be63f1db86	apps/web/src/components/sidebar/SidebarHostPressureWarning.browser.test.tsx	83	partial_verified	runtime-indicators	原生同轮告警可隐藏，清除后复发重现；没有网页重挂载无清除样本的等价验证。
 73463a3cd0c35d22	apps/web/src/components/sidebar/SidebarProviderUpdatePill.browser.test.tsx	48	gap_confirmed		本机没有提供方安装任务的开始、成功和自动关闭提示；应用自身更新独立。

@@ -348,11 +348,12 @@
                             <DataTemplate x:DataType="vm:SidebarProjectDraftRow">
                                 <Button x:Name="SidebarDraftRow" Classes="ghost row draftNavigationRow"
                                         Classes.selected="{Binding IsSelected}" Height="39"
+                                        AutomationProperties.Name="{Binding AccessibleName}"
                                         Click="OpenSidebarProjectDraft" Loaded="InitializeSidebarShortcutBadge">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="8,0">
                                         <local:ProjectBadge Appearance="{Binding Project.Icon}" Width="14.5" Height="14.5"
                                                             VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Project.Name}" FontSize="13"
+                                        <TextBlock Grid.Column="1" Text="{Binding Preview}" FontSize="13"
                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{local:UiString '未发送草稿'}" Classes="muted"
                                                    FontSize="11" VerticalAlignment="Center" />

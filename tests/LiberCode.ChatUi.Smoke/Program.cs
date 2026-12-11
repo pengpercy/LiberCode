@@ -447,6 +447,11 @@ if (only == "native-claude-resume-context-owner")
     ChatControlChecks.NativeClaudeResumeContextOwner();
     return 0;
 }
+if (only == "native-sidebar-project-draft-preview")
+{
+    ChatControlChecks.NativeSidebarProjectDraftPreview();
+    return 0;
+}
 if (only == "native-sidebar-numbered-draft")
 {
     ChatControlChecks.NativeSidebarNumberedDraft();

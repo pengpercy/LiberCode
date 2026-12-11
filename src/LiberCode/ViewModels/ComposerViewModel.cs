@@ -1091,6 +1091,7 @@ public sealed partial class MainWindowViewModel
         }
 
         if (!ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id)) return;
+        using var sidebarPromotion = ActiveThread is null ? new SidebarDraftPromotion(this) : null;
         ProjectComposerDraftSnapshot? starterDraft = null;
         if (ActiveThread is null)
         {
@@ -1100,6 +1101,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             starterDraft = CaptureProjectComposerDraft(project);
+            sidebarPromotion?.Begin(starterDraft);
             if (await CreateProjectThreadFromComposerAsync(project, selection, submission, starterDraft) is not { } result)
                 return;
             var (created, prepared) = result;
