@@ -99,12 +99,26 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         }
         if (!existingBranch)
         {
-            var branchRef = await ReadGitAsync(gitRoot, ["show-ref", "--verify", "--quiet", $"refs/heads/{safeBranch}"], ct);
-            if (branchRef.ExitCode == 0)
-                return new(false, targetPath, safeBranch, $"Branch \"{safeBranch}\" already exists. Choose another name.")
-                    { ConflictingBranch = safeBranch };
-            if (branchRef.ExitCode != 1)
+            const string heads = "refs/heads/";
+            var slash = safeBranch.IndexOf('/');
+            var top = slash < 0 ? safeBranch : safeBranch[..slash];
+            var local = await ReadGitAsync(gitRoot,
+                ["for-each-ref", "--sort=refname", "--format=%(refname)", heads + top], ct);
+            if (local.ExitCode != 0)
                 return new(false, targetPath, safeBranch, "Could not verify whether the requested Git branch exists.");
+            var conflicting = local.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(name => name.TrimEnd('\r'))
+                .Where(name => name.StartsWith(heads, StringComparison.Ordinal) && !name.Any(char.IsControl))
+                .Select(name => name[heads.Length..])
+                .FirstOrDefault(name => name.Length > 0 && (name == safeBranch ||
+                    name.StartsWith(safeBranch + "/", StringComparison.Ordinal) ||
+                    safeBranch.StartsWith(name + "/", StringComparison.Ordinal)));
+            if (conflicting is not null)
+            {
+                var message = conflicting == safeBranch
+                    ? $"Branch \"{safeBranch}\" already exists. Choose another name."
+                    : $"Branch \"{safeBranch}\" conflicts with local branch \"{conflicting}\". Choose another name.";
+                return new(false, targetPath, safeBranch, message) { ConflictingBranch = conflicting };
+            }
         }
         await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
         if ((await _machine.EntryAsync(targetPath, ct)).Exists)

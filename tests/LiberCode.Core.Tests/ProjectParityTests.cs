@@ -426,6 +426,44 @@ public sealed class ProjectParityTests : IDisposable
         Assert.Equal(before, await manager.ResolveCommitAsync(admitted.WorktreePath, "HEAD", timeout.Token));
     }
 
+    [Theory]
+    [InlineData("workshop", "workshop/baseline")]
+    [InlineData("workshop/baseline", "workshop")]
+    public async Task WorktreePrefixConflictsNameBothBranchesWithoutAllocatingCheckout(string existing, string requested)
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "private branch fixture"));
+        await GitAsync(repo, "branch", existing);
+        const string permitted = "workshop-baseline";
+        await GitAsync(repo, "tag", "refs/heads/" + permitted);
+        var storage = Path.Combine(_root, "not created for a blocked branch");
+        var adds = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "add" }))
+                Interlocked.Increment(ref adds);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        var manager = new WorktreeManager(machine);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var original = await manager.ResolveCommitAsync(repo, "HEAD", timeout.Token);
+        var denied = await manager.CreateWorktreeAsync(repo, requested, "main", storage, timeout.Token);
+        Assert.True(!denied.Success && adds == 0 && !Directory.Exists(storage),
+            "A slash-prefix branch collision is refused before worktree Git writes.");
+        Assert.Equal(requested, denied.BranchName);
+        Assert.Equal(existing, denied.ConflictingBranch);
+        Assert.Contains($"\"{requested}\"", denied.ErrorMessage ?? "");
+        Assert.Contains($"\"{existing}\"", denied.ErrorMessage ?? "");
+        Assert.DoesNotContain(repo, denied.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.Equal(original, await manager.ResolveCommitAsync(repo, "HEAD", timeout.Token));
+        Assert.Equal(original, await manager.ResolveCommitAsync(repo, $"refs/heads/{existing}", timeout.Token));
+        Assert.Single(await new GitWorkspaceService().ListWorktreesAsync(repo, timeout.Token));
+
+        var accepted = await manager.CreateWorktreeAsync(repo, permitted, "main", storage, timeout.Token);
+        Assert.True(accepted.Success && adds == 1, accepted.ErrorMessage);
+        Assert.Equal(original, await manager.ResolveCommitAsync(accepted.WorktreePath, "HEAD", timeout.Token));
+        Assert.Equal(original, await manager.ResolveCommitAsync(repo, "refs/tags/refs/heads/" + permitted, timeout.Token));
+    }
+
     [Fact]
     public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
     {
