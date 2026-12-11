@@ -262,7 +262,8 @@ public sealed partial class CodexCliDriver
                 var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, threadId, turnId);
                 var running = new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode);
                 steerRegistered = true;
-                request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync, retainCorrelatedReceiptOnTerminal: true)));
+                request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity, running, true, steering.SendAsync,
+                    retainCorrelatedReceiptOnTerminal: true, allowsCodexFastSteer: true)));
             }
             yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)

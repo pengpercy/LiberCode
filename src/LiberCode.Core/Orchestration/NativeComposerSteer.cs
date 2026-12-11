@@ -15,7 +15,12 @@ public enum NativeSteerOutcome
 /// <summary>A receipt for a single correlated native request, not a new turn or local commit.</summary>
 public sealed record NativeSteerReceipt(string? AcknowledgedTurnId, bool Rejected = false, string? AcceptedSessionId = null);
 
-public sealed record NativeSteerRequest(string ThreadId, string ExpectedTurnId, string Text);
+public sealed record NativeSteerRequest(string ThreadId, string ExpectedTurnId, string Text)
+{
+    public string? ServiceTier { get; init; }
+    public string? ClientUserMessageId { get; init; }
+    public Func<bool>? HasLiveLease { get; init; }
+}
 
 public sealed record NativeSteerTurnIdentity(Guid RunId, string ThreadId, string NativeTurnId);
 
@@ -25,7 +30,10 @@ public sealed record NativeSteerAdmission(
     bool IsLocal,
     bool HasPendingApproval,
     bool IsMultiModel,
-    bool HasActiveChildren);
+    bool HasActiveChildren)
+{
+    public string? ClientUserMessageId { get; init; }
+}
 
 /// <summary>
 /// A single-use-at-a-time seam for an explicitly capable local transport. The owner must retire
@@ -37,13 +45,20 @@ public sealed class NativeSteerLease(
     ComposerRunningTurn expected,
     bool advertised,
     Func<NativeSteerRequest, CancellationToken, ValueTask<NativeSteerReceipt>> send,
-    bool retainCorrelatedReceiptOnTerminal = false)
+    bool retainCorrelatedReceiptOnTerminal = false,
+    bool allowsCodexFastSteer = false)
 {
     private const int Ready = 0, Sending = 1, Retired = 2;
     private int _state;
 
     public bool IsAvailable => advertised && Volatile.Read(ref _state) == Ready &&
         turn.RunId != Guid.Empty && !string.IsNullOrWhiteSpace(turn.ThreadId) && !string.IsNullOrWhiteSpace(turn.NativeTurnId);
+
+    public bool AcceptsRunningSelection(ComposerRunningTurn proposed) =>
+        proposed == expected ||
+        allowsCodexFastSteer && expected.Selection.Driver == ProviderDriverKind.Codex &&
+        proposed.Selection.ServiceTier == "fast" &&
+        (proposed with { Selection = proposed.Selection with { ServiceTier = expected.Selection.ServiceTier } }) == expected;
 
     /// <summary>Revoke admission when the owning application run ends or changes.</summary>
     public void Retire() => Interlocked.Exchange(ref _state, Retired);
@@ -64,7 +79,7 @@ public sealed class NativeSteerLease(
         {
             var admission = current();
             if (admission is null || admission.Turn != turn || !admission.IsLocal ||
-                admission.RunningTurn != expected || admission.HasPendingApproval ||
+                !AcceptsRunningSelection(admission.RunningTurn) || admission.HasPendingApproval ||
                 admission.IsMultiModel || admission.HasActiveChildren)
                 return NativeSteerOutcome.Unavailable;
             if (ct.IsCancellationRequested) return NativeSteerOutcome.CancelledBeforeDispatch;
@@ -72,7 +87,19 @@ public sealed class NativeSteerLease(
             NativeSteerReceipt receipt;
             try
             {
-                receipt = await send(new NativeSteerRequest(turn.ThreadId, turn.NativeTurnId, text), ct);
+                var request = new NativeSteerRequest(turn.ThreadId, turn.NativeTurnId, text);
+                if (admission.RunningTurn != expected)
+                {
+                    if (!ProviderSessionCheckpoint.IsNativeSessionId(admission.ClientUserMessageId))
+                        return NativeSteerOutcome.Unavailable;
+                    request = request with
+                    {
+                        ServiceTier = "fast",
+                        ClientUserMessageId = admission.ClientUserMessageId,
+                        HasLiveLease = () => Volatile.Read(ref _state) == Sending
+                    };
+                }
+                receipt = await send(request, ct);
             }
             catch (OperationCanceledException) { return RetireUncertain(); }
             catch (TimeoutException) { return RetireUncertain(); }
