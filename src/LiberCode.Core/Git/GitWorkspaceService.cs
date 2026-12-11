@@ -389,7 +389,34 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             }
             return new(label, ahead ?? 0, behind ?? 0);
         }
-        return null;
+
+        // for-each-ref cannot return tracking metadata for a symbolic HEAD
+        // that has a branch name and config but no first commit.
+        return await ReadUnbornTrackingAsync(workingDirectory, localRef, ct);
+    }
+
+    private async Task<GitTrackingBranchStatus?> ReadUnbornTrackingAsync(string directory, string localRef,
+        CancellationToken token)
+    {
+        async Task<bool> IsStillUnbornAsync()
+        {
+            var head = await RunReadOnlyComparisonAsync(directory, ["symbolic-ref", "--quiet", "HEAD"], token);
+            return head.ExitCode == 0 && head.StdOut.TrimEnd('\r', '\n') == localRef &&
+                (await RunReadOnlyComparisonAsync(directory, ["show-ref", "--verify", "--quiet", localRef], token)).ExitCode == 1;
+        }
+
+        if (!await IsStillUnbornAsync()) return null;
+        // Resolve Git's actual upstream mapping, including non-origin and
+        // custom fetch refspecs; never guess from the local branch name.
+        var tracked = await RunReadOnlyComparisonAsync(directory,
+            ["rev-parse", "--symbolic-full-name", "--verify", "--quiet", "--end-of-options", "@{upstream}"], token);
+        var reference = tracked.StdOut.TrimEnd('\r', '\n');
+        if (tracked.ExitCode != 0 || !reference.StartsWith("refs/", StringComparison.Ordinal) ||
+            reference.Any(char.IsControl) || !await IsStillUnbornAsync()) return null;
+        foreach (var prefix in new[] { "refs/remotes/", "refs/heads/" })
+            if (reference.StartsWith(prefix, StringComparison.Ordinal) && reference.Length > prefix.Length)
+                return new(reference[prefix.Length..], null, null);
+        return reference.Length > "refs/".Length ? new(reference, null, null) : null;
     }
 
     public async Task<GitDiffSummary> GetDiffSummaryAsync(string workingDirectory, CancellationToken ct = default)

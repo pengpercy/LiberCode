@@ -307,6 +307,11 @@ if (only == "native-claude-user-skills-attachment")
     ChatControlChecks.NativeClaudeUserSkillsWithAttachment();
     return 0;
 }
+if (only == "native-unborn-tracking-status")
+{
+    ChatControlChecks.UnbornTrackingStatus();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
