@@ -13,6 +13,104 @@ public sealed class ThreadCommunicationTests
 {
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "test-model", "");
 
+    [Fact]
+    public async Task McpThreadListIncludesParentsWaitingForOwnedChildResults()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var source = engine.CreateThread("project:a", "A", "Source", _model);
+        var waiting = engine.CreateThread("project:a", "A", "Wait for a result", _model) with { Status = ThreadStatus.Completed };
+        var background = engine.CreateThread("project:a", "A", "Unawaited", _model) with { Status = ThreadStatus.Completed };
+        var otherProject = engine.CreateThread("project:b", "B", "Other", _model) with { Status = ThreadStatus.Completed };
+        var hold = new TaskCompletionSource<DelegationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var coordinator = new DelegationCoordinator(engine, (_, token) => hold.Task.WaitAsync(token));
+        var owned = Start(waiting, wake: true);
+        _ = Start(background, wake: false);
+        _ = Start(otherProject, wake: true);
+        var communication = new ThreadCommunicationTools(_ => Task.FromResult<IReadOnlyList<ThreadRecord>>(
+            [source, waiting, background, otherProject]),
+            (_, _) => throw new InvalidOperationException("The fixture cannot send a message."), new ThreadMailbox(engine));
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [], new(source, "fixture-read", Path.GetTempPath()), communication);
+        try
+        {
+            string[] liveStates = ["preparing", "queued", "starting", "running", "waiting"];
+            using var page = await CallAsync(server, "t3_thread_list", new { projectId = "project:a", statuses = liveStates });
+            var results = page.RootElement.GetProperty("threads").EnumerateArray().ToArray();
+            Assert.True(results.Length == 1, "The live filter includes a completed parent waiting for its owned child result.");
+            var row = Assert.Single(results);
+            Assert.Equal(waiting.ThreadId, row.GetProperty("threadId").GetString());
+            Assert.Equal("waiting", row.GetProperty("status").GetString());
+            Assert.Equal("completed", row.GetProperty("threadStatus").GetString());
+
+            hold.TrySetResult(new DelegationResult(DelegatedTaskState.Completed, "fixture finished"));
+            var (settled, timedOut) = await coordinator.WaitAsync(owned.TaskId, TimeSpan.FromSeconds(6), CancellationToken.None);
+            Assert.False(timedOut);
+            Assert.False(settled.IsActive);
+            using var after = await CallAsync(server, "t3_thread_list", new { projectId = "project:a", statuses = liveStates });
+            Assert.Empty(after.RootElement.GetProperty("threads").EnumerateArray());
+        }
+        finally { hold.TrySetResult(new DelegationResult(DelegatedTaskState.Completed, null)); }
+
+        DelegatedTaskRecord Start(ThreadRecord parent, bool wake) => coordinator.Start(new(parent, "fixture-run",
+            Path.GetTempPath(), _model, "deterministic in-memory completion", "Fixture task", DelegationIsolation.Shared,
+            parent.RuntimeMode, parent.InteractionMode, WakeParent: wake));
+    }
+
+    [Fact]
+    public async Task McpThreadListFiltersUnexpiredSnoozesAcrossProjects()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-mcp-snoozed-");
+        try
+        {
+            using var engine = new SqliteOrchestrationEngine(Path.Combine(directory.FullName, "state.db"));
+            var source = engine.CreateThread("project:a", "A", "Source", _model);
+            var snoozedA = engine.CreateThread("project:a", "A", "Snoozed A", _model);
+            var snoozedB = engine.CreateThread("project:b", "B", "Snoozed B", _model) with { IsPinned = true };
+            var expired = engine.CreateThread("project:b", "B", "Expired", _model);
+            var archived = engine.CreateThread("project:a", "A", "Archived", _model);
+            var now = DateTimeOffset.UtcNow;
+            engine.WriteThreadUiStates([
+                new(snoozedA.ThreadId, State(now.AddHours(1))),
+                new(snoozedB.ThreadId, State(now.AddHours(2), pinned: true)),
+                new(expired.ThreadId, State(now.AddHours(-1))),
+                new(archived.ThreadId, State(now.AddHours(1), archived: true))
+            ]);
+            using var coordinator = new DelegationCoordinator(engine, (_, _) =>
+                throw new InvalidOperationException("The read-only fixture cannot start a provider."));
+            var tools = new ThreadCommunicationTools(_ => Task.FromResult<IReadOnlyList<ThreadRecord>>(
+                [snoozedA, snoozedB, source, expired]),
+                (_, _) => throw new InvalidOperationException("The read-only fixture cannot send."), new ThreadMailbox(engine));
+            var server = new OrchestratorMcpServer(engine, coordinator, () => [], new(source, "read-only", directory.FullName), tools);
+
+            using var cross = await CallAsync(server, "t3_thread_list",
+                new { allProjects = true, projectId = "project:a", snoozed = true });
+            Assert.Equal(JsonValueKind.Null, cross.RootElement.GetProperty("projectId").ValueKind);
+            var rows = cross.RootElement.GetProperty("threads").EnumerateArray().ToArray();
+            Assert.True(rows.Length == 2, "An all-project thread list honors the active snooze filter.");
+            Assert.Collection(rows,
+                row => CheckRow(row, snoozedA, false),
+                row => CheckRow(row, snoozedB, true));
+
+            using var local = await CallAsync(server, "t3_thread_list", new { snoozed = true });
+            CheckRow(Assert.Single(local.RootElement.GetProperty("threads").EnumerateArray()), snoozedA, false);
+            using var ordinary = await CallAsync(server, "t3_thread_list", new { projectId = "project:b", snoozed = false });
+            var expiredRow = Assert.Single(ordinary.RootElement.GetProperty("threads").EnumerateArray());
+            Assert.Equal(expired.ThreadId, expiredRow.GetProperty("threadId").GetString());
+            Assert.False(expiredRow.GetProperty("snoozed").GetBoolean());
+        }
+        finally { directory.Delete(recursive: true); }
+
+        static ThreadUiState State(DateTimeOffset until, bool pinned = false, bool archived = false) =>
+            new(pinned, false, archived, until, true, null, null, null);
+
+        static void CheckRow(JsonElement row, ThreadRecord expecting, bool pinned)
+        {
+            Assert.Equal(expecting.ThreadId, row.GetProperty("threadId").GetString());
+            Assert.Equal(expecting.ProjectId, row.GetProperty("projectId").GetString());
+            Assert.Equal(pinned, row.GetProperty("pinned").GetBoolean());
+            Assert.True(row.GetProperty("snoozed").GetBoolean());
+        }
+    }
+
     [Theory]
     [InlineData(0, -1)]
     [InlineData(4, 4)]

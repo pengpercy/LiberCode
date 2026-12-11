@@ -397,6 +397,20 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         return states;
     }
 
+    internal IReadOnlySet<string> ReadActiveThreadSnoozes(DateTimeOffset now)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT thread_id, snoozed_until FROM thread_ui_state WHERE is_archived = 0 AND snoozed_until IS NOT NULL;";
+        using var reader = cmd.ExecuteReader();
+        var active = new HashSet<string>(StringComparer.Ordinal);
+        while (reader.Read())
+            if (DateTimeOffset.TryParse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.None, out var deadline) &&
+                deadline > now)
+                active.Add(reader.GetString(0));
+        return active;
+    }
+
     public void WriteThreadUiStates(IEnumerable<KeyValuePair<string, ThreadUiState>> states)
     {
         lock (_sync)

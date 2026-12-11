@@ -4026,3 +4026,13 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - OrchestratorMcpService.test.ts:2084, partial: native model tool output distinguishes stable ID from display label and adds the known effort values and valid default in a structured list. Unreported options and invalid defaults are not invented.
 - A local JSON-RPC test verifies the actual output and that no provider is started. Provider-specific execution inputs remain unchanged.
+
+### W589: Filter persisted active snoozes in native capability thread lists
+
+- OrchestratorMcpService.test.ts:4223, partial: native t3_thread_list filters active persisted snoozes, composes with allProjects, and preserves pin and project information. Existing unfiltered results remain unchanged.
+- Local SQLite plus the actual JSON-RPC handler verify both active projects, expiration and the complementary filter without dispatching a provider. The T3 background task projection is not claimed.
+
+#### Keep a completed conversation visible while its child result is pending
+
+- OrchestratorMcpService.test.ts:4264, partial: native live filters include a completed parent waiting for an owned local child result. Projection is read-only and retains the stored completed status independently.
+- The actual RPC handler distinguishes wake-enabled vs unawaited children and other projects and no longer shows the thread as waiting after an inert in-memory result settles. No command fixtures are launched.

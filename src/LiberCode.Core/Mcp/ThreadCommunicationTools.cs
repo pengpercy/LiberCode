@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.Core.Mcp;
 
@@ -48,11 +49,21 @@ public sealed partial class OrchestratorMcpServer
             var project = IsTrue(args, "allProjects") ? null : Text(args, "projectId") ?? scope.Parent.ProjectId;
             var title = Text(args, "titleContains") ?? "";
             var statuses = Field(args, "statuses");
+            var snoozed = Field(args, "snoozed");
+            var filterSnoozes = snoozed.ValueKind is JsonValueKind.True or JsonValueKind.False;
+            var activeSnoozes = filterSnoozes && engine is SqliteOrchestrationEngine sqlite
+                ? sqlite.ReadActiveThreadSnoozes(DateTimeOffset.UtcNow) : null;
+            bool IsSnoozed(ThreadRecord thread) => activeSnoozes?.Contains(thread.ThreadId) == true;
+            var awaiting = delegations.ParentsAwaitingActiveLocalResults();
+            ThreadStatus ProjectedStatus(ThreadRecord thread) =>
+                thread.Status == ThreadStatus.Completed && awaiting.Contains(thread.ThreadId)
+                    ? ThreadStatus.Waiting : thread.Status;
             var candidates = threads
                 .Where(thread => project is null || thread.ProjectId == project)
                 .Where(thread => thread.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
+                .Where(thread => !filterSnoozes || IsSnoozed(thread) == snoozed.GetBoolean())
                 .Where(thread => statuses.ValueKind != JsonValueKind.Array || statuses.GetArrayLength() == 0 ||
-                    statuses.EnumerateArray().Any(status => status.ValueKind == JsonValueKind.String && status.GetString() == StatusLabel(thread.Status)))
+                    statuses.EnumerateArray().Any(status => status.ValueKind == JsonValueKind.String && status.GetString() == StatusLabel(ProjectedStatus(thread))))
                 .Where(thread => Field(args, "settled").ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
                     thread.IsSettled == IsTrue(args, "settled"))
                 .Where(thread => Field(args, "includeSubagents").ValueKind != JsonValueKind.False ||
@@ -69,7 +80,9 @@ public sealed partial class OrchestratorMcpServer
                 if ((long)cursor + page.Length < candidates.Length) json.WriteNumber("nextCursor", cursor + page.Length);
                 else json.WriteNull("nextCursor");
                 json.WriteStartArray("threads");
-                foreach (var thread in page) WriteThread(json, thread, tools.Mailbox.Latest(thread.ThreadId));
+                foreach (var thread in page)
+                    WriteThread(json, thread, tools.Mailbox.Latest(thread.ThreadId),
+                        snoozed: filterSnoozes ? IsSnoozed(thread) : null, projectedStatus: ProjectedStatus(thread));
                 json.WriteEndArray();
             });
         }
@@ -271,7 +284,8 @@ public sealed partial class OrchestratorMcpServer
         index > 0 && index < text.Length &&
         char.IsHighSurrogate(text[index - 1]) && char.IsLowSurrogate(text[index]);
 
-    private void WriteThread(Utf8JsonWriter json, ThreadRecord thread, ThreadDelivery? latest, bool boundTitle = false)
+    private void WriteThread(Utf8JsonWriter json, ThreadRecord thread, ThreadDelivery? latest,
+        bool boundTitle = false, bool? snoozed = null, ThreadStatus? projectedStatus = null)
     {
         json.WriteStartObject();
         json.WriteString("threadId", thread.ThreadId);
@@ -280,12 +294,15 @@ public sealed partial class OrchestratorMcpServer
         if (boundTitle && title.Length > 1024)
             title = title[..(SplitsSurrogatePair(title, 1024) ? 1023 : 1024)] + "…";
         json.WriteString("title", title);
-        json.WriteString("status", StatusLabel(thread.Status));
+        var status = projectedStatus ?? thread.Status;
+        json.WriteString("status", StatusLabel(status));
+        if (status != thread.Status) json.WriteString("threadStatus", StatusLabel(thread.Status));
         json.WriteString("latestRunId", latest?.RunId);
         json.WriteString("providerInstanceId", thread.Selection.InstanceId);
         json.WriteString("model", thread.Selection.ModelId);
         json.WriteBoolean("settled", thread.IsSettled);
         json.WriteBoolean("pinned", thread.IsPinned);
+        if (snoozed is { } isSnoozed) json.WriteBoolean("snoozed", isSnoozed);
         json.WriteString("parentThreadId", delegations.FindByChild(thread.ThreadId)?.ParentThreadId);
         json.WriteNumber("itemCount", thread.Turns.Count * 2L);
         json.WriteEndObject();
