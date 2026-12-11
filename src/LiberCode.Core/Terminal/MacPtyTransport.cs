@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
+using LiberCode.Core.Processes;
 
 namespace LiberCode.Core.Terminal;
 
@@ -21,7 +22,7 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
 
     private readonly Process _broker;
     private readonly FramedPtyOutput? _framed;
-    private static readonly Lazy<bool> LinuxFramedCapabilities = new(ProbeLinuxFramedSupport);
+    private static readonly Lazy<bool> LinuxFramedCapabilities = new(() => ProbeLinuxFramedSupport(CreateCapabilityProbe(BrokerPath)));
     private readonly Stream _input;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _writer = new(1, 1);
@@ -85,12 +86,20 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         return start;
     }
 
-    private static bool ProbeLinuxFramedSupport()
+    internal static ProcessStartInfo CreateCapabilityProbe(string broker)
     {
-        if (!OperatingSystem.IsLinux() || !File.Exists(BrokerPath)) return false;
-        var start = new ProcessStartInfo(BrokerPath) { WorkingDirectory = "/", UseShellExecute = false,
+        var start = new ProcessStartInfo(broker) { WorkingDirectory = "/", UseShellExecute = false,
             RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         start.ArgumentList.Add("--capabilities");
+        return start;
+    }
+
+    internal static bool ProbeLinuxFramedSupport(ProcessStartInfo start)
+    {
+        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(start.FileName) || !File.Exists(start.FileName)) return false;
+        // Use the same child-loader environment as the actual local launch.
+        // An absolute executable still inherits the AppImage library paths.
+        AppImageChildEnvironment.StripInherited(start.Environment, linux: true);
         try
         {
             using var probe = Process.Start(start);
