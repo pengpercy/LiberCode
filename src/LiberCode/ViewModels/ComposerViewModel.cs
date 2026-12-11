@@ -1002,6 +1002,12 @@ public sealed partial class MainWindowViewModel
             DismissComposerSuggestions();
             return;
         }
+        if (SelectedProvider is { Driver: ProviderDriverKind.AcpRegistry, Configuration.AcpV2Preview: true } &&
+            prompt.AsSpan().Trim().SequenceEqual("/compact".AsSpan()))
+        {
+            await SendNativeAcpCompactAsync(action, originalText);
+            return;
+        }
         if (stoppedOwner is null && TryHandleFreshComposerCommand(prompt)) return;
         if (stoppedOwner is null && Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
         {

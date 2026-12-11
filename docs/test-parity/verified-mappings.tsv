@@ -8840,7 +8840,7 @@ a11484779f91a812	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.
 875f740c7b9a14cd	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2301	partial_verified		AcpClientDriver 只在支持驱动用特定原生模式；未覆盖同一会话按不同模式标识往返同时更新提示指令。
 360d3ffab74761bd	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2592	partial_verified		AcpClientDriver 区分响应错误与无结果退出；未覆盖主动取消后按退出情况分流及悬置工具结算。
 1a56b2d8e8bdfd8d	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2625	partial_verified		AcpPreviewTurn 投影压缩更新，无仅成功时标记下次普通提示补注且斜杠命令不消耗标记的规则。
-13d5c034a99e1516	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2694	gap_confirmed		AcpPreviewTurn 可投影压缩，Composer 对原生压缩范围校验只面向 Pi；无确认重新加载的 ACP 目标命令。
+13d5c034a99e1516	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2694	verified	AcpTargetCompactWireTests; native-acp-compact-exact-target	本机普通 ACP v2 明确发送，惰性目标即时或迟到声明时原会话仅发送一次；外来声明、无声明或目标转忙时零提示，保留原稿与更新草稿。
 f66a6d0c72d3424f	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	2735	partial_verified	AcpPreviewResumeOutcomeTests.FailedResumeExplainsTheObservedOutcomeWithoutSendingOrReplacingThePrompt	本地合成 ACP v2 协议区分恢复拒绝与无正确空闲确认；均不投递提示或替换会话；不声明 T3 typed 拒绝状态等价。
 566bb51b14db3e7d	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	4665	partial_verified		AcpPreviewTurn 有标识时只走续接并核验身份及空闲；无独立持久线程启动、读回放快照且后续恢复不重复请求的完整契约。
 ef795c2e99402470	apps/server/src/orchestration-v2/Adapters/AcpAdapterV2.test.ts	4932	partial_verified		AcpPreviewTurn 无续接标识时可新建并投影身份；无目标耗尽强制换身份而保留规范线程及提升版本的恢复。

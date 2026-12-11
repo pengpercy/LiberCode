@@ -109,6 +109,8 @@ public sealed record ProviderTurnRequest(
     public CodexManualResumeAnchor? ManualCodexResume { get; init; }
     public Func<bool>? ConfirmManualCodexResume { get; init; }
     public CodexStartupBoundary? StartupBoundary { get; init; }
+    public bool ExplicitAcpCompaction { get; init; }
+    public Func<bool>? ConfirmExplicitAcpCompaction { get; init; }
 }
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,

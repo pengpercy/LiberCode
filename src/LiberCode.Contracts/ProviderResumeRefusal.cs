@@ -7,5 +7,6 @@ public enum ProviderResumeRefusal
     MissingImportedClaudeTranscript,
     CodexManualAuthorizationChanged,
     CodexManualNativeIdentityChanged,
-    CodexManualNativeThreadInUse
+    CodexManualNativeThreadInUse,
+    AcpCompactUnsupported
 }

@@ -431,6 +431,8 @@ public sealed partial class MainWindowViewModel
         DirectStartupOwner? startupOwner = null;
         var startupRefused = false;
         var startupComposerVisit = _composerDraftVisit;
+        var acpCompactIntent = submission.AcpCompactIntent;
+        var explicitlyRequestedAcpCompact = acpCompactIntent is not null;
         var started = false;
         ProviderResumeRefusal? resumeRefusal = null;
         DelegatedTaskRecord[] restartNoticeTasks = [];
@@ -489,7 +491,7 @@ public sealed partial class MainWindowViewModel
                 !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ProviderId == provider.InstanceId;
             var explicitClaudeCompaction = submission.ExplicitClaudeCompactionOffer;
             var (input, command, arguments, trailingCommandText, claudeSkillAttachmentContext) =
-                explicitClaudeCompaction is not null ? ("/compact", null, null, null, false) :
+                explicitClaudeCompaction is not null || explicitlyRequestedAcpCompact ? ("/compact", null, null, null, false) :
                 inbound is null && !externallyTriggeredSchedule
                     ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills, localClaudeSkills)
                     : (submission.Text, null, null, null, false);
@@ -592,6 +594,22 @@ public sealed partial class MainWindowViewModel
                         !usingMuseNative && !usingManagedPi
                         ? ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope) : null)
                 : null;
+            bool OwnsAuthorizedAcpCompact()
+            {
+                if (acpCompactIntent is not { } authorized || !OwnsProviderRun(id, run) ||
+                    token.IsCancellationRequested || !CanOwnAcpCompactDraft(id, authorized.Visit, authorized.RawText) ||
+                    CurrentSelection() != authorized.Selection || ActiveThread is not { } foreground ||
+                    foreground.RuntimeMode != RuntimeMode.FullAccess || foreground.InteractionMode != InteractionMode.Default)
+                    return false;
+                try
+                {
+                    RequireExecutionRoute(foreground, selection, currentRoute.Route);
+                    RequireTurnWorkspacePath(foreground, preparedWorkspace);
+                    return string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal);
+                }
+                catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or
+                    System.Data.Common.DbException) { return false; }
+            }
             bool OwnsManualResume()
             {
                 if (manualResume is not { } captured || !OwnsProviderRun(id, run) || token.IsCancellationRequested ||
@@ -628,6 +646,17 @@ public sealed partial class MainWindowViewModel
                  handoff.NativeSessionId != compact.Snapshot.NativeSessionId || handoff.Context is not null ||
                  !OwnsClaudeCompactionIntent(compact, selection)))
                 throw new InvalidOperationException(UiText.T("无法确认原 Claude 会话，未发送压缩命令。"));
+            if (acpCompactIntent is { } compactIntent &&
+                (!usingAcpPreview || launch.Remote is not null || !canResume || !endpointReady || fresh || usageRetry is not null || submission.ReplyTo is not null ||
+                 attachments.Count != 0 || !CanOwnAcpCompactDraft(id, compactIntent.Visit, compactIntent.RawText) ||
+                 compactIntent.ThreadId != id || compactIntent.Selection != selection ||
+                 thread.RuntimeMode != RuntimeMode.FullAccess || thread.InteractionMode != InteractionMode.Default ||
+                 checkpoint is null || checkpoint.ImportedAnchor || handoff.NativeSessionId != checkpoint.SessionId ||
+                 handoff.Context is not null ||
+                 !contextHistory.Any(prior => prior.TurnId == checkpoint.LastTurnId && !prior.IsInherited &&
+                     prior.Execution is { Started: true, NativeSessionConfirmed: true } owned &&
+                     owned.SessionScope == scope && owned.Selection == selection && owned.SessionId == checkpoint.SessionId)))
+                throw new NativeResumeRefusedException(ProviderResumeRefusal.AcpCompactUnsupported);
             if (!fresh && canResume && handoff.NativeSessionId is null &&
                 ProviderHandoffPlanner.HasKnownExactSession(contextHistory, scope))
             {
@@ -774,7 +803,7 @@ public sealed partial class MainWindowViewModel
                     steerOwner.Register(registration);
                     NotifyNativeSteerAvailability(id);
                 },
-                RequireExactResume: explicitClaudeCompaction is not null || manualResume is not null || usageRetry is not null ||
+                RequireExactResume: explicitlyRequestedAcpCompact || explicitClaudeCompaction is not null || manualResume is not null || usageRetry is not null ||
                     (managedAntigravity || usingMuseNative) && handoff.NativeSessionId is not null ||
                     usingManagedPi && command == "compact",
                 CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null,
@@ -793,7 +822,9 @@ public sealed partial class MainWindowViewModel
                     checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
                 ManualCodexResume = manualResume?.Anchor,
                 ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume,
-                StartupBoundary = startupOwner?.Gate
+                StartupBoundary = startupOwner?.Gate,
+                ExplicitAcpCompaction = explicitlyRequestedAcpCompact,
+                ConfirmExplicitAcpCompaction = acpCompactIntent is null ? null : OwnsAuthorizedAcpCompact
             };
             if (IsProjectProviderDisabled(thread.ProjectId, selection.InstanceId))
                 throw new InvalidOperationException(ProjectProviderDisabledFeedback(selection.InstanceId));
@@ -880,6 +911,9 @@ public sealed partial class MainWindowViewModel
                         evt.ResumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
                             ProviderResumeRefusal.CodexManualNativeIdentityChanged or ProviderResumeRefusal.CodexManualNativeThreadInUse:
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
+                    case ProviderStreamEventKind.Error when explicitlyRequestedAcpCompact && reportedSessionId is null &&
+                        evt.ResumeRefusal == ProviderResumeRefusal.AcpCompactUnsupported:
+                        throw new NativeResumeRefusedException(ProviderResumeRefusal.AcpCompactUnsupported);
                     case ProviderStreamEventKind.Error when evt.ExplicitCodexStopConfirmed &&
                         selection.Driver == ProviderDriverKind.Codex && queuedCodexStop?.Token.IsCancellationRequested == true:
                         if (!token.IsCancellationRequested && reportedSessionId is not null && reportedNativeTurn is not null &&
@@ -1141,6 +1175,20 @@ public sealed partial class MainWindowViewModel
             }
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+        if (explicitlyRequestedAcpCompact && resumeRefusal == ProviderResumeRefusal.AcpCompactUnsupported)
+        {
+            _turnModels.Remove(turn.TurnId);
+            if (ActiveThread?.ThreadId == id)
+            {
+                ActiveTurns.Remove(model);
+                AttachmentFeedback = UiText.T("目标 ACP 会话当前未确认可压缩。未发送命令。");
+            }
+            if (_engine.GetThread(id) is not { } durable) return ThreadStatus.Interrupted;
+            ReplaceSidebarThread(durable);
+            RefreshSideConversationPresentation(id);
+            return durable.Status;
+        }
+
         if (startupRefused)
         {
             onResumeRefused?.Invoke(); // Suppress queue or another model after a rejected native start.
@@ -1273,6 +1321,10 @@ public sealed partial class MainWindowViewModel
                 providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
             _turnWrites[id] = settlementWrite;
             finished = await settlementWrite;
+            if (acpCompactIntent is { } completedCompact && status == ThreadStatus.Completed &&
+                finished.Execution is { Status: ThreadStatus.Completed, NativeSessionConfirmed: true } settled &&
+                settled.SessionId == requestedNativeSessionId && settled.ApplicationRunId == turn.TurnId)
+                completedCompact.Settled = true;
         }
         catch (Exception ex)
         {

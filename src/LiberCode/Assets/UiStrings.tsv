@@ -2187,3 +2187,5 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 转写失败，可重试这段录音或丢弃。	Transcription failed. Retry this recording or discard it.
 重试本机转写	Retry local transcription
 定时任务 · {0}	Automation · {0}
+目标 ACP 会话当前未确认可压缩。未发送命令。	The target ACP session is not confirmed ready for compaction. No command was sent.
+当前无法压缩原 ACP 会话，草稿已保留。	Cannot compact the original ACP session now. Your draft was kept.

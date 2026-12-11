@@ -33,10 +33,14 @@ public sealed partial class AcpClientDriver
             yield return PreviewError("SSH ACP v2 预览仅接受已登记设备项目目录中的纯文本轮次，不转发本机附件。未发送消息。");
             yield break;
         }
-        if (Kind != ProviderDriverKind.AcpRegistry ||
+        var compact = request.ExplicitAcpCompaction && !remote && request.RequireExactResume &&
+            !string.IsNullOrEmpty(request.ConversationOwnerId) &&
+            ProviderSessionCheckpoint.IsNativeSessionId(request.ResumeSessionId) &&
+            request.Prompt == "/compact" && request.Attachments is not { Count: > 0 };
+        if (Kind != ProviderDriverKind.AcpRegistry || (request.ExplicitAcpCompaction && !compact) ||
             request.InteractionMode == InteractionMode.Plan || request.RuntimeMode != RuntimeMode.FullAccess ||
             request.IsDelegated || request.Orchestrator is not null || request.AdditionalWorkingDirectories?.Count > 0 ||
-            request.Command is not null || request.Prompt.TrimStart().StartsWith('/') ||
+            request.Command is not null || (!compact && request.Prompt.TrimStart().StartsWith('/')) ||
             string.IsNullOrWhiteSpace(request.Prompt) || !remote && !Path.IsPathFullyQualified(request.WorkingDirectory) ||
             !string.IsNullOrEmpty(request.Selection.ServiceTier) ||
             request.Selection.Thinking is not null || request.Selection.Ultracode is not null ||
@@ -130,6 +134,7 @@ public sealed partial class AcpClientDriver
             }
 
             string? synchronizedState = null;
+            var compactCatalog = compact ? new PreviewCompactCatalog(resumeId!) : null;
             var body = resuming
                 ? "\"jsonrpc\":\"2.0\",\"method\":\"session/resume\",\"params\":{\"sessionId\":" + Quote(resumeId!) +
                     ",\"cwd\":" + Quote(request.WorkingDirectory) + ",\"mcpServers\":[]}"
@@ -137,7 +142,7 @@ public sealed partial class AcpClientDriver
             await SendAsync(writer, WrapRequest(2, body), setup.Token);
             var resumeRejected = false;
             var session = await ReadPreviewResultAsync(output, writer, 2, resumeId,
-                state => synchronizedState = state, setup.Token, resuming ? () => resumeRejected = true : null);
+                state => synchronizedState = state, setup.Token, resuming ? () => resumeRejected = true : null, compactCatalog);
             if (resuming)
             {
                 if (resumeRejected)
@@ -156,6 +161,7 @@ public sealed partial class AcpClientDriver
                     yield break;
                 }
                 sessionId = resumeId;
+                compactCatalog?.ObserveList(session.Field("availableCommands"), response: true);
             }
             else if (!IsValidSessionSetup(session, AcpInitializeContract.V2))
             {
@@ -177,7 +183,7 @@ public sealed partial class AcpClientDriver
                 }
                 if (confirmedModel != model)
                 {
-                    session = await SetPreviewSelectAsync(output, writer, 4, sessionId!, modelConfigId, model, setup.Token);
+                    session = await SetPreviewSelectAsync(output, writer, 4, sessionId!, modelConfigId, model, setup.Token, compactCatalog);
                     var selected = ReadPreviewModelOption(session);
                     if (selected.Text("configId") != modelConfigId || selected.Text("currentValue") != model)
                     {
@@ -201,7 +207,7 @@ public sealed partial class AcpClientDriver
                 }
                 if (option.Text("currentValue") != effort)
                 {
-                    var updated = await SetPreviewSelectAsync(output, writer, 6, sessionId!, effortConfigId, effort, setup.Token);
+                    var updated = await SetPreviewSelectAsync(output, writer, 6, sessionId!, effortConfigId, effort, setup.Token, compactCatalog);
                     var selected = ReadPreviewEffortOption(updated);
                     var selectedModel = ReadPreviewModelOption(updated);
                     if (selected.Text("configId") != effortConfigId || selected.Text("currentValue") != effort)
@@ -218,7 +224,23 @@ public sealed partial class AcpClientDriver
                 }
             }
 
+            if (compactCatalog is not null && !await ConfirmPreviewCompactAsync(output, writer, compactCatalog, setup.Token))
+            {
+                yield return new(ProviderStreamEventKind.Error, "目标 ACP 会话当前未确认可压缩。未发送命令。")
+                { ResumeRefusal = ProviderResumeRefusal.AcpCompactUnsupported };
+                yield break;
+            }
             yield return new(ProviderStreamEventKind.PermissionNotice, "ACP v2 预览会询问客户端支持的前台工具授权。智能体原生权限由其自身配置决定。");
+            // The permission notice yields back to the consumer. Confirm the
+            // exact local authorization on the next MoveNext immediately
+            // before any prompt write, not before that yield point.
+            if (compact && request.ConfirmExplicitAcpCompaction?.Invoke() != true)
+            {
+                yield return new(ProviderStreamEventKind.Error, "目标 ACP 会话当前未确认可压缩。未发送命令。")
+                { ResumeRefusal = ProviderResumeRefusal.AcpCompactUnsupported };
+                yield break;
+            }
+
             var prompt = BuildPreviewPrompt(request.Prompt, sessionId!, encodedPictures);
             permissionState.SetSession(sessionId!);
             using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId!);
@@ -530,12 +552,14 @@ public sealed partial class AcpClientDriver
     }
 
     private static async Task<JsonElement> ReadPreviewResultAsync(ProviderLineReader output, StreamWriter writer, int id,
-        string? synchronizedSession, Action<string?>? state, CancellationToken ct, Action? rejected = null)
+        string? synchronizedSession, Action<string?>? state, CancellationToken ct, Action? rejected = null,
+        PreviewCompactCatalog? compactCatalog = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = Parse(line);
             if (await AnswerPreviewRequestAsync(writer, frame, ct)) continue;
+            compactCatalog?.Observe(frame);
             if (frame.IsResponse(id) && frame.Text("jsonrpc") == "2.0")
             {
                 if (!HasRpcError(frame)) return frame.Field("result");
@@ -548,6 +572,59 @@ public sealed partial class AcpClientDriver
                 state(update.Text("state"));
         }
         return default;
+    }
+
+    private sealed class PreviewCompactCatalog(string sessionId)
+    {
+        internal bool? SupportsCompact { get; private set; }
+        internal bool IsIdle { get; private set; }
+        private bool _hasTargetNotification;
+
+        internal void Observe(JsonElement frame)
+        {
+            if (frame.Text("jsonrpc") != "2.0" || frame.RpcId() is not null || frame.Text("method") != "session/update") return;
+            var parameters = frame.Field("params");
+            if (parameters.Text("sessionId") != sessionId) return;
+            var update = parameters.Field("update");
+            if (update.Text("sessionUpdate") == "state_update")
+                IsIdle = update.Text("state") == "idle";
+            else if (update.Text("sessionUpdate") == "available_commands_update")
+                ObserveList(update.Field("availableCommands"), response: false);
+        }
+
+        internal void ObserveList(JsonElement list, bool response)
+        {
+            if (response && _hasTargetNotification) return;
+            if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() > 256) return;
+            var compact = false;
+            foreach (var item in list.EnumerateArray())
+            {
+                if (item.Text("name") is not { Length: > 0 and <= 128 } name || name.Any(char.IsControl))
+                    return;
+                compact |= name == "compact";
+            }
+            SupportsCompact = compact;
+            if (!response) _hasTargetNotification = true;
+        }
+    }
+
+    private static async Task<bool> ConfirmPreviewCompactAsync(ProviderLineReader output, StreamWriter writer,
+        PreviewCompactCatalog catalog, CancellationToken setupToken)
+    {
+        if (!catalog.IsIdle) return false;
+        if (catalog.SupportsCompact is { } known) return known;
+        using var grace = CancellationTokenSource.CreateLinkedTokenSource(setupToken);
+        grace.CancelAfter(TimeSpan.FromMilliseconds(700));
+        try
+        {
+            while (catalog.IsIdle && catalog.SupportsCompact is null && await output.ReadAsync(grace.Token) is { } line)
+            {
+                var frame = Parse(line);
+                if (!await AnswerPreviewRequestAsync(writer, frame, grace.Token)) catalog.Observe(frame);
+            }
+        }
+        catch (OperationCanceledException) when (grace.IsCancellationRequested && !setupToken.IsCancellationRequested) { }
+        return catalog.IsIdle && catalog.SupportsCompact == true;
     }
 
     private static async Task<bool> AnswerPreviewRequestAsync(StreamWriter writer, JsonElement frame, CancellationToken ct)
@@ -670,10 +747,12 @@ public sealed partial class AcpClientDriver
     }
 
     private static async Task<JsonElement> SetPreviewSelectAsync(ProviderLineReader output, StreamWriter writer,
-        int requestId, string sessionId, string configId, string value, CancellationToken ct)
+        int requestId, string sessionId, string configId, string value, CancellationToken ct,
+        PreviewCompactCatalog? compactCatalog = null)
     {
         await SendAsync(writer, WrapRequest(requestId, BuildPreviewSelectBody(sessionId, configId, value)), ct);
-        return ValidatePreviewConfigResult(await ReadPreviewResultAsync(output, writer, requestId, null, null, ct), sessionId);
+        return ValidatePreviewConfigResult(await ReadPreviewResultAsync(output, writer, requestId, null, null, ct,
+            compactCatalog: compactCatalog), sessionId);
     }
 
     internal static string BuildPreviewSelectBody(string sessionId, string configId, string value) =>
