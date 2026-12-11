@@ -285,6 +285,9 @@
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitResumePushLabel}" Click="RunGitResumeClick" />
                                         <Button x:Name="DetailsCreatePullRequestButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitCreatePullRequestLabel}" Click="RunGitPullRequestClick" />
+                                        <Button x:Name="DetailsFetchTrackingButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '仅刷新远端引用'}" Click="RunGitFetchTrackingClick" />
                                         <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '拉取远端'}" Click="RunGitPullClick" />
                                     </StackPanel>

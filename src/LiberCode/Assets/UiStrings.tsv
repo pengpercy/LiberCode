@@ -2173,3 +2173,4 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 审查结论	Review verdicts
 要求修改	Changes requested
 已删除的审查者	Deleted reviewer
+仅刷新远端引用	Fetch remote refs only

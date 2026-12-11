@@ -112,7 +112,8 @@ public partial class RightPanelTabs : UserControl
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is (nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject)
-                or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveRightPanelTab)) &&
+                or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveRightPanelTab)
+                or nameof(MainWindowViewModel.IsDiffBasePickerScopeCurrent)) &&
             _workspace is { IsDiffBasePickerScopeCurrent: false } &&
             DiffCompareTargetButton.Flyout is { IsOpen: true } stale)
             stale.Hide();

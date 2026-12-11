@@ -165,6 +165,13 @@ public partial class ThreadDetails : UserControl
             : null);
     }
 
+    private void RunGitFetchTrackingClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace)
+            workspace.GitFetchTrackingDetailsCommand.Execute(null);
+        GitActionsDropdownButton.Flyout?.Hide();
+    }
+
     private void RunGitPullClick(object? sender, RoutedEventArgs args)
     {
         if (DataContext is MainWindowViewModel workspace)

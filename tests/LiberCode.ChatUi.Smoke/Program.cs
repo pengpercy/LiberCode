@@ -217,6 +217,11 @@ if (only == "native-markdown-fence-preview")
     await ChatControlChecks.NativeMarkdownFencePreview();
     return 0;
 }
+if (only == "native-remote-tracking-fetch")
+{
+    ChatControlChecks.NativeRemoteTrackingFetch();
+    return 0;
+}
 if (only == "native-diff-base-deferred")
 {
     ChatControlChecks.DiffBaseDeferred();
