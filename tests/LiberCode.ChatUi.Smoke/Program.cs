@@ -614,6 +614,11 @@ if (only == "native-codex-fast-steer")
     ChatControlChecks.NativeCodexFastSteer();
     return 0;
 }
+if (only == "native-codex-manual-resume-busy")
+{
+    ChatControlChecks.NativeCodexManualResume(writerBusy: true);
+    return 0;
+}
 if (only == "native-codex-manual-resume")
 {
     ChatControlChecks.NativeCodexManualResume();

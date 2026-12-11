@@ -2160,3 +2160,5 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 取回暂存提示词	Restore stashed prompt
 删除暂存提示词	Delete stashed prompt
 含附件或回复的提示词	Prompt with attachments or reply
+
+此会话正在另一个 Codex 客户端中使用。关闭另一客户端中的会话后可重试；未发送消息。	This conversation is in use by another Codex client. Close it there and try again. No message was sent.

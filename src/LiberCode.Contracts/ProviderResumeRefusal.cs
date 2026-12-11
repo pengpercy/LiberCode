@@ -6,5 +6,6 @@ public enum ProviderResumeRefusal
     EmptyClaudeTranscript,
     MissingImportedClaudeTranscript,
     CodexManualAuthorizationChanged,
-    CodexManualNativeIdentityChanged
+    CodexManualNativeIdentityChanged,
+    CodexManualNativeThreadInUse
 }

@@ -865,7 +865,11 @@ public sealed partial class CodexCliDriver
                     var threadRequestId = connection.RequestId();
                     await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
                     var loaded = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken,
-                        redactProviderError: reuseCandidate, earlyMcpStartup: earlyMcpStartup);
+                        redactProviderError: reuseCandidate || request.ManualCodexResume is not null,
+                        earlyMcpStartup: earlyMcpStartup,
+                        exactManualResumeThread: resume && hasLocalAuthority && !request.IsDelegated &&
+                            request.ManualCodexResume is not null && ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId)
+                            ? request.ResumeSessionId : null);
                     var loadedId = loaded.Field("thread").Text("id");
                     if (request.ManualCodexResume is not null && loadedId != request.ResumeSessionId)
                     {
@@ -924,6 +928,21 @@ public sealed partial class CodexCliDriver
             {
                 return (null, null, $"Codex App Server 在{stage}阶段响应超时。");
             }
+            catch (CodexManualLoadRejectedException error)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!HasCurrentAuth() || request.ConfirmManualCodexResume?.Invoke() != true)
+                {
+                    startupRefusal = ProviderResumeRefusal.CodexManualAuthorizationChanged;
+                    return (null, null, "原 Codex 会话的归属或权限已变更，未发送消息。");
+                }
+                if (error.InUse)
+                {
+                    startupRefusal = ProviderResumeRefusal.CodexManualNativeThreadInUse;
+                    return (null, null, "此会话正在另一个 Codex 客户端中使用。关闭另一客户端中的会话后可重试；未发送消息。");
+                }
+                return (null, null, "Codex App Server 拒绝了会话请求。");
+            }
             catch (IOException exception) when (exception is EndOfStreamException || process.HasExited)
             {
                 ct.ThrowIfCancellationRequested();
@@ -980,15 +999,34 @@ public sealed partial class CodexCliDriver
     private static string Request(int id, string method, string body) =>
         "{\"id\":" + id + ",\"method\":" + Quote(method) + ",\"params\":" + body + "}";
 
+    private sealed class CodexManualLoadRejectedException(bool inUse) : IOException
+    {
+        internal bool InUse { get; } = inUse;
+    }
+
     private static async Task<JsonElement> ReadReplyAsync(ProviderLineReader output, StreamWriter writer, ProviderApprovals approvals,
         int id, CancellationToken ct,
-        Queue<string>? earlyFrames = null, bool redactProviderError = false, Queue<string>? earlyMcpStartup = null)
+        Queue<string>? earlyFrames = null, bool redactProviderError = false, Queue<string>? earlyMcpStartup = null,
+        string? exactManualResumeThread = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = Parse(line);
             if (frame.IsResponse(id))
             {
+                if (exactManualResumeThread is not null)
+                {
+                    var result = frame.Field("result");
+                    var error = frame.Field("error");
+                    if (result.ValueKind != JsonValueKind.Object || error.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+                    {
+                        var code = error.Field("code");
+                        var writerBusy = result.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null &&
+                            code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var numeric) && numeric == -32600 &&
+                            error.Text("message") == $"thread {exactManualResumeThread} already has an active writer";
+                        throw new CodexManualLoadRejectedException(writerBusy);
+                    }
+                }
                 if (frame.Field("result").ValueKind == JsonValueKind.Object) return frame.Field("result");
                 throw new InvalidOperationException(redactProviderError ? "Codex App Server 拒绝了会话请求。" :
                     frame.Field("error").Text("message") ?? "Codex App Server 拒绝了会话请求。");

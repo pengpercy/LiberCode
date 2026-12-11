@@ -852,7 +852,7 @@ public sealed partial class MainWindowViewModel
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
                     case ProviderStreamEventKind.Error when manualResume is not null && reportedSessionId is null &&
                         evt.ResumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
-                            ProviderResumeRefusal.CodexManualNativeIdentityChanged:
+                            ProviderResumeRefusal.CodexManualNativeIdentityChanged or ProviderResumeRefusal.CodexManualNativeThreadInUse:
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
                     case ProviderStreamEventKind.Error when evt.ExplicitCodexStopConfirmed &&
                         selection.Driver == ProviderDriverKind.Codex && queuedCodexStop?.Token.IsCancellationRequested == true:
@@ -1100,17 +1100,21 @@ public sealed partial class MainWindowViewModel
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         if (manualResume is not null && resumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
-            ProviderResumeRefusal.CodexManualNativeIdentityChanged)
+            ProviderResumeRefusal.CodexManualNativeIdentityChanged or ProviderResumeRefusal.CodexManualNativeThreadInUse)
         {
-            // Native authorization was withdrawn before turn/start. Keep the last
+            // The native load was refused before turn/start. Keep the last
             // confirmed durable turn as the retry anchor, not an unsent placeholder.
             _turnModels.Remove(turn.TurnId);
             if (ActiveThread?.ThreadId == id)
             {
                 ActiveTurns.Remove(model);
-                AttachmentFeedback = UiText.T(resumeRefusal == ProviderResumeRefusal.CodexManualNativeIdentityChanged
-                    ? "Codex 返回了不匹配的会话 ID，未发送消息。"
-                    : "原 Codex 会话的归属或权限已变更，未发送消息。");
+                AttachmentFeedback = UiText.T(resumeRefusal switch
+                {
+                    ProviderResumeRefusal.CodexManualNativeIdentityChanged => "Codex 返回了不匹配的会话 ID，未发送消息。",
+                    ProviderResumeRefusal.CodexManualNativeThreadInUse =>
+                        "此会话正在另一个 Codex 客户端中使用。关闭另一客户端中的会话后可重试；未发送消息。",
+                    _ => "原 Codex 会话的归属或权限已变更，未发送消息。"
+                });
             }
             if (_engine.GetThread(id) is { } durable)
             {
