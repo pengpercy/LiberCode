@@ -420,9 +420,16 @@
                                        Text="{Binding InspectorCopyFeedback}" IsVisible="{Binding !!InspectorCopyFeedback}"
                                        AutomationProperties.LiveSetting="Polite" />
 
-                            <TextBlock Name="InspectorTextSaveStatus" Classes="muted" TextWrapping="Wrap"
-                                       Text="{Binding InspectorTextSaveStatus}" IsVisible="{Binding !!InspectorTextSaveStatus}"
-                                       AutomationProperties.LiveSetting="Polite" />
+                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !!InspectorTextSaveStatus}">
+                                <TextBlock Name="InspectorTextSaveStatus" Classes="muted" TextWrapping="Wrap"
+                                           Text="{Binding InspectorTextSaveStatus}" AutomationProperties.LiveSetting="Polite" />
+                                <Button Grid.Column="1" Name="DismissInspectorTextSaveFailure" Classes="ghost tool"
+                                        Width="22" Height="22" Margin="5,0,0,0" VerticalAlignment="Top"
+                                        IsVisible="{Binding HasInspectorTextSaveFailure}" Command="{Binding DismissInspectorTextSaveFailureCommand}"
+                                        ToolTip.Tip="{local:UiString '关闭保存错误'}" AutomationProperties.Name="{local:UiString '关闭保存错误'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                                </Button>
+                            </Grid>
                             <TextBox Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
                                      MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
                                      IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
