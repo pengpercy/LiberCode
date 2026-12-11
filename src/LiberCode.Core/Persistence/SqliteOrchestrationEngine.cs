@@ -554,15 +554,23 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT payload_json, updated_at FROM threads ORDER BY is_pinned DESC, updated_at DESC, thread_id COLLATE BINARY;";
+            cmd.CommandText = "SELECT payload_json, updated_at, thread_id FROM threads ORDER BY is_pinned DESC, updated_at DESC, thread_id COLLATE BINARY;";
             using var reader = cmd.ExecuteReader();
             var list = new List<ThreadRecord>();
+            var unreadable = 0;
             while (reader.Read())
             {
-                var record = ReadThread(reader);
-                if (record is not null)
+                if (ReadThreadProjection(reader) is { } record)
                     list.Add(record);
+                else
+                    unreadable++;
             }
+            // Workspace startup treats a genuinely empty database differently.
+            // Do not hide complete history loss behind that empty-state path.
+            if (unreadable > 0 && list.Count == 0)
+                throw new InvalidDataException("The workspace contains saved conversations, but none could be read.");
+            if (unreadable > 0)
+                System.Diagnostics.Trace.TraceWarning("Skipped {0} unreadable workspace conversations; stored data was not modified.", unreadable);
             return list;
         }
     }
@@ -613,12 +621,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             var results = new List<ThreadRecord>();
             while (reader.Read())
             {
-                try
-                {
-                    if (ReadThread(reader) is { Turns: not null } rec && rec.ThreadId == reader.GetString(2))
-                        results.Add(rec);
-                }
-                catch (JsonException) { /* Malformed stored shapes are not searchable results. */ }
+                if (ReadThreadProjection(reader) is { } record)
+                    results.Add(record);
             }
             return results;
         }
@@ -875,6 +879,18 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         cmd.Parameters.AddWithValue("$id", threadId);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? ReadThread(reader) : null;
+    }
+
+    // Collection projections isolate unreadable rows. Direct reads/writes
+    // still use the strict decoder so corruption cannot look like absence.
+    private static ThreadRecord? ReadThreadProjection(SqliteDataReader reader)
+    {
+        try
+        {
+            return ReadThread(reader) is { Turns: not null } record && record.ThreadId == reader.GetString(2)
+                ? record : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     private static ThreadRecord? ReadThread(SqliteDataReader reader)
