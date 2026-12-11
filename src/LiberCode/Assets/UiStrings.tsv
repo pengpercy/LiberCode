@@ -2194,3 +2194,7 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 已打开现有工作树；保留了不同于拉取请求的提交和本地修改。	Opened existing worktree; its commit differs from the pull request and local changes were kept.
 无法确认此拉取请求的现有工作树。未变更文件。	Could not confirm an existing worktree for this pull request. No files were changed.
 请先保存或关闭当前文件编辑。工作树未修改。	Save or close the current editor first. The worktree was not changed.
+使用这个现有检出？不会拉取、重置或运行工作区设置。	Use this existing checkout? It will not fetch, reset or run workspace setup.
+使用这个工作树	Use this worktree
+工作树或拉取请求已变化，请重新确认。	The worktree or pull request changed. Review it again.
+无法确认现有工作树的会话归属。未变更文件。	Could not confirm a conversation for this worktree. No files were changed.

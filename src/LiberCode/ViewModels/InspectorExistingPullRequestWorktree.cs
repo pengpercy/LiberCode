@@ -11,6 +11,7 @@ public sealed partial class MainWindowViewModel
         if (row is null || !ShowsOpenPullRequestLocalBranch || !CanOpenSelectedLocalPullRequestBranch(row) ||
             CurrentProject is not { IsRemote: false, IsArchived: false } project ||
             InspectorWorkingDirectory is not { Length: > 0 } directory) return;
+        CancelBorrowExistingWorktree();
         var visit = ++_prLocalCheckoutVisit;
         var draftVisit = _composerDraftVisit;
         var source = ActiveThread?.ThreadId;
@@ -30,6 +31,12 @@ public sealed partial class MainWindowViewModel
                 _delegations.FindByChild(thread.ThreadId) is null &&
                 _threadUiStates.GetValueOrDefault(thread.ThreadId) is { IsArchived: false, WorktreePath.Length: > 0 } state &&
                 state.Branch == evidence.Branch).Take(2).ToArray();
+            if (candidates.Length == 0)
+            {
+                if (!await TryOfferBorrowExistingWorktreeAsync(row, evidence, project, directory, StillOwns, token) && StillOwns())
+                    NoWorktree();
+                return;
+            }
             if (candidates is not [var target]) { NoWorktree(); return; }
             var path = _threadUiStates[target.ThreadId].WorktreePath!;
             bool TargetStillOwned() => Threads.Any(t => t.ThreadId == target.ThreadId && t.ProjectId == project.Id) &&

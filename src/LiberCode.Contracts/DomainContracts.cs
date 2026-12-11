@@ -294,6 +294,7 @@ public sealed record ThreadRecord(
     public DateTimeOffset? LastActivityAt { get; init; }
     public ImportedProviderConversation? ImportedConversation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? LocalSideChatParentId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsBorrowedWorktree { get; init; }
 }
 
 public sealed record OrchestrationEvent(

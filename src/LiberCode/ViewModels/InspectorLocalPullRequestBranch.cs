@@ -23,6 +23,7 @@ public sealed partial class MainWindowViewModel
     private void InvalidateOpenPullRequestLocalBranch()
     {
         ++_prLocalCheckoutVisit;
+        CancelBorrowExistingWorktree();
         PullRequestLocalCheckoutStatus = "";
         OnPropertyChanged(nameof(ShowsOpenPullRequestLocalBranch));
     }

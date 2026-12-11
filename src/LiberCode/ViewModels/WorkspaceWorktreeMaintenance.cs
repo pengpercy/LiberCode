@@ -184,7 +184,8 @@ public sealed partial class MainWindowViewModel
         foreach (var thread in Threads.ToArray())
         {
             if (_hostLifetime.IsCancellationRequested) return;
-            if (_threadUiStates.GetValueOrDefault(thread.ThreadId) is not { WorktreePath: { } path, Branch: { } branch } ||
+            if (thread.IsBorrowedWorktree ||
+                _threadUiStates.GetValueOrDefault(thread.ThreadId) is not { WorktreePath: { } path, Branch: { } branch } ||
                 Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote) is not { } project ||
                 store.ReadManagedWorktree(path) is not null) continue;
             try

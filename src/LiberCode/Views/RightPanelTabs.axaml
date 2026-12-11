@@ -754,6 +754,20 @@
                                     IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ShowsOpenPullRequestLocalBranch}"
                                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenExistingPullRequestWorktreeCommand}"
                                     CommandParameter="{Binding}" />
+                            <StackPanel Spacing="6"
+                                        IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasBorrowExistingWorktreeOffer}">
+                                <TextBlock Text="{local:UiString '使用这个现有检出？不会拉取、重置或运行工作区设置。'}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="BorrowExistingWorktreePathLabel" Classes="mono" TextWrapping="Wrap"
+                                           Text="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).BorrowExistingWorktreePath}" />
+                                <WrapPanel>
+                                    <Button x:Name="ConfirmBorrowExistingWorktreeButton" Classes="soft"
+                                            Content="{local:UiString '使用这个工作树'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ConfirmBorrowExistingWorktreeCommand}" />
+                                    <Button x:Name="CancelBorrowExistingWorktreeButton" Classes="ghost"
+                                            Content="{local:UiString '取消'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CancelBorrowExistingWorktreeCommand}" />
+                                </WrapPanel>
+                            </StackPanel>
                             <TextBlock x:Name="PullRequestLocalCheckoutStatus" TextWrapping="Wrap" Classes="muted"
                                        Text="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PullRequestLocalCheckoutStatus}"
                                        IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasPullRequestLocalCheckoutStatus}" />

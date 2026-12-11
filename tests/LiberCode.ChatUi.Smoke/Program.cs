@@ -894,6 +894,11 @@ if (only == "native-timeline-minimap-wheel")
     ChatControlChecks.T3NativeTimelineMinimapWheel();
     return 0;
 }
+if (only == "native-borrow-unowned-dirty-pr-worktree")
+{
+    ChatControlChecks.NativeBorrowUnownedDirtyPullRequestWorktree();
+    return 0;
+}
 if (only == "native-open-existing-dirty-pr-worktree")
 {
     ChatControlChecks.NativeOpenExistingDirtyPullRequestWorktree();
