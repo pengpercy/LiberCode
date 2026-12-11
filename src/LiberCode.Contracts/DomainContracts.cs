@@ -182,6 +182,8 @@ public sealed record ClaudeChecklistReplacement(string ReplacedTurnId, string Re
 
 public sealed record ScheduledPromptOrigin(string TaskId, string Title, string ProjectId);
 
+public sealed record ClaudeNativeTitleSyncReceipt(string SessionId, string LocalTitle);
+
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
     string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
@@ -222,6 +224,9 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ScheduledPromptOrigin? ScheduledPrompt { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }
 
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }

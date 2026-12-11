@@ -1171,6 +1171,9 @@ public sealed partial class MainWindowViewModel
                 submission = submission with { FreshContextRequested = true };
                 ConsumeFreshComposerContext(thread.ThreadId);
             }
+            if (action is null && selections.Count == 1 && selections[0].Driver == ProviderDriverKind.Claude &&
+                ActiveThread is not null && !submission.FreshContextRequested)
+                submission = submission with { AuthorizesClaudeTitleSync = true };
             SendPreviewTurn(submission, selections);
         }
         ComposerDispatchAccepted?.Invoke();

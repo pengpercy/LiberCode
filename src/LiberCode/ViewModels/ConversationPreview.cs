@@ -413,6 +413,7 @@ public sealed partial class MainWindowViewModel
         string? sessionId = null;
         string? reportedSessionId = null;
         ClaudeContextSnapshot? measuredClaudeContext = null;
+        ClaudeNativeTitleSyncReceipt? observedClaudeTitle = null;
         string? museCredentialProof = null;
         string? reportedNativeTurn = null;
         string? explicitlyStoppedCodexTurn = null;
@@ -788,6 +789,38 @@ public sealed partial class MainWindowViewModel
                     return ThreadStatus.Interrupted;
                 }
             }
+            ClaudeTitleSyncIntent? claudeTitleSync = null;
+            if (selection.Driver == ProviderDriverKind.Claude && submission.AuthorizesClaudeTitleSync &&
+                launch.Remote is null && PersistentEngine is not null && ActiveThread?.ThreadId == id &&
+                !fresh && explicitClaudeCompaction is null && inbound is null && delegatedTask is null &&
+                !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ComposerQueueId is null &&
+                checkpoint?.ImportedAnchor != true && _engine.GetThread(id) is { } titled && titled.ImportedConversation is null &&
+                titled.ForkedFrom is null && titled.LocalSideChatParentId is null)
+            {
+                var titleAtSend = titled.Title;
+                var exactSession = handoff.NativeSessionId;
+                var priorTitle = exactSession is null ? null : contextHistory.LastOrDefault(prior =>
+                    !prior.IsInherited && prior.Execution is { NativeSessionConfirmed: true } execution &&
+                    execution.Selection == selection && execution.SessionScope == scope && execution.SessionId == exactSession &&
+                    execution.ClaudeTitleSync?.SessionId == exactSession)?.Execution?.ClaudeTitleSync?.LocalTitle;
+
+                claudeTitleSync = new(titleAtSend, priorTitle, exactSession, () =>
+                {
+                    if (!OwnsProviderRun(id, run) || ActiveThread is not { } foreground || foreground.ThreadId != id ||
+                        token.IsCancellationRequested || CurrentSelection() != selection || _archivedThreads.Contains(id) ||
+                        foreground.RuntimeMode != thread.RuntimeMode || foreground.InteractionMode != thread.InteractionMode ||
+                        IsProjectProviderDisabled(foreground.ProjectId, selection.InstanceId)) return false;
+                    try
+                    {
+                        RequireExecutionRoute(foreground, selection, currentRoute.Route);
+                        RequireTurnWorkspacePath(foreground, preparedWorkspace);
+                        return _engine.GetThread(id)?.Title == titleAtSend &&
+                            string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal);
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+                        System.Data.Common.DbException) { return false; }
+                });
+            }
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) :
@@ -823,6 +856,7 @@ public sealed partial class MainWindowViewModel
                 ManualCodexResume = manualResume?.Anchor,
                 ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume,
                 StartupBoundary = startupOwner?.Gate,
+                ClaudeTitleSync = claudeTitleSync,
                 ExplicitAcpCompaction = explicitlyRequestedAcpCompact,
                 ConfirmExplicitAcpCompaction = acpCompactIntent is null ? null : OwnsAuthorizedAcpCompact
             };
@@ -883,6 +917,9 @@ public sealed partial class MainWindowViewModel
                     !externallyTriggeredSchedule && command is null && evt.ClaudeContext is { } measured &&
                     measured.NativeSessionId == reportedSessionId)
                     measuredClaudeContext = measured;
+                if (claudeTitleSync is not null && evt.Kind == ProviderStreamEventKind.Completed &&
+                    evt.ClaudeTitleSync is { } titleReceipt && titleReceipt.SessionId == reportedSessionId)
+                    observedClaudeTitle = titleReceipt;
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.StartupPhase:
@@ -1286,6 +1323,8 @@ public sealed partial class MainWindowViewModel
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
+            ClaudeTitleSync = status == ThreadStatus.Completed && observedClaudeTitle?.SessionId == retainedSession
+                ? observedClaudeTitle : null,
             ScheduledPrompt = submission.ScheduledPrompt,
             CodexUserStoppedNativeTurnId = status == ThreadStatus.Interrupted && sessionScope is not null &&
                 reportedSessionId is not null && retainedSession == reportedSessionId ? explicitlyStoppedCodexTurn : null,

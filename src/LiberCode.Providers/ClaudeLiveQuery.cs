@@ -20,6 +20,7 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
     private bool _backgroundObserved;
     private int _disposed;
     private string? _expectedMcp;
+    private string? _expectedTitleSync;
     private string? _parkedSession;
     private long _turnSequence;
     private readonly Dictionary<string, long> _observedApprovals = new(StringComparer.Ordinal);
@@ -71,6 +72,7 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
             if (_invalid || _turn is not null || restored && (!_parked || Output.Disconnected.IsCancellationRequested)) return null;
             _parked = false;
             _parkedSession = null;
+            _expectedTitleSync = null;
             return _turn = new(input, CancellationTokenSource.CreateLinkedTokenSource(caller, Output.Disconnected), ++_turnSequence,
                 _trackLiveState ? expectedSession : null)
             {
@@ -123,6 +125,12 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
     public void ExpectMcp(string? requestId)
     {
         lock (_gate) _expectedMcp = requestId;
+    }
+
+    public void ExpectTitleSync(Turn turn, string requestId)
+    {
+        lock (_gate)
+            if (!_invalid && _turn == turn && !turn.PromptStarted) _expectedTitleSync = requestId;
     }
 
     public bool TryPark(Turn turn)
@@ -200,13 +208,15 @@ internal sealed class ClaudeLiveQuery : IAsyncDisposable
                     // On a warm transport, an unscheduled wake before our next prompt
                     // cannot acquire the new bridge or approval authority. After a
                     // terminal, only the detach reply or a confirmed idle is expected.
+                    var correlatedControl = expectedMcp is not null &&
+                        (expectedMcp == _expectedMcp || expectedMcp == _expectedTitleSync);
                     var unexpectedBeforeRunning = !turn.RunningSeen && parentState is not ("idle" or "running") &&
-                        (expectedMcp is null || expectedMcp != _expectedMcp) &&
+                        !correlatedControl &&
                         !(type == "system" && frame.Text("subtype") == "init" && !turn.Warm);
                     if (turn.PromptStarted && unexpectedBeforeRunning) turn.BeforeRunningAmbiguous = true;
                     if ((turn.Warm && (!turn.PromptStarted || unexpectedBeforeRunning) || turn.TerminalSeen) &&
                         parentState != "idle" &&
-                        (expectedMcp is null || expectedMcp != _expectedMcp))
+                        !correlatedControl)
                     {
                         _invalid = kill = true;
                     }

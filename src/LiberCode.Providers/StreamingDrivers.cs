@@ -35,6 +35,9 @@ public enum ProviderStreamEventKind
     CodexAsyncQuestion
 }
 
+public sealed record ClaudeTitleSyncIntent(string TitleAtSend, string? PreviousTitle, string? ExpectedNativeSession,
+    Func<bool> StillOwns);
+
 public sealed record ProviderStreamEvent(
     ProviderStreamEventKind Kind,
     string Text,
@@ -58,6 +61,7 @@ public sealed record ProviderStreamEvent(
     public bool ExplicitCodexStopConfirmed { get; init; }
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
     public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
+    public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }
     public CodexMcpStartupNotice? CodexMcpStartup { get; init; }
     public CodexAsyncQuestion? CodexAsyncQuestion { get; init; }
 }
@@ -109,6 +113,7 @@ public sealed record ProviderTurnRequest(
     public CodexManualResumeAnchor? ManualCodexResume { get; init; }
     public Func<bool>? ConfirmManualCodexResume { get; init; }
     public CodexStartupBoundary? StartupBoundary { get; init; }
+    public ClaudeTitleSyncIntent? ClaudeTitleSync { get; init; }
     public bool ExplicitAcpCompaction { get; init; }
     public Func<bool>? ConfirmExplicitAcpCompaction { get; init; }
 }
@@ -448,6 +453,22 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
                 yield break;
             }
+            var knownTitle = request.ClaudeTitleSync is { } proposedTitle &&
+                request.Launch?.Remote is null && !request.IsDelegated && !request.ImportedNativeSession &&
+                request.ConversationOwnerId is { Length: > 0 } && !request.ExplicitClaudeCompaction &&
+                ValidClaudeTitle(proposedTitle.TitleAtSend) ? proposedTitle : null;
+            var titleSyncConfirmed = false;
+            if (knownTitle is { PreviousTitle: { } lastTitle } rename && lastTitle != rename.TitleAtSend &&
+                sessionId is { } native && resumeId == native && rename.ExpectedNativeSession == native &&
+                owner.CanGrant(authority) && rename.StillOwns())
+            {
+                titleSyncConfirmed = await TrySyncClaudeTitleAsync(input, owner, authority, native, rename, cancellationToken);
+                if (!owner.CanGrant(authority))
+                {
+                    yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
+                    yield break;
+                }
+            }
             var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken, steer?.PromptUuid);
             Func<bool>? maySendCompact = request.ExplicitClaudeCompaction
                 ? () => owner.CanDispatch(authority) && request.ConfirmExplicitClaudeCompaction?.Invoke() == true
@@ -659,6 +680,14 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     if (mayReportUsage && !crossedSteer && evt.Kind == ProviderStreamEventKind.Completed &&
                         frame.Text("subtype") == "success" && contextSnapshot?.NativeSessionId == sessionId)
                         evt = evt with { ClaudeContext = contextSnapshot };
+                    if (knownTitle is { } sync && mayReportUsage && !crossedSteer &&
+                        evt.Kind == ProviderStreamEventKind.Completed && sessionId is { } syncedSession &&
+                        frame.Text("subtype") == "success" && frame.Field("is_error").ValueKind == JsonValueKind.False &&
+                        (sync.ExpectedNativeSession is null || sync.ExpectedNativeSession == syncedSession))
+                    {
+                        var baseline = sync.PreviousTitle is null || titleSyncConfirmed ? sync.TitleAtSend : sync.PreviousTitle;
+                        evt = evt with { ClaudeTitleSync = new(syncedSession, baseline) };
+                    }
                     if (request.ExplicitClaudeCompaction && evt.Kind == ProviderStreamEventKind.Completed &&
                         mayReportUsage && frameSession == resumeId && sessionId == resumeId &&
                         frame.Text("subtype") == "success" && frame.Field("is_error").ValueKind == JsonValueKind.False &&
@@ -737,6 +766,49 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 await input.FinishAsync();
                 await owner.DisposeAsync();
             }
+        }
+    }
+
+    private static bool ValidClaudeTitle(string title) => title is { Length: > 0 and <= 240 } &&
+        !string.IsNullOrWhiteSpace(title) && !title.Any(char.IsControl);
+
+    private static async Task<bool> TrySyncClaudeTitleAsync(ClaudeTurnInput input,
+        ClaudeLiveQuery owner, ClaudeLiveQuery.Turn authority, string session, ClaudeTitleSyncIntent intent, CancellationToken ct)
+    {
+        var requestId = "libercode-title-" + Guid.NewGuid().ToString("N");
+        owner.ExpectTitleSync(authority, requestId);
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(2));
+        var wrote = false;
+        try
+        {
+            await input.SendAsync("{\"type\":\"control_request\",\"request_id\":" + ProviderWire.Quote(requestId) +
+                ",\"request\":{\"subtype\":\"rename_session\",\"title\":" + ProviderWire.Quote(intent.TitleAtSend) +
+                ",\"source\":\"host\"}}", budget.Token, mayWrite: () =>
+                {
+                    wrote = owner.CanGrant(authority) && intent.StillOwns();
+                    return wrote;
+                });
+            if (!wrote) return false;
+            while (await owner.Output.ReadAsync(budget.Token) is { } line)
+            {
+                var frame = ProviderWire.Parse(line);
+                if (frame.Field("parent_tool_use_id").ValueKind == JsonValueKind.String) continue;
+                if (frame.Text("type") == "result") return false;
+                if (frame.Text("type") != "control_response") continue;
+                var response = frame.Field("response");
+                if (response.Text("request_id") != requestId) continue;
+                var source = frame.Field("session_id");
+                if (source.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
+                    (source.ValueKind != JsonValueKind.String || !source.ValueEquals(session))) continue;
+                return owner.CanGrant(authority) && response.Text("subtype") == "success";
+            }
+            return false;
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return false;
         }
     }
 
