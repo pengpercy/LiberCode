@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel
         ("Preview", "浏览器", "GlobeIcon"), ("Terminal", "终端", "TerminalIcon"),
         ("Files", "文件", "SettingsFilesIcon"), ("Diff", "差异", "FileDiffIcon"),
         ("PR", "PR", "GitPullRequestIcon"), ("Linked", "已关联项", "LinkIcon"),
+        ("Issue", "议题", "IssueIcon"),
         ("GitLab", "GitLab", "GitPullRequestIcon"),
         ("Devices", "设备", "SettingsDevicesIcon"), ("Side Thread", "侧聊", "ChatIcon")
     ];
@@ -69,6 +70,7 @@ public sealed partial class MainWindowViewModel
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
         RefreshRichPullRequestScope(root);
+        RefreshConversationIssueScope();
         if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
         {

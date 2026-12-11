@@ -32,6 +32,15 @@ public sealed partial class MarkdownBody : ContentControl
     public static readonly StyledProperty<bool> OpenChatLinksExternallyProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OpenChatLinksExternally));
 
+    public static readonly StyledProperty<bool> RouteConversationIssueLinksProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(RouteConversationIssueLinks));
+
+    public bool RouteConversationIssueLinks
+    {
+        get => GetValue(RouteConversationIssueLinksProperty);
+        set => SetValue(RouteConversationIssueLinksProperty, value);
+    }
+
     public bool OpenChatLinksExternally
     {
         get => GetValue(OpenChatLinksExternallyProperty);
@@ -748,7 +757,7 @@ public sealed partial class MarkdownBody : ContentControl
                 var file = ResolveFileReference(href, files);
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
                     : ChatWebUrls.TryCreate(href, out var uri)
-                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview))
+                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
                         : TryBuildLocalImageLink(block, label, href) is { } imageLink
                             ? new InlineUIContainer(imageLink)
                             : new Run(label);
@@ -780,7 +789,7 @@ public sealed partial class MarkdownBody : ContentControl
             else if (!inert && OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
             {
                 inlineLabel = text[index..urlEnd];
-                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare));
+                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare, routePlainChatLink: RoutePlainChatLinkAsync));
                 end = urlEnd;
             }
             else if (TryReadWindowsProsePath(text, index, out var windowsPath, out var windowsEnd))
@@ -833,6 +842,11 @@ public sealed partial class MarkdownBody : ContentControl
             block.Inlines!.Add(new Run(plain.ToString()));
         return block;
     }
+
+    private Task<bool> RoutePlainChatLinkAsync(Uri uri) =>
+        RouteConversationIssueLinks && this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
+            ? workspace.TryOpenConversationIssueAsync(uri, Turn)
+            : Task.FromResult(false);
 
     private void OpenInPreview(Uri uri)
     {

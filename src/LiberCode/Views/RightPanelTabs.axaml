@@ -914,6 +914,18 @@
                 </StackPanel>
             </ScrollViewer>
 
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsConversationIssueTab}" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="16,12" Spacing="10" IsVisible="{Binding !!ConversationIssueTarget}">
+                    <TextBlock Text="{Binding ConversationIssueTarget?.Scope}" Classes="muted" />
+                    <TextBlock Text="{Binding ConversationIssueTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ConversationIssueState}" Classes="muted" />
+                    <TextBlock Text="{Binding ConversationIssueStatus}" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ConversationIssueBody}" TextWrapping="Wrap" />
+                    <Button Classes="ghost" HorizontalAlignment="Left" Content="{local:UiString '在浏览器中打开'}"
+                            Command="{Binding OpenPullRequestExternalCommand}" CommandParameter="{Binding ConversationIssueTarget?.Url}" />
+                </StackPanel>
+            </ScrollViewer>
+
             <!-- Linked items: exact T3 44px rounded-md row metrics from CDP. -->
             <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLinkedItemsTab}" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="8,6,8,16" Spacing="2">

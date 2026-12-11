@@ -21,7 +21,7 @@ public static class ChatBrowserLink
     // verified without opening a browser or replacing a global process hook.
     public static void SetLauncher(TopLevel window, Action<Uri>? launcher) => window.SetValue(LauncherProperty, launcher);
 
-    internal static Button Build(FindTextBlock paragraph, string label, Uri uri, Action<Uri>? openInPreview = null)
+    internal static Button Build(FindTextBlock paragraph, string label, Uri uri, Action<Uri>? openInPreview = null, Func<Uri, Task<bool>>? routePlainChatLink = null)
     {
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
         text.Bind(TextBlock.FontFamilyProperty, paragraph.GetObservable(TextBlock.FontFamilyProperty));
@@ -49,7 +49,7 @@ public static class ChatBrowserLink
         AutomationProperties.SetName(link, label);
         ToolTip.SetTip(link, uri.AbsoluteUri);
         ToolTip.SetShowDelay(link, 600);
-        link.Click += (_, args) =>
+        link.Click += async (_, args) =>
         {
             args.Handled = true;
             if (!link.IsEffectivelyVisible || TopLevel.GetTopLevel(link) is not { } window ||
@@ -59,7 +59,10 @@ public static class ChatBrowserLink
                 openInPreview(verified);
                 return;
             }
-            OpenApproved(window, verified);
+            if (routePlainChatLink is not null && link.ActivationModifiers == KeyModifiers.None &&
+                await routePlainChatLink(uri)) return;
+            if (link.IsEffectivelyVisible && ReferenceEquals(window, TopLevel.GetTopLevel(link)))
+                OpenApproved(window, verified);
         };
         return link;
     }

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 
@@ -18,6 +19,36 @@ internal sealed class InlineLinkButton(TextBlock label) : Button
             StrokeLineCap = PenLineCap.Flat
         }
     ];
+
+    internal KeyModifiers ActivationModifiers { get; private set; }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        ActivationModifiers = e.KeyModifiers;
+        try { base.OnPointerPressed(e); }
+        finally { ActivationModifiers = KeyModifiers.None; }
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        ActivationModifiers = e.KeyModifiers;
+        try { base.OnPointerReleased(e); }
+        finally { ActivationModifiers = KeyModifiers.None; }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        ActivationModifiers = e.KeyModifiers;
+        try { base.OnKeyDown(e); }
+        finally { ActivationModifiers = KeyModifiers.None; }
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        ActivationModifiers = e.KeyModifiers;
+        try { base.OnKeyUp(e); }
+        finally { ActivationModifiers = KeyModifiers.None; }
+    }
 
     protected override Type StyleKeyOverride => typeof(Button);
 

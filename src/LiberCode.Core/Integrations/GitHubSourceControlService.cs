@@ -189,8 +189,43 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return (error is null ? ParseIssuesJson(stdout) : [], error);
     }
 
+    public async Task<bool> IsBoundConversationIssueAsync(string checkout, ConversationIssueLink issue, CancellationToken ct)
+    {
+        var (repo, error) = await ResolveReadOnlyRepositoryAsync(checkout, ct, bindFetchIdentity: true);
+        return error is null && string.Equals(repo, issue.Repository, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public async Task<(ConversationIssueDetail? Detail, string? Error)> ReadBoundConversationIssueAsync(
+        string checkout, ConversationIssueLink issue, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(issue.Url, UriKind.Absolute, out var url) ||
+            !ConversationIssueLink.TryParse(url, out var canonical) || canonical != issue ||
+            !await IsBoundConversationIssueAsync(checkout, issue, ct))
+            return (null, "议题不属于当前仓库。");
+        var (json, error) = await RunGhAsync(checkout,
+            ["issue", "view", issue.Key, "--repo", issue.Repository, "--json", "number,title,state,body,url"], ct);
+        if (error is not null) return (null, error);
+        if (json.Length > 512 * 1024) return (null, "无法读取议题详情。");
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var row = doc.RootElement;
+            if (row.ValueKind == JsonValueKind.Object &&
+                row.TryGetProperty("number", out var number) && number.ValueKind == JsonValueKind.Number &&
+                number.TryGetInt32(out var parsedNumber) && parsedNumber == issue.Number &&
+                Uri.TryCreate(Read("url"), UriKind.Absolute, out var returned) &&
+                ConversationIssueLink.TryParse(returned, out var identity) && identity == issue)
+                return (new(Read("title"), Read("state"), Read("body")), null);
+
+            string Read(string field) => row.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? "" : "";
+        }
+        catch (JsonException) { }
+        return (null, "无法读取议题详情。");
+    }
+
     private async Task<(string? Repository, string? Error)> ResolveReadOnlyRepositoryAsync(string workingDirectory,
-        CancellationToken ct)
+        CancellationToken ct, bool bindFetchIdentity = false)
     {
         // An explicit gh repository overrides discovery in the local Git checkout.
         if (!_machine.IsRemote && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GH_REPO")))
@@ -257,7 +292,9 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var selected = candidates.Where(remote => remote.Remote == mark.Groups[1].Value).ToArray();
                 if (!SameFetchRepository(selected)) return (null, AmbiguousFetchRepository);
                 var target = mark.Groups[2].Value;
-                if (target == "base") target = selected[0].Name;
+                // A CLI preference can select a remote for discovery, but it
+                // cannot authorize a conversation link to a different repository.
+                if (bindFetchIdentity || target == "base") target = selected[0].Name;
                 if (!IsRepositoryName(target)) return (null, AmbiguousFetchRepository);
                 if (IsQualifiedHostingName(selected[0].Host)) return ($"{selected[0].Host}/{target}", null);
                 return SameFetchRepository(candidates) ? (null, null) : (null, AmbiguousFetchRepository);
