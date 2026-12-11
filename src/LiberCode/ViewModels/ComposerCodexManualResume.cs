@@ -9,15 +9,14 @@ internal sealed record ComposerCodexManualResume(CodexManualResumeAnchor Anchor,
 
 public sealed partial class MainWindowViewModel
 {
-    public bool OffersCodexManualResume => !IsStaticPreview && ActiveThread is { } thread &&
-        thread.Turns.LastOrDefault()?.Execution is
-        {
-            Selection.Driver: ProviderDriverKind.Codex,
-            Started: true,
-            NativeSessionConfirmed: true,
-            ProviderCompletedAt: not null,
-            Status: ThreadStatus.Completed
-        };
+    public bool OffersCodexManualResume => !IsStaticPreview && ActiveThread?.Turns.LastOrDefault() is
+        { IsInherited: false, Execution: { } execution } && IsOwnedCodexResumeCandidate(execution);
+
+    private static bool IsOwnedCodexResumeCandidate(TurnExecutionInfo execution) =>
+        execution is { Selection.Driver: ProviderDriverKind.Codex, Started: true, NativeSessionConfirmed: true } &&
+        (execution is { Status: ThreadStatus.Completed, ProviderCompletedAt: not null } ||
+            execution.Status == ThreadStatus.Interrupted &&
+            ProviderSessionCheckpoint.IsNativeSessionId(execution.CodexUserStoppedNativeTurnId));
 
     [RelayCommand]
     private async Task ContinueNativeCodexConversation()
@@ -62,15 +61,14 @@ public sealed partial class MainWindowViewModel
         if (selection.Driver != ProviderDriverKind.Codex ||
             thread.Turns.LastOrDefault() is not
             {
-                Execution: { Started: true, NativeSessionConfirmed: true,
-                    Status: ThreadStatus.Completed, ProviderCompletedAt: not null } execution
-            } last || execution.Selection != selection || execution.SessionScope is not { Length: > 0 } scope ||
+                IsInherited: false, Execution: { } execution
+            } || !IsOwnedCodexResumeCandidate(execution) || execution.Selection != selection || execution.SessionScope is not { Length: > 0 } scope ||
             execution.SessionId is not { } session || !ProviderSessionCheckpoint.IsNativeSessionId(session) ||
-            last.IsInherited || execution.ApplicationRunId is not { } applicationRun ||
+            execution.ApplicationRunId is not { } applicationRun ||
             !Guid.TryParseExact(applicationRun, "N", out var runId) || runId == Guid.Empty)
             return null;
         // Persisted rows have their own ID. Only the application's original run
-        // receipt proves we owned the completed turn on this native endpoint.
+        // receipt proves we owned the settled turn on this native endpoint.
         return new(thread.ThreadId, session, scope, applicationRun, selection, thread.RuntimeMode, thread.InteractionMode);
     }
 }

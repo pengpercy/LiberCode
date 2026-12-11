@@ -832,6 +832,7 @@ public sealed class CodexLiveAppServerTests
             var terminal = Assert.Single(events, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
             Assert.Equal(ProviderStreamEventKind.Error, terminal.Kind);
             Assert.Equal(acknowledged, terminal.ExplicitCodexStopConfirmed);
+            if (acknowledged) Assert.Equal("turn-1", terminal.NativeTurnId);
         }
         finally
         {

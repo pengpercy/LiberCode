@@ -203,6 +203,10 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
 
+    // Set only for a user-requested Stop acknowledged by this locally owned native turn.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CodexUserStoppedNativeTurnId { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
 

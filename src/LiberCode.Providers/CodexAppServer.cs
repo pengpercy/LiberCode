@@ -690,7 +690,7 @@ public sealed partial class CodexCliDriver
                         ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
                         : new ProviderStreamEvent(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ?? eligibleHook ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
-                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage)
+                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage, NativeTurnId: eventTurn)
                         {
                             ExplicitCodexStopConfirmed = interruptAccepted && eventTurn == turnId &&
                                 result.Text("status") == "interrupted" && HasCurrentAuth()

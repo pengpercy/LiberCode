@@ -33,7 +33,7 @@ internal static class ThreadFork
                 ReplyTo = reply,
                 Execution = turn.Execution is { } execution ? execution with
                 {
-                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null, GitCheckpoint = null, ClaudeContext = null, CodexAsyncQuestions = null
+                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null, GitCheckpoint = null, ClaudeContext = null, CodexAsyncQuestions = null, CodexUserStoppedNativeTurnId = null
                 } : null
             });
             if (knownTurnIds.Contains(turn.TurnId)) copiedTurnIds.Add(turn.TurnId, copiedId);

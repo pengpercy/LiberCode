@@ -412,6 +412,7 @@ public sealed partial class MainWindowViewModel
         ClaudeContextSnapshot? measuredClaudeContext = null;
         string? museCredentialProof = null;
         string? reportedNativeTurn = null;
+        string? explicitlyStoppedCodexTurn = null;
         (string Directory, string Binding)? gitCheckpointTarget = null;
         string? requestedNativeSessionId = null;
         var carriesProvenExactAnchor = false;
@@ -856,6 +857,9 @@ public sealed partial class MainWindowViewModel
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
                     case ProviderStreamEventKind.Error when evt.ExplicitCodexStopConfirmed &&
                         selection.Driver == ProviderDriverKind.Codex && queuedCodexStop?.Token.IsCancellationRequested == true:
+                        if (!token.IsCancellationRequested && reportedSessionId is not null && reportedNativeTurn is not null &&
+                            evt.NativeTurnId == reportedNativeTurn)
+                            explicitlyStoppedCodexTurn = reportedNativeTurn;
                         throw new ConfirmedCodexStopException();
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
@@ -1175,6 +1179,8 @@ public sealed partial class MainWindowViewModel
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
+            CodexUserStoppedNativeTurnId = status == ThreadStatus.Interrupted && sessionScope is not null &&
+                reportedSessionId is not null && retainedSession == reportedSessionId ? explicitlyStoppedCodexTurn : null,
             CodexAsyncQuestions = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
                 sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
                 pendingCodexChoices.Count > 0 ? pendingCodexChoices.ToArray() : null,
@@ -1214,7 +1220,7 @@ public sealed partial class MainWindowViewModel
                 WorkLog = workLog,
                 Activities = activities.ToArray(),
                 Attachments = attachments,
-                Execution = execution with { Status = status, SessionId = null, NativeSessionConfirmed = false, DeliveredTaskIds = null, UsageLimitAnchor = null, CodexAsyncQuestions = null }
+                Execution = execution with { Status = status, SessionId = null, NativeSessionConfirmed = false, DeliveredTaskIds = null, UsageLimitAnchor = null, CodexAsyncQuestions = null, CodexUserStoppedNativeTurnId = null }
             };
         }
         finally
