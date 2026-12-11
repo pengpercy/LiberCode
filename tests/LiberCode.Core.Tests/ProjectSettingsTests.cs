@@ -288,6 +288,75 @@ public sealed class ProjectSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task SparseWorktreeWithDashUsesItsPreviousCheckoutAndItsExactPatterns()
+    {
+        var gitRoot = Directory.CreateDirectory(Path.Combine(_root, "previous base")).FullName;
+        await RunGitAsync(gitRoot, "init", "-qb", "previous");
+        await RunGitAsync(gitRoot, "config", "user.name", "Fixture");
+        await RunGitAsync(gitRoot, "config", "user.email", "fixture@example.invalid");
+        await RunGitAsync(gitRoot, "config", "core.hooksPath", Path.Combine(gitRoot, ".no-hooks"));
+        var project = Directory.CreateDirectory(Path.Combine(gitRoot, "src")).FullName;
+        var assets = Directory.CreateDirectory(Path.Combine(gitRoot, "assets")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(project, "app.txt"), "previous content\n");
+        await File.WriteAllTextAsync(Path.Combine(assets, "excluded.txt"), "outside sparse coverage\n");
+        const string previousPatterns = "/*\n!/assets/\n";
+        const string currentPatterns = "/*\n!/src/\n";
+        var patternPath = Path.Combine(gitRoot, "patterns.txt");
+        await File.WriteAllTextAsync(patternPath, previousPatterns);
+        await RunGitAsync(gitRoot, "add", "--", ".");
+        await RunGitAsync(gitRoot, "-c", "commit.gpgsign=false", "commit", "-qm", "previous checkout");
+        var expected = await ReadGit(gitRoot, "rev-parse", "HEAD");
+        var worktrees = Path.Combine(_root, "previous worktrees");
+        var manager = new WorktreeManager();
+
+        var missing = await manager.CreateWorktreeAsync(project, "fixture/no-previous", "-", worktrees,
+            sparsePatternsPath: "./patterns.txt");
+        Assert.False(missing.Success);
+        Assert.Empty(await ReadGit(gitRoot, "branch", "--list", "fixture/no-previous"));
+
+        await RunGitAsync(gitRoot, "checkout", "-qb", "active");
+        await File.WriteAllTextAsync(patternPath, currentPatterns);
+        await File.WriteAllTextAsync(Path.Combine(project, "app.txt"), "active checkout\n");
+        await RunGitAsync(gitRoot, "add", "--", ".");
+        await RunGitAsync(gitRoot, "-c", "commit.gpgsign=false", "commit", "-qm", "active checkout");
+        var current = await ReadGit(gitRoot, "rev-parse", "HEAD");
+
+        var result = await manager.CreateWorktreeAsync(project, "fixture/from-previous", "-", worktrees,
+            sparsePatternsPath: "./patterns.txt");
+        Assert.True(result.Success,
+            $"Creating a sparse worktree from the previous checkout succeeds. {result.ErrorMessage}");
+        Assert.EndsWith(Path.DirectorySeparatorChar + "src", result.WorktreePath);
+        var created = Path.GetDirectoryName(result.WorktreePath)!;
+        Assert.Equal("fixture/from-previous", await ReadGit(created, "branch", "--show-current"));
+        Assert.Equal(expected, await ReadGit(created, "rev-parse", "HEAD"));
+        Assert.Equal(previousPatterns.TrimEnd(), await ReadGit(created, "sparse-checkout", "list"));
+        Assert.Equal("previous content\n", await File.ReadAllTextAsync(Path.Combine(result.WorktreePath, "app.txt")));
+        Assert.False(File.Exists(Path.Combine(created, "assets", "excluded.txt")));
+
+        // Desktop worktree creation resolves the base before calling the Git
+        // driver. Keep the shorthand working through that entry point too.
+        var file = new ProjectFile(null, "worktree", "none", null, null, null, "./patterns.txt");
+        var managed = await new ManagedProjectWorktrees(Path.Combine(_root, "managed previous"))
+            .CreateAsync(project, new ProjectConfiguration(), file, "fixture/managed-previous", "-", CancellationToken.None);
+        Assert.Equal(expected, Assert.Single(managed.Checkouts).BaseCommit);
+        Assert.Equal("fixture/managed-previous", await ReadGit(managed.ProjectPath, "branch", "--show-current"));
+        Assert.Equal(previousPatterns.TrimEnd(), await ReadGit(managed.ProjectPath, "sparse-checkout", "list"));
+        Assert.False(File.Exists(Path.Combine(Assert.Single(managed.Checkouts).Path, "assets", "excluded.txt")));
+
+        Assert.Equal(currentPatterns, await File.ReadAllTextAsync(patternPath));
+        Assert.Equal(current, await ReadGit(gitRoot, "rev-parse", "HEAD"));
+        Assert.Equal("active", await ReadGit(gitRoot, "branch", "--show-current"));
+
+        static async Task<string> ReadGit(string directory, params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(directory, "git", args, CancellationToken.None,
+                environment: new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "file" });
+            Assert.True(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
+    }
+
+    [Fact]
     public async Task CustomLayoutRequiresSeparateApprovalForCreateAndRollback()
     {
         var project = Directory.CreateDirectory(Path.Combine(_root, "custom")).FullName;

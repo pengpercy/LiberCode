@@ -772,6 +772,49 @@ public sealed class ThreadCommunicationTests
         Assert.Equal(ThreadStatus.Completed, observed.Delivery.Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaiterObservesCancellationOrCompletionCommittedByAnotherMailbox(bool complete)
+    {
+        using var folder = new TestDirectory();
+        using var first = new SqliteOrchestrationEngine(folder.Database);
+        using var second = new SqliteOrchestrationEngine(folder.Database);
+        var source = first.CreateThread("p", "Project", "Source", _model);
+        var target = first.CreateThread("p", "Project", "Target", _model);
+        var observer = new ThreadMailbox(first);
+        var writer = new ThreadMailbox(second);
+        var delivery = CreateDelivery(source, target, "delivery:another-mailbox", "Recorded request", 1);
+        writer.Accept(delivery);
+        if (complete) Assert.True(writer.TryStart(delivery.RunId));
+        using var stop = new CancellationTokenSource();
+        var wait = observer.WaitAsync(target.ThreadId, delivery.RunId, TimeSpan.FromSeconds(30), stop.Token);
+        try
+        {
+            Assert.False(wait.IsCompleted);
+            if (complete)
+                second.AppendTurn(target.ThreadId, delivery.Message, "Recorded reply", _model,
+                    execution: new(_model, null, null, DeliveryRunId: delivery.RunId));
+            else
+                writer.CancelIfQueued(delivery.RunId);
+
+            var expected = complete ? ThreadStatus.Completed : ThreadStatus.Cancelled;
+            Assert.Equal(expected, writer.Get(delivery.RunId)!.Status);
+            // Only the independent store changed. The original waiter must
+            // observe that commit without waiting out its configured deadline.
+            var observed = await wait.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(expected, observed.Delivery.Status);
+            Assert.False(observed.TimedOut);
+            Assert.Equal(complete ? 1 : 0, first.GetThread(target.ThreadId)!.Turns.Count);
+        }
+        finally
+        {
+            stop.Cancel();
+            try { await wait; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        }
+    }
+
     [Fact]
     public void ReceiptWriteFailureRollsBackTurnAndEvent()
     {

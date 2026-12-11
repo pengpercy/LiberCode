@@ -107,6 +107,26 @@ internal static partial class ChatControlChecks
             }
             finally { timer.Stop(); }
 
+            // The same offer is still available, but the cached bytes might
+            // have changed between the original check and the failed refresh.
+            handler.Release = Cache("99.3.0", 73);
+            Check("v99.3.0", 14);
+            var install = card.FindControl<Button>("UpdatePrimaryInstallAction")!;
+            Require(install.IsEffectivelyVisible, "the intact fake offer is ready before the failed refresh");
+            var cachePath = Path.Combine(root.FullName, "99.3.0", "LiberCode-99.3.0.linux.x86_64.AppImage");
+            var replaced = File.ReadAllBytes(cachePath);
+            replaced[^1] ^= 0xff; // Same file length and package header; only its digest has changed.
+            File.WriteAllBytes(cachePath, replaced);
+            handler.Fail = true;
+            Recheck(15);
+            Require(!active.UpdateCanOpenDownload && !install.IsEffectivelyVisible,
+                "A failed update refresh must not offer installation from a changed cached package.");
+            Require(active.AvailableUpdateVersion == "v99.3.0" && active.UpdateCanDownload &&
+                    active.ShowUpdateRetryCheck && active.UpdateDownloadProgress == 0,
+                "the failed refresh still allows retrying the known official offer without claiming a verified download");
+            Require(File.ReadAllBytes(cachePath).SequenceEqual(replaced),
+                "checking a changed package neither replaces nor deletes the cached bytes");
+
             void Tick(int count)
             {
                 tick.Invoke(active, [timer, EventArgs.Empty]);

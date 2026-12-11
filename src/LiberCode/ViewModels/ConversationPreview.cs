@@ -746,7 +746,7 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.Subagent when evt.Subagent is { } child:
                         model.ObserveLiveProviderOutput("正在执行工具…");
                         _delegations.ApplyNative(id, turn.TurnId, child.Id, child.Title,
-                            selection with { ModelId = child.Model ?? selection.ModelId }, ToDelegationState(child.Status), child.Detail,
+                            child.ProjectSelection(selection), ToDelegationState(child.Status), child.Detail,
                             child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
                         break;
                     case ProviderStreamEventKind.GeneratedImage when evt.Image is { } image && selection.Driver == ProviderDriverKind.Codex:

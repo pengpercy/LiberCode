@@ -21,6 +21,7 @@ internal static partial class ChatControlChecks
         T3NativeFaviconBoundary();
         T3NativeDeclaredFaviconNames();
         T3NativeFaviconUsesOnlyEligibleDecodedProjectImages();
+        NativeProjectUsesBoundedInlinePngDeclaration();
         var fixture = Directory.CreateTempSubdirectory("libercode-workspace-defaults-");
         try
         {
@@ -179,6 +180,78 @@ internal static partial class ChatControlChecks
                 "remote and non-image declarations cannot displace the existing local monogram fallback");
         }
         finally { fixture.Delete(recursive: true); }
+    }
+
+    private static void NativeProjectUsesBoundedInlinePngDeclaration()
+    {
+        const string prefix = "data:image/png;base64,";
+        const string png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwCLn2HwAEbAJamnjzzQAAAABJRU5ErkJggg==";
+        var fixture = Directory.CreateTempSubdirectory("libercode-inline-project-favicon-");
+        var badge = new ProjectBadge { Width = 32, Height = 32 };
+        using var binding = badge.Bind(ProjectBadge.AppearanceProperty, new Binding(nameof(ProjectOption.Icon)));
+        var window = new Window { Width = 150, Height = 100, Content = badge };
+        window.Show();
+        try
+        {
+            var local = fixture.CreateSubdirectory("workspace").FullName;
+            var source = Path.Combine(local, "index.html");
+            SetDeclaration(prefix + png);
+            var icon = badge.Appearance;
+            try
+            {
+                Require(icon is { Kind: ProjectIconKind.Image, Value: "inline-png", Image: not null } &&
+                    icon.Image.PixelSize.Width == 1 && icon.Image.PixelSize.Height == 1,
+                    "the actual native project badge displays a bounded inline PNG declaration");
+                Require(Directory.EnumerateFiles(local).SequenceEqual([source]),
+                    "automatic inline icons do not save their raw data or extract a new file");
+            }
+            finally
+            {
+                badge.DataContext = null;
+                Pump(20);
+                icon?.Image?.Dispose();
+            }
+
+            var oversized = Convert.FromBase64String(png);
+            Array.Resize(ref oversized, 8_192);
+            foreach (var value in new[]
+            {
+                prefix, prefix + "%%%%", prefix + png[..8] + " " + png[8..],
+                "data:image/svg+xml;base64," + png, prefix + "R0lGODlh", prefix + Convert.ToBase64String(oversized)
+            })
+            {
+                SetDeclaration(value);
+                Require(badge.Appearance is { Kind: ProjectIconKind.Monogram, Image: null },
+                    "empty, malformed, non-PNG or over-budget inline data leaves the native monogram intact");
+            }
+
+            File.WriteAllBytes(Path.Combine(local, "favicon.png"), Convert.FromBase64String(png));
+            SetDeclaration(prefix + png);
+            var file = badge.Appearance;
+            try
+            {
+                Require(file is { Kind: ProjectIconKind.File, Value: "favicon.png", Image: not null },
+                    "the existing conventional icon remains preferred over inline discovery");
+            }
+            finally
+            {
+                badge.DataContext = null;
+                Pump(20);
+                file?.Image?.Dispose();
+            }
+
+            void SetDeclaration(string href)
+            {
+                File.WriteAllText(source, $"<link rel=\"icon\" href=\"{href}\">");
+                badge.DataContext = new ProjectOption("inline-favicon", "Local fixture", "local", local);
+                Pump(35);
+            }
+        }
+        finally
+        {
+            window.Close();
+            fixture.Delete(recursive: true);
+        }
     }
 
     private static void T3NativeProjectMonograms()

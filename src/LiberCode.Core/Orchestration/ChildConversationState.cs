@@ -31,7 +31,8 @@ public static class ChildConversationState
         if (state == DelegatedTaskState.Starting && previous.State != DelegatedTaskState.Starting) return null;
         return previous with
         {
-            Selection = selection,
+            Selection = selection.Driver == ProviderDriverKind.Codex && string.IsNullOrEmpty(selection.Effort)
+                ? selection with { Effort = previous.Selection.Effort } : selection,
             State = state,
             Title = title ?? previous.Title,
             Summary = string.IsNullOrWhiteSpace(summary) ? previous.Summary : summary,

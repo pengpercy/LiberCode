@@ -284,15 +284,28 @@ public sealed partial class MainWindowViewModel
         catch (Exception exception)
         {
             AppDiagnostics.Event("update.check_failed", exception);
-            // Keep the previously offered candidate, and don't surface URL,
-            // exception text or a modal when a background refresh fails.
+            // Keep a previously offered candidate, but a failed feed must
+            // not bypass the same local package verification as a good feed.
+            string? verifiedDownload = null;
+            if (previousDownload is not null && previousUpdate is not null)
+            {
+                try
+                {
+                    var verified = await FindVerifiedCachedUpdateAsync(previousUpdate, _hostLifetime.Token);
+                    if (string.Equals(verified, previousDownload, StringComparison.Ordinal))
+                        verifiedDownload = previousDownload;
+                }
+                catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
+            }
+            if (_hostLifetime.IsCancellationRequested) return;
             _pendingUpdate = previousUpdate;
-            _downloadedUpdatePath = previousDownload;
-            var notice = previousDownload is null ? null : previousInstallNotice;
-            if (notice == PreviousInstallAttemptNotice && previousDownload is not null &&
-                !HasRecentInstallAttempt(previousDownload, previousUpdate))
+            _downloadedUpdatePath = verifiedDownload;
+            _updateDownloadProgress = verifiedDownload is not null ? 100 : 0;
+            var notice = verifiedDownload is null ? null : previousInstallNotice;
+            if (notice == PreviousInstallAttemptNotice && verifiedDownload is not null &&
+                !HasRecentInstallAttempt(verifiedDownload, previousUpdate))
                 notice = null;
-            var failurePhase = previousDownload is not null ? UpdatePhase.Ready
+            var failurePhase = verifiedDownload is not null ? UpdatePhase.Ready
                 : automatic && previousUpdate is not null ? UpdatePhase.Available : UpdatePhase.CheckFailed;
             SetUpdatePresentation(failurePhase, notice);
             if (automatic && mayRetry && _updateTimer is { } backgroundTimer && IsTransientUpdateCheckFailure(exception))

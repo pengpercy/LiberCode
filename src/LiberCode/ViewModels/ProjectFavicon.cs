@@ -22,6 +22,9 @@ internal static partial class ProjectFavicon
         "assets/logo.png", ".idea/icon.svg", "Resources/AppIcon.icns", "AppIcon.icns"
     ];
 
+    private const string InlinePngPrefix = "data:image/png;base64,";
+    private const int InlinePngUrlLimit = 8_192;
+
     private static readonly string[] IconSources =
         ["index.html", "public/index.html", "app/routes/__root.tsx", "src/routes/__root.tsx", "app/root.tsx", "src/root.tsx", "src/index.html"];
 
@@ -56,12 +59,47 @@ internal static partial class ProjectFavicon
     {
         if (!Directory.Exists(root) || !Path.IsPathFullyQualified(root))
             return null;
-        foreach (var candidate in ConfiguredIcon(root).Concat(Candidates).Concat(DeclaredIcons(root)).Append("web/favicon.png"))
+        foreach (var candidate in ConfiguredIcon(root).Concat(Candidates))
+            if (LoadWorkspaceIcon(root, candidate) is { } existing) return existing;
+        foreach (var declaration in DeclaredIcons(root))
         {
-            if (WorkspaceImagePath(root, candidate) is { } path && TryLoad(path) is { } bitmap)
-                return new(ProjectIconKind.File, candidate) { Image = bitmap };
+            var icon = declaration.StartsWith(InlinePngPrefix, StringComparison.Ordinal)
+                ? LoadInlinePng(declaration)
+                : LoadWorkspaceIcon(root, declaration);
+            if (icon is not null) return icon;
         }
-        return null;
+        return LoadWorkspaceIcon(root, "web/favicon.png");
+    }
+
+    private static ProjectIconAppearance? LoadWorkspaceIcon(string root, string candidate) =>
+        WorkspaceImagePath(root, candidate) is { } path && TryLoad(path) is { } bitmap
+            ? new(ProjectIconKind.File, candidate) { Image = bitmap } : null;
+
+    private static ProjectIconAppearance? LoadInlinePng(string declaration)
+    {
+        if (declaration.Length > InlinePngUrlLimit) return null;
+        var payload = declaration.AsSpan(InlinePngPrefix.Length);
+        if (payload.IsEmpty || (payload.Length & 3) != 0) return null;
+        foreach (var c in payload)
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '+' or '/' or '=')) return null;
+        var data = new byte[payload.Length / 4 * 3];
+        if (!Convert.TryFromBase64Chars(payload, data, out var length) || length == 0) return null;
+
+        try
+        {
+            // The data URL is never stored or fetched. Decode a bounded
+            // actual PNG and retain only its small rendered badge.
+            using var input = new MemoryStream(data, 0, length, writable: false);
+            using var thumbnail = ReadRaster(input, inlinePng: true);
+            using var encoded = thumbnail?.Encode(SKEncodedImageFormat.Png, 100);
+            if (encoded is null) return null;
+            using var stream = encoded.AsStream();
+            return new(ProjectIconKind.Image, "inline-png") { Image = new Bitmap(stream) };
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static string[] ConfiguredIcon(string root) =>
@@ -80,9 +118,18 @@ internal static partial class ProjectFavicon
                 return AttributeValue(rel).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains("icon", StringComparer.OrdinalIgnoreCase)
                     ? AttributeValue(href) : "";
             });
-            foreach (var value in links.Concat(ObjectIcon().Matches(source).Select(match => match.Groups[1].Value)))
+            var inlineAllowed = sourcePath.EndsWith(".html", StringComparison.Ordinal);
+            var declarations = links.Select(value => (Value: value, InlinePng: inlineAllowed))
+                .Concat(ObjectIcon().Matches(source).Select(match => (Value: match.Groups[1].Value, InlinePng: false)));
+            foreach (var (value, inlinePng) in declarations)
             {
-                var href = value.Split(['?', '#'], 2)[0].Trim();
+                var declared = value.Trim();
+                if (declared.StartsWith(InlinePngPrefix, StringComparison.Ordinal))
+                {
+                    if (inlinePng && declared.Length <= InlinePngUrlLimit) yield return declared;
+                    continue;
+                }
+                var href = declared.Split(['?', '#'], 2)[0].Trim();
                 if (href.Length is 0 or > 1024 || href.StartsWith("//", StringComparison.Ordinal) ||
                     href.StartsWith('{') || UrlScheme().IsMatch(href))
                     continue;
@@ -144,11 +191,12 @@ internal static partial class ProjectFavicon
         }
     }
 
-    private static SKBitmap? ReadRaster(Stream stream)
+    private static SKBitmap? ReadRaster(Stream stream, bool inlinePng = false)
     {
         using var codec = SKCodec.Create(stream);
         if (codec is null || codec.Info.Width <= 0 || codec.Info.Height <= 0 ||
-            (long)codec.Info.Width * codec.Info.Height > 32_000_000)
+            (long)codec.Info.Width * codec.Info.Height > 32_000_000 ||
+            inlinePng && (codec.EncodedFormat != SKEncodedImageFormat.Png || codec.Info.Width > 512 || codec.Info.Height > 512))
             return null;
         var info = codec.Info.WithColorType(SKColorType.Bgra8888);
         if (info.AlphaType != SKAlphaType.Opaque)

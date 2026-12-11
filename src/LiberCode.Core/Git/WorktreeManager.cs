@@ -126,6 +126,10 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             return new(false, targetPath, safeBranch, $"The checkout path is occupied: {targetPath}");
         if (existingBranch)
             baseRef = safeBranch;
+        else if (baseRef == "-")
+            // Git's worktree checkout shorthand is not a revision for
+            // rev-parse and show. Resolve the same previous checkout in both.
+            baseRef = "@{-1}";
         var expectedTip = await ResolveCommitAsync(gitRoot, baseRef ?? "HEAD", ct);
         if (expectedTip is null)
             return new(false, targetPath, safeBranch, MissingBaseMessage);
@@ -321,7 +325,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         static bool IsObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
 
         if (string.IsNullOrWhiteSpace(reference) || reference.Any(char.IsControl)) return null;
-        if (await ResolveAsync(reference) is { } exact) return exact;
+        if (await ResolveAsync(reference == "-" ? "@{-1}" : reference) is { } exact) return exact;
         if (reference.StartsWith("refs/", StringComparison.Ordinal) || reference.StartsWith('-') ||
             IsObjectId(reference) || reference == "HEAD") return null;
         var validName = await _machine.RunAsync(repository, "git",
