@@ -173,6 +173,7 @@ public sealed class MacAppUpdateInstallerTests
     [InlineData(true, true, "ready", false, false, 1, false)]
     [InlineData(true, false, "missing-staged", false, false, 1, false)]
     [InlineData(true, false, "missing-staged-changed-target", false, false, 1, false)]
+    [InlineData(true, false, "intact-staged-changed-target", false, false, 1, false)]
     [InlineData(true, false, "staged-file", false, false, 1, false)]
     [InlineData(true, false, "staged-dangling-link", false, false, 1, false)]
     [InlineData(true, false, "ready", true, false, 1, false)]
@@ -191,7 +192,8 @@ public sealed class MacAppUpdateInstallerTests
         var target = Path.Combine(fixture.Directory, "Installed 'App'.app");
         var transaction = Path.Combine(fixture.Directory, Transaction);
         var staged = Path.Combine(transaction, "new.app");
-        var targetVersion = launchMode == "missing-staged-changed-target" ? "1.0.1" : "1.0.0";
+        var targetChanged = launchMode is "missing-staged-changed-target" or "intact-staged-changed-target";
+        var targetVersion = targetChanged ? "1.0.1" : "1.0.0";
         WriteBundle(target, targetVersion);
         WriteBundle(staged, rejectStaged ? "0.1.0" : "1.2.3");
         File.WriteAllText(Path.Combine(target, "hash"), OldHash);
@@ -240,9 +242,9 @@ public sealed class MacAppUpdateInstallerTests
         var script = Path.Combine(transaction, "apply.sh");
         File.WriteAllText(script, MacAppUpdateInstaller.SwapScript);
         if (approved) File.WriteAllText(Path.Combine(transaction, "approved"), "");
-        var unsafeRecovery = launchMode is "missing-staged-changed-target" or "staged-file" or "staged-dangling-link";
+        var unsafeRecovery = targetChanged || launchMode is "staged-file" or "staged-dangling-link";
         var linkDestination = Path.Combine(fixture.Directory, "absent stage target");
-        if (launchMode == "missing-staged" || unsafeRecovery)
+        if (launchMode is "missing-staged" or "missing-staged-changed-target" or "staged-file" or "staged-dangling-link")
             System.IO.Directory.Delete(staged, recursive: true);
         if (launchMode == "staged-file")
             File.WriteAllText(staged, "retained file");
@@ -270,6 +272,14 @@ public sealed class MacAppUpdateInstallerTests
         if (launchMode == "missing-staged")
             Assert.False(System.IO.Directory.Exists(transaction),
                 "A missing staged bundle after approval must reopen the verified old app and clean the unused transaction.");
+        if (launchMode == "intact-staged-changed-target")
+        {
+            Assert.False(File.Exists(launches),
+                "An approved update must not relaunch a different app when the installed version changed.");
+            Assert.Equal("1.2.3", File.ReadAllText(Path.Combine(staged, "Contents", "Info.plist")));
+            Assert.Equal(NewHash, File.ReadAllText(Path.Combine(staged, "hash")));
+            Assert.False(System.IO.Directory.Exists(Path.Combine(transaction, "old.app")));
+        }
         Assert.Equal(!approved || keepBackup || unsafeRecovery, System.IO.Directory.Exists(transaction));
         if (unsafeRecovery)
             Assert.False(File.Exists(Path.Combine(transaction, "pending-startup")));

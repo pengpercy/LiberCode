@@ -52,6 +52,44 @@ public sealed class LocalWorktreeStructureSafetyTests : IDisposable
     }
 
     [Fact]
+    public async Task CleanupKeepsLocalHistoryInItsDeinitializedSubmoduleMetadata()
+    {
+        const string relativeModule = "vendor/module space";
+        var (_, record, source) = await CreateAsync(withModule: true);
+        var checkout = Assert.Single(record.Checkouts);
+        var manager = new WorktreeManager();
+        Task<string?> Inspect() => manager.CleanupBlockerAsync(record.ProjectPath, record.Branch,
+            checkout.BaseCommit, null, [], CancellationToken.None, protectHiddenLocalFiles: true);
+
+        // An initialized module in the source checkout must not block an
+        // unrelated linked worktree whose module has never been initialized.
+        Assert.Null(await Inspect());
+        await Git(record.ProjectPath, "-c", "protocol.file.allow=always", "submodule", "update",
+            "--init", "--", relativeModule);
+        var module = Path.Combine(record.ProjectPath, relativeModule);
+        var childAdmin = await Git(module, "rev-parse", "--absolute-git-dir");
+        var original = await Git(module, "rev-parse", "HEAD");
+        await Git(module, "checkout", "-qb", "local-only");
+        await Git(module, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", $"core.hooksPath={Path.Combine(_fixture.FullName, ".no-hooks")}",
+            "commit", "--allow-empty", "-qm", "keep this local child commit");
+        var unpublished = await Git(module, "rev-parse", "HEAD");
+        await Git(module, "checkout", "--detach", original);
+        await Git(record.ProjectPath, "submodule", "deinit", "--", relativeModule);
+        Assert.Empty(await Git(record.ProjectPath, "status", "--porcelain", "--ignore-submodules=none"));
+        Assert.False(Directory.Exists(module) && Directory.EnumerateFileSystemEntries(module).Any());
+        var indexBefore = await IndexBytes(record.ProjectPath);
+        var registrations = await Git(source, "worktree", "list", "--porcelain");
+
+        var blocker = await Inspect();
+        Assert.True(blocker?.Contains("deinitialized submodule history", StringComparison.Ordinal) == true,
+            "Cleanup must preserve retained history after a local submodule is deinitialized.");
+        Assert.Equal(unpublished, await Git(record.ProjectPath, "--git-dir=" + childAdmin, "rev-parse", "refs/heads/local-only"));
+        Assert.Equal(indexBefore, await IndexBytes(record.ProjectPath));
+        Assert.Equal(registrations, await Git(source, "worktree", "list", "--porcelain"));
+    }
+
+    [Fact]
     public async Task CleanupChecksActualSparsePatternsWithoutMaterializingExcludedGitlinkOrFiles()
     {
         var (manager, record, source) = await CreateAsync(withModule: true);

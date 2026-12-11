@@ -482,7 +482,31 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 (entry.IsDirectory && Directory.EnumerateFileSystemEntries(path).Any()))
                 return $"The worktree contains a populated submodule: {checkout}";
         }
-        return null;
+        if (inspected == 0) return null;
+
+        // A normal submodule deinit empties its checkout but retains the
+        // repository inside this worktree's Git directory. Removing the
+        // worktree would discard those local refs even when git status is clean.
+        var metadata = await ReadGitAsync(checkout,
+            ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-path", "modules"], ct);
+        var locations = metadata.StdOut.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        if (metadata.ExitCode != 0 || locations.Length != 2 ||
+            locations.Any(path => !_machine.IsAbsolute(path) || path.Any(char.IsControl)) ||
+            !_machine.SamePath(locations[1], _machine.Resolve("modules", locations[0])))
+            return $"Could not inspect retained submodule metadata: {checkout}";
+
+        var modules = await _machine.EntryAsync(locations[1], ct);
+        if (modules.Link is not null || modules.IsFile)
+            return $"Could not inspect retained submodule metadata: {checkout}";
+        try
+        {
+            return modules.IsDirectory && Directory.EnumerateFileSystemEntries(locations[1]).Any()
+                ? $"The worktree retains deinitialized submodule history: {checkout}" : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not inspect retained submodule metadata: {checkout}";
+        }
     }
 
     private bool TryResolveIndexPath(string checkout, string relative, out string resolved)

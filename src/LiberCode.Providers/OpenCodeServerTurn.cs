@@ -25,8 +25,17 @@ internal static class OpenCodeServerTurn
         var searchOutput = status == "completed" && string.Equals(tool, "grep", StringComparison.OrdinalIgnoreCase)
             ? GrepOutput.FormatForTimeline(state.Text("output"), state.Field("input").Text("path") ?? state.Field("input").Text("filePath"))
             : null;
+        // Only a terminal shell tool owns this numeric metadata. Do not
+        // infer a command outcome from text, partial running frames, or other tools.
+        var shell = tool is "shell" or "bash" or "powershell";
+        var exit = shell && kind == ProviderStreamEventKind.ToolCallCompleted ? state.Field("metadata").Field("exit") : default;
+        int? exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : null;
         return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput,
-            ActivityId: part.Text("id"), ToolFailed: status == "error");
+            ActivityId: part.Text("id"), Activity: shell ? ActivityKind.Command : null,
+            ToolFailed: status == "error" || exitCode is not null and not 0)
+        {
+            CommandExitCode = exitCode
+        };
     }
 
     public static async IAsyncEnumerable<ProviderStreamEvent> ExecuteAsync(ProviderTurnRequest request,

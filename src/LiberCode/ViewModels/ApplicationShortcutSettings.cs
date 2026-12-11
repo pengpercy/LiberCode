@@ -16,6 +16,20 @@ public sealed partial class SettingsViewModel
         }
     }
 
+    private static string FormatStoredProjectGesture(string? text)
+    {
+        if (text is null) return "";
+        if (ParseProjectGesture(text) is not { } gesture ||
+            !ApplicationShortcutPolicy.IsProjectGesture(ProjectChord(gesture.Key, gesture.KeyModifiers)))
+            return text; // Leave invalid legacy text available for correction.
+
+        var modifiers = gesture.KeyModifiers;
+        return ((modifiers & KeyModifiers.Control) != 0 ? "Ctrl+" : "") +
+            ((modifiers & KeyModifiers.Alt) != 0 ? "Alt+" : "") +
+            ((modifiers & KeyModifiers.Shift) != 0 ? "Shift+" : "") +
+            ((modifiers & KeyModifiers.Meta) != 0 ? "Meta+" : "") + gesture.Key;
+    }
+
     internal static PickerShortcut ProjectChord(Key key, KeyModifiers modifiers)
     {
         var flags = PickerShortcutModifiers.None;

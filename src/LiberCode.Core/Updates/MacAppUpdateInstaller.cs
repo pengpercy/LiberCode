@@ -337,12 +337,10 @@ public static class MacAppUpdateInstaller
         reopen_old() { "$opener" -n "$target" >/dev/null 2>&1 || :; }
         clean_transaction() { /bin/rm -rf "$dir"; }
         [ ! -e "$backup" ] && [ ! -L "$backup" ] && [ ! -e "$failed" ] && [ ! -L "$failed" ] || exit 1
-        if [ ! -e "$staged" ] && [ ! -L "$staged" ]; then
-            verify_bundle "$target" "$old_version" "$old_requirement" || exit 1
-            reopen_old; clean_transaction; exit 1
-        fi
-        if ! verify_bundle "$target" "$old_version" "$old_requirement" ||
-            ! verify_bundle "$staged" "$new_version" "$new_requirement"; then
+        # A newer or edited installed app is outside this approved handoff.
+        # Leave both the app and transaction untouched; do not open it as our old app.
+        verify_bundle "$target" "$old_version" "$old_requirement" || exit 1
+        if ! verify_bundle "$staged" "$new_version" "$new_requirement"; then
             reopen_old; clean_transaction; exit 1
         fi
         startup_value=$(printf '%s\n%s\n%s' "$startup_token" "$new_version" "$target")

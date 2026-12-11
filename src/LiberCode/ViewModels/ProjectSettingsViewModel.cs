@@ -632,7 +632,7 @@ public sealed partial class SettingsViewModel
         _actionEditorRoute = SettingsActionRoute(SelectedProject);
         ActionName = action?.Name ?? "";
         ActionCommand = action?.Command ?? "";
-        ActionShortcut = action?.Shortcut ?? "";
+        ActionShortcut = FormatStoredProjectGesture(action?.Shortcut);
         ActionIcon = action?.Icon ?? "play";
         ActionPreviewUrl = action?.PreviewUrl ?? "";
         ActionAutoOpenPreview = action?.AutoOpenPreview ?? false;

@@ -305,13 +305,14 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
-    private bool HasArchiveBlockingRun(ThreadRecord thread) => thread.Status switch
-    {
-        ThreadStatus.Preparing or ThreadStatus.Starting or ThreadStatus.Running => true,
-        // Queued by itself does not mean a provider run has been assigned.
-        ThreadStatus.Queued => _liveRuns.ContainsKey(thread.ThreadId) || _simulatedRuns.ContainsKey(thread.ThreadId),
-        _ => false,
-    };
+    private bool HasArchiveBlockingRun(ThreadRecord thread) =>
+        HasRunningAgentChildren(thread.ThreadId) || (thread.Status switch
+        {
+            ThreadStatus.Preparing or ThreadStatus.Starting or ThreadStatus.Running => true,
+            // Queued by itself does not mean a provider run has been assigned.
+            ThreadStatus.Queued => _liveRuns.ContainsKey(thread.ThreadId) || _simulatedRuns.ContainsKey(thread.ThreadId),
+            _ => false,
+        });
 
     public void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive)
     {
