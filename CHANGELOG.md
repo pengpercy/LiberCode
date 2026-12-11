@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.1.41
+
+### 中文
+
+#### Git 提交审查、选择性提交与工作树管理
+- **无切换审查指定 Git 提交**：支持在右侧检查器直接浏览并审查任意已选 Git 提交（含初始根提交）的变更文件列表并按需延迟加载补丁，无需切换当前工作树。
+- **选择性文件提交与首次提交**：支持在本地仅提交勾选的文件而不影响无关冲突，并支持在空仓库中直接创建勾选文件的首次提交。
+- **真实 Git Clone 进度与原子注册**：克隆远程仓库时实时显示真实进度，仅在原子提升检出目录成功后注册为项目，支持将本地会话目录及其任务直接提升为项目。
+- **差异与分支管理增强**：支持在「变更」面板查看从固定合并基准出发的受限历史、显示可执行权限位变更、正确呈现传统编码（如非 UTF-8）差异与双侧文件版本、仅对比新增/删除文件的存在侧、明确区分远端拒绝与非快进推送失败；支持向配置的 fork 显式推送而不修改拉取上游、切换显式远端分支不覆盖冲突本地分支、对无上游分支按真实默认分支比较、展示精确 squash-merge 状态、为 Windows 本地 Git 启用长路径且不丢失继承配置。
+- **工作树安全与旧版 Git 兼容**：创建前拦截分支名冲突与斜杠前缀冲突、支持无歧义短引用名解析基准、跨仓库创建保留较新本地默认值、项目工作树列表仅显示当前有效检出根、自动清理前校验所有权并跳过索引锁定中的目录，同时兼容不支持 `-z` 选项的旧版 Git 与 `unborn` 注册。
+- **GitLab / GitHub PR 与 Issue 体验**：重启后离线恢复本地 PR 列表、仅显示选中分支的精确 PR（不继承默认分支）、仅对显式选中的 GitLab MR 读取权限、无需离开会话即可打开绑定的仓库 Issue，并支持按精确 Issue 标识查找显式关联的本地会话。
+
+#### 右侧检查器、文件编辑与预览
+- **新建文件、标签恢复与聚焦查找**：支持在选中的本地工作区中直接新建文本文件、支持恢复右侧检查器已关闭的标签页、按当前聚焦的检查器子面板智能路由查找（`Cmd/Ctrl+F`），并在拥有权限的本地 Markdown 附件预览中支持查找渲染文本。
+- **归档文件只读预览**：支持在不解压的情况下安全预览受限大小的 TAR 和 GZIP 归档成员。
+- **保存交互优化**：支持关闭检查器保存错误提示而不丢弃当前草稿、保存反馈在最新草稿落盘前保持等待态，并在切换会话时合并为单次受保护保存、始终以最新点击的目标会话为准。
+
+#### 会话、输入框、侧栏与侧聊
+- **顶部标题栏内联重命名**：支持在主窗口标题栏直接内联重命名会话标题，并发修改时不会覆盖未触及的其他标题。
+- **侧聊与草稿流转**：支持显式创建并发送独立侧聊而不干扰父会话、维持本地侧聊与父会话的权限一致性；支持将完整富项目草稿移动到已知空的本地目标并等待目标工作区就绪后首次发送、将未发送项目草稿按快捷键顺序显示在侧栏、支持把编辑中的排队消息移入暂存、在提供方停止期间允许显式排队发送，以及在项目禁用原提供方或工作树就绪前稳妥保留排队消息。
+- **侧栏与交互细节**：程序化选中的会话自动滚动揭示到可见侧栏、历史已收尾标题匹配超出侧栏配额后仍可被搜索发现、按 `Escape` 清除侧栏多选且不抢占弹窗焦点、活跃提问面板优先接收数字键输入、计划卡片在布局重排时保持锚定，并将审查后的提示词应用到当前打开的空会话草稿。
+
+#### 内置终端与外部编辑器集成
+- **终端编译诊断点击跳转源码**：点击内置终端中的编译器诊断文件路径与行列号，直接定位并打开对应的本地源码精确坐标。
+- **选中终端输出转为草稿引用**：支持将终端中选中的输出保存为作用域受限的本地草稿引用。
+- **可配置终端与跨平台优化**：macOS、Linux 和 Windows 原生终端均支持通过 `LIBERCODE_TERMINAL_SHELL` 优先启动配置的本地可执行程序（仅对已知 Unix Shell 附加 `-l`）；修复终端附件取消释放并让空闲击键走同步零分配路径；支持在所属会话内中断正在进行的粘贴、退出的默认终端仅从所属会话回收、返回会话后恢复终端抽屉焦点、关闭记住的终端后焦点回到编辑器，以及回到输入框时取消延迟的终端聚焦。
+- **Linux Zed 与远程 SSH 编辑器**：新增 Linux 下 Zed 编辑器打开支持，支持在原生远程编辑器中直接打开已绑定的 SSH 工作区，并将保存的 SSH 登录名与 IntelliJ 工作区主机配置隔离；排除子进程搜索路径中过期的 LiberCode AppImage 挂载条目。
+
+#### Claude、Codex、Pi、ACP 与 MCP 编排
+- **Claude 深度对齐**：新增原生 Claude 历史压缩且不消耗当前草稿、支持 Claude 任务清单解析/恢复以及受确认本地子任务的清单同步、在引导同一活跃会话前先应用所选 Claude 模型、跨拆分用户输入保留显式技能与文件上下文、冷恢复拒绝时不改动源会话，并仅向精确当前输入框提示过期上下文指引。
+- **Codex、Pi 与 ACP 增强**：支持精确停止已确认启动的 Codex 轮次、精确 Fast-steer 准入、按显式请求续接已确认的 Codex 会话、回收空闲驻留连接并隔离旧实例租约、独立去重上下文容量修正；支持展开已记录的本地 Pi 技能而不改动原提示词；支持 ACP 保留可信终端退出码、清理静默提示并允许显式恢复；识别 Antigravity 版本输出前缀。
+- **MCP 能力目录与错误安全**：对外公开的 MCP 错误按 1000 字符安全截断且隐藏目录内部诊断、未过滤的 `orchestrator_capabilities` 精简展示并保留收藏与当前固定模型、只读目录显式暴露模型 Fast 模式，以及 `t3_thread_list` 仅对调用方拥有的子会话返回状态回执。
+
+#### 桌面启动恢复、定时任务与自动更新
+- **非破坏性启动恢复与存储优化**：复用单次只读连接完成桌面数据库初始化预检；遇到预期本地启动存储故障时提供非破坏性恢复入口，在存在不可读条目旁仍可恢复有效本地历史，避免损坏时间戳阻断侧栏加载。
+- **定时任务与更新体验**：在同模型上创建定时任务时保留显式推理强度、仅清理仍绑定到永久删除会话的定时任务；对相同下载摘要保留更新提示、准确报告取消下载进度、保持旧版发布说明可识别，以及将附件快照名规范为跨平台可移植格式。
+
+### English
+
+#### Git Commit Review, Selective Commits & Worktree Management
+- **Review selected Git commits without switching checkouts**: Inspect any selected Git commit (including genuine root commits) in the inspector with on-demand file patch loading while leaving the working tree untouched.
+- **Selective local commits & initial commits**: Commit only selected files locally without disturbing unrelated conflicts, and create selective first commits in unborn repositories.
+- **Live Git clone progress & atomic promotion**: Display real clone progress and register cloned checkouts only after atomic promotion; support promoting a local session folder and its tasks into a project.
+- **Diff, branch, and publication improvements**: Show bounded Changes history from a pinned merge base, surface executable mode changes, render legacy-encoded diffs with both file versions, compare only the present side of added/deleted files, distinguish remote refusals from non-fast-forward rejections, push explicitly to a configured fork without altering the pull upstream, switch explicit remote branches without overwriting conflicting local branches, compare branches without upstreams against the true default, show squash-merged shipping status, and enable Windows Git `core.longpaths` without dropping inherited config.
+- **Worktree safety & legacy Git support**: Reject branch and slash-prefix collisions before allocating checkouts, resolve unambiguous short ref bases, preserve newer local defaults across multi-repo worktrees, show only current checkout roots in project worktree lists, verify ownership and skip locked indices during cleanup, and read checkout registrations on older Git without `-z` while keeping `unborn` entries.
+- **GitLab / GitHub PR & Issue integration**: Restore local PR lists offline after restart, show only the selected branch's exact PR, read permissions only for the explicitly selected GitLab MR, open bound repository issues in-place, and find linked local conversations by exact Issue identity.
+
+#### Inspector, File Editing & Previews
+- **Create files, reopen closed tabs & focused Find**: Create new text files directly in the selected workspace, reopen closed inspector tabs, route `Cmd/Ctrl+F` by the focused inspector surface, and find rendered text in owned local Markdown attachment previews.
+- **Bounded archive previews**: Preview bounded TAR and GZIP archive members without extracting them to disk.
+- **Guarded save ergonomics**: Dismiss inspector save errors without discarding drafts, keep save feedback pending until the newest draft lands, and coalesce concurrent conversation switches onto one guarded save honoring the latest selection.
+
+#### Conversations, Composer, Sidebar & Side Chats
+- **Inline conversation title rename**: Rename conversations directly in the main window title bar without overwriting concurrent untouched titles.
+- **Side chats & draft mobility**: Create and send explicit side conversations without touching the parent while keeping local side-chat authority bound to an eligible parent; move rich project drafts to known-empty local destinations, list unsent project drafts in sidebar shortcut order, move edited queued messages into the stash, allow explicit queued sends while a provider is stopping, and preserve queued messages while worktrees initialize or providers are disabled.
+- **Sidebar & timeline polish**: Reveal programmatically selected conversations in the visible sidebar, keep older settled title matches discoverable beyond the sidebar quota, clear sidebar multi-selection with `Escape` without stealing modal focus, route active question digits before timeline typing, keep plan cards anchored across layout reflows, and apply reviewed prompts to the open empty draft.
+
+#### Integrated Terminal & External Editors
+- **Click terminal compiler diagnostics to open source**: Click file paths with line/column coordinates in terminal output to open the exact local source location in the inspector.
+- **Selected terminal output as draft references**: Send selected terminal output directly as scoped local composer draft references.
+- **Configurable shell & focus reliability**: Honor `LIBERCODE_TERMINAL_SHELL` on macOS, Linux, and Windows (applying `-l` only to known Unix shells on macOS), dispose terminal attachment cancellation tokens while sending idle typing synchronously, interrupt in-progress pastes on their own session, retire exited default terminals only from their owning conversation, restore drawer focus when revisiting conversations, return focus to the editor after closing remembered terminals, and cancel delayed terminal focus when returning to the Composer.
+- **Linux Zed & remote SSH editors**: Support opening workspaces in Zed on Linux, open bound SSH workspaces in native remote editors while keeping saved SSH logins separate from IntelliJ hosts, and exclude stale LiberCode AppImage entries from child search paths.
+
+#### Claude, Codex, Pi, ACP & MCP Orchestration
+- **Claude parity upgrades**: Compact native Claude history without consuming the composer draft, parse/restore Claude task checklists and sync updates from confirmed local child tasks, apply a selected Claude model before guiding an active session, carry explicit skill and file context across split inputs, show cold resume refusals without altering the source thread, and scope stale-context guidance to the exact current composer.
+- **Codex, Pi & ACP improvements**: Stop the exact acknowledged Codex turn once started, enforce exact Fast-steer admission, continue confirmed Codex sessions only on explicit request, retire parked connections and fence older instance leases, decouple context-window capacity corrections from counter deduplication, expand local Pi skills without mutating authored prompts, retain trusted ACP terminal exit codes with silent prompt retirement/resume, and recognize Antigravity version prefixes.
+- **MCP catalog & error hardening**: Bound public MCP errors to 1,000 runes while keeping catalog diagnostics internal, summarize unfiltered `orchestrator_capabilities` without dropping favorites or pinned choices, expose explicit model fast mode in the read-only catalog, and return status receipts on `t3_thread_list` only for caller-owned children.
+
+#### Startup Recovery, Schedules & Auto-Updater
+- **Non-destructive startup recovery & storage preflight**: Reuse a single read connection for desktop database initialization preflight, offer non-destructive recovery for expected local startup storage failures, recover valid local history beside unreadable entries, and tolerate unreadable `SettledAt` timestamps.
+- **Schedules & update UX**: Preserve explicit reasoning effort when authoring schedules on the same model, clean only schedules still bound to permanently deleted conversations, retain update notices for the same download digest, report cancel progress accurately, keep legacy release notes identifiable, and make sent attachment snapshot names portable.
+
 ## 0.1.40
 
 ### 中文
