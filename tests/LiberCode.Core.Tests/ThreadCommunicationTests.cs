@@ -162,6 +162,51 @@ public sealed class ThreadCommunicationTests
     }
 
     [Fact]
+    public async Task McpThreadListIncludesTheStatusIdOfAnOwnedActiveChildOnly()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var owner = engine.CreateThread("project:a", "A", "Owner", _model);
+        var other = engine.CreateThread("project:a", "A", "Other owner", _model);
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hold = new TaskCompletionSource<DelegationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        using var coordinator = new DelegationCoordinator(engine, (_, token) =>
+        {
+            if (Interlocked.Increment(ref calls) == 2) running.TrySetResult();
+            return hold.Task.WaitAsync(token);
+        });
+        try
+        {
+            var own = Start(owner);
+            var foreign = Start(other);
+            await running.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var communication = new ThreadCommunicationTools(_ => Task.FromResult<IReadOnlyList<ThreadRecord>>(
+                [owner, other, engine.GetThread(own.ChildThreadId!)!, engine.GetThread(foreign.ChildThreadId!)!]),
+                (_, _) => throw new InvalidOperationException("The fixture does not send anything."), new ThreadMailbox(engine));
+            var server = new OrchestratorMcpServer(engine, coordinator, () => [],
+                new(owner, "fixture-read", Path.GetTempPath()), communication);
+            using var page = await CallAsync(server, "t3_thread_list", new { includeSubagents = true });
+            var rows = page.RootElement.GetProperty("threads").EnumerateArray().ToArray();
+            var ownRow = Assert.Single(rows, row => row.GetProperty("threadId").GetString() == own.ChildThreadId);
+            Assert.True(ownRow.TryGetProperty("taskId", out var field),
+                "A listing row for an owned active child includes the accepted task status ID.");
+            var fromList = field.GetString();
+            Assert.Equal(own.TaskId, fromList);
+            using var status = await CallAsync(server, "task_status", new { taskId = fromList });
+            Assert.Equal(own.ChildThreadId, status.RootElement.GetProperty("childThreadId").GetString());
+            var foreignRow = Assert.Single(rows, row => row.GetProperty("threadId").GetString() == foreign.ChildThreadId);
+            Assert.False(foreignRow.TryGetProperty("taskId", out _));
+            Assert.False(Assert.Single(rows, row => row.GetProperty("threadId").GetString() == owner.ThreadId)
+                .TryGetProperty("taskId", out _));
+        }
+        finally { hold.TrySetResult(new DelegationResult(DelegatedTaskState.Completed, null)); }
+
+        DelegatedTaskRecord Start(ThreadRecord thread) => coordinator.Start(new(thread, "fixture-run",
+            Path.GetTempPath(), _model, "inert deterministic item", "Fixture task", DelegationIsolation.Shared,
+            thread.RuntimeMode, thread.InteractionMode, WakeParent: false));
+    }
+
+    [Fact]
     public async Task McpThreadListFiltersUnexpiredSnoozesAcrossProjects()
     {
         var directory = Directory.CreateTempSubdirectory("libercode-mcp-snoozed-");

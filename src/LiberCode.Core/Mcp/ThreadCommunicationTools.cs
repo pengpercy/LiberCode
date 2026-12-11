@@ -88,7 +88,7 @@ public sealed partial class OrchestratorMcpServer
                     using var buffer = new MemoryStream();
                     using (var json = new Utf8JsonWriter(buffer))
                         WriteThread(json, thread, delivery, boundTitle: true, snoozed: isSnoozed,
-                            projectedStatus: state, titleLimit: limitForTitle);
+                            projectedStatus: state, titleLimit: limitForTitle, includeOwnedTaskId: true);
                     return Encoding.UTF8.GetString(buffer.ToArray());
                 }
                 var row = Row(1_024);
@@ -331,7 +331,8 @@ public sealed partial class OrchestratorMcpServer
         char.IsHighSurrogate(text[index - 1]) && char.IsLowSurrogate(text[index]);
 
     private void WriteThread(Utf8JsonWriter json, ThreadRecord thread, ThreadDelivery? latest,
-        bool boundTitle = false, bool? snoozed = null, ThreadStatus? projectedStatus = null, int titleLimit = 1_024)
+        bool boundTitle = false, bool? snoozed = null, ThreadStatus? projectedStatus = null, int titleLimit = 1_024,
+        bool includeOwnedTaskId = false)
     {
         json.WriteStartObject();
         json.WriteString("threadId", thread.ThreadId);
@@ -349,7 +350,12 @@ public sealed partial class OrchestratorMcpServer
         json.WriteBoolean("settled", thread.IsSettled);
         json.WriteBoolean("pinned", thread.IsPinned);
         if (snoozed is { } isSnoozed) json.WriteBoolean("snoozed", isSnoozed);
-        json.WriteString("parentThreadId", delegations.FindByChild(thread.ThreadId)?.ParentThreadId);
+        var task = delegations.FindByChild(thread.ThreadId);
+        json.WriteString("parentThreadId", task?.ParentThreadId);
+        // A visible conversation is not necessarily an owned task. Only
+        // expose the lookup receipt for the requesting thread's live child.
+        if (includeOwnedTaskId && task is { IsActive: true } && task.ParentThreadId == scope.Parent.ThreadId)
+            json.WriteString("taskId", task.TaskId);
         json.WriteNumber("itemCount", thread.Turns.Count * 2L);
         json.WriteEndObject();
     }
