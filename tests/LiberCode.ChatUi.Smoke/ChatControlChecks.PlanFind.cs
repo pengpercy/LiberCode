@@ -52,8 +52,15 @@ internal static partial class ChatControlChecks
             WaitFor(() => ProposalText()?.Text is { } collapsed && !collapsed.Contains(hidden, StringComparison.Ordinal),
                 "clearing Find restores the proposal's manual collapsed state");
             var scroll = timeline.FindControl<ScrollViewer>("MessageScroll")!;
-            scroll.ScrollToEnd();
-            Pump(290);
+            // Use the real timeline action: a direct ScrollViewer setter can
+            // race the final virtualized layout pass after closing Find.
+            if (timeline.FindControl<Border>("ScrollLatest") is { IsEffectivelyVisible: true, Child: Button latest })
+                Click(window, latest);
+            else
+                scroll.ScrollToEnd();
+            WaitFor(() => scroll.ScrollBarMaximum.Y > 0 &&
+                Math.Abs(scroll.Offset.Y - scroll.ScrollBarMaximum.Y) <= 2,
+                "the native timeline establishes a true scrolling tail after closing Find");
             var before = ProposalCard()!;
             var top = before.TranslatePoint(default, scroll)!.Value.Y;
             var oldBottom = scroll.ScrollBarMaximum.Y;
