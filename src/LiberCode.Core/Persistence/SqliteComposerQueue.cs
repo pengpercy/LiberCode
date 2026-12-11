@@ -334,6 +334,25 @@ public sealed partial class SqliteOrchestrationEngine
         return true;
     }
 
+    public bool MatchesUnclaimedComposerPromptForEdit(StoredComposerPrompt expected)
+    {
+        if (expected.Id == Guid.Empty || expected.Claimed) return false;
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT q.payload_json
+            FROM composer_queue q JOIN threads t ON t.thread_id = q.thread_id
+            WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 0
+              AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
+            """;
+        cmd.Parameters.AddWithValue("$thread", expected.ThreadId);
+        cmd.Parameters.AddWithValue("$id", expected.Id.ToString("N"));
+        return cmd.ExecuteScalar() is string payload &&
+            DecodeComposerPrompt(payload, expected.ThreadId, expected.Id) is { } content &&
+            SameComposerPromptContent(content, expected);
+    }
+
     private static bool SameComposerPromptContent(StoredComposerPrompt stored, StoredComposerPrompt expected) =>
         stored.Text == expected.Text && stored.Selection == expected.Selection &&
         stored.RuntimeCeiling == expected.RuntimeCeiling && stored.InteractionCeiling == expected.InteractionCeiling &&

@@ -298,6 +298,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             DismissComposerSuggestions();
             _suggestionText = null;
             _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+            SuspendQueuedPromptEdit(oldValue?.ThreadId);
             RestoreComposerDraft(oldValue?.ThreadId ?? ProjectDraftId, newValue?.ThreadId ?? ProjectDraftId);
 
             foreach (var turn in ActiveTurns)
@@ -313,6 +314,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (newValue is null && IsModelPickerOpen) RefreshPicker();
             RefreshSidebarAfterSelection();
             NotifyQueue();
+            TryResumeQueuedPromptEdit();
             ResetAgentPages();
             RefreshAgentRuns();
         }

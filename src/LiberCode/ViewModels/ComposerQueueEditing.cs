@@ -212,6 +212,54 @@ public sealed partial class MainWindowViewModel
         AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
     }
 
+    private sealed record SuspendedQueuedEdit(QueuedPrompt Prompt, string Text, ProjectModelOption? Route);
+    private readonly Dictionary<string, SuspendedQueuedEdit> _suspendedQueuedEdits = new(StringComparer.Ordinal);
+
+    private void SuspendQueuedPromptEdit(string? outgoing)
+    {
+        if (_queueEdit is not { } edit || edit.ThreadId != outgoing) return;
+        if (edit.Visit == _composerDraftVisit && !IsOrchestrationClosing &&
+            edit.Prompt is { NeedsReview: false, NeedsContentReview: false } && edit.Prompt.Submission.ThreadDelivery is null &&
+            _queues.TryGetValue(edit.ThreadId, out var queue) && queue.Contains(edit.Prompt))
+        {
+            if (_suspendedQueuedEdits.Count >= 32 && !_suspendedQueuedEdits.ContainsKey(edit.ThreadId))
+                _suspendedQueuedEdits.Remove(_suspendedQueuedEdits.Keys.First());
+            _suspendedQueuedEdits[edit.ThreadId] = new(edit.Prompt, QueuedEditText, QueuedEditRouteChoice);
+        }
+        CancelQueuedPromptEdit();
+    }
+
+    private void TryResumeQueuedPromptEdit()
+    {
+        if (_queueEdit is not null || ActiveThread is not { } owner ||
+            !_suspendedQueuedEdits.Remove(owner.ThreadId, out var saved) || IsOrchestrationClosing ||
+            !CanWriteMainConversation || IsSavingCurrentComposerQueue || !QueuedPrompts.Contains(saved.Prompt)) return;
+        if (PersistentEngine is { } store)
+        {
+            var expected = ToStoredPrompt(owner.ThreadId, saved.Prompt);
+            if (expected.ReplyTurnId is null && saved.Prompt.SavedQueueReplyKey is { } key)
+                expected = expected with { ReplyTurnId = key };
+            try { if (!store.MatchesUnclaimedComposerPromptForEdit(expected)) return; }
+            catch (DbException) { return; }
+        }
+        OpenQueuedPromptEditor(owner.ThreadId, saved.Prompt);
+        // A prior visit cannot establish that the main draft stayed empty.
+        _queueEdit = _queueEdit! with { EmptyDraft = false };
+        QueuedEditText = saved.Text;
+        if (saved.Route is { Selection: { } route } priorChoice)
+        {
+            if (QueuedEditRouteChoices.FirstOrDefault(option => option.Selection == route) is { } choice)
+                QueuedEditRouteChoice = choice;
+            else
+            {
+                // Keep the authored choice visible. Explicit Save checks a fresh
+                // catalogue and will require a valid replacement if unavailable.
+                QueuedEditRouteChoices = [.. QueuedEditRouteChoices, priorChoice];
+                QueuedEditRouteChoice = priorChoice;
+            }
+        }
+    }
+
     private void RefreshQueuedPromptEditor()
     {
         if (_queueEdit is { } edit)

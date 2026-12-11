@@ -292,6 +292,11 @@ if (only == "native-side-chat-inheritance")
     ChatControlChecks.SideChatInheritance();
     return 0;
 }
+if (only == "native-queued-edit-return")
+{
+    ChatControlChecks.NativeQueuedEditReturn();
+    return 0;
+}
 if (only == "native-queued-edit-provider-route")
 {
     ChatControlChecks.NativeQueuedEditProviderRoute();
