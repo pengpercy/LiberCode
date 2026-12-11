@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using LiberCode.Core.Diagnostics;
 
@@ -251,15 +252,39 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         string directory, string executable, IReadOnlyList<string> args, string? input,
         IReadOnlyDictionary<string, string>? environment, CancellationToken token)
     {
+        var start = BuildLocalStartInfo(directory, executable, args, environment, OperatingSystem.IsWindows());
+        return RunProcessAsync(start, input, token);
+    }
+
+    internal static ProcessStartInfo BuildLocalStartInfo(string directory, string executable, IReadOnlyList<string> args,
+        IReadOnlyDictionary<string, string>? environment, bool windows)
+    {
         var start = new ProcessStartInfo(executable) { WorkingDirectory = directory };
         var fileName = Path.GetFileName(executable);
-        if (fileName.Equals("git", StringComparison.OrdinalIgnoreCase) ||
-            fileName.Equals("git.exe", StringComparison.OrdinalIgnoreCase))
-            ClearInheritedGitRepositorySelectors(start.Environment);
+        var git = fileName.Equals("git", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("git.exe", StringComparison.OrdinalIgnoreCase);
+        if (git) ClearInheritedGitRepositorySelectors(start.Environment);
         foreach (var arg in args) start.ArgumentList.Add(arg);
         if (environment is not null)
             foreach (var (key, value) in environment) start.Environment[key] = value;
-        return RunProcessAsync(start, input, token);
+        if (git && windows) EnableWindowsGitLongPaths(start.Environment);
+        return start;
+    }
+
+    private static void EnableWindowsGitLongPaths(IDictionary<string, string?> environment)
+    {
+        // Append to the declared Git configuration, not to any stale
+        // variables left beyond the active count. Leave malformed existing
+        // counts untouched so Git still reports the original configuration error.
+        const string countKey = "GIT_CONFIG_COUNT";
+        var count = 0;
+        if (environment.TryGetValue(countKey, out var raw) &&
+            (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out count) || count == int.MaxValue))
+            return;
+        var slot = count.ToString(CultureInfo.InvariantCulture);
+        environment["GIT_CONFIG_KEY_" + slot] = "core.longpaths";
+        environment["GIT_CONFIG_VALUE_" + slot] = "true";
+        environment[countKey] = (count + 1).ToString(CultureInfo.InvariantCulture);
     }
 
     internal static void ClearInheritedGitRepositorySelectors(IDictionary<string, string?> environment)

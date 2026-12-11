@@ -9038,7 +9038,7 @@ c7006aecfe670789	apps/server/src/vcs/GitVcsDriverCore.test.ts	8410	partial_verif
 e3c7637a735b206d	apps/server/src/vcs/GitVcsDriverCore.test.ts	8895	partial_verified		GitPublicationWorkflow 区分远端与基分支；未证明发布保留本地和远端基准并记基准来源供 Changes 使用。
 db75d60423208203	apps/server/src/vcs/GitVcsDriverCore.test.ts	9357	partial_verified		GitQuickPublication 计划及回执有明确目标；未覆盖指定次远端时设置上游并保证默认远端无该分支。
 90e1ddec7260226a	apps/server/src/vcs/GitVcsDriverCore.test.ts	9393	gap_confirmed		GitQuickPublication 对发布远端和跟踪上游不同直接拒绝；不支持选择单独发布远端同时保留原跟踪上游。
-2d2ba788f79b5edd	apps/server/src/vcs/GitVcsDriverCore.test.ts	9473	gap_confirmed		ProjectMachine 通用进程包装无 Windows Git 长路径配置叠加。
+2d2ba788f79b5edd	apps/server/src/vcs/GitVcsDriverCore.test.ts	9473	verified	T3WindowsGitLongPathTests.HostGitConfigurationKeepsInheritedNameAndOnlyOverridesLongPathsOnWindows	与上游同一组继承配置，真实 Git 在模拟 Windows 平台时读到 core.longpaths=true 及原 user.name，忽略 GIT_CONFIG_COUNT 之外旧值；Linux 路径不改变设置。未声称运行 Windows 路径系统测试。
 27305725e7707e93	apps/server/src/vcs/GitVcsDriverCore.test.ts	2126	partial_verified		ProjectMachine 取消时清理进程树；无普通停止不应答后仍无迟到副作用的超时夹具。
 9b0f3fa84ff00c96	apps/server/src/vcs/GitVcsDriverCore.test.ts	2164	gap_confirmed		GitWorkspaceService 部分异常路径会转入标准错误；未见只保留退出码和诊断长度而不带参数或原始错误的边界。
 9b05a175a866fc29	apps/server/src/vcs/GitVcsDriverCore.test.ts	1256	gap_confirmed		GitWorkspaceService 有独立差异查询；未见当前分支拉取结果同时保证不扫描工作树的契约。
