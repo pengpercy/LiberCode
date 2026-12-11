@@ -369,7 +369,7 @@ public sealed partial class MainWindowViewModel
                         (!IsTerminalOpen && !(IsRightPanelOpen && IsInspectorTerminal)) ||
                         !Directory.Exists(target.Path))
                         return null;
-                    var opened = CreateDetachedTerminal();
+                    var opened = CreateDetachedTerminal(retireWithOwnerDrawer: IsTerminalOpen && !IsInspectorTerminal);
                     ActiveTerminal = opened;
                     return opened;
                 }, DispatcherPriority.Normal, token);
@@ -406,6 +406,6 @@ public sealed partial class MainWindowViewModel
         if (Terminals.LastOrDefault(CanReuse) is { } matching)
             ActiveTerminal = matching;
         else
-            CreateTerminal();
+            CreateTerminal(retireWithOwnerDrawer: IsTerminalOpen && !IsInspectorTerminal);
     }
 }

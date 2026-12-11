@@ -560,7 +560,7 @@ fa62336aec7ca4f3	apps/web/src/components/ThreadNotificationCoordinator.logic.tes
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
 f5b27ba095b14a48	apps/web/src/components/ThreadStatusIndicators.test.ts	108	partial_verified	sidebar-title	普通会话不会由标题误附加示例 PR；非跨分支绑定与校验。
-627c129d14e6d173	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	406	gap_confirmed	-	未证明快速切换后的退出终端关闭只作用于原会话。
+627c129d14e6d173	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	406	verified	native-drawer-terminal-exit-owner	真实本地终端退出滞后送达：快速切换到同 ID 会话后仅关闭原终端；当前终端保留，已移到检查器的原终端输出不被清除。
 a9f636bf6968a1ab	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	425	partial_verified	-	原生支持终端焦点，快捷键优先级窗口契约不同。
 f6a48551e7c6ad66	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	460	gap_confirmed	-	未确认相同环境中的目标路径才激活。
 73034996a78a1bcd	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	565	gap_confirmed	-	没有绑定原进程的分块粘贴。
