@@ -259,7 +259,7 @@
                                         <StackPanel Classes="userMessageActions" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
                                             <TextBlock Text="{Binding UserMessageTimestamp}" Classes="muted mono" FontSize="10"
                                                        ToolTip.Tip="{Binding UserMessageTimestampTooltip}" VerticalAlignment="Center" />
-                                            <Button Classes="ghost tool metaAction" Click="ForkToEditPrompt" IsVisible="{Binding CanRefillPrompt}"
+                                            <Button Classes="ghost tool metaAction" Click="ForkToEditPrompt" IsVisible="{Binding CanEditPrompt}"
                                                     ToolTip.Tip="{local:UiString '在新分叉中编辑'}"
                                                     AutomationProperties.Name="{local:UiString '在新分叉中编辑'}">
                                                 <local:SymbolIcon Classes="icon" IconKey="WorkSquarePenIcon" Width="12" Height="12" />

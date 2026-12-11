@@ -94,7 +94,7 @@ public sealed partial class MainWindowViewModel
     internal bool CanForkForPromptEdit(ChatTurnViewModel turn) =>
         PersistentEngine is not null && ActiveThread is not null && CanWriteMainConversation && !HasProviderQuestion && !IsOverlayOpen &&
         !IsModelPickerOpen && !HasPendingPreviewAction && !_creatingThread && !_savingComposerQueue &&
-        !turn.IsLive && ActiveTurns.Contains(turn) && ComposerPromptHistory.CanRecall(turn.Record);
+        turn.CanEditPrompt && ActiveTurns.Contains(turn);
 
     internal bool ForkForPromptEdit(ChatTurnViewModel turn, string originalThreadId)
     {

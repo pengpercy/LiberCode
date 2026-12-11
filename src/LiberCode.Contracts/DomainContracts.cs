@@ -230,7 +230,11 @@ public sealed record ChatTurnRecord(
     IReadOnlyList<InlineFileReference> ReferencedFiles,
     IReadOnlyList<MessageAttachment>? Attachments = null,
     TurnExecutionInfo? Execution = null, IReadOnlyList<TurnNotice>? Notices = null, TurnWorkLog? WorkLog = null,
-    TurnReplyReference? ReplyTo = null);
+    TurnReplyReference? ReplyTo = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsInherited { get; init; }
+}
 
 public sealed record ThreadRecord(
     string ThreadId,

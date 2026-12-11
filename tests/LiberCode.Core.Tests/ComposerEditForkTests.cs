@@ -113,5 +113,36 @@ public sealed class ComposerEditForkTests : IDisposable
         Assert.Equal(first.UserMessage, writer.ReadComposerDraft(fork.ThreadId));
     }
 
+    [Fact]
+    public void InheritedPromptsCannotForkAgainButFirstNewPromptIsEditableAfterReopening()
+    {
+        var database = Path.Combine(_fixture.FullName, "threads.db");
+        var model = new ModelSelection("codex", ProviderDriverKind.Codex, "model", "");
+        string responseForkId, editForkId, localId;
+        using (var writer = new SqliteOrchestrationEngine(database))
+        {
+            var source = writer.CreateThread("project", "Project", "Source", model);
+            var prior = writer.AppendTurn(source.ThreadId, "copied question", "earlier reply", model);
+            var selected = writer.AppendTurn(source.ThreadId, "selected question", "later reply", model);
+            responseForkId = writer.ForkThread(source.ThreadId, "Response fork", prior.TurnId).ThreadId;
+            editForkId = Assert.IsType<ThreadRecord>(writer.TryCreateComposerEditFork(
+                source.ThreadId, selected.TurnId, selected.UserMessage, "Prompt fork")).ThreadId;
+            localId = writer.AppendTurn(responseForkId, "first local question", "new reply", model).TurnId;
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(database);
+        foreach (var forkId in new[] { responseForkId, editForkId })
+        {
+            var inherited = reopened.GetThread(forkId)!.Turns[0];
+            Assert.Equal("copied question", inherited.UserMessage);
+            Assert.Null(reopened.TryCreateComposerEditFork(forkId, inherited.TurnId, inherited.UserMessage,
+                "Inherited prompt must remain read only"));
+        }
+        var firstLocal = Assert.IsType<ThreadRecord>(reopened.TryCreateComposerEditFork(
+            responseForkId, localId, "first local question", "Editable local prompt"));
+        Assert.Equal("first local question", reopened.ReadComposerDraft(firstLocal.ThreadId));
+        Assert.Equal("copied question", Assert.Single(firstLocal.Turns).UserMessage);
+    }
+
     public void Dispose() => _fixture.Delete(recursive: true);
 }

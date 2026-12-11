@@ -4076,3 +4076,5 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 - Both preparing and starting now find the real native Preparing state without redefining the existing starting wire label or returning running rows.
 
 - W595：再次检查且验证到同一份官方缓存包时，保留此前安全安装拒绝的提示；同版本更换摘要或换版本时清除。原生回归使用本地惰性包和模拟发布响应，不执行真实安装，也不等同上游状态接口。
+
+- W596：新建分叉时持久化继承历史标记，关闭继承提示的编辑分叉入口；读、复制及回填不受影响，首条本地提示照常可编辑。旧数据不猜测来源，未覆盖上游 Git 还原索引。
