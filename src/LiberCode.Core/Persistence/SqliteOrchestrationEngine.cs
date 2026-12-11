@@ -578,12 +578,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     SELECT t.rowid AS thread_rowid, t.updated_at, MIN(f.rowid) AS match_rowid
                     FROM threads_fts f
                     JOIN threads t ON t.thread_id = f.thread_id
-                    WHERE threads_fts MATCH $q
+                    WHERE threads_fts MATCH $q AND json_valid(t.payload_json)
                     GROUP BY t.rowid, t.updated_at
                     ORDER BY t.updated_at DESC, match_rowid
                     LIMIT 50
                 )
-                SELECT t.payload_json, m.updated_at
+                SELECT t.payload_json, m.updated_at, t.thread_id
                 FROM top_matches m
                 JOIN threads t ON t.rowid = m.thread_rowid
                 ORDER BY m.updated_at DESC, m.match_rowid;
@@ -593,9 +593,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             var results = new List<ThreadRecord>();
             while (reader.Read())
             {
-                var rec = ReadThread(reader);
-                if (rec is not null)
-                    results.Add(rec);
+                try
+                {
+                    if (ReadThread(reader) is { Turns: not null } rec && rec.ThreadId == reader.GetString(2))
+                        results.Add(rec);
+                }
+                catch (JsonException) { /* Malformed stored shapes are not searchable results. */ }
             }
             return results;
         }
