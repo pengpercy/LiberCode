@@ -7,6 +7,7 @@ public enum WorktreeDiscoveryFailure { NotARepository, Unavailable }
 public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null)
 {
     public WorktreeDiscoveryFailure? DiscoveryFailure { get; init; }
+    public string? ConflictingBranch { get; init; }
 }
 
 public sealed class WorktreeManager(ProjectMachine? machine = null)
@@ -95,6 +96,15 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             var branchSlug = GitNamingPolicy.FormatGeneratedBranchName(safeBranch).Replace('/', '-');
             var repositoryDirectory = _machine.Resolve(repository, root);
             targetPath = _machine.Resolve($"{branchSlug}-{Guid.NewGuid().ToString("N")[..16]}", repositoryDirectory);
+        }
+        if (!existingBranch)
+        {
+            var branchRef = await ReadGitAsync(gitRoot, ["show-ref", "--verify", "--quiet", $"refs/heads/{safeBranch}"], ct);
+            if (branchRef.ExitCode == 0)
+                return new(false, targetPath, safeBranch, $"Branch \"{safeBranch}\" already exists. Choose another name.")
+                    { ConflictingBranch = safeBranch };
+            if (branchRef.ExitCode != 1)
+                return new(false, targetPath, safeBranch, "Could not verify whether the requested Git branch exists.");
         }
         await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
         if ((await _machine.EntryAsync(targetPath, ct)).Exists)
