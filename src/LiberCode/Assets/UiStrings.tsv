@@ -2096,3 +2096,8 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 正在接收对象：{0}%	Receiving objects: {0}%
 正在统计 Git 对象…	Counting Git objects…
 克隆已取消。	Clone canceled.
+无法打开工作区	Could not open the workspace
+工作区数据库正在被占用。释放数据库锁后重试。	The workspace database is locked. Release the database lock and try again.
+当前版本无法打开此工作区数据库。请使用与该数据库兼容的 LiberCode 版本。	This version cannot open the workspace database. Use a compatible version of LiberCode.
+无法读取或写入工作区数据库。请检查本机存储和访问权限后重试。	Could not read or write the workspace database. Check local storage and access permissions, then try again.
+重试	Retry

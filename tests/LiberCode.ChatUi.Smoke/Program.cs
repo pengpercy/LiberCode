@@ -322,6 +322,16 @@ if (only == "native-clone-progress")
     ChatControlChecks.NativeCloneProgress();
     return 0;
 }
+if (only == "native-desktop-startup-recovery")
+{
+    ChatControlChecks.DesktopStartupRecovery();
+    return 0;
+}
+if (only == "native-desktop-startup-incompatible")
+{
+    ChatControlChecks.DesktopStartupIncompatible();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
