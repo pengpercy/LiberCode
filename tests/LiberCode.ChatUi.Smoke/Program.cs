@@ -424,6 +424,11 @@ if (only == "native-thread-pr-row-status")
     ChatControlChecks.T3NativeThreadDetailsPrRowStatus();
     return 0;
 }
+if (only == "native-remote-workspace-editors")
+{
+    ChatControlChecks.NativeRemoteWorkspaceEditors();
+    return 0;
+}
 if (only == "native-editor-picker-labels")
 {
     ChatControlChecks.T3EditorPickerLabels();

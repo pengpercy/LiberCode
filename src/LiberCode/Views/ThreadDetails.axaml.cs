@@ -51,7 +51,7 @@ public partial class ThreadDetails : UserControl
     private void SelectEditor(object? sender, RoutedEventArgs args)
     {
         if (sender is Button { Content: string editor } && DataContext is MainWindowViewModel workspace)
-            workspace.DetailsEditor = editor;
+            workspace.SelectDetailsEditor(editor);
         EditorDropdownButton.Flyout?.Hide();
     }
 

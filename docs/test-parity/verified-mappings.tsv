@@ -8408,7 +8408,7 @@ f20e860616b09951	apps/web/src/browser/BrowserProfileReporter.test.ts	20	gap_conf
 11ac725687c3892c	apps/web/src/openVsxThemes.test.ts	379	gap_confirmed		冻结 :390–409 拒绝 SHA-256 不符的 Open VSX 主题；App.ResolveDeviceTheme 仅选内置主题，UpdateService 的摘要校验不适用于主题包。
 4fc9c3df4c4008d9	apps/web/src/remoteOpen.test.ts	41	partial_verified		冻结 :43–50 将回环主连接解析为本地编辑器模式；ThreadDetailsViewModel.OpenWorkspaceInEditor 可启动本地编辑器，但不接收主连接 URL 或按回环选择模式。
 1ca52bbddb6ad3d6	apps/web/src/remoteOpen.test.ts	53	gap_confirmed		冻结 :55–65 对非回环连接返回远程编辑链接及主机元数据；InspectorPreview.RefreshLiveInspector 对远程项目只显示 SSH 提示，本地编辑入口无链接模式。
-e786558294a814b1	apps/web/src/remoteOpen.test.ts	68	gap_confirmed		InspectorPreview.cs:69–83 对远程项目显示 SSH 提示；OpenPathInConfiguredEditor 只接收本地路径，无保留 SSH 别名并生成远程编辑器链接的分支。
+e786558294a814b1	apps/web/src/remoteOpen.test.ts	68	verified	native-remote-workspace-editors	实际桌面详情按钮、注册的 sol SSH 别名，用 VS Code、Zed 及 IDEA 生成与冻版逐字相同的三条 URI（不追加用户名）。解绑后即使本机同路径存在也不调用本地编辑器或打开远端。只验证 URI 交接，不连接 SSH。
 2044e2efc2718c58	apps/web/src/remoteOpen.test.ts	148	gap_confirmed		OpenPathInConfiguredEditor 仅处理本地路径，不生成远程 URI，也没有仅为 VS Code 系列已确认文件附带位置的规则。
 61109dd901075992	apps/web/src/state/primaryEnvironment.test.ts	31	gap_confirmed		T3 无主连接时从目录选择共享桌面应用数据目录的后台服务；InitializeProviderDevices 固定插入本机设备，没有后台身份回退。
 89507e5781852a1c	apps/web/src/state/primaryEnvironment.test.ts	38	partial_verified		IsRemoteProvider 和 ExecutionEnvironmentRoute.Resolve 区分本机与已登记远端，但不联合使用 T3 的桌面主机标识、浏览器回环 URL 和连接目标。

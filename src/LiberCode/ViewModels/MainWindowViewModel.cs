@@ -285,6 +285,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            NotifyDetailsEditorScopeChanged();
             CloseWorkspaceTextCreation();
             OnPropertyChanged(nameof(CanCreateWorkspaceText));
             Settings.DevicePairing.ScopeChanged();

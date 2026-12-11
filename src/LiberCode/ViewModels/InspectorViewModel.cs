@@ -413,7 +413,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsEditorLabel))]
     private string _detailsEditor = "VS Code";
-    public string DetailsEditorLabel => string.Format(UiText.T("在 {0} 中打开"), DetailsEditor);
+    public string DetailsEditorLabel => string.Format(UiText.T("在 {0} 中打开"), DetailsEffectiveEditor);
 
     public bool ShowThreadHeaderDetails => IsRightPanelOpen && !IsRightPanelMaximized;
     public bool IsInspectorGuide => ActiveRightPanelTab.Length == 0;

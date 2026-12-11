@@ -11,15 +11,18 @@ public sealed partial class MainWindowViewModel
 
     internal async Task RefreshExternalEditorChoicesAsync()
     {
+        if (IsDetailsRemoteEditor) return;
         var scan = ++_linuxZedScan;
         _linuxZedExecutable = null;
         OnPropertyChanged(nameof(CanChooseLinuxZed));
+        OnPropertyChanged(nameof(CanChooseDetailsZed));
         if (!OperatingSystem.IsLinux()) return;
 
         var result = await LinuxZedEditor.FindAsync(_hostLifetime.Token);
         if (scan != _linuxZedScan || _hostLifetime.IsCancellationRequested) return;
         _linuxZedExecutable = result;
         OnPropertyChanged(nameof(CanChooseLinuxZed));
+        OnPropertyChanged(nameof(CanChooseDetailsZed));
     }
 
     private async Task OpenInLinuxZedAsync(string path)
@@ -29,5 +32,6 @@ public sealed partial class MainWindowViewModel
         if (_linuxZedExecutable != executable || _hostLifetime.IsCancellationRequested) return;
         _linuxZedExecutable = null;
         OnPropertyChanged(nameof(CanChooseLinuxZed));
+        OnPropertyChanged(nameof(CanChooseDetailsZed));
     }
 }

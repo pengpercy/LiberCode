@@ -27,7 +27,7 @@ internal static partial class ChatControlChecks
             // smoke verifies visibility after a real, isolated executable scan.
             Require(chooser.Flyout is Flyout { Content: StackPanel items } &&
                 items.Children.OfType<Button>().Select(item => item.Content as string)
-                    .SequenceEqual(new[] { "VS Code", "Zed", "Rider", "Finder" }),
+                    .SequenceEqual(new[] { "VS Code", "Zed", "IntelliJ IDEA", "Rider", "Finder" }),
                 "the native chooser declares its editor captions without launching them");
             Require(!workspace.CanChooseLinuxZed,
                 "static preview does not run editor discovery to populate the optional Zed row");

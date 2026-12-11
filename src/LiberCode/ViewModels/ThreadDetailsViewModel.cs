@@ -309,6 +309,11 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenWorkspaceInEditor()
     {
+        if (IsDetailsRemoteEditor)
+        {
+            OpenBoundRemoteWorkspaceInEditor();
+            return;
+        }
         var root = InspectorWorkingDirectory;
         if (!string.IsNullOrWhiteSpace(root) && Directory.Exists(root))
             OpenPathInConfiguredEditor(root);
