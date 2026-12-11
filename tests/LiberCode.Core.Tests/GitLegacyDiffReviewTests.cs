@@ -69,6 +69,40 @@ public sealed class GitLegacyDiffReviewTests : IDisposable
         Assert.False(File.Exists(Path.Combine(directory, ".git", "FETCH_HEAD")));
     }
 
+    [Fact]
+    public async Task AddedAndDeletedSidesUseTheScopedCheckoutAndNeverOpenTheAbsentSide()
+    {
+        var repo = _checkout.FullName;
+        await Git("init", "-qb", "fixture");
+        await Git("config", "user.name", "Fixture");
+        await Git("config", "user.email", "fixture@example.invalid");
+        await Git("config", "commit.gpgsign", "false");
+        await Git("config", "core.hooksPath", Path.Combine(repo, ".git", "no-hooks"));
+        var folder = _checkout.CreateSubdirectory("project").FullName;
+        var deleted = Path.Combine(folder, "README.md");
+        await File.WriteAllTextAsync(deleted, "# test\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "outside.txt"), "outside baseline\n");
+        await Git("add", "--", ".");
+        await Git("commit", "-qm", "base");
+        var baseline = await Git("rev-parse", "HEAD");
+        File.Delete(deleted);
+        await File.WriteAllTextAsync(Path.Combine(folder, "added.ts"), "export const added = true;\n");
+        File.Delete(Path.Combine(repo, "outside.txt"));
+        var index = Path.Combine(repo, ".git", "index");
+        var before = await File.ReadAllBytesAsync(index);
+
+        var service = new GitWorkspaceService();
+        Assert.Equal(new GitDiffFileVersions("", "export const added = true;\n"),
+            await service.ReadWorkspaceDiffFileVersionsAsync(folder, repo, baseline, "project/added.ts",
+                sides: GitDiffVersionSides.Added));
+        Assert.Equal(new GitDiffFileVersions("# test\n", ""),
+            await service.ReadWorkspaceDiffFileVersionsAsync(folder, repo, baseline, "project/README.md",
+                sides: GitDiffVersionSides.Deleted));
+        Assert.Null(await service.ReadWorkspaceDiffFileVersionsAsync(folder, repo, baseline, "outside.txt",
+            sides: GitDiffVersionSides.Deleted));
+        Assert.Equal(before, await File.ReadAllBytesAsync(index));
+    }
+
     private async Task<string> Git(params string[] args)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));

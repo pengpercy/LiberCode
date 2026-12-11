@@ -222,6 +222,11 @@ if (only == "native-project-disabled-provider-queue")
     ChatControlChecks.NativeProjectDisabledProviderQueue();
     return 0;
 }
+if (only == "native-missing-git-diff-sides")
+{
+    ChatControlChecks.MissingGitDiffSides();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

@@ -25,8 +25,9 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     internal string? PreviewPath { get; }
     internal string? BaselineObject { get; }
     internal string? CheckoutRoot { get; }
-    public bool OffersFullVersions => PreviewPath is not null && BaselineObject is not null && CheckoutRoot is not null &&
-        !IsBinary && !PathIsWorkingDirectoryRelative && Status == "M" && (AddedLines > 0 || RemovedLines > 0);
+    internal string? FullVersionPath { get; }
+    public bool OffersFullVersions => FullVersionPath is not null && BaselineObject is not null && CheckoutRoot is not null &&
+        !IsBinary && (Status is "A" or "D" || Status == "M" && (AddedLines > 0 || RemovedLines > 0));
     public bool ShowsFullVersionsControl => OffersFullVersions && IsExpanded;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsFullVersions))]
@@ -76,7 +77,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     private bool _isExpanded;
 
     public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null,
-        string? checkoutRoot = null, string? baselineObject = null)
+        string? checkoutRoot = null, string? baselineObject = null, string? fullVersionPath = null)
     {
         Status = entry.Status;
         IsBinary = entry.IsBinary;
@@ -87,6 +88,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         PreviewPath = previewPath;
         CheckoutRoot = checkoutRoot;
         BaselineObject = baselineObject;
+        FullVersionPath = fullVersionPath;
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
@@ -518,9 +520,9 @@ public sealed partial class MainWindowViewModel
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
             var entries = snapshot.Entries;
-            var checkoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative)
-                ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token)
-                : null;
+            var needsCheckoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative) ||
+                snapshot.BaselineObject is not null && entries.Any(e => !e.IsGitLink && e.Status is "A" or "D");
+            var checkoutRoot = needsCheckoutRoot ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token) : null;
             var totalAdded = entries.Sum(e => e.AddedLines);
             var totalRemoved = entries.Sum(e => e.RemovedLines);
 

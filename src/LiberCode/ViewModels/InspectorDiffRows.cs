@@ -56,7 +56,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task ToggleDiffFileVersionsAsync(DiffFileGroupViewModel? row)
     {
-        if (row is not { OffersFullVersions: true, CheckoutRoot: { } checkout, BaselineObject: { } baseline } ||
+        if (row is not { OffersFullVersions: true, CheckoutRoot: { } checkout, BaselineObject: { } baseline, FullVersionPath: { } file } ||
             !row.IsExpanded || row.IsReadingFullVersions || _diffProjectionScope is not { } scope) return;
         var request = _diffRowsRequest;
         bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest && _diffProjectionScope == scope &&
@@ -74,8 +74,14 @@ public sealed partial class MainWindowViewModel
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            var sides = row.Status switch
+            {
+                "A" => GitDiffVersionSides.Added,
+                "D" => GitDiffVersionSides.Deleted,
+                _ => GitDiffVersionSides.Both
+            };
             var versions = await _gitWorkspace.ReadWorkspaceDiffFileVersionsAsync(scope.Directory, checkout, baseline,
-                row.RelativePath, timeout.Token);
+                file, timeout.Token, sides);
             if (StillCurrent())
             {
                 if (versions is not null) row.FullVersions = versions;
@@ -126,9 +132,12 @@ public sealed partial class MainWindowViewModel
             var entry = entries[i];
             // Resolve each Git path against its own origin without widening the local preview scope.
             var pathRoot = entry.PathIsWorkingDirectoryRelative ? directory : checkoutRoot;
-            var previewPath = entry.Status != "D" && !entry.IsGitLink && pathRoot is not null &&
+            var scopedPath = !entry.IsGitLink && pathRoot is not null &&
                 WorkspaceFilePreviewRoute.Resolve(entry.RelativePath, pathRoot, [directory]) is
                     { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved } ? resolved : null;
+            var previewPath = entry.Status == "D" ? null : scopedPath;
+            var versionPath = scopedPath is not null && checkoutRoot is not null
+                ? Path.GetRelativePath(checkoutRoot, scopedPath).Replace(Path.DirectorySeparatorChar, '/') : null;
             var previous = existing.TryGetValue((entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : null;
@@ -136,11 +145,11 @@ public sealed partial class MainWindowViewModel
             var expanded = previous?.IsExpanded ??
                 (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
-            desired[i] = previous is not null && Matches(previous, entry, previewPath, checkoutRoot, baselineObject)
+            desired[i] = previous is not null && Matches(previous, entry, previewPath, checkoutRoot, baselineObject, versionPath)
                 ? previous
                 : new DiffFileGroupViewModel(entry, expanded, previewPath,
                     previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'),
-                    checkoutRoot, baselineObject);
+                    checkoutRoot, baselineObject, versionPath);
         }
 
         var keep = desired.ToHashSet();
@@ -161,10 +170,11 @@ public sealed partial class MainWindowViewModel
     }
 
     private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath,
-        string? checkoutRoot, string? baselineObject)
+        string? checkoutRoot, string? baselineObject, string? versionPath)
     {
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
             row.IsNowExecutable != entry.IsNowExecutable || row.BaselineObject != baselineObject ||
+            !ProjectWorkspace.PathComparer.Equals(row.FullVersionPath, versionPath) ||
             !ProjectWorkspace.PathComparer.Equals(row.CheckoutRoot, checkoutRoot) ||
             !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
             row.AddedLines != entry.AddedLines ||

@@ -5,6 +5,7 @@ using LiberCode.Core.Preview;
 namespace LiberCode.Core.Git;
 
 public sealed record GitDiffFileVersions(string OldContents, string NewContents);
+public enum GitDiffVersionSides { Both, Added, Deleted }
 
 public sealed partial class GitWorkspaceService
 {
@@ -75,22 +76,51 @@ public sealed partial class GitWorkspaceService
         }
     }
 
-    /// <summary>Reads the pinned left side and the current project-scoped right side without writing the index.</summary>
+    /// <summary>Reads the present sides of the pinned diff without opening the absent side or writing the index.</summary>
     public async Task<GitDiffFileVersions?> ReadWorkspaceDiffFileVersionsAsync(string directory, string checkoutRoot,
-        string baselineObject, string relativePath, CancellationToken token = default)
+        string baselineObject, string relativePath, CancellationToken token = default,
+        GitDiffVersionSides sides = GitDiffVersionSides.Both)
     {
         if (!_machine.SupportsLosslessLocalOutput || !IsFullObjectId(baselineObject) ||
+            sides is not (GitDiffVersionSides.Both or GitDiffVersionSides.Added or GitDiffVersionSides.Deleted) ||
             string.IsNullOrEmpty(relativePath) || relativePath.Split('/').Any(part => part is "" or "." or ".." ||
                 part.Contains('\\') || part.Any(char.IsControl)) ||
             await GetRepositoryRootAsync(directory, token) is not { } actualRoot ||
-            !_machine.SamePath(checkoutRoot, actualRoot))
+            !_machine.SamePath(checkoutRoot, actualRoot) ||
+            WorkspaceFilePreviewRoute.Resolve(relativePath, checkoutRoot, [directory]) is not
+                { Kind: WorkspaceFilePreviewKind.File, Path: { } destination })
             return null;
 
-        if (WorkspaceFilePreviewRoute.Resolve(relativePath, checkoutRoot, [directory]) is not
-                { Kind: WorkspaceFilePreviewKind.File, Path: { } destination } ||
+        if (sides != GitDiffVersionSides.Deleted &&
             await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(destination, directory, [directory], token) is null)
             return null;
 
+        try
+        {
+            var oldText = "";
+            if (sides != GitDiffVersionSides.Added)
+            {
+                var old = await ReadReviewBaseBlobAsync(checkoutRoot, baselineObject, relativePath, token);
+                if (old is null) return null;
+                oldText = PreviewTextDecoder.Decode(old).Text;
+            }
+            if (sides == GitDiffVersionSides.Deleted) return new(oldText, "");
+
+            if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(destination, directory, [directory], token) is null)
+                return null;
+            using var input = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, FileOptions.Asynchronous);
+            if (input.Length > PreviewTextDecoder.MaximumBytes) return null;
+            var next = new byte[(int)input.Length];
+            await input.ReadExactlyAsync(next, token);
+            if (input.ReadByte() != -1) return null;
+            return new(oldText, PreviewTextDecoder.Decode(next).Text);
+        }
+        catch (InvalidDataException) { return null; }
+    }
+
+    private async Task<byte[]?> ReadReviewBaseBlobAsync(string checkoutRoot, string baselineObject,
+        string relativePath, CancellationToken token)
+    {
         var safe = new Dictionary<string, string>
         {
             ["GIT_OPTIONAL_LOCKS"] = "0",
@@ -106,21 +136,11 @@ public sealed partial class GitWorkspaceService
         if (tab < 0 || !string.Equals(row[(tab + 1)..], relativePath, StringComparison.Ordinal) ||
             row[..tab].Split(' ') is not [("100644" or "100755"), "blob", var blob] || !IsFullObjectId(blob))
             return null;
-
         var length = await _machine.RunAsync(checkoutRoot, "git", ["cat-file", "-s", blob], token, environment: safe);
         if (length.ExitCode != 0 || !int.TryParse(length.StdOut.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) ||
             size < 0 || size > PreviewTextDecoder.MaximumBytes) return null;
         var old = await _machine.RunLosslessLocalOutputAsync(checkoutRoot, "git", ["cat-file", "blob", blob], token, safe);
-        if (old.ExitCode != 0 || old.StdOut.Length != size) return null;
-        if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(destination, directory, [directory], token) is null)
-            return null;
-        using var input = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, FileOptions.Asynchronous);
-        if (input.Length > PreviewTextDecoder.MaximumBytes) return null;
-        var next = new byte[(int)input.Length];
-        await input.ReadExactlyAsync(next, token);
-        if (input.ReadByte() != -1) return null;
-        try { return new(PreviewTextDecoder.Decode(Encoding.Latin1.GetBytes(old.StdOut)).Text, PreviewTextDecoder.Decode(next).Text); }
-        catch (InvalidDataException) { return null; }
+        return old.ExitCode == 0 && old.StdOut.Length == size ? Encoding.Latin1.GetBytes(old.StdOut) : null;
     }
 
     private static bool IsFullObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
