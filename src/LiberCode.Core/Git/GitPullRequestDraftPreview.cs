@@ -1,0 +1,86 @@
+using System.Text;
+
+namespace LiberCode.Core.Git;
+
+public sealed record GitPullRequestDraftInputs(string BaseReference, string BaseCommit, string HeadCommit,
+    string CommitSummary, string DiffSummary, string DiffPatch, string ChangeRequestTemplate);
+
+public sealed partial class GitWorkspaceService
+{
+    /// <summary>Reads a configured local worktree range only. Does not refresh refs, ask a provider, or publish anything.</summary>
+    public async Task<GitPullRequestDraftInputs?> ReadConfiguredPullRequestDraftInputsAsync(string directory,
+        string? expectedHead = null, CancellationToken token = default)
+    {
+        if (_machine.IsRemote || !_machine.SupportsLosslessLocalOutput || !_machine.IsAbsolute(directory) ||
+            expectedHead is not null && !IsFullObjectId(expectedHead)) return null;
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromSeconds(8));
+        var ct = budget.Token;
+        const string template = ".github/pull_request_template.md";
+        const string heads = "refs/heads/", remotes = "refs/remotes/";
+        try
+        {
+            var start = await ObserveAsync();
+            if (start is not { } input) return null;
+            // Scope this preview to a real ancestor. A divergent upstream
+            // would require an explicitly specified merge-base policy.
+            if ((await RunReadOnlyComparisonAsync(input.Root,
+                ["merge-base", "--is-ancestor", input.BaseOid, input.HeadOid], ct)).ExitCode != 0) return null;
+            var commits = await ReadAsync(input.Root, 128 * 1024, "log", "--no-show-signature", "--no-notes", "--no-decorate",
+                "--format=%s", input.BaseOid + ".." + input.HeadOid, "--");
+            var filenames = await ReadAsync(input.Root, 256 * 1024, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+                "--no-renames", "--no-relative", "--submodule=short", "--name-only", "-z", input.BaseOid, input.HeadOid, "--");
+            var patch = await ReadCommitPatchAsync(input.Root, input.BaseOid, input.HeadOid, [], ct);
+            if (string.IsNullOrWhiteSpace(commits) || string.IsNullOrEmpty(filenames) || !filenames.EndsWith('\0') ||
+                string.IsNullOrEmpty(patch)) return null;
+            var names = filenames[..^1].Split('\0');
+            if (names.Any(name => name.Length == 0 || name.Any(char.IsControl))) return null;
+            var entry = await ReadAsync(input.Root, 1024, "--literal-pathspecs", "ls-tree", "-z", input.BaseOid, "--", template);
+            if (entry is null) return null;
+            var body = "";
+            if (entry.Length != 0)
+            {
+                var fields = entry.Split('\t');
+                if (fields is not [var metadata, ".github/pull_request_template.md\0"] ||
+                    metadata.Split(' ') is not ["100644" or "100755", "blob", var objectId] || !IsFullObjectId(objectId) ||
+                    objectId.Length != input.BaseOid.Length) return null;
+                var source = await ReadAsync(input.Root, 64 * 1024, "cat-file", "blob", objectId);
+                if (source is null || source.Contains('\0')) return null;
+                body = source;
+            }
+            return start == await ObserveAsync() ? new(input.BaseRef, input.BaseOid, input.HeadOid,
+                commits.TrimEnd('\r', '\n'), string.Join('\n', names), patch, body) : null;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
+                                      ArgumentException or NotSupportedException) { return null; }
+
+        async Task<string?> ReadAsync(string root, int max, params string[] argv)
+        {
+            var data = await _machine.RunLosslessLocalOutputAsync(root, "git", argv, ct,
+                environment: CommitReviewEnvironment, maximumOutputBytes: max);
+            return data.ExitCode == 0 ? new UTF8Encoding(false, true).GetString(Encoding.Latin1.GetBytes(data.StdOut)) : null;
+        }
+
+        async Task<(string Root, string Common, string Branch, string BaseRef, string BaseOid, string HeadOid)?> ObserveAsync()
+        {
+            var owner = await ReadWorktreeOwnershipAsync(directory, ct);
+            if (owner is null || !owner.Reference.StartsWith(heads, StringComparison.Ordinal) ||
+                !_machine.SamePath(owner.Root, directory)) return null;
+            var branch = owner.Reference[heads.Length..];
+            if (branch.Length == 0 || branch.Any(char.IsControl)) return null;
+            var key = await ReadAsync(owner.Root, 8192, "config", "--local", "--no-includes", "--null", "--get-all", $"branch.{branch}.t3-merge-base-ref");
+            if (key is null || key.Length <= remotes.Length + 1 || key.IndexOf('\0') != key.Length - 1) return null;
+            var full = key[..^1];
+            if (!full.StartsWith(remotes, StringComparison.Ordinal) || !full[remotes.Length..].Contains('/') || full.Any(char.IsControl) ||
+                (await RunReadOnlyComparisonAsync(owner.Root, ["check-ref-format", full], ct)).ExitCode != 0 ||
+                (await RunReadOnlyComparisonAsync(owner.Root, ["symbolic-ref", "--quiet", full], ct)).ExitCode != 1) return null;
+            var head = (await ReadAsync(owner.Root, 1024, "rev-parse", "--verify", "HEAD^{commit}"))?.TrimEnd('\r', '\n');
+            var basis = (await ReadAsync(owner.Root, 1024, "rev-parse", "--verify", "--end-of-options", full + "^{commit}"))?.TrimEnd('\r', '\n');
+            if (head is null || !IsFullObjectId(head) || basis is null ||
+                expectedHead is not null && !string.Equals(head, expectedHead, StringComparison.OrdinalIgnoreCase) ||
+                !IsFullObjectId(basis) || basis.Length != head.Length || basis == head) return null;
+            return (owner.Root, owner.CommonDirectory, owner.Reference, full, basis, head);
+        }
+    }
+}

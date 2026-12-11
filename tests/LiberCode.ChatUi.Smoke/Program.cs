@@ -222,6 +222,11 @@ if (only == "native-detached-git-snapshot")
     ChatControlChecks.NativeDetachedGitSnapshot();
     return 0;
 }
+if (only == "native-local-pr-draft-preview")
+{
+    ChatControlChecks.NativeLocalPullRequestDraftPreview();
+    return 0;
+}
 if (only == "native-remote-tracking-fetch")
 {
     ChatControlChecks.NativeRemoteTrackingFetch();

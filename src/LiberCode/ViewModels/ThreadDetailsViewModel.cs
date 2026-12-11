@@ -99,6 +99,33 @@ public sealed partial class MainWindowViewModel
         ? UiText.T("收起")
         : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("再显示 {0} 个"), Math.Max(0, _allDetailsPullRequests.Count - 1));
 
+    internal async Task<GitPullRequestDraftInputs?> ReadDetailsPullRequestDraftPreviewAsync(Func<bool> viewIsCurrent)
+    {
+        if (IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } project || !viewIsCurrent())
+            return null;
+        var checkout = InspectorWorkingDirectory;
+        var threadId = ActiveThread?.ThreadId;
+        var visit = _composerDraftVisit;
+        bool StillOwns() => viewIsCurrent() && ReferenceEquals(CurrentProject, project) &&
+            ActiveThread?.ThreadId == threadId && _composerDraftVisit == visit &&
+            ProjectWorkspace.PathComparer.Equals(checkout, InspectorWorkingDirectory);
+        try
+        {
+            if (await _gitWorkspace.GetRepositoryRootAsync(checkout, _hostLifetime.Token) is not { } root || !StillOwns())
+                return null;
+            var draft = await _gitWorkspace.ReadConfiguredPullRequestDraftInputsAsync(root, token: _hostLifetime.Token);
+            if (!StillOwns()) return null;
+            DetailsGitFeedback = draft is null ? UiText.T("无法从已配置的远端基准生成本地草稿。未发送任何内容。") : "";
+            return draft;
+        }
+        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            if (StillOwns()) DetailsGitFeedback = UiText.T("无法从已配置的远端基准生成本地草稿。未发送任何内容。");
+            return null;
+        }
+    }
+
     private void RefreshDetailsGitFeedbackScope(bool reloadIfOpen = true)
     {
         var checkout = IsStaticPreview || CurrentProject is not { IsRemote: false }

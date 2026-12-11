@@ -135,6 +135,22 @@ public partial class ThreadDetails : UserControl
     }
 
     private async void RunGitResumeClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(false);
+    private async void RunGitPullRequestDraftPreviewClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEnabled: true } button || DataContext is not MainWindowViewModel workspace ||
+            PublicationOwner() is not { } owner) return;
+        GitActionsDropdownButton.Flyout?.Hide();
+        button.IsEnabled = false;
+        try
+        {
+            bool ViewMatches() => owner.IsVisible && ReferenceEquals(PublicationOwner(), owner) &&
+                ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible;
+            var draft = await workspace.ReadDetailsPullRequestDraftPreviewAsync(ViewMatches);
+            if (draft is not null && ViewMatches()) await PreviewDialog.ShowLocalPullRequestDraftAsync(owner, draft);
+        }
+        finally { button.IsEnabled = true; }
+    }
+
     private async void RunGitPullRequestClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(true);
 
     private async Task ContinueGitPublicationAsync(bool pullRequest)

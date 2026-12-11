@@ -2200,3 +2200,12 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 无法确认现有工作树的会话归属。未变更文件。	Could not confirm a conversation for this worktree. No files were changed.
 长输入未发送。终端未就绪或待发送内容已满，请稍后重试。	Long input was not sent. The terminal is not ready or the input queue is full. Try again shortly.
 无法确认长输入是否完整送达。请检查终端后再试。	Could not confirm that all of the input reached the terminal. Check before trying again.
+预览拉取请求草稿	Preview Pull Request Draft
+无法从已配置的远端基准生成本地草稿。未发送任何内容。	No draft could be built from the configured remote base. Nothing was sent.
+仅本地预览，未上传内容，也不会更改发布目标。	Local preview only. Nothing was uploaded and the publication target was not changed.
+基准引用	Base reference
+提交摘要	Commits
+改动文件	Changed files
+基准分支中的 PR 模板	PR template from the base branch
+提交差异	Commit diff
+内容过长，预览已截断。	The preview was truncated because the content is too long.

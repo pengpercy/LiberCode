@@ -283,6 +283,9 @@
                                                 Content="{local:UiString '推送到远端'}" Click="RunGitPushClick" />
                                         <Button x:Name="DetailsResumePushButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitResumePushLabel}" Click="RunGitResumeClick" />
+                                        <Button x:Name="DetailsPreviewPullRequestDraftButton" Classes="ghost row" Height="28" Padding="8,0"
+                                                CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '预览拉取请求草稿'}" Click="RunGitPullRequestDraftPreviewClick" />
                                         <Button x:Name="DetailsCreatePullRequestButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitCreatePullRequestLabel}" Click="RunGitPullRequestClick" />
                                         <Button x:Name="DetailsFetchTrackingButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
