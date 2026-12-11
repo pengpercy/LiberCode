@@ -176,7 +176,18 @@
                                IsVisible="{Binding HasDetailsTrackingStatus}" TextTrimming="CharacterEllipsis"
                                Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
 
-                    <!-- Recent PRs -->
+                    <Button x:Name="ThreadDetailsCurrentBranchPullRequest" x:DataType="vm:PullRequestItemViewModel"
+                            DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CurrentDetailsBranchPullRequest}"
+                            Classes="ghost row" Height="32" Padding="10,0" HorizontalAlignment="Stretch"
+                            IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasCurrentDetailsBranchPullRequest}"
+                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="{Binding Title}">
+                        <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding NumberLabel}"/><Run Text=": "/><Run Text="{Binding Title}"/></TextBlock>
+                    </Button>
+
+                    <!-- Repository-wide history is shown only on explicit request. -->
+                    <Button Classes="ghost row" Content="{local:UiString '查看最近的合并请求'}"
+                            Command="{Binding LoadDetailsRecentPullRequestsCommand}" />
                     <ItemsControl ItemsSource="{Binding VisibleDetailsPullRequests}">
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
                             <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"

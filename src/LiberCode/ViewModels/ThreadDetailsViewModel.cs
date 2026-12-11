@@ -31,6 +31,9 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches))]
     private string _detailsBranchSearch = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest))]
+    private PullRequestItemViewModel? _currentDetailsBranchPullRequest;
+    public bool HasCurrentDetailsBranchPullRequest => CurrentDetailsBranchPullRequest is not null;
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
     private List<PullRequestItemViewModel> _allDetailsPullRequests = [];
 
@@ -129,6 +132,7 @@ public sealed partial class MainWindowViewModel
         DetailsAddedLabel = "+0";
         DetailsRemovedLabel = "-0";
         IsDetailsPullRequestsExpanded = false;
+        CurrentDetailsBranchPullRequest = null;
         _allDetailsPullRequests.Clear();
         RebuildVisibleDetailsPullRequests();
     }
@@ -161,6 +165,7 @@ public sealed partial class MainWindowViewModel
                 if (!TryPublishThreadDetailsGitAvailability(version, true)) return;
                 if (pickerVersion == _detailsBranchPickerVersion)
                 {
+                    CurrentDetailsBranchPullRequest = null;
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta);
                 }
@@ -169,8 +174,17 @@ public sealed partial class MainWindowViewModel
             });
 
             var shipping = await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token);
-            var (prs, _, repository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, timeout.Token,
-                includeShippingEvidence: shipping is not null);
+            if (shipping is not { CanLookUpBranchPullRequest: true })
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (version == _detailsRefreshVersion && pickerVersion == _detailsBranchPickerVersion)
+                        CurrentDetailsBranchPullRequest = null;
+                });
+                return;
+            }
+            var (prs, repository) = await _inspectorGitHub.GetCurrentBranchPullRequestsAsync(root, shipping.Remote,
+                branch, branch == shipping.DefaultBranch, timeout.Token);
             string? shippingLabel = null;
             if (shipping is not null && repository is not null &&
                 await _inspectorGitHub.FindMergedShippingTipAsync(root, shipping.Remote, repository, branch,
@@ -185,13 +199,13 @@ public sealed partial class MainWindowViewModel
                         shippingLabel = DescribeShipping(shipping, exactTip);
                 }
             }
+            if (shipping != await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token)) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (version != _detailsRefreshVersion) return;
-                if (shippingLabel is not null && pickerVersion == _detailsBranchPickerVersion && DetailsBranchName == branch)
-                    DetailsTrackingStatusLabel = shippingLabel;
-                _allDetailsPullRequests = prs.Select(p => new PullRequestItemViewModel(p)).ToList();
-                RebuildVisibleDetailsPullRequests();
+                if (version != _detailsRefreshVersion || pickerVersion != _detailsBranchPickerVersion || DetailsBranchName != branch)
+                    return;
+                if (shippingLabel is not null) DetailsTrackingStatusLabel = shippingLabel;
+                CurrentDetailsBranchPullRequest = prs.FirstOrDefault() is { } item ? new PullRequestItemViewModel(item) : null;
             });
         }
         catch { }
@@ -288,6 +302,8 @@ public sealed partial class MainWindowViewModel
     private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, GitTrackingBranchStatus? tracking,
         GitDefaultBranchDelta? defaultDelta)
     {
+        if (!string.Equals(DetailsBranchName, branch, StringComparison.Ordinal))
+            CurrentDetailsBranchPullRequest = null;
         DetailsBranchName = branch;
         // Worktree line changes and tracking commit counts are different comparisons.
         DetailsCompareRefLabel = tracking is null ? UiText.T("仅工作树") :
@@ -322,6 +338,25 @@ public sealed partial class MainWindowViewModel
             GitPublicationText("本地上游记录：↑{0:N0} ↓{1:N0} · 比 {2} 多 {3:N0} 个提交",
                 "Local tracking info: ↑{0:N0} ↓{1:N0} · {3:N0} ahead of {2}"),
             ahead, behind, $"{snapshot.Remote}/{snapshot.DefaultBranch}", snapshot.AheadOfDefault);
+    }
+
+    [RelayCommand]
+    private async Task LoadDetailsRecentPullRequestsAsync()
+    {
+        var root = InspectorWorkingDirectory;
+        if (!IsDetailsGitAvailable || string.IsNullOrWhiteSpace(root) || CurrentProject?.IsRemote == true) return;
+        var version = _detailsRefreshVersion;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        try
+        {
+            var (items, error) = await _inspectorGitHub.GetRecentPullRequestsAsync(root, timeout.Token);
+            if (version != _detailsRefreshVersion || !ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, root)) return;
+            if (error is not null) { DetailsGitFeedback = error; return; }
+            _allDetailsPullRequests = items.Select(item => new PullRequestItemViewModel(item)).ToList();
+            RebuildVisibleDetailsPullRequests();
+        }
+        catch (OperationCanceledException) { }
     }
 
     private void RebuildVisibleDetailsPullRequests()

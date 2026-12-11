@@ -71,7 +71,7 @@ internal static partial class ChatControlChecks
             Refresh();
             Require(Badge() is "No commits to ship · merged" or "已合并 · 无待发布提交",
                 "a squash-merged exact tip has nothing to ship after the tracking ref disappears");
-            Require(vm.VisibleDetailsPullRequests is [{ IsMerged: true, Number: 217 }], "the merged PR stays displayed");
+            Require(vm.CurrentDetailsBranchPullRequest is { IsMerged: true, Number: 217 }, "the merged PR stays displayed");
             var feature = Path.Combine(repo.FullName, "feature.txt");
             File.AppendAllText(feature, "local edit not in the merge\n");
             Refresh();
@@ -95,7 +95,7 @@ internal static partial class ChatControlChecks
             Require(Badge() is "Local tracking info: ↑1 ↓0 · 2 ahead of origin/main" or
                 "本地上游记录：↑1 ↓0 · 比 origin/main 多 2 个提交",
                 "a new commit preserves one upstream-ahead and two default-ahead commits");
-            Require(vm.VisibleDetailsPullRequests is [{ IsMerged: true, Number: 217 }] &&
+            Require(vm.CurrentDetailsBranchPullRequest is { IsMerged: true, Number: 217 } &&
                 !File.Exists(Path.Combine(repo.FullName, ".git", "FETCH_HEAD")),
                 "passive status keeps the merged PR and never fetches");
 

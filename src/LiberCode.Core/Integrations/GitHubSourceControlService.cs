@@ -457,6 +457,37 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return false;
     }
 
+    public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Repository)> GetCurrentBranchPullRequestsAsync(
+        string directory, string remote, string branch, bool defaultBranch, CancellationToken token)
+    {
+        if (_machine.IsRemote || await RemoteRepositoryAsync(directory, remote, false, token) is not { } fetch)
+            return ([], null);
+        var host = fetch.Host.Equals("ssh.github.com", StringComparison.OrdinalIgnoreCase) ? "github.com" : fetch.Host;
+        var expectedRepo = $"{host}/{fetch.Name}";
+        var (repository, error) = await ResolveReadOnlyRepositoryAsync(directory, token, bindFetchIdentity: true);
+        if (error is not null || !string.Equals(repository, expectedRepo, StringComparison.OrdinalIgnoreCase))
+            return ([], null);
+
+        var (json, listError) = await RunGhAsync(directory, ["pr", "list", "--repo", expectedRepo, "--head", branch,
+            "--state", "all", "--json", "number,title,state,url,headRefName,baseRefName,headRefOid,headRepository,headRepositoryOwner,updatedAt",
+            "--limit", "20"], token);
+        if (listError is not null || await RemoteRepositoryAsync(directory, remote, false, token) is not { } latestFetch ||
+            !string.Equals(fetch.Host, latestFetch.Host, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(fetch.Name, latestFetch.Name, StringComparison.OrdinalIgnoreCase))
+            return ([], null);
+        var (confirmed, routeError) = await ResolveReadOnlyRepositoryAsync(directory, token, bindFetchIdentity: true);
+        if (routeError is not null || !string.Equals(confirmed, expectedRepo, StringComparison.OrdinalIgnoreCase))
+            return ([], null);
+        var items = ParsePullRequestDetailsJson(json, fetch.Name);
+        return (items.Where(pr => pr.Number > 0 && pr.HeadRefName == branch && (!defaultBranch || pr.State == "OPEN") &&
+                string.Equals(pr.HeadRepository, fetch.Name, StringComparison.OrdinalIgnoreCase) &&
+                Uri.TryCreate(pr.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
+                url.IsDefaultPort && url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0 &&
+                string.Equals(url.Host, host, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(url.AbsolutePath, $"/{fetch.Name}/pull/{pr.Number}", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(pr => pr.State == "OPEN").ThenByDescending(pr => pr.Number).ToArray(), expectedRepo);
+    }
+
     /// <summary>Returns only evidence from the actual fetch repository for the observed default.</summary>
     public async Task<string?> FindMergedShippingTipAsync(string directory, string remote, string resolvedRepository,
         string branch, string defaultBranch, IReadOnlyList<PullRequestDetail> prs, CancellationToken token)

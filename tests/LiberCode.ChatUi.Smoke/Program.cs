@@ -252,6 +252,11 @@ if (only == "native-queued-edit-provider-route")
     ChatControlChecks.NativeQueuedEditProviderRoute();
     return 0;
 }
+if (only == "native-thread-details-current-pr")
+{
+    ChatControlChecks.ThreadDetailsCurrentPr();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

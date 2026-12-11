@@ -3,7 +3,12 @@ using System.Globalization;
 namespace LiberCode.Core.Git;
 
 public sealed record GitShippingBranchSnapshot(string Branch, string Tip, string Remote, string DefaultBranch,
-    string DefaultRef, string DefaultTip, int AheadOfDefault, GitTrackingBranchStatus? Tracking, bool? HasUpstream);
+    string DefaultRef, string DefaultTip, int AheadOfDefault, GitTrackingBranchStatus? Tracking, bool? HasUpstream,
+    string? UpstreamRef = null)
+{
+    public bool CanLookUpBranchPullRequest => Branch == DefaultBranch ||
+        string.Equals(UpstreamRef, $"refs/remotes/{Remote}/{Branch}", StringComparison.Ordinal);
+}
 
 public sealed partial class GitWorkspaceService
 {
@@ -32,6 +37,7 @@ public sealed partial class GitWorkspaceService
         var trackingState = await RunReadOnlyComparisonAsync(directory, ["for-each-ref",
             "--format=%(refname)%09%(upstream)%09%(upstream:track,nobracket)", "refs/heads/" + branch], token);
         bool? hasUpstream = null;
+        string? upstreamRef = null;
         if (trackingState.ExitCode == 0)
         {
             foreach (var line in trackingState.StdOut.Split('\n'))
@@ -39,12 +45,13 @@ public sealed partial class GitWorkspaceService
                 var fields = line.TrimEnd('\r').Split('\t');
                 if (fields is not [var reference, var upstream, var state] || reference != "refs/heads/" + branch)
                     continue;
+                if (upstream.Length > 0) upstreamRef = upstream;
                 if (upstream.Length == 0 || state == "gone") hasUpstream = false;
                 else if (tracking is { Ahead: not null, Behind: not null }) hasUpstream = true;
                 break;
             }
         }
-        return new(branch, tip, remote, defaultBranch, defaultRef, baseTip, ahead, tracking, hasUpstream);
+        return new(branch, tip, remote, defaultBranch, defaultRef, baseTip, ahead, tracking, hasUpstream, upstreamRef);
     }
 
     public async Task<bool> IsPastShippingTipAsync(string directory, string merged, string observedTip,
