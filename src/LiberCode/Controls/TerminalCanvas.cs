@@ -1,3 +1,4 @@
+using LiberCode.Core.Preview;
 using System.Globalization;
 using System.Text;
 using Avalonia;
@@ -96,6 +97,10 @@ public sealed class TerminalCanvas : Control
                     char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
         });
         var link = TerminalCompilerLink.At(content, cell.Col);
+        if (link is not null && Path.IsPathRooted(link.Path) &&
+            (terminal.InteractiveRoute is not { Host: null } scope ||
+             WorkspaceFilePreviewRoute.Resolve(link.Path, scope.Checkout, [scope.Checkout]).Kind != WorkspaceFilePreviewKind.File))
+            return null;
         if (link is not { Start: 0 }) return link;
 
         // The rendered VT snapshot does not distinguish a soft-wrapped row

@@ -14,7 +14,9 @@ public sealed partial class MainWindowViewModel
     {
         if (IsStaticPreview || terminal is not { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner,
             LifecycleRoute: null, RemoteHost: null } || ActiveThread is not { } source ||
-            !Path.IsPathFullyQualified(owner.Checkout) || Path.IsPathRooted(link.Path)) return;
+            !Path.IsPathFullyQualified(owner.Checkout) ||
+            Path.IsPathRooted(link.Path) && (!OperatingSystem.IsWindows() || link.Path.Length < 3 ||
+                link.Path[1] != ':' || !Path.IsPathFullyQualified(link.Path))) return;
         var generation = _composerDraftVisit;
         var navigation = _inspectorOpenFileRequest;
         var click = ++_terminalCompilerNavigation;
