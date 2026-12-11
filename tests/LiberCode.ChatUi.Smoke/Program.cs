@@ -523,6 +523,11 @@ if (only == "native-sidebar-refresh-focus")
     ChatControlChecks.T3NativeSidebarRefreshFocus();
     return 0;
 }
+if (only == "native-sidebar-search-ranked")
+{
+    ChatControlChecks.T3SidebarSearch();
+    return 0;
+}
 if (only == "native-sidebar-search-retention")
 {
     ChatControlChecks.T3NativeSidebarSearchRetention();

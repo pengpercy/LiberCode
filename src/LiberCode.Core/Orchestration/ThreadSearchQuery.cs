@@ -63,15 +63,17 @@ public sealed partial class ThreadSearchQuery
     private static double UseBoost(ThreadRecord thread, DateTimeOffset now)
     {
         // Native records have activity and pin/settled state, but not T3's open-count telemetry.
-        var activity = Activities.GetValue(thread, static record => new(
-            record.Turns.Any(turn => turn.Execution is { IsAgentWake: true, Started: true }) &&
-            !record.Turns.Any(turn => ComposerPromptHistory.CanRecall(turn) ||
-                turn.Execution is { NativeFollowUps.Count: > 0 })));
-        if (activity.UntouchedAutomated) return 0.65;
+        if (IsUntouchedAutomation(thread)) return 0.65;
         var recent = thread.LastActivityAt is { } lastActivity
             ? Math.Pow(2, -Math.Max(0, (now - lastActivity).TotalDays) / 14) : 0;
         return 1 + recent + (thread.IsPinned ? 0.15 : 0) - (thread.IsSettled ? 0.15 : 0);
     }
+
+    public static bool IsUntouchedAutomation(ThreadRecord thread) =>
+        Activities.GetValue(thread, static record => new(
+            record.Turns.Any(turn => turn.Execution is { IsAgentWake: true, Started: true }) &&
+            !record.Turns.Any(turn => ComposerPromptHistory.CanRecall(turn) ||
+                turn.Execution is { NativeFollowUps.Count: > 0 }))).UntouchedAutomated;
 
     private sealed record SearchActivity(bool UntouchedAutomated);
 

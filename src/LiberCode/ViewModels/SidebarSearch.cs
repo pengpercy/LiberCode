@@ -114,6 +114,7 @@ public sealed partial class MainWindowViewModel
                         .ThenBy(hit => hit.AttachmentIndex is not null).ThenByDescending(hit => hit.IsUser).FirstOrDefault();
                     return (Entry: entry, Hit: best, Count: hits.Count(hit => hit.Quality == best?.Quality));
                 }).Where(result => result.Hit is not null).OrderByDescending(result => result.Hit!.Quality)
+                    .ThenBy(result => ThreadSearchQuery.IsUntouchedAutomation(result.Entry.Thread))
                     .ThenByDescending(result => result.Count).ToArray(), token);
                 if (_sidebarSearch != source) return;
                 foreach (var (entry, hit, _) in matches)
