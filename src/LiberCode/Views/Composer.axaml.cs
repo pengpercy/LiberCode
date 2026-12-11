@@ -40,6 +40,9 @@ public partial class Composer : UserControl
     internal Func<Key, bool>? NavigateTimelinePage { get; set; }
 
     internal void FocusEditor() => MessageInput.Focus();
+
+    internal bool TryFocusEditorPreservingSelection() =>
+        MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled && MessageInput.Focus();
     internal void FocusModelEffort()
     {
         if (DataContext is not MainWindowViewModel workspace) return;

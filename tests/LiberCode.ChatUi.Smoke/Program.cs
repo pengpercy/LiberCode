@@ -237,6 +237,11 @@ if (only == "native-terminal-draft-reference")
     ChatControlChecks.TerminalDraftReference();
     return 0;
 }
+if (only == "native-closed-drawer-focus-fallback")
+{
+    ChatControlChecks.NativeClosedDrawerFocusFallback();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

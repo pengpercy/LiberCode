@@ -32,16 +32,30 @@ public partial class MainWindow
         if (id == _drawerFocusThread) return; // A new provider snapshot is not navigation.
         _drawerFocusThread = id;
         var revision = ++_drawerFocusRevision;
-        if (id is null || !workspace.IsTerminalOpen || !_drawerFocusByThread.TryGetValue(id, out var saved) ||
-            !saved.TryGetTarget(out var tab)) return;
+        if (id is null || !_drawerFocusByThread.TryGetValue(id, out var saved)) return;
         Dispatcher.UIThread.Post(() =>
         {
             if (revision != _drawerFocusRevision || !ReferenceEquals(_workspace, workspace) ||
-                workspace.ActiveThread?.ThreadId != id || !workspace.IsTerminalOpen || !Terminal.IsEffectivelyVisible ||
+                workspace.ActiveThread?.ThreadId != id ||
                 workspace.IsOverlayOpen || workspace.IsModelPickerOpen || DeleteConversationOverlay.IsVisible) return;
-            var canvas = Terminal.GetVisualDescendants().OfType<TerminalCanvas>().FirstOrDefault(candidate =>
-                candidate.IsEffectivelyVisible && candidate.IsEffectivelyEnabled && ReferenceEquals(candidate.Session, tab));
-            canvas?.Focus();
+
+            if (workspace.IsTerminalOpen && saved.TryGetTarget(out var tab) &&
+                (ReferenceEquals(workspace.ActiveTerminal, tab) || ReferenceEquals(workspace.SecondaryTerminal, tab)))
+            {
+                // A current pane still wins; don't fall back merely because its layout isn't ready.
+                if (Terminal.IsEffectivelyVisible)
+                {
+                    var canvas = Terminal.GetVisualDescendants().OfType<TerminalCanvas>().FirstOrDefault(candidate =>
+                        candidate.IsEffectivelyVisible && candidate.IsEffectivelyEnabled && ReferenceEquals(candidate.Session, tab));
+                    canvas?.Focus();
+                }
+                return;
+            }
+
+            // The remembered drawer was closed or its pane was removed. Don't select a different
+            // terminal or reset the editor selection just to get keyboard input somewhere useful.
+            if (ChatComposer.TryFocusEditorPreservingSelection())
+                _drawerFocusByThread.Remove(id);
         }, DispatcherPriority.Loaded);
     }
 }
