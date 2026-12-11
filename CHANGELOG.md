@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.40
+
+### 中文
+
+- **右侧检查器内置文件编辑与安全保存**：支持在检查器内直接编辑并原子保存本地文本文件，提供防抖自动保存、冲突草稿保留、只读文件保护及恢复写权限后的自动续存；在切换会话、关闭检查器或文件面板、切换标签页、打开其他文件及返回文件树前自动完成草稿刷盘，避免丢失修改或产生误报冲突。
+- **Git 差异面板与比较基准增强**：支持搜索并选择本地及远程追踪比较基准、从差异面板直接打开工作区内变更文件、按活动项目复制相对路径，并精确恢复阅读行位置；隐藏差异面板或切换会话时自动取消过期查询。修复空仓库首次提交前暂存变更显示、二进制文件提示、超大未跟踪文件过滤、重命名路径与空行上下文行号，并在提交后自动刷新差异视图。
+- **分支管理、工作树与 GitLab 集成改进**：改进本地分支精确搜索、打开选择器自动刷新、拉取与分支切换互斥及失败诊断提示，切换分支时避免误恢复同名文件；完善受管工作树按仓库目录分组、自定义分支名冲突校验、缺失基准提前拦截、取消保护以及多仓库共享检出目录保护；GitLab 面板遵循 `Retry-After` 限流提示，标记来自 fork 的合并请求并保留精确本地 Issue 引用。
+- **搜索、命令面板与会话历史优化**：命令面板支持跨会话标题、项目与分支联合搜索，支持连写相邻词匹配与分段高亮；持久化搜索索引支持助手渲染后的链接文本、与附件卡片共享展示索引、排除隐藏输入/未完成回复与损坏记录，并将仅由无人值守唤醒产生的输出排在同等相关会话之后。恢复已有分叉的继承历史标识，并将继承历史排除在“编辑并分叉”目标之外；优化已发图片去重展示、输入框边界翻页移交时间线，以及侧栏键盘菜单定位与空格激活。
+- **内置终端与 Linux 桌面集成**：保持内置终端中剪贴板粘贴与击键顺序（同时保证 `Ctrl+C` 随时可中断），修复 Linux 下 `Ctrl+Space` 与 `Ctrl+@` 发送 NUL 字节，隔离继承的终端复用器会话并按所属会话复用默认终端；Linux 支持在文件管理器中定位文件、在新窗口打开 VS Code 工作区、按行号列号打开文件引用，并剥离 AppImage 运行时与 Electron Node 环境变量。
+- **应用更新下载可靠性提升**：更新下载改用 60 秒无进度空闲超时（不误杀慢速但持续推进的传输），支持断点续传、有限重试、满页预发布后继续查找正式版、在过期发布源下保留已校验的新版本地包、阻止下载期间并发替换版本，以及后台轮询失败时自动重试一次。
+- **MCP 编排工具与 Codex / 能力目录增强**：`t3_thread_read` 与 `t3_thread_list` 支持 30 KB 整页字节预算、按需读取历史窗口、`beforePosition` 向前翻页与双排他边界、保护 Unicode 代理对、隐藏未预期的内部异常详情并遵循延后/活跃状态；只读能力目录支持忽略重音组合的模型名匹配、按提供方限制返回数量并暴露精确推理选项 ID。改进 Codex 断线回收提示、原生压缩路由与进度展示、热进程隔离复用及 Hook 停止说明。
+- **启动性能与本地预览稳定性**：桌面数据库已就绪且校验一致时跳过启动写初始化以加速启动；本地预览忽略过期的子进程时间戳。
+
+### English
+
+- **In-place inspector text editing and guarded saves**: Edit and atomically save local text files directly in the inspector with debounced autosave, conflicted draft retention, read-only file protection, and automatic retry when write access returns. Pending edits flush cleanly before switching conversations, closing the inspector or Files pane, changing inspector tabs, opening another file, or returning to the file tree.
+- **Git diff panel and comparison base improvements**: Search and select local and remote-tracking comparison bases, open in-workspace changed files from the Diff panel, copy project-relative diff paths, and restore the exact diff reading line. Cancel stale diff and comparison ref queries when the panel is hidden or the conversation changes. Fix staged changes before the first commit, binary file handling, oversized untracked file filtering, renamed paths, blank-line context, and post-commit diff refreshes.
+- **Branch management, worktrees, and GitLab integration**: Improve exact local branch search, picker refresh on open, mutual exclusion between branch switch and pull, actionable pull failure diagnostics, and branch-only checkout without restoring same-named files. Group managed worktrees under their repository directory, validate custom branch names and missing bases early, honor cancellation, and protect shared active checkouts. Honor GitLab `Retry-After` headers, mark merge requests from forks, and keep local issue references exact.
+- **Search, command palette, and conversation history**: Search conversation palette entries across title, project, and branch with adjacent-word matching and segmented highlights. Index rendered assistant link labels, share displayed attachment indices with sidebar search, exclude hidden inputs, unfinished replies, and malformed records, and rank unattended wake-only output below equally relevant conversations. Restore inherited history identity for existing forks, keep inherited history out of edit-to-fork targets, deduplicate sent image display without mutating receipts, hand composer page keys to the timeline at boundaries, and anchor keyboard thread menus with Space activation.
+- **Integrated terminal and Linux desktop integration**: Preserve clipboard paste and keystroke ordering in the native terminal (while letting `Ctrl+C` interrupt immediately), send NUL bytes for `Ctrl+Space` and `Ctrl+@` on Linux, isolate standalone terminals from inherited multiplexer sessions, and scope default terminal reuse to the owning conversation. Reveal files in Linux file managers, open Linux VS Code workspaces in a new window, jump to inspector citations by line and column, and keep AppImage and Electron Node variables out of child launches.
+- **More reliable application updates**: Enforce a 60-second idle timeout instead of a hard total download cap so slow active transfers finish cleanly, resume verified downloads after midstream stalls with bounded retries, find stable releases behind full prerelease pages, preserve intact newer local packages across stale feeds, prevent concurrent release downloads, and retry a failed background poll once.
+- **MCP orchestration tools and Codex / catalog improvements**: Add 30 KB response byte budgeting, bounded history reads, `beforePosition` backward paging, dual exclusive cursors, Unicode surrogate-pair protection, private unexpected handler errors, and snooze/live-activity filtering for MCP thread tools. Match configured model names regardless of accent composition, bound per-provider model search results with omitted counts, and expose exact reasoning option IDs. Improve Codex disconnected stream recovery, native compaction routing and activity display, warm process preservation, and owning-turn hook stop explanations.
+- **Faster desktop startup and local preview stability**: Skip write initialization when the desktop SQLite database is already initialized and verified, and ignore stale child process stamps in local preview ownership.
+
 ## 0.1.39
 
 ### 中文
