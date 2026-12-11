@@ -24,6 +24,11 @@ if (only == "native-gitlab-exact-reference")
     ChatControlChecks.GitLabInspectorReadOnly(exactReferences: true);
     return 0;
 }
+if (only == "native-gitlab-local-cooldown")
+{
+    ChatControlChecks.GitLabInspectorReadOnly(rateLimited: true, honorCooldown: true);
+    return 0;
+}
 if (only == "native-gitlab-rate-limit")
 {
     ChatControlChecks.GitLabInspectorReadOnly(rateLimited: true);

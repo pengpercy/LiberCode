@@ -4055,3 +4055,8 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 #### Distinguish a rejected GitLab token without exposing partial activity
 
 - GitLabPullRequestProvider.test.ts:658, partial: a later HTTP 401 distinctly requires a valid read-only token; 403 and 404 keep their general access result. The error and panel do not disclose partial data or the upstream text.
+
+### W592: Honor the GitLab retry window on another manual read
+
+- Supplements GitLabPullRequestProvider.rateLimit.test.ts:12 without increasing its equivalence count. Native panel keeps the bounded cooldown per confirmed GitLab project, and a manual click inside it does not make a request or consume a one-read token.
+- Deterministic panel clock and fake HTTP verify remaining wait, no fourth request, a fresh explicit read after expiry with its own token, and local origin revalidation during cooldown.

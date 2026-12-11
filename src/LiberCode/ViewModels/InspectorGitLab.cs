@@ -27,6 +27,8 @@ public sealed partial class MainWindowViewModel
     private GitLabCheckout? _gitLabConsent;
     private CancellationTokenSource? _gitLabPanelWork;
     private IReadOnlyList<GitLabInspectorRow> _gitLabAllRows = [];
+    private readonly Dictionary<string, DateTimeOffset> _gitLabRetryUntil = new(StringComparer.Ordinal);
+    private Func<DateTimeOffset> _gitLabClock = () => DateTimeOffset.UtcNow;
 
     public bool IsGitLabTab => ActiveRightPanelTab == "GitLab";
     public bool CanReadGitLab => _gitLabConsent is not null && !GitLabBusy;
@@ -146,6 +148,34 @@ public sealed partial class MainWindowViewModel
             ResetGitLabPanel();
             return;
         }
+        if (_gitLabRetryUntil.TryGetValue(consent.DisplayEndpoint, out var retryAt))
+        {
+            var remaining = retryAt - _gitLabClock();
+            if (remaining > TimeSpan.Zero)
+            {
+                // The cooldown never excuses rechecking a locally changed
+                // origin. This is a Git-only read, not another HTTP request.
+                bool current;
+                try
+                {
+                    current = await Task.Run(() => GitLabReviewService.IsCurrentAsync(consent, _hostLifetime.Token));
+                }
+                catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
+                if (!OwnsGitLabScope(scope) || !ReferenceEquals(_gitLabConsent, consent)) return;
+                if (!current)
+                {
+                    SetGitLabConsent(null);
+                    GitLabToken = "";
+                    GitLabRows = _gitLabAllRows = [];
+                    GitLabStatus = UiText.T("项目的 GitLab origin 已更改，请重新识别。");
+                    return;
+                }
+                GitLabStatus = FormatGitLabRetryDelay(remaining);
+                return;
+            }
+            _gitLabRetryUntil.Remove(consent.DisplayEndpoint);
+        }
+
         var tokenInput = GitLabToken.Trim();
         GitLabToken = "";
         GitLabRows = _gitLabAllRows = [];
@@ -168,9 +198,17 @@ public sealed partial class MainWindowViewModel
         {
             if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
             var failure = error as GitLabReadException;
-            GitLabStatus = failure is { Failure: GitLabReadFailure.RateLimited, RetryAfter: { } delay }
-                ? string.Format(UiText.T("GitLab 请求过于频繁。请至少等 {0} 秒后重试。"), Math.Ceiling(delay.TotalSeconds))
-                : UiText.T(failure?.Failure switch
+            if (failure is { Failure: GitLabReadFailure.RateLimited, RetryAfter: { } delay })
+            {
+                var now = _gitLabClock();
+                foreach (var expired in _gitLabRetryUntil.Where(item => item.Value <= now).Select(item => item.Key).ToArray())
+                    _gitLabRetryUntil.Remove(expired);
+                if (_gitLabRetryUntil.Count >= 128 && !_gitLabRetryUntil.ContainsKey(consent.DisplayEndpoint))
+                    _gitLabRetryUntil.Remove(_gitLabRetryUntil.Keys.First());
+                _gitLabRetryUntil[consent.DisplayEndpoint] = now + delay;
+                GitLabStatus = FormatGitLabRetryDelay(delay);
+            }
+            else GitLabStatus = UiText.T(failure?.Failure switch
             {
                 GitLabReadFailure.ScopeChanged => "项目的 GitLab origin 已更改，请重新识别。",
                 GitLabReadFailure.InvalidToken => "GitLab 令牌格式无效。",
@@ -191,6 +229,9 @@ public sealed partial class MainWindowViewModel
             }
         }
     }
+
+    private static string FormatGitLabRetryDelay(TimeSpan remaining) =>
+        string.Format(UiText.T("GitLab 请求过于频繁。请至少等 {0} 秒后重试。"), Math.Ceiling(remaining.TotalSeconds));
 
     [RelayCommand]
     private async Task OpenGitLabItem(GitLabInspectorRow? row)

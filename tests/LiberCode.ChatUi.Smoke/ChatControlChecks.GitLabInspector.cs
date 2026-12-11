@@ -13,12 +13,19 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false)
+    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false, bool honorCooldown = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         using var folder = new GitLabSmokeFolder();
         var workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
-        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences);
+        var now = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        if (honorCooldown)
+        {
+            Func<DateTimeOffset> clock = () => now;
+            typeof(MainWindowViewModel).GetField("_gitLabClock", BindingFlags.Instance | BindingFlags.NonPublic)?
+                .SetValue(workspace, clock);
+        }
+        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences, honorCooldown);
         using var client = new HttpClient(handler);
         var service = typeof(GitLabReviewService).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
             null, [typeof(HttpClient)], null)!.Invoke([client]);
@@ -55,6 +62,35 @@ internal static partial class ChatControlChecks
                      workspace.GitLabStatus.Contains("24 seconds", StringComparison.Ordinal)) &&
                     !workspace.GitLabStatus.Contains("internal-marker", StringComparison.Ordinal),
                     "the native inspector reports the supplied retry delay without showing partial rows or raw errors");
+                if (honorCooldown)
+                {
+                    now = now.AddSeconds(6);
+                    token.Text = "glpat-still-inert";
+                    Pump(65);
+                    ClickButton("ReadGitLabProjectButton");
+                    Pump(160);
+                    Require(handler.Requests.Count == 3 && token.Text == "glpat-still-inert",
+                        "A manual GitLab retry during Retry-After makes no second request.");
+                    Require(workspace.GitLabStatus.Contains("18 秒", StringComparison.Ordinal) ||
+                        workspace.GitLabStatus.Contains("18 seconds", StringComparison.Ordinal),
+                        "an explicit retry shows the remaining time rather than the original delay");
+                    now = now.AddSeconds(19);
+                    ClickButton("ReadGitLabProjectButton");
+                    WaitFor(() => handler.Requests.Count == 6 && workspace.GitLabRows.Count == 3);
+                    Require(token.Text == "" && handler.Requests[3].Token == "glpat-still-inert",
+                        "once the deadline expires, only the next explicit request consumes the one-read token");
+                    token.Text = "glpat-second-window";
+                    Pump(65);
+                    ClickButton("ReadGitLabProjectButton");
+                    WaitFor(() => handler.Requests.Count == 9 && !workspace.GitLabBusy);
+                    folder.Run("remote", "set-url", "origin", "https://gitlab.com/demo/other.git");
+                    token.Text = "glpat-do-not-forward";
+                    Pump(65);
+                    ClickButton("ReadGitLabProjectButton");
+                    WaitFor(() => !workspace.HasGitLabConsent);
+                    Require(handler.Requests.Count == 9 && token.Text == "" && workspace.GitLabRows.Count == 0,
+                        "a changed origin revokes the old consent during cooldown without forwarding the token");
+                }
                 return;
             }
             if (exactReferences)
@@ -159,14 +195,14 @@ internal static partial class ChatControlChecks
         public void Dispose() => Directory.Delete(Path, true);
     }
 
-    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences) : HttpMessageHandler
+    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences, bool honorCooldown) : HttpMessageHandler
     {
         internal List<(HttpMethod Method, string Host, string? Token)> Requests { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Requests.Add((request.Method, request.RequestUri!.Host, request.Headers.TryGetValues("PRIVATE-TOKEN", out var token) ? token.Single() : null));
-            if (rateLimited && Requests.Count == 3)
+            if (rateLimited && (Requests.Count == 3 || honorCooldown && Requests.Count == 9))
             {
                 var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
                 {
@@ -176,7 +212,8 @@ internal static partial class ChatControlChecks
                 limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(24));
                 return Task.FromResult(limited);
             }
-            var body = Requests.Count switch
+            var phase = honorCooldown ? (Requests.Count - 1) % 3 + 1 : Requests.Count;
+            var body = phase switch
             {
                 1 => """{"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view"}""",
                 2 => """
