@@ -27,7 +27,12 @@ public sealed partial class SqliteOrchestrationEngine
         using var command = connection.CreateCommand();
         command.Transaction = read;
         var schema = CheckSchemaVersion(command);
-        return (schema, schema.Status == DatabaseSchemaStatus.Current && HasCompleteDesktopInitialization(command));
+        if (schema.Status != DatabaseSchemaStatus.Current) return (schema, false);
+        if (HasCompleteDesktopInitialization(command)) return (schema, true);
+        // Matching PRAGMA user_version neither proves ownership nor grants
+        // permission to repair a different application's database.
+        RequireKnownWorkspace(command, schema.Version);
+        return (schema, false);
     }
 
     private static bool HasCompleteDesktopInitialization(SqliteCommand command)

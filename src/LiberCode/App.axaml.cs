@@ -22,6 +22,7 @@ public partial class App : Application
 
     internal bool IsPreview { get; init; }
     internal ScheduledWorkerBootstrap? ScheduledWorker { get; init; }
+    internal DesktopInstanceActivation? InstanceActivation { get; init; }
 
     // Startup resolves the same whitelist as a live settings change.
     internal static ThemeVariant ResolveDeviceTheme(string? preference) => preference switch
@@ -117,9 +118,16 @@ public partial class App : Application
             _desktopWebLinks?.Subscribe(this);
             _desktopWebLinks?.Attach(window);
             MacMenuLocalization.Attach(this, window, vm.Settings);
+            var windowClosed = false;
             desktop.MainWindow.Opened += (_, _) =>
             {
                 AppDiagnostics.Phase("window-opened");
+                InstanceActivation?.Attach(() => Dispatcher.UIThread.Post(() =>
+                {
+                    if (windowClosed || !ReferenceEquals(desktop.MainWindow, window) || !window.IsVisible) return;
+                    if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+                    window.Activate();
+                }));
                 vm.StartBackgroundUpdater();
                 vm.StartLocalScheduledTasks();
             };
@@ -130,7 +138,11 @@ public partial class App : Application
                             AppVersionProvider.GetCurrentVersion(typeof(App).Assembly)))
                         AppDiagnostics.Event("app.update.startup-ready");
                 }, DispatcherPriority.Background);
-            desktop.MainWindow.Closed += (_, _) => AppDiagnostics.Event("window.closed");
+            desktop.MainWindow.Closed += (_, _) =>
+            {
+                windowClosed = true;
+                AppDiagnostics.Event("window.closed");
+            };
         }
 
         base.OnFrameworkInitializationCompleted();

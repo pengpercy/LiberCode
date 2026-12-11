@@ -115,10 +115,18 @@ public sealed partial class AcpClientDriver
                     ",\"cwd\":" + Quote(request.WorkingDirectory) + ",\"mcpServers\":[]}"
                 : BuildSessionNewBody(request.WorkingDirectory, AcpInitializeContract.V2);
             await SendAsync(writer, WrapRequest(2, body), setup.Token);
+            var resumeRejected = false;
             var session = await ReadPreviewResultAsync(output, writer, 2, resumeId,
-                state => synchronizedState = state, setup.Token);
+                state => synchronizedState = state, setup.Token, resuming ? () => resumeRejected = true : null);
             if (resuming)
             {
+                if (resumeRejected)
+                {
+                    // The RPC failed before we reached session/prompt. Do not expose
+                    // raw diagnostics or present this as an ambiguous submission.
+                    yield return PreviewError("ACP v2 智能体拒绝恢复原会话。未发送消息，也未开启新会话。");
+                    yield break;
+                }
                 if (synchronizedState != "idle" ||
                     session.ValueKind != JsonValueKind.Object ||
                     !ValidPreviewSessionLists(session) ||
@@ -480,14 +488,18 @@ public sealed partial class AcpClientDriver
     }
 
     private static async Task<JsonElement> ReadPreviewResultAsync(ProviderLineReader output, StreamWriter writer, int id,
-        string? synchronizedSession, Action<string?>? state, CancellationToken ct)
+        string? synchronizedSession, Action<string?>? state, CancellationToken ct, Action? rejected = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = Parse(line);
             if (await AnswerPreviewRequestAsync(writer, frame, ct)) continue;
             if (frame.IsResponse(id) && frame.Text("jsonrpc") == "2.0")
-                return HasRpcError(frame) ? default : frame.Field("result");
+            {
+                if (!HasRpcError(frame)) return frame.Field("result");
+                rejected?.Invoke();
+                return default;
+            }
             if (state is not null && frame.Text("method") == "session/update" &&
                 frame.Field("params").Text("sessionId") == synchronizedSession &&
                 frame.Field("params").Field("update") is var update && update.Text("sessionUpdate") == "state_update")

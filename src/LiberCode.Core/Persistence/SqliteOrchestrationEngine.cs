@@ -90,6 +90,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             if (schema.Status == DatabaseSchemaStatus.Current) return false;
             RequireKnownWorkspace(cmd);
         }
+        else if (schema.Status == DatabaseSchemaStatus.Current)
+        {
+            // Recheck on the same connection and write reservation used for DDL.
+            RequireKnownWorkspace(cmd, schema.Version);
+        }
         var upgrading = schema.Status == DatabaseSchemaStatus.Pending;
         // Report actual in-transaction work, not preflight guesses or progress
         // on a current database. Observer failures cannot fail or roll back SQLite.

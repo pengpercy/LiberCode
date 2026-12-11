@@ -210,6 +210,31 @@ public sealed class T3ServerSqlitePersistenceTests : IDisposable
     }
 
     [Fact]
+    public void DesktopRefusesAnUnrelatedDatabaseWithTheSameSchemaNumberWithoutRewritingIt()
+    {
+        var version = SqliteOrchestrationEngine.CurrentSchemaVersion;
+        using (var unrelated = Connect())
+            Execute(unrelated, FormattableString.Invariant($"""
+                CREATE TABLE unrelated(data TEXT);
+                INSERT INTO unrelated VALUES ('preserve');
+                PRAGMA user_version={version};
+                """));
+        var before = File.ReadAllBytes(Database);
+        Assert.Equal(new(DatabaseSchemaStatus.Current, version), SqliteOrchestrationEngine.ReadSchemaPreflight(Database));
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+        {
+            using var unexpected = new SqliteOrchestrationEngine(Database);
+        });
+        Assert.Contains(FormattableString.Invariant($"schema receipt {version}"), error.Message);
+        Assert.Equal(before, File.ReadAllBytes(Database));
+        using var check = Connect();
+        Assert.Equal("preserve", Value(check, "SELECT data FROM unrelated;"));
+        Assert.Equal("delete", Value(check, "PRAGMA journal_mode;"));
+        Assert.Equal(0L, Value(check, "SELECT COUNT(*) FROM sqlite_schema WHERE name IN ('threads','events','app_settings');"));
+    }
+
+    [Fact]
     public void RegisteredWorkerCurrentPathMayWriteDataButDoesNotRepairOrRunMigrationSql()
     {
         using (var desktop = new SqliteOrchestrationEngine(Database))

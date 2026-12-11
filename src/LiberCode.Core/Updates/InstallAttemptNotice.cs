@@ -12,7 +12,8 @@ public static class InstallAttemptNotice
 
     public static TimeSpan? Remaining(string verifiedPackage, string? digest, DateTimeOffset now)
     {
-        if (!Path.IsPathFullyQualified(verifiedPackage) || !UpdateService.TryReadSha256(digest, out var expected))
+        if (!Path.IsPathFullyQualified(verifiedPackage) || !UpdateService.TryReadSha256(digest, out var expected) ||
+            !HasPackageFile(verifiedPackage))
             return null;
         try
         {
@@ -41,7 +42,8 @@ public static class InstallAttemptNotice
 
     public static void Remember(string verifiedPackage, string? digest, DateTimeOffset now)
     {
-        if (!Path.IsPathFullyQualified(verifiedPackage) || !UpdateService.TryReadSha256(digest, out var bytes)) return;
+        if (!Path.IsPathFullyQualified(verifiedPackage) || !UpdateService.TryReadSha256(digest, out var bytes) ||
+            !HasPackageFile(verifiedPackage)) return;
         var marker = Marker(verifiedPackage);
         var temporary = marker + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -59,6 +61,18 @@ public static class InstallAttemptNotice
             try { File.Delete(temporary); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
+    }
+
+    private static bool HasPackageFile(string package)
+    {
+        try
+        {
+            // A receipt is only an advisory hint for an existing package.
+            // Verification and permission to install stay with the caller.
+            return (File.GetAttributes(package) &
+                (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) == 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static string Marker(string package) => package + ".install-attempt";

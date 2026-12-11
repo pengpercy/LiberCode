@@ -441,6 +441,34 @@ public sealed class GitDiffDisplayTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_checkout.FullName, row.RelativePath)));
     }
 
+    [Fact]
+    public async Task MarksOnlyActualUntrackedFileCountOmissionAndRecountsAfterChanges()
+    {
+        await SetupMetadataFixture();
+        var bulk = _checkout.CreateSubdirectory("many");
+        for (var i = 0; i < 120; i++)
+            await File.WriteAllTextAsync(Path.Combine(bulk.FullName, $"file-{i:D3}.txt"), "change\n");
+
+        var service = new GitWorkspaceService();
+        var exact = await service.GetWorkspaceFileDiffSnapshotAsync(_checkout.FullName);
+        Assert.Equal(120, exact.Entries.Count);
+        Assert.False(exact.OmitsUntrackedFilesAtLimit);
+
+        await File.WriteAllTextAsync(Path.Combine(bulk.FullName, "overflow.txt"), "more\n");
+        var above = await service.GetWorkspaceFileDiffSnapshotAsync(_checkout.FullName);
+        Assert.Equal(120, above.Entries.Count);
+        Assert.True(above.OmitsUntrackedFilesAtLimit);
+        Assert.False(above.OmitsOversizedUntracked);
+        Assert.False(above.OmitsDisplayedLines);
+
+        bulk.Delete(recursive: true);
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "note.txt"), "one\ntwo\n");
+        var reduced = await service.GetWorkspaceFileDiffSnapshotAsync(_checkout.FullName);
+        Assert.False(reduced.OmitsUntrackedFilesAtLimit);
+        var note = Assert.Single(reduced.Entries);
+        Assert.Equal(("note.txt", 2, 0), (note.RelativePath, note.AddedLines, note.RemovedLines));
+    }
+
     private async Task SetupMetadataFixture()
     {
         await Git("init");

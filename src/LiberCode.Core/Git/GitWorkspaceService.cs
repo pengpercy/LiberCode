@@ -26,6 +26,7 @@ public sealed record GitFileDiffEntry(
 public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked)
 {
     public bool OmitsDisplayedLines => Entries.Any(entry => entry.OmitsDisplayedLines);
+    public bool OmitsUntrackedFilesAtLimit { get; init; }
     public bool UsesEmptyTree { get; init; }
     public bool IsAvailable { get; init; } = true;
 }
@@ -353,7 +354,9 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         string? diffBaseReference, CancellationToken ct)
     {
         const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
+        const int reviewFileLimit = 120;
         var omitsOversizedUntracked = false;
+        var omitsUntrackedFilesAtLimit = false;
         var entries = new List<GitFileDiffEntry>();
         var (rawDiff, usesEmptyTree, isAvailable) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
         if (!isAvailable) return new([], false) { IsAvailable = false };
@@ -372,7 +375,12 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                 existing.Contains(prefix.Length == 0 ? path : prefix + "/" + path);
             foreach (var rel in untrackedOut.Split('\0', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (AlreadyListed(rel) || entries.Count >= 120) continue;
+                if (AlreadyListed(rel.TrimEnd('/'))) continue;
+                if (entries.Count >= reviewFileLimit)
+                {
+                    omitsUntrackedFilesAtLimit = true;
+                    break;
+                }
                 var full = Path.Combine(workingDirectory, rel);
                 if (!_machine.IsRemote && rel.EndsWith('/'))
                 {
@@ -422,7 +430,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             }
         }
 
-        return new(entries, omitsOversizedUntracked) { UsesEmptyTree = usesEmptyTree };
+        return new(entries, omitsOversizedUntracked)
+        {
+            UsesEmptyTree = usesEmptyTree,
+            OmitsUntrackedFilesAtLimit = omitsUntrackedFilesAtLimit
+        };
     }
 
     private static void ParseMultiFileUnifiedDiff(string rawDiff, List<GitFileDiffEntry> entries)

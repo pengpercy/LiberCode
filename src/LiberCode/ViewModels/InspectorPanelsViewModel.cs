@@ -493,7 +493,9 @@ public sealed partial class MainWindowViewModel
                 _diffRowsRequest = request;
                 var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
                 ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot);
-                var status = new List<string>(2);
+                var status = new List<string>(3);
+                if (snapshot.OmitsUntrackedFilesAtLimit)
+                    status.Add(UiText.T("已达到未跟踪文件的显示上限，部分文件未显示。"));
                 if (snapshot.OmitsOversizedUntracked)
                     status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
                 if (snapshot.OmitsDisplayedLines)
