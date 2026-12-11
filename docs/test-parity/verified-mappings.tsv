@@ -8483,7 +8483,7 @@ fd06fb18491fa686	apps/server/src/vcs/GitVcsDriver.test.ts	1940	partial_verified	
 2f8df4ee1a3f4b35	apps/server/src/vcs/GitVcsDriverCore.test.ts	8045	partial_verified		GitCommitPreparation 按操作标记拒绝准备普通提交；无选文件提交入口及同名分支存在时仍保留当前提交和操作标记的联合断言。
 0111e25c1b3629f2	apps/server/src/vcs/GitVcsDriverCore.test.ts	8125	gap_confirmed		T3 提交指定文件时保留其他文件的未合并状态；GitCommitPreparation 发现任何未合并项即拒绝。
 a553c42c9aa98d2c	apps/server/src/vcs/GitVcsDriverCore.test.ts	8195	partial_verified		GitQuickPublication 用普通索引副本，失败不替换原索引；不支持拆分索引，现有拒绝测试未核验两种索引中的指定文件字节。
-b20ff2229bc1bfcd	apps/server/src/vcs/GitVcsDriverCore.test.ts	8236	partial_verified		GitCommitPreparation 只读已暂存索引并绑定已有提交，ThreadDetailsViewModel 不自动暂存；无首次提交遭钩子拒绝后仅保留未跟踪文件的事务。
+b20ff2229bc1bfcd	apps/server/src/vcs/GitVcsDriverCore.test.ts	8236	verified	GitInitialCommitTests.RejectedHookDoesNotLeaveInitialFileStaged	真实本地 pre-commit 拒绝后首次提交未发布，不建原索引，初始内容仍为未跟踪。
 1f0178d86487169b	apps/server/src/vcs/GitVcsDriverCore.test.ts	8461	partial_verified		WorktreeManager 可解析本地可见的基准提交，ManagedProjectWorktrees 将其钉入计划；无按指定远端分支刷新并同时用同一新提交作为审查基准的契约。
 b529b774d1a2fae9	apps/server/src/vcs/GitVcsDriverCore.test.ts	1924	partial_verified	ProjectParityTests.TrackingStatusUsesConfiguredLocalMappedRefsWithoutFetching	真实本机 Git：只读状态不 fetch，按实际配置的上游给标准与自定义 refspec 映射正确标签及领先数；失去本地跟踪 ref 后仍给配置标签、计数未知，索引不变。未实现 T3 服务自动 fetch 调度。
 4d61d846f032eba2	apps/server/src/vcs/GitVcsDriverCore.test.ts	9482	partial_verified	GitDiffDisplayTests.MarksOnlyActualUntrackedFileCountOmissionAndRecountsAfterChanges; ChatControlChecks.DiffHunks (oversizedUntracked)	真实 Git + Avalonia：未跟踪文件数超过当前原生显示上限时明确标明预览不完整；根目录缩减后刷新立刻恢复两行准确计数。精确上限不误报，保留字节和行数分别限幅；未复现 T3 5001 条阈值、缓存或指数退避。
@@ -9033,7 +9033,7 @@ f69a6667ab0b90e0	apps/server/src/vcs/GitVcsDriverCore.test.ts	7665	partial_verif
 9e21a41fbba7b1bd	apps/server/src/vcs/GitVcsDriverCore.test.ts	7801	partial_verified		GitRepositoryKey 规范化配置仓库标识；无跨 SSH/HTTPS 变体复用同一远端、独立 fork 保留且列表无重复。
 55e64b7a9212b561	apps/server/src/vcs/GitVcsDriverCore.test.ts	8098	partial_verified		GitSelectiveStage 按字面操作片段，GitCommitPreparation 只预览暂存；无未跟踪字面路径先隔离预览再按文件提交。
 c7006aecfe670789	apps/server/src/vcs/GitVcsDriverCore.test.ts	8410	partial_verified		GitCommitPreparation 读私有索引副本并重验原索引；不在预览纳入未暂存改动且拒绝拆分索引。
-3dcfb4ade82714c3	apps/server/src/vcs/GitVcsDriverCore.test.ts	8441	gap_confirmed		CaptureIdentityAsync 需要现有 HEAD；无未首次提交时预览初始文件但不建原索引，以及选择首次提交。
+3dcfb4ade82714c3	apps/server/src/vcs/GitVcsDriverCore.test.ts	8441	verified	GitInitialCommitTests.PreviewDoesNotCreateIndexAndOnlySelectedLiteralFileEntersRootCommit; native-first-local-commit	真实未提交仓的全选/精确文件预览都不创建原索引；原生确认只提交选中文本且没有父提交，不推送。
 9904a5766c7399da	apps/server/src/vcs/GitVcsDriverCore.test.ts	8566	partial_verified	ChatControlChecks.LiveDiffComparisonBase (ManagedChangesUseTheirRecordedBase)	真实 Git + Avalonia：本机受管检出的 Changes 默认用登记的本地跟踪 ref，显示分支独有提交及工作树改动，排除上游已有内容；显式 HEAD 仍可覆盖，refs/HEAD/index 不变。不自动 fetch，不声明 T3 提前刷新远端或领先提交数等价。
 e3c7637a735b206d	apps/server/src/vcs/GitVcsDriverCore.test.ts	8895	partial_verified		GitPublicationWorkflow 区分远端与基分支；未证明发布保留本地和远端基准并记基准来源供 Changes 使用。
 db75d60423208203	apps/server/src/vcs/GitVcsDriverCore.test.ts	9357	partial_verified		GitQuickPublication 计划及回执有明确目标；未覆盖指定次远端时设置上游并保证默认远端无该分支。

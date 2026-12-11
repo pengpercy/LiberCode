@@ -1571,6 +1571,7 @@ Webhook 地址	Webhook URL
 复制提及	Copy Mention
 打开工作区文件夹	Open Workspace Folder
 提交并推送	Commit & Push
+创建首次本地提交	Create First Local Commit
 推送到远端	Push to Remote
 拉取远端	Pull from Remote
 收起	Show less

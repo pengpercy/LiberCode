@@ -8,6 +8,45 @@ namespace LiberCode.Controls;
 
 internal static partial class PreviewDialog
 {
+    internal static async Task<GitInitialCommitPlan?> ConfirmGitInitialCommitAsync(Window owner, GitInitialCommitPlan plan)
+    {
+        static string L(string cn, string en) => MainWindowViewModel.GitPublicationText(cn, en);
+        var dialog = Create(L("首次本地提交", "First Local Commit"), L("仅提交到本地", "Commit Locally"),
+            out var body, out var accept, out var cancel);
+        dialog.Width = 520;
+        accept.IsDefault = false;
+        var options = new StackPanel { Spacing = 3 };
+        var files = plan.Paths.Select(path =>
+            new CheckBox { Content = DisplayGitValue(path), IsChecked = true }).ToArray();
+        foreach (var file in files)
+        {
+            file.Classes.Add("gitInitialCommitFile");
+            options.Children.Add(file);
+        }
+        accept.Classes.Add("gitInitialCommitConfirm");
+        var message = new TextBox { Text = plan.Message, PlaceholderText = L("提交说明", "Commit message"), MaxLength = 4000 };
+        var details = new StackPanel { Spacing = 8 };
+        details.Children.Add(new TextBlock { Text = L("分支：", "Branch: ") + DisplayGitValue(plan.Branch) });
+        details.Children.Add(message);
+        details.Children.Add(new ScrollViewer { Content = options, MaxHeight = 220 });
+        details.Children.Add(new TextBlock
+        {
+            Text = L("只提交勾选的文件，不推送。", "Commit only the checked files. Nothing is pushed."),
+            TextWrapping = TextWrapping.Wrap
+        });
+        body.Children.Insert(1, details);
+        GitInitialCommitPlan? selected = null;
+        accept.Click += (_, _) =>
+        {
+            var paths = plan.Paths.Where((_, i) => files[i].IsChecked == true).ToArray();
+            selected = plan.Select(paths, message.Text ?? "");
+            if (selected is not null) dialog.Close(true);
+        };
+        cancel.Click += (_, _) => dialog.Close(false);
+        dialog.Opened += (_, _) => cancel.Focus();
+        return await dialog.ShowDialog<bool>(owner) ? selected : null;
+    }
+
     internal static Task<bool> ConfirmGitPublicationAsync(Window owner, GitQuickPublicationPlan plan)
     {
         static string L(string chinese, string english) => MainWindowViewModel.GitPublicationText(chinese, english);

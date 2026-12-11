@@ -759,6 +759,11 @@ if (only == "diff-oversized-untracked")
     ChatControlChecks.DiffHunks(oversizedUntracked: true);
     return 0;
 }
+if (only == "native-first-local-commit")
+{
+    ChatControlChecks.ThreadFirstLocalCommit();
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();

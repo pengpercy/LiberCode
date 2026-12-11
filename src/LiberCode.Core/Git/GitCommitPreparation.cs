@@ -200,7 +200,7 @@ public sealed class GitCommitPreparation
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    private static async Task<bool> IsRegularFileAsync(string path, CancellationToken token)
+    internal static async Task<bool> IsRegularFileAsync(string path, CancellationToken token)
     {
         if (OperatingSystem.IsWindows())
             return (File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) == 0;

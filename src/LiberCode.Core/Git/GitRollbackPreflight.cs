@@ -219,7 +219,7 @@ public sealed class GitRollbackPreflight
         };
     }
 
-    private static async Task<string?> ReadDirectoryIdentityAsync(string path, CancellationToken token)
+    internal static async Task<string?> ReadDirectoryIdentityAsync(string path, CancellationToken token)
     {
         // Directory device/inode distinguish a replacement from the directory
         // that the user confirmed even if its path and all Git objects match.
