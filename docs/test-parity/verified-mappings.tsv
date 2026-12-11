@@ -1228,7 +1228,7 @@ a7cc4e73ca06435c	apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.
 0216f9aeb94266e0	apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx	116	gap_confirmed	-	原生无批量跳过设备确认、设备表格和禁用更新契约。
 e8fd9d74a2856bda	apps/web/src/components/sidebar/mainAppLocation.browser.test.tsx	38	platform_specific	-	原生 Usage 为独立设置窗口内部页，不存在网页文档索引和浏览器返回。
 cf2bc47739593e93	apps/web/src/components/sidebar/mainAppLocation.browser.test.tsx	52	platform_specific	-	原生关闭所属设置窗口而非修改浏览器历史，不影响当前主会话。
-104fbd50641b9e3d	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	36	gap_confirmed	-	原生没有路由或程序激活后的屏外侧栏行揭示。
+104fbd50641b9e3d	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	36	verified	native-sidebar-in-place-reveal	真实桌面侧栏中，远处行先在视口之外；程序另选该会话后等待真实布局与行实现，最终滚至视口。普通侧栏点击保留原始偏移；未涉及相邻移动端隐藏 surface 的用例。
 c4656aa1092001e5	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	52	partial_verified	native-sidebar-in-place-reveal	可见合成侧栏行只选择一次且保留滚动，没有网页 pendingKey 或滚动方法 instrumentation。
 d8909868c0d82b6e	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	70	gap_confirmed	-	原生没有等待目标行进入投影后再揭示的延迟路由契约。
 ae18b8317232989c	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	88	gap_confirmed	-	原生没有浏览器 content-visibility 与移动端表层开合生命周期。

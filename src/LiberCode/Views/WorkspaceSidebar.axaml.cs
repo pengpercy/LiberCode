@@ -29,6 +29,9 @@ public partial class WorkspaceSidebar : UserControl
     private static readonly DataFormat<string> SessionDrag = DataFormat.CreateStringApplicationFormat("libercode-session-id");
 
     private MainWindowViewModel? _searchWorkspace;
+    private MainWindowViewModel? _routeWorkspace;
+    private string? _routeActiveThreadId;
+    private int _routeRevealRevision;
     private int _selectionAnimation;
     private Rect? _selectionPosition;
     private readonly TranslateTransform _selectionOffset = new();
@@ -41,6 +44,7 @@ public partial class WorkspaceSidebar : UserControl
         DataContextChanged += (_, _) =>
         {
             StopSelectionSlide();
+            BindRouteReveal(TopLevel.GetTopLevel(this) is null ? null : Workspace);
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
             _searchWorkspace = Workspace;
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested += FocusThreadSearch;
@@ -56,6 +60,52 @@ public partial class WorkspaceSidebar : UserControl
         var workspace = Workspace;
         workspace?.CheckUpdatesOnOpen();
         AppUpdateCard.PrepareFlyout(sender, workspace);
+    }
+
+    private void BindRouteReveal(MainWindowViewModel? workspace)
+    {
+        if (ReferenceEquals(_routeWorkspace, workspace)) return;
+        ++_routeRevealRevision;
+        if (_routeWorkspace is not null)
+        {
+            _routeWorkspace.PropertyChanged -= InvalidateRouteReveal;
+            _routeWorkspace.SidebarRouteRevealRequested -= QueueRouteReveal;
+        }
+        _routeWorkspace = workspace;
+        _routeActiveThreadId = workspace?.ActiveThread?.ThreadId;
+        if (workspace is null) return;
+        workspace.PropertyChanged += InvalidateRouteReveal;
+        workspace.SidebarRouteRevealRequested += QueueRouteReveal;
+    }
+
+    private void InvalidateRouteReveal(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(MainWindowViewModel.IsSearchingThreads))
+            ++_routeRevealRevision;
+        else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
+            _routeWorkspace?.ActiveThread?.ThreadId != _routeActiveThreadId)
+        {
+            _routeActiveThreadId = _routeWorkspace?.ActiveThread?.ThreadId;
+            ++_routeRevealRevision;
+        }
+    }
+
+    private void QueueRouteReveal(string threadId)
+    {
+        if (_routeWorkspace is not { } workspace || workspace.IsSearchingThreads) return;
+        var revision = ++_routeRevealRevision;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (revision != _routeRevealRevision || !ReferenceEquals(workspace, _routeWorkspace) ||
+                workspace.ActiveThread?.ThreadId != threadId || !RecentThreadScroll.IsEffectivelyVisible ||
+                RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport ||
+                FindSessionRow(viewport, threadId) is not { } row || row.Bounds.Height <= 0 ||
+                row.TranslatePoint(default, viewport) is not { } top || viewport.Bounds.Height <= 0) return;
+            var delta = top.Y < 0 ? top.Y : Math.Max(0, top.Y + row.Bounds.Height - viewport.Bounds.Height);
+            if (Math.Abs(delta) <= 0.5) return;
+            var offset = RecentThreadScroll.Offset;
+            RecentThreadScroll.Offset = new Vector(offset.X, Math.Clamp(offset.Y + delta, 0, RecentThreadScroll.ScrollBarMaximum.Y));
+        }, DispatcherPriority.Loaded);
     }
 
     private void FocusThreadSearch() =>
@@ -304,8 +354,15 @@ public partial class WorkspaceSidebar : UserControl
         await workspace.SelectSidebarThread(row);
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        BindRouteReveal(Workspace);
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        BindRouteReveal(null);
         StopSelectionSlide();
         base.OnDetachedFromVisualTree(e);
     }

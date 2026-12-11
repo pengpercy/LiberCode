@@ -702,6 +702,8 @@ public sealed partial class MainWindowViewModel
         return true;
     }
 
+    internal event Action<string>? SidebarRouteRevealRequested;
+
     private void SelectThread(ThreadRecord thread, bool fromSidebar = false)
     {
         _unreadThreads.Remove(thread.ThreadId);
@@ -719,6 +721,8 @@ public sealed partial class MainWindowViewModel
         }
         finally { _selectingSidebarRow = wasSelectingSidebarRow; }
         CloseOverlay();
+        if (!fromSidebar && !sameThread && ActiveThread?.ThreadId == thread.ThreadId)
+            SidebarRouteRevealRequested?.Invoke(thread.ThreadId);
     }
 
     [RelayCommand]

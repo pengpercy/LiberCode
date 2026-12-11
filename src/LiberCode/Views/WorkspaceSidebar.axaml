@@ -320,7 +320,7 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <ScrollViewer Grid.Row="1" Padding="8,0" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsSearchingThreads}">
+            <ScrollViewer x:Name="RecentThreadScroll" Grid.Row="1" Padding="8,0" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsSearchingThreads}">
                 <StackPanel Spacing="4">
                     <Button Classes="ghost row" Content="{local:UiString '显示所有项目'}" Command="{Binding ClearProjectFilterCommand}" IsVisible="{Binding HasProjectFilter}" />
                     <Grid Classes="section" x:Name="PinnedDragLabel" IsVisible="False" Margin="8,2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
