@@ -6,6 +6,12 @@ using LiberCode.Contracts;
 
 namespace LiberCode.ViewModels;
 
+public sealed record CodexAsyncQuestionCard(ChatTurnViewModel Turn, CodexAsyncQuestion Source, CodexAsyncQuestionItem Item)
+{
+    public string Title => Item.Title;
+    public IReadOnlyList<string> Options => Item.Options;
+}
+
 public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineFileReference? file) : ViewModelBase
 {
     public TurnActivityItem Item { get; private set; } = item;
@@ -333,10 +339,21 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
     }
 
+    public IReadOnlyList<CodexAsyncQuestionCard> CodexAsyncQuestionCards =>
+        !IsLive && !Record.IsInherited && Record.Execution is { Status: ThreadStatus.Completed,
+            Selection.Driver: ProviderDriverKind.Codex, NativeSessionConfirmed: true, SessionId: { } nativeSession,
+            SessionScope: { Length: > 0 }, CodexAsyncQuestions: { } questions }
+            ? questions.Where(source => source.NativeThreadId == nativeSession)
+                .SelectMany(source => source.Questions.Select(item => new CodexAsyncQuestionCard(this, source, item))).ToArray()
+            : [];
+    public bool HasCodexAsyncQuestionCards => CodexAsyncQuestionCards.Count > 0;
+
     internal void SetExecution(TurnExecutionInfo execution)
     {
         var wasProviderTurnEnded = ProviderTurnEnded;
         Record = Record with { Execution = execution };
+        OnPropertyChanged(nameof(CodexAsyncQuestionCards));
+        OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
         if (wasProviderTurnEnded != ProviderTurnEnded) RefreshLiveActivityLabels();
         RefreshUserDelivery();
         OnPropertyChanged(nameof(HasGitCheckpoint));
@@ -683,6 +700,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         // Completed work is folded by default, but an explicitly opened row or
         // output retains its disclosure state when the user returns to the work log.
         IsLive = false;
+        OnPropertyChanged(nameof(CodexAsyncQuestionCards));
+        OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
         RebuildWorkRows(record.WorkLog?.ProgressMessages ?? []);
         _liveProgress.Clear();
         _keyedReply = new();

@@ -310,6 +310,24 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <views:TurnWorkLogView />
+                                    <ItemsControl ItemsSource="{Binding CodexAsyncQuestionCards}" IsVisible="{Binding HasCodexAsyncQuestionCards}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:CodexAsyncQuestionCard">
+                                                <StackPanel Classes="codexAsyncQuestion" Spacing="4">
+                                                    <TextBlock Classes="muted" Text="{local:UiString '问题待答'}" />
+                                                    <TextBlock Classes="codexAsyncQuestionTitle" Text="{Binding Title}" TextWrapping="Wrap" />
+                                                    <ItemsControl ItemsSource="{Binding Options}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="x:String">
+                                                                <Button Classes="soft codexAsyncChoice" HorizontalAlignment="Left" Content="{Binding}"
+                                                                        Click="StageCodexAsyncChoice" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                     <ItemsControl ItemsSource="{Binding CollapsedSteers}" IsVisible="{Binding ShowCollapsedSteers}">
                                         <ItemsControl.ItemTemplate><DataTemplate><views:SteeredMessageRow /></DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>

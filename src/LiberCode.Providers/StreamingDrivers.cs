@@ -31,7 +31,8 @@ public enum ProviderStreamEventKind
     ProviderRetryUpdated,
     NativeFollowUpReplyBoundary,
     MuseSessionRecovered,
-    PromptAccepted
+    PromptAccepted,
+    CodexAsyncQuestion
 }
 
 public sealed record ProviderStreamEvent(
@@ -58,6 +59,7 @@ public sealed record ProviderStreamEvent(
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
     public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
     public CodexMcpStartupNotice? CodexMcpStartup { get; init; }
+    public CodexAsyncQuestion? CodexAsyncQuestion { get; init; }
 }
 
 public sealed record CodexMcpStartupNotice(string Server, bool RequiresSignIn);

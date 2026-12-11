@@ -8763,7 +8763,7 @@ c690f231edbe3df8	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 7b1f60a4fa4718d4	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3026	partial_verified		CodexAppServer 取消时停连接并在启动应答后保存轮次；无启动等待取消但原生已接受时保留轮次供定向停止。
 139b85ecf6254d91	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3125	gap_confirmed		ComposerSuggestions 提供本机候选，无原生根轮完成后按每线程开关决定取样并持续不取样的策略。
 645ea59cf1ed33f3	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3234	partial_verified		RecommendedComposerPromptDraft 可把本机目标建议填入空稿；未将原生成功轮次取样的清理文本作为绑定线程及运行的推荐事件。
-6c9599de0098b764	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3338	gap_confirmed		CodexAppServer 待答请求绑定当前回合，ConversationPreview 结算时清除；不支持已完成轮仍可回答。
+6c9599de0098b764	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3338	verified	CodexLiveAppServerTests.CompletedTurnKeepsOneAsynchronousMessageQuestionWithoutChangingUsage; native-codex-async-choice	真实本机协议验证异步选择题在原轮完成后仍待答、选项及用量不变、无助手正文或答复 RPC；删除畸形重复消息的呈现。桌面重开可见，显式点选只填入空草稿，不覆盖其他窗口、不自动发送或排队。
 fb86711be1c0483d	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	3479	verified	CodexUserQuestionWireTests.CodexQuestionUsesDedicatedRpcExactlyOnce(padded-native-id)	Linux 合成 Codex RPC 夹具保留原生问题标识两端空格；裁剪键被拒，回复只出现一次且使用原标识，选项和正常轮次收尾均核对。未调用真实提供方。
 484f23f03c72021a	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4245	partial_verified	CodexLiveAppServerTests.CodexUsesNativeCompactionOnlyForTheAttachmentFreeExactCommand	离线 Codex App Server 真实本机传输验证原生压缩的同活动 ID 执行中→完成，排除其他线程、旧轮或无轮次活动，再收到终态；不声明 T3 事件 DTO 等价。
 a0e3def74da5db53	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	4836	partial_verified		CodexAppServer 能恢复会话并传轮次力度；无恢复和原生分叉携带相同线程级推理参数的路径。

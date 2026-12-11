@@ -403,6 +403,7 @@ public sealed partial class MainWindowViewModel
         var status = ThreadStatus.Completed;
         var activities = new List<TurnActivityItem>();
         var toolActivities = new ToolActivityProjection();
+        var pendingCodexChoices = new List<CodexAsyncQuestion>();
         IReadOnlyList<MessageAttachment> attachments = [];
         string? sessionScope = null;
         string? continuationScope = null;
@@ -904,6 +905,14 @@ public sealed partial class MainWindowViewModel
                         if (ProviderTurnPlanProjection.Apply(activities, plan, DateTimeOffset.UtcNow.ToString("O")))
                             model.SetLiveActivities(activities);
                         break;
+                    case ProviderStreamEventKind.CodexAsyncQuestion when evt.CodexAsyncQuestion is { } choice &&
+                        selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
+                        inbound is null && delegatedTask is null && !submission.IsAgentWake && !submission.IsUnattendedSchedule &&
+                        reportedSessionId == choice.NativeThreadId && reportedNativeTurn == choice.NativeTurnId &&
+                        pendingCodexChoices.Count < 16 &&
+                        !pendingCodexChoices.Any(previousChoice => previousChoice.NativeItemId == choice.NativeItemId):
+                        pendingCodexChoices.Add(choice);
+                        break;
                     case ProviderStreamEventKind.PermissionNotice when evt.CodexMcpStartup is { } mcpNotice:
                         activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool,
                             TimelineWorkText.Format("MCP 服务 {0} 启动失败", mcpNotice.Server),
@@ -1162,6 +1171,9 @@ public sealed partial class MainWindowViewModel
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
+            CodexAsyncQuestions = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
+                sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
+                pendingCodexChoices.Count > 0 ? pendingCodexChoices.ToArray() : null,
             ClaudeContext = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
                 sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
                 measuredClaudeContext?.NativeSessionId == reportedSessionId ? measuredClaudeContext : null
@@ -1198,7 +1210,7 @@ public sealed partial class MainWindowViewModel
                 WorkLog = workLog,
                 Activities = activities.ToArray(),
                 Attachments = attachments,
-                Execution = execution with { Status = status, SessionId = null, NativeSessionConfirmed = false, DeliveredTaskIds = null, UsageLimitAnchor = null }
+                Execution = execution with { Status = status, SessionId = null, NativeSessionConfirmed = false, DeliveredTaskIds = null, UsageLimitAnchor = null, CodexAsyncQuestions = null }
             };
         }
         finally

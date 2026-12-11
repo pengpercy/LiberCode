@@ -897,6 +897,37 @@ public sealed class CodexLiveAppServerTests
         Assert.Single(fixture.Pids());
     }
 
+    [Fact]
+    public async Task CompletedTurnKeepsOneAsynchronousMessageQuestionWithoutChangingUsage()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        File.WriteAllText(Path.Combine(fixture.Root, "async-message-question"), "");
+        using var driver = new CodexCliDriver();
+        var stream = await fixture.RunAsync(driver, fixture.Request("async-question-owner", "unused") with { Orchestrator = null });
+        var identity = Assert.Single(stream, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity);
+        Assert.Equal("native-fixture", identity.Text);
+        Assert.Equal("turn-1", identity.NativeTurnId);
+        var terminal = Assert.Single(stream, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
+        Assert.Equal(ProviderStreamEventKind.Completed, terminal.Kind);
+        var counts = new CodexTokenCounts(10, 2, 5, 1);
+        Assert.Equal(new CodexTurnUsage(counts, counts, counts, 200_000, true), terminal.CodexUsage);
+        var questionEvents = stream.Where(evt => evt.Kind == ProviderStreamEventKind.CodexAsyncQuestion).ToArray();
+        Assert.True(questionEvents.Length == 1, "the finished native turn keeps exactly one owned asynchronous message choice");
+        var observed = questionEvents[0];
+        Assert.DoesNotContain(stream, evt => evt.Kind is ProviderStreamEventKind.TextDelta or ProviderStreamEventKind.UserQuestionRequired);
+        Assert.True(stream.IndexOf(identity) < stream.IndexOf(observed) && stream.IndexOf(observed) < stream.IndexOf(terminal));
+        var question = Assert.IsType<CodexAsyncQuestion>(observed.CodexAsyncQuestion);
+        Assert.Equal(("native-fixture", "turn-1", "async-question-item"), (question.NativeThreadId, question.NativeTurnId, question.NativeItemId));
+        var choice = Assert.Single(question.Questions);
+        Assert.Equal("Which branch?", choice.Title);
+        Assert.Equal(new[] { "main", "dev" }, choice.Options);
+        var frames = fixture.Frames();
+        Assert.All(frames, frame => Assert.True(frame.TryGetProperty("method", out _), "no response is written for the async offer"));
+        Assert.Equal(new[] { "initialize", "initialized", "thread/start", "turn/start" }, frames.Select(Method));
+        Assert.Single(fixture.Pids());
+    }
+
     private static string? Method(JsonElement frame) => frame.GetProperty("method").GetString();
     private static string[] BridgeArgs(JsonElement frame) =>
         frame.GetProperty("params").GetProperty("config").GetProperty("mcp_servers.libercode").GetProperty("args")
@@ -1002,6 +1033,23 @@ public sealed class CodexLiveAppServerTests
                           printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"interrupted"}}}\n' "$native" "$turn" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
+                          if [ -f "$CODEX_HOME/async-message-question" ]; then
+                            printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            emit_async_question() {
+                              printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"%s","item":{"type":"agentMessage","id":"async-question-item","text":"Which branch?","delivery":"async","questions":[{"title":"Which branch?","options":["main","dev"]}]}}}\n' "$1" "$2"
+                            }
+                            printf '{"id":42,"method":"item/completed","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"agentMessage","id":"not-a-request","text":"No response","delivery":"async","questions":[{"title":"Ignored","options":["main"]}]}}}\n' "$native" "$turn"
+                            printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"agentMessage","id":"async-question-item","text":"MALFORMED-SENTINEL","delivery":"async","questions":{"title":"Malformed"}}}}\n' "$native" "$turn"
+                            emit_async_question foreign-native "turn-$turn"
+                            emit_async_question "$native" foreign-turn
+                            emit_async_question "$native" "turn-$turn"
+                            emit_async_question "$native" "turn-$turn"
+                            counts='{"totalTokens":15,"inputTokens":10,"cachedInputTokens":2,"outputTokens":5,"reasoningOutputTokens":1}'
+                            printf '{"method":"thread/tokenUsage/updated","params":{"threadId":"%s","turnId":"turn-%s","tokenUsage":{"total":%s,"last":%s,"modelContextWindow":200000}}}\n' "$native" "$turn" "$counts" "$counts"
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn"
+                            continue
+                          fi
                           if [ -n "$mcp_timing" ]; then
                             printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
                             printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"

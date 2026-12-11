@@ -308,6 +308,7 @@ public sealed partial class CodexCliDriver
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
             var mcpFailures = new HashSet<string>(StringComparer.Ordinal);
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);
+            var asyncQuestionItems = new HashSet<string>(StringComparer.Ordinal);
             var activeCommandReviews = new Dictionary<string, string?>(StringComparer.Ordinal);
             var runningImages = new HashSet<string>(StringComparer.Ordinal);
             var emittedImages = new HashSet<string>(StringComparer.Ordinal);
@@ -486,6 +487,20 @@ public sealed partial class CodexCliDriver
                         yield return new(ProviderStreamEventKind.PermissionNotice, $"MCP server {server} failed to start")
                         { CodexMcpStartup = new(server, signIn) };
                     }
+                    continue;
+                }
+                var asyncItem = body.Field("item");
+                var offered = asyncItem.Field("questions");
+                if (method == "item/completed" && asyncItem.Text("type") == "agentMessage" &&
+                    asyncItem.Text("delivery") == "async" && offered.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
+                    (offered.ValueKind != JsonValueKind.Array || offered.GetArrayLength() != 0))
+                {
+                    if (frame.Field("id").ValueKind == JsonValueKind.Undefined && hasLocalAuthority &&
+                        !request.IsDelegated && HasCurrentAuth() && body.Text("threadId") == threadId &&
+                        body.Text("turnId") == turnId && DecodeAsyncCodexQuestion(asyncItem, threadId, turnId) is { } question &&
+                        asyncQuestionItems.Count < 16 && asyncQuestionItems.Add(question.NativeItemId))
+                        yield return new(ProviderStreamEventKind.CodexAsyncQuestion, "") { CodexAsyncQuestion = question };
+                    // This item is metadata for a later ordinary message, not a second assistant reply or an approval RPC.
                     continue;
                 }
                 if (frame.RpcId() is { } id)
@@ -999,6 +1014,36 @@ public sealed partial class CodexCliDriver
             }
         }
         throw new EndOfStreamException("Codex App Server 在握手完成前断开。");
+    }
+
+    private static CodexAsyncQuestion? DecodeAsyncCodexQuestion(JsonElement item, string threadId, string turnId)
+    {
+        if (item.Text("id") is not { Length: > 0 and <= 128 } itemId ||
+            !ProviderOrchestrationEvents.IsSessionId(itemId) ||
+            item.Field("questions") is not { ValueKind: JsonValueKind.Array } questions ||
+            questions.GetArrayLength() is < 1 or > 4) return null;
+        var parsed = new List<CodexAsyncQuestionItem>(questions.GetArrayLength());
+        foreach (var entry in questions.EnumerateArray())
+        {
+            if (Clean(entry.Field("title"), 256) is not { } title ||
+                entry.Field("options") is not { ValueKind: JsonValueKind.Array } options ||
+                options.GetArrayLength() is < 1 or > 8) return null;
+            var labels = new List<string>(options.GetArrayLength());
+            var unique = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var option in options.EnumerateArray())
+            {
+                if (Clean(option, 128) is not { } label || !unique.Add(label)) return null;
+                labels.Add(label);
+            }
+            parsed.Add(new(title, labels.AsReadOnly()));
+        }
+        return new(threadId, turnId, itemId, parsed.AsReadOnly());
+
+        static string? Clean(JsonElement value, int limit) =>
+            value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text &&
+            text.Length <= limit && !string.IsNullOrWhiteSpace(text) &&
+            !text.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)
+                ? text : null;
     }
 
     private const string McpStartupStatus = "mcpServer/startupStatus/updated";

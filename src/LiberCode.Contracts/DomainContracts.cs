@@ -174,6 +174,10 @@ public sealed record MessageAttachment(string Name, string MimeType, string File
     public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
 }
 
+public sealed record CodexAsyncQuestion(string NativeThreadId, string NativeTurnId, string NativeItemId,
+    IReadOnlyList<CodexAsyncQuestionItem> Questions);
+public sealed record CodexAsyncQuestionItem(string Title, IReadOnlyList<string> Options);
+
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
     string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
@@ -193,6 +197,9 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MuseCredentialProof = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClaudeTurnUsage? ClaudeUsage = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CodexAsyncQuestion>? CodexAsyncQuestions { get; init; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
 

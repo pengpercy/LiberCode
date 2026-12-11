@@ -1352,4 +1352,14 @@ public partial class MessagesTimeline : UserControl
         }
         return extent * index / Math.Max(1, count) - inset;
     }
+
+    private void StageCodexAsyncChoice(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: string option } button || _workspace is not { } workspace ||
+            button.GetVisualAncestors().OfType<StackPanel>().FirstOrDefault(panel => panel.Classes.Contains("codexAsyncQuestion"))
+                ?.DataContext is not CodexAsyncQuestionCard card) return;
+        args.Handled = true;
+        if (workspace.TryStageCodexAsyncChoice(card, option) && TopLevel.GetTopLevel(this) is MainWindow window)
+            window.FindControl<Composer>("ChatComposer")?.FocusEditorAtEnd();
+    }
 }
