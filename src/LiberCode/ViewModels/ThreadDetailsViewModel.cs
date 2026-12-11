@@ -446,31 +446,6 @@ public sealed partial class MainWindowViewModel
         if (!Directory.Exists(root)) return;
         DetailsGitFeedback = "";
 
-        IReadOnlyList<GitBusyCheckout> BusyCheckouts()
-        {
-            var busy = new List<GitBusyCheckout>();
-            foreach (var thread in Threads.Where(thread => HasArchiveBlockingRun(thread) || thread.Status == ThreadStatus.Waiting))
-            {
-                if (Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote)
-                    is not { } project) continue;
-                var directory = ComposerDirectory(thread);
-                busy.Add(new(directory, thread.Title));
-                // Tracked folders belong to the base checkout, not to a
-                // thread working in its own isolated worktree.
-                if (LiberCode.Core.Projects.ProjectMachine.Local.SamePath(directory, project.Location))
-                    foreach (var folder in project.Configuration.Folders.Take(LiberCode.Core.Projects.ProjectWorkspace.MaximumTrackedFolders))
-                        if (LiberCode.Core.Projects.ProjectWorkspace.ResolveFolder(project.Location, folder.Path) is { } path && Directory.Exists(path))
-                            busy.Add(new(path, thread.Title));
-                // A task container can own several checkouts without itself
-                // being a Git checkout. Use its registered paths, not a
-                // broader path prefix that would include unrelated repos.
-                if (PersistentEngine?.ReadManagedWorktree(directory) is { Host: null or "" } task)
-                    foreach (var checkout in task.Checkouts)
-                        busy.Add(new(checkout.Path, thread.Title));
-            }
-            return busy;
-        }
-
         bool MatchesView() => CurrentProject is { IsRemote: false } &&
             LiberCode.Core.Projects.ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
 
@@ -488,8 +463,8 @@ public sealed partial class MainWindowViewModel
             }
             var result = PullInProgress() ? new GitBranchSwitchResult(false, WorkspaceChanged: true)
                 : remote is not null
-                    ? await _gitWorkspace.SwitchRemoteBranchWhenIdleAsync(root, remote, BusyCheckouts, CanSwitch, _hostLifetime.Token)
-                    : await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, BusyCheckouts, CanSwitch, _hostLifetime.Token);
+                    ? await _gitWorkspace.SwitchRemoteBranchWhenIdleAsync(root, remote, CaptureGitBusyCheckouts, CanSwitch, _hostLifetime.Token)
+                    : await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, CaptureGitBusyCheckouts, CanSwitch, _hostLifetime.Token);
             if (!MatchesView()) return;
             if (result.WorkspaceChanged && PullInProgress())
             {
@@ -536,6 +511,31 @@ public sealed partial class MainWindowViewModel
         {
             if (ownsSwitch) _detailsSwitchCheckouts.Remove(checkout!);
         }
+    }
+
+    private IReadOnlyList<GitBusyCheckout> CaptureGitBusyCheckouts()
+    {
+        var busy = new List<GitBusyCheckout>();
+        foreach (var thread in Threads.Where(thread => HasArchiveBlockingRun(thread) || thread.Status == ThreadStatus.Waiting))
+        {
+            if (Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote)
+                is not { } project) continue;
+            var directory = ComposerDirectory(thread);
+            busy.Add(new(directory, thread.Title));
+            // Tracked folders belong to the base checkout, not to a
+            // thread working in its own isolated worktree.
+            if (LiberCode.Core.Projects.ProjectMachine.Local.SamePath(directory, project.Location))
+                foreach (var folder in project.Configuration.Folders.Take(LiberCode.Core.Projects.ProjectWorkspace.MaximumTrackedFolders))
+                    if (LiberCode.Core.Projects.ProjectWorkspace.ResolveFolder(project.Location, folder.Path) is { } path && Directory.Exists(path))
+                        busy.Add(new(path, thread.Title));
+            // A task container can own several checkouts without itself
+            // being a Git checkout. Use its registered paths, not a
+            // broader path prefix that would include unrelated repos.
+            if (PersistentEngine?.ReadManagedWorktree(directory) is { Host: null or "" } task)
+                foreach (var checkout in task.Checkouts)
+                    busy.Add(new(checkout.Path, thread.Title));
+        }
+        return busy;
     }
 
     private readonly GitQuickPublication _detailsPublication = new(new GitPublicationJournal(Path.Combine(

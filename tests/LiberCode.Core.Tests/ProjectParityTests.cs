@@ -1,3 +1,4 @@
+using LiberCode.Core.Integrations;
 using System.Diagnostics;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
@@ -1029,6 +1030,91 @@ public sealed class ProjectParityTests : IDisposable
 
         Task<(int ExitCode, string StdOut, string StdErr)> Run(params string[] args) =>
             ProjectMachine.Local.RunAsync(repo, "git", args, default);
+    }
+
+    [Theory]
+    [InlineData("ahead")]
+    [InlineData("foreign")]
+    [InlineData("behind")]
+    [InlineData("busy")]
+    [InlineData("collision")]
+    [InlineData("origin-changed")]
+    public async Task OpensOnlyObservedExistingLocalPullRequestBranches(string scenario)
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "open-local-pr-branch"));
+        const string branch = "feature/pr-safe", repoName = "demo/view", remote = "https://github.com/demo/view.git";
+        await GitAsync(repo, "remote", "add", "origin", remote);
+        await GitAsync(repo, "config", "core.hooksPath", Path.Combine(_root, "no-local-hooks"));
+        await GitAsync(repo, "config", "protocol.allow", "never");
+        await GitAsync(repo, "switch", "-qc", branch);
+        await File.WriteAllTextAsync(Path.Combine(repo, "pr.txt"), "Known pull request\n");
+        await GitAsync(repo, "add", "--", "pr.txt");
+        await GitAsync(repo, "commit", "-qm", "Observed pull request");
+        var prHead = await Rev();
+        await File.WriteAllTextAsync(Path.Combine(repo, "mine.txt"), "Unpublished user work\n");
+        await GitAsync(repo, "add", "--", "mine.txt");
+        await GitAsync(repo, "commit", "-qm", "Local work above pull request");
+        var localTip = await Rev();
+        await GitAsync(repo, "switch", "main");
+        await File.WriteAllTextAsync(Path.Combine(repo, "main.txt"), "Main only\n");
+        await GitAsync(repo, "add", "--", "main.txt");
+        await GitAsync(repo, "commit", "-qm", "Independently advanced main");
+        var main = await Rev();
+        var ghCalls = 0;
+        var metadata = new GitHubSourceControlService(new ProjectMachine(null, (directory, exe, args, _, _, token) =>
+        {
+            if (exe == "git")
+            {
+                Assert.Contains(args[0], new[] { "rev-parse", "remote", "config" });
+                return ProjectMachine.Local.RunAsync(directory, "git", args, token,
+                    environment: new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "" });
+            }
+            Assert.Equal("gh", exe);
+            Assert.Equal(new[] { "pr", "list" }, args.Take(2));
+            Assert.Contains("github.com/demo/view", args);
+            ghCalls++;
+            return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(new[] { new
+            {
+                number = 91, title = "Local branch proof", state = "OPEN",
+                url = "https://github.com/demo/view/pull/91", baseRefName = "main", headRefName = branch,
+                headRefOid = scenario == "behind" ? main : prHead,
+                headRepository = new { nameWithOwner = scenario == "foreign" ? "other/view" : repoName },
+                headRepositoryOwner = new { login = scenario == "foreign" ? "other" : "demo" }
+            }}), ""));
+        }));
+        var (rows, error, _) = await metadata.GetRecentPullRequestSnapshotAsync(repo, includeLocalCheckoutEvidence: true);
+        Assert.Null(error);
+        var selected = Assert.Single(rows);
+        Assert.Null(await metadata.ReadBoundLocalPullRequestBranchAsync(repo, selected with { }, default));
+        if (scenario == "origin-changed")
+            await GitAsync(repo, "remote", "set-url", "origin", "https://github.com/demo/another.git");
+        var authority = await metadata.ReadBoundLocalPullRequestBranchAsync(repo, selected, default);
+        if (scenario is "foreign" or "origin-changed")
+        {
+            Assert.Null(authority);
+            Assert.Equal(main, await Rev());
+            return;
+        }
+        Assert.NotNull(authority);
+        if (scenario == "collision")
+            await File.WriteAllTextAsync(Path.Combine(repo, "mine.txt"), "Untracked caller file\n");
+        var refs = (await ProjectMachine.Local.RunAsync(repo, "git", ["show-ref"], default)).StdOut;
+        var workspace = new GitWorkspaceService();
+        var result = await workspace.OpenObservedLocalPullRequestBranchAsync(authority.Checkout, authority.Branch, authority.HeadObject,
+            () => scenario == "busy" ? [new(repo, "Busy native thread")] : [],
+            () => true, async token => ReferenceEquals(authority, await metadata.ReadBoundLocalPullRequestBranchAsync(repo, selected, token)));
+        Assert.Equal(scenario == "ahead", result.Opened);
+        Assert.Equal(scenario == "ahead" ? false : (bool?)null, result.IsOnPullRequestHead);
+        Assert.Equal(scenario == "ahead" ? localTip : main, await Rev());
+        Assert.Equal(scenario == "ahead" ? branch : "main", await workspace.GetCurrentBranchAsync(repo));
+        if (scenario == "ahead") Assert.Equal("Unpublished user work\n", File.ReadAllText(Path.Combine(repo, "mine.txt")));
+        if (scenario == "collision") Assert.Equal("Untracked caller file\n", File.ReadAllText(Path.Combine(repo, "mine.txt")));
+        if (scenario == "busy") Assert.Equal("Busy native thread", result.Switch.BlockingThreadTitle);
+        Assert.Equal(refs, (await ProjectMachine.Local.RunAsync(repo, "git", ["show-ref"], default)).StdOut);
+        Assert.Equal(1, ghCalls);
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+
+        async Task<string> Rev() => (await ProjectMachine.Local.RunAsync(repo, "git", ["rev-parse", "HEAD"], default)).StdOut.Trim();
     }
 
     private static async Task<string> RepositoryAsync(string path)

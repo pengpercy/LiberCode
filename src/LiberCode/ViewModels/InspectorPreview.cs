@@ -178,7 +178,12 @@ public sealed partial class MainWindowViewModel
     partial void OnIsRightPanelOpenChanged(bool value)
     {
         RefreshWorkspaceTextCreationScope();
-        if (!value) ResetGitLabPanel();
+        if (!value)
+        {
+            ResetGitLabPanel();
+            InvalidateOpenPullRequestLocalBranch();
+        }
+        else OnPropertyChanged(nameof(ShowsOpenPullRequestLocalBranch));
         if (!IsDiffTab || IsStaticPreview) return;
         if (value)
             RefreshLiveInspector();
@@ -200,6 +205,8 @@ public sealed partial class MainWindowViewModel
         }
         if (value != "Preview") ClearLiveLocalWeb(clearChoices: true);
         if (value != "GitLab") ResetGitLabPanel();
+        if (value != "PR") InvalidateOpenPullRequestLocalBranch();
+        else OnPropertyChanged(nameof(ShowsOpenPullRequestLocalBranch));
         if (value.Length > 0 && !_panelOrder.Contains(value))
             _panelOrder.Add(value);
         RefreshInspectorTabs();

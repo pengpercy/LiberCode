@@ -744,6 +744,14 @@
                                     <TextBlock Text="{Binding CheckoutCommand}" Classes="muted mono" FontSize="11.5" />
                                 </Button>
                             </Grid>
+                            <Button x:Name="OpenPullRequestLocalBranchButton" Classes="soft" HorizontalAlignment="Left"
+                                    Content="{local:UiString '打开本地分支'}"
+                                    IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ShowsOpenPullRequestLocalBranch}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPullRequestLocalBranchCommand}"
+                                    CommandParameter="{Binding}" />
+                            <TextBlock x:Name="PullRequestLocalCheckoutStatus" TextWrapping="Wrap" Classes="muted"
+                                       Text="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PullRequestLocalCheckoutStatus}"
+                                       IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasPullRequestLocalCheckoutStatus}" />
 
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                 <TextBlock Text="{Binding ReverseBranchFlow}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

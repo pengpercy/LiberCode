@@ -274,6 +274,7 @@ public sealed partial class MainWindowViewModel
             previous.Remote == scope.Remote && previous.Archived == scope.Archived)
             return;
 
+        InvalidateOpenPullRequestLocalBranch();
         _richPullRequestScope = scope;
         _showingOfflinePullRequestList = false;
         SelectedPullRequest = null;
@@ -380,6 +381,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
         RefreshInspectorTabs();
     }
@@ -580,7 +582,7 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root);
+            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, includeLocalCheckoutEvidence: true);
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest) return;

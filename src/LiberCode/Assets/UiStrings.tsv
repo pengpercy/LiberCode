@@ -2145,3 +2145,11 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 问题待答	Question awaiting reply
 回答 Codex 的问题：	Answer to the Codex question:
 请先保存现有草稿，再加入答案。	Keep or save the current draft before adding the answer.
+
+打开本地分支	Open Local Branch
+无法确认此拉取请求的本地分支。	Could not verify the local branch for this pull request.
+此工作区正在进行另一项 Git 操作。	Another Git operation is in progress in this workspace.
+已打开拉取请求的本地分支。	Opened the pull request's local branch.
+已打开本地分支；包含尚未发布的提交。	Opened local branch with unpublished commits.
+本地文件存在冲突，未打开拉取请求分支。	Local file conflicts prevented opening the pull request branch.
+无法确认本地分支打开结果。未执行重置或拉取。	Could not confirm the local branch. No reset or pull was run.

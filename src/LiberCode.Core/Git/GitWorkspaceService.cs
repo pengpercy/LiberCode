@@ -99,7 +99,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         SwitchBranchWhenIdleCoreAsync(directory, choice.Branch, choice, readBusy, stillSelected, ct);
 
     private async Task<GitBranchSwitchResult> SwitchBranchWhenIdleCoreAsync(string directory, string branch,
-        GitRemoteBranchChoice? remote, Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct)
+        GitRemoteBranchChoice? remote, Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct,
+        Func<string, CancellationToken, Task<bool>>? beforeSwitch = null)
     {
         if (await GetRepositoryRootAsync(directory, ct) is not { } checkout)
             return new(false);
@@ -117,20 +118,23 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-') || branch.StartsWith("@{", StringComparison.Ordinal))
             return new(false);
         var target = remote is null ? new[] { "--", branch } : await ObserveRemoteSwitchArgumentsAsync(checkout, remote, ct);
+        if (beforeSwitch is not null && !await beforeSwitch(checkout, ct))
+            return new(false);
         // Recheck ownership after all asynchronous reads, right before Git.
         if (!stillSelected() || !busy.SequenceEqual(readBusy()))
             return new(false, WorkspaceChanged: true);
         if (target is null) return new(false, WorkspaceChanged: true);
         if (target.Length == 0) return new(false) { RemoteBranchCollision = true };
         var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" };
-        if (remote is not null)
+        if (remote is not null || beforeSwitch is not null)
         {
             environment["GIT_NO_LAZY_FETCH"] = "1";
             environment["GIT_ALLOW_PROTOCOL"] = "";
         }
+        if (beforeSwitch is not null) environment["GIT_NO_REPLACE_OBJECTS"] = "1";
         var (code, _, error) = await _machine.RunAsync(directory, "git",
             ["switch", "--no-guess", "--no-overwrite-ignore", .. target], ct, environment: environment);
-        if (code == 0) return new(true);
+        if (code == 0) return new(true) { ExitCode = beforeSwitch is null ? null : code };
         // Keep only structured recovery information. Git's text can
         // include user paths, arguments and arbitrary hook diagnostics.
         var diagnosticLines = error.Split('\n');

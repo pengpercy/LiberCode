@@ -779,6 +779,11 @@ if (only == "native-timeline-minimap-wheel")
     ChatControlChecks.T3NativeTimelineMinimapWheel();
     return 0;
 }
+if (only == "native-open-local-pr-branch")
+{
+    ChatControlChecks.NativeOpenLocalPullRequestBranch();
+    return 0;
+}
 if (only == "native-offline-pr-history")
 {
     ChatControlChecks.T3OfflinePullRequestHistory();
