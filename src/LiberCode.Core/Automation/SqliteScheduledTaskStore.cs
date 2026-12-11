@@ -28,6 +28,12 @@ public sealed partial class ScheduledTaskService
             using var connection = Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
+                CREATE TABLE IF NOT EXISTS pending_deleted_task_webhooks (
+                    task_id TEXT NOT NULL,
+                    definition_revision TEXT NOT NULL,
+                    PRIMARY KEY(task_id, definition_revision)
+                );
+
                 CREATE TABLE IF NOT EXISTS local_scheduled_tasks (
                     task_id TEXT NOT NULL PRIMARY KEY,
                     title TEXT NOT NULL,
@@ -169,6 +175,53 @@ public sealed partial class ScheduledTaskService
             }
             tx.Commit();
             return result;
+        }
+
+        public void RemoveBoundTasks(string threadId, string projectId)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction(deferred: false);
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandTimeout = 1;
+            command.CommandText = """
+                INSERT OR IGNORE INTO pending_deleted_task_webhooks(task_id, definition_revision)
+                SELECT task_id, definition_revision FROM local_scheduled_tasks
+                WHERE destination_thread_id = $thread AND project_id = $project
+                    AND coalesce(environment_host, '') = '';
+                DELETE FROM local_scheduled_tasks
+                WHERE destination_thread_id = $thread AND project_id = $project
+                    AND coalesce(environment_host, '') = '';
+                """;
+            command.Parameters.AddWithValue("$thread", threadId);
+            command.Parameters.AddWithValue("$project", projectId);
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+
+        public IReadOnlyList<DeletedScheduleWebhook> ReadDeletedWebhooks()
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = "SELECT task_id, definition_revision FROM pending_deleted_task_webhooks ORDER BY task_id LIMIT 64;";
+            using var reader = command.ExecuteReader();
+            var result = new List<DeletedScheduleWebhook>();
+            while (reader.Read()) result.Add(new(reader.GetString(0), reader.GetString(1)));
+            return result;
+        }
+
+        public void CompleteDeletedWebhook(DeletedScheduleWebhook removed)
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = """
+                DELETE FROM pending_deleted_task_webhooks WHERE task_id = $task AND definition_revision = $version;
+                """;
+            command.Parameters.AddWithValue("$task", removed.TaskId);
+            command.Parameters.AddWithValue("$version", removed.DefinitionVersion);
+            command.ExecuteNonQuery();
         }
 
         private ScheduleState? Read(SqliteConnection connection, SqliteTransaction? tx, string taskId)

@@ -2069,3 +2069,4 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 项目已停用提供方实例 {0}。未发送消息。	This project disabled provider instance {0}. No message was sent.
 项目提供方	Project providers
 在此项目停用该提供方	Disable this provider for this project
+仍绑定所选会话的本机定时任务也将被删除。	Local scheduled tasks still bound to the selected conversations will also be deleted.

@@ -8935,7 +8935,7 @@ cd8d0041f9588d18	apps/mobile-nitro/src/features/voice/environmentTranscriber.tes
 aee1423c25863d78	apps/mobile-nitro/src/features/devices/deviceStreamDocument.test.ts	9	platform_specific		InspectorLocalWeb 是桌面拥有的本机预览，无按 iOS、Android 查看端和设备组合选择 WebView 基址。
 9a2d796401da90c8	apps/mobile-nitro/src/features/connection/connectDeviceApproval.test.ts	15	gap_confirmed		SettingsDevicePairing 只投影当前邀请；无串行提示、重试或稍后及移除后再加入的队列。
 8ecafd1c53f42108	apps/mobile/src/features/connection/connectDeviceApproval.test.ts	41	gap_confirmed		SettingsDevicePairing 没有对重复配对提示去重且失败者先于下一项重试的队列。
-c9891a675bed26e6	apps/server/src/orchestration-v2/runtimeLayer.test.ts	528	gap_confirmed		DeleteThread 不清绑定调度；ScheduledTaskService.Delete 只按显式任务标识删除，无归档保留且删除只清仍绑定任务及投递的联动。
+c9891a675bed26e6	apps/server/src/orchestration-v2/runtimeLayer.test.ts	528	partial_verified	native-thread-schedule-deletion; T3DatabaseMigrationLogTests.ACompleteRevisionFourReceiptDoesNotSkipInstallingTheScheduleDeleteJournal	真实原生归档保留绑定任务，取消删除无效果，确认后只清当前绑定任务，改绑和无关定义/历史不动。模拟 webhook DB 删除失败后重开只重试相关旧投递，旧任务不运行。未覆盖上游真实 HTTP POST 及受支持的绑定 webhook 创建。
 5a3a6f4312e924ed	apps/server/src/orchestration-v2/runtimeLayer.test.ts	885	partial_verified		RenameThread 和 DeleteProjects 共锁及事务，但无先等线程更新再规划强删、并保留更新后标题和删除标记。
 f2e7a9b51a12f774	apps/server/src/orchestration-v2/runtimeLayer.test.ts	1273	gap_confirmed		ConversationCheckpoint 只预检一次；无五次尝试后持久化回滚失败、下一次请求清除。
 e49315649566800d	apps/server/src/orchestration-v2/runtimeLayer.test.ts	1301	gap_confirmed		ConversationCheckpoint 只预览 Git，ConversationContextHandoff 消费既有裁剪历史；无非 Git 会话反复回退且保留检查点运行关联。

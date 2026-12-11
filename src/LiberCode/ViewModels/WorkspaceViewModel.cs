@@ -368,6 +368,9 @@ public sealed partial class MainWindowViewModel
                 !IsHiddenBySidebarTags(thread.ThreadId));
         }
         UpdateThreadRows();
+        if (!archive && Settings.ScheduledTasks is { } scheduled && PersistentEngine is { } engine &&
+            File.Exists(engine.DatabasePath + ".schedules.db"))
+            _ = scheduled.RefreshAsync(quiet: true);
     }
 
     public bool CanMoveThread(ThreadRecord source, ThreadRecord target) =>

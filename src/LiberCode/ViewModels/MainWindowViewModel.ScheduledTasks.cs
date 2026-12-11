@@ -37,7 +37,9 @@ public sealed partial class MainWindowViewModel
                 .Select(t => new ScheduledThreadChoice(t.ThreadId, t.Title, t.Selection.InstanceId, t.Selection.Driver.ToString(), t.Selection.ModelId)).ToArray(),
             task => RunLocalScheduledTaskAsync(task.TaskId, null, task),
             OpenScheduledThread, id => _activeScheduledTasks.Contains(id),
-            workerRegistration: new ScheduledWorkerRegistration(engine.DatabasePath));
+            workerRegistration: new ScheduledWorkerRegistration(engine.DatabasePath),
+            isVisible: task => task.DestinationThreadId is not { Length: > 0 } id ||
+                engine.HasScheduledDestination(id, task.ProjectId));
         Settings.ScheduledTasks.WebhookPanel = new ScheduledWebhookPanelViewModel(
             StartWebhookListeningAsync, StopWebhookListeningAsync, () => IsWebhookListening,
             EnrollOrRotateScheduledWebhookAsync, RevokeScheduledWebhookAsync,
@@ -87,7 +89,12 @@ public sealed partial class MainWindowViewModel
             if (string.IsNullOrWhiteSpace(zoneId)) engine.WriteSetting("scheduledTasks.timeZone", zone.Id);
             return ScheduledTaskService.OpenLocal(engine.DatabasePath + ".schedules.db", zone);
         }, _hostLifetime.Token);
-        try { return await opening; }
+        try
+        {
+            var store = await opening;
+            await Task.Run(() => ReconcileDeletedThreadSchedules(engine, store), _hostLifetime.Token);
+            return store;
+        }
         catch
         {
             if (ReferenceEquals(_scheduleStore, opening)) _scheduleStore = null;
@@ -301,6 +308,9 @@ public sealed partial class MainWindowViewModel
             var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(taskId), lifetime);
             if (baseline is null || lifetime.IsCancellationRequested) return "任务已删除或不可用。";
             var task = baseline.Definition;
+            if (task.DestinationThreadId is { Length: > 0 } deletedTarget &&
+                !engine.HasScheduledDestination(deletedTarget, task.ProjectId))
+                return "任务已删除或不可用。";
             if (webhook is not null && (baseline.DefinitionVersion != webhook.DefinitionVersion ||
                 !IsScheduledWebhookEligible(task) || !webhook.StillEnrolled()))
                 return "Webhook enrollment is no longer authorized.";
@@ -330,6 +340,8 @@ public sealed partial class MainWindowViewModel
                 (background ? WorkerMayAdmit(engine.DatabasePath) :
                     !ScheduledWorkerLease.IsHeld(engine.DatabasePath, ScheduledWorkerRole.Worker)) &&
                 (webhook is null || webhook.StillEnrolled()) &&
+                (task.DestinationThreadId is not { Length: > 0 } currentTarget ||
+                    engine.HasScheduledDestination(currentTarget, task.ProjectId)) &&
                 Projects.Contains(project) && !project.IsArchived && project.Configuration == configuration &&
                 ResolveScheduledRoute(task, project) is { } currentRoute &&
                 initial.Route.IsSameRegistration(currentRoute.Route) && approvedStore.IsCurrentLocalDefinition(baseline);

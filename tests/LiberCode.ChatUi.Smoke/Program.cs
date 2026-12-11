@@ -227,6 +227,11 @@ if (only == "native-missing-git-diff-sides")
     ChatControlChecks.MissingGitDiffSides();
     return 0;
 }
+if (only == "native-thread-schedule-deletion")
+{
+    ChatControlChecks.ScheduleConversationDeletion();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

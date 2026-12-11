@@ -142,6 +142,12 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 payload_json TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS pending_thread_schedule_delete (
+                thread_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                intent_id TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS composer_drafts (
                 thread_id TEXT PRIMARY KEY,
                 body TEXT NOT NULL,
@@ -511,6 +517,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var tx = conn.BeginTransaction();
             cmd.Transaction = tx;
             cmd.CommandText = """
+                INSERT INTO pending_thread_schedule_delete(thread_id, project_id, intent_id)
+                SELECT thread_id, project_id, $intent FROM threads WHERE thread_id = $id
+                ON CONFLICT(thread_id) DO UPDATE SET project_id = excluded.project_id, intent_id = excluded.intent_id;
                 DELETE FROM composer_queue WHERE thread_id = $id;
                 DELETE FROM composer_drafts WHERE thread_id = $id;
                 DELETE FROM composer_model_drafts WHERE thread_id = $id;
@@ -521,6 +530,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM threads WHERE thread_id = $id;
                 """;
             cmd.Parameters.AddWithValue("$id", threadId);
+            cmd.Parameters.AddWithValue("$intent", Guid.NewGuid().ToString("N"));
             cmd.ExecuteNonQuery();
             tx.Commit();
         }

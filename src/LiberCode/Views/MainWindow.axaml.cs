@@ -657,6 +657,9 @@ public partial class MainWindow : Window
         DeleteConversationTitle.Text = single ? UiText.T("删除会话？") : string.Format(UiText.T("删除 {0} 个会话？"), threads.Count);
         DeleteConversationName.Text = single ? UiText.T(threads[0].Title) : null;
         DeleteConversationName.IsVisible = !string.IsNullOrWhiteSpace(DeleteConversationName.Text);
+        DeleteConversationHint.Text = UiText.T("会话及其消息将被永久删除，无法撤销。") +
+            (_workspace is { IsStaticPreview: false } ? Environment.NewLine +
+                UiText.T("仍绑定所选会话的本机定时任务也将被删除。") : "");
         DeleteConversationOverlay.IsVisible = true;
         CancelConversationDeletionButton.Focus();
         Dispatcher.UIThread.Post(() =>

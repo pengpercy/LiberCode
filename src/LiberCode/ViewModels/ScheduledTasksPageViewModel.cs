@@ -41,7 +41,8 @@ public sealed partial class ScheduledTasksPageViewModel(
     Func<IReadOnlyList<ScheduledModelChoice>> modelChoices,
     Func<string, IReadOnlyList<ScheduledThreadChoice>> threadChoices,
     Func<ScheduledTaskRecord, Task<string?>> run,
-    Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null) : ViewModelBase
+    Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null,
+    Func<ScheduledTaskRecord, bool>? isVisible = null) : ViewModelBase
 {
     public ScheduledWebhookPanelViewModel? WebhookPanel { get; internal set; }
     private ScheduledDefinitionEditBaseline? _baseline;
@@ -252,7 +253,8 @@ public sealed partial class ScheduledTasksPageViewModel(
         try
         {
             var store = await storeFactory();
-            var result = await Task.Run(store.ListOverview);
+            var result = await Task.Run(() => store.ListOverview()
+                .Where(row => isVisible?.Invoke(row.Task) != false).ToArray());
             if (revision != _refreshRevision) return;
             // A running task can refresh the list while the editor is open.
             // Do not replace a live draft's ComboBox sources or selections.
