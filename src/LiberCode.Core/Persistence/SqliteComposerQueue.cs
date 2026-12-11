@@ -14,7 +14,7 @@ public sealed record StoredComposerPrompt(Guid Id, string ThreadId, string Text,
         text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
 }
 
-public enum ComposerQueueClaim { Unavailable, StartedElsewhere, BlockedByPriorClaim, Claimed }
+public enum ComposerQueueClaim { Unavailable, StartedElsewhere, BlockedByPriorClaim, Claimed, BlockedByPriorPrompt }
 
 public sealed record ComposerQueuePosition(Guid? ComposerId, string? DeliveryId);
 
@@ -196,7 +196,7 @@ public sealed partial class SqliteOrchestrationEngine
                 SELECT q.payload_json, d.base_json, d.pick_json, q.claimed,
                     EXISTS (SELECT 1 FROM composer_queue active
                             WHERE active.thread_id = q.thread_id AND active.claimed = 1
-                              AND active.prompt_id <> q.prompt_id)
+                              AND active.prompt_id <> q.prompt_id), q.queue_order
                 FROM composer_queue q LEFT JOIN composer_model_drafts d ON d.thread_id = q.thread_id
                 WHERE q.thread_id = $thread AND q.prompt_id = $id
                     AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
@@ -204,15 +204,36 @@ public sealed partial class SqliteOrchestrationEngine
             read.Parameters.AddWithValue("$thread", threadId);
             read.Parameters.AddWithValue("$id", id.ToString("N"));
             ModelSelection? staged = null;
+            long queueOrder;
             using (var rows = read.ExecuteReader())
             {
                 if (!rows.Read() || DecodeComposerPrompt(rows.GetString(0), threadId, id) is not { } prompt) return ComposerQueueClaim.Unavailable;
                 if (rows.GetBoolean(3)) return ComposerQueueClaim.StartedElsewhere;
                 if (rows.GetBoolean(4)) return ComposerQueueClaim.BlockedByPriorClaim;
+                queueOrder = rows.GetInt64(5);
                 // Claiming an older queue entry must not overwrite a newer interactive pick.
                 if (applyStagedModel && !rows.IsDBNull(1) && ParseModelSelection(rows.GetString(1)) == thread.Selection &&
                     !rows.IsDBNull(2) && ParseModelSelection(rows.GetString(2)) is { } pick && prompt.Selection == pick)
                     staged = pick;
+            }
+            // The automatic launch path may be holding an old in-memory head.
+            // Recheck the durable composer order under the same write reservation
+            // as the claim, without letting unreadable data hide readable prompts.
+            if (applyStagedModel)
+            {
+                read.CommandText = """
+                    SELECT q.prompt_id, q.payload_json FROM composer_queue q
+                    WHERE q.thread_id = $thread AND q.claimed = 0
+                      AND (q.queue_order < $order OR (q.queue_order = $order AND q.prompt_id < $id))
+                      AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id)
+                    ORDER BY q.queue_order, q.prompt_id;
+                    """;
+                read.Parameters.AddWithValue("$order", queueOrder);
+                using var earlier = read.ExecuteReader();
+                while (earlier.Read())
+                    if (Guid.TryParseExact(earlier.GetString(0), "N", out var priorId) &&
+                        DecodeComposerPrompt(earlier.GetString(1), threadId, priorId) is not null)
+                        return ComposerQueueClaim.BlockedByPriorPrompt;
             }
             read.CommandText = "UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;";
             if (read.ExecuteNonQuery() != 1) return ComposerQueueClaim.Unavailable;

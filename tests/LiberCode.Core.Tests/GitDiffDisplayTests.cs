@@ -397,6 +397,7 @@ public sealed class GitDiffDisplayTests : IDisposable
         var entries = await new GitWorkspaceService().GetWorkspaceFileDiffsAsync(_checkout.FullName);
         var moved = Assert.Single(entries, row => row.Status == "R");
         Assert.Equal(newName, moved.RelativePath);
+        Assert.Equal(oldName, moved.PreviousPath);
         Assert.Equal(1, moved.AddedLines);
         Assert.True(File.Exists(Path.Combine(_checkout.FullName, moved.RelativePath)));
         Assert.Single(entries, row => row.RelativePath == other && row.AddedLines == 1);

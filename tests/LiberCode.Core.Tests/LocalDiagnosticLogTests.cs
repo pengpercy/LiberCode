@@ -1,3 +1,4 @@
+using System.Net;
 using LiberCode.Core.Diagnostics;
 using Xunit;
 
@@ -30,6 +31,43 @@ public sealed class LocalDiagnosticLogTests
             Assert.DoesNotContain("private-prompt-fixture", text);
             if (!OperatingSystem.IsWindows())
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file.FullName));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.OK, false)]
+    [InlineData(null, false)]
+    public void UpdateCheckDiagnosticKeepsOnlyTheTypedErrorStatus(HttpStatusCode? status, bool hasStatus)
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-update-diagnostic-");
+        try
+        {
+            var exception = new HttpRequestException(
+                "fixture update response https://ignored.invalid/release?trace=inert-query",
+                new IOException("fixture nested response body"), status);
+            exception.Data["untrusted"] = "fixture header metadata";
+            var log = new LocalDiagnosticLog(directory.FullName);
+            log.Write("process.start");
+            log.Write("update.check_failed", exception);
+            log.Write("update/check-failed", exception); // Not a valid event identifier.
+            log.Write("desktop.returned", value: 0);
+
+            var lines = File.ReadAllLines(Assert.Single(directory.GetFiles("*.log")).FullName);
+            var record = lines.SingleOrDefault(line => line.Contains(" update.check_failed ", StringComparison.Ordinal)) ?? "";
+            Assert.True(record.Length > 0, "The actual updater diagnostic code containing an underscore must be written.");
+            Assert.DoesNotContain(lines, line => line.Contains("update/check-failed", StringComparison.Ordinal));
+            Assert.Equal(PreviousDesktopRun.NormalExit, new LocalDiagnosticLog(directory.FullName).ReadPreviousDesktopRun());
+            Assert.Contains("update.check_failed exception=System.Net.Http.HttpRequestException", record);
+            Assert.True(record.Contains(" http_status=", StringComparison.Ordinal) == hasStatus,
+                "Update failure diagnostics must retain a typed HTTP error status, not arbitrary status values.");
+            if (hasStatus) Assert.Contains($" http_status={(int?)status} ", record);
+            Assert.DoesNotContain("ignored.invalid", record);
+            Assert.DoesNotContain("inert-query", record);
+            Assert.DoesNotContain("fixture nested response body", record);
+            Assert.DoesNotContain("fixture header metadata", record);
         }
         finally { directory.Delete(recursive: true); }
     }

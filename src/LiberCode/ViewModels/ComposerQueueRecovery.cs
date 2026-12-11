@@ -147,7 +147,9 @@ public sealed partial class MainWindowViewModel
         {
             var claim = store.ClaimComposerPromptAndApplyStagedModel(threadId, id, out modelChanged);
             claimedByAnotherWindow = claim == ComposerQueueClaim.StartedElsewhere;
-            deferred = claim == ComposerQueueClaim.BlockedByPriorClaim;
+            deferred = claim is ComposerQueueClaim.BlockedByPriorClaim or ComposerQueueClaim.BlockedByPriorPrompt;
+            if (claim == ComposerQueueClaim.BlockedByPriorPrompt && ActiveThread?.ThreadId == threadId)
+                AttachmentFeedback = UiText.T("排队顺序已在另一窗口更改，未发送此条消息。");
             return claim == ComposerQueueClaim.Claimed;
         }
         catch (DbException)

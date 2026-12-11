@@ -44,8 +44,12 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         _ => SolidColorBrush.Parse("#D97706")
     };
 
+    public string? PreviousPath { get; }
+    public string DisplayPath => PreviousPath is { Length: > 0 } source && source != RelativePath
+        ? $"{source} → {RelativePath}" : RelativePath;
+
     public string DiffDisclosureLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture,
-        UiText.T(IsExpanded ? "收起 {0}" : "展开 {0}"), RelativePath);
+        UiText.T(IsExpanded ? "收起 {0}" : "展开 {0}"), DisplayPath);
     public bool IsWaitingForDiffLines => IsExpanded && !IsBinary && Lines.Count == 0 &&
         (AddedLines > 0 || RemovedLines > 0);
 
@@ -58,6 +62,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         Status = entry.Status;
         IsBinary = entry.IsBinary;
         RelativePath = entry.RelativePath;
+        PreviousPath = entry.PreviousPath;
         ClipboardPath = workspacePath ?? RelativePath;
         PreviewPath = previewPath;
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;

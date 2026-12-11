@@ -19,6 +19,8 @@ public sealed record GitFileDiffEntry(
 {
     public bool PathIsWorkingDirectoryRelative { get; init; }
     public bool IsGitLink { get; init; }
+    // The source of a rename is display metadata only, never a preview route.
+    public string? PreviousPath { get; init; }
     public bool IsBinary { get; init; }
     public bool OmitsDisplayedLines { get; init; }
 }
@@ -447,7 +449,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     {
         if (string.IsNullOrEmpty(rawDiff)) return;
         var rawLines = rawDiff.ReplaceLineEndings("\n").Split('\n');
-        string? currentPath = null;
+        string? currentPath = null, previousPath = null;
         var currentStatus = "M";
         var currentLines = new List<GitFileDiffLine>();
         var omitsLines = false;
@@ -471,11 +473,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         {
             if (currentPath is null) return;
             entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
-                { OmitsDisplayedLines = omitsLines, IsBinary = isBinary });
+                { OmitsDisplayedLines = omitsLines, IsBinary = isBinary, PreviousPath = currentStatus == "R" ? previousPath : null });
             isBinary = false;
             omitsLines = false;
             inHunk = false;
-            currentPath = null;
+            currentPath = previousPath = null;
             currentStatus = "M";
             currentLines.Clear();
             added = 0;
@@ -498,7 +500,11 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             {
                 if (line.StartsWith("new file mode ", StringComparison.Ordinal)) currentStatus = "A";
                 else if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) currentStatus = "D";
-                else if (line.StartsWith("rename from ", StringComparison.Ordinal)) currentStatus = "R";
+                else if (line.StartsWith("rename from ", StringComparison.Ordinal))
+                {
+                    currentStatus = "R";
+                    previousPath = GitPatchPath.ForDisplay(line["rename from ".Length..]);
+                }
                 else if (currentStatus == "R" && line.StartsWith("rename to ", StringComparison.Ordinal))
                     currentPath = GitPatchPath.ForDisplay(line["rename to ".Length..]);
                 else if (line == "GIT binary patch" || (line.StartsWith("Binary files ", StringComparison.Ordinal) &&

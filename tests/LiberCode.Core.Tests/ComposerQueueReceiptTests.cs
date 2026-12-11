@@ -18,7 +18,8 @@ public sealed class ComposerQueueReceiptTests : IDisposable
         using var winner = Open();
         using var competing = Open();
         var first = Queue(winner, "first");
-        var followup = first with { Id = Guid.NewGuid(), Text = "following" };
+        // Seed a durable first and second position, not two equal ranks with random GUIDs.
+        var followup = first with { Id = Guid.NewGuid(), Text = "following", QueueOrder = first.QueueOrder + 1 };
         Assert.True(winner.TryQueueComposerPrompt(followup, promote: false));
 
         Assert.Equal(ComposerQueueClaim.Claimed,
@@ -36,6 +37,30 @@ public sealed class ComposerQueueReceiptTests : IDisposable
             reopened.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, first.Id, out _));
         Assert.Equal(ComposerQueueClaim.Claimed,
             reopened.ClaimComposerPromptAndApplyStagedModel(first.ThreadId, followup.Id, out _));
+    }
+
+    [Fact]
+    public void NextLaunchHonorsAnotherWindowsDurableReorderWithoutBlockingAnotherThread()
+    {
+        using var launcher = Open();
+        using var editor = Open();
+        var oldHead = Queue(launcher, "old head");
+        var promoted = oldHead with { Id = Guid.NewGuid(), Text = "promoted", QueueOrder = oldHead.QueueOrder + 1 };
+        Assert.True(launcher.TryQueueComposerPrompt(promoted, promote: false));
+        var differentThread = Queue(launcher, "independent");
+        Assert.True(editor.ReorderComposerQueue(oldHead.ThreadId, [new(promoted.Id, null), new(oldHead.Id, null)]));
+
+        Assert.NotEqual(ComposerQueueClaim.Claimed,
+            launcher.ClaimComposerPromptAndApplyStagedModel(oldHead.ThreadId, oldHead.Id, out _));
+        using var reopened = Open();
+        Assert.False(reopened.ReadComposerQueue().Single(row => row.Id == oldHead.Id).Claimed);
+        Assert.Equal(ComposerQueueClaim.Claimed,
+            reopened.ClaimComposerPromptAndApplyStagedModel(differentThread.ThreadId, differentThread.Id, out _));
+        Assert.Equal(ComposerQueueClaim.Claimed,
+            reopened.ClaimComposerPromptAndApplyStagedModel(promoted.ThreadId, promoted.Id, out _));
+        reopened.AppendTurn(promoted.ThreadId, promoted.Text, "receipt", Model, execution: Execution(promoted));
+        Assert.Equal(ComposerQueueClaim.Claimed,
+            launcher.ClaimComposerPromptAndApplyStagedModel(oldHead.ThreadId, oldHead.Id, out _));
     }
 
     [Fact]

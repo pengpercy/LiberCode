@@ -52,6 +52,8 @@ public sealed partial class LocalDiagnosticLog
                 // Reflection metadata may be incomplete in NativeAOT; the phase and type remain useful.
                 if (exception is Microsoft.Data.Sqlite.SqliteException sqlite)
                     line.Append(" sqlite=").Append(sqlite.SqliteErrorCode).Append('/').Append(sqlite.SqliteExtendedErrorCode);
+                if (exception is HttpRequestException { StatusCode: { } status } && (int)status is >= 400 and <= 599)
+                    line.Append(" http_status=").Append(((int)status).ToString(CultureInfo.InvariantCulture));
                 AppendFrames(line, exception);
                 if (line.Length >= _maxBytes) break;
             }
@@ -250,6 +252,5 @@ public sealed partial class LocalDiagnosticLog
         }
     }
 
-    private static bool IsCode(string value) => value.Length is > 0 and <= 80 &&
-        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-');
+    private static bool IsCode(string value) => IsFieldCode(value);
 }

@@ -13,6 +13,22 @@ internal static partial class ChatControlChecks
 {
     private static void LocalPreviewInspector()
     {
+        var syntheticOwner = new PreviewTerminalOwner(1, 1);
+        var boundChoices = typeof(MainWindowViewModel).GetMethod("ProjectLocalPreviewChoices", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var mergedPorts = Enumerable.Range(30_000, 40).Reverse().Select((port, index) =>
+        {
+            var proof = (LocalPreviewPort)Activator.CreateInstance(typeof(LocalPreviewPort),
+                BindingFlags.Instance | BindingFlags.NonPublic, binder: null,
+                args: [syntheticOwner, syntheticOwner, "/synthetic", System.Net.IPAddress.Loopback, port, (ulong)port],
+                culture: null)!;
+            return new InspectorLocalPortRow(index < 20 ? "Terminal A" : "Terminal B", proof.Url, proof);
+        }).ToArray();
+        var duplicate = mergedPorts[^1] with { Terminal = "Duplicate terminal" };
+        var bounded = (InspectorLocalPortRow[])boundChoices.Invoke(null, [mergedPorts.Append(duplicate)])!;
+        Require(bounded.Select(row => row.Proof.Port).SequenceEqual(Enumerable.Range(30_000, 32)) &&
+            ReferenceEquals(bounded[0], mergedPorts[^1]),
+            "the native port chooser merges terminal rows, deduplicates and limits the combined sorted result to 32");
+
         T3NativeInspectorTabLifecycle();
         T3NativePreviewTabState();
         if (!OperatingSystem.IsLinux() || !LocalPreviewPorts.IsSupported || !File.Exists("/usr/bin/python3")) return;
