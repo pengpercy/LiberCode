@@ -111,6 +111,37 @@ public sealed class NativeUnixPtyBrokerTests
         }
     }
 
+    [LinuxNativeBrokerFact]
+    public async Task FramedLocalModeIsReadFromTheKernelAndChildDataCannotMasqueradeAsAReply()
+    {
+        using var fixture = await BuildBrokerAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var token = deadline.Token;
+        using var pty = MacPtyTransport.StartWithBroker(fixture.Broker,
+            fixture.Shell("-c", """
+                stty icanon icrnl opost onlcr -echo || exit 15
+                printf 'CANONICAL\n'
+                IFS= read -r reply || exit 16
+                test "$reply" = y || exit 17
+                stty raw -echo || exit 18
+                printf '\003\000\000\000\005ABCD\002LCP1LCP2'
+                IFS= read -r reply || exit 19
+                test "$reply" = done || exit 20
+                exit 23
+                """), 80, 24, framed: true);
+        var marker = new byte["CANONICAL\r\n"u8.Length];
+        await pty.Output.ReadExactlyAsync(marker, token);
+        Assert.Equal("CANONICAL\r\n"u8.ToArray(), marker);
+        Assert.Equal(NativePtyInputMode.Canonical, await pty.ProbeInputModeAsync(token));
+        await SendAsync(pty, "y\r", token);
+        var data = new byte[18];
+        await pty.Output.ReadExactlyAsync(data, token);
+        Assert.Equal(new byte[] { 3, 0, 0, 0, 5, 65, 66, 67, 68, 2, 76, 67, 80, 49, 76, 67, 80, 50 }, data);
+        Assert.Equal(NativePtyInputMode.Noncanonical, await pty.ProbeInputModeAsync(token));
+        await SendAsync(pty, "done\n", token);
+        Assert.Equal(23, await pty.Completion.WaitAsync(token));
+    }
+
     private static Task SendAsync(MacPtyTransport pty, string text, CancellationToken token) =>
         pty.WriteAsync(Encoding.UTF8.GetBytes(text), token).AsTask();
 

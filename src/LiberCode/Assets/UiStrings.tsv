@@ -2198,3 +2198,5 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 使用这个工作树	Use this worktree
 工作树或拉取请求已变化，请重新确认。	The worktree or pull request changed. Review it again.
 无法确认现有工作树的会话归属。未变更文件。	Could not confirm a conversation for this worktree. No files were changed.
+长输入未发送。终端未就绪或待发送内容已满，请稍后重试。	Long input was not sent. The terminal is not ready or the input queue is full. Try again shortly.
+无法确认长输入是否完整送达。请检查终端后再试。	Could not confirm that all of the input reached the terminal. Check before trying again.

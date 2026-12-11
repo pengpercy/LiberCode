@@ -699,6 +699,11 @@ if (only == "native-codex-resume-after-confirmed-stop")
     ChatControlChecks.NativeCodexResumeAfterConfirmedStop();
     return 0;
 }
+if (only == "native-linux-terminal-canonical-long-input")
+{
+    ChatControlChecks.NativeLinuxTerminalCanonicalLongInput();
+    return 0;
+}
 if (only == "native-claude-title-sync")
 {
     ChatControlChecks.NativeClaudeTitleSync();

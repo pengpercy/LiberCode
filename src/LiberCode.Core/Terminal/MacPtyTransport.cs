@@ -9,8 +9,8 @@ namespace LiberCode.Core.Terminal;
 
 /// <summary>
 /// macOS native PTY, allocated by a packaged, single-threaded broker rather
-/// than forking a managed/NativeAOT process. Linux can use the same broker for
-/// SSH; the existing Linux local terminal is not routed here.
+/// than forking a managed/NativeAOT process. Linux local sessions opt into
+/// framed output and mode queries; macOS and SSH retain the original wire.
 /// </summary>
 internal sealed class MacPtyTransport : ITerminalPtyTransport
 {
@@ -20,6 +20,8 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
     private static string BrokerPath => Path.Combine(AppContext.BaseDirectory, BrokerName);
 
     private readonly Process _broker;
+    private readonly FramedPtyOutput? _framed;
+    private static readonly Lazy<bool> LinuxFramedCapabilities = new(ProbeLinuxFramedSupport);
     private readonly Stream _input;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly SemaphoreSlim _writer = new(1, 1);
@@ -34,11 +36,25 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
     public Stream Output { get; }
     public Task<int?> Completion { get; }
 
-    private MacPtyTransport(Process broker, Stream output)
+    internal static bool CanStartFramedLinux => OperatingSystem.IsLinux() && IsAvailable && LinuxFramedCapabilities.Value;
+
+    // Only the broker process root is exposed to Linux's scoped local preview
+    // scanner, equivalent to the previous per-terminal script parent.
+    internal int? RunningBrokerPid
+    {
+        get
+        {
+            try { return _broker.HasExited ? null : _broker.Id; }
+            catch (InvalidOperationException) { return null; }
+        }
+    }
+
+    private MacPtyTransport(Process broker, Stream output, bool framed)
     {
         _broker = broker;
         _input = broker.StandardInput.BaseStream;
-        Output = output;
+        _framed = framed ? new FramedPtyOutput(output, _lifetime.Token) : null;
+        Output = _framed ?? output;
         _ = DiscardDiagnosticsAsync(broker.StandardError.BaseStream);
         Completion = ObserveExitAsync();
         _resizePump = PumpSizesAsync();
@@ -69,6 +85,33 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         return start;
     }
 
+    private static bool ProbeLinuxFramedSupport()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists(BrokerPath)) return false;
+        var start = new ProcessStartInfo(BrokerPath) { WorkingDirectory = "/", UseShellExecute = false,
+            RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        start.ArgumentList.Add("--capabilities");
+        try
+        {
+            using var probe = Process.Start(start);
+            if (probe is null) return false;
+            if (!probe.WaitForExit(1800))
+            {
+                StopAndReap(probe);
+                return false;
+            }
+            return probe.ExitCode == 0 && probe.StandardOutput.ReadLine() == "LCP2";
+        }
+        catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException)
+        { return false; }
+    }
+
+    internal static MacPtyTransport StartFramedLinux(ProcessStartInfo command, int columns, int rows)
+    {
+        if (!CanStartFramedLinux) throw new TerminalLaunchException();
+        return StartWithBroker(BrokerPath, command, columns, rows, framed: true);
+    }
+
     public static MacPtyTransport Start(ProcessStartInfo command, int columns, int rows)
     {
         if (!IsAvailable) throw new TerminalLaunchException();
@@ -76,7 +119,7 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
     }
 
     // Same production protocol with a broker compiled for the Linux fixture.
-    internal static MacPtyTransport StartWithBroker(string brokerPath, ProcessStartInfo command, int columns, int rows)
+    internal static MacPtyTransport StartWithBroker(string brokerPath, ProcessStartInfo command, int columns, int rows, bool framed = false)
     {
         if ((!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) ||
             !Path.IsPathFullyQualified(brokerPath) || !File.Exists(brokerPath) ||
@@ -92,6 +135,7 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         };
         start.Environment.Clear();
         foreach (var (key, value) in command.Environment) start.Environment[key] = value;
+        if (framed) start.ArgumentList.Add("--lcp2");
         start.ArgumentList.Add(BoundDimension(columns).ToString(CultureInfo.InvariantCulture));
         start.ArgumentList.Add(BoundDimension(rows).ToString(CultureInfo.InvariantCulture));
         start.ArgumentList.Add(command.FileName);
@@ -105,8 +149,8 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var magic = new byte[4];
             stream.ReadExactlyAsync(magic, deadline.Token).AsTask().GetAwaiter().GetResult();
-            if (!magic.AsSpan().SequenceEqual("LCP1"u8)) throw new TerminalLaunchException();
-            return new(broker, stream);
+            if (!magic.AsSpan().SequenceEqual(framed ? "LCP2"u8 : "LCP1"u8)) throw new TerminalLaunchException();
+            return new(broker, stream, framed);
         }
         catch (Exception error) when (error is IOException or Win32Exception or InvalidOperationException or
                                      ArgumentException or NotSupportedException or UnauthorizedAccessException or OperationCanceledException)
@@ -135,6 +179,10 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         }
     }
 
+    internal ValueTask<NativePtyInputMode> ProbeInputModeAsync(CancellationToken token) =>
+        _framed?.ProbeAsync((packet, ct) => SendPacketAsync(packet, ct), token) ??
+        ValueTask.FromResult(NativePtyInputMode.Unknown);
+
     // Resize is UI-thread safe; only retain the newest outstanding geometry.
     public void Resize(int columns, int rows) => _sizes.Writer.TryWrite((BoundDimension(columns), BoundDimension(rows)));
 
@@ -155,7 +203,7 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException) { }
     }
 
-    private async Task SendPacketAsync(byte[] packet, CancellationToken token)
+    private async Task SendPacketAsync(ReadOnlyMemory<byte> packet, CancellationToken token)
     {
         await _writer.WaitAsync(token).ConfigureAwait(false);
         try
@@ -210,7 +258,7 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         _lifetime.Cancel();
         StopAndReap(_broker);
         _broker.Dispose();
-        _ = _resizePump.ContinueWith(_ => _lifetime.Dispose(),
+        _ = Task.WhenAll(_resizePump, _framed?.Completion ?? Task.CompletedTask).ContinueWith(_ => _lifetime.Dispose(),
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 }

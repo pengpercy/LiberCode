@@ -5,7 +5,7 @@ using System.Text;
 
 namespace LiberCode.Core.Terminal;
 
-public enum InteractiveTerminalKind { Redirected, LocalScriptPty, MacPty, WindowsConPty, SshPty }
+public enum InteractiveTerminalKind { Redirected, LocalScriptPty, MacPty, WindowsConPty, SshPty, LinuxNativePty }
 
 /// <summary>
 /// Interactive terminal feeding a <see cref="VtScreenBuffer"/>. A native
@@ -18,10 +18,18 @@ public sealed class InteractivePtySession : IDisposable
 
     private readonly Process? _process;
     private readonly ITerminalPtyTransport? _native;
+    private readonly NativeStartupInputGate? _startupInput;
 
     public PreviewTerminalOwner? PinLocalPreviewOwner()
     {
-        if (!LocalPreviewPorts.IsSupported || Volatile.Read(ref _disposed) != 0 || _process is not { } process) return null;
+        if (!LocalPreviewPorts.IsSupported || Volatile.Read(ref _disposed) != 0) return null;
+        if (Kind == InteractiveTerminalKind.LinuxNativePty && _native is MacPtyTransport local)
+        {
+            if (local.RunningBrokerPid is not { } root) return null;
+            var owner = LocalPreviewPorts.Pin(root);
+            return local.RunningBrokerPid == root ? owner : null;
+        }
+        if (_process is not { } process) return null;
         try
         {
             if (process.HasExited) return null;
@@ -70,6 +78,17 @@ public sealed class InteractivePtySession : IDisposable
                 ApplyTerminalEnvironment(nativeStart, cols, rows);
                 _native = MacPtyTransport.Start(nativeStart, cols, rows);
                 Kind = InteractiveTerminalKind.MacPty;
+                Completion = ObserveNativeExitAsync(_native, _cts.Token);
+                return;
+            }
+            if (customLaunch is null && MacPtyTransport.CanStartFramedLinux)
+            {
+                var nativeStart = CreateNativeLinuxShellStartInfo(WorkingDirectory);
+                ApplyTerminalEnvironment(nativeStart, cols, rows);
+                var local = MacPtyTransport.StartFramedLinux(nativeStart, cols, rows);
+                _native = local;
+                _startupInput = new(local.ProbeInputModeAsync, WriteStartupInputAsync, _cts.Token);
+                Kind = InteractiveTerminalKind.LinuxNativePty;
                 Completion = ObserveNativeExitAsync(_native, _cts.Token);
                 return;
             }
@@ -137,15 +156,39 @@ public sealed class InteractivePtySession : IDisposable
         return psi;
     }
 
+    private static string ResolveLinuxShell()
+    {
+        var preferred = Environment.GetEnvironmentVariable(ConfiguredShellVariable)?.Trim();
+        var requested = Environment.GetEnvironmentVariable("SHELL");
+        return preferred is not null && IsExecutableUnixShell(preferred) ? preferred
+            : requested is not null && IsExecutableUnixShell(requested) ? requested
+            : IsExecutableUnixShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
+    }
+
+    private static ProcessStartInfo CreateNativeLinuxShellStartInfo(string cwd)
+    {
+        var shell = ResolveLinuxShell();
+        var result = new ProcessStartInfo(shell) { WorkingDirectory = cwd };
+        result.Environment["SHELL"] = shell;
+        switch (Path.GetFileName(shell))
+        {
+            case "bash": break;
+            case "zsh":
+                result.ArgumentList.Add("-o");
+                result.ArgumentList.Add("nopromptsp");
+                break;
+            default:
+                result.ArgumentList.Add("-l");
+                break;
+        }
+        return result;
+    }
+
     private static (ProcessStartInfo Psi, bool IsPty) CreateInteractiveShellStartInfo(string cwd, int cols, int rows)
     {
         if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/script"))
         {
-            var preferred = Environment.GetEnvironmentVariable(ConfiguredShellVariable)?.Trim();
-            var requested = Environment.GetEnvironmentVariable("SHELL");
-            var shell = preferred is not null && IsExecutableUnixShell(preferred) ? preferred
-                : requested is not null && IsExecutableUnixShell(requested) ? requested
-                : IsExecutableUnixShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            var shell = ResolveLinuxShell();
             // script takes command text, not an argument vector. Use a fixed
             // POSIX interpreter and preserve the selected shell's exact path.
             var quotedShell = "'" + shell.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
@@ -254,6 +297,49 @@ public sealed class InteractivePtySession : IDisposable
         }
     }
 
+    /// <summary>Admits input to its own terminal. A long startup write may finish later than admission.</summary>
+    public Task<TerminalUserInputResult>? SubmitStartupInputAsync(byte[] bytes, out bool mayDefer)
+    {
+        mayDefer = _startupInput is not null && NativeStartupInputGate.IsOverlongLine(bytes);
+        return _startupInput?.SubmitAsync(bytes, mayDefer);
+    }
+
+    public Task InterruptAsync(CancellationToken attachment)
+    {
+        if (attachment.IsCancellationRequested) return Task.CompletedTask;
+        _startupInput?.DiscardPending();
+        return WriteBytesAsync([3], attachment);
+    }
+
+    public Task WriteUserControlAsync(byte[] bytes)
+    {
+        if (bytes is [4]) _startupInput?.DiscardPending();
+        return WriteBytesAsync(bytes);
+    }
+
+    private async ValueTask<TerminalUserInputResult> WriteStartupInputAsync(
+        byte[] data, Func<bool>? isCurrent, CancellationToken lifetime)
+    {
+        var acquired = false;
+        var entered = false;
+        try
+        {
+            await _writeGate.WaitAsync(lifetime).ConfigureAwait(false);
+            acquired = true;
+            if (Volatile.Read(ref _disposed) != 0 || lifetime.IsCancellationRequested ||
+                _native is not { } native || (isCurrent is not null && !isCurrent()))
+                return TerminalUserInputResult.ClosedBeforeWrite;
+            entered = true;
+            await native.WriteAsync(data, lifetime).ConfigureAwait(false);
+            return TerminalUserInputResult.Written;
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException)
+        {
+            return entered ? TerminalUserInputResult.DeliveryUncertain : TerminalUserInputResult.ClosedBeforeWrite;
+        }
+        finally { if (acquired) _writeGate.Release(); }
+    }
+
     private static readonly byte[] BracketedPasteStart = "\u001b[200~"u8.ToArray();
     private static readonly byte[] BracketedPasteEnd = "\u001b[201~"u8.ToArray();
     private const int BracketedPasteChunkBytes = 64 * 1024;
@@ -356,7 +442,15 @@ public sealed class InteractivePtySession : IDisposable
             return Volatile.Read(ref _disposed) == 0 ? exit : null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
-        finally { native.Dispose(); }
+        finally
+        {
+            if (_startupInput is not null && Volatile.Read(ref _disposed) == 0)
+            {
+                try { _cts.Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+            native.Dispose();
+        }
     }
 
     private async Task<int?> ObserveExitAsync(Process process, Task stdoutPump, Task stderrPump, CancellationToken ct)
