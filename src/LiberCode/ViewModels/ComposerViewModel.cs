@@ -1052,6 +1052,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var submission = SnapshotComposer(prompt, selection);
+        if (!ValidateExpandedTerminalDraftSubmission(prompt, submission)) return;
         var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
         if (CurrentProject is { } policyProject &&
             selections.FirstOrDefault(target => IsProjectProviderDisabled(policyProject.Id, target.InstanceId)) is { } denied)
@@ -1221,7 +1222,9 @@ public sealed partial class MainWindowViewModel
                 AttachmentFeedback = UiText.T("未选模型，原草稿未替换。");
                 return;
             }
-            var submission = SnapshotComposer(ComposerSlashCommands.TextForSubmission(ComposerText), selection);
+            var original = ComposerSlashCommands.TextForSubmission(ComposerText);
+            var submission = SnapshotComposer(original, selection);
+            if (!ValidateExpandedTerminalDraftSubmission(original, submission)) return;
             if (await SnapshotQueueSubmissionAsync(thread.ThreadId, submission, operation.Token) is not { } saved) return;
             replacement = new QueuedPrompt(Guid.NewGuid(), selection, saved);
         }

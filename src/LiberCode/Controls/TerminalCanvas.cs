@@ -96,6 +96,21 @@ public sealed class TerminalCanvas : Control
 
     public TerminalCanvas()
     {
+        var reference = new MenuItem();
+        var selectionMenu = new ContextMenu { Items = { reference } };
+        selectionMenu.Opened += (_, _) =>
+        {
+            reference.Header = UiText.T("将选中的终端输出引用到草稿");
+            reference.IsEnabled = _boundSession is not null && TryGetOrderedSelection(out _, out _, out _, out _) &&
+                TopLevel.GetTopLevel(this) is Views.MainWindow;
+        };
+        reference.Click += (_, _) =>
+        {
+            if (_boundSession is { } terminal && TryGetOrderedSelection(out var sr, out var sc, out var er, out var ec) &&
+                TopLevel.GetTopLevel(this) is Views.MainWindow window)
+                window.ReferenceTerminalSelection(terminal, sr, sc, er, ec, _scrollOffset);
+        };
+        ContextMenu = selectionMenu;
         Focusable = true;
         ClipToBounds = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);

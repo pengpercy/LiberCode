@@ -33,6 +33,7 @@ public sealed partial class MainWindowViewModel
             SuppressAutomaticContinuation = true,
             SuppressAutomaticWorkspaceRestore = true
         };
+        if (!ValidateExpandedTerminalDraftSubmission(prompt, submission)) return;
         bool StillOwned() => !operation.Token.IsCancellationRequested &&
             ActiveThread?.ThreadId == parent.ThreadId && CurrentProject == project && !project.IsArchived && !project.IsRemote &&
             !_archivedThreads.Contains(parent.ThreadId) && _composerDraftVisit == visit && ComposerText == original &&

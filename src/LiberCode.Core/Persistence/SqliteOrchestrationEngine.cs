@@ -154,6 +154,27 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 reply_turn_id TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS composer_terminal_references (
+                thread_id TEXT NOT NULL,
+                reference_id TEXT NOT NULL,
+                marker TEXT NOT NULL,
+                line_start INTEGER NOT NULL,
+                line_end INTEGER NOT NULL,
+                snapshot TEXT NOT NULL,
+                PRIMARY KEY (thread_id, reference_id)
+            );
+
+            CREATE TRIGGER IF NOT EXISTS prune_composer_terminal_refs_on_edit
+            AFTER UPDATE OF body ON composer_drafts BEGIN
+                DELETE FROM composer_terminal_references
+                  WHERE thread_id = NEW.thread_id AND instr(NEW.body, marker) = 0;
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS prune_composer_terminal_refs_on_clear
+            AFTER DELETE ON composer_drafts BEGIN
+                DELETE FROM composer_terminal_references WHERE thread_id = OLD.thread_id;
+            END;
+
             CREATE TABLE IF NOT EXISTS new_thread_drafts (
                 project_id TEXT PRIMARY KEY,
                 body TEXT NOT NULL,

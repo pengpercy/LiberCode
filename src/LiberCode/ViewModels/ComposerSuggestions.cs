@@ -362,7 +362,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private ComposerSubmission SnapshotComposer(string prompt, ModelSelection selection) =>
-        new(prompt, Attachments.ToArray(), selection.InstanceId,
+        new(ResolveTerminalDraftReferences(prompt), Attachments.ToArray(), selection.InstanceId,
             _composerSkillPreviewScope is { } scope && scope.Context == ComposerContextId && scope.Visit == _composerDraftVisit &&
                 scope.Provider == selection.InstanceId && scope.Directory == ComposerDirectory(ActiveThread)
                 ? _activeComposerCapabilities.Actions : [], ReplyTo: ReplyDraft,
