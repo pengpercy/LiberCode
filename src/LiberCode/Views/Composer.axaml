@@ -388,6 +388,17 @@
                             </Grid>
                         </Button>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
+                            <Button x:Name="ComposerStashBadge" Classes="ghost compact" Margin="4,0"
+                                    Content="{local:UiString '暂存'}" AutomationProperties.Name="{local:UiString '打开暂存提示词'}"
+                                    IsVisible="{Binding HasNativeThreadStash}">
+                                <Button.Flyout>
+                                    <Flyout Opened="NativeStashOpened" Closed="NativeStashClosed">
+                                        <ScrollViewer MaxHeight="290" Width="325" AutomationProperties.Name="{local:UiString '暂存提示词列表'}">
+                                            <StackPanel Spacing="4" />
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button x:Name="ComposerVoiceButton" Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
                                     ToolTip.Tip="{Binding ComposerVoiceToolTip}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>

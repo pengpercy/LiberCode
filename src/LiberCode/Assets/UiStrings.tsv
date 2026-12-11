@@ -2153,3 +2153,10 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 已打开本地分支；包含尚未发布的提交。	Opened local branch with unpublished commits.
 本地文件存在冲突，未打开拉取请求分支。	Local file conflicts prevented opening the pull request branch.
 无法确认本地分支打开结果。未执行重置或拉取。	Could not confirm the local branch. No reset or pull was run.
+
+暂存	Stash
+打开暂存提示词	Open stashed prompts
+暂存提示词列表	Stashed prompts
+取回暂存提示词	Restore stashed prompt
+删除暂存提示词	Delete stashed prompt
+含附件或回复的提示词	Prompt with attachments or reply

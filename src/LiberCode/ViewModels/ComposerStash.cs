@@ -38,6 +38,38 @@ public sealed partial class MainWindowViewModel
             .Select(entry => new ThreadComposerStashChoice(thread.ThreadId, entry)).ToArray();
     }
 
+    public bool HasNativeThreadStash => ReadNativeStashChoices().Count > 0;
+    internal long NativeStashVisit => _composerDraftVisit;
+
+    internal bool OwnsNativeStashPopup(string threadId, long visit) =>
+        !IsStaticPreview && CanWriteMainConversation && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } && !_archivedThreads.Contains(threadId) &&
+        ActiveThread?.ThreadId == threadId && visit == _composerDraftVisit && !ComposerStashBlocked;
+
+    internal IReadOnlyList<ThreadComposerStashChoice> ReadNativeStashChoices()
+    {
+        if (ActiveThread?.ThreadId is not { } thread || !OwnsNativeStashPopup(thread, _composerDraftVisit)) return [];
+        try { return GetThreadComposerStashChoices(); }
+        catch (DbException) { return []; }
+    }
+
+    internal bool TryRestoreNativeStashChoice(ThreadComposerStashChoice choice, long visit) =>
+        OwnsNativeStashPopup(choice.DestinationThreadId, visit) &&
+        RunComposerStash(choice.DestinationThreadId, choice.Entry.Id, choice.Entry.Token);
+
+    internal bool TryDeleteNativeStashChoice(ThreadComposerStashChoice choice, long visit)
+    {
+        if (!OwnsNativeStashPopup(choice.DestinationThreadId, visit) || PersistentEngine is not { } store) return false;
+        try
+        {
+            if (!store.TryDeleteThreadComposerStashEntry(choice.DestinationThreadId, choice.Entry.Id, choice.Entry.Token))
+                return false;
+            OnPropertyChanged(nameof(HasNativeThreadStash));
+            return true;
+        }
+        catch (DbException) { return false; }
+    }
+
     [RelayCommand]
     private void RestoreThreadComposerStashChoice(ThreadComposerStashChoice? choice)
     {
@@ -115,19 +147,19 @@ public sealed partial class MainWindowViewModel
         ShowMissingComposerAttachments();
     }
 
-    private void RunComposerStash(string? destinationThreadId = null, long? stashId = null, string? stashToken = null)
+    private bool RunComposerStash(string? destinationThreadId = null, long? stashId = null, string? stashToken = null)
     {
-        if (ComposerStashBlocked || _restoringProjectComposerStash) return;
+        if (ComposerStashBlocked || _restoringProjectComposerStash) return false;
 
         if (PersistentEngine is not { } store || ActiveThread is not { } thread)
         {
             AttachmentFeedback = UiText.T("请先打开本机会话，再暂存提示词。");
-            return;
+            return false;
         }
         if (destinationThreadId is not null && destinationThreadId != thread.ThreadId)
         {
             AttachmentFeedback = UiText.T("会话已切换，请重新打开暂存列表。");
-            return;
+            return false;
         }
 
         var hasRichDraft = Attachments.Count > 0 || ReplyDraft is not null;
@@ -136,17 +168,17 @@ public sealed partial class MainWindowViewModel
         if (stashId.HasValue && hasDraft)
         {
             AttachmentFeedback = UiText.T("请先清空当前输入框，再取回选中的暂存。");
-            return;
+            return false;
         }
         if (hasDraft && !hasRichDraft && string.IsNullOrWhiteSpace(body))
-            return;
+            return false;
 
         var files = CachedDraftAttachments();
         var replyTurnId = ToolStepCitation.StorageKey(ReplyDraft);
         if (files.Length != Attachments.Count || (ReplyDraft is { } reply && reply.ThreadId != thread.ThreadId))
         {
             AttachmentFeedback = UiText.T("附件或回复还不能暂存；当前草稿没有改动。");
-            return;
+            return false;
         }
 
         try
@@ -161,7 +193,7 @@ public sealed partial class MainWindowViewModel
                     AttachmentFeedback = UiText.T(stashId.HasValue
                         ? "选中的暂存已不可用，或当前会话已有已保存草稿。"
                         : "没有可取回的暂存，或此会话已有已保存草稿。");
-                    return;
+                    return false;
                 }
                 RestoreCommittedStash(store, thread, restored);
             }
@@ -171,7 +203,7 @@ public sealed partial class MainWindowViewModel
                     !store.TryStashComposerDraft(thread.ThreadId, body, replyTurnId, files, pendingGuard))
                 {
                     AttachmentFeedback = UiText.T("未能暂存。请检查草稿或先取回旧暂存；当前草稿没有改动。");
-                    return;
+                    return false;
                 }
                 _composerTextDraftRetries.Remove(thread.ThreadId);
                 ClearPendingStashEdit(thread.ThreadId);
@@ -180,10 +212,13 @@ public sealed partial class MainWindowViewModel
                 AttachmentFeedback = UiText.T("提示词已暂存。输入框为空时再次使用暂存命令即可取回。");
             }
             DismissComposerSuggestions();
+            OnPropertyChanged(nameof(HasNativeThreadStash));
+            return true;
         }
         catch (DbException)
         {
             AttachmentFeedback = UiText.T("暂存暂不可用；当前草稿没有改动。");
+            return false;
         }
     }
 }

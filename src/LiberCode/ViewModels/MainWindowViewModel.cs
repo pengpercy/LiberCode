@@ -285,6 +285,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
+        OnPropertyChanged(nameof(HasNativeThreadStash));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
             NotifyDetailsEditorScopeChanged();

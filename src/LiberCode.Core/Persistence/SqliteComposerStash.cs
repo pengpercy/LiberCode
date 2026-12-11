@@ -143,6 +143,24 @@ public sealed partial class SqliteOrchestrationEngine
         return entries;
     }
 
+    public bool TryDeleteThreadComposerStashEntry(string threadId, long entryId, string entryToken)
+    {
+        if (entryId <= 0 || !Guid.TryParseExact(entryToken, "N", out _)) return false;
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            DELETE FROM composer_stash
+            WHERE thread_id = $thread AND stash_id = $id AND entry_token = $token
+              AND EXISTS (SELECT 1 FROM threads t WHERE t.thread_id = $thread AND NOT EXISTS
+                (SELECT 1 FROM thread_ui_state u WHERE u.thread_id = $thread AND u.is_archived = 1));
+            """;
+        command.Parameters.AddWithValue("$thread", threadId);
+        command.Parameters.AddWithValue("$id", entryId);
+        command.Parameters.AddWithValue("$token", entryToken);
+        return command.ExecuteNonQuery() == 1;
+    }
+
     public string? TryRestoreThreadComposerStashEntry(string threadId, long entryId, string entryToken) =>
         entryId > 0 && Guid.TryParseExact(entryToken, "N", out _)
             ? TryRestoreStashedComposerDraftCore(threadId, anotherConversationInLocalProject: false, entryId, entryToken, textOnly: true)?.Body : null;
@@ -291,6 +309,8 @@ public sealed partial class SqliteOrchestrationEngine
                 SELECT s.stash_id, s.body, s.reply_turn_id, s.attachments_json FROM composer_stash s INNER JOIN threads t ON t.thread_id = s.thread_id
                 WHERE s.thread_id = $thread AND ($textOnly = 0 OR (s.reply_turn_id IS NULL AND s.attachments_json IS NULL))
                   AND NOT EXISTS (SELECT 1 FROM composer_drafts WHERE thread_id = $thread)
+                  AND ($entry IS NULL OR NOT EXISTS (
+                      SELECT 1 FROM thread_ui_state u WHERE u.thread_id = $thread AND u.is_archived = 1))
                   AND ($entry IS NULL OR (s.stash_id = $entry AND s.entry_token = $token))
                 ORDER BY s.stash_id DESC LIMIT 1;
                 """;

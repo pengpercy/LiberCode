@@ -22,6 +22,7 @@ public partial class Composer : UserControl
     {
         InitializeComponent();
         ObserveDraftUndoScope();
+        ObserveNativeStashPopup();
         ObserveComposerTyping();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();

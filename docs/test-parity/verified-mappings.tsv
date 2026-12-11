@@ -593,7 +593,7 @@ e8b5572628c7fe1a	apps/web/src/components/chat/ComposerPrimaryActions.browser.tes
 1415258e776745b7	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	109	gap_confirmed	-	原生没有该等待 10 秒重新尝试的动作门控。
 97c7656a27fa382b	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	136	partial_verified	ComposerRunStopStateTests	原生拒绝过期运行的停止身份，但无清空运行 ID 后相同展示逻辑。
 cf24c78fe91ebae5	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	150	partial_verified	native-composer-action-visibility	运行归属决定原生动作显示和可用状态，没有浏览器折叠输入框或实际停止调用。
-e3510196abf47554	apps/web/src/components/chat/ComposerStashMenu.browser.test.tsx	97	gap_confirmed	-	原生可通过菜单恢复暂存，但非 T3 抽屉及其键盘焦点；原生要求当前草稿为空。
+e3510196abf47554	apps/web/src/components/chat/ComposerStashMenu.browser.test.tsx	97	verified	ComposerStashDeleteTests; OrchestrationEngineTests; native-composer-stash-keyboard	原生暂存按钮由 Enter 打开并聚焦第一项；Down 和 Enter 精确取回第二条，重新打开后使用独立的删除键盘入口删除第一条，留存第二条草稿及另一会话暂存，不发消息；归档后不能消耗暂存。
 3ba87d2ab1521106	apps/web/src/components/chat/ComposerStashMenu.browser.test.tsx	117	gap_confirmed	-	原生没有 T3 暂存删除动作或 Mod+Backspace 的精确修饰键路由。
 0da721079bffec24	apps/web/src/components/chat/DraftHeroHeadline.browser.test.tsx	43	gap_confirmed	-	原生要求选项目，没有 T3 的无项目入口或切换后焦点目标。
 7a04166e99040b7b	apps/web/src/components/chat/EffortGlyph.test.ts	21	verified	native-picker-reasoning-bars	原生 Claude 和 Codex 的 xhigh 均显示 4 根全亮推理条；max 符号另外处理。
