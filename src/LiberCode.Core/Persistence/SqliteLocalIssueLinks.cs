@@ -1,0 +1,123 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+
+namespace LiberCode.Core.Persistence;
+
+public sealed record LocalIssueLinkedThread(string ThreadId, string ProjectId, string Title, DateTimeOffset? ArchivedAt,
+    bool Settled, bool Archived);
+
+public sealed partial class SqliteOrchestrationEngine
+{
+    private const string LocalIssueLinkSchema = """
+        CREATE TABLE IF NOT EXISTS local_issue_thread_links (
+            tracker TEXT NOT NULL,
+            host_key TEXT NOT NULL,
+            scope_key TEXT NOT NULL,
+            issue_key TEXT NOT NULL,
+            thread_id TEXT NOT NULL,
+            PRIMARY KEY (tracker, host_key, scope_key, issue_key, thread_id)
+        ) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS idx_local_issue_links_thread ON local_issue_thread_links(thread_id);
+        CREATE TRIGGER IF NOT EXISTS cleanup_deleted_thread_issue_links
+        AFTER DELETE ON threads
+        BEGIN
+            DELETE FROM local_issue_thread_links WHERE thread_id = OLD.thread_id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS stamp_thread_archive_insert
+        AFTER INSERT ON thread_ui_state
+        WHEN NEW.is_archived = 1 AND NEW.archived_at IS NULL
+        BEGIN
+            UPDATE thread_ui_state SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            WHERE thread_id = NEW.thread_id;
+        END;
+        CREATE TRIGGER IF NOT EXISTS stamp_thread_archive_change
+        AFTER UPDATE OF is_archived ON thread_ui_state
+        WHEN NEW.is_archived <> OLD.is_archived
+        BEGIN
+            UPDATE thread_ui_state
+            SET archived_at = CASE WHEN NEW.is_archived = 1 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END
+            WHERE thread_id = NEW.thread_id;
+        END;
+        """;
+
+    private readonly record struct LocalIssueKey(string Tracker, string Host, string Scope, string Key)
+    {
+        public static LocalIssueKey? Create(string tracker, string host, string scope, string key)
+        {
+            static bool Token(string text, int max) => text.Length > 0 && text.Length <= max && !text.Any(char.IsControl);
+            tracker = tracker.Trim();
+            host = host.Trim();
+            scope = scope.Trim();
+            key = key.Trim();
+            return Token(tracker, 40) && Token(host, 255) && Token(scope, 256) && Token(key, 128) &&
+                Uri.CheckHostName(host) != UriHostNameType.Unknown
+                ? new(tracker, host.ToLowerInvariant(), scope.ToLowerInvariant(), key) : null;
+        }
+
+        public void Bind(SqliteCommand cmd)
+        {
+            cmd.Parameters.AddWithValue("$tracker", Tracker);
+            cmd.Parameters.AddWithValue("$host", Host);
+            cmd.Parameters.AddWithValue("$scope", Scope);
+            cmd.Parameters.AddWithValue("$key", Key);
+        }
+    }
+
+    /// <summary>Links a durable local thread to a user-entered issue identity; never calls its tracker.</summary>
+    public bool SetLocalIssueThreadLink(string threadId, string tracker, string host, string scope, string key, bool linked)
+    {
+        if (LocalIssueKey.Create(tracker, host, scope, key) is not { } issue) return false;
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        command.CommandText = linked ? """
+            INSERT INTO local_issue_thread_links (tracker, host_key, scope_key, issue_key, thread_id)
+            SELECT $tracker, $host, $scope, $key, t.thread_id
+            FROM threads t LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+            WHERE t.thread_id = $thread
+              AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value)
+                THEN COALESCE(json_extract(p.value, '$.remoteHost'), '') = '' ELSE 0 END
+            ON CONFLICT(tracker, host_key, scope_key, issue_key, thread_id) DO NOTHING;
+            """ : """
+            DELETE FROM local_issue_thread_links WHERE tracker = $tracker AND host_key = $host
+                AND scope_key = $scope AND issue_key = $key AND thread_id = $thread;
+            """;
+        issue.Bind(command);
+        command.Parameters.AddWithValue("$thread", threadId);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    /// <summary>Reads only linked local conversation summaries, not online issue data or complete transcripts.</summary>
+    public IReadOnlyList<LocalIssueLinkedThread> FindLocalIssueThreads(string tracker, string host, string scope, string key)
+    {
+        if (LocalIssueKey.Create(tracker, host, scope, key) is not { } issue) return [];
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            SELECT t.thread_id, t.project_id, t.title, u.archived_at, COALESCE(u.is_settled,t.is_settled),
+                COALESCE(u.is_archived,0),
+                CASE WHEN json_valid(t.payload_json) THEN json_extract(t.payload_json, '$.lastActivityAt') END,
+                t.updated_at
+            FROM local_issue_thread_links l
+            JOIN threads t ON t.thread_id = l.thread_id
+            LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+            WHERE l.tracker = $tracker AND l.host_key = $host AND l.scope_key = $scope AND l.issue_key = $key;
+            """;
+        issue.Bind(command);
+        using var rows = command.ExecuteReader();
+        var found = new List<(LocalIssueLinkedThread Thread, DateTimeOffset? Activity)>();
+        DateTimeOffset? ReadTime(int column) => !rows.IsDBNull(column) &&
+            DateTimeOffset.TryParse(rows.GetString(column), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
+            ? at.ToUniversalTime() : null;
+        while (rows.Read())
+        {
+            var archived = rows.GetBoolean(5);
+            var thread = new LocalIssueLinkedThread(rows.GetString(0), rows.GetString(1), rows.GetString(2),
+                archived ? ReadTime(3) : null, rows.GetBoolean(4), archived);
+            found.Add((thread, ReadTime(6) ?? ReadTime(7)));
+        }
+        return found.OrderByDescending(item => item.Activity).ThenBy(item => item.Thread.ThreadId, StringComparer.Ordinal)
+            .Select(item => item.Thread).ToArray();
+    }
+}

@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
              xmlns:integrations="using:LiberCode.Core.Integrations" xmlns:git="using:LiberCode.Core.Git"
-             xmlns:preview="using:LiberCode.Core.Preview"
+             xmlns:preview="using:LiberCode.Core.Preview" xmlns:persistence="using:LiberCode.Core.Persistence"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
@@ -947,6 +947,37 @@
             <!-- Linked items: exact T3 44px rounded-md row metrics from CDP. -->
             <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLinkedItemsTab}" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="8,6,8,16" Spacing="2">
+                    <Expander Header="{local:UiString '本机 Issue 会话'}" HorizontalAlignment="Stretch">
+                        <StackPanel Spacing="5">
+                            <TextBox Classes="compact" MaxLength="40" Text="{Binding LocalIssueTracker, Mode=TwoWay}"
+                                     PlaceholderText="{local:UiString '跟踪器，例如 linear'}" />
+                            <TextBox Classes="compact" MaxLength="255" Text="{Binding LocalIssueHost, Mode=TwoWay}"
+                                     PlaceholderText="{local:UiString '主机，例如 linear.app'}" />
+                            <TextBox Classes="compact" MaxLength="256" Text="{Binding LocalIssueScope, Mode=TwoWay}"
+                                     PlaceholderText="{local:UiString '范围，例如团队或仓库'}" />
+                            <TextBox Classes="compact" MaxLength="128" Text="{Binding LocalIssueKey, Mode=TwoWay}"
+                                     PlaceholderText="{local:UiString '精确 Issue 编号'}" />
+                            <Button Content="{local:UiString '查找相关会话'}" Command="{Binding FindLocalIssueThreadsCommand}" />
+                            <Button Content="{local:UiString '关联当前会话'}" Command="{Binding LinkActiveThreadToLocalIssueCommand}" />
+                            <Button Content="{local:UiString '取消当前会话关联'}" Command="{Binding UnlinkActiveThreadFromLocalIssueCommand}" />
+                            <TextBlock Text="{Binding LocalIssueFeedback}" Classes="muted" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding LocalIssueThreads}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="persistence:LocalIssueLinkedThread">
+                                        <Button Classes="ghost row" HorizontalAlignment="Stretch"
+                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenLocalIssueThreadCommand}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{local:UiString '已结案'}" Classes="muted" IsVisible="{Binding Settled}" />
+                                                <TextBlock Text="{local:UiString '已归档'}" Classes="muted" IsVisible="{Binding Archived}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Expander>
                     <TextBlock Text="{Binding InspectorGitHubStatus}" Classes="muted" FontSize="12.5"
                                Margin="8,8" IsVisible="{Binding !!InspectorGitHubStatus}" />
                     <ItemsControl ItemsSource="{Binding InspectorRecentPullRequests}">

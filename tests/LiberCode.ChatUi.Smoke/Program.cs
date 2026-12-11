@@ -549,6 +549,11 @@ if (only == "native-workspace-text-create")
     ChatControlChecks.NativeWorkspaceTextCreation();
     return 0;
 }
+if (only == "native-local-issue-threads")
+{
+    ChatControlChecks.T3LocalIssueThreads();
+    return 0;
+}
 if (only == "native-project-folder-promotion")
 {
     ChatControlChecks.T3ProjectFolderPromotion();

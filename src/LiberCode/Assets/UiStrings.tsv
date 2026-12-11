@@ -2031,3 +2031,16 @@ GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab di
 新建文本	New text file
 文件已存在，未覆盖。	The file already exists and was not overwritten.
 无法在当前工作区新建此文件。	Could not create this file in the current workspace.
+本机 Issue 会话	Local Issue Conversations
+跟踪器，例如 linear	Tracker, e.g. linear
+主机，例如 linear.app	Host, e.g. linear.app
+范围，例如团队或仓库	Scope, e.g. team or repository
+精确 Issue 编号	Exact issue key
+查找相关会话	Find Related Conversations
+关联当前会话	Link Current Conversation
+取消当前会话关联	Unlink Current Conversation
+没有找到此 Issue 的本机关联会话。	No local conversations are linked to this issue.
+暂时无法读取本机关联。	Local links could not be read.
+已保存本机关联。	Local link saved.
+已移除本机关联。	Local link removed.
+暂时无法保存本机关联。	Local link could not be saved.

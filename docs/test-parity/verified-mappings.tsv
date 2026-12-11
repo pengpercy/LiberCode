@@ -8738,7 +8738,7 @@ a1b244dd65bf5305	apps/server/src/orchestration-v2/runtimeLayer.test.ts	12005	par
 e83ce89001945332	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8582	partial_verified		原生按最近失败轮次与当前选择暂停队列；未覆盖另一提供方完成后仍独立保留暂停直到恢复并按原选择启动。
 752bfca3df2f9f4f	apps/server/src/orchestration-v2/runtimeLayer.test.ts	8716	partial_verified		ThreadCommunication 随队列保存当时的模型；无按监视更新来源绑定原先或当前提供方会话并同步各执行项投影。
 4f97772447492f27	apps/server/src/orchestration-v2/runtimeLayer.test.ts	709	partial_verified		SentAttachmentStore 管理已发送附件及临时文件；无按历史或分叉引用清理排队编辑中被移除的附件且保留共用对象。
-acd8ff3767c4314e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4087	partial_verified		InspectorPreview 显示仓库议题，但未持久绑定到会话、按议题规范化去重以及从会话摘要解绑。
+acd8ff3767c4314e	apps/server/src/orchestration-v2/runtimeLayer.test.ts	4087	partial_verified	native-local-issue-threads	本机 SQLite 中手动绑定、按确切规范化议题身份查找同项目对话、重开按活动排序以及单独解绑。未同步上游 tracker 的完整远程快照及 side-chat 继承。
 7254b0316a523b5d	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	1171	partial_verified		StreamingDrivers 校验部分配置并传递启动参数；无读取追加文件、合并内联内容并按原指令之后的 SDK 顺序折叠。
 632db0d44f22eb69	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	2090	partial_verified		ProviderAttachmentInput 支持图片 MIME 和字节、非图路径及普通提示；PDF 只有路径，无原生文档块和带附件引导的块序。
 95eb1ce099af610e	apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts	6440	partial_verified		ClaudeModelCatalog 保留云路由别名或报告的第一方 ID；无活动查询切换、自定义同名别名的固定值及切回清理的完整顺序。

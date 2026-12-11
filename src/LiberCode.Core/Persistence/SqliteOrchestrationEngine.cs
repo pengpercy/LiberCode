@@ -262,6 +262,14 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE thread_ui_state ADD COLUMN settled_at TEXT;";
             cmd.ExecuteNonQuery();
         }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'archived_at';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE thread_ui_state ADD COLUMN archived_at TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = LocalIssueLinkSchema;
+        cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_drafts') WHERE name = 'reply_turn_id';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
