@@ -337,10 +337,8 @@ public sealed partial class SettingsViewModel
             ProjectFolders = folders.Select(folder => new ProjectFolderRow(folder,
                 !project.Configuration.WorktreeExcludedRepositories.Contains(folder.Path, machine.PathComparer))).ToArray();
             UpdateProjectDetails();
-            var checkouts = await new GitWorkspaceService(machine).ListWorktreesAsync(project.Location, timeout.Token);
-            if (revision != _projectLoad) return;
-            var visibleCheckouts = machine.IsRemote || checkouts.Count == 0 ? checkouts :
-                await Task.Run(() => ProjectCheckoutPresentation.ForSettings(checkouts, isRemote: false), timeout.Token);
+            var visibleCheckouts = await Task.Run(
+                () => new WorktreeManager(machine).ListForSettingsAsync(project.Location, timeout.Token), timeout.Token);
             if (revision == _projectLoad)
                 ProjectCheckouts = visibleCheckouts.Count > 0 ? visibleCheckouts : [new(project.Location, null, null)];
         }

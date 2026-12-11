@@ -237,6 +237,49 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task CurrentWorktreesOmitStaleAndBareRegistrationsWithoutPruningThem()
+    {
+        var seed = await RepositoryAsync(Path.Combine(_root, "seed"));
+        var repository = Path.Combine(_root, "bare.git");
+        await GitAsync(_root, "clone", "--bare", "--quiet", seed, repository);
+        var current = Path.Combine(_root, "real checkout");
+        var detached = Path.Combine(_root, "detached checkout");
+        var missing = Path.Combine(_root, "missing checkout");
+        var replaced = Path.Combine(_root, "replaced checkout");
+        var copied = Path.Combine(_root, "copied entry");
+        await GitAsync(repository, "worktree", "add", current, "main");
+        await GitAsync(repository, "worktree", "add", "--detach", detached, "main");
+        await GitAsync(repository, "worktree", "lock", detached);
+        await GitAsync(repository, "worktree", "add", "-b", "missing", missing, "main");
+        await GitAsync(repository, "worktree", "add", "-b", "replaced", replaced, "main");
+        await GitAsync(repository, "worktree", "lock", replaced);
+        await GitAsync(repository, "worktree", "add", "-b", "copied", copied, "main");
+        var realGitPointer = await File.ReadAllTextAsync(Path.Combine(current, ".git"));
+        await File.WriteAllTextAsync(Path.Combine(copied, ".git"), realGitPointer);
+        Directory.Delete(missing, recursive: true);
+        Directory.Delete(replaced, recursive: true);
+        await RepositoryAsync(replaced);
+        var subdirectory = Directory.CreateDirectory(Path.Combine(current, "query subdirectory")).FullName;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var service = new GitWorkspaceService();
+        var originalRegistry = await service.ListWorktreesAsync(subdirectory, timeout.Token);
+        Assert.Equal(6, originalRegistry.Count);
+        var visible = await new WorktreeManager().ListAsync(subdirectory, timeout.Token);
+        Assert.True(visible.Count == 2,
+            "Visible checkouts exclude the bare repository and stale registrations even when the old path exists.");
+        Assert.Equal("main", visible.Single(entry => entry.Path == current).Branch);
+        Assert.Null(visible.Single(entry => entry.Path == detached).Branch);
+        var settings = await new WorktreeManager().ListForSettingsAsync(subdirectory, timeout.Token);
+        Assert.Equal(visible, settings.Where(entry => entry.Path.Length != 0));
+        if (OperatingSystem.IsLinux())
+            Assert.Equal("missing", Assert.Single(settings, entry => entry.Path.Length == 0).Branch);
+        Assert.Equal(originalRegistry, await service.ListWorktreesAsync(subdirectory, timeout.Token));
+        Assert.Equal(realGitPointer, await File.ReadAllTextAsync(Path.Combine(copied, ".git")));
+        Assert.True(File.Exists(Path.Combine(replaced, "tracked.txt")));
+    }
+
+    [Fact]
     public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
     {
         var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));

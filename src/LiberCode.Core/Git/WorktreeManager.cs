@@ -21,7 +21,18 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_OPTIONAL_LOCKS"] = "0" };
 
     public Task<IReadOnlyList<GitWorktreeEntry>> ListAsync(string repoRoot, CancellationToken ct = default) =>
-        _git.ListWorktreesAsync(repoRoot, ct);
+        _git.ListCurrentWorktreesAsync(repoRoot, ct);
+
+    public async Task<IReadOnlyList<GitWorktreeEntry>> ListForSettingsAsync(string repoRoot, CancellationToken ct)
+    {
+        if (_machine.IsRemote) return await _git.ListWorktreesAsync(repoRoot, ct);
+        var omitted = new List<GitWorktreeEntry>();
+        var current = await _git.ListCurrentWorktreesAsync(repoRoot, ct, omitted);
+        // Confirmed missing branches remain visible for recovery, without an openable checkout path.
+        var missing = ProjectCheckoutPresentation.ForSettings(omitted, isRemote: false)
+            .Where(entry => entry.Path.Length == 0);
+        return [.. current, .. missing];
+    }
 
     internal const string MissingBaseMessage =
         "The worktree base is unavailable. Choose an existing branch, tag, or commit and try again.";

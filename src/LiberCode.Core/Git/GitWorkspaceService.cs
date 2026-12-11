@@ -496,21 +496,79 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         return int.TryParse(span, out var value) ? value : 1;
     }
 
-    public async Task<IReadOnlyList<GitWorktreeEntry>> ListWorktreesAsync(string workingDirectory, CancellationToken ct = default)
+    // Registration records are also needed by recovery and cleanup, even when the path is absent.
+    public async Task<IReadOnlyList<GitWorktreeEntry>> ListWorktreesAsync(string workingDirectory, CancellationToken ct = default) =>
+        (await ReadWorktreeRegistrationsAsync(workingDirectory, ct)).Select(record => record.Entry).ToArray();
+
+    internal async Task<IReadOnlyList<GitWorktreeEntry>> ListCurrentWorktreesAsync(
+        string workingDirectory, CancellationToken ct, List<GitWorktreeEntry>? omitted = null)
+    {
+        if (await GetCommonGitDirectoryAsync(workingDirectory, ct) is not { } common)
+            return [];
+        var current = new List<GitWorktreeEntry>();
+        foreach (var registration in await ReadWorktreeRegistrationsAsync(workingDirectory, ct))
+        {
+            var path = registration.Entry.Path;
+            if (registration.Bare || !_machine.IsAbsolute(path)) continue;
+            omitted?.Add(registration.Entry);
+            if (registration.Prunable) continue;
+            try
+            {
+                if (!await _machine.DirectoryExistsAsync(path, ct)) continue;
+                var (code, output, _) = await RunGitAsync(path,
+                    ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--absolute-git-dir"], ct);
+                var values = output.TrimEnd('\r', '\n').Split('\n').Select(value => value.TrimEnd('\r')).ToArray();
+                if (code != 0 || values.Length != 3 || !values.All(_machine.IsAbsolute) ||
+                    !_machine.SamePath(path, values[0]) || !_machine.SamePath(common, values[1]))
+                    continue;
+
+                var admin = values[2];
+                if (!_machine.SamePath(common, admin))
+                {
+                    // A copied .git pointer may resolve to the same repository from a different path.
+                    // The linked worktree's administrative record must point back to this checkout.
+                    var parent = _machine.Parent(admin);
+                    if (parent is null || !_machine.SamePath(parent, _machine.Resolve("worktrees", common)))
+                        continue;
+                    var backlink = (await _machine.ReadTextAsync(_machine.Resolve("gitdir", admin), 16 * 1024, ct))?
+                        .TrimEnd('\r', '\n');
+                    if (string.IsNullOrEmpty(backlink) || backlink.Contains('\0') ||
+                        !_machine.SamePath(_machine.Resolve(backlink, admin), _machine.Resolve(".git", path)))
+                        continue;
+                }
+                current.Add(registration.Entry);
+                omitted?.RemoveAt(omitted.Count - 1);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested &&
+                error is (IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException))
+            {
+                // A path that disappeared or became inaccessible is not a current checkout.
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+        return current;
+    }
+
+    private sealed record WorktreeRegistration(GitWorktreeEntry Entry, bool Bare, bool Prunable);
+
+    private async Task<IReadOnlyList<WorktreeRegistration>> ReadWorktreeRegistrationsAsync(
+        string workingDirectory, CancellationToken ct)
     {
         var (code, stdout, _) = await RunGitAsync(workingDirectory, ["worktree", "list", "--porcelain", "-z"], ct);
         if (code != 0) return [];
 
-        var entries = new List<GitWorktreeEntry>();
+        var entries = new List<WorktreeRegistration>();
         string? path = null;
         string? head = null;
         string? branch = null;
+        bool bare = false, prunable = false;
 
         void Flush()
         {
             if (path is not null)
-                entries.Add(new GitWorktreeEntry(path, branch, head));
+                entries.Add(new(new GitWorktreeEntry(path, branch, head), bare, prunable));
             path = head = branch = null;
+            bare = prunable = false;
         }
 
         foreach (var trimmed in stdout.Split('\0'))
@@ -522,6 +580,8 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             }
             if (trimmed.StartsWith("worktree ", StringComparison.Ordinal))
                 path = trimmed["worktree ".Length..];
+            else if (trimmed == "bare") bare = true;
+            else if (trimmed == "prunable" || trimmed.StartsWith("prunable ", StringComparison.Ordinal)) prunable = true;
             else if (trimmed.StartsWith("HEAD ", StringComparison.Ordinal))
                 head = trimmed["HEAD ".Length..];
             else if (trimmed.StartsWith("branch ", StringComparison.Ordinal))
