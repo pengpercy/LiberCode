@@ -100,7 +100,13 @@ public sealed partial class MainWindowViewModel
             {
                 var revision = store.WriteProjectComposerDraft(draft.Id, draft.Text,
                     _projectComposerDraftRevisions.GetValueOrDefault(draft.Id), draft.Files);
-                RememberProjectComposerRevision(draft.Id, revision);
+                // Do not treat a stale content write as a fresh empty slot. A
+                // second edit from the same old editor must still fail closed.
+                if (revision is not null || draft.Text.Length == 0 && draft.Files.Length == 0 &&
+                    store.ReadProjectComposerDraft(draft.Id) is null)
+                    RememberProjectComposerRevision(draft.Id, revision);
+                else if (ActiveThread is null && DraftProject?.Id == draft.Id)
+                    AttachmentFeedback = UiText.T("草稿已在另一窗口变更；当前输入未覆盖已保存草稿。");
             }
             else
             {
@@ -177,7 +183,8 @@ public sealed partial class MainWindowViewModel
         try
         {
             if (project is null) store.TryAppendComposerDraftAttachment(context, descriptor);
-            else if (store.TryAppendProjectComposerDraftAttachment(project.Id, descriptor) is { } revision)
+            else if (store.TryAppendProjectComposerDraftAttachment(project.Id, descriptor,
+                _projectComposerDraftRevisions.GetValueOrDefault(project.Id)) is { } revision)
                 RememberProjectComposerRevision(project.Id, revision);
         }
         catch (DbException exception)

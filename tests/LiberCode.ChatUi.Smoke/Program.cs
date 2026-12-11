@@ -584,6 +584,11 @@ if (only == "native-project-folder-promotion")
     ChatControlChecks.T3ProjectFolderPromotion();
     return 0;
 }
+if (only == "native-move-unsent-project-draft")
+{
+    ChatControlChecks.T3MoveUnsentProjectDraft();
+    return 0;
+}
 if (only == "native-local-side-chat")
 {
     ChatControlChecks.T3LocalSideChat();

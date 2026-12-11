@@ -31,19 +31,32 @@ public sealed partial class SqliteOrchestrationEngine
 
         var revision = Guid.NewGuid().ToString("N");
         cmd.CommandText = """
-            INSERT INTO project_composer_drafts (project_id, body, revision, attachments_json)
-            SELECT $project, $body, $revision, $files
-            WHERE EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project)
-                OR EXISTS (SELECT 1 FROM threads WHERE project_id = $project)
-            ON CONFLICT(project_id) DO UPDATE SET body = excluded.body, revision = excluded.revision, attachments_json = excluded.attachments_json;
+            INSERT INTO project_composer_drafts (project_id, body, revision, attachments_json, draft_id)
+            SELECT $project, $body, $revision, $files, $revision
+            WHERE ($previous IS NULL OR EXISTS (
+                SELECT 1 FROM project_composer_drafts WHERE project_id = $project AND revision = $previous
+            )) AND (EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project)
+                OR EXISTS (SELECT 1 FROM threads WHERE project_id = $project))
+            ON CONFLICT(project_id) DO UPDATE SET body = excluded.body, revision = excluded.revision,
+                attachments_json = excluded.attachments_json,
+                draft_id = COALESCE(project_composer_drafts.draft_id, project_composer_drafts.revision)
+            WHERE project_composer_drafts.revision = $previous;
             """;
         cmd.Parameters.AddWithValue("$body", body);
+        cmd.Parameters.AddWithValue("$previous", (object?)previousRevision ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$revision", revision);
         cmd.Parameters.AddWithValue("$files", SerializeComposerFiles(attachments));
         return cmd.ExecuteNonQuery() == 1 ? revision : null;
     }
 
-    public string? TryAppendProjectComposerDraftAttachment(string projectId, ComposerQueueAttachment attachment)
+    public string? TryAppendProjectComposerDraftAttachment(string projectId, ComposerQueueAttachment attachment) =>
+        AppendProjectComposerDraftAttachment(projectId, attachment, previousRevision: null, guarded: false);
+
+    public string? TryAppendProjectComposerDraftAttachment(string projectId, ComposerQueueAttachment attachment, string? previousRevision) =>
+        AppendProjectComposerDraftAttachment(projectId, attachment, previousRevision, guarded: true);
+
+    private string? AppendProjectComposerDraftAttachment(string projectId, ComposerQueueAttachment attachment,
+        string? previousRevision, bool guarded)
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
@@ -52,13 +65,17 @@ public sealed partial class SqliteOrchestrationEngine
         // Compact representation is shared with the usual full-draft write.
         var revision = Guid.NewGuid().ToString("N");
         cmd.CommandText = """
-            INSERT INTO project_composer_drafts (project_id, body, revision, attachments_json)
-            SELECT $project, '', $revision, $files
-            WHERE EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project)
-                OR EXISTS (SELECT 1 FROM threads WHERE project_id = $project)
-            ON CONFLICT(project_id) DO UPDATE SET revision = excluded.revision, attachments_json = json_insert(
+            INSERT INTO project_composer_drafts (project_id, body, revision, attachments_json, draft_id)
+            SELECT $project, '', $revision, $files, $revision
+            WHERE ($guard = 0 OR $previous IS NULL OR EXISTS (
+                SELECT 1 FROM project_composer_drafts WHERE project_id = $project AND revision = $previous
+            )) AND (EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project)
+                OR EXISTS (SELECT 1 FROM threads WHERE project_id = $project))
+            ON CONFLICT(project_id) DO UPDATE SET revision = excluded.revision,
+                draft_id = COALESCE(project_composer_drafts.draft_id, project_composer_drafts.revision),
+                attachments_json = json_insert(
                 COALESCE(project_composer_drafts.attachments_json, '[]'), '$[#]', json_extract($files, '$[0]'))
-            WHERE NOT EXISTS (
+            WHERE ($guard = 0 OR project_composer_drafts.revision = $previous) AND NOT EXISTS (
                 SELECT 1 FROM json_each(project_composer_drafts.attachments_json)
                 WHERE json_extract(value, '$.Hash') = $hash AND json_extract(value, '$.Name') = $name
             );
@@ -66,6 +83,8 @@ public sealed partial class SqliteOrchestrationEngine
         cmd.Parameters.AddWithValue("$project", projectId);
         cmd.Parameters.AddWithValue("$revision", revision);
         cmd.Parameters.AddWithValue("$files", SerializeComposerFiles([attachment]));
+        cmd.Parameters.AddWithValue("$previous", (object?)previousRevision ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$guard", guarded);
         cmd.Parameters.AddWithValue("$hash", attachment.Hash);
         cmd.Parameters.AddWithValue("$name", attachment.Name);
         return cmd.ExecuteNonQuery() == 1 ? revision : null;

@@ -237,6 +237,19 @@
                     <Panel IsVisible="{Binding IsProjectDraftOpen}">
                         <views:WorktreeDraftPanel DataContext="{Binding ComposerWorktreeOptions}" />
                     </Panel>
+                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding IsProjectDraftOpen}">
+                        <ComboBox Classes="compact" ItemsSource="{Binding AvailableProjects}"
+                                  SelectedItem="{Binding DraftMoveDestination, Mode=TwoWay}"
+                                  PlaceholderText="{local:UiString '选择目标项目'}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ProjectOption">
+                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Location}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Classes="ghost" Content="{local:UiString '移动草稿'}"
+                                Command="{Binding MoveProjectComposerDraftCommand}" CommandParameter="{Binding DraftMoveDestination}" />
+                    </StackPanel>
                     <ScrollViewer MaxHeight="162" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Attachments}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

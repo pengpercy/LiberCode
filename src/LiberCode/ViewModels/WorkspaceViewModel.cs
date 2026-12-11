@@ -644,7 +644,7 @@ public sealed partial class MainWindowViewModel
         }
         if (previous != ComposerContextId)
         {
-            ApplyProjectDefaultModel(project.Configuration.DefaultModel);
+            ApplyProjectDefaultModel(ReadMovedProjectDraftModel(project.Id) ?? project.Configuration.DefaultModel);
             if (IsModelPickerOpen) RefreshPicker();
         }
         CloseOverlay();

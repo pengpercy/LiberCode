@@ -2058,3 +2058,10 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 当前侧聊内容或附件不能发送，原草稿已保留。	This side chat message or its attachments cannot be sent. Your draft was kept.
 此会话已经变更。原草稿已保留。	The conversation changed. Your draft was kept.
 侧聊未完成。原草稿及附件已保留。	The side chat did not finish. Your draft and attachments were kept.
+选择目标项目	Choose a Destination Project
+移动草稿	Move Draft
+目标项目无法使用当前模型，原草稿未移动。	The destination does not offer the current model. The draft was not moved.
+目标项目已有草稿，没有覆盖。	The destination already has a draft. It was not replaced.
+草稿或项目已变化，没有移动或覆盖草稿。	The draft or project changed. No draft was moved or replaced.
+未能移动草稿，请重试。	The draft could not be moved. Try again.
+草稿已在另一窗口变更；当前输入未覆盖已保存草稿。	The draft changed in another window. The saved draft was not replaced.
