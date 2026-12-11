@@ -18,10 +18,13 @@ public sealed class OrchestratorCatalogSearchTests
             throw new InvalidOperationException("Read-only fixture must not start a provider."));
         var active = new ModelDescriptor("gpt-6", "Sol", ProviderDriverKind.Codex, ["low", "high"], "high",
             SupportsFastMode: true);
-        var unknown = active with { Id = "unconfigured", Label = "No reported controls", EffortLevels = [], DefaultEffort = "high" };
-        var staleDefault = active with { Id = "stale", Label = "Invalid default", EffortLevels = ["low"], DefaultEffort = "invalid" };
+        var unknown = active with { Id = "unconfigured", Label = "No reported controls", EffortLevels = [],
+            DefaultEffort = "high", SupportsFastMode = false };
+        var staleDefault = unknown with { Id = "stale", Label = "Invalid default", EffortLevels = ["low"],
+            DefaultEffort = "invalid" };
+        var fastOnly = unknown with { Id = "fast-only", Label = "Binary control", SupportsFastMode = true };
         var provider = new ProviderInstanceInfo("owner", ProviderDriverKind.Codex, "Local Codex", "", true, true,
-            [active, unknown, staleDefault]);
+            [active, unknown, staleDefault, fastOnly]);
         var server = new OrchestratorMcpServer(engine, coordinator, () => [provider],
             new(thread, "fixture", Path.GetTempPath()));
         const string rpc = """
@@ -35,7 +38,13 @@ public sealed class OrchestratorCatalogSearchTests
         Assert.Equal("Sol", models[0].GetProperty("label").GetString());
         Assert.True(models[0].TryGetProperty("options", out var options),
             "Capabilities distinguish the stable model ID, display label, and read-only option values.");
-        var effort = Assert.Single(options.EnumerateArray());
+        var advertised = options.EnumerateArray().ToArray();
+        Assert.True(advertised.Any(x => x.GetProperty("id").GetString() == "fastMode"),
+            "Catalog must report the fast-mode option advertised by a model.");
+        Assert.Equal(2, advertised.Length);
+        var effort = Assert.Single(advertised, x => x.GetProperty("id").GetString() == "effort");
+        var fast = Assert.Single(advertised, x => x.GetProperty("id").GetString() == "fastMode");
+        AssertFastMode(fast);
         Assert.Equal("effort", effort.GetProperty("id").GetString());
         Assert.Equal(new[] { "low", "high" }, effort.GetProperty("values").EnumerateArray().Select(x => x.GetString()!));
         Assert.Equal("high", effort.GetProperty("default").GetString());
@@ -43,6 +52,14 @@ public sealed class OrchestratorCatalogSearchTests
         var configuredOnly = Assert.Single(models[2].GetProperty("options").EnumerateArray());
         Assert.False(configuredOnly.TryGetProperty("default", out _));
         Assert.Equal("low", Assert.Single(configuredOnly.GetProperty("values").EnumerateArray()).GetString());
+        AssertFastMode(Assert.Single(models[3].GetProperty("options").EnumerateArray()));
+
+        static void AssertFastMode(JsonElement option)
+        {
+            Assert.Equal("fastMode", option.GetProperty("id").GetString());
+            Assert.Equal(new[] { false, true }, option.GetProperty("values").EnumerateArray().Select(x => x.GetBoolean()));
+            Assert.False(option.TryGetProperty("default", out _));
+        }
     }
 
     [Fact]

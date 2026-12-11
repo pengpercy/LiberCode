@@ -404,6 +404,16 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
                     writer.WriteString("default", descriptor.DefaultEffort);
                 writer.WriteEndObject();
             }
+            if (descriptor.SupportsFastMode)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", "fastMode");
+                writer.WriteStartArray("values");
+                writer.WriteBooleanValue(false);
+                writer.WriteBooleanValue(true);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
             writer.WriteEndArray();
             writer.WriteEndObject();
         }
