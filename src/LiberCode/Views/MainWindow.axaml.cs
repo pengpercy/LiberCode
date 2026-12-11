@@ -113,6 +113,9 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => Sidebar.SetSidebarShortcutBadges(false);
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(GotFocusEvent, CancelTerminalFocusForComposerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(KeyDownEvent, CancelTerminalFocusForComposerInput, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, CancelTerminalFocusForComposerInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
         SizeChanged += (_, _) =>
         {

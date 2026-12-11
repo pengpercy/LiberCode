@@ -333,6 +333,11 @@ public sealed partial class MainWindowViewModel
         new(CurrentProject?.Id ?? "", ActiveThread?.ThreadId, InspectorWorkingDirectory,
             CurrentProject?.Configuration.RemoteHost);
 
+    internal (ProjectActionRoute Route, long Visit) CaptureInspectorTerminalFocusOwner() =>
+        (CurrentInteractiveTerminalRoute(), _composerDraftVisit);
+
+    internal bool CanFocusInspectorTerminal(TerminalTab terminal) => CanShowActionTerminal(terminal);
+
     private bool CanShowActionTerminal(TerminalTab terminal)
     {
         if (terminal.LifecycleRoute is { } action)

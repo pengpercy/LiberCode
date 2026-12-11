@@ -26,6 +26,7 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            CancelInspectorTerminalFocus();
             if (_workspace is not null)
             {
                 if (DiffCompareTargetButton.Flyout is { IsOpen: true } current) current.Hide();
@@ -116,11 +117,7 @@ public partial class RightPanelTabs : UserControl
             DiffCompareTargetButton.Flyout is { IsOpen: true } stale)
             stale.Hide();
 
-        if (args.PropertyName == nameof(MainWindowViewModel.IsInspectorTerminal) && _workspace?.IsInspectorTerminal == true)
-        {
-            Dispatcher.UIThread.Post(() => InspectorTerminalView.FocusTerminal(), DispatcherPriority.Loaded);
-            return;
-        }
+        if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
         if (args.PropertyName is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsFilesTab)) ||
             _workspace?.IsFilesTab != true)
             return;
