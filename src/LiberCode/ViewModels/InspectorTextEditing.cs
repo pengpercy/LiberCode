@@ -149,7 +149,7 @@ public sealed partial class MainWindowViewModel
         _inspectorTextWriteReceipt = writeReceipt;
         IsInspectorTextWriteLocked = closeEditor;
         IsSavingInspectorText = true;
-        InspectorTextSaveStatus = "";
+        InspectorTextSaveStatus = GitPublicationText("正在保存…", "Saving…");
         var reschedule = false;
         var waitForAccess = false;
         var reachedDisk = false;
@@ -175,8 +175,8 @@ public sealed partial class MainWindowViewModel
                     }
                     _inspectorEditSnapshot = updated;
                     _inspectorEditDrafts.Remove(key);
-                    InspectorTextSaveStatus = GitPublicationText("已保存。", "Saved.");
                     reschedule = InspectorTextDraft != submitted;
+                    if (!reschedule) InspectorTextSaveStatus = GitPublicationText("已保存。", "Saved.");
                     break;
                 case WorkspaceTextSaveOutcome.Changed:
                     ReportInspectorTextConflict();
@@ -187,7 +187,8 @@ public sealed partial class MainWindowViewModel
                     waitForAccess = true;
                     break;
                 default:
-                    InspectorTextSaveStatus = GitPublicationText("无法保存此文件。", "Could not save this file.");
+                    InspectorTextSaveStatus = GitPublicationText(
+                        "无法保存此文件，草稿仍待保存。", "Could not save this file. Your draft is still pending.");
                     break;
             }
         }

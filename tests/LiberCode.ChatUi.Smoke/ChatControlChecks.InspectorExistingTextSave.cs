@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -62,6 +62,84 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (pendingStatus)
+            {
+                const string original = "旧内容\n";
+                const string first = "first autosave revision";
+                const string latest = "latest autosave revision";
+                var pendingFeedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                var firstRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var latestRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var submissions = new List<string>();
+                var prematureConfirmation = false;
+                var hiddenBeforeLatest = false;
+                Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer = Write;
+                typeof(MainWindowViewModel).GetField("_writeInspectorText", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(vm, writer);
+                bool Saved(string? text) => text is "Saved." or "已保存。";
+                bool Failed(string? text) => text?.Contains("Could not save", StringComparison.Ordinal) == true ||
+                    text?.Contains("无法保存", StringComparison.Ordinal) == true;
+
+                void Observe(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName != nameof(vm.InspectorTextSaveStatus) ||
+                        File.ReadAllText(target) == latest) return;
+                    prematureConfirmation |= Saved(vm.InspectorTextSaveStatus);
+                    hiddenBeforeLatest |= string.IsNullOrWhiteSpace(vm.InspectorTextSaveStatus);
+                }
+
+                vm.PropertyChanged += Observe;
+                try
+                {
+                    editor.Text = pendingFailure ? latest : first;
+                    Await(() => submissions.Count == 1, "the first autosave reaches the controlled writer");
+                    if (!pendingFailure)
+                    {
+                        editor.Text = latest;
+                        Pump(30);
+                        firstRelease.SetResult();
+                        Await(() => submissions.Count == 2, "the queued revision reaches the second write");
+                        Require(submissions.SequenceEqual(new[] { first, latest }) && File.ReadAllText(target) == first &&
+                            editor.Text == latest, "the first revision really reached disk while the latest is still pending");
+                        Require(!hiddenBeforeLatest && !prematureConfirmation &&
+                            pendingFeedback.IsEffectivelyVisible && !Saved(pendingFeedback.Text),
+                            "Pending feedback stays visible without claiming saved until the latest revision commits.");
+                    }
+                    latestRelease.SetResult();
+                    if (pendingFailure)
+                    {
+                        Await(() => !vm.IsSavingInspectorText && Failed(pendingFeedback.Text), "the newest write's failure is visible");
+                        Require(pendingFeedback.IsEffectivelyVisible && (pendingFeedback.Text?.Contains("still pending", StringComparison.Ordinal) == true ||
+                            pendingFeedback.Text?.Contains("仍待保存", StringComparison.Ordinal) == true) &&
+                            editor.IsEffectivelyVisible && editor.Text == latest && File.ReadAllText(target) == original &&
+                            submissions.SequenceEqual(new[] { latest }) && !prematureConfirmation,
+                            "A failed latest write explicitly remains pending and preserves the unchanged disk and draft.");
+                    }
+                    else
+                    {
+                        Await(() => !vm.IsSavingInspectorText && Saved(pendingFeedback.Text), "saved is finally visible after the newest write");
+                        Require(File.ReadAllText(target) == latest && editor.IsEffectivelyVisible && !prematureConfirmation,
+                            "the saved message confirms the newest revision actually reached disk");
+                    }
+                }
+                finally
+                {
+                    vm.PropertyChanged -= Observe;
+                    firstRelease.TrySetResult();
+                    latestRelease.TrySetResult();
+                }
+                return;
+
+                async Task<WorkspaceTextSaveOutcome> Write(WorkspaceTextSnapshot snapshot, string content, CancellationToken token)
+                {
+                    submissions.Add(content);
+                    if (content == first) await firstRelease.Task.WaitAsync(token);
+                    else await latestRelease.Task.WaitAsync(token);
+                    return pendingFailure ? WorkspaceTextSaveOutcome.Unavailable :
+                        await WorkspaceTextEdit.SaveAsync(snapshot, content, token);
+                }
+            }
 
             if (hideFlush)
             {
@@ -512,7 +590,8 @@ internal static partial class ChatControlChecks
                 try
                 {
                     editor.Text = "pending until writable";
-                    Await(() => PendingAccess() || accessStatus.Text is "无法保存此文件。" or "Could not save this file.",
+                    Await(() => PendingAccess() || accessStatus.Text?.Contains("无法保存", StringComparison.Ordinal) == true ||
+                        accessStatus.Text?.Contains("Could not save", StringComparison.Ordinal) == true,
                         "save is paused for a read-only current file");
                     Require(File.ReadAllText(target) == "旧内容\n" && editor.Text == "pending until writable",
                         "the read-only file stays intact and the draft remains in the editor");

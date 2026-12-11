@@ -748,6 +748,11 @@ if (only == "diff-hunks")
     ChatControlChecks.DiffHunks();
     return 0;
 }
+if (only is "inspector-pending-latest" or "inspector-pending-failure")
+{
+    ChatControlChecks.InspectorExistingTextSave(pendingStatus: true, pendingFailure: only == "inspector-pending-failure");
+    return 0;
+}
 if (only == "inspector-hide-flush")
 {
     ChatControlChecks.InspectorExistingTextSave(hideFlush: true);
