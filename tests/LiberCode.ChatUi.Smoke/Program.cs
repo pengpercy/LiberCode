@@ -382,6 +382,11 @@ if (only == "native-seed-open-new-prompt-draft")
     ChatControlChecks.SeedOpenNewPromptDraft();
     return 0;
 }
+if (only == "native-conversation-header-rename")
+{
+    ChatControlChecks.NativeConversationHeaderRename();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

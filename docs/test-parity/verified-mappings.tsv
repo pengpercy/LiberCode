@@ -575,7 +575,7 @@ a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	7
 b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	186	gap_confirmed	-	原生没有该批注编辑器与独立保存快捷键。
 0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
 e99b71a5316a70ad	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	104	partial_verified	RuntimeIndicators; CommandSyntax	原生有单行省略及独立输出展开，但无宽度相关详情按钮或等待任务弹窗。
-bda441c9482d4ed1	apps/web/src/components/chat/ChatHeader.browser.test.tsx	46	gap_confirmed	-	原生聊天标题栏为静态文字；侧栏改名不是同一入口，也未实现并发改名保护。
+bda441c9482d4ed1	apps/web/src/components/chat/ChatHeader.browser.test.tsx	46	verified	native-conversation-header-rename	真实双窗口及临时 SQLite：标题栏可直接编辑；未改标题时 Enter/失焦不覆盖并发更新，明确编辑保存；焦点按结束方式返回且不弹菜单。
 80ece2381b0b5ee7	apps/web/src/components/chat/ChildThreadApprovals.browser.test.tsx	45	gap_confirmed	-	原生等待和已提交状态，无子会话失败提示及重试成功后清除提示。
 f1a54cb767946250	apps/web/src/components/chat/CollapsedComposerPromptPreview.browser.test.tsx	31	partial_verified	native-inert-queue-skill	原生匹配范围的排队技能只显示名称且不执行；不含网页折叠输入框与各类芯片。
 b7909cbde550ffa6	apps/web/src/components/chat/ComposerModelEffort.browser.test.tsx	92	partial_verified	native-picker-reasoning-bars	原生模型选择器头部条形只读反映有序推理选择，模式不作为等级；非网页 Composer 后缀或子菜单键位。

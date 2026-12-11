@@ -95,6 +95,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WireConversationTitleRename();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
@@ -166,6 +167,7 @@ public partial class MainWindow : Window
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            FinishConversationTitleRename(commit: false, focusHeader: false);
             _drawerFocusByThread.Clear();
             _drawerFocusThread = workspace?.ActiveThread?.ThreadId;
             ++_drawerFocusRevision;
@@ -214,6 +216,7 @@ public partial class MainWindow : Window
         switch (args.PropertyName)
         {
             case nameof(MainWindowViewModel.ActiveThread):
+                CancelConversationTitleRenameIfOwnerChanged(workspace);
                 RestoreDrawerFocus(workspace);
                 break;
             case nameof(MainWindowViewModel.IsSettingsOpen):
@@ -746,6 +749,8 @@ public partial class MainWindow : Window
 
         if (_workspace is not { } workspace)
             return;
+
+        if (TryHandleConversationTitleRenameKey(args)) return;
 
         if (workspace.IsAddProjectOpen)
             return;
