@@ -8435,7 +8435,7 @@ c3e042327a77fda9	scripts/check-changed.test.ts	269	platform_specific		冻结 :26
 5a9e04ca2f0bf198	apps/server/src/vcs/GitVcsDriver.test.ts	966	gap_confirmed		冻结 :973–982 捕获未跟踪文件且保留共享索引视图；ConversationCheckpoint 不生成 Git 快照，GitSelectiveStage 的拆分索引拒绝路径不覆盖该行为。
 364e4fd7f5ac171b	apps/server/src/vcs/GitVcsDriver.test.ts	986	partial_verified		GitRollbackPreflight 在工作区状态读取前拒绝外部滤镜配置，CaptureAsync 只记已有提交；未覆盖 T3 的文件处理失败类型、索引内容不变且目标引用不存在的联合断言。
 903f7162281dbff7	apps/server/src/vcs/GitVcsDriver.test.ts	1013	gap_confirmed		ReadIdentityAsync 要求检出根目录，CaptureAsync 只绑定已有提交；不支持跳过被忽略的子项目同时记录允许的同级子项目新文件。
-30607cb7ef442541	apps/server/src/vcs/GitVcsDriver.test.ts	2093	partial_verified		GitRollbackPreflight.InspectAsync 检查已记录的提交对象，非零结果统一投影为 CheckpointMissing；未像 T3 区分不可读取对象与引用不存在。
+30607cb7ef442541	apps/server/src/vcs/GitVcsDriver.test.ts	2093	partial_verified	GitRollbackPreflightTests.DamagedCheckpointIsAnInspectionFailureRatherThanAnAbsentCommit	本机 Git 在只读回滚预检中区分真正缺失和无法读取的检查点对象；真实临时仓库覆盖缺失、损坏及还原，核验预检不改 HEAD、对象与索引。不声明 T3 命名引用或精确错误类型等价。
 253148393f77aa0b	apps/server/src/vcs/GitVcsDriver.test.ts	2109	partial_verified		GitRollbackPreflightTests 覆盖缺失提交；原生未实现 T3 专用引用及伴随警告仍识别为缺失引用的同场景断言。
 5165511697f97b4a	apps/mobile/src/connection/storage.test.ts	37	platform_specific		T3 从损坏的新 Expo SecureStore 目录回退旧数据并迁移键；原生 LoadProviderDevices 从桌面 SQLite 读设备，损坏 JSON 只返回空列表。
 772ea8b250831766	apps/web/src/connection/storage.test.ts	93	platform_specific		T3 IndexedDB 关闭后并发读取共享重开，作用域只关替换连接；SqliteOrchestrationEngine.GetThread 为读取单独建立和释放连接，无浏览器重开协议。

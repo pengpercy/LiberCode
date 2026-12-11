@@ -71,6 +71,37 @@ public sealed class GitRollbackPreflightTests : IDisposable
     }
 
     [PosixFact]
+    public async Task DamagedCheckpointIsAnInspectionFailureRatherThanAnAbsentCommit()
+    {
+        var expected = await CreateCheckoutAsync();
+        var checkout = expected.CheckoutRoot;
+        var index = Path.Combine(expected.CommonGitDirectory, "index");
+        var objectPath = Path.Combine(expected.CommonGitDirectory, "objects",
+            expected.Checkpoint[..2], expected.Checkpoint[2..]);
+        var objectBackup = Path.Combine(_fixture.FullName, "original-checkpoint-object");
+        var indexBefore = await File.ReadAllBytesAsync(index);
+        File.Move(objectPath, objectBackup);
+        try
+        {
+            Assert.Equal(GitRollbackPreflightStatus.CheckpointMissing, await _preflight.InspectAsync(checkout, expected));
+            await Git("config", "core.fsyncObjectFiles", "true");
+            Assert.Equal(GitRollbackPreflightStatus.CheckpointMissing, await _preflight.InspectAsync(checkout, expected));
+            await File.WriteAllTextAsync(objectPath, "damaged storage fixture");
+            Assert.True(await _preflight.InspectAsync(checkout, expected) == GitRollbackPreflightStatus.InspectionFailed,
+                "A storage read error must not be presented as an absent checkpoint.");
+            Assert.Equal("damaged storage fixture", await File.ReadAllTextAsync(objectPath));
+            Assert.Equal(indexBefore, await File.ReadAllBytesAsync(index));
+            Assert.Equal(expected.Tip, await Git("rev-parse", "HEAD"));
+        }
+        finally
+        {
+            File.Delete(objectPath);
+            File.Move(objectBackup, objectPath);
+        }
+        Assert.Equal(GitRollbackPreflightStatus.Ready, await _preflight.InspectAsync(checkout, expected));
+    }
+
+    [PosixFact]
     public async Task ChangedHeadCannotInheritAnEarlierConfirmationOrWriteAnyGitObjects()
     {
         var confirmed = await CreateCheckoutAsync();
