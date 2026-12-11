@@ -136,6 +136,40 @@ public sealed class GitQuickPublicationTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, "PushRejectedByRemote")]
+    [InlineData(true, "PushRejectedNonFastForward")]
+    public async Task ReportsAResumedPushRejectionAfterRecheckingTheDestination(bool diverged, string expected)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await InitializeAsync();
+        await StageAsync();
+        var localHook = Path.Combine(_checkout, ".git", "hooks", "pre-push");
+        await ExecutableFixture.WriteAsync(localHook, "#!/bin/sh\nexit 1\n");
+        var publication = new GitQuickPublication(new GitPublicationJournal(Path.Combine(_sandbox.FullName, "publications")));
+        var plan = Assert.IsType<GitQuickPublicationPlan>((await publication.PrepareAsync(_checkout, true)).Plan);
+        Assert.Equal(GitQuickPublicationStatus.CommittedPushUnconfirmed, await publication.ExecuteConfirmedAsync(plan, () => true));
+        var receipt = Assert.IsType<GitQuickPublicationReceipt>(await publication.GetCurrentReceiptAsync(_checkout));
+        Assert.False(receipt.Pushed);
+        File.Delete(localHook);
+        var expectedRemote = _before;
+        if (diverged)
+        {
+            var tree = await Git(_checkout, "rev-parse", _before + "^{tree}");
+            expectedRemote = await Git(_checkout, "commit-tree", tree, "-p", _before, "-m", "other history");
+            await Git(_checkout, "push", "target", expectedRemote + ":refs/heads/review");
+        }
+        else
+        {
+            await ExecutableFixture.WriteAsync(Path.Combine(_remote, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n");
+        }
+        var result = await publication.ResumePushConfirmedAsync(receipt, () => true);
+        Assert.Equal(expectedRemote, await Git(_remote, "rev-parse", "refs/heads/review"));
+        Assert.Equal(receipt.Commit, await Git(_checkout, "rev-parse", "HEAD"));
+        Assert.Equal(receipt, await publication.GetCurrentReceiptAsync(_checkout));
+        Assert.Equal(expected, result.ToString());
+    }
+
+    [Theory]
     [InlineData(false, false, "PushRejectedByRemote")]
     [InlineData(true, false, "PushRejectedNonFastForward")]
     [InlineData(false, true, "CommittedPushRejectedByRemote")]
