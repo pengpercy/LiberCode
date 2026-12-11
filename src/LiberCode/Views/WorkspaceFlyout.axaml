@@ -36,8 +36,28 @@
                             </StackPanel>
                         </Grid>
                     </Button>
+                    <Button x:Name="CloneRepositorySource" Classes="ghost row" Padding="9,7" Click="OpenCloneRepository"
+                            AutomationProperties.Name="{local:UiString '克隆 Git 仓库'}">
+                        <TextBlock Text="{local:UiString '克隆 Git 仓库'}" />
+                    </Button>
                     <TextBlock x:Name="NoProjectSources" Classes="muted" IsVisible="False" Margin="9,6"
                                Text="{local:UiString '没有匹配的项目来源'}" />
+                </StackPanel>
+                <StackPanel x:Name="ProjectClone" IsVisible="False" Spacing="8" Margin="10">
+                    <TextBox x:Name="CloneRepositoryInput" Classes="compact" MaxLength="2048"
+                             PlaceholderText="{local:UiString '本地仓库路径或 HTTPS 地址'}"
+                             AutomationProperties.Name="{local:UiString '本地仓库路径或 HTTPS 地址'}" />
+                    <TextBox x:Name="CloneDestinationInput" Classes="compact" MaxLength="2048"
+                             PlaceholderText="{local:UiString '新目标文件夹的完整路径'}"
+                             AutomationProperties.Name="{local:UiString '新目标文件夹的完整路径'}" />
+                    <TextBlock x:Name="CloneRepositoryProgress" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock x:Name="CloneRepositoryError" IsVisible="False" Classes="muted" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button x:Name="CancelCloneRepository" IsVisible="False" Classes="ghost"
+                                Content="{local:UiString '取消'}" Click="CancelProjectClone" />
+                        <Button x:Name="SubmitCloneRepository" Classes="primary"
+                                Content="{local:UiString '克隆 Git 仓库'}" Click="SubmitProjectClone" />
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel x:Name="ProjectFolders" IsVisible="False" Spacing="6" Margin="10">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">

@@ -317,6 +317,11 @@ if (only == "native-explicit-codex-stop")
     ChatControlChecks.NativeExplicitCodexStop();
     return 0;
 }
+if (only == "native-clone-progress")
+{
+    ChatControlChecks.NativeCloneProgress();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
