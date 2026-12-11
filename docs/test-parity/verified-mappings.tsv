@@ -879,7 +879,7 @@ a3679c8602f8d74e	apps/web/src/components/desktopUpdate.logic.test.ts	44	gap_conf
 efb6d996c7aeb108	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	72	verified	native-diff-reading-position	原生 Diff 重开时各会话和 checkout 恢复自己的滚动位置，不借其他范围的位置。
 63d6b37b4bae09ca	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	87	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.T3NativeDiffReadingPosition.cs:T3NativeDiffReadingPosition	Native inspector remount restores the same file and addition line after earlier rows change geometry; thread isolation and pixel fallback retained. Does not exercise the web diff widget or review-thread estimates.
 e40e9136bbb60a48	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	92	gap_confirmed	-	仅识别 TAR 类型，没有树与标签规范化。
-65c7c498124c7d67	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	150	gap_confirmed	-	无附件 SQLite 表/列预览。
+65c7c498124c7d67	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	150	verified	OwnedSqliteAttachmentPreviewTests; native-sqlite-attachment-preview	真实发送附件只读显示 SQLite 存储和虚拟生成列，表菜单可键盘切换并归还焦点，保持原文件，离开会话关闭旧预览。
 d8269f42e6908797	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	210	partial_verified	T3SvgAttachmentPolicyTests	已发送的静态 SVG 可预览，非草稿 data URL 处理。
 913447d70d3c91b4	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	229	gap_confirmed	-	缺少同一草稿 SVG 读失败后重试。
 d49dda1f89f08212	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	263	gap_confirmed	-	本地预览地址重查不等于远端续期保留阅读位置。

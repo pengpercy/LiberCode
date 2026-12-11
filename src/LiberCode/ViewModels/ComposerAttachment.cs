@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Preview;
 using LiberCode.Core.Orchestration;
 using System.Diagnostics.CodeAnalysis;
 using SkiaSharp;
@@ -234,19 +235,37 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     internal string? ReadOwnedMarkdown()
     {
         const int maximumBytes = 128 * 1024;
-        if (!IsMarkdownPreviewCandidate || SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? "") is not
-            { Status: SentAttachmentStatus.Available, LocalPath: { } path, SizeBytes: > 0 and <= maximumBytes } inspected)
+        if (!IsMarkdownPreviewCandidate || ReadOwnedAttachmentBytes(maximumBytes) is not { } bytes)
             return null;
-        using var stream = File.OpenRead(path);
-        if (stream.Length != inspected.SizeBytes || stream.Length is <= 0 or > maximumBytes) return null;
-        var bytes = new byte[(int)stream.Length];
-        stream.ReadExactly(bytes);
-        if (stream.ReadByte() != -1 || !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
-            Path.GetFileName(Path.GetDirectoryName(path)), StringComparison.OrdinalIgnoreCase)) return null;
         ReadOnlySpan<byte> payload = bytes;
         if (payload.StartsWith("\uFEFF"u8)) payload = payload[3..];
         var text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(payload);
         return text.Contains('\0') || text.Count(character => character == '\n') > 4_000 ? null : text;
+    }
+
+    internal bool BlocksOriginalSqliteOpen => !generated &&
+        Path.GetExtension(attachment.Name)?.ToLowerInvariant() is ".sqlite" or ".sqlite3" or ".db";
+
+    private bool IsSqlitePreviewCandidate => BlocksOriginalSqliteOpen &&
+        (attachment.MimeType ?? "").Split(';', 2)[0].Trim().ToLowerInvariant() is
+            "application/vnd.sqlite3" or "application/x-sqlite" or "application/x-sqlite3" or "application/octet-stream" or "";
+
+    internal IReadOnlyList<OwnedSqlitePreviewTable>? ReadOwnedSqlitePreview(CancellationToken cancellationToken) =>
+        IsSqlitePreviewCandidate && ReadOwnedAttachmentBytes(OwnedSqliteAttachmentPreview.MaximumFileBytes) is { } bytes
+            ? OwnedSqliteAttachmentPreview.Read(bytes, cancellationToken) : null;
+
+    private byte[]? ReadOwnedAttachmentBytes(int maximumBytes)
+    {
+        if (SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? "") is not
+            { Status: SentAttachmentStatus.Available, LocalPath: { } path, SizeBytes: > 0 } inspected ||
+            inspected.SizeBytes > maximumBytes)
+            return null;
+        using var stream = File.OpenRead(path);
+        if (stream.Length != inspected.SizeBytes || stream.Length is <= 0 || stream.Length > maximumBytes) return null;
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        return stream.ReadByte() == -1 && string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
+            Path.GetFileName(Path.GetDirectoryName(path)), StringComparison.OrdinalIgnoreCase) ? bytes : null;
     }
 
     internal bool MatchesGeneratedAttachment(MessageAttachment candidate) => generated && attachment == candidate;

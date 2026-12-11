@@ -417,6 +417,11 @@ if (only == "native-terminal-compiler-location")
     ChatControlChecks.TerminalCompilerLocation();
     return 0;
 }
+if (only == "native-sqlite-attachment-preview")
+{
+    ChatControlChecks.NativeSqliteAttachmentPreview();
+    return 0;
+}
 if (only == "native-markdown-attachment-find")
 {
     ChatControlChecks.NativeMarkdownAttachmentFind();

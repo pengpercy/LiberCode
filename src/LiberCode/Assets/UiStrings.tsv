@@ -2165,3 +2165,6 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 在 SSH 编辑器打开项目路径	Open Project Path in SSH Editor
 项目相对路径	Project-relative path
 无法确认此路径在当前 SSH 项目中，未打开编辑器。	Could not verify this path in the current SSH project. No editor was opened.
+数据表	Table
+只读预览，最多显示每张表的前 32 行。	Read-only preview. At most 32 rows per table are shown.
+无可预览的数据表	No tables can be previewed

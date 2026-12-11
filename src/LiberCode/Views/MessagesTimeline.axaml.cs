@@ -214,6 +214,7 @@ public partial class MessagesTimeline : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
+        CancelSqliteAttachmentPreview();
         CancelConversationOpening();
         _follow.Open(null);
         ClearFindPlanReveal();
@@ -237,6 +238,7 @@ public partial class MessagesTimeline : UserControl
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            CancelSqliteAttachmentPreview();
             CancelConversationOpening();
             ClearFindPlanReveal();
             _follow.Clear();
@@ -314,6 +316,7 @@ public partial class MessagesTimeline : UserControl
     {
         if (!_attachedView || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } root) return;
 
+        CancelSqliteAttachmentPreview();
         _openingThreadId = threadId;
         _workspace?.DeferTimelineHistoryForOpening(threadId);
         var presentation = ++_conversationPresentation;
@@ -460,6 +463,7 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetThreadScroll(MainWindowViewModel workspace)
     {
+        CancelSqliteAttachmentPreview();
         ClearFindPlanReveal();
         CancelFindNavigation();
         CancelScroll();
@@ -756,7 +760,8 @@ public partial class MessagesTimeline : UserControl
         if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button)
             return;
         button.Classes.Set("markdownAttachmentPreview", attachment.IsMarkdownPreviewCandidate);
-        if (attachment.IsMarkdownPreviewCandidate || attachment.Preview is null ||
+        button.Classes.Set("sqliteAttachmentPreview", attachment.BlocksOriginalSqliteOpen);
+        if (attachment.IsMarkdownPreviewCandidate || attachment.BlocksOriginalSqliteOpen || attachment.Preview is null ||
             attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null) return;
         ChatImageInteraction.Attach(button,
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
@@ -774,7 +779,19 @@ public partial class MessagesTimeline : UserControl
             () => attachment.Name);
     }
 
-    private int _markdownAttachmentPreviewRequest;
+    private int _ownedAttachmentPreviewRequest;
+    private CancellationTokenSource? _sqliteAttachmentRead;
+    private SqliteAttachmentPreviewWindow? _sqliteAttachmentWindow;
+
+    private void CancelSqliteAttachmentPreview()
+    {
+        _sqliteAttachmentRead?.Cancel();
+        if (_sqliteAttachmentWindow is { } preview)
+        {
+            _sqliteAttachmentWindow = null;
+            preview.Close();
+        }
+    }
 
     private async void OpenMessageAttachment(object? sender, RoutedEventArgs args)
     {
@@ -784,12 +801,47 @@ public partial class MessagesTimeline : UserControl
         args.Handled = true;
         try
         {
+            if (attachment.BlocksOriginalSqliteOpen)
+            {
+                CancelSqliteAttachmentPreview();
+                var request = ++_ownedAttachmentPreviewRequest;
+                var visit = _follow.Visit;
+                using var cancellation = new CancellationTokenSource();
+                _sqliteAttachmentRead = cancellation;
+                try
+                {
+                    var token = cancellation.Token;
+                    var tables = await Task.Run(() => attachment.ReadOwnedSqlitePreview(token), token);
+                    if (token.IsCancellationRequested || request != _ownedAttachmentPreviewRequest ||
+                        !OwnsViewport(visit) || !owner.IsVisible || !button.IsEffectivelyVisible ||
+                        !ReferenceEquals(button.DataContext, attachment) || TopLevel.GetTopLevel(button) != owner)
+                        return;
+                    if (tables is null)
+                    {
+                        _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
+                        return;
+                    }
+                    var preview = new SqliteAttachmentPreviewWindow(attachment.Name, tables);
+                    _sqliteAttachmentWindow = preview;
+                    try { await preview.ShowDialog(owner); }
+                    finally
+                    {
+                        if (ReferenceEquals(_sqliteAttachmentWindow, preview)) _sqliteAttachmentWindow = null;
+                    }
+                }
+                catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+                finally
+                {
+                    if (ReferenceEquals(_sqliteAttachmentRead, cancellation)) _sqliteAttachmentRead = null;
+                }
+                return;
+            }
             if (attachment.IsMarkdownPreviewCandidate)
             {
-                var request = ++_markdownAttachmentPreviewRequest;
+                var request = ++_ownedAttachmentPreviewRequest;
                 var thread = _workspace?.ActiveThread?.ThreadId;
                 var text = await Task.Run(attachment.ReadOwnedMarkdown);
-                if (request != _markdownAttachmentPreviewRequest || !owner.IsVisible || !button.IsEffectivelyVisible ||
+                if (request != _ownedAttachmentPreviewRequest || !owner.IsVisible || !button.IsEffectivelyVisible ||
                     !ReferenceEquals(button.DataContext, attachment) || TopLevel.GetTopLevel(button) != owner ||
                     _workspace?.ActiveThread?.ThreadId != thread ||
                     owner.OwnedWindows.Any(child => child is MarkdownAttachmentPreviewWindow { IsVisible: true }))
