@@ -18,15 +18,18 @@ public sealed partial class CodexCliDriver
     private static readonly TimeSpan InitializeLimit = TimeSpan.FromSeconds(30);
     private readonly TimeSpan _startupDeadline;
     private readonly Func<OrchestratorMcpServer, RetainedOrchestratorPipe> _createRetainedBridge;
+    private readonly Func<CancellationToken, ValueTask>? _afterParkedDisposal;
 
     public CodexCliDriver() : this(TimeSpan.FromSeconds(60)) { }
 
     internal CodexCliDriver(TimeSpan startupDeadline, TimeSpan? liveIdleLimit = null,
-        Func<OrchestratorMcpServer, RetainedOrchestratorPipe>? createRetainedBridge = null)
+        Func<OrchestratorMcpServer, RetainedOrchestratorPipe>? createRetainedBridge = null,
+        Func<CancellationToken, ValueTask>? afterParkedDisposal = null)
     {
         _startupDeadline = startupDeadline;
         _createRetainedBridge = createRetainedBridge ?? (server => new RetainedOrchestratorPipe(server));
         _liveIdleLimit = liveIdleLimit ?? TimeSpan.FromMinutes(2);
+        _afterParkedDisposal = afterParkedDisposal;
     }
 
     internal static bool IsSupportedServiceTier(string? tier) => tier is "fast" or "priority" or "ultrafast" or "flex";
@@ -61,7 +64,7 @@ public sealed partial class CodexCliDriver
         }
         ct.ThrowIfCancellationRequested();
         var owner = request.ConversationOwnerId;
-        if (!EnterLiveOwner(owner))
+        if (!EnterLiveOwner(request.Selection.InstanceId, owner, out var instanceGeneration))
         {
             yield return new(ProviderStreamEventKind.Error, "此 Codex 会话已有正在运行的请求。");
             yield break;
@@ -69,7 +72,7 @@ public sealed partial class CodexCliDriver
         try
         {
             if (ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) &&
-                !ClaimNativeOwner(request, request.ResumeSessionId!))
+                !ClaimNativeOwner(request, request.ResumeSessionId!, instanceGeneration))
             {
                 yield return new(ProviderStreamEventKind.Error, "Codex 原生会话不属于当前 LiberCode 会话或账号，未发送消息。");
                 yield break;
@@ -78,7 +81,7 @@ public sealed partial class CodexCliDriver
             if (TryPrepareScopedTurn(request) is { } prepared)
             {
                 var unsupported = false;
-                await using (var scoped = ExecuteTurnCoreAsync(request, prepared.Start, prepared.Scope, prepared.ManagedHome, prepared.Epoch, ct).GetAsyncEnumerator(ct))
+                await using (var scoped = ExecuteTurnCoreAsync(request, prepared.Start, prepared.Scope, prepared.ManagedHome, prepared.Epoch, instanceGeneration, ct).GetAsyncEnumerator(ct))
                 {
                     // Observed startup phases can precede the first initialize response.
                     // The compatibility exception is only thrown before any thread or prompt.
@@ -99,7 +102,7 @@ public sealed partial class CodexCliDriver
                     if (!unsupported) yield break;
                 }
             }
-            await foreach (var item in ExecuteTurnCoreAsync(request, CreateCodexTurnStartInfo(request, scoped: false), null, null, 0, ct))
+            await foreach (var item in ExecuteTurnCoreAsync(request, CreateCodexTurnStartInfo(request, scoped: false), null, null, 0, instanceGeneration, ct))
                 yield return item;
         }
         finally { LeaveLiveOwner(owner); }
@@ -162,7 +165,7 @@ public sealed partial class CodexCliDriver
     }
 
     private async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnCoreAsync(ProviderTurnRequest request, ProcessStartInfo start,
-        string? scope, string? managedHome, long authEpoch, [EnumeratorCancellation] CancellationToken ct)
+        string? scope, string? managedHome, long authEpoch, long instanceGeneration, [EnumeratorCancellation] CancellationToken ct)
     {
         var reuseCandidate = scope is not null;
         var nativeCompact = reuseCandidate && request.Launch?.Remote is null &&
@@ -173,8 +176,8 @@ public sealed partial class CodexCliDriver
         var useRetainedBridge = reuseCandidate && CanRetainOrchestrator(request);
         // Compact's reply does not carry a turn ID. A clean process ensures
         // an older same-thread turn cannot be mistaken for this admission.
-        var connection = await RentLiveAsync(start, scope, request.ConversationOwnerId, request.ResumeSessionId,
-            request.Launch?.Remote is null, ct, requireFresh: nativeCompact);
+        var connection = await RentLiveAsync(start, scope, request.Selection.InstanceId, instanceGeneration,
+            request.ConversationOwnerId, request.ResumeSessionId, request.Launch?.Remote is null, ct, requireFresh: nativeCompact);
         var process = connection.Process;
         var output = connection.Output;
         var writer = process.StandardInput;
@@ -620,7 +623,8 @@ public sealed partial class CodexCliDriver
             finally { if (acquired) connection.Writes.Release(); }
         }
 
-        bool HasCurrentAuth() => managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch;
+        bool HasCurrentAuth() => IsCurrentInstanceGeneration(request.Selection.InstanceId, instanceGeneration) &&
+            (managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch);
 
         async Task<string> ReadCompactionTurnAsync(string threadId, Queue<string> buffered, CancellationToken token)
         {
@@ -713,7 +717,7 @@ public sealed partial class CodexCliDriver
                     threadId = loadedId ?? throw new InvalidOperationException("Codex 未返回会话 ID。");
                     if (resume && threadId != request.ResumeSessionId ||
                         hasLocalAuthority && (!ProviderOrchestrationEvents.IsSessionId(threadId) ||
-                            !ClaimNativeOwner(request, threadId, requireUnbound: reuseCandidate && !resume)))
+                            !ClaimNativeOwner(request, threadId, instanceGeneration, requireUnbound: reuseCandidate && !resume)))
                         throw new InvalidOperationException("Codex 返回了不匹配的会话 ID，未发送消息。");
                     if (useRetainedBridge) connection.MarkLoaded(threadId);
                 }

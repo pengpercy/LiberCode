@@ -19,6 +19,7 @@ public sealed partial class CodexCliDriver : IDisposable
     private readonly TimeSpan _liveIdleLimit;
     private readonly Lock _liveSync = new();
     private readonly HashSet<CodexLiveConnection> _liveActive = [];
+    private readonly Dictionary<string, long> _instanceGenerations = new(StringComparer.Ordinal);
     private const int MaxNativeOwnerBindings = 1024;
     private readonly HashSet<string> _liveOwners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, NativeOwner> _nativeOwners = new(StringComparer.Ordinal);
@@ -51,13 +52,26 @@ public sealed partial class CodexCliDriver : IDisposable
         }
     }
 
-    private bool EnterLiveOwner(string? owner)
+    private bool EnterLiveOwner(string instanceId, string? owner, out long generation)
     {
         lock (_liveSync)
         {
             ObjectDisposedException.ThrowIf(_liveClosed, this);
+            generation = _instanceGenerations.GetValueOrDefault(instanceId);
             return owner is null || _liveOwners.Add(owner);
         }
+    }
+
+    private bool IsCurrentInstanceGeneration(string instanceId, long generation)
+    {
+        lock (_liveSync)
+            return !_liveClosed && _instanceGenerations.GetValueOrDefault(instanceId) == generation;
+    }
+
+    private void RequireCurrentInstanceGenerationLocked(string instanceId, long generation)
+    {
+        if (_instanceGenerations.GetValueOrDefault(instanceId) != generation)
+            throw new InvalidOperationException("提供方实例已退役，未启动旧请求。");
     }
 
     private void LeaveLiveOwner(string? owner)
@@ -66,7 +80,7 @@ public sealed partial class CodexCliDriver : IDisposable
         lock (_liveSync) _liveOwners.Remove(owner);
     }
 
-    private bool ClaimNativeOwner(ProviderTurnRequest request, string nativeId, bool requireUnbound = false)
+    private bool ClaimNativeOwner(ProviderTurnRequest request, string nativeId, long generation, bool requireUnbound = false)
     {
         // Admission from desktop already checks the stored authorized checkpoint.
         // This additional bounded connection-owner record catches known local
@@ -81,6 +95,7 @@ public sealed partial class CodexCliDriver : IDisposable
         lock (_liveSync)
         {
             ObjectDisposedException.ThrowIf(_liveClosed, this);
+            if (_instanceGenerations.GetValueOrDefault(request.Selection.InstanceId) != generation) return false;
             if (_nativeOwners.TryGetValue(nativeId, out var binding))
                 return !requireUnbound && binding.Owner == owner && binding.Account == account;
             if (_nativeOwners.Count >= MaxNativeOwnerBindings)
@@ -126,7 +141,7 @@ public sealed partial class CodexCliDriver : IDisposable
     }
 
     private async ValueTask<CodexLiveConnection> RentLiveAsync(ProcessStartInfo start, string? scope,
-        string? owner, string? nativeId, bool local, CancellationToken ct, bool requireFresh = false)
+        string instanceId, long generation, string? owner, string? nativeId, bool local, CancellationToken ct, bool requireFresh = false)
     {
         IdleCodexLiveConnection? old = null;
         try
@@ -135,6 +150,7 @@ public sealed partial class CodexCliDriver : IDisposable
             {
                 ObjectDisposedException.ThrowIf(_liveClosed, this);
                 ct.ThrowIfCancellationRequested();
+                RequireCurrentInstanceGenerationLocked(instanceId, generation);
                 if (scope is not null && owner is not null && _loadedIdle.Remove(owner, out var loaded))
                 {
                     loaded.Timer?.Dispose();
@@ -147,7 +163,8 @@ public sealed partial class CodexCliDriver : IDisposable
                     (parked.Scope == scope || parked.Owner == owner))
                     old = TakeIdleLocked();
                 if (!requireFresh && old is not null && Stopwatch.GetElapsedTime(old.IdleSince) < _liveIdleLimit &&
-                    old.Scope == scope && old.Connection.CanReuse &&
+                    old.Scope == scope && old.Connection.InstanceId == instanceId &&
+                    old.Connection.InstanceGeneration == generation && old.Connection.CanReuse &&
                     (old.Proof != NativeLoadSettlement.Retained || old.Connection.IsThreadLoaded(nativeId)) &&
                     (old.Owner == owner ? old.NativeId == nativeId :
                         owner is not null && old.Proof == NativeLoadSettlement.Closed && old.NativeId != nativeId))
@@ -163,12 +180,15 @@ public sealed partial class CodexCliDriver : IDisposable
             {
                 await old.Connection.DisposeAsync().ConfigureAwait(false);
                 old = null;
+                if (_afterParkedDisposal is not null)
+                    await _afterParkedDisposal(ct).ConfigureAwait(false);
             }
             lock (_liveSync)
             {
                 ObjectDisposedException.ThrowIf(_liveClosed, this);
                 ct.ThrowIfCancellationRequested();
-                var connection = new CodexLiveConnection(start, local, scope is not null);
+                RequireCurrentInstanceGenerationLocked(instanceId, generation);
+                var connection = new CodexLiveConnection(start, local, scope is not null, instanceId, generation);
                 _liveActive.Add(connection);
                 return connection;
             }
@@ -186,7 +206,9 @@ public sealed partial class CodexCliDriver : IDisposable
         lock (_liveSync)
         {
             _liveActive.Remove(connection);
-            if (!_liveClosed && scope is not null && owner is not null && settledNativeId is not null &&
+            if (!_liveClosed && !connection.Retired &&
+                _instanceGenerations.GetValueOrDefault(connection.InstanceId) == connection.InstanceGeneration &&
+                scope is not null && owner is not null && settledNativeId is not null &&
                 proof != NativeLoadSettlement.None && connection.CanReuse)
             {
                 var idle = new IdleCodexLiveConnection(scope, owner, settledNativeId, proof, connection);
@@ -213,6 +235,46 @@ public sealed partial class CodexCliDriver : IDisposable
         }
         if (evicted is not null) await evicted.Connection.DisposeAsync().ConfigureAwait(false);
         if (connection is not null) await connection.DisposeAsync().ConfigureAwait(false);
+    }
+
+    public async ValueTask<int> RetireParkedProviderInstanceAsync(string instanceId)
+    {
+        IdleCodexLiveConnection[] retired;
+        lock (_liveSync)
+        {
+            _instanceGenerations[instanceId] = checked(_instanceGenerations.GetValueOrDefault(instanceId) + 1);
+            foreach (var current in _liveActive)
+                if (current.InstanceId == instanceId) current.Retired = true;
+            retired = DetachParkedForProviderInstance(_loadedIdle, ref _liveIdle, instanceId, item => item.Connection.InstanceId);
+            foreach (var item in retired) item.Timer?.Dispose();
+        }
+
+        var failures = 0;
+        foreach (var item in retired)
+        {
+            try { await item.Connection.DisposeAsync().ConfigureAwait(false); }
+            catch (Exception) { failures++; }
+        }
+        return failures;
+    }
+
+    // Caller holds the same lock used for rent, park and idle expiry.
+    internal static T[] DetachParkedForProviderInstance<T>(Dictionary<string, T> loadedIdle, ref T? parked,
+        string instanceId, Func<T, string> instanceIdOf) where T : class
+    {
+        var retired = new List<T>();
+        foreach (var (owner, item) in loadedIdle.ToArray())
+        {
+            if (instanceIdOf(item) != instanceId) continue;
+            loadedIdle.Remove(owner);
+            retired.Add(item);
+        }
+        if (parked is { } other && instanceIdOf(other) == instanceId)
+        {
+            parked = null;
+            retired.Add(other);
+        }
+        return retired.ToArray();
     }
 
     private IdleCodexLiveConnection? TakeIdleLocked()
@@ -317,14 +379,20 @@ public sealed partial class CodexCliDriver : IDisposable
         private int _requestId;
         private string? _loadedThread;
         public RetainedOrchestratorPipe? Bridge { get; set; }
+        public string InstanceId { get; }
+        public long InstanceGeneration { get; }
+        // Accessed only while the owning driver's pool lock is held.
+        public bool Retired { get; set; }
 
         public void MarkLoaded(string id) => Volatile.Write(ref _loadedThread, id);
         public bool IsThreadLoaded(string? id) => id is not null && Volatile.Read(ref _loadedThread) == id &&
             Bridge?.CanReuse == true;
 
 
-        public CodexLiveConnection(ProcessStartInfo start, bool local, bool scoped)
+        public CodexLiveConnection(ProcessStartInfo start, bool local, bool scoped, string instanceId, long instanceGeneration)
         {
+            InstanceId = instanceId;
+            InstanceGeneration = instanceGeneration;
             (Process, Error) = CodexProcessSession.Start(start, local, _life.Token,
                 environmentPrepared: scoped, discardStandardError: scoped);
             Action<string, ProviderApprovals> observe = (line, _) =>

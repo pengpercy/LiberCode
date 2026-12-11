@@ -1,6 +1,7 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Lifecycle;
 using LiberCode.Helpers;
+using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
@@ -12,6 +13,11 @@ public sealed partial class MainWindowViewModel
 
     private void RetireOwnedProviderInstanceRuns(ProviderInstanceInfo retired)
     {
+        // Mark rented Codex connections before cancellation can put one back
+        // into an idle slot. The exact settings removal is already durable.
+        if (_providerRouter.Resolve(retired.Driver) is CodexCliDriver codex)
+            _ = RetireParkedCodexInstanceAsync(codex, retired.InstanceId);
+
         foreach (var (threadId, run) in _liveRuns.ToArray())
         {
             var selection = _activeProviderExecutions.GetValueOrDefault(threadId)?.Selection ??
@@ -28,6 +34,13 @@ public sealed partial class MainWindowViewModel
             if (failures != 0)
                 AppDiagnostics.Event("conversation.provider.retire-cancel-callback-faults", value: failures);
         }
+    }
+
+    private static async Task RetireParkedCodexInstanceAsync(CodexCliDriver driver, string instanceId)
+    {
+        var failures = await driver.RetireParkedProviderInstanceAsync(instanceId).ConfigureAwait(false);
+        if (failures != 0)
+            AppDiagnostics.Event("conversation.provider.retire-parked-close-faults", value: failures);
     }
 
     private sealed record ProviderExecutionScope(

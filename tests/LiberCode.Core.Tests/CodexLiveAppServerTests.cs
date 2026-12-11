@@ -4,6 +4,7 @@ using LiberCode.Contracts;
 using LiberCode.Core.Mcp;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 using LiberCode.Providers;
 using Xunit;
 
@@ -637,6 +638,158 @@ public sealed class CodexLiveAppServerTests
 
         Assert.Single(fixture.Pids());
         Assert.Equal(["initialize", "initialized", "thread/resume"], fixture.Frames().Select(Method));
+    }
+
+    [Fact]
+    public async Task RetiredParkedBridgeEndsWhileSiblingStaysAndExplicitReregistrationResumesPersistedAnchor()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var first = await Fixture.CreateAsync();
+        using var peer = await Fixture.CreateAsync();
+        await File.WriteAllTextAsync(Path.Combine(peer.Root, "native-id"), "native-peer");
+        var bridges = new List<RetainedOrchestratorPipe>();
+        using var driver = new CodexCliDriver(TimeSpan.FromMinutes(2), createRetainedBridge: server =>
+        {
+            var bridge = new RetainedOrchestratorPipe(server, listen: false);
+            bridges.Add(bridge);
+            return bridge;
+        });
+        using var store = new SqliteOrchestrationEngine(Path.Combine(first.Root, "retirement.db"));
+        using var tasks = new DelegationCoordinator(store,
+            (_, _) => Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, null)));
+        var a = first.Request("owner-a", "unused");
+        var b = peer.Request("owner-b", "unused");
+        b = b with { Selection = b.Selection with { InstanceId = "fixture-peer-codex" }, CodexThreadReuseScope = "fixture-peer-scope" };
+        var aThread = store.CreateThread("fixture", "Fixture", "A", a.Selection);
+        var bThread = store.CreateThread("fixture", "Fixture", "B", b.Selection);
+        a = Desktop(a, aThread, "first");
+        b = Desktop(b, bThread, "peer");
+        var aRun = await first.RunAsync(driver, a);
+        var bRun = await peer.RunAsync(driver, b);
+        Assert.Equal(ProviderStreamEventKind.Completed, aRun[^1].Kind);
+        Assert.Equal(ProviderStreamEventKind.Completed, bRun[^1].Kind);
+        var native = Assert.Single(aRun, e => e.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        var siblingNative = Assert.Single(bRun, e => e.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        Assert.NotEqual(native, siblingNative);
+        Assert.Equal(2, bridges.Count);
+        Assert.All(bridges, bridge => Assert.True(bridge.CanReuse));
+        var aPid = int.Parse(Assert.Single(first.Pids()));
+        var bPid = Assert.Single(peer.Pids());
+        var scope = a.CodexThreadReuseScope!;
+        store.AppendTurn(aThread.ThreadId, "original local fixture input", "reply", a.Selection,
+            execution: new(a.Selection, null, null, SessionScope: scope, SessionId: native,
+                Status: ThreadStatus.Completed, NativeSessionConfirmed: true));
+        var before = ProviderHandoffPlanner.FindCheckpoint(store.GetThread(aThread.ThreadId)!.Turns, scope);
+        Assert.NotNull(before);
+        var blocked = ExecutionEnvironmentRoute.Resolve(a.Selection, null, [Instance(b)], []);
+        Assert.Equal(ExecutionEnvironmentError.ProviderMissing, blocked.Error);
+
+        var retire = typeof(CodexCliDriver).GetMethod("RetireParkedProviderInstanceAsync");
+        if (retire?.Invoke(driver, [a.Selection.InstanceId]) is ValueTask<int> closing)
+            Assert.Equal(0, await closing);
+        Assert.False(bridges[0].CanReuse);
+        Assert.True(bridges[1].CanReuse);
+        await AssertReapedAsync(aPid);
+        Assert.Equal(before, ProviderHandoffPlanner.FindCheckpoint(store.GetThread(aThread.ThreadId)!.Turns, scope));
+
+        var stillOwned = await peer.RunAsync(driver,
+            Desktop(b with { ResumeSessionId = siblingNative, Prompt = "peer continues", RequireExactResume = true }, bThread, "peer-next"));
+        Assert.Equal(ProviderStreamEventKind.Completed, stillOwned[^1].Kind);
+        Assert.Equal("ready", Assert.Single(stillOwned, e => e.Kind == ProviderStreamEventKind.StartupPhase).Text);
+        Assert.Equal(bPid, Assert.Single(peer.Pids()));
+        Assert.Single(peer.Frames(), frame => Method(frame) == "thread/start");
+        Assert.DoesNotContain(peer.Frames(), frame => Method(frame) == "thread/resume");
+
+        var registeredAgain = ExecutionEnvironmentRoute.Resolve(a.Selection, null, [Instance(a), Instance(b)], []);
+        Assert.Equal(a.Selection.InstanceId, registeredAgain.Provider?.InstanceId);
+        var preserved = ProviderHandoffPlanner.FindCheckpoint(store.GetThread(aThread.ThreadId)!.Turns, scope)!;
+        var restarted = await first.RunAsync(driver,
+            Desktop(a with { ResumeSessionId = preserved.SessionId, Prompt = "new content only", RequireExactResume = true }, aThread, "re-registered"));
+        Assert.Equal(ProviderStreamEventKind.Completed, restarted[^1].Kind);
+        Assert.Equal(native, Assert.Single(restarted, e => e.Kind == ProviderStreamEventKind.SessionIdentity).Text);
+        Assert.Equal(2, first.Pids().Distinct().Count());
+        Assert.Equal(3, bridges.Count);
+        Assert.False(bridges[0].CanReuse);
+        Assert.True(bridges[1].CanReuse);
+        Assert.True(bridges[2].CanReuse);
+        var resumed = Assert.Single(first.Frames(), frame => Method(frame) == "thread/resume").GetProperty("params");
+        Assert.Equal(native, resumed.GetProperty("threadId").GetString());
+        Assert.Single(first.Frames(), frame => Method(frame) == "thread/start");
+        var prompt = first.Frames().Last(frame => Method(frame) == "turn/start").GetProperty("params");
+        Assert.Equal("new content only", Assert.Single(prompt.GetProperty("input").EnumerateArray()).GetProperty("text").GetString());
+
+        ProviderTurnRequest Desktop(ProviderTurnRequest request, ThreadRecord thread, string runId)
+        {
+            var environment = new Dictionary<string, string>(request.Launch!.Environment) { ["HOME"] = request.WorkingDirectory };
+            foreach (var key in new[] { "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_API_BASE_URL",
+                "CODEX_ACCESS_TOKEN", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy" })
+                environment[key] = "";
+            return request with
+            {
+                Launch = request.Launch with { Environment = environment },
+                Orchestrator = new("/fixture/libercode", ["--mcp-bridge", "unused-fixture"]),
+                CodexOrchestrator = new(store, tasks, () => [], new(thread, runId, request.WorkingDirectory))
+            };
+        }
+
+        static ProviderInstanceInfo Instance(ProviderTurnRequest request) => new(request.Selection.InstanceId,
+            request.Selection.Driver, "Same fixture name", "", true, true, [], request.Configuration);
+    }
+
+    [Fact]
+    public async Task RetiredDuringParkedDisposalCannotRentFromTheOldInstanceGeneration()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        var afterDisposal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDisposal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var driver = new CodexCliDriver(TimeSpan.FromSeconds(10), afterParkedDisposal: async ct =>
+        {
+            afterDisposal.TrySetResult();
+            await releaseDisposal.Task.WaitAsync(ct);
+        });
+        var request = fixture.Request("owner-a", "unused");
+        var environment = new Dictionary<string, string>(request.Launch!.Environment) { ["HOME"] = fixture.Root };
+        foreach (var key in new[] { "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_API_BASE_URL",
+                     "CODEX_ACCESS_TOKEN", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy" })
+            environment[key] = "";
+        request = request with { Launch = request.Launch with { Environment = environment } };
+
+        var opened = await fixture.RunAsync(driver, request);
+        Assert.Equal(ProviderStreamEventKind.Completed, opened[^1].Kind);
+        var anchor = Assert.Single(opened, item => item.Kind == ProviderStreamEventKind.SessionIdentity).Text;
+        var originalPid = Assert.Single(fixture.Pids());
+        // Changing scope forces disposal of the old parked lease before the second rent lock.
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), "native-old-request-must-not-bind");
+        var obsolete = fixture.RunAsync(driver, request with
+        {
+            CodexThreadReuseScope = "different-scope",
+            Prompt = "obsolete generation must not send"
+        });
+        try
+        {
+            await afterDisposal.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(0, await driver.RetireParkedProviderInstanceAsync(request.Selection.InstanceId));
+        }
+        finally { releaseDisposal.TrySetResult(); }
+        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(async () => await obsolete);
+        Assert.Equal("提供方实例已退役，未启动旧请求。", refusal.Message);
+        Assert.Equal(originalPid, Assert.Single(fixture.Pids()));
+        Assert.Single(fixture.Frames(), frame => Method(frame) == "turn/start");
+
+        // Registration is modelled by a fresh permitted request of the same ID.
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "native-id"), anchor);
+        var reopened = await fixture.RunAsync(driver, request with
+        {
+            ResumeSessionId = anchor,
+            RequireExactResume = true,
+            Prompt = "only the re-registered request"
+        });
+        Assert.Equal(ProviderStreamEventKind.Completed, reopened[^1].Kind);
+        Assert.Equal(2, fixture.Pids().Distinct().Count());
+        Assert.Equal(anchor, Assert.Single(fixture.Frames(), frame => Method(frame) == "thread/resume")
+            .GetProperty("params").GetProperty("threadId").GetString());
+        Assert.Equal(2, fixture.Frames().Count(frame => Method(frame) == "turn/start"));
     }
 
     private static string? Method(JsonElement frame) => frame.GetProperty("method").GetString();
