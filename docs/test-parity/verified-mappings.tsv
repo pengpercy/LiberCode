@@ -1264,7 +1264,7 @@ d9919cafc1dfe1a8	apps/web/src/components/workflows/WorkflowDefinitionEditor.logi
 8923ed92e0bac090	apps/web/src/composer-block-shortcuts.test.ts	145	partial_verified	native-composer-block-literal	原生保留输入字面文本与位置，不发送；不是网页快捷块转换。
 7af91dffcc4526be	apps/web/src/composer-block-shortcuts.test.ts	164	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 97df14a44cf4ec5f	apps/web/src/composer-block-shortcuts.test.ts	192	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
-fbd4da6b00bf1e8d	apps/web/src/composer-code-block.test.ts	55	gap_confirmed		现有本机字面输入不把当前代码缩进自动续到新行。
+fbd4da6b00bf1e8d	apps/web/src/composer-code-block.test.ts	55	verified	MarkdownCodeIndentationTests; native-composer-code-indentation	在真实 fenced Composer 代码行行尾回车时延续当前行缩进并落下准确光标；重开 SQLite 精确保留空格与换行，没有发送，普通段落不自动缩进。
 572401ad73d1f62a	apps/web/src/composer-code-block.test.ts	73	gap_confirmed		本机无富代码块第三次 Enter 退出。
 03ec325407d7c013	apps/web/src/composer-code-block.test.ts	88	gap_confirmed		现有解析和复制不证明编辑器处理输入围栏并退出节点。
 c2a7cf961a502665	apps/web/src/composer-code-block.test.ts	100	gap_confirmed		无多行代码 Tab 缩进。

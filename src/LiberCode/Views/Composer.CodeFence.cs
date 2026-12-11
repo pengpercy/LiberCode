@@ -83,6 +83,16 @@ public partial class Composer
 
     private bool CanApplyStructuredEdit() => CanInsertCodeFence() && !_undoScopeResetPending && MessageInput.IsUndoEnabled;
 
+    private bool TryIndentCodeNewline()
+    {
+        if (!CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
+            MessageInput.SelectionStart != MessageInput.SelectionEnd) return false;
+        var caret = MessageInput.CaretIndex;
+        if (MarkdownCodeIndentation.NewLine(text, caret, MessageInput.NewLine) is not { } insert) return false;
+        ApplyMarkdownEdit(caret, caret, insert, caret + insert.Length, caret + insert.Length);
+        return true;
+    }
+
     private void InsertMarkdownQuote()
     {
         if (!CanApplyStructuredEdit()) return;

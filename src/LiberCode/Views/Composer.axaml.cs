@@ -227,6 +227,10 @@ public partial class Composer : UserControl
             ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count));
         switch (action)
         {
+            case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.None &&
+                !workspace.IsComposerMenuOpen && TryIndentCodeNewline():
+                args.Handled = true;
+                break;
             case ComposerEnterAction.AcceptSuggestion when suggestion is not null:
                 AcceptSuggestion(workspace, suggestion);
                 args.Handled = true;
