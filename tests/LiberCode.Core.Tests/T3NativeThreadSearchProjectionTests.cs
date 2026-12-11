@@ -54,6 +54,61 @@ public sealed class T3NativeThreadSearchProjectionTests
     }
 
     [Fact]
+    public void DurableSearchOmitsHiddenWakeInputsAndUnfinishedAnswersAcrossStartupBackfill()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-visible-search-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            string id;
+            using (var store = new SqliteOrchestrationEngine(path))
+            {
+                id = store.CreateThread("local", "Local", "Transcript fixture", Selection).ThreadId;
+                store.AppendTurn(id, "legacyvisibleword", "rawadapterword", Selection,
+                    workLog: new("00:00", null, [], "answerword"));
+                store.AppendTurn(id, "syntheticwakeword", "visibledeliveryword", Selection,
+                    execution: new(Selection, null, null, IsAgentWake: true));
+                store.AppendTurn(id, "visiblepromptword", "unfinishedanswerword", Selection,
+                    execution: new(Selection, null, null, Status: ThreadStatus.Running));
+
+                Assert.Empty(store.SearchThreads("syntheticwakeword"));
+                Assert.Empty(store.SearchThreads("unfinishedanswerword"));
+                Assert.Empty(store.SearchThreads("rawadapterword"));
+            }
+
+            // Simulate an existing index created by the old projection; the
+            // durable transcript stays exactly as it was written by the app.
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                using var edit = connection.CreateCommand();
+                edit.CommandText = """
+                    UPDATE threads_fts
+                    SET content = 'syntheticwakeword unfinishedanswerword rawadapterword'
+                    WHERE thread_id = $id;
+                    DELETE FROM app_settings WHERE key = 'search.visible-transcript-index-v1';
+                    """;
+                edit.Parameters.AddWithValue("$id", id);
+                Assert.True(edit.ExecuteNonQuery() > 0);
+            }
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            Assert.Empty(reopened.SearchThreads("syntheticwakeword"));
+            Assert.Empty(reopened.SearchThreads("unfinishedanswerword"));
+            Assert.Empty(reopened.SearchThreads("rawadapterword"));
+            foreach (var word in new[] { "legacyvisibleword", "answerword", "visiblepromptword", "visibledeliveryword" })
+                Assert.Equal(id, Assert.Single(reopened.SearchThreads(word)).ThreadId);
+            var transcript = reopened.GetThread(id)!;
+            Assert.Equal("syntheticwakeword", transcript.Turns[1].UserMessage);
+            Assert.Empty(new ThreadSearchQuery("unfinishedanswerword").FindMessages(transcript));
+            reopened.DeleteThread(id);
+            Assert.Empty(reopened.SearchThreads("answerword"));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void SqliteSearchReadsCommittedIndexWhileIndependentWriterHoldsTransaction()
     {
         var root = Directory.CreateTempSubdirectory("libercode-search-reader-");

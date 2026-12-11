@@ -99,6 +99,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         try
         {
             ApplySchemaChanges(cmd, upgrading, Report);
+            RefreshVisibleSearchIndex(cmd, conn, migration);
             migration.Commit();
         }
         catch
@@ -903,7 +904,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             del.ExecuteNonQuery();
         }
 
-        var content = string.Join("\n", record.Turns.Select(t => $"{t.UserMessage}\n{t.AssistantMarkdown}"));
+        var content = string.Join("\n", record.Turns.Select(turn =>
+            $"{(turn.Execution?.IsAgentWake == true ? "" : turn.UserMessage)}\n" +
+            ThreadSearchQuery.SearchableAssistantText(turn)));
         using var ins = conn.CreateCommand();
         ins.Transaction = tx;
         ins.CommandText = "INSERT INTO threads_fts (thread_id, title, content) VALUES ($id, $title, $content);";

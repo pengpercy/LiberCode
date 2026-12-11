@@ -142,10 +142,17 @@ public sealed partial class ThreadSearchQuery
                             yield return new(turn.TurnId, true, attachments[index].Name, Quality: 3, AttachmentIndex: index);
                 }
             }
-            if (MatchMessage(turn.TurnId, turn.AssistantMarkdown, false) is { } assistant)
+            if (MatchMessage(turn.TurnId, SearchableAssistantText(turn), false) is { } assistant)
                 yield return assistant;
         }
     }
+
+    internal static string SearchableAssistantText(ChatTurnRecord turn) =>
+        turn.Execution is not { Started: false } &&
+        turn.Execution?.Status is not (ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or
+            ThreadStatus.Running or ThreadStatus.Waiting)
+        ? turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown
+        : "";
 
     /// <summary>Uses the spelling displayed in a sidebar result for the transcript's literal find.</summary>
     public static string FindQueryForMessageMatch(string snippet, string query)
