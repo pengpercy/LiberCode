@@ -28,8 +28,22 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private IReadOnlyList<GitRemoteBranchChoice> _detailsRemoteBranches = [];
+    private string? _detailsRemoteBranchesCheckout;
+    public IReadOnlyList<GitRemoteBranchChoice> VisibleDetailsRemoteBranches => _detailsRemoteBranches
+        .Where(choice => choice.Label.Contains(DetailsBranchSearch.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+    public bool HasVisibleDetailsRemoteBranches => VisibleDetailsRemoteBranches.Count != 0;
+
+    private void SetDetailsRemoteBranches(string? checkout, IReadOnlyList<GitRemoteBranchChoice> choices)
+    {
+        _detailsRemoteBranchesCheckout = checkout;
+        _detailsRemoteBranches = choices;
+        OnPropertyChanged(nameof(VisibleDetailsRemoteBranches));
+        OnPropertyChanged(nameof(HasVisibleDetailsRemoteBranches));
+    }
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches))]
+    [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches), nameof(VisibleDetailsRemoteBranches), nameof(HasVisibleDetailsRemoteBranches))]
     private string _detailsBranchSearch = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest))]
     private PullRequestItemViewModel? _currentDetailsBranchPullRequest;
@@ -127,6 +141,7 @@ public sealed partial class MainWindowViewModel
         DetailsBranchSearch = "";
         DetailsBranches.Clear();
         OnPropertyChanged(nameof(VisibleDetailsBranches));
+        SetDetailsRemoteBranches(null, []);
         DetailsTrackingStatusLabel = "";
         DetailsCompareRefLabel = "";
         DetailsAddedLabel = "+0";
@@ -217,6 +232,7 @@ public sealed partial class MainWindowViewModel
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
         var version = ++_detailsBranchPickerVersion;
+        SetDetailsRemoteBranches(null, []);
         var detailsVersion = _detailsRefreshVersion;
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
@@ -226,6 +242,7 @@ public sealed partial class MainWindowViewModel
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             if (string.IsNullOrWhiteSpace(branch)) return;
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
+            var remoteBranches = await _gitWorkspace.ListRemoteSwitchBranchesAsync(root, timeout.Token);
             var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             var defaultDelta = upstream is null
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
@@ -235,6 +252,7 @@ public sealed partial class MainWindowViewModel
             {
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta);
+                SetDetailsRemoteBranches(root, remoteBranches);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
@@ -412,9 +430,17 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private async Task SwitchDetailsBranchAsync(string? branch)
+    private Task SwitchDetailsBranchAsync(string? branch) => SwitchDetailsBranchCoreAsync(branch, null);
+
+    [RelayCommand]
+    private Task SwitchDetailsRemoteBranchAsync(GitRemoteBranchChoice? choice) =>
+        choice is not null && _detailsRemoteBranches.Contains(choice) &&
+        ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, _detailsRemoteBranchesCheckout)
+            ? SwitchDetailsBranchCoreAsync(choice.Branch, choice) : Task.CompletedTask;
+
+    private async Task SwitchDetailsBranchCoreAsync(string? branch, GitRemoteBranchChoice? remote)
     {
-        if (string.IsNullOrWhiteSpace(branch) || branch == DetailsBranchName || IsStaticPreview ||
+        if (string.IsNullOrWhiteSpace(branch) || remote is null && branch == DetailsBranchName || IsStaticPreview ||
             CurrentProject is not { IsRemote: false }) return;
         var root = InspectorWorkingDirectory;
         if (!Directory.Exists(root)) return;
@@ -461,7 +487,9 @@ public sealed partial class MainWindowViewModel
                 if (!ownsSwitch) return;
             }
             var result = PullInProgress() ? new GitBranchSwitchResult(false, WorkspaceChanged: true)
-                : await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, BusyCheckouts, CanSwitch, _hostLifetime.Token);
+                : remote is not null
+                    ? await _gitWorkspace.SwitchRemoteBranchWhenIdleAsync(root, remote, BusyCheckouts, CanSwitch, _hostLifetime.Token)
+                    : await _gitWorkspace.SwitchBranchWhenIdleAsync(root, branch, BusyCheckouts, CanSwitch, _hostLifetime.Token);
             if (!MatchesView()) return;
             if (result.WorkspaceChanged && PullInProgress())
             {
@@ -481,6 +509,10 @@ public sealed partial class MainWindowViewModel
             else if (result.WorkspaceChanged)
             {
                 DetailsGitFeedback = UiText.T("工作区状态已变更，未切换分支。请重试。");
+            }
+            else if (result.RemoteBranchCollision)
+            {
+                DetailsGitFeedback = UiText.T("已有同名本地分支，且未跟踪所选远端分支。请选择本地分支。");
             }
             else if (result.UntrackedFilesWouldBeOverwritten)
             {

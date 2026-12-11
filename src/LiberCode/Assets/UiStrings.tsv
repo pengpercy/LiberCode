@@ -2085,3 +2085,5 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 仅显示最近的 100 个提交。	Showing only the latest 100 commits.
 无法读取当前分支的提交。	Could not read commits for this branch.
 此分支没有独有提交。	This branch has no unique commits.
+远端跟踪分支	Remote-tracking branches
+已有同名本地分支，且未跟踪所选远端分支。请选择本地分支。	A local branch with this name does not track the selected remote branch. Select the local branch instead.

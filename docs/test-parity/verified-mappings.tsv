@@ -9016,7 +9016,7 @@ df5d6469c4ace2d2	apps/server/src/vcs/GitVcsDriverCore.test.ts	1955	partial_verif
 94cdce1eebffe252	apps/server/src/vcs/GitVcsDriverCore.test.ts	2316	partial_verified		GitLocalPublicationPush 区分失败和未确认；不把 SSH 身份校验失败按明确原因独立于不可达报告。
 dd42eb3462ccf317	apps/server/src/vcs/GitVcsDriverCore.test.ts	4435	partial_verified		GitWorkspaceService 合并普通和未跟踪差异；无同尺寸同时间戳修改仍捕获且原索引内容时间不变的组合。
 dae16590e33e04c9	apps/server/src/vcs/GitVcsDriverCore.test.ts	5665	partial_verified		GitWorkspaceService 按当前检出读分支，GitRollbackPreflight 区分公共和独立目录；无限定兄弟工作树输入的轮询快照。
-8d382b319c682772	apps/server/src/vcs/GitVcsDriverCore.test.ts	6383	gap_confirmed		WorktreeManager 使用独立检出，未提供同名本地分支冲突时拒绝原地切换并保留 HEAD、跟踪及脏文件。
+8d382b319c682772	apps/server/src/vcs/GitVcsDriverCore.test.ts	6383	verified	native-remote-branch-switch	真实临时 Git 与原生选择器区分明确远端引用和本地同名分支；目标不跟踪或跟踪另一远端均拒绝并保留本地/暂存/脏文件，匹配时保留本地提交，无冲突可建真实跟踪分支，全程不 fetch。
 9737915e7146e7c1	apps/server/src/vcs/GitVcsDriverCore.test.ts	6435	partial_verified	ProjectParityTests.MissingBranchNeverChecksOutADirtyFileOfTheSameName	使用真实 Git 验证已不存在的分支不能覆盖同名脏文件，原分支和内容不变；建回真实分支后能切换，同名文件改动仍保留。未声明 T3 错误对象等价。
 c574e85ad2e3b997	apps/server/src/vcs/GitVcsDriverCore.test.ts	6560	partial_verified	T3WorktreeKeyedLockTests.CancellationAfterGitAddsBeforeClaimRollsBackOnlyTheOwnedDirectoryAndBranch	实际本机 Git 在成功创建但尚未交付时收到取消，主检出与链接检出均回滚新目录和分支，保留起始检出且同路径重试成功；不声明 Git 子进程半途终止或外部钩子合同等价。
 2a5cf28f158909d2	apps/server/src/vcs/GitVcsDriverCore.test.ts	6732	partial_verified		WorktreeManager 按退出状态判断创建；未验证大量进度和输出同时存在时仍检出准确提交。

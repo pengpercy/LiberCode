@@ -57,6 +57,7 @@ public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, 
     public int? ExitCode { get; init; }
     public int? StandardErrorByteLength { get; init; }
     public bool UntrackedFilesWouldBeOverwritten { get; init; }
+    public bool RemoteBranchCollision { get; init; }
 }
 
 public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
@@ -89,8 +90,16 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         return code == 0 && _machine.IsAbsolute(root) ? root : null;
     }
 
-    public async Task<GitBranchSwitchResult> SwitchBranchWhenIdleAsync(string directory, string branch,
-        Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct = default)
+    public Task<GitBranchSwitchResult> SwitchBranchWhenIdleAsync(string directory, string branch,
+        Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct = default) =>
+        SwitchBranchWhenIdleCoreAsync(directory, branch, null, readBusy, stillSelected, ct);
+
+    public Task<GitBranchSwitchResult> SwitchRemoteBranchWhenIdleAsync(string directory, GitRemoteBranchChoice choice,
+        Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct = default) =>
+        SwitchBranchWhenIdleCoreAsync(directory, choice.Branch, choice, readBusy, stillSelected, ct);
+
+    private async Task<GitBranchSwitchResult> SwitchBranchWhenIdleCoreAsync(string directory, string branch,
+        GitRemoteBranchChoice? remote, Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct)
     {
         if (await GetRepositoryRootAsync(directory, ct) is not { } checkout)
             return new(false);
@@ -103,16 +112,24 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                 _machine.SamePath(checkout, threadCheckout))
                 return new(false, BlockingThreadTitle: thread.ThreadTitle);
         }
-        // A provider can start while Git is resolving another checkout. Stop
-        // rather than use an older snapshot of which threads own the workspace.
-        if (!stillSelected() || !busy.SequenceEqual(readBusy()))
-            return new(false, WorkspaceChanged: true);
         // checkout also accepts paths. After a branch disappears from the
         // dropdown, the same string must never restore an edited file.
         if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-') || branch.StartsWith("@{", StringComparison.Ordinal))
             return new(false);
-        var (code, _, error) = await _machine.RunAsync(directory, "git", ["switch", "--no-guess", "--no-overwrite-ignore", "--", branch], ct,
-            environment: new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
+        var target = remote is null ? new[] { "--", branch } : await ObserveRemoteSwitchArgumentsAsync(checkout, remote, ct);
+        // Recheck ownership after all asynchronous reads, right before Git.
+        if (!stillSelected() || !busy.SequenceEqual(readBusy()))
+            return new(false, WorkspaceChanged: true);
+        if (target is null) return new(false, WorkspaceChanged: true);
+        if (target.Length == 0) return new(false) { RemoteBranchCollision = true };
+        var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" };
+        if (remote is not null)
+        {
+            environment["GIT_NO_LAZY_FETCH"] = "1";
+            environment["GIT_ALLOW_PROTOCOL"] = "";
+        }
+        var (code, _, error) = await _machine.RunAsync(directory, "git",
+            ["switch", "--no-guess", "--no-overwrite-ignore", .. target], ct, environment: environment);
         if (code == 0) return new(true);
         // Keep only structured recovery information. Git's text can
         // include user paths, arguments and arbitrary hook diagnostics.

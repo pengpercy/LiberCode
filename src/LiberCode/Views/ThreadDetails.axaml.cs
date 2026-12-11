@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using LiberCode.Controls;
+using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -59,6 +60,13 @@ public partial class ThreadDetails : UserControl
     {
         if (sender is Button { Content: string branch } && DataContext is MainWindowViewModel workspace)
             workspace.SwitchDetailsBranchCommand.Execute(branch);
+        BranchDropdownButton.Flyout?.Hide();
+    }
+
+    private void SelectRemoteBranchClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: GitRemoteBranchChoice remote } && DataContext is MainWindowViewModel workspace)
+            workspace.SwitchDetailsRemoteBranchCommand.Execute(remote);
         BranchDropdownButton.Flyout?.Hide();
     }
 

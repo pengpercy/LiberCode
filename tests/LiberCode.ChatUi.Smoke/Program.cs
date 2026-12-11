@@ -297,6 +297,11 @@ if (only == "native-inspector-find-routing")
     ChatControlChecks.NativeInspectorFindRouting();
     return 0;
 }
+if (only == "native-remote-branch-switch")
+{
+    ChatControlChecks.NativeRemoteBranchSwitch();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
