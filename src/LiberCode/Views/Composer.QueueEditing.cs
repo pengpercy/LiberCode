@@ -25,6 +25,14 @@ public partial class Composer
 
     private void HandleQueueEditorKey(object? sender, KeyEventArgs args)
     {
+        if (args.Key == Key.S && args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control) &&
+            !QueueImeOwnsKey(args.Key) && QueuedEditInput.IsKeyboardFocusWithin &&
+            DataContext is MainWindowViewModel { IsEditingQueuedPrompt: true } editing)
+        {
+            args.Handled = true;
+            if (editing.TryStashQueuedPromptEdit()) FocusEditorAtEnd();
+            return;
+        }
         if (args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None || QueueImeOwnsKey(args.Key) ||
             DataContext is not MainWindowViewModel { IsEditingQueuedPrompt: true } workspace ||
             !workspace.CancelQueuedPromptEditCommand.CanExecute(null))

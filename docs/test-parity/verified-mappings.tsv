@@ -835,7 +835,7 @@ e2b450a8c112f78f	apps/web/src/components/chat/useComposerContextImport.browser.t
 db55fcaa1399b796	apps/web/src/components/chat/useComposerResume.browser.test.tsx	75	gap_confirmed	-	原生独立恢复每会话草稿模型，但无切换会话后仍按原始模型手动续跑的入口。
 e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。
 d42fbb0b5ec16ac4	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	139	gap_confirmed	-	原生队列编辑是文字编辑，保留原模型，未提供独立排队模型选择。
-15262ba5d4276647	apps/web/src/components/chat/useComposerStash.browser.test.tsx	77	gap_confirmed	-	原生暂存只读取主输入区，未通过按键把编辑中的排队项移到暂存。
+15262ba5d4276647	apps/web/src/components/chat/useComposerStash.browser.test.tsx	77	verified	composer; ChatControlChecks.T3QueuedComposerEditStash	原生已聚焦队列编辑 Ctrl/Cmd+S 将精确文本一次移入暂存并结束编辑；真实 SQLite 失败时回滚，不改变其他草稿或发送。
 dca2b43d90877e69	apps/web/src/components/chat/useComposerStash.browser.test.tsx	110	verified	ComposerStashTests.ReopensMostRecentInSameConversationAndNeverOverwritesExistingDraft	原生合成暂存恢复保留首行与后续代码缩进。
 af54a639751e3d4d	apps/web/src/components/chat/useComposerStash.browser.test.tsx	147	partial_verified	ComposerStash.cs	原生阻止尚未完成的导入和未经校验的恢复，没有网页暂存行等待图像保存的状态。
 a8b1e9d580194d8d	apps/web/src/components/chat/useComposerStash.browser.test.tsx	229	partial_verified	Composer.axaml.cs	原生暂存键仅附在会话文本框，未验证网页 Shadow DOM 转发和阻止默认状态。

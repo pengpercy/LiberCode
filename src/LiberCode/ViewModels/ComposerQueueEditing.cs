@@ -75,6 +75,37 @@ public sealed partial class MainWindowViewModel
         NotifyQueue();
     }
 
+    internal bool TryStashQueuedPromptEdit()
+    {
+        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit || ComposerStashBlocked ||
+            PersistentEngine is not { } store || edit.Prompt.Submission.ComposerQueueId is not { } id ||
+            edit.Prompt.Submission.ThreadDelivery is not null || !_queues.TryGetValue(edit.ThreadId, out var queue) ||
+            !queue.Contains(edit.Prompt))
+            return false;
+
+        // Stash is not a send: preserve the edited text exactly, including indent.
+        var body = QueuedEditText;
+        var expected = ToStoredPrompt(edit.ThreadId, edit.Prompt) with { Id = id };
+        if (expected.ReplyTurnId is null && edit.Prompt.SavedQueueReplyKey is { } savedReply)
+            expected = expected with { ReplyTurnId = savedReply };
+        if (expected.Attachments?.Length != edit.Prompt.Submission.Attachments.Count ||
+            (string.IsNullOrWhiteSpace(body) && expected.ReplyTurnId is null && expected.Attachments is not { Length: > 0 }) ||
+            !ComposerSubmissionValidator.ValidateProviderTurn(body, edit.Prompt.Submission.ReplyTo).CanDispatch)
+        {
+            AttachmentFeedback = UiText.T("请检查排队消息内容或长度，编辑尚未保存。");
+            return false;
+        }
+
+        if (!SaveComposerQueueChange(() => store.TryMoveEditedComposerPromptToStash(expected, body))) return false;
+        // End editing before removing the item so the ordinary queue refresh
+        // cannot treat this intentional move as an expired edit to recover.
+        CancelQueuedPromptEdit();
+        queue.Remove(edit.Prompt);
+        AttachmentFeedback = UiText.T("提示词已暂存。输入框为空时再次使用暂存命令即可取回。");
+        NotifyQueue();
+        return true;
+    }
+
     [RelayCommand]
     private void DemoteQueuedPrompt(QueuedPrompt prompt)
     {
