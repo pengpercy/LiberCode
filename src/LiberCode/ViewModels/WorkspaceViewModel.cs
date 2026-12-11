@@ -55,11 +55,12 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         : null;
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
     public bool IsUnread { get; init; }
-    public bool HasStatusCaption => IsRunning || IsUnread && Thread.Status is (ThreadStatus.Completed or ThreadStatus.Failed);
+    public bool HasPlanReady { get; init; }
+    public bool HasStatusCaption => HasPlanReady || IsRunning || IsUnread && Thread.Status is (ThreadStatus.Completed or ThreadStatus.Failed);
     public bool IsBatchSelected { get; init; }
     public bool HasPendingTitleInput { get; init; }
     // T3 card rows keep active/selected/actionable titles at full foreground.
-    public bool IsTitleReceded => !IsSelected && !IsBatchSelected && !HasPendingTitleInput &&
+    public bool IsTitleReceded => !IsSelected && !IsBatchSelected && !HasPendingTitleInput && !HasPlanReady &&
         (Thread.Status == ThreadStatus.Waiting ? !IsUnread :
             IsRunning || !IsUnread && (Thread.Status != ThreadStatus.Failed ||
                 Thread.Turns.LastOrDefault()?.Execution?.UsageLimit is null));
@@ -945,6 +946,11 @@ public sealed partial class MainWindowViewModel
         var phase = LocalThreadActivity.Resolve(thread.Status, question, approval,
             thread.Status == ThreadStatus.Completed && HasRunningAgentChildren(thread.ThreadId), childApproval);
         var unread = _unreadThreads.Contains(thread.ThreadId);
+        var planReady = phase == LocalThreadActivityPhase.Inactive && thread.Status == ThreadStatus.Completed &&
+            thread.InteractionMode == InteractionMode.Plan && thread.ImportedConversation is null &&
+            thread.Turns.LastOrDefault(turn => turn.Execution is { Started: true }) is
+                { IsInherited: false, Execution.Status: ThreadStatus.Completed } latest &&
+            latest.Activities.Any(activity => activity.Kind == ActivityKind.Plan && activity.Plan?.HasProposal == true);
         var label = phase switch
         {
             LocalThreadActivityPhase.WaitingForInput => "等待你的回答",
@@ -953,6 +959,7 @@ public sealed partial class MainWindowViewModel
             LocalThreadActivityPhase.Running => "运行中",
             LocalThreadActivityPhase.Queued => "排队中",
             _ when unread && thread.Status == ThreadStatus.Failed => UiText.IsEnglish ? "Failed" : "失败",
+            _ when planReady => "计划已就绪",
             _ when unread && thread.Status == ThreadStatus.Completed => "已完成",
             _ => thread.UpdatedRelative
         };
@@ -967,6 +974,7 @@ public sealed partial class MainWindowViewModel
             ShowDemoPullRequest = IsStaticPreview,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = unread,
+            HasPlanReady = planReady,
             IsBatchSelected = _batchSelection.Contains(thread.ThreadId),
             HasPendingTitleInput = phase is LocalThreadActivityPhase.WaitingForInput or LocalThreadActivityPhase.WaitingForApproval
         };

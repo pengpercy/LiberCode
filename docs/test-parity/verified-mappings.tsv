@@ -509,7 +509,7 @@ d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed	
 6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
 a5f77a02a1dabe48	apps/web/src/components/Sidebar.logic.test.ts	150	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生保留审批、问题、终态标签，不定义完整重连缓存状态。
-2d5f31efaf6c2188	apps/web/src/components/Sidebar.logic.test.ts	171	gap_confirmed		建议计划在聊天显示，无侧栏 Plan Ready。
+2d5f31efaf6c2188	apps/web/src/components/Sidebar.logic.test.ts	171	verified	native-sidebar-plan-ready	真实 SQLite 和原生侧栏验证当前计划模式、已完成且持有最新有效提案的会话稳态显示 Plan Ready；普通模式及已替代提案不显示，点入后只准备草稿。
 f1ba614d8000594a	apps/web/src/components/Sidebar.logic.test.ts	188	verified	sidebar-tag-goal	真实侧栏未读成功按原生显示已完成，活跃阻塞仍优先。
 cfb8ce69e6cc6536	apps/web/src/components/Sidebar.logic.test.ts	206	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生已失败不会显示已完成，无 PR 观察和失败状态矩阵。
 2ba45a2bb9eaaca5	apps/web/src/components/Sidebar.logic.test.ts	278	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本地批量用去重 ID 后回退，非 scoped nearest。

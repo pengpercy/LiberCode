@@ -24,6 +24,11 @@ if (only == "native-gitlab-project-merge-strategies")
     ChatControlChecks.GitLabInspectorReadOnly(mergeStrategies: true);
     return 0;
 }
+if (only == "native-sidebar-plan-ready")
+{
+    ChatControlChecks.NativeSidebarPlanReady();
+    return 0;
+}
 if (only == "native-gitlab-mr-permissions")
 {
     ChatControlChecks.GitLabInspectorReadOnly(mrPermissions: true);
