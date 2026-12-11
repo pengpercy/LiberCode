@@ -239,8 +239,10 @@ public sealed partial class MainWindowViewModel
                     previousUpdate.TagName == update.TagName && previousAsset == update.MatchedAsset &&
                     string.Equals(previousDownload, _downloadedUpdatePath, StringComparison.Ordinal)
                     ? previousInstallNotice : null;
-                if (OperatingSystem.IsMacOS() && File.Exists(InstallAttemptMarker(_downloadedUpdatePath)))
-                    notice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
+                if (HasRecentInstallAttempt(_downloadedUpdatePath, update))
+                    notice = PreviousInstallAttemptNotice;
+                else if (notice == PreviousInstallAttemptNotice)
+                    notice = null;
                 SetUpdatePresentation(UpdatePhase.Ready, notice);
                 return;
             }
@@ -257,8 +259,11 @@ public sealed partial class MainWindowViewModel
             // exception text or a modal when a background refresh fails.
             _pendingUpdate = previousUpdate;
             _downloadedUpdatePath = previousDownload;
-            SetUpdatePresentation(previousDownload is null ? UpdatePhase.CheckFailed : UpdatePhase.Ready,
-                previousDownload is null ? null : previousInstallNotice);
+            var notice = previousDownload is null ? null : previousInstallNotice;
+            if (notice == PreviousInstallAttemptNotice && previousDownload is not null &&
+                !HasRecentInstallAttempt(previousDownload, previousUpdate))
+                notice = null;
+            SetUpdatePresentation(previousDownload is null ? UpdatePhase.CheckFailed : UpdatePhase.Ready, notice);
         }
     }
 
@@ -360,7 +365,10 @@ public sealed partial class MainWindowViewModel
         await OpenInstallerManuallyAsync();
     }
 
-    private static string InstallAttemptMarker(string verifiedPackage) => verifiedPackage + ".install-attempt";
+    private const string PreviousInstallAttemptNotice = "当前仍在运行旧版本。更新包已保留，可以重试安装或手动安装。";
+
+    private static bool HasRecentInstallAttempt(string path, AvailableUpdate? update) =>
+        OperatingSystem.IsMacOS() && InstallAttemptNotice.Remaining(path, update?.MatchedAsset?.Digest, DateTimeOffset.UtcNow) is not null;
 
     private async Task InstallAndRestartAsync(string target, string path, AvailableUpdate update)
     {
@@ -399,12 +407,7 @@ public sealed partial class MainWindowViewModel
                 handoff.ApproveOnExit();
                 // This is only a UX hint, not authorization or proof of a successful
                 // install. It lets an older process explain why it offers this release.
-                try
-                {
-                    using var marker = new FileStream(InstallAttemptMarker(path), FileMode.CreateNew);
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                InstallAttemptNotice.Remember(path, update.MatchedAsset?.Digest, DateTimeOffset.UtcNow);
             }
             desktop.Exit += Approve;
             try
