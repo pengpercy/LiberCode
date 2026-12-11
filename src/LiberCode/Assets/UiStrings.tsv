@@ -2081,3 +2081,7 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 排队消息的提供方和模型	Queued message provider and model
 查看最近的合并请求	Show recent pull requests
 所选推理强度已不可用，请重新选择。	The selected reasoning effort is no longer available. Choose it again.
+分支提交	Branch commits
+仅显示最近的 100 个提交。	Showing only the latest 100 commits.
+无法读取当前分支的提交。	Could not read commits for this branch.
+此分支没有独有提交。	This branch has no unique commits.

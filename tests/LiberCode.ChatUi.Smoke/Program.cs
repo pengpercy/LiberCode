@@ -287,6 +287,11 @@ if (only == "native-explicit-ssh-workspace-editor")
     ChatControlChecks.NativeExplicitSshWorkspaceEditor();
     return 0;
 }
+if (only == "native-branch-history")
+{
+    ChatControlChecks.NativeBranchHistory();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

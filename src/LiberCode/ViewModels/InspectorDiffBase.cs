@@ -130,6 +130,7 @@ public sealed partial class MainWindowViewModel
 
     private void StopStructuredDiff()
     {
+        ResetBranchHistory();
         var old = _structuredDiffLoad;
         _structuredDiffLoad = null;
         old?.Cancel();

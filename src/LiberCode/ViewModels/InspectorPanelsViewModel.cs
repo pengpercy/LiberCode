@@ -539,6 +539,7 @@ public sealed partial class MainWindowViewModel
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
+                SetBranchHistoryScope(root, request, branch, basis?.FullName, snapshot.BaselineObject);
                 var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
                 ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot, snapshot.BaselineObject);
                 var status = new List<string>(3);
