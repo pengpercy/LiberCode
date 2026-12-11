@@ -53,9 +53,46 @@ public sealed partial class MainWindowViewModel
         if (StillCurrent()) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
     }
 
+    [RelayCommand]
+    private async Task ToggleDiffFileVersionsAsync(DiffFileGroupViewModel? row)
+    {
+        if (row is not { OffersFullVersions: true, CheckoutRoot: { } checkout, BaselineObject: { } baseline } ||
+            !row.IsExpanded || row.IsReadingFullVersions || _diffProjectionScope is not { } scope) return;
+        var request = _diffRowsRequest;
+        bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest && _diffProjectionScope == scope &&
+            ComposerContextId == scope.Conversation && ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
+            InspectorDiffFiles.Contains(row) && row.IsExpanded;
+        if (!StillCurrent()) return;
+        if (row.FullVersions is not null)
+        {
+            row.FullVersions = null;
+            return;
+        }
+
+        row.IsReadingFullVersions = true;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            var versions = await _gitWorkspace.ReadWorkspaceDiffFileVersionsAsync(scope.Directory, checkout, baseline,
+                row.RelativePath, timeout.Token);
+            if (StillCurrent())
+            {
+                if (versions is not null) row.FullVersions = versions;
+                else ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+            }
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            if (StillCurrent()) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+        }
+        finally { row.IsReadingFullVersions = false; }
+    }
+
     private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
     {
         row.IsExpanded = expanded;
+        if (!expanded) row.FullVersions = null;
         if (_diffProjectionScope is not { Conversation: { } conversation } scope ||
             !string.Equals(conversation, ComposerContextId, StringComparison.Ordinal)) return;
 
@@ -70,7 +107,7 @@ public sealed partial class MainWindowViewModel
     // Reconcile only the loaded, finite snapshot. Do not reuse a view model from
     // another conversation/checkout/ref, even if it shows the same relative path.
     private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries,
-        string? checkoutRoot)
+        string? checkoutRoot, string? baselineObject = null)
     {
         var scope = new DiffDisclosureScope(ComposerContextId, directory, compareRef);
         if (_diffProjectionScope != scope)
@@ -95,13 +132,15 @@ public sealed partial class MainWindowViewModel
             var previous = existing.TryGetValue((entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : null;
+            if (previous is not null) previous.FullVersions = null;
             var expanded = previous?.IsExpanded ??
                 (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
-            desired[i] = previous is not null && Matches(previous, entry, previewPath)
+            desired[i] = previous is not null && Matches(previous, entry, previewPath, checkoutRoot, baselineObject)
                 ? previous
                 : new DiffFileGroupViewModel(entry, expanded, previewPath,
-                    previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'));
+                    previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'),
+                    checkoutRoot, baselineObject);
         }
 
         var keep = desired.ToHashSet();
@@ -121,10 +160,12 @@ public sealed partial class MainWindowViewModel
         UpdateDiffTestFileVisibility();
     }
 
-    private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath)
+    private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath,
+        string? checkoutRoot, string? baselineObject)
     {
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
-            row.IsNowExecutable != entry.IsNowExecutable ||
+            row.IsNowExecutable != entry.IsNowExecutable || row.BaselineObject != baselineObject ||
+            !ProjectWorkspace.PathComparer.Equals(row.CheckoutRoot, checkoutRoot) ||
             !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
             row.AddedLines != entry.AddedLines ||
             row.RemovedLines != entry.RemovedLines || row.Lines.Count != entry.Lines.Count)

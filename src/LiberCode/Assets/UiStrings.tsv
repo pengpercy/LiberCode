@@ -758,6 +758,9 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 预览文件	Preview file
 已添加可执行权限。	Executable permission added.
 已移除可执行权限。	Executable permission removed.
+对照原版与当前文件	Compare base and current file
+基准版本	Base version
+当前版本	Current version
 二进制文件已变更，不显示文本差异。	Binary file changed. No text diff is available.
 已达到未跟踪文件的显示上限，部分文件未显示。	The Diff preview reached its untracked file limit. Files shown are incomplete.
 Diff 未显示超过 256 MiB 的未跟踪文件。	Diff omits untracked files larger than 256 MiB.

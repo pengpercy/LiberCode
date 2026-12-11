@@ -23,6 +23,17 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public IReadOnlyList<DiffLine> Lines { get; }
     public ChangedFileKind ChangeKind { get; }
     internal string? PreviewPath { get; }
+    internal string? BaselineObject { get; }
+    internal string? CheckoutRoot { get; }
+    public bool OffersFullVersions => PreviewPath is not null && BaselineObject is not null && CheckoutRoot is not null &&
+        !IsBinary && !PathIsWorkingDirectoryRelative && Status == "M" && (AddedLines > 0 || RemovedLines > 0);
+    public bool ShowsFullVersionsControl => OffersFullVersions && IsExpanded;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsFullVersions))]
+    private GitDiffFileVersions? _fullVersions;
+    public bool ShowsFullVersions => FullVersions is not null;
+    [ObservableProperty] private bool _isReadingFullVersions;
+
     internal bool PathIsWorkingDirectoryRelative { get; }
     public bool OffersFilePreview => PreviewPath is not null;
     public bool IsBinary { get; }
@@ -61,10 +72,11 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         (AddedLines > 0 || RemovedLines > 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines), nameof(ShowsExecutableChange))]
+    [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines), nameof(ShowsExecutableChange), nameof(ShowsFullVersionsControl))]
     private bool _isExpanded;
 
-    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null)
+    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null,
+        string? checkoutRoot = null, string? baselineObject = null)
     {
         Status = entry.Status;
         IsBinary = entry.IsBinary;
@@ -73,6 +85,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         PreviousPath = entry.PreviousPath;
         ClipboardPath = workspacePath ?? RelativePath;
         PreviewPath = previewPath;
+        CheckoutRoot = checkoutRoot;
+        BaselineObject = baselineObject;
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
@@ -524,7 +538,7 @@ public sealed partial class MainWindowViewModel
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
                 var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
-                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot);
+                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot, snapshot.BaselineObject);
                 var status = new List<string>(3);
                 if (snapshot.OmitsUntrackedFilesAtLimit)
                     status.Add(UiText.T("已达到未跟踪文件的显示上限，部分文件未显示。"));

@@ -66,6 +66,19 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         IReadOnlyList<string> args, CancellationToken token, string? input = null, IReadOnlyDictionary<string, string>? environment = null) =>
         (command ?? RunLocalAsync)(directory, executable, args, input, environment, token);
 
+    internal bool SupportsLosslessLocalOutput => !IsRemote && command is null;
+
+    // Latin-1 carries each byte unchanged. Only callers that own their wire
+    // framing use this; ordinary stdout and all stderr remain UTF-8.
+    internal Task<(int ExitCode, string StdOut, string StdErr)> RunLosslessLocalOutputAsync(
+        string directory, string executable, IReadOnlyList<string> args, CancellationToken token,
+        IReadOnlyDictionary<string, string>? environment = null)
+    {
+        if (!SupportsLosslessLocalOutput) return RunAsync(directory, executable, args, token, environment: environment);
+        var start = BuildLocalStartInfo(directory, executable, args, environment, OperatingSystem.IsWindows());
+        return RunProcessAsync(start, null, token, Encoding.Latin1);
+    }
+
     public async Task<string> HomeAsync(CancellationToken token)
     {
         if (!IsRemote) return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -194,13 +207,14 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
     }
 
     public static async Task<(int ExitCode, string StdOut, string StdErr)> RunProcessAsync(ProcessStartInfo start,
-        string? input, CancellationToken token)
+        string? input, CancellationToken token, Encoding? stdoutEncoding = null)
     {
         token.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
         start.RedirectStandardOutput = start.RedirectStandardError = true;
         start.RedirectStandardInput = input is not null;
-        start.StandardOutputEncoding = start.StandardErrorEncoding = Encoding.UTF8;
+        start.StandardOutputEncoding = stdoutEncoding ?? Encoding.UTF8;
+        start.StandardErrorEncoding = Encoding.UTF8;
         if (input is not null) start.StandardInputEncoding = new UTF8Encoding(false);
         var operation = GitChildDiagnostics.Track(start);
         var gitStartedAt = operation is null ? (long?)null : Stopwatch.GetTimestamp();
@@ -215,7 +229,8 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
                 catch (InvalidOperationException) { }
                 catch (System.ComponentModel.Win32Exception) { }
             });
-            var output = process.StandardOutput.ReadToEndAsync(token);
+            var output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
+                ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token);
             var errors = process.StandardError.ReadToEndAsync(token);
             if (input is not null)
             {
@@ -250,6 +265,14 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
                 throw;
             }
         }
+    }
+
+    private static async Task<string> ReadEncodedOutputAsync(Stream output, Encoding encoding, CancellationToken token)
+    {
+        // Do not let the Process StreamReader interpret or strip a BOM.
+        using var bytes = new MemoryStream();
+        await output.CopyToAsync(bytes, token);
+        return encoding.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
     }
 
     private static Task<(int ExitCode, string StdOut, string StdErr)> RunLocalAsync(

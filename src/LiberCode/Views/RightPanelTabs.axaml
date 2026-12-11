@@ -288,6 +288,25 @@
                                             Margin="12,4" HorizontalAlignment="Left" Content="{local:UiString '未暂存片段'}"
                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenDiffHunksCommand}"
                                             CommandParameter="{Binding}" />
+                                    <StackPanel IsVisible="{Binding ShowsFullVersionsControl}" Margin="12,4" Spacing="5">
+                                        <Button x:Name="OpenDiffVersionsButton" Classes="ghost"
+                                                IsEnabled="{Binding !IsReadingFullVersions}" HorizontalAlignment="Left"
+                                                Content="{local:UiString '对照原版与当前文件'}"
+                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileVersionsCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Grid IsVisible="{Binding ShowsFullVersions}" ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="muted" Text="{local:UiString '基准版本'}" />
+                                                <TextBox x:Name="DiffOldVersionText" Classes="mono" Text="{Binding FullVersions.OldContents, Mode=OneWay}"
+                                                         IsReadOnly="True" AcceptsReturn="True" MaxHeight="220" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Classes="muted" Text="{local:UiString '当前版本'}" />
+                                                <TextBox x:Name="DiffNewVersionText" Classes="mono" Text="{Binding FullVersions.NewContents, Mode=OneWay}"
+                                                         IsReadOnly="True" AcceptsReturn="True" MaxHeight="220" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
                                     <TextBlock Text="{local:UiString '二进制文件已变更，不显示文本差异。'}"
                                                IsVisible="{Binding IsBinary}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock Text="{Binding ExecutableChangeLabel}" IsVisible="{Binding ShowsExecutableChange}"

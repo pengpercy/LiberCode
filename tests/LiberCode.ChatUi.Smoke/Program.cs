@@ -187,6 +187,11 @@ if (only == "native-diff-base-deferred")
     ChatControlChecks.DiffBaseDeferred();
     return 0;
 }
+if (only == "native-legacy-git-diff")
+{
+    ChatControlChecks.LegacyGitDiff();
+    return 0;
+}
 if (only == "native-diff-base-search")
 {
     ChatControlChecks.DiffBaseSearch();

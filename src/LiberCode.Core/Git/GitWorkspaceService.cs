@@ -42,6 +42,7 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
     public bool OmitsDisplayedLines => Entries.Any(entry => entry.OmitsDisplayedLines);
     public bool OmitsUntrackedFilesAtLimit { get; init; }
     public bool UsesEmptyTree { get; init; }
+    public string? BaselineObject { get; init; }
     public bool IsAvailable { get; init; } = true;
 }
 
@@ -58,7 +59,7 @@ public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, 
     public bool UntrackedFilesWouldBeOverwritten { get; init; }
 }
 
-public sealed class GitWorkspaceService(ProjectMachine? machine = null)
+public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
 {
     private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
     public async Task<GitCheckoutIdentity?> ReadCheckoutIdentityAsync(string directory, CancellationToken ct = default)
@@ -329,7 +330,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
 
     public async Task<GitDiffSummary> GetDiffSummaryAsync(string workingDirectory, CancellationToken ct = default)
     {
-        var (code, stdout, _, _) = await ReadDiffFromHeadAsync(workingDirectory,
+        var (code, stdout, _, _, _) = await ReadDiffFromHeadAsync(workingDirectory,
             ["diff", "--numstat", "--no-ext-diff", "--no-textconv"], [], ct);
         if (code != 0)
             return new GitDiffSummary(0, 0, []);
@@ -366,54 +367,72 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<string> GetUnifiedDiffAsync(string workingDirectory, string? relativePath = null, CancellationToken ct = default) =>
         (await ReadUnifiedDiffAsync(workingDirectory, relativePath, repositoryRelative: false, ct)).Patch;
 
-    private async Task<(string Patch, bool UsesEmptyTree, bool IsAvailable)> ReadUnifiedDiffAsync(
+    private async Task<(string Patch, bool UsesEmptyTree, bool IsAvailable, string? Baseline)> ReadUnifiedDiffAsync(
         string workingDirectory, string? relativePath, bool repositoryRelative, CancellationToken ct, string? diffBaseReference = null)
     {
         // Blank context must still carry its diff marker so native line numbers do not drift.
-        string[] baseArgs = ["-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
+        string[] baseArgs = ["--literal-pathspecs", "-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
             "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames",
             "--src-prefix=a/", "--dst-prefix=b/", .. (repositoryRelative ? new[] { "--no-relative" } : Array.Empty<string>())];
         if (diffBaseReference is not null)
         {
             if (!(diffBaseReference.StartsWith("refs/heads/", StringComparison.Ordinal) ||
                   diffBaseReference.StartsWith("refs/remotes/", StringComparison.Ordinal)) ||
-                diffBaseReference.Any(char.IsControl)) return ("", false, false);
-            var env = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0", ["GIT_NO_LAZY_FETCH"] = "1" };
+                diffBaseReference.Any(char.IsControl)) return ("", false, false, null);
+            var env = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0", ["GIT_NO_LAZY_FETCH"] = "1",
+                ["GIT_ALLOW_PROTOCOL"] = "", ["GIT_NO_REPLACE_OBJECTS"] = "1" };
             Task<(int ExitCode, string StdOut, string StdErr)> Git(string[] args) =>
                 _machine.RunAsync(workingDirectory, "git", args, ct, environment: env);
             var exact = await Git(["check-ref-format", diffBaseReference]);
-            if (exact.ExitCode != 0) return ("", false, false);
+            if (exact.ExitCode != 0) return ("", false, false, null);
             var resolved = await Git(["rev-parse", "--verify", "--end-of-options", diffBaseReference + "^{commit}"]);
             var tip = resolved.StdOut.TrimEnd('\r', '\n');
-            if (resolved.ExitCode != 0 || !IsObjectId(tip)) return ("", false, false);
+            if (resolved.ExitCode != 0 || !IsObjectId(tip)) return ("", false, false, null);
             var merge = await Git(["merge-base", "HEAD", tip]);
             var baseline = merge.StdOut.TrimEnd('\r', '\n');
-            if (merge.ExitCode != 0 || !IsObjectId(baseline)) return ("", false, false);
-            var compared = await Git([.. baseArgs, baseline, "--", .. (relativePath is null ? Array.Empty<string>() : new[] { relativePath })]);
-            return (compared.StdOut, false, compared.ExitCode == 0);
+            if (merge.ExitCode != 0 || !IsObjectId(baseline)) return ("", false, false, null);
+            var compared = await ReadPatchOutputAsync(workingDirectory,
+                [.. baseArgs, baseline, "--", .. (relativePath is null ? Array.Empty<string>() : new[] { relativePath })], env, ct);
+            return (compared.StdOut, false, compared.ExitCode == 0, baseline);
 
             static bool IsObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
         }
 
-        var (code, stdout, _, usesEmptyTree) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
-            relativePath is null ? [] : [relativePath], ct);
-        return (stdout, usesEmptyTree, code == 0);
+        var (code, stdout, _, usesEmptyTree, baselineObject) = await ReadDiffFromHeadAsync(workingDirectory, baseArgs,
+            relativePath is null ? [] : [relativePath], ct, isPatch: true);
+        return (stdout, usesEmptyTree, code == 0, baselineObject);
     }
 
-    private async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree)> ReadDiffFromHeadAsync(string directory,
-        string[] options, string[] paths, CancellationToken ct)
+    private async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree, string? Baseline)> ReadDiffFromHeadAsync(string directory,
+        string[] options, string[] paths, CancellationToken ct, bool isPatch = false)
     {
         var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0" };
+        if (isPatch)
+        {
+            environment["GIT_NO_LAZY_FETCH"] = "1";
+            environment["GIT_ALLOW_PROTOCOL"] = "";
+            environment["GIT_NO_REPLACE_OBJECTS"] = "1";
+        }
         Task<(int ExitCode, string StdOut, string StdErr)> Git(string[] args, string? input = null) =>
             _machine.RunAsync(directory, "git", args, ct, input, environment);
-        async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree)> Diff(
+        async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree, string? Baseline)> Diff(
             string baseline, bool usesEmptyTree = false)
         {
-            var (code, output, error) = await Git([.. options, baseline, "--", .. paths]);
-            return (code, output, error, code == 0 && usesEmptyTree);
+            string[] args = [.. options, baseline, "--", .. paths];
+            var (code, output, error) = isPatch ? await ReadPatchOutputAsync(directory, args, environment, ct) : await Git(args);
+            return (code, output, error, code == 0 && usesEmptyTree,
+                !usesEmptyTree && IsFullObjectId(baseline) ? baseline : null);
         }
 
-        var head = await Diff("HEAD");
+        async Task<string> Head()
+        {
+            if (!isPatch || !_machine.SupportsLosslessLocalOutput) return "HEAD";
+            var (code, output, _) = await Git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+            var sha = output.TrimEnd('\r', '\n');
+            return code == 0 && IsFullObjectId(sha) ? sha : "HEAD";
+        }
+
+        var head = await Diff(await Head());
         if (head.ExitCode == 0) return head;
         // An unborn branch has staged files but no HEAD tree. Generate the
         // empty tree's ID without writing an object, in the repo's own format.
@@ -423,7 +442,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         if (empty.ExitCode != 0 || tree.Length is not (40 or 64) || !tree.All(char.IsAsciiHexDigit))
             return head;
         var preview = await Diff(tree, usesEmptyTree: true);
-        return await ReadUnbornBranchAsync() == branch ? preview : await Diff("HEAD");
+        return await ReadUnbornBranchAsync() == branch ? preview : await Diff(await Head());
 
         async Task<string?> ReadUnbornBranchAsync()
         {
@@ -450,7 +469,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         var omitsOversizedUntracked = false;
         var omitsUntrackedFilesAtLimit = false;
         var entries = new List<GitFileDiffEntry>();
-        var (rawDiff, usesEmptyTree, isAvailable) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
+        var (rawDiff, usesEmptyTree, isAvailable, baselineObject) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
         if (!isAvailable) return new([], false) { IsAvailable = false };
         ParseMultiFileUnifiedDiff(rawDiff, entries);
 
@@ -525,6 +544,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         return new(entries, omitsOversizedUntracked)
         {
             UsesEmptyTree = usesEmptyTree,
+            BaselineObject = baselineObject,
             OmitsUntrackedFilesAtLimit = omitsUntrackedFilesAtLimit
         };
     }

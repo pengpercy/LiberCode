@@ -1,0 +1,127 @@
+using System.Globalization;
+using System.Text;
+using LiberCode.Core.Preview;
+
+namespace LiberCode.Core.Git;
+
+public sealed record GitDiffFileVersions(string OldContents, string NewContents);
+
+public sealed partial class GitWorkspaceService
+{
+    private static readonly UTF8Encoding StrictPatchUtf8 = new(false, true);
+
+    private async Task<(int ExitCode, string StdOut, string StdErr)> ReadPatchOutputAsync(string directory, string[] args,
+        IReadOnlyDictionary<string, string> environment, CancellationToken token)
+    {
+        var result = await _machine.RunLosslessLocalOutputAsync(directory, "git", args, token, environment);
+        return _machine.SupportsLosslessLocalOutput && result.ExitCode == 0
+            ? (result.ExitCode, DecodePatch(result.StdOut, token), result.StdErr) : result;
+    }
+
+    // Latin-1 is the byte carrier, not the source encoding. Decode Git
+    // headers as UTF-8; detect legacy source text separately for each side
+    // of each file. In particular, no Unicode character becomes a frame.
+    private static string DecodePatch(string wire, CancellationToken token)
+    {
+        try { return StrictPatchUtf8.GetString(Encoding.Latin1.GetBytes(wire)); }
+        catch (DecoderFallbackException) { }
+
+        var original = wire.Split('\n');
+        var decoded = original.Select(line => Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(line))).ToArray();
+        var oldSide = new List<int>();
+        var newSide = new List<int>();
+        var inHunk = false;
+        for (var i = 0; i < original.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var line = original[i];
+            if (line.StartsWith("diff --git ", StringComparison.Ordinal))
+            {
+                DecodeSide(oldSide);
+                DecodeSide(newSide);
+                oldSide.Clear();
+                newSide.Clear();
+                inHunk = false;
+            }
+            else if (line.StartsWith("@@ ", StringComparison.Ordinal)) inHunk = true;
+            else if (inHunk && line.Length > 0)
+            {
+                if (line[0] is '-' or ' ') oldSide.Add(i);
+                if (line[0] is '+' or ' ') newSide.Add(i);
+            }
+        }
+        DecodeSide(oldSide);
+        DecodeSide(newSide);
+        return string.Join('\n', decoded);
+
+        void DecodeSide(List<int> records)
+        {
+            if (records.Count == 0) return;
+            var size = records.Sum(index => (long)original[index].Length);
+            if (size > PreviewTextDecoder.MaximumBytes) return;
+            var body = string.Join('\n', records.Select(index => original[index][1..]));
+            var bytes = Encoding.Latin1.GetBytes(body);
+            string text;
+            try { text = StrictPatchUtf8.GetString(bytes); }
+            catch (DecoderFallbackException)
+            {
+                try { text = PreviewTextDecoder.Decode(bytes).Text; }
+                catch (InvalidDataException) { return; }
+            }
+            var lines = text.Split('\n');
+            if (lines.Length != records.Count) return;
+            for (var i = 0; i < lines.Length; i++)
+                decoded[records[i]] = original[records[i]][0] + lines[i];
+        }
+    }
+
+    /// <summary>Reads the pinned left side and the current project-scoped right side without writing the index.</summary>
+    public async Task<GitDiffFileVersions?> ReadWorkspaceDiffFileVersionsAsync(string directory, string checkoutRoot,
+        string baselineObject, string relativePath, CancellationToken token = default)
+    {
+        if (!_machine.SupportsLosslessLocalOutput || !IsFullObjectId(baselineObject) ||
+            string.IsNullOrEmpty(relativePath) || relativePath.Split('/').Any(part => part is "" or "." or ".." ||
+                part.Contains('\\') || part.Any(char.IsControl)) ||
+            await GetRepositoryRootAsync(directory, token) is not { } actualRoot ||
+            !_machine.SamePath(checkoutRoot, actualRoot))
+            return null;
+
+        if (WorkspaceFilePreviewRoute.Resolve(relativePath, checkoutRoot, [directory]) is not
+                { Kind: WorkspaceFilePreviewKind.File, Path: { } destination } ||
+            await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(destination, directory, [directory], token) is null)
+            return null;
+
+        var safe = new Dictionary<string, string>
+        {
+            ["GIT_OPTIONAL_LOCKS"] = "0",
+            ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = "",
+            ["GIT_NO_REPLACE_OBJECTS"] = "1"
+        };
+        var tree = await _machine.RunAsync(checkoutRoot, "git",
+            ["--literal-pathspecs", "ls-tree", "-z", "--full-tree", baselineObject, "--", relativePath],
+            token, environment: safe);
+        if (tree.ExitCode != 0 || tree.StdOut.Split('\0') is not [var row, ""]) return null;
+        var tab = row.IndexOf('\t');
+        if (tab < 0 || !string.Equals(row[(tab + 1)..], relativePath, StringComparison.Ordinal) ||
+            row[..tab].Split(' ') is not [("100644" or "100755"), "blob", var blob] || !IsFullObjectId(blob))
+            return null;
+
+        var length = await _machine.RunAsync(checkoutRoot, "git", ["cat-file", "-s", blob], token, environment: safe);
+        if (length.ExitCode != 0 || !int.TryParse(length.StdOut.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) ||
+            size < 0 || size > PreviewTextDecoder.MaximumBytes) return null;
+        var old = await _machine.RunLosslessLocalOutputAsync(checkoutRoot, "git", ["cat-file", "blob", blob], token, safe);
+        if (old.ExitCode != 0 || old.StdOut.Length != size) return null;
+        if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(destination, directory, [directory], token) is null)
+            return null;
+        using var input = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Read, 8192, FileOptions.Asynchronous);
+        if (input.Length > PreviewTextDecoder.MaximumBytes) return null;
+        var next = new byte[(int)input.Length];
+        await input.ReadExactlyAsync(next, token);
+        if (input.ReadByte() != -1) return null;
+        try { return new(PreviewTextDecoder.Decode(Encoding.Latin1.GetBytes(old.StdOut)).Text, PreviewTextDecoder.Decode(next).Text); }
+        catch (InvalidDataException) { return null; }
+    }
+
+    private static bool IsFullObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
+}
