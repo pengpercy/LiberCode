@@ -421,9 +421,12 @@ public sealed partial class MainWindowViewModel
             var expandPiSkills = selection.Driver == ProviderDriverKind.Pi && launch.Remote is null &&
                 Path.IsPathFullyQualified(launch.Executable) && inbound is null && delegatedTask is null &&
                 !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ProviderId == provider.InstanceId;
-            var (input, command, arguments, trailingCommandText) = inbound is null && !externallyTriggeredSchedule
-                ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills)
-                : (submission.Text, null, null, null);
+            var localClaudeSkills = selection.Driver == ProviderDriverKind.Claude && launch.Remote is null &&
+                Path.IsPathFullyQualified(launch.Executable) && inbound is null && delegatedTask is null &&
+                !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ProviderId == provider.InstanceId;
+            var (input, command, arguments, trailingCommandText, claudeSkillAttachmentContext) = inbound is null && !externallyTriggeredSchedule
+                ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills, localClaudeSkills)
+                : (submission.Text, null, null, null, false);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
@@ -680,6 +683,7 @@ public sealed partial class MainWindowViewModel
                 MuseRecovery: museRecovery)
             {
                 ExpandPiSkillReferences = expandPiSkills,
+                ClaudeSkillAttachmentContext = claudeSkillAttachmentContext,
                 ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
                     checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
                 ManualCodexResume = manualResume?.Anchor,

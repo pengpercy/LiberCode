@@ -302,6 +302,11 @@ if (only == "native-remote-branch-switch")
     ChatControlChecks.NativeRemoteBranchSwitch();
     return 0;
 }
+if (only == "native-claude-user-skills-attachment")
+{
+    ChatControlChecks.NativeClaudeUserSkillsWithAttachment();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

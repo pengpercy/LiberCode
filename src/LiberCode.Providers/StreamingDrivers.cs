@@ -93,6 +93,7 @@ public sealed record ProviderTurnRequest(
 {
     public bool ImportedNativeSession { get; init; }
     public bool ExpandPiSkillReferences { get; init; }
+    public bool ClaudeSkillAttachmentContext { get; init; }
     public CodexManualResumeAnchor? ManualCodexResume { get; init; }
     public Func<bool>? ConfirmManualCodexResume { get; init; }
 }

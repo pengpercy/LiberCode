@@ -415,28 +415,28 @@ public sealed partial class MainWindowViewModel
         return attachments;
     }
 
-    private async Task<(string Prompt, string? Command, string? Arguments, string? TrailingCommandText)> ResolveComposerDispatchAsync(
-        ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct, bool expandPiSkills = false)
+    private async Task<(string Prompt, string? Command, string? Arguments, string? TrailingCommandText, bool ClaudeSkillAttachmentContext)> ResolveComposerDispatchAsync(
+        ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct, bool expandPiSkills, bool localClaudeSkills)
     {
         var prompt = submission.Text;
         if (!submission.IsAgentWake && submission.ProviderId == provider.InstanceId &&
             provider.Driver == ProviderDriverKind.Pi && provider.Configuration?.RemoteHost is not { Length: > 0 } &&
             ProviderSetup.TryParsePiCompact(prompt, out var instructions))
-            return (prompt, "compact", instructions, null);
+            return (prompt, "compact", instructions, null, false);
         var hasCommand = ComposerSlashCommands.TryParseLeading(prompt, out var slash) &&
             !ComposerSlashCommands.IsReservedProviderCommand(slash.Name);
         if (expandPiSkills && (!hasCommand || slash.Name.StartsWith("skill:", StringComparison.Ordinal)))
-            return (prompt, null, null, null);
+            return (prompt, null, null, null, false);
         if (submission.ProviderId != provider.InstanceId || !hasCommand && !prompt.Any(IsCurrencyPrefix))
-            return (prompt, null, null, null);
+            return (prompt, null, null, null, false);
         // Queued drafts retain input, not authority to run a command from an
         // old provider/workspace catalog. Recheck the admitted route at dispatch.
         var actions = (await ComposerInventoryAsync(provider, directory).WaitAsync(ct)).Actions;
 
         if (hasCommand && actions.Any(action => !action.IsSkill && action.Name == slash.Name) &&
             !actions.Any(action => action.IsSkill && action.Name.Equals(slash.Name, StringComparison.OrdinalIgnoreCase)))
-            return (prompt, slash.Name, slash.Arguments, null);
-        if (expandPiSkills) return (prompt, null, null, null);
+            return (prompt, slash.Name, slash.Arguments, null, false);
+        if (expandPiSkills) return (prompt, null, null, null, false);
 
         var separator = prompt.AsSpan().IndexOfAny(" \t\n\r");
         var first = separator < 0 ? prompt : prompt[..separator];
@@ -448,13 +448,42 @@ public sealed partial class MainWindowViewModel
                 .OrderBy(mention => mention.Offset).ToArray();
             if (mentions.Length > 0)
             {
-                // Claude expands the slash command in the last content block. Preserve the preceding prompt.
+                if (localClaudeSkills)
+                {
+                    // At one offset a registered name may prefix another name.
+                    // Prefer the longest explicit match; only the authored text
+                    // reaches this resolver, never portable history added later.
+                    mentions = mentions.GroupBy(mention => mention.Offset)
+                        .Select(group => group.OrderByDescending(mention => mention.Skill.Name.Length).First()).ToArray();
+                    var final = mentions[^1];
+                    var trailing = "/" + final.Skill.Name + prompt[(final.Offset + final.Skill.Name.Length + 1)..];
+                    if (mentions.Length == 1)
+                        return (final.Offset == 0 ? "" : prompt, null, null, trailing, true);
+
+                    var composed = new System.Text.StringBuilder(prompt.Length);
+                    var annotated = new HashSet<string>(StringComparer.Ordinal);
+                    var previousEnd = 0;
+                    for (var i = 0; i < mentions.Length; i++)
+                    {
+                        var (skill, offset) = mentions[i];
+                        composed.Append(prompt.AsSpan(previousEnd, offset - previousEnd));
+                        composed.Append('/').Append(skill.Name);
+                        if (i < mentions.Length - 1 && skill.ClaudeExplicitInvocationOnly &&
+                            skill.FilePath is { Length: > 0 } file && !file.Any(char.IsControl) && annotated.Add(skill.Name))
+                            composed.Append(" [The user invoked this skill. Follow the instructions at: ").Append(file).Append(']');
+                        previousEnd = offset + 1 + skill.Name.Length;
+                    }
+                    composed.Append(prompt.AsSpan(previousEnd));
+                    return (composed.ToString(), null, null, trailing, true);
+                }
+
+                // Retain existing behavior outside the exact local user route.
                 var last = mentions[^1];
                 var command = "/" + last.Skill.Name + prompt[(last.Offset + last.Skill.Name.Length + 1)..];
                 var preceding = last.Offset == 0 ? "" : prompt;
                 foreach (var mention in mentions[..^1].Where(mention => mention.Skill.FilePath is not null).DistinctBy(mention => mention.Skill.Name))
                     preceding += $"\n\nSelected skill ${mention.Skill.Name}: {mention.Skill.FilePath}";
-                return (preceding, null, null, command);
+                return (preceding, null, null, command, false);
             }
         }
 
@@ -465,14 +494,14 @@ public sealed partial class MainWindowViewModel
             var token = "$" + skill.Name;
             if (first.Length > 0 && IsCurrencyPrefix(first[0]) && first.AsSpan(1).SequenceEqual(skill.Name) && provider.Driver == ProviderDriverKind.Pi)
             {
-                return ("/skill:" + skill.Name + prompt[first.Length..], null, null, null);
+                return ("/skill:" + skill.Name + prompt[first.Length..], null, null, null, false);
             }
             if (skill.FilePath is not { Length: > 0 } path || !SkillTokenOffsets(submission.Text, skill.Name).Any())
                 continue;
             var quoted = System.Text.Json.JsonSerializer.Serialize(path, LiberCodeJsonContext.Default.String);
             prompt += $"\n\nSelected skill {token}: {quoted}";
         }
-        return (prompt, null, null, null);
+        return (prompt, null, null, null, false);
     }
 
     private static bool IsCurrencyPrefix(char ch) => char.GetUnicodeCategory(ch) == UnicodeCategory.CurrencySymbol;
