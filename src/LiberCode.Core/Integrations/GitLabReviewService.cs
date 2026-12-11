@@ -27,6 +27,9 @@ public sealed record GitLabReviewSnapshot(IReadOnlyList<GitLabReviewItem> Items,
 
 public sealed record GitLabProjectMergeStrategies(bool? Merge, bool? Squash, bool? Rebase);
 
+public sealed record GitLabReviewerCandidate(string Id, string Login, bool IsRequested);
+public sealed record GitLabReviewerRoster(IReadOnlyList<GitLabReviewerCandidate> Candidates, bool Truncated);
+
 public sealed record GitLabMergeRequestPermissions(bool? ViewerCanMerge, bool? ViewerCanEditLabels, bool? MaintainerCanModify);
 
 
@@ -123,24 +126,15 @@ public sealed class GitLabReviewService
         GitLabCheckout checkout, GitLabReviewItem row, string token, CancellationToken ct)
     {
         if (!IsAcceptableToken(token)) throw new GitLabReadException(GitLabReadFailure.InvalidToken);
-        if (row.Kind != GitLabReviewKind.MergeRequest ||
-            !_authorizedMergeRows.TryGetValue(row, out var binding) || binding.ProjectId <= 0 || binding.Number <= 0 ||
-            !ReferenceEquals(binding.Checkout, checkout) || binding.Number != row.Number)
-            throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+        var binding = RequireBoundMergeScope(checkout, row);
         var iid = binding.Number.ToString(CultureInfo.InvariantCulture);
-        var id = binding.ProjectId.ToString(CultureInfo.InvariantCulture);
-        var expectedUrl = checkout.DisplayEndpoint + "/-/merge_requests/" + iid;
-        if (row.Url != expectedUrl) throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         var read = timeout.Token;
         try
         {
-            var detail = await GetAsync(checkout, id + "/merge_requests/" + iid, token, read);
-            if (Number(detail, "project_id") != binding.ProjectId || Number(detail, "target_project_id") != binding.ProjectId ||
-                Number(detail, "iid") != binding.Number || Text(detail, "web_url") != expectedUrl || Text(detail, "state") != "opened")
-                throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+            var detail = await ReadBoundMergeDetailAsync(binding, token, read);
 
             using var buffer = new MemoryStream();
             using (var json = new Utf8JsonWriter(buffer))
@@ -176,6 +170,83 @@ public sealed class GitLabReviewService
         { throw new GitLabReadException(GitLabReadFailure.Unavailable); }
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException)
         { throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse); }
+    }
+
+    public async Task<GitLabReviewerRoster> ListMergeRequestReviewerCandidatesAsync(
+        GitLabCheckout checkout, GitLabReviewItem row, string token, CancellationToken ct, string? query = null)
+    {
+        if (!IsAcceptableToken(token)) throw new GitLabReadException(GitLabReadFailure.InvalidToken);
+        var binding = RequireBoundMergeScope(checkout, row);
+        if (row.IsCrossRepository) throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+        if (query is { Length: > 160 } || query?.Any(char.IsControl) == true)
+            throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+        var search = query?.Trim() ?? "";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        var read = timeout.Token;
+        try
+        {
+            var merge = await ReadBoundMergeDetailAsync(binding, token, read);
+            if (Number(merge, "source_project_id") != binding.ProjectId)
+                throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+            var reviewers = Property(merge, "reviewers");
+            if (reviewers.ValueKind != JsonValueKind.Array || reviewers.GetArrayLength() > 100)
+                throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+            var path = Uri.EscapeDataString(checkout.Project) + "/users?per_page=100";
+            if (search.Length > 0) path += "&search=" + Uri.EscapeDataString(search);
+            var users = await GetAsync(checkout, path, token, read);
+            if (users.ValueKind != JsonValueKind.Array || users.GetArrayLength() > 100)
+                throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+            if (!await IsCurrentAsync(checkout, read)) throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+            read.ThrowIfCancellationRequested();
+
+            var author = Property(merge, "author");
+            var authorId = Number(author, "id");
+            var authorLogin = Clean(Text(author, "username"), 72);
+            var requested = reviewers.EnumerateArray().Select(user => Number(user, "id")).Where(id => id > 0).ToHashSet();
+            var added = new HashSet<long>();
+            var result = new List<GitLabReviewerCandidate>();
+            if (search.Length == 0)
+                foreach (var user in reviewers.EnumerateArray()) Add(user);
+            foreach (var user in users.EnumerateArray()) Add(user);
+            return new(result, users.GetArrayLength() == 100);
+
+            void Add(JsonElement user)
+            {
+                var id = Number(user, "id");
+                var login = Clean(Text(user, "username"), 72);
+                if (id <= 0 || id == authorId || login.Length == 0 || login == authorLogin || !added.Add(id)) return;
+                result.Add(new(id.ToString(CultureInfo.InvariantCulture), login, requested.Contains(id)));
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        { throw new GitLabReadException(GitLabReadFailure.Unavailable); }
+        catch (Exception error) when (error is HttpRequestException or JsonException or InvalidOperationException)
+        { throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse); }
+    }
+
+    private MergeScope RequireBoundMergeScope(GitLabCheckout checkout, GitLabReviewItem row)
+    {
+        if (row.Kind != GitLabReviewKind.MergeRequest ||
+            !_authorizedMergeRows.TryGetValue(row, out var binding) || binding.ProjectId <= 0 || binding.Number <= 0 ||
+            !ReferenceEquals(binding.Checkout, checkout) || binding.Number != row.Number)
+            throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+        var iid = binding.Number.ToString(CultureInfo.InvariantCulture);
+        var expectedUrl = checkout.DisplayEndpoint + "/-/merge_requests/" + iid;
+        if (row.Url != expectedUrl) throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+        return binding;
+    }
+
+    private async Task<JsonElement> ReadBoundMergeDetailAsync(MergeScope binding, string token, CancellationToken read)
+    {
+        var iid = binding.Number.ToString(CultureInfo.InvariantCulture);
+        var id = binding.ProjectId.ToString(CultureInfo.InvariantCulture);
+        var expectedUrl = binding.Checkout.DisplayEndpoint + "/-/merge_requests/" + iid;
+        var detail = await GetAsync(binding.Checkout, id + "/merge_requests/" + iid, token, read);
+        if (Number(detail, "project_id") != binding.ProjectId || Number(detail, "target_project_id") != binding.ProjectId ||
+            Number(detail, "iid") != binding.Number || Text(detail, "web_url") != expectedUrl || Text(detail, "state") != "opened")
+            throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
+        return detail;
     }
 
     private static bool? Boolean(JsonElement value, string name) => Property(value, name).ValueKind switch

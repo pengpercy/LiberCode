@@ -2133,3 +2133,9 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 不允许	Not allowed
 未知	Unknown
 计划已就绪	Plan Ready
+
+{0} 的审阅者	Reviewers for {0}
+读取审阅者名单	Read reviewer roster
+已请求审阅	Review requested
+搜索项目审阅者	Search project reviewers
+名单未完整显示，请缩小搜索范围。	Only part of the roster is shown. Narrow the search.

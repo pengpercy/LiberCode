@@ -77,6 +77,75 @@ public sealed class GitLabReviewServiceTests
         Assert.All(transport.Sent, call => Assert.Equal(HttpMethod.Get, call.Method));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("octo cat", false)]
+    [InlineData(null, true)]
+    public async Task ReadsOnlyScopedReviewerRosterAndServerSearch(string? query, bool switchOrigin)
+    {
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((index, call) =>
+        {
+            switch (index)
+            {
+                case 0: return Json(ProjectBody);
+                case 1: return Json("[]");
+                case 2: return Json("[" + Merge.Replace("\"source_project_id\":44", "\"source_project_id\":312") + "]");
+                case 3:
+                    Assert.Equal("https://gitlab.com/api/v4/projects/312/merge_requests/6", call.RequestUri!.AbsoluteUri);
+                    if (switchOrigin) git.Run("remote", "set-url", "origin", "https://gitlab.com/team/other.git");
+                    var detail = """
+                        {"project_id":312,"target_project_id":312,"source_project_id":312,"iid":6,"state":"opened",
+                         "web_url":"https://gitlab.com/team/sub/project/-/merge_requests/6",
+                         "author":{"id":1,"username":"author"},"reviewers":[{"id":5,"username":"octocat"}]}
+                        """;
+                    return Json(query is null ? detail :
+                        detail.Replace("}]}", """},{"id":42,"username":"unrelated"}]}""", StringComparison.Ordinal));
+                case 4:
+                    Assert.Equal("https://gitlab.com/api/v4/projects/team%2Fsub%2Fproject/users?per_page=100" +
+                        (query is null ? "" : "&search=octo%20cat"), call.RequestUri!.AbsoluteUri);
+                    return Json(query is null ? """
+                        [{"id":1,"username":"author"},{"id":5,"username":"octocat"},{"id":9,"username":"hubot"}]
+                        """ : """[{"id":5,"username":"octocat"}]""");
+                default: throw new InvalidOperationException("No extra requests follow the selected roster.");
+            }
+        });
+        using var http = new HttpClient(transport);
+        var service = new GitLabReviewService(http);
+        var snapshot = await service.ReadAsync(checkout, "glpat-list-fixture", default);
+        var item = Assert.Single(snapshot.Items);
+        var method = typeof(GitLabReviewService).GetMethod("ListMergeRequestReviewerCandidatesAsync");
+        Assert.True(method is not null, "the selected MR supports a scoped read-only reviewer roster");
+        Task Read(GitLabReviewItem row) => (Task)method!.Invoke(service,
+            [checkout, row, "glpat-roster-fixture", CancellationToken.None, query])!;
+        var forged = await Assert.ThrowsAsync<GitLabReadException>(() => Read(item with { }));
+        Assert.Equal(GitLabReadFailure.ScopeChanged, forged.Failure);
+        Assert.Equal(3, transport.Sent.Count);
+        if (switchOrigin)
+        {
+            var changed = await Assert.ThrowsAsync<GitLabReadException>(() => Read(item));
+            Assert.Equal(GitLabReadFailure.ScopeChanged, changed.Failure);
+            Assert.Equal(4, transport.Sent.Count);
+            return;
+        }
+        var pending = Read(item);
+        await pending;
+        var result = pending.GetType().GetProperty("Result")!.GetValue(pending)!;
+        Assert.Equal(false, result.GetType().GetProperty("Truncated")!.GetValue(result));
+        var raw = (System.Collections.IEnumerable)result.GetType().GetProperty("Candidates")!.GetValue(result)!;
+        var actual = raw.Cast<object>().Select(entry =>
+        {
+            var type = entry.GetType();
+            return ((string)type.GetProperty("Id")!.GetValue(entry)!, (string)type.GetProperty("Login")!.GetValue(entry)!,
+                (bool)type.GetProperty("IsRequested")!.GetValue(entry)!);
+        }).ToArray();
+        Assert.Equal(query is null ? new[] { ("5", "octocat", true), ("9", "hubot", false) } : [("5", "octocat", true)], actual);
+        Assert.Equal(5, transport.Sent.Count);
+        Assert.All(transport.Sent, call => Assert.Equal(HttpMethod.Get, call.Method));
+        Assert.All(transport.Sent.Skip(3), call => Assert.Equal("glpat-roster-fixture", call.Token));
+    }
+
     [Fact]
     public async Task ProjectIdentityIsVerifiedBeforeExactGetOnlyIssuesAndIncomingMergeRequests()
     {

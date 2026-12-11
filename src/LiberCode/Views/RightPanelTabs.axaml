@@ -994,6 +994,27 @@
                                IsVisible="{Binding HasGitLabProjectMergeStrategiesStatus}" TextWrapping="Wrap" Classes="muted" />
                     <TextBlock x:Name="GitLabMergeRequestPermissionsStatus" Text="{Binding GitLabMergeRequestPermissionsStatus}"
                                IsVisible="{Binding HasGitLabMergeRequestPermissionsStatus}" TextWrapping="Wrap" Classes="muted" />
+                    <StackPanel x:Name="GitLabReviewerRoster" IsVisible="{Binding HasGitLabReviewerRoster}" Spacing="4">
+                        <TextBlock Text="{Binding GitLabReviewerTitle}" Classes="muted" />
+                        <TextBox x:Name="GitLabReviewerSearchBox" Classes="compact" Text="{Binding GitLabReviewerSearch, Mode=TwoWay}"
+                                 MaxLength="160" IsEnabled="{Binding !GitLabBusy}" PlaceholderText="{local:UiString '搜索项目审阅者'}"
+                                 AutomationProperties.Name="{local:UiString '搜索项目审阅者'}" />
+                        <Button x:Name="SearchGitLabReviewerRosterButton" Classes="soft" IsEnabled="{Binding CanReadGitLab}"
+                                Command="{Binding SearchGitLabReviewerRosterCommand}" Content="{local:UiString '搜索项目审阅者'}" />
+                        <TextBlock IsVisible="{Binding GitLabReviewerRosterTruncated}" Classes="muted"
+                                   Text="{local:UiString '名单未完整显示，请缩小搜索范围。'}" />
+                        <ItemsControl ItemsSource="{Binding GitLabReviewerRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GitLabReviewerDisplay">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock x:Name="GitLabReviewerLogin" Text="{Binding Login}" />
+                                        <TextBlock x:Name="GitLabReviewerRequestedBadge" IsVisible="{Binding IsRequested}"
+                                                   Text="{Binding RequestedLabel}" Classes="muted" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding GitLabRows}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:GitLabInspectorRow">
@@ -1018,6 +1039,12 @@
                                         IsVisible="{Binding IsMergeRequest}"
                                         IsEnabled="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReadGitLab}"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ReadGitLabMergeRequestPermissionsCommand}"
+                                        CommandParameter="{Binding}" />
+                                <Button x:Name="ReadGitLabReviewerRosterButton" Classes="ghost"
+                                        HorizontalAlignment="Left" Content="{local:UiString '读取审阅者名单'}"
+                                        IsVisible="{Binding CanReadReviewers}"
+                                        IsEnabled="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReadGitLab}"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ReadGitLabReviewerRosterCommand}"
                                         CommandParameter="{Binding}" />
                                 </StackPanel>
                             </DataTemplate>

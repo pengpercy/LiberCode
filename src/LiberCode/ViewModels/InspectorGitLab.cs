@@ -16,6 +16,7 @@ public sealed record GitLabInspectorRow(GitLabReviewItem Item)
     public string Owner => string.Join(", ", Item.Assignees);
     public bool ShowForkBadge => Item.IsCrossRepository;
     public bool IsMergeRequest => Item.Kind == GitLabReviewKind.MergeRequest;
+    public bool CanReadReviewers => IsMergeRequest && !ShowForkBadge;
     public string ForkBadge => UiText.T("来自派生仓库");
     public string Badge => Item.Draft ? UiText.T("草稿") : Item.NeedsTriage ? UiText.T("待分类") : "";
 }
@@ -84,6 +85,8 @@ public sealed partial class MainWindowViewModel
             .ToArray();
         if (_gitLabDetailRow is { } selected && !GitLabRows.Any(row => ReferenceEquals(row, selected)))
             ClearGitLabMergePermissions();
+        if (_gitLabReviewerRow is { } roster && !GitLabRows.Any(row => ReferenceEquals(row, roster)))
+            ClearGitLabReviewers();
     }
 
     private void ClearGitLabMergePermissions()
@@ -111,6 +114,7 @@ public sealed partial class MainWindowViewModel
     private void SetGitLabConsent(GitLabCheckout? target)
     {
         if (!ReferenceEquals(_gitLabConsent, target)) GitLabProjectMergeStrategiesStatus = "";
+        if (!ReferenceEquals(_gitLabConsent, target)) ClearGitLabReviewers();
         _gitLabConsent = target;
         OnPropertyChanged(nameof(HasGitLabConsent));
         OnPropertyChanged(nameof(CanReadGitLab));
@@ -123,6 +127,7 @@ public sealed partial class MainWindowViewModel
         _gitLabPanelWork = null;
         work?.Cancel();
         ClearGitLabMergePermissions();
+        ClearGitLabReviewers();
         _gitLabPanelScope = null;
         SetGitLabConsent(null);
         GitLabToken = "";
@@ -216,6 +221,7 @@ public sealed partial class MainWindowViewModel
         var tokenInput = GitLabToken.Trim();
         GitLabToken = "";
         ClearGitLabMergePermissions();
+        ClearGitLabReviewers();
         GitLabRows = _gitLabAllRows = [];
         GitLabProjectMergeStrategiesStatus = "";
         GitLabStatus = UiText.T("正在读取 GitLab…");
