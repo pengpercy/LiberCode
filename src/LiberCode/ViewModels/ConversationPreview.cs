@@ -383,7 +383,8 @@ public sealed partial class MainWindowViewModel
             selection.ModelId, "", DateTime.Now.ToString("HH:mm"), [], [],
             Execution: new(selection, null, null, IsAgentWake: submission.IsAgentWake, Started: false, DeliveryRunId: inbound?.RunId,
                 SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle, UserMessageAt: workStartedAt,
-                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId), ReplyTo: submission.ReplyTo);
+                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId)
+            { ScheduledPrompt = submission.ScheduledPrompt }, ReplyTo: submission.ReplyTo);
         var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
         {
             IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
@@ -1237,6 +1238,7 @@ public sealed partial class MainWindowViewModel
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
+            ScheduledPrompt = submission.ScheduledPrompt,
             CodexUserStoppedNativeTurnId = status == ThreadStatus.Interrupted && sessionScope is not null &&
                 reportedSessionId is not null && retainedSession == reportedSessionId ? explicitlyStoppedCodexTurn : null,
             CodexAsyncQuestions = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&

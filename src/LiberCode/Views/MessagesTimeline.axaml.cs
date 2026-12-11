@@ -394,8 +394,18 @@ public partial class MessagesTimeline : UserControl
         _findNavigationTimer = null;
     }
 
+    private async void OpenScheduledPromptTask(object? sender, RoutedEventArgs args)
+    {
+        if ((sender as Control)?.DataContext is ChatTurnViewModel turn && _workspace is { } owner)
+            await owner.OpenScheduledPromptTaskAsync(turn);
+    }
+
     private void NavigateToFindHit(MainWindowViewModel workspace, int index, ThreadFindHit hit)
     {
+        if (hit.IsUser && index >= 0 && index < workspace.ActiveTurns.Count &&
+            workspace.ActiveTurns[index] is { HasScheduledPrompt: true } scheduled &&
+            scheduled.Record.TurnId == hit.TurnId)
+            scheduled.IsScheduledPromptExpanded = true;
         if (workspace.FindRevealedWorkTurn == hit.TurnId && (hit.ProgressIndex is not null || hit.PlanActivityIndex is not null))
         {
             // Let the disclosed rows contribute to the scroll extent before aligning the match.

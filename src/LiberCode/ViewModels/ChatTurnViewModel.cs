@@ -352,6 +352,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     {
         var wasProviderTurnEnded = ProviderTurnEnded;
         Record = Record with { Execution = execution };
+        RefreshScheduledPrompt();
         OnPropertyChanged(nameof(CodexAsyncQuestionCards));
         OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
         if (wasProviderTurnEnded != ProviderTurnEnded) RefreshLiveActivityLabels();
@@ -504,6 +505,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     {
         _attachmentSnapshotRoot = attachmentSnapshotRoot;
         Record = record;
+        RefreshScheduledPrompt();
         SetMessageAttachments(record.Attachments);
         SetGeneratedImages(record.Activities);
         Activities = ReconcileActivities([], record.Activities, record.ReferencedFiles);
@@ -695,6 +697,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _visibleActivities = ReconcileActivities(VisibleActivities, record.Activities, record.ReferencedFiles);
         Activities = VisibleActivities;
         Record = record;
+        RefreshScheduledPrompt();
         SetMessageAttachments(record.Attachments);
         SetGeneratedImages(record.Activities);
         // Completed work is folded by default, but an explicitly opened row or

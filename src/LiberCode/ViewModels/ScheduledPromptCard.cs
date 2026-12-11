@@ -1,0 +1,55 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using LiberCode.Contracts;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class ChatTurnViewModel
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowScheduledPromptBody))]
+    private bool _isScheduledPromptExpanded;
+
+    public ScheduledPromptOrigin? ScheduledPrompt => !Record.IsInherited ? Record.Execution?.ScheduledPrompt : null;
+    public bool HasScheduledPrompt => ScheduledPrompt is not null;
+    public string ScheduledPromptLabel => ScheduledPrompt is { } source
+        ? TimelineWorkText.Format("定时任务 · {0}", source.Title) : "";
+    public bool ShowScheduledPromptBody => !HasScheduledPrompt || IsScheduledPromptExpanded;
+    public bool ShowUserTextBody => HasUserMessageDisplayText && ShowScheduledPromptBody;
+
+    partial void OnIsScheduledPromptExpandedChanged(bool value)
+    {
+        if (value) IsUserMessageDisclosureOpen = true;
+        OnPropertyChanged(nameof(ShowUserTextBody));
+    }
+
+    private void RefreshScheduledPrompt()
+    {
+        OnPropertyChanged(nameof(ScheduledPrompt));
+        OnPropertyChanged(nameof(HasScheduledPrompt));
+        OnPropertyChanged(nameof(ScheduledPromptLabel));
+        OnPropertyChanged(nameof(ShowScheduledPromptBody));
+        OnPropertyChanged(nameof(ShowUserTextBody));
+    }
+}
+
+public sealed partial class MainWindowViewModel
+{
+    internal async Task OpenScheduledPromptTaskAsync(ChatTurnViewModel turn)
+    {
+        if (turn.ScheduledPrompt is not { } source || ActiveThread is not { } thread ||
+            thread.ProjectId != source.ProjectId || Settings.ScheduledTasks is not { } tasks) return;
+        var visit = _composerDraftVisit;
+        bool OwnsSource() => !IsOrchestrationClosing && !IsStaticPreview && ActiveThread?.ThreadId == thread.ThreadId &&
+            _composerDraftVisit == visit && !_archivedThreads.Contains(thread.ThreadId) &&
+            CurrentProject?.IsRemote != true && ActiveTurns.Contains(turn) && turn.ScheduledPrompt == source;
+        if (!OwnsSource()) return;
+
+        // The immutable timeline origin identifies the exact definition; the
+        // current store still authorizes it before opening the native editor.
+        if (!await tasks.TryEditExactAsync(source.TaskId, definition =>
+            OwnsSource() && definition.ProjectId == source.ProjectId && string.IsNullOrEmpty(definition.EnvironmentHost)))
+            return;
+        Settings.OpenPage("Scheduled Tasks");
+        IsSettingsOpen = true;
+    }
+}

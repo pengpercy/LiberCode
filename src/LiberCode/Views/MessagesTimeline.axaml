@@ -244,7 +244,16 @@
                                                         </Button>
                                                     </DataTemplate></ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding HasUserMessageDisplayText}"
+                                                <Grid IsVisible="{Binding HasScheduledPrompt}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <ToggleButton x:Name="ScheduledPromptDisclosure" Classes="ghost" Padding="0,1"
+                                                                  IsChecked="{Binding IsScheduledPromptExpanded, Mode=TwoWay}"
+                                                                  Content="{Binding ScheduledPromptLabel}"
+                                                                  AutomationProperties.Name="{Binding ScheduledPromptLabel}" />
+                                                    <Button x:Name="OpenScheduledPromptTask" Grid.Column="1" Classes="ghost" IsVisible="{Binding IsScheduledPromptExpanded}"
+                                                            Click="OpenScheduledPromptTask" Content="{local:UiString '打开定时任务'}"
+                                                            AutomationProperties.Name="{local:UiString '打开定时任务'}" />
+                                                </Grid>
+                                                <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding ShowUserTextBody}"
                                                                        IsExpanded="{Binding IsUserMessageDisclosureOpen}">
                                                     <local:FindTextBlock Classes="sentMessageProse" ChatPlainText="{Binding UserMessageDisplayText}"
                                                                          CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
@@ -252,8 +261,13 @@
                                                                          FontSize="13" LineHeight="19" TextWrapping="Wrap" />
                                                 </local:UserMessageFold>
                                                 <ToggleButton Classes="ghost quietToggle" Padding="6,2" HorizontalAlignment="Right"
-                                                              IsVisible="{Binding #UserMessageFold.CanCollapse}"
                                                               IsChecked="{Binding IsUserMessageDisclosureOpen, Mode=TwoWay}">
+                                                    <ToggleButton.IsVisible>
+                                                        <MultiBinding Converter="{x:Static conv:BoolConverters.And}">
+                                                            <Binding Path="ShowUserTextBody" />
+                                                            <Binding Path="CanCollapse" ElementName="UserMessageFold" />
+                                                        </MultiBinding>
+                                                    </ToggleButton.IsVisible>
                                                     <Panel>
                                                         <TextBlock Text="{local:UiString '显示完整消息'}" IsVisible="{Binding !IsUserMessageDisclosureOpen}" FontSize="11" />
                                                         <TextBlock Text="{local:UiString '收起消息'}" IsVisible="{Binding IsUserMessageDisclosureOpen}" FontSize="11" />
@@ -265,7 +279,7 @@
                                                            FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                             </StackPanel>
                                         </Border>
-                                        <StackPanel Classes="userMessageActions" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
+                                        <StackPanel Classes="userMessageActions" IsVisible="{Binding ShowScheduledPromptBody}" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
                                             <TextBlock Text="{Binding UserMessageTimestamp}" Classes="muted mono" FontSize="10"
                                                        ToolTip.Tip="{Binding UserMessageTimestampTooltip}" VerticalAlignment="Center" />
                                             <Button Classes="ghost tool metaAction" Click="ForkToEditPrompt" IsVisible="{Binding CanEditPrompt}"
@@ -273,7 +287,7 @@
                                                     AutomationProperties.Name="{local:UiString '在新分叉中编辑'}">
                                                 <local:SymbolIcon Classes="icon" IconKey="WorkSquarePenIcon" Width="12" Height="12" />
                                             </Button>
-                                            <Button Classes="ghost tool metaAction" Click="CopyUserMessage" IsVisible="{Binding CanCopyUserMessage}"
+                                            <Button x:Name="CopyScheduledPrompt" Classes="ghost tool metaAction" Click="CopyUserMessage" IsVisible="{Binding CanCopyUserMessage}"
                                                     ToolTip.Tip="{local:UiString '复制消息'}" AutomationProperties.Name="{local:UiString '复制消息'}">
                                                 <local:SymbolIcon Classes="icon" IconKey="CopyMessageIcon" Width="14" Height="14" />
                                             </Button>

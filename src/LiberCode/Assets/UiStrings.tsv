@@ -2186,3 +2186,4 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 开始录音时锁定本机转写语言。	The local transcription language is fixed when recording starts.
 转写失败，可重试这段录音或丢弃。	Transcription failed. Retry this recording or discard it.
 重试本机转写	Retry local transcription
+定时任务 · {0}	Automation · {0}

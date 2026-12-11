@@ -180,6 +180,8 @@ public sealed record CodexAsyncQuestionItem(string Title, IReadOnlyList<string> 
 
 public sealed record ClaudeChecklistReplacement(string ReplacedTurnId, string ReplacedPlanId, string NewPlanId);
 
+public sealed record ScheduledPromptOrigin(string TaskId, string Title, string ProjectId);
+
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
     string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
@@ -217,6 +219,9 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ClaudeChecklistDetached { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ScheduledPromptOrigin? ScheduledPrompt { get; init; }
 
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }

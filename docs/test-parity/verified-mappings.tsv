@@ -624,7 +624,7 @@ e5177bf64d7c58e2	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 53c64c6f95f14a9b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	859	partial_verified	native timeline smoke and projection	原生工作标题定位测试，未证明相同 inline 延迟输出 seam。
 8383fc3b25e21036	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1089	partial_verified	native timeline smoke and projection	原生有本机引用跳转，无浏览器 screenreader focus 路线。
 b06ad7a42b749e2b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1158	partial_verified	native timeline smoke and projection	原生恢复已存行偏移，精确重开按钮状态未验证。
-a0813ce2ccb686f7	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1196	gap_confirmed		无带任务链接的调度提示折叠行。
+a0813ce2ccb686f7	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1196	verified	native-scheduled-prompt-card	真实本机惰性定时任务在临时双库落盘；重开后默认折起，展开复制未改变的原始提示，按稳定 ID 打开同名任务中的原项，不再次执行，普通同文本消息不折叠。
 11cda2cced16f743	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1220	gap_confirmed		无 incoming peer 单行折叠和搜索。
 6fce470fdd845f2a	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1261	gap_confirmed		无网页 peer 所有权投影。
 598b19489753bc63	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1315	gap_confirmed		无网页截屏上下文注释。

@@ -709,6 +709,11 @@ if (only == "native-composer-dictation-retry")
     ChatControlChecks.NativeComposerDictationRetry();
     return 0;
 }
+if (only == "native-scheduled-prompt-card")
+{
+    ChatControlChecks.NativeScheduledPromptCard();
+    return 0;
+}
 if (only == "native-codex-manual-resume")
 {
     ChatControlChecks.NativeCodexManualResume();
