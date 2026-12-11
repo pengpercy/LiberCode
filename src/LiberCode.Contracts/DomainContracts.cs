@@ -167,6 +167,10 @@ public sealed record TurnActivityItem(
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
 {
+    // Optional: old history snapshots were recorded without a verified size.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? VerifiedSizeBytes { get; init; }
+
     public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
 }
 

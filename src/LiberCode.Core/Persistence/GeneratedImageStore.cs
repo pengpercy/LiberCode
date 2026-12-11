@@ -63,7 +63,8 @@ public static class GeneratedImageStore
         if (bytes.Length is < 45 or > SentAttachmentPresentation.MaximumPreviewBytes || !IsBoundedPng(bytes)) return null;
         using var content = new MemoryStream(bytes, writable: false);
         var descriptor = new ComposerQueueAttachment(Convert.ToHexString(SHA256.HashData(bytes)), "image.png", "image/png", bytes.Length);
-        return await SentAttachmentStore.PersistAsync(snapshotRoot, descriptor, content, token).ConfigureAwait(false);
+        var stored = await SentAttachmentStore.PersistAsync(snapshotRoot, descriptor, content, token).ConfigureAwait(false);
+        return stored with { VerifiedSizeBytes = bytes.LongLength };
     }
 
     private static bool IsLocal(string path) => Path.IsPathFullyQualified(path) &&

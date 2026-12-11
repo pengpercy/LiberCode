@@ -46,6 +46,31 @@ public sealed class T3ReleaseNotesPresentationTests
     }
 
     [Theory]
+    [InlineData("- **Window restore.** Keeps the conversation visible.\n- **Copying.** Keeps a selected fragment.")]
+    [InlineData("- **Window restore.** Keeps the conversation visible.\n\n### Plus 2 more bug fixes and performance improvements.")]
+    [InlineData("- **Window restore.** Keeps the conversation visible.\n\n### Plus 1 more performance improvement.")]
+    [InlineData("**2 bug fixes.**")]
+    public void ModernGeneratedSummariesStillHideTheDuplicateFullChangelog(string summary)
+    {
+        var shown = "**v1.2.4** · 3 changes from 2 contributors\n\n" + summary;
+        var notes = shown + "\n\n<details>\n<summary>Full changelog</summary>\n- Raw duplicate\n</details>\n";
+        Assert.True(shown == ReleaseNotesPresentation.VisibleMarkdown(notes),
+            "The modern generated release summary must not show the duplicate folded changelog.");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("- **Window restore.** Keeps the conversation visible.\n\nA hand-written follow-up.")]
+    [InlineData("- **Window restore.** Keeps the conversation visible.\n\n### Plus 9 more improvements.")]
+    [InlineData("- **Window restore.** Keeps the conversation visible.\n\n### Plus 2 more bug fixes.\n- **Another.** After the generated footer.")]
+    public void AHandAuthoredOrMissingModernSummaryDoesNotHideFoldedNotes(string summary)
+    {
+        var notes = "**v1.2.4** · 3 changes from 2 contributors\n\n" + summary +
+            "\n\n<details>\n<summary>Full changelog</summary>\n- Authored contents\n</details>\n";
+        Assert.Same(notes, ReleaseNotesPresentation.VisibleMarkdown(notes));
+    }
+
+    [Theory]
     [InlineData("# Hand-written notes\n<details>\n<summary>Full changelog</summary>\n- authored\n</details>")]
     [InlineData("<h2>What's Changed</h2><ul><li>Older fix</li><li>Newer fix</li></ul>")]
     [InlineData("- feat: first change\n- fix: second change\n## New Contributors\n- Someone")]

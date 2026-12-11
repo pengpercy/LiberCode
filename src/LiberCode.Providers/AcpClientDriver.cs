@@ -1005,11 +1005,18 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, ttxt.GetString() ?? string.Empty);
                 }
 
-                if (kind == "tool_call" && update.TryGetProperty("title", out var title))
+                // This is a passive label only. Never interpret arguments or claim a rendered page.
+                var canonicalKiroLabel = (kind is "tool_call" or "tool_call_update") && driver == ProviderDriverKind.Kiro &&
+                    WorkField("toolCallId") is { Length: > 0 and <= 512 } &&
+                    update.Field("_meta").Field("kiro").Text("serverName") == "t3-code" &&
+                    update.Field("rawInput").Text("tool_id") == "t3-code::html_render"
+                    ? "t3-code.html_render" : null;
+                if (kind == "tool_call" && (canonicalKiroLabel is not null || WorkField("title") is not null))
                 {
                     if (WorkField("kind") == "search")
                         searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
-                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, title.GetString() ?? "tool", title.GetString(),
+                    var title = canonicalKiroLabel ?? WorkField("title");
+                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, title ?? "tool", title,
                         ActivityId: WorkField("toolCallId"), Activity: WorkKind());
                 }
 
@@ -1036,8 +1043,8 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         ? update.Field("rawOutput").Field("exit_code") : default;
                     int? commandExitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var exitCode)
                         ? exitCode : null;
-                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
-                        Detail: searchOutput ?? commandOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
+                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, canonicalKiroLabel ?? WorkField("title") ?? "",
+                        ToolName: canonicalKiroLabel, Detail: searchOutput ?? commandOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
                         ToolFailed: status.GetString() is "failed" or "cancelled" || commandExitCode is not null and not 0)
                     {
                         CommandExitCode = commandExitCode,

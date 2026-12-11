@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
+using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 using Xunit;
 
@@ -34,6 +36,45 @@ public sealed class CodexGeneratedImageTests
         BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(16, 4), uint.MaxValue);
         await File.WriteAllBytesAsync(nativePath, png);
         Assert.Null(await fixture.Snapshot(nativePath));
+    }
+
+    [Fact]
+    public async Task GeneratedImageSizeSurvivesRestartAndRejectsATruncatedSnapshot()
+    {
+        using var fixture = new ImageFixture();
+        const string encoded = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwCLn2HwAEbAJamnjzzQAAAABJRU5ErkJggg==";
+        var root = Path.Combine(fixture.Home, "snapshots");
+        var database = Path.Combine(fixture.Home, "workspace.db");
+        var png = Convert.FromBase64String(encoded);
+        var snapshot = await GeneratedImageStore.SnapshotInlinePngAsync(encoded, root, CancellationToken.None);
+        Assert.NotNull(snapshot);
+        var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
+        string id;
+        using (var store = new SqliteOrchestrationEngine(database))
+        {
+            id = store.CreateThread("fixture", "Fixture", "Thread", model).ThreadId;
+            store.AppendTurn(id, "draw", "done", model,
+                activities: [new("image", ActivityKind.Tool, "Generated image", "", DateTimeOffset.UtcNow.ToString("O"),
+                    Lifecycle: TurnActivityLifecycle.Completed, GeneratedImage: snapshot)]);
+        }
+
+        using var reopened = new SqliteOrchestrationEngine(database);
+        var turn = Assert.Single(reopened.GetThread(id)!.Turns);
+        var saved = Assert.Single(turn.Activities!).GeneratedImage;
+        Assert.Equal(snapshot, saved);
+        var completed = Assert.Single(reopened.GetEvents(id), item => item.EventType == "turn.completed");
+        using var eventData = JsonDocument.Parse(completed.PayloadJson);
+        var eventImage = eventData.RootElement.GetProperty("activities")[0].GetProperty("generatedImage");
+        Assert.Equal(png.LongLength, eventImage.GetProperty("verifiedSizeBytes").GetInt64());
+        Assert.DoesNotContain(encoded, completed.PayloadJson);
+        Assert.Equal(SentAttachmentStatus.Available, SentAttachmentPresentation.Inspect(saved!, root).Status);
+
+        // Leave the structure/header recognisable but lose its trailing bytes.
+        await File.WriteAllBytesAsync(snapshot.FilePath, png[..^8]);
+        Assert.Equal(SentAttachmentStatus.Unavailable, SentAttachmentPresentation.Inspect(saved!, root).Status);
+        Assert.False(SentAttachmentPresentation.TryOpenRaster(saved!, root, out _));
+        Assert.Equal(png[..^8], await File.ReadAllBytesAsync(snapshot.FilePath));
+        Assert.Equal(snapshot, Assert.Single(Assert.Single(reopened.GetThread(id)!.Turns).Activities!).GeneratedImage);
     }
 
     [Fact]
