@@ -317,6 +317,32 @@ public sealed class ProjectParityTests : IDisposable
         else Assert.Empty(visible);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LegacyWorktreeKeepsAnExplicitlyUnbornCheckout(bool hasZeroHead)
+    {
+        var repo = Directory.CreateDirectory(Path.Combine(_root, "brand new checkout")).FullName;
+        await GitAsync(repo, "init", "-qb", "initial");
+        var root = (await new GitWorkspaceService().GetRepositoryRootAsync(repo))!;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (args.Contains("worktree") && args.Contains("list"))
+            {
+                if (args.Contains("-z")) return (129, "", "error: unknown switch `z'\n");
+                var head = hasZeroHead ? $"HEAD {new string('0', 40)}\n" : "";
+                return (0, $"worktree {root}\n{head}branch refs/heads/initial\nunborn\n\n", "");
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var shown = await new WorktreeManager(machine).ListAsync(repo, timeout.Token);
+        Assert.True(shown is [{ Branch: "initial" }] && machine.SamePath(root, shown[0].Path),
+            "An explicit unborn property retains the checkout without requiring a commit.");
+        Assert.Equal(hasZeroHead ? new string('0', 40) : null, shown[0].HeadSha);
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+    }
+
     [Fact]
     public async Task ManagedWorktreeUsesTheExactCustomBranchAndDoesNotRenameOnCollision()
     {

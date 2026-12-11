@@ -569,7 +569,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         string? path = null;
         string? head = null;
         string? branch = null;
-        bool bare = false, prunable = false, detached = false, malformed = false;
+        bool bare = false, prunable = false, detached = false, unborn = false, malformed = false;
 
         void Flush()
         {
@@ -577,11 +577,14 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             // Never salvage individual fields from a malformed legacy record.
             if (path is not null && (!legacy || !malformed && _machine.IsAbsolute(path) &&
                 !path.Any(char.IsControl) && !path.Contains('\uFFFD') &&
-                (bare || head is { Length: 40 or 64 } && head.All(char.IsAsciiHexDigit) &&
-                    (branch is not null || detached))))
+                (bare || (unborn
+                    ? !detached && branch is { Length: > 0 } && (head is null ||
+                        head is { Length: 40 or 64 } && head.All(c => c == '0'))
+                    : head is { Length: 40 or 64 } && head.All(char.IsAsciiHexDigit) &&
+                        (branch is not null || detached)))))
                 entries.Add(new(new GitWorktreeEntry(path, branch, head), bare, prunable));
             path = head = branch = null;
-            bare = prunable = detached = malformed = false;
+            bare = prunable = detached = unborn = malformed = false;
         }
 
         foreach (var field in stdout.Split(legacy ? '\n' : '\0'))
@@ -609,6 +612,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
                 branch = reference.StartsWith(heads, StringComparison.Ordinal) ? reference[heads.Length..] : reference;
             }
             else if (trimmed == "detached") detached = true;
+            else if (trimmed == "unborn") unborn = true;
             else if (trimmed != "locked" && !trimmed.StartsWith("locked ", StringComparison.Ordinal)) malformed = true;
         }
         Flush();
