@@ -101,6 +101,9 @@ public sealed partial class ProviderSetup
             await foreach (var item in ExecutePiCompactAsync(rpc, route!, instructions, ct)) yield return item;
             yield break;
         }
+        var composedPrompt = request.ExpandPiSkillReferences && request.Launch is { Remote: null } admitted &&
+            Path.IsPathFullyQualified(admitted.Executable) && request.Command is null && request.TrailingCommandText is null
+                ? await ExpandPiLocalSkillsAsync(rpc, request.Prompt, ct) : request.Prompt;
         NativeSteerTurnIdentity? activeIdentity = route?.NativeId is { } storedId && request.NativeSteerRunId is { } runId &&
             runId != Guid.Empty && request.RegisterNativeSteer is not null && request.PiSessionScope is not null
             ? new(runId, storedId, runId.ToString("N")) : null;
@@ -122,7 +125,7 @@ public sealed partial class ProviderSetup
             var bytes = await File.ReadAllBytesAsync(image.FilePath, ct);
             images.Add(PiImagePresentation(bytes, image.MimeType));
         }
-        var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
+        var prompt = ProviderAttachmentInput.WithFilePaths(composedPrompt, files.Where(file => !file.IsImage));
         yield return new(ProviderStreamEventKind.PermissionNotice, "Pi 会显示扩展发出的确认请求。其他操作由 Pi 的原生规则管理。");
         await SendFrameAsync("{\"id\":\"prompt\",\"type\":\"prompt\",\"message\":" + Quote(prompt) + ",\"images\":[" + string.Join(',', images) + "]}", ct);
         NativeSteerLease? registered = null;

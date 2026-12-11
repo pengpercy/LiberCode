@@ -415,7 +415,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task<(string Prompt, string? Command, string? Arguments, string? TrailingCommandText)> ResolveComposerDispatchAsync(
-        ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct)
+        ComposerSubmission submission, ProviderInstanceInfo provider, string directory, CancellationToken ct, bool expandPiSkills = false)
     {
         var prompt = submission.Text;
         if (!submission.IsAgentWake && submission.ProviderId == provider.InstanceId &&
@@ -424,6 +424,8 @@ public sealed partial class MainWindowViewModel
             return (prompt, "compact", instructions, null);
         var hasCommand = ComposerSlashCommands.TryParseLeading(prompt, out var slash) &&
             !ComposerSlashCommands.IsReservedProviderCommand(slash.Name);
+        if (expandPiSkills && (!hasCommand || slash.Name.StartsWith("skill:", StringComparison.Ordinal)))
+            return (prompt, null, null, null);
         if (submission.ProviderId != provider.InstanceId || !hasCommand && !prompt.Any(IsCurrencyPrefix))
             return (prompt, null, null, null);
         // Queued drafts retain input, not authority to run a command from an
@@ -433,6 +435,7 @@ public sealed partial class MainWindowViewModel
         if (hasCommand && actions.Any(action => !action.IsSkill && action.Name == slash.Name) &&
             !actions.Any(action => action.IsSkill && action.Name.Equals(slash.Name, StringComparison.OrdinalIgnoreCase)))
             return (prompt, slash.Name, slash.Arguments, null);
+        if (expandPiSkills) return (prompt, null, null, null);
 
         var separator = prompt.AsSpan().IndexOfAny(" \t\n\r");
         var first = separator < 0 ? prompt : prompt[..separator];

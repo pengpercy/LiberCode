@@ -9820,7 +9820,7 @@ d9c18c422f1ef5cd	packages/provider-pi/src/server/mcpExtensionSource.test.ts	361	
 4ee42e895879fb1c	packages/provider-pi/src/server/mcpExtensionSource.test.ts	551	gap_confirmed		本机未接入 T3 Pi tool discovery gateway，无法在发现公开且执行仍受控两段分别验证。
 cdf5511202dff13a	packages/provider-pi/src/server/mcpExtensionSource.test.ts	613	partial_verified		本机可显示扩展确认描述；未运行 T3 长输入只显示片段时确认身份仍覆盖完整差异的合同。
 c4e390fe4cd1df62	packages/provider-pi/src/server/mcpExtensionSource.test.ts	689	gap_confirmed		本机有原生输入长度控制；无 T3 针对 Pi 扩展的上下文使用上限且保留工具及对话的同一行为。
-aec94fe82faa9b8b	packages/provider-pi/src/server/mcpExtensionSource.test.ts	714	gap_confirmed		本机发送 Pi prompt 及附件，不额外由 T3 MCP 扩展将已选技能各加载一次并保留正文布局。
+aec94fe82faa9b8b	packages/provider-pi/src/server/mcpExtensionSource.test.ts	714	verified	PiSelectedSkillInputTests.LocalPiLoadsRegisteredSkillsOnceWithoutChangingInputOrImage	合成 Pi 本机协议与真实临时注册文件，两份选中技能正文各一次、相对根目录正确、原始全文及缩进保留，同一张图的字节和 MIME 未变。范围限本机已授权 provider 请求，不声称 Composer UI 或远端配置完整等价。
 12fc754f72ac325c	packages/provider-pi/src/server/mcpExtensionSource.test.ts	740	partial_verified		本机识别少量原生 Pi 命令并将普通内容交给原生进程；未验证 T3 扩展保留未知技能引用和 native skill 命令的组合。
 f07dd6488dcf95d6	apps/server/src/orchestration-v2/ProjectionStore.test.ts	958	partial_verified		本机 SQLite 提供按线程读取的接口；未验证 T3 控制投影读取窄记录及 prompt 时完全不压缩。
 5a3fcf2507710063	apps/server/src/orchestration-v2/ProjectionStore.test.ts	1688	partial_verified		本机队列按 claim 和终态保护顺序；未覆盖 T3 SQL readiness 跳过 held 而不超越 active run 的多状态谓词。

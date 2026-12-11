@@ -92,6 +92,7 @@ public sealed record ProviderTurnRequest(
     MuseMissingSessionRecovery? MuseRecovery = null)
 {
     public bool ImportedNativeSession { get; init; }
+    public bool ExpandPiSkillReferences { get; init; }
     public CodexManualResumeAnchor? ManualCodexResume { get; init; }
     public Func<bool>? ConfirmManualCodexResume { get; init; }
 }

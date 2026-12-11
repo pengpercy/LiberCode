@@ -404,8 +404,11 @@ public sealed partial class MainWindowViewModel
             // remote registration before any further provider-specific work.
             RequireExecutionRoute(thread, selection, currentRoute.Route);
             // Incoming and externally triggered text is a message, not authorization to run a local composer command.
+            var expandPiSkills = selection.Driver == ProviderDriverKind.Pi && launch.Remote is null &&
+                Path.IsPathFullyQualified(launch.Executable) && inbound is null && delegatedTask is null &&
+                !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ProviderId == provider.InstanceId;
             var (input, command, arguments, trailingCommandText) = inbound is null && !externallyTriggeredSchedule
-                ? await ResolveComposerDispatchAsync(submission, provider, directory, token)
+                ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills)
                 : (submission.Text, null, null, null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
@@ -644,6 +647,7 @@ public sealed partial class MainWindowViewModel
                 PiSessionScope: usingManagedPi ? scope : null,
                 MuseRecovery: museRecovery)
             {
+                ExpandPiSkillReferences = expandPiSkills,
                 ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
                     checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
                 ManualCodexResume = manualResume?.Anchor,
