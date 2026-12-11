@@ -259,7 +259,7 @@ public sealed partial class MainWindowViewModel
         if (!finishedAsOwner) return ThreadStatus.Interrupted;
         RefreshUsageLimitBanner();
         InvalidateUsageLimitRecovery();
-        if (!_hostLifetime.IsCancellationRequested)
+        if (!_hostLifetime.IsCancellationRequested && submission.ExplicitClaudeCompactionOffer is null)
         {
             var stopped = run.IsCancellationRequested || status == ThreadStatus.Interrupted;
             if (stopped && resumeAfterStop && (!nativeResumeRefused || submission.ManualCodexResume is null))
@@ -479,9 +479,12 @@ public sealed partial class MainWindowViewModel
             var localClaudeSkills = selection.Driver == ProviderDriverKind.Claude && launch.Remote is null &&
                 Path.IsPathFullyQualified(launch.Executable) && inbound is null && delegatedTask is null &&
                 !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ProviderId == provider.InstanceId;
-            var (input, command, arguments, trailingCommandText, claudeSkillAttachmentContext) = inbound is null && !externallyTriggeredSchedule
-                ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills, localClaudeSkills)
-                : (submission.Text, null, null, null, false);
+            var explicitClaudeCompaction = submission.ExplicitClaudeCompactionOffer;
+            var (input, command, arguments, trailingCommandText, claudeSkillAttachmentContext) =
+                explicitClaudeCompaction is not null ? ("/compact", null, null, null, false) :
+                inbound is null && !externallyTriggeredSchedule
+                    ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills, localClaudeSkills)
+                    : (submission.Text, null, null, null, false);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
@@ -545,7 +548,7 @@ public sealed partial class MainWindowViewModel
                 scope = ProviderSetup.MuseNativeResumeScope(scope, launch, thread.RuntimeMode, thread.InteractionMode, directory) ??
                     throw new InvalidOperationException("无法确认原会话可续接，未发送消息，也未新建会话。");
             OrchestratorPipe? runPipe = null;
-            var orchestrator = usingAcpPreview || externallyTriggeredSchedule || manualResume is not null
+            var orchestrator = usingAcpPreview || externallyTriggeredSchedule || manualResume is not null || explicitClaudeCompaction is not null
                 ? null : CreateOrchestrator(thread, turn.TurnId, selection, directory, launch, token, out runPipe);
             using var pipe = runPipe;
             canAnchorUsageLimit = canResume && endpointReady && !usingOpenCodeServer && !usingMuseNative && launch.Remote is null && inbound is null && delegatedTask is null &&
@@ -610,6 +613,13 @@ public sealed partial class MainWindowViewModel
                 : usageRetry is { Anchor: { } retryAnchor }
                 ? new ProviderHandoff(retryAnchor.SessionId, null, null)
                 : ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
+            if (explicitClaudeCompaction is { } compact &&
+                (!canResume || !endpointReady || launch.Remote is not null || fresh || inbound is not null ||
+                 delegatedTask is not null || externallyTriggeredSchedule || submission.IsAgentWake ||
+                 attachments.Count != 0 || submission.ReplyTo is not null || compact.Scope != scope ||
+                 handoff.NativeSessionId != compact.Snapshot.NativeSessionId || handoff.Context is not null ||
+                 !OwnsClaudeCompactionIntent(compact, selection)))
+                throw new InvalidOperationException(UiText.T("无法确认原 Claude 会话，未发送压缩命令。"));
             if (!fresh && canResume && handoff.NativeSessionId is null &&
                 ProviderHandoffPlanner.HasKnownExactSession(contextHistory, scope))
             {
@@ -708,7 +718,8 @@ public sealed partial class MainWindowViewModel
             token.ThrowIfCancellationRequested();
             // Live stdio/ACP alone is not proof that the provider accepts guidance.
             // Pi only opts in for a scoped compact command on a verified native session.
-            if (manualResume is null && (selection.Driver is (ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Antigravity) ||
+            if (manualResume is null && explicitClaudeCompaction is null &&
+                (selection.Driver is (ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Antigravity) ||
                  usingManagedPi && command != "compact" && handoff.NativeSessionId is not null) && launch.Remote is null &&
                 inbound is null && delegatedTask is null && !submission.IsAgentWake && !externallyTriggeredSchedule)
             {
@@ -728,7 +739,7 @@ public sealed partial class MainWindowViewModel
                 usingManagedPi ? _providerSetup.PiSessionStorageRoot() : null,
                 attachments, command, arguments, trailingCommandText, handoff.NativeSessionId, orchestrator,
                 IsDelegated: delegatedTask is not null || inbound?.EnforceLimits == true,
-                AdditionalWorkingDirectories: additionalDirectories,
+                AdditionalWorkingDirectories: explicitClaudeCompaction is null ? additionalDirectories : null,
                 ConversationOwnerId: id,
                 CodexThreadReuseScope: selection.Driver == ProviderDriverKind.Codex ? scope : null,
                 NativeSteerRunId: nativeFollowUpOwner?.TurnId,
@@ -737,7 +748,7 @@ public sealed partial class MainWindowViewModel
                     steerOwner.Register(registration);
                     NotifyNativeSteerAvailability(id);
                 },
-                RequireExactResume: manualResume is not null || usageRetry is not null ||
+                RequireExactResume: explicitClaudeCompaction is not null || manualResume is not null || usageRetry is not null ||
                     (managedAntigravity || usingMuseNative) && handoff.NativeSessionId is not null ||
                     usingManagedPi && command == "compact",
                 CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null,
@@ -748,6 +759,10 @@ public sealed partial class MainWindowViewModel
                 ExplicitCodexStop = queuedCodexStop?.Token ?? default,
                 SetCodexQueuedStopAvailable = queuedCodexStop is null ? null : queuedCodexStop.SetAvailable,
                 ClaudeSkillAttachmentContext = claudeSkillAttachmentContext,
+                ExplicitClaudeCompaction = explicitClaudeCompaction is not null,
+                ConfirmExplicitClaudeCompaction = explicitClaudeCompaction is not { } capturedCompact ? null :
+                    () => OwnsProviderRun(id, run) && !token.IsCancellationRequested &&
+                        OwnsClaudeCompactionIntent(capturedCompact, selection),
                 ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
                     checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
                 ManualCodexResume = manualResume?.Anchor,
@@ -778,6 +793,9 @@ public sealed partial class MainWindowViewModel
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
                 var ownsRun = OwnsProviderRun(id, run);
+                if (ownsRun && explicitClaudeCompaction is { } compactTurn && evt.Kind == ProviderStreamEventKind.Completed &&
+                    (evt.ClaudeCompaction is not { } receipt || receipt.NativeSessionId != compactTurn.Snapshot.NativeSessionId))
+                    throw new InvalidOperationException(UiText.T("未收到 Claude 的本机压缩确认，草稿尚未发送。"));
                 if (!providerClock.ObserveProviderEvent(evt.Kind == ProviderStreamEventKind.Completed, token, ownsRun))
                 {
                     if (evt.Kind == ProviderStreamEventKind.ApprovalRequired)

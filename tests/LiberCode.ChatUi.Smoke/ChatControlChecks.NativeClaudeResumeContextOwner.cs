@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeClaudeResumeContextOwner()
+    internal static void NativeClaudeResumeContextOwner(bool testCompact = false)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/bin/false")) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -26,7 +26,7 @@ internal static partial class ChatControlChecks
             store.WriteSetting("project.location:" + project, folder.FullName);
             var a = store.CreateThread(project, "Fixture", "A has stale native context", selection);
             var b = store.CreateThread(project, "Fixture", "B owns different native context", selection);
-            var driver = new ClaudeContextOwnerFixture(a.ThreadId, b.ThreadId);
+            var driver = new ClaudeContextOwnerFixture(a.ThreadId, b.ThreadId, testCompact);
             var workspace = new MainWindowViewModel(store);
             var type = typeof(MainWindowViewModel);
             var router = (ProviderRouter)type.GetField("_providerRouter", hidden)!.GetValue(workspace)!;
@@ -59,6 +59,59 @@ internal static partial class ChatControlChecks
                     contextProperty?.GetValue(execution) is ClaudeContextSnapshot
                     { NativeSessionId: ClaudeContextOwnerFixture.SessionA, UsedTokens: 293611 },
                     "the real settled turn retains exact typed SDK context, never a billing total");
+
+                if (testCompact)
+                {
+                    ExerciseCompact(a.ThreadId, false, 2);
+                    Go(b.ThreadId);
+                    Send("Write B's independent stale fixture reply");
+                    Await(() => !workspace.IsActiveThreadRunning && store.GetThread(b.ThreadId)!.Turns.Count == 1 &&
+                        store.GetThread(b.ThreadId)!.Turns[0].Execution?.ClaudeContext?.NativeSessionId ==
+                            ClaudeContextOwnerFixture.SessionB, "B settles its own exact stale native context");
+                    ExerciseCompact(b.ThreadId, true, 4);
+                    return;
+                }
+
+                void ExerciseCompact(string id, bool acknowledged, int expectedCalls)
+                {
+                    const string draft = "Keep this authored draft, reply and attachment";
+                    var original = store.GetThread(id)!.Turns.Single();
+                    using var bytes = new MemoryStream("retained attachment bytes"u8.ToArray());
+                    var attachment = Task.Run(() => ComposerAttachment.ReadAsync("unsent.txt", bytes)).GetAwaiter().GetResult();
+                    workspace.ComposerText = draft;
+                    var reply = new TurnReplyReference(id, original.TurnId, "Offline fixture response");
+                    workspace.ReplyDraft = reply;
+                    workspace.Attachments.Add(attachment);
+                    // The attachment changes Composer height before pointer coordinates are sampled.
+                    Pump(180);
+                    Await(OfferVisible, "the exact stale session is eligible for explicit compaction");
+                    Button? Control(string name) => composer.FindControl<Button>(name);
+                    var offer = Control("CompactHistoryButton");
+                    Require(offer is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                        "the stale Composer exposes an explicit Compact action");
+                    Click(window, offer!);
+                    Await(() => Control("ConfirmCompactHistoryButton") is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                        "the actual Composer exposes a separate confirmation");
+                    Require(driver.Calls == expectedCalls - 1, "opening confirmation never sends to the provider");
+                    Click(window, Control("CancelCompactHistoryButton")!);
+                    Require(Control("ConfirmCompactHistoryButton") is not { IsEffectivelyVisible: true } &&
+                        driver.Calls == expectedCalls - 1, "cancelling confirmation cannot dispatch compaction");
+                    Click(window, offer!);
+                    Await(() => Control("ConfirmCompactHistoryButton") is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+                        "the user may explicitly reopen their cancelled confirmation");
+                    Click(window, Control("ConfirmCompactHistoryButton")!);
+                    var status = acknowledged ? ThreadStatus.Completed : ThreadStatus.Failed;
+                    var localized = (string)type.Assembly.GetType("LiberCode.ViewModels.UiText")!
+                        .GetMethod("T", BindingFlags.Public | BindingFlags.Static, [typeof(string)])!.Invoke(null,
+                            [acknowledged ? "Claude 已确认压缩上下文。草稿尚未发送。" : "未确认 Claude 已完成压缩。草稿尚未发送。"])!;
+                    Await(() => driver.Calls == expectedCalls && !workspace.IsActiveThreadRunning &&
+                        store.GetThread(id)!.Turns.Last().Execution?.Status == status && workspace.AttachmentFeedback == localized,
+                        "only an acknowledged explicit compaction settles successfully and shows its exact outcome");
+                    Require(workspace.ComposerText == draft && workspace.ReplyDraft == reply &&
+                        ReferenceEquals(workspace.Attachments.Single(), attachment) &&
+                        store.GetThread(id)!.Turns.Count == 2 && store.ReadComposerQueue().Count == 0,
+                        "standalone compaction preserves the draft, reply and attachment and never queues or automatically sends");
+                }
 
                 const string unsent = "Keep my new draft with the original conversation";
                 workspace.ComposerText = unsent;
@@ -126,6 +179,8 @@ internal static partial class ChatControlChecks
                 }
                 void Go(string id)
                 {
+                    // Terminal settlement can move a row between sidebar shelves.
+                    Pump(180);
                     var row = sidebar.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
                         button.Classes.Contains("threadRow") && button.DataContext is ThreadRow data && data.Thread.ThreadId == id);
                     Click(window, row, settleMs: 260);
@@ -148,7 +203,7 @@ internal static partial class ChatControlChecks
         }
     }
 
-    private sealed class ClaudeContextOwnerFixture(string a, string b) : IStreamingProviderDriver
+    private sealed class ClaudeContextOwnerFixture(string a, string b, bool testCompact) : IStreamingProviderDriver
     {
         public const string SessionA = "70cd36ea-804c-4d12-aaa1-cee2312067e8";
         public const string SessionB = "70cd36ea-804c-4d12-aaa1-cee2312067e9";
@@ -170,6 +225,19 @@ internal static partial class ChatControlChecks
             Require(isA || request.ConversationOwnerId == b, "only an exact fixture owner may produce a context observation");
             var session = isA ? SessionA : SessionB;
             yield return new(ProviderStreamEventKind.SessionIdentity, session);
+            if (testCompact && request.Prompt == "/compact")
+            {
+                Require(request.ExplicitClaudeCompaction && request.RequireExactResume &&
+                    request.ResumeSessionId == session && request.Command is null &&
+                    request.CommandArguments is null && request.TrailingCommandText is null &&
+                    (request.Attachments is null or { Count: 0 }) && (request.GetType().GetProperty("ConfirmExplicitClaudeCompaction")?.GetValue(request) as Func<bool>)?.Invoke() == true,
+                    "only a confirmed standalone bare command may reach the exact native owner; never draft data");
+                yield return new(ProviderStreamEventKind.Completed, "Offline compaction wire")
+                {
+                    ClaudeCompaction = isA ? null : new(session, "fab09942-454d-4dfe-b4ec-97ca21014065", 1192)
+                };
+                yield break;
+            }
             if (isA && Interlocked.Increment(ref _aCalls) == 2)
             {
                 Require(request.ResumeSessionId == SessionA, "the busy attempt actually resumes A's exact native identity");
@@ -179,9 +247,10 @@ internal static partial class ChatControlChecks
 
             // Same root assistant payload fields as ClaudeTokenAccountingTests.NativeMainAssistantWindow...
             // Age only the clock; the typed token amount and TTL must come from the real SDK parser.
-            var wire = isA
+            var wire = isA || testCompact
                 ? """{"type":"assistant","session_id":"70cd36ea-804c-4d12-aaa1-cee2312067e8","message":{"content":[],"usage":{"input_tokens":1000000,"output_tokens":999,"cache_creation":{"ephemeral_1h_input_tokens":300,"ephemeral_5m_input_tokens":200},"iterations":[{"type":"message","input_tokens":4,"output_tokens":3},{"type":"message","input_tokens":10,"cache_creation_input_tokens":100000,"cache_read_input_tokens":193000,"output_tokens":601},{"type":"advisor","input_tokens":800000,"output_tokens":800000}]}}}"""
                 : """{"type":"assistant","session_id":"70cd36ea-804c-4d12-aaa1-cee2312067e9","message":{"content":[],"usage":{"input_tokens":12000,"output_tokens":400}}}""";
+            if (testCompact && !isA) wire = wire.Replace(SessionA, SessionB, StringComparison.Ordinal);
             using var json = JsonDocument.Parse(wire);
             var parser = typeof(ClaudeCliDriver).Assembly.GetType("LiberCode.Providers.ClaudeTokenAccounting")!
                 .GetMethod("Context", BindingFlags.Static | BindingFlags.NonPublic)!;

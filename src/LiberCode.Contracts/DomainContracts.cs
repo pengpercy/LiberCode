@@ -297,3 +297,5 @@ public sealed record ModelFavorite(string ProviderInstanceId, string ModelId);
 public partial class LiberCodeJsonContext : JsonSerializerContext;
 
 public sealed record ClaudeContextSnapshot(string NativeSessionId, long UsedTokens, TimeSpan? PromptCacheTtl, DateTimeOffset ObservedAt);
+
+public sealed record ClaudeCompactionReceipt(string NativeSessionId, string NativeBoundaryId, long? PostTokens);

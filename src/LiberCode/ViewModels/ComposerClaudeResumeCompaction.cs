@@ -12,6 +12,10 @@ public sealed record ClaudeResumeContextOffer(string ThreadId, string ProviderIn
 public sealed partial class MainWindowViewModel
 {
     private ClaudeResumeContextOffer? _claudeResumeContext;
+    private ClaudeResumeContextOffer? _pendingClaudeCompaction;
+    public ClaudeResumeContextOffer? PendingClaudeCompaction => _pendingClaudeCompaction;
+    public bool HasPendingClaudeCompaction => _pendingClaudeCompaction is not null;
+    public bool CanReviewClaudeCompaction => _claudeResumeContext is not null && !HasPendingClaudeCompaction;
     private readonly Dictionary<string, (string Provider, string Scope, string Session)> _keptClaudeHistory =
         new(StringComparer.Ordinal);
 
@@ -37,8 +41,71 @@ public sealed partial class MainWindowViewModel
         var current = ReadClaudeResumeContext();
         if (_claudeResumeContext == current) return;
         _claudeResumeContext = current;
+        if (_pendingClaudeCompaction is not null && _pendingClaudeCompaction != current)
+            SetPendingClaudeCompaction(null);
         OnPropertyChanged(nameof(ClaudeResumeCompaction));
         OnPropertyChanged(nameof(HasClaudeResumeCompactionOffer));
+        OnPropertyChanged(nameof(CanReviewClaudeCompaction));
+    }
+
+    private void SetPendingClaudeCompaction(ClaudeResumeContextOffer? offer)
+    {
+        _pendingClaudeCompaction = offer;
+        OnPropertyChanged(nameof(PendingClaudeCompaction));
+        OnPropertyChanged(nameof(HasPendingClaudeCompaction));
+        OnPropertyChanged(nameof(CanReviewClaudeCompaction));
+    }
+
+    [RelayCommand]
+    private void ReviewCompactClaudeHistory(ClaudeResumeContextOffer? offer)
+    {
+        if (offer is not null && offer == _claudeResumeContext && offer == ReadClaudeResumeContext())
+            SetPendingClaudeCompaction(offer);
+    }
+
+    [RelayCommand]
+    private void CancelCompactClaudeHistory() => SetPendingClaudeCompaction(null);
+
+    [RelayCommand]
+    private async Task ConfirmCompactClaudeHistoryAsync(ClaudeResumeContextOffer? offer)
+    {
+        if (offer is null || offer != _pendingClaudeCompaction || offer != ReadClaudeResumeContext() ||
+            ActiveThread is not { } thread || CurrentSelection() is not { Driver: ProviderDriverKind.Claude } selection ||
+            !OwnsClaudeCompactionIntent(offer, selection))
+            return;
+        SetPendingClaudeCompaction(null);
+        AttachmentFeedback = "";
+        var submission = new ComposerSubmission("/compact", [], selection.InstanceId, [])
+        {
+            ExplicitClaudeCompactionOffer = offer,
+            SuppressAutomaticContinuation = true,
+            SuppressAutomaticWorkspaceRestore = true
+        };
+        var status = await RunProviderTurnsAsync(thread, submission, [selection]);
+        if (ActiveThread?.ThreadId == offer.ThreadId && _composerDraftVisit == offer.Visit)
+            AttachmentFeedback = UiText.T(status == ThreadStatus.Completed
+                ? "Claude 已确认压缩上下文。草稿尚未发送。"
+                : "未确认 Claude 已完成压缩。草稿尚未发送。");
+    }
+
+    private bool OwnsClaudeCompactionIntent(ClaudeResumeContextOffer offer, ModelSelection selection)
+    {
+        if (IsOrchestrationClosing || ActiveThread is not { } active || active.ThreadId != offer.ThreadId ||
+            _composerDraftVisit != offer.Visit || CurrentSelection() != selection ||
+            selection.Driver != ProviderDriverKind.Claude || selection.InstanceId != offer.ProviderInstanceId)
+            return false;
+        try
+        {
+            var latest = _engine.GetThread(offer.ThreadId)?.Turns.LastOrDefault(turn => turn.Execution is { Started: true })?.Execution;
+            return latest is { Status: ThreadStatus.Completed, NativeSessionConfirmed: true } &&
+                latest.SessionScope == offer.Scope && latest.SessionId == offer.Snapshot.NativeSessionId &&
+                latest.Selection.Driver == selection.Driver && latest.Selection.InstanceId == selection.InstanceId &&
+                latest.ClaudeContext == offer.Snapshot && IsCurrentClaudeResumeScope(active, selection, offer.Scope);
+        }
+        catch (System.Data.Common.DbException)
+        {
+            return false;
+        }
     }
 
     [RelayCommand]
@@ -46,6 +113,7 @@ public sealed partial class MainWindowViewModel
     {
         // A button from a prior visit cannot refuse a newer visit's offer, even after A→B→A.
         if (offer is null || offer != _claudeResumeContext || offer != ReadClaudeResumeContext()) return;
+        SetPendingClaudeCompaction(null);
         _keptClaudeHistory[offer.ThreadId] = (offer.ProviderInstanceId, offer.Scope, offer.Snapshot.NativeSessionId);
         RefreshClaudeResumeContext();
     }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
@@ -146,6 +147,84 @@ public sealed class ClaudeTokenAccountingTests
             var saved = Assert.Single(reopened.GetThread(threadId)!.Turns).Execution;
             Assert.Equal(snapshot, saved!.ClaudeContext);
             Assert.Equal(Session, saved.SessionId);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("exact", true)]
+    [InlineData("exact-no-count", true)]
+    [InlineData("missing", false)]
+    [InlineData("foreign", false)]
+    [InlineData("child", false)]
+    [InlineData("failed", false)]
+    [InlineData("authorization-lost", false)]
+    public async Task ExplicitClaudeCompactionRequiresTheExactNativeBoundary(string scenario, bool confirmed)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string boundaryId = "70cd36ea-804c-4d12-aaa1-cee2312067ea";
+        var root = Directory.CreateTempSubdirectory("libercode-claude-compact-");
+        try
+        {
+            var scope = scenario == "foreign" ? Foreign : Session;
+            var childField = scenario == "child" ? ",\"parent_tool_use_id\":\"child\"" : "";
+            var metadata = scenario == "exact-no-count" ? "\"trigger\":\"manual\"" : "\"trigger\":\"manual\",\"post_tokens\":12345";
+            var boundary = scenario == "missing" ? ":" : $$$$"""printf '%s\n' '{"type":"system","subtype":"compact_boundary","uuid":"{{{{boundaryId}}}}","session_id":"{{{{scope}}}}"{{{{childField}}}},"compact_metadata":{ {{{{metadata}}}} }}'""";
+            var outcome = scenario == "failed" ? "true" : "false";
+            var binary = await ExecutableFixture.WriteAsync(Path.Combine(root.FullName, "claude-fixture"), $$$$"""
+                #!/bin/sh
+                [ "$CLAUDE_CONFIG_DIR" = "$PWD" ] || exit 12
+                resume=
+                previous=
+                for arg in "$@"; do
+                  if [ "$previous" = "--resume" ]; then resume="$arg"; fi
+                  previous="$arg"
+                done
+                [ "$resume" = '{{{{Session}}}}' ] || exit 13
+                IFS= read -r init || exit 2
+                printf '%s\n' '{"type":"system","subtype":"init","session_id":"{{{{Session}}}}"}'
+                printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"libercode-initialize","response":{}}}'
+                IFS= read -r prompt || exit 3
+                printf '%s\n' "$prompt" > "$CLAUDE_CONFIG_DIR/compact-wire.ndjson"
+                printf '%s\n' '{"type":"system","subtype":"status","status":"compacting","session_id":"{{{{Session}}}}"}'
+                {{{{boundary}}}}
+                printf '%s\n' '{"type":"result","subtype":"success","is_error":{{{{outcome}}}},"session_id":"{{{{Session}}}}","result":"Compact-looking success","usage":{"input_tokens":1,"output_tokens":1}}'
+                """);
+            using var driver = new ClaudeCliDriver();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var grants = 0;
+            var events = await ExecutableFixture.RunAsync(async () =>
+            {
+                var received = new List<ProviderStreamEvent>();
+                var request = new ProviderTurnRequest(root.FullName, "/compact",
+                    new("fixture", ProviderDriverKind.Claude, "test", "ultrathink"), RuntimeMode.ApprovalRequired,
+                    InteractionMode.Default, new(binary, [], new Dictionary<string, string> { ["CLAUDE_CONFIG_DIR"] = root.FullName }),
+                    Command: "compact", ResumeSessionId: Session, ConversationOwnerId: "compact-owner", RequireExactResume: true)
+                {
+                    ExplicitClaudeCompaction = true,
+                    ConfirmExplicitClaudeCompaction = () =>
+                        ++grants == 1 || scenario != "authorization-lost"
+                };
+                await foreach (var evt in driver.ExecuteTurnAsync(request, deadline.Token)) received.Add(evt);
+                return received;
+            });
+            if (scenario == "authorization-lost")
+            {
+                Assert.Equal(2, grants);
+                Assert.False(File.Exists(Path.Combine(root.FullName, "compact-wire.ndjson")));
+                Assert.All(events, evt => Assert.Null(evt.ClaudeCompaction));
+                Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.Error);
+                return;
+            }
+            Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity && evt.Text == Session);
+            using var wire = JsonDocument.Parse(Assert.Single(File.ReadAllLines(Path.Combine(root.FullName, "compact-wire.ndjson"))));
+            var block = Assert.Single(wire.RootElement.GetProperty("message").GetProperty("content").EnumerateArray());
+            Assert.Equal("text", block.GetProperty("type").GetString());
+            Assert.Equal("/compact", block.GetProperty("text").GetString());
+            var terminal = Assert.Single(events, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
+            Assert.All(events.Where(evt => !ReferenceEquals(evt, terminal)), evt => Assert.Null(evt.ClaudeCompaction));
+            if (!confirmed) Assert.Null(terminal.ClaudeCompaction);
+            else Assert.Equal(new ClaudeCompactionReceipt(Session, boundaryId, scenario == "exact-no-count" ? null : 12345L), terminal.ClaudeCompaction);
         }
         finally { root.Delete(recursive: true); }
     }

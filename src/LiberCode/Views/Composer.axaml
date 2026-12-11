@@ -149,12 +149,21 @@
         <Border x:Name="ClaudeResumeCompactionOffer" IsVisible="{Binding HasClaudeResumeCompactionOffer}"
                 Padding="9,5" CornerRadius="7" BorderThickness="1"
                 BorderBrush="{DynamicResource BorderHairlineBrush}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                 <TextBlock Text="{local:UiString 'Claude 上下文缓存已过期。'}" Classes="muted" FontSize="12"
                            VerticalAlignment="Center" TextWrapping="Wrap" />
                 <Button Grid.Column="1" x:Name="KeepFullHistoryButton" Classes="ghost soft"
                         Content="{local:UiString '保留完整历史'}" Command="{Binding KeepFullClaudeHistoryCommand}"
                         CommandParameter="{Binding ClaudeResumeCompaction}" />
+                <Button Grid.Column="2" x:Name="CompactHistoryButton" Classes="ghost soft"
+                        IsVisible="{Binding CanReviewClaudeCompaction}" Content="{local:UiString '压缩上下文'}"
+                        Command="{Binding ReviewCompactClaudeHistoryCommand}" CommandParameter="{Binding ClaudeResumeCompaction}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasPendingClaudeCompaction}">
+                    <Button x:Name="ConfirmCompactHistoryButton" Classes="ghost soft" Content="{local:UiString '确认压缩'}"
+                            Command="{Binding ConfirmCompactClaudeHistoryCommand}" CommandParameter="{Binding PendingClaudeCompaction}" />
+                    <Button x:Name="CancelCompactHistoryButton" Classes="ghost soft" Content="{local:UiString '取消'}"
+                            Command="{Binding CancelCompactClaudeHistoryCommand}" />
+                </StackPanel>
             </Grid>
         </Border>
         <Border x:Name="UsageLimitRecoveryBanner" IsVisible="{Binding UsageLimitBannerVisible}"

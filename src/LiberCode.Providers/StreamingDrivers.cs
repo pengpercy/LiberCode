@@ -56,6 +56,7 @@ public sealed record ProviderStreamEvent(
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
     public bool ExplicitCodexStopConfirmed { get; init; }
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
+    public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
 }
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
@@ -98,6 +99,8 @@ public sealed record ProviderTurnRequest(
     public Action<bool>? SetCodexQueuedStopAvailable { get; init; }
     public bool ExpandPiSkillReferences { get; init; }
     public bool ClaudeSkillAttachmentContext { get; init; }
+    public bool ExplicitClaudeCompaction { get; init; }
+    public Func<bool>? ConfirmExplicitClaudeCompaction { get; init; }
     public CodexManualResumeAnchor? ManualCodexResume { get; init; }
     public Func<bool>? ConfirmManualCodexResume { get; init; }
 }
@@ -299,6 +302,17 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             }
         }
         var resumeId = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? request.ResumeSessionId : null;
+        if (request.ExplicitClaudeCompaction &&
+            (request.Launch?.Remote is not null || request.IsDelegated || !request.RequireExactResume ||
+             resumeId is null || request.ConversationOwnerId is not { Length: > 0 } ||
+             request.Command is not (null or "compact") || request.Prompt != "/compact" ||
+             !string.IsNullOrEmpty(request.CommandArguments) || request.TrailingCommandText is not null ||
+             request.Attachments is { Count: > 0 } || request.NativeSteerRunId is not null ||
+             request.AdditionalWorkingDirectories is { Count: > 0 }))
+        {
+            yield return new(ProviderStreamEventKind.Error, "无法确认原 Claude 会话或压缩请求已变更，未发送压缩命令。");
+            yield break;
+        }
         if ((request.RequireExactResume || request.ImportedNativeSession) && resumeId is null)
         {
             yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
@@ -420,13 +434,21 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield break;
             }
             var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken, steer?.PromptUuid);
+            Func<bool>? maySendCompact = request.ExplicitClaudeCompaction
+                ? () => owner.CanDispatch(authority) && request.ConfirmExplicitClaudeCompaction?.Invoke() == true
+                : null;
+            if (maySendCompact?.Invoke() == false)
+            {
+                yield return new(ProviderStreamEventKind.Error, "已切换会话，未发送 Claude 压缩命令。");
+                yield break;
+            }
             if (!owner.BeginPrompt(authority))
             {
                 if (dynamicMcp is not null && owner.CanGrant(authority)) dynamicMcp.FallbackBeforePrompt = true;
                 else yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
                 yield break;
             }
-            if (await WriteClaudeFirstPromptAsync(input, prompt, cancellationToken) is { } promptError)
+            if (await WriteClaudeFirstPromptAsync(input, prompt, cancellationToken, maySendCompact) is { } promptError)
             {
                 yield return new(ProviderStreamEventKind.Error, promptError);
                 yield break;
@@ -446,6 +468,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             string? heldUsageId = null;
             var hasSubagents = false;
             ClaudeContextSnapshot? contextSnapshot = null;
+            ClaudeCompactionReceipt? compactReceipt = null;
+            var competingCompactBoundaries = false;
             while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -493,6 +517,20 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
                 var completed = !isChildFrame && frame.Text("type") == "result";
                 var frameSession = frame.Text("session_id");
+                if (request.ExplicitClaudeCompaction && !isChildFrame && sessionId == resumeId &&
+                    frameSession == resumeId && frame.Text("type") == "system" &&
+                    frame.Text("subtype") == "compact_boundary" &&
+                    frame.Text("uuid") is { } boundaryId && Guid.TryParse(boundaryId, out var boundary) && boundary != Guid.Empty &&
+                    frame.Field("compact_metadata") is { ValueKind: JsonValueKind.Object } metadata &&
+                    metadata.Text("trigger") == "manual")
+                {
+                    var count = metadata.Field("post_tokens");
+                    long? post = count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var raw) &&
+                        raw is > 0 and <= 9_007_199_254_740_991L ? raw : null;
+                    if (compactReceipt is not null && compactReceipt.NativeBoundaryId != boundaryId)
+                        competingCompactBoundaries = true;
+                    compactReceipt ??= new(resumeId!, boundaryId, post);
+                }
                 var rootSessionMatches = !isChildFrame &&
                     (sessionId is null || frameSession is null || frameSession == sessionId);
                 if (rootSessionMatches) usageLimit.Observe(frame);
@@ -593,6 +631,12 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     if (mayReportUsage && !crossedSteer && evt.Kind == ProviderStreamEventKind.Completed &&
                         frame.Text("subtype") == "success" && contextSnapshot?.NativeSessionId == sessionId)
                         evt = evt with { ClaudeContext = contextSnapshot };
+                    if (request.ExplicitClaudeCompaction && evt.Kind == ProviderStreamEventKind.Completed &&
+                        mayReportUsage && frameSession == resumeId && sessionId == resumeId &&
+                        frame.Text("subtype") == "success" && frame.Field("is_error").ValueKind == JsonValueKind.False &&
+                        !competingCompactBoundaries && compactReceipt is not null &&
+                        owner.CanDispatch(authority) && !cancellationToken.IsCancellationRequested)
+                        evt = evt with { ClaudeCompaction = compactReceipt };
                 }
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
                 {
@@ -736,13 +780,16 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
     }
 
-    private static async Task<string?> WriteClaudeFirstPromptAsync(ClaudeTurnInput input, string prompt, CancellationToken ct)
+    private static async Task<string?> WriteClaudeFirstPromptAsync(ClaudeTurnInput input, string prompt, CancellationToken ct,
+        Func<bool>? mayWrite = null)
     {
         try
         {
-            await input.SendAsync(prompt, ct, beginsTurn: true);
+            var authorized = true;
+            await input.SendAsync(prompt, ct, beginsTurn: true,
+                mayWrite: mayWrite is null ? null : () => authorized = mayWrite());
             ct.ThrowIfCancellationRequested();
-            return null;
+            return authorized ? null : "已切换会话，未发送 Claude 压缩命令。";
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
