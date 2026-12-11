@@ -28,8 +28,11 @@ internal static partial class ChatControlChecks
             {
                 var path = Path.Combine(nativeRoot, name);
                 File.WriteAllBytes(path, Convert.FromBase64String(png));
-                var stored = GeneratedImageStore.SnapshotCodexPngAsync(home, nativeThread, path, root, CancellationToken.None)
-                    .GetAwaiter().GetResult();
+                // Run fixture I/O off the UI context before synchronously
+                // inspecting the dispatcher-owned window and visual tree.
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                var stored = Task.Run(() => GeneratedImageStore.SnapshotCodexPngAsync(home, nativeThread, path, root, timeout.Token))
+                    .WaitAsync(timeout.Token).GetAwaiter().GetResult();
                 Require(stored is not null, "a PNG from the fixture's exact owned provider thread can enter the managed store");
                 File.Delete(path); // Existing embeds must use the owned bytes, not the now-missing original.
                 return (path, stored!);

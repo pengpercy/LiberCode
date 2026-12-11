@@ -76,7 +76,7 @@ public sealed class T3DatabaseMigrationLogTests : IDisposable
 
     [Theory]
     [InlineData("storage.desktop-initialization")]
-    [InlineData("search.visible-transcript-index-v2")]
+    [InlineData("search.visible-transcript-index-v3")]
     [InlineData("storage.inherited-fork-turns-v1")]
     public void ACurrentDesktopDatabaseRepairsAMissingInitializationReceipt(string receipt)
     {

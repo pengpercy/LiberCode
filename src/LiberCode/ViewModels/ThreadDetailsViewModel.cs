@@ -558,15 +558,22 @@ public sealed partial class MainWindowViewModel
                 ["GIT_TERMINAL_PROMPT"] = "0"
             };
             string? upstreamLabel = null;
-            if (args is ["pull"] && await ReadExactPullTargetAsync(root, environment) is { } target)
+            if (args is ["pull"])
             {
+                var target = await ReadExactPullTargetAsync(root, environment);
+                if (target.Detached)
+                    return (false, GitPublicationText("当前处于分离的 HEAD。请切换到有上游的分支后再拉取。",
+                        "Cannot pull from detached HEAD. Switch to a branch with an upstream first."));
+                if (target.Remote is not { } remote || target.RemoteBranch is not { } mergeRef)
+                    return (false, GitPublicationText("未能确认当前分支的上游。请先配置唯一的上游，再拉取。",
+                        "No upstream could be confirmed for this branch. Configure a single upstream before pulling."));
                 if (target.CheckoutChanged) return (false, UiText.T("拉取前分支已切换，请重试。"));
-                args = ["pull", "--", target.Remote, target.RemoteBranch];
+                args = ["pull", "--", remote, mergeRef];
                 // The configured merge ref names the source even if the
                 // tracking ref has not yet been created in this checkout.
                 const string prefix = "refs/heads/";
-                var branch = target.RemoteBranch[prefix.Length..];
-                upstreamLabel = target.Remote == "." ? branch : $"{target.Remote}/{branch}";
+                var branch = mergeRef[prefix.Length..];
+                upstreamLabel = remote == "." ? branch : $"{remote}/{branch}";
             }
             var result = await ProjectMachine.Local.RunAsync(root, "git", args, CancellationToken.None,
                 environment: environment);
@@ -594,7 +601,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private static async Task<(string Remote, string RemoteBranch, bool CheckoutChanged)?> ReadExactPullTargetAsync(
+    private static async Task<(string? Remote, string? RemoteBranch, bool CheckoutChanged, bool Detached)> ReadExactPullTargetAsync(
         string root, IReadOnlyDictionary<string, string> environment)
     {
         // User requested a pull of the selected branch, not a fetch of every
@@ -618,19 +625,23 @@ public sealed partial class MainWindowViewModel
         }
 
         const string localPrefix = "refs/heads/";
-        var reference = await SingleLineAsync("symbolic-ref", "--quiet", "HEAD");
-        if (reference is null || !reference.StartsWith(localPrefix, StringComparison.Ordinal)) return null;
+        var symbolic = await ProjectMachine.Local.RunAsync(root, "git", ["symbolic-ref", "--quiet", "HEAD"],
+            CancellationToken.None, environment: environment);
+        if (symbolic.ExitCode == 1) return (null, null, false, true);
+        var reference = symbolic.StdOut.TrimEnd('\r', '\n');
+        if (symbolic.ExitCode != 0 || !reference.StartsWith(localPrefix, StringComparison.Ordinal) ||
+            reference.Length == localPrefix.Length || reference.Any(char.IsControl)) return default;
         var branch = reference[localPrefix.Length..];
         var remote = await SingleConfigValueAsync($"branch.{branch}.remote");
         var remoteBranch = await SingleConfigValueAsync($"branch.{branch}.merge");
         if (remote is null || remoteBranch is null || !remoteBranch.StartsWith(localPrefix, StringComparison.Ordinal))
-            return null;
+            return default;
         if (remote != "." && await SingleConfigValueAsync($"remote.{remote}.url") is null)
-            return null;
+            return default;
         var refFormat = await ProjectMachine.Local.RunAsync(root, "git", ["check-ref-format", remoteBranch],
             CancellationToken.None, environment: environment);
-        if (refFormat.ExitCode != 0) return null;
-        return (remote, remoteBranch, await SingleLineAsync("symbolic-ref", "--quiet", "HEAD") != reference);
+        if (refFormat.ExitCode != 0) return default;
+        return (remote, remoteBranch, await SingleLineAsync("symbolic-ref", "--quiet", "HEAD") != reference, false);
     }
 
 }

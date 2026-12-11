@@ -6,7 +6,7 @@ namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
 {
-    private const string VisibleSearchIndexReceipt = "search.visible-transcript-index-v2";
+    private const string VisibleSearchIndexReceipt = "search.visible-transcript-index-v3";
 
     private static void RefreshVisibleSearchIndex(SqliteCommand schema, SqliteConnection connection, SqliteTransaction tx)
     {
@@ -15,6 +15,9 @@ public sealed partial class SqliteOrchestrationEngine
         try
         {
             if (schema.ExecuteScalar() is not null) return;
+            parameter.Value = "search.visible-transcript-index-v2";
+            var hasPreviousProjection = schema.ExecuteScalar() is not null;
+            parameter.Value = VisibleSearchIndexReceipt;
             long after = long.MinValue;
             while (true)
             {
@@ -28,13 +31,17 @@ public sealed partial class SqliteOrchestrationEngine
                     scan.CommandText = FormattableString.Invariant($$"""
                         SELECT t.rowid, t.payload_json
                         FROM threads t
-                        WHERE t.rowid > $after AND EXISTS (
+                        WHERE t.rowid > $after
+                        AND ($knownPrevious = 0 OR CASE WHEN json_valid(t.payload_json)
+                          THEN json_type(t.payload_json, '$.importedConversation.lastImportedTurn') = 'text'
+                          ELSE 0 END)
+                        AND EXISTS (
                           SELECT 1 FROM json_each(
                             CASE WHEN json_valid(t.payload_json) THEN t.payload_json ELSE '{}' END, '$.turns'
                           ) AS turn
                           WHERE CASE WHEN turn.type = 'object' THEN
+                            json_extract(turn.value, '$.execution.started') = 0 OR ($knownPrevious = 0 AND (
                             json_extract(turn.value, '$.execution.isAgentWake') = 1 OR
-                            json_extract(turn.value, '$.execution.started') = 0 OR
                             instr(coalesce(json_extract(turn.value, '$.workLog.finalMarkdown'),
                                 json_extract(turn.value, '$.assistantMarkdown'), ''), '](') > 0 OR
                             (json_type(turn.value, '$.workLog.finalMarkdown') = 'text' AND
@@ -42,11 +49,12 @@ public sealed partial class SqliteOrchestrationEngine
                              json_extract(turn.value, '$.assistantMarkdown')) OR
                             json_extract(turn.value, '$.execution.status') IN (
                               {{(int)ThreadStatus.Preparing}}, {{(int)ThreadStatus.Queued}}, {{(int)ThreadStatus.Starting}},
-                              {{(int)ThreadStatus.Running}}, {{(int)ThreadStatus.Waiting}})
+                              {{(int)ThreadStatus.Running}}, {{(int)ThreadStatus.Waiting}})))
                             ELSE 0 END
                         ) ORDER BY t.rowid LIMIT 64;
                         """);
                     scan.Parameters.AddWithValue("$after", after);
+                    scan.Parameters.AddWithValue("$knownPrevious", hasPreviousProjection ? 1 : 0);
                     using var reader = scan.ExecuteReader();
                     while (reader.Read())
                     {

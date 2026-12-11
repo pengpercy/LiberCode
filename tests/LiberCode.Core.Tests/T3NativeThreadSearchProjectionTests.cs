@@ -87,7 +87,7 @@ public sealed class T3NativeThreadSearchProjectionTests
                     UPDATE threads_fts
                     SET content = 'syntheticwakeword unfinishedanswerword rawadapterword'
                     WHERE thread_id = $id;
-                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2','search.visible-transcript-index-v3');
                     """;
                 edit.Parameters.AddWithValue("$id", id);
                 Assert.True(edit.ExecuteNonQuery() > 0);
@@ -161,7 +161,7 @@ public sealed class T3NativeThreadSearchProjectionTests
                 using var edit = connection.CreateCommand();
                 edit.CommandText = """
                     UPDATE threads_fts SET content = 'hiddenpath' WHERE thread_id = $id;
-                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2','search.visible-transcript-index-v3');
                     """;
                 edit.Parameters.AddWithValue("$id", id);
                 edit.ExecuteNonQuery();

@@ -127,9 +127,12 @@ public sealed partial class ThreadSearchQuery
     public IEnumerable<ThreadMessageHit> FindMessages(ThreadRecord thread, CancellationToken ct = default)
     {
         if (!CanSearchMessages) yield break;
-        foreach (var turn in thread.Turns)
+        var importedCount = ImportedHistoryLength(thread);
+        var importedInstance = thread.ImportedConversation?.InstanceId;
+        for (var i = 0; i < thread.Turns.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
+            var turn = thread.Turns[i];
             // Signals like a delegated-agent wake are not user messages in the searchable transcript.
             if (turn.Execution?.IsAgentWake != true)
             {
@@ -144,14 +147,27 @@ public sealed partial class ThreadSearchQuery
                             yield return new(turn.TurnId, true, attachments[index].Name, Quality: 3, AttachmentIndex: index);
                 }
             }
-            if (MatchMessage(turn.TurnId, SearchableAssistantText(turn), false) is { } assistant)
+            if (MatchMessage(turn.TurnId, SearchableAssistantText(turn, i < importedCount ? importedInstance : null), false) is { } assistant)
                 yield return assistant;
         }
     }
 
-    internal static string SearchableAssistantText(ChatTurnRecord turn)
+    internal static int ImportedHistoryLength(ThreadRecord thread)
     {
-        if (turn.Execution is { Started: false } || turn.Execution?.Status is
+        if (thread.ImportedConversation?.LastImportedTurn is not { Length: > 0 } tail) return 0;
+        for (var i = 0; i < thread.Turns.Count; i++)
+            if (thread.Turns[i].TurnId == tail) return i + 1;
+        return 0;
+    }
+
+    internal static string SearchableAssistantText(ChatTurnRecord turn, string? importedInstance)
+    {
+        // Imported turns never started locally. Only the persisted source
+        // prefix can use this sentinel; unstarted local turns stay hidden.
+        if ((turn.Execution is { Started: false } execution &&
+            (execution.Selection.InstanceId != importedInstance ||
+             execution != new TurnExecutionInfo(execution.Selection, null, null, Started: false))) ||
+            turn.Execution?.Status is
             ThreadStatus.Preparing or ThreadStatus.Queued or ThreadStatus.Starting or ThreadStatus.Running or ThreadStatus.Waiting)
             return "";
         var displayed = turn.WorkLog?.FinalMarkdown ?? turn.AssistantMarkdown ?? "";

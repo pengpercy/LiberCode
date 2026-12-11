@@ -1,11 +1,62 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Orchestration;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
 
 public sealed class T3NativeSessionReimportTests
 {
+    [Fact]
+    public void BackfillRestoresVisibleImportedAnswersWithoutRevealingLaterUnstartedLocalTurns()
+    {
+        var fixture = Directory.CreateTempSubdirectory("libercode-imported-search-backfill-");
+        try
+        {
+            var db = Path.Combine(fixture.FullName, "history.db");
+            var selection = new ModelSelection("provider", ProviderDriverKind.Codex, "fixture-model", "");
+            var saved = new ChatTurnRecord("source-answer", "Imported question", "importedanswerword",
+                "Codex", "Fixture model", "", "", [], [], Execution: new(selection, null, null, Started: false));
+            var local = saved with { TurnId = "later-local", AssistantMarkdown = "localunstartedword" };
+            var marker = new ImportedProviderConversation("provider", "source", fixture.FullName, "", "", saved.TurnId);
+            using (var store = new SqliteOrchestrationEngine(db))
+            {
+                var thread = new ThreadRecord("import-repair", "project", "Project", "P", "Imported conversation", "Local",
+                    ThreadStatus.Completed, "", selection, RuntimeMode.Auto, InteractionMode.Default, false, false,
+                    [selection.Driver], [saved, local]) { ImportedConversation = marker };
+                Assert.Equal(1, store.ImportProjectHistory("project", fixture.FullName, new(), [thread]));
+            }
+
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = db, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                using var edit = connection.CreateCommand();
+                edit.CommandText = """
+                    UPDATE threads_fts SET content = 'Imported question';
+                    DELETE FROM app_settings WHERE key = 'search.visible-transcript-index-v3';
+                    INSERT OR IGNORE INTO app_settings (key, value) VALUES ('search.visible-transcript-index-v2', '1');
+                    """;
+                Assert.True(edit.ExecuteNonQuery() > 0);
+            }
+            using var reopened = new SqliteOrchestrationEngine(db);
+            var transcript = Assert.Single(reopened.SearchThreads("importedanswerword"));
+            Assert.Equal(saved.TurnId, Assert.Single(new ThreadSearchQuery("importedanswerword").FindMessages(transcript)).TurnId);
+            Assert.Empty(reopened.SearchThreads("localunstartedword"));
+            Assert.Empty(new ThreadSearchQuery("localunstartedword").FindMessages(transcript));
+            Assert.Empty(new ThreadSearchQuery("importedanswerword").FindMessages(transcript with
+            {
+                ImportedConversation = marker with { LastImportedTurn = "absent" }
+            }));
+            Assert.Empty(new ThreadSearchQuery("importedanswerword").FindMessages(transcript with
+            {
+                ImportedConversation = marker with { InstanceId = "other-provider" }
+            }));
+        }
+        finally { fixture.Delete(recursive: true); }
+    }
+
     [Fact]
     public void ExtendsOnlyPristineMatchingHistoryWithoutReplacingThreadMetadata()
     {

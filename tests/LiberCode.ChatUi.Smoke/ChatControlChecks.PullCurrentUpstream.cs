@@ -7,7 +7,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void PullCurrentUpstream(bool missingTracking = false)
+    internal static void PullCurrentUpstream(bool missingTracking = false, bool refuseUnconfigured = false)
     {
         var root = Directory.CreateTempSubdirectory("libercode-pull-scope-");
         var localOnly = new Dictionary<string, string>
@@ -38,6 +38,25 @@ internal static partial class ChatControlChecks
                 var expected = Git(maker, "rev-parse", "HEAD");
                 Git(maker, "push", "origin", "main", "HEAD:refs/heads/other");
                 var prefix = "refs/remotes/origin";
+                if (refuseUnconfigured)
+                {
+                    if (custom) Git(clone, "switch", "--detach");
+                    else Git(clone, "switch", "--no-track", "-c", "local-without-upstream");
+                    var fetchHead = Path.Combine(clone, ".git", "FETCH_HEAD");
+                    var previousFetch = File.Exists(fetchHead) ? File.ReadAllText(fetchHead) : null;
+                    var perform = typeof(MainWindowViewModel).GetMethod("RunQuickGitAsync", BindingFlags.NonPublic | BindingFlags.Static)!;
+                    var (accepted, notice) = Complete((Task<(bool, string)>)perform.Invoke(null, [clone, new[] { "pull" }])!);
+                    var afterFetch = File.Exists(fetchHead) ? File.ReadAllText(fetchHead) : null;
+                    Require(!accepted && Git(clone, "rev-parse", "HEAD") == previousTip &&
+                        Git(clone, "rev-parse", prefix + "/main") == previousTip && previousFetch == afterFetch &&
+                        Git(clone, "for-each-ref", "--format=%(refname)", prefix + "/other").Length == 0,
+                        "Pull stops before fetching when no unique upstream can be confirmed.");
+                    Require(custom
+                        ? notice.Contains("detached HEAD", StringComparison.OrdinalIgnoreCase) || notice.Contains("分离的 HEAD", StringComparison.Ordinal)
+                        : notice.Contains("configure a single upstream", StringComparison.OrdinalIgnoreCase) || notice.Contains("配置唯一的上游", StringComparison.Ordinal),
+                        "untracked branches and detached HEAD receive different recovery guidance");
+                    continue;
+                }
                 if (custom)
                 {
                     Git(clone, "remote", "rename", "origin", "team/upstream");
