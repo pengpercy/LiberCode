@@ -287,6 +287,11 @@ if (only == "native-escape-sidebar-batch")
     ChatControlChecks.NativeEscapeSidebarBatch();
     return 0;
 }
+if (only == "native-remote-only-worktree-changes-base")
+{
+    ChatControlChecks.NativeRemoteOnlyWorktreeChangesBase();
+    return 0;
+}
 if (only == "native-configured-changes-base")
 {
     ChatControlChecks.ConfiguredChangesBase();

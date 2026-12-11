@@ -125,6 +125,9 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             }
             await EnsureLinksAsync(record, token);
             if (!await _machine.DirectoryExistsAsync(workspaceProject, token)) throw new IOException($"Missing project folder: {workspaceProject}");
+            if (baseRef is { } namedBase && projectRepository is not null && record.Checkouts is [var primary])
+                await _workspace.RememberRemoteOnlyWorktreeBaseAsync(primary.Source, primary.Path, branch, namedBase,
+                    primary.BaseCommit, token);
             return record;
         }
         catch

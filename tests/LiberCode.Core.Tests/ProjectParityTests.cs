@@ -983,6 +983,54 @@ public sealed class ProjectParityTests : IDisposable
         Assert.Equal("merge as squash", File.ReadAllText(Path.Combine(project, "tracked.txt")));
     }
 
+    [Theory]
+    [InlineData("release/v2", false)]
+    [InlineData("origin/release/v2", false)]
+    [InlineData("release/v2", true)]
+    public async Task RemoteOnlyWorktreeBaseBecomesTheReopenedComparisonRef(string requested, bool hasExplicitBase)
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "remote-only-base"));
+        await GitAsync(repo, "remote", "add", "origin", Path.Combine(_root, "no-fixture-origin"));
+        await GitAsync(repo, "switch", "--detach", "HEAD");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "release baseline\n");
+        await GitAsync(repo, "commit", "-qam", "release fixture");
+        var release = (await Run("rev-parse", "HEAD")).StdOut.Trim();
+        await GitAsync(repo, "update-ref", "refs/remotes/origin/release/v2", release);
+        await GitAsync(repo, "switch", "main");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "main baseline\n");
+        await GitAsync(repo, "commit", "-qam", "main fixture");
+        var original = (await Run("rev-parse", "HEAD")).StdOut.Trim();
+        await GitAsync(repo, "update-ref", "refs/remotes/origin/main", original);
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "remote-only-storage"));
+        const string branch = "feature/remote-base";
+        if (hasExplicitBase)
+            await GitAsync(repo, "config", "--local", $"branch.{branch}.gh-merge-base", "origin/main");
+        var opened = await manager.CreateAsync(repo, new(), null, branch, requested, default);
+        var actual = await ProjectMachine.Local.RunAsync(opened.ProjectPath, "git", ["rev-parse", "HEAD"], default);
+        Assert.Equal(release, actual.StdOut.Trim());
+        Assert.Equal(original, (await Run("rev-parse", "HEAD")).StdOut.Trim());
+        var config = await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base");
+        if (hasExplicitBase)
+        {
+            Assert.Equal(1, config.ExitCode);
+            Assert.Equal(1, (await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base-ref")).ExitCode);
+            Assert.Equal("origin/main", (await Run("config", "--local", "--get", $"branch.{branch}.gh-merge-base")).StdOut.Trim());
+        }
+        else
+        {
+            Assert.True(config.ExitCode == 0 && config.StdOut.Trim() == "release/v2",
+                "new remote-based worktree stores its normalized review base");
+            Assert.Equal("refs/remotes/origin/release/v2",
+                (await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base-ref")).StdOut.Trim());
+        }
+        var comparison = await new GitWorkspaceService().GetConfiguredChangesBaseAsync(opened.ProjectPath);
+        Assert.Equal(hasExplicitBase ? "refs/remotes/origin/main" : "refs/remotes/origin/release/v2", comparison?.FullName);
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+
+        Task<(int ExitCode, string StdOut, string StdErr)> Run(params string[] args) =>
+            ProjectMachine.Local.RunAsync(repo, "git", args, default);
+    }
+
     private static async Task<string> RepositoryAsync(string path)
     {
         Directory.CreateDirectory(path);
