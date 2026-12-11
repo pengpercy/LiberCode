@@ -62,6 +62,8 @@ public sealed partial class MainWindowViewModel
             ForgetCachedProjectDraft(destination.Id);
             RememberProjectComposerRevision(source.Id, null);
             DraftMoveDestination = null;
+            _projectDraftWorktrees.Remove(destination.Id);
+            _projectDraftWorktrees.Remove(source.Id);
             OpenProjectDraft(destination);
             ForgetCachedProjectDraft(source.Id);
         }

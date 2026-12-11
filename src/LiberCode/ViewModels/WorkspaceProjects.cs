@@ -444,32 +444,18 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task<ManagedProjectWorktree?> PrepareProjectWorktreeAsync(ProjectOption project, string? baseBranch,
-        IReadOnlySet<string>? repositories = null, bool? worktreeOverride = null)
+        IReadOnlySet<string>? repositories = null, bool? worktreeOverride = null, Func<bool>? canStart = null)
     {
         if (PersistentEngine is not { } store || project.Location.Length == 0 || worktreeOverride == false) return null;
         var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromMinutes(12));
         var projectFile = await ProjectFileResult.ReadAsync(machine, project.Location, timeout.Token);
-        if (worktreeOverride != true && repositories is null && baseBranch is null)
+        if (worktreeOverride != true && repositories is null && baseBranch is null &&
+            !await ResolveProjectWorktreeDefaultAsync(project, machine, projectFile, timeout.Token))
         {
-            string? checkoutRoot = null;
-            if (!machine.IsRemote || Settings.HasRegisteredSshHost(machine.Host))
-            {
-                try { checkoutRoot = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, timeout.Token); }
-                catch (System.ComponentModel.Win32Exception) { /* A non-Git folder can still open in the current checkout. */ }
-            }
-            var checkout = Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host);
-            var mode = machine.IsRemote
-                ? ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
-                    Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost), checkout)
-                : ProjectConfiguration.ResolveLocalThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
-                    Settings.DeviceThreadWorkspace, checkout);
-            if (mode != "worktree")
-            {
-                if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);
-                return null;
-            }
+            if (machine.IsRemote && projectFile.Error is { } error) throw new IOException(error);
+            return null;
         }
         if (projectFile.Error is { } failure) throw new IOException($"t3.json: {failure}");
         var branch = $"libercode/session-{Guid.NewGuid():N}";
@@ -478,6 +464,9 @@ public sealed partial class MainWindowViewModel
         try
         {
             var configuration = project.Configuration;
+            // Both project-file resolution and manager acquisition can await.
+            // Recheck the originating editor before scheduling a durable create.
+            if (canStart is not null && !canStart()) return null;
             var workspace = await Task.Run(() =>
                 manager.CreateAsync(project.Location, configuration, projectFile.File, branch, baseBranch, timeout.Token,
                     record =>
@@ -496,6 +485,38 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private async Task<bool> ResolveProjectWorktreeDefaultAsync(ProjectOption project, ProjectMachine machine,
+        ProjectFileResult projectFile, CancellationToken token)
+    {
+        string? checkoutRoot = null;
+        if (!machine.IsRemote || Settings.HasRegisteredSshHost(machine.Host))
+        {
+            try { checkoutRoot = await new GitWorkspaceService(machine).GetRepositoryRootAsync(project.Location, token); }
+            catch (System.ComponentModel.Win32Exception) { /* Non-Git folders can use the current checkout. */ }
+        }
+        var checkout = Settings.CheckoutThreadWorkspace(checkoutRoot, machine.Host);
+        var mode = machine.IsRemote
+            ? ProjectConfiguration.ResolveThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                Settings.DeviceThreadWorkspace, Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost), checkout)
+            : ProjectConfiguration.ResolveLocalThreadWorkspace(project.Configuration.Workspace, projectFile.File?.DefaultThreadEnvMode,
+                Settings.DeviceThreadWorkspace, checkout);
+        return mode == "worktree";
+    }
+
+    internal Func<ProjectOption, Task<bool>>? ResolveMovedDraftWorkspaceOverride { get; set; }
+    internal Func<ProjectOption, Func<bool>, Task<ManagedProjectWorktree?>>? PrepareMovedDraftWorktreeOverride { get; set; }
+
+    private async Task<bool> ResolveMovedDraftWorkspaceAsync(ProjectOption project)
+    {
+        if (ResolveMovedDraftWorkspaceOverride is { } resolve) return await resolve(project);
+        var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var file = await ProjectFileResult.ReadAsync(machine, project.Location, timeout.Token);
+        if (file.Error is { } failure) throw new IOException($"t3.json: {failure}");
+        return await ResolveProjectWorktreeDefaultAsync(project, machine, file, timeout.Token);
+    }
+
     private async Task<(ThreadRecord Thread, ComposerSubmission Submission)?> CreateProjectThreadFromComposerAsync(ProjectOption project, ModelSelection selection,
         ComposerSubmission submission, ProjectComposerDraftSnapshot? starterDraft)
     {
@@ -510,7 +531,45 @@ public sealed partial class MainWindowViewModel
         try
         {
             var options = DraftProject == project ? ComposerWorktreeOptions : null;
-            var worktree = await PrepareProjectWorktreeAsync(project, options?.BaseBranchOverride,
+            var store = PersistentEngine;
+            var moved = options is not null && starterDraft?.Revision is not null &&
+                store?.ReadProjectComposerDraftIdentity(project.Id)?.Model is not null;
+            var location = project.Location;
+            var attachments = submission.Attachments;
+            bool MovedDraftStillOwned() => !_hostLifetime.IsCancellationRequested && ActiveThread is null &&
+                DraftProject == project && Projects.Contains(project) && !project.IsArchived && !project.IsRemote &&
+                project.Location == location && ProjectDraftId == context && ComposerText == originalText &&
+                Attachments.SequenceEqual(attachments) && ReplyDraft == submission.ReplyTo && CurrentSelection() == selection &&
+                ActiveRuntimeMode == mode && _draftInteractionMode == interaction &&
+                !IsProjectProviderDisabled(project.Id, selection.InstanceId) &&
+                ReferenceEquals(ComposerWorktreeOptions, options) && IsSameProjectComposerRevision(starterDraft) &&
+                store?.ReadProjectComposerDraft(project.Id)?.Revision == starterDraft?.Revision;
+
+            ManagedProjectWorktree? worktree;
+            bool? chosenOverride = null;
+            string? chosenBranch = null;
+            string[]? chosenRepositories = null;
+            bool MovedOptionsUnchanged() => chosenOverride == options?.WorkspaceOverride &&
+                chosenBranch == options?.BaseBranchOverride &&
+                ((chosenRepositories is null && options?.SelectedRepositories is null) ||
+                 (chosenRepositories is not null && options?.SelectedRepositories?.SetEquals(chosenRepositories) == true));
+            if (moved)
+            {
+                var useWorktree = options!.WorkspaceOverride ?? await ResolveMovedDraftWorkspaceAsync(project);
+                if (!MovedDraftStillOwned()) return null;
+                // A selection made while the default was loading supersedes it.
+                chosenOverride = options.WorkspaceOverride;
+                chosenBranch = options.BaseBranchOverride;
+                chosenRepositories = options.SelectedRepositories?.ToArray();
+                bool CanStartMovedWorktree() => MovedDraftStillOwned() && MovedOptionsUnchanged();
+                if (!(chosenOverride ?? useWorktree)) worktree = null;
+                else if (PrepareMovedDraftWorktreeOverride is { } prepare) worktree = await prepare(project, CanStartMovedWorktree);
+                else worktree = await PrepareProjectWorktreeAsync(project, chosenBranch,
+                    chosenRepositories?.ToHashSet(ProjectWorkspace.PathComparer), worktreeOverride: true,
+                    canStart: CanStartMovedWorktree);
+                if (!CanStartMovedWorktree()) return null;
+            }
+            else worktree = await PrepareProjectWorktreeAsync(project, options?.BaseBranchOverride,
                 options?.SelectedRepositories, options?.WorkspaceOverride);
             if (!Projects.Contains(project) || project.IsArchived) return null;
             if (submission.Attachments.Count > 0)
@@ -523,6 +582,7 @@ public sealed partial class MainWindowViewModel
                 };
                 if (_hostLifetime.IsCancellationRequested || !Projects.Contains(project) || project.IsArchived) return null;
             }
+            if (moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
             var created = _engine.CreateThread(project.Id, project.Name, TitleFromPrompt(prompt), selection, mode);
             if (interaction == InteractionMode.Plan)
                 created = _engine.SetInteractionMode(created.ThreadId, interaction);
@@ -539,6 +599,7 @@ public sealed partial class MainWindowViewModel
                 PersistThreadOrder();
                 UpdateThreadRows();
             }
+            if (moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
             FlushComposerTextDraft();
             if (ActiveThread is null && ProjectDraftId == context && ComposerText == originalText &&
                 IsSameProjectComposerRevision(starterDraft) &&

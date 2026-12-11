@@ -272,6 +272,11 @@ if (only == "native-configured-changes-base")
     ChatControlChecks.ConfiguredChangesBase();
     return 0;
 }
+if (only == "native-moved-draft-workspace")
+{
+    ChatControlChecks.MovedDraftWorkspace();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();
