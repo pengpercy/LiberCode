@@ -333,6 +333,15 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE new_thread_drafts ADD COLUMN preferences_json TEXT;";
             cmd.ExecuteNonQuery();
         }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('new_thread_drafts') WHERE name = 'draft_id';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = """
+                ALTER TABLE new_thread_drafts ADD COLUMN draft_id TEXT;
+                UPDATE new_thread_drafts SET draft_id = revision;
+                """;
+            cmd.ExecuteNonQuery();
+        }
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_stash') WHERE name = 'entry_token';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {

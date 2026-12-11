@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Composer;
 using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 
@@ -38,6 +39,21 @@ public partial class WorkspaceFlyout : UserControl
     }
 
     private MainWindowViewModel? Workspace => DataContext as MainWindowViewModel;
+
+    private async void ReviewNewThreadPromptShareLink(object? sender, RoutedEventArgs args)
+    {
+        if (Workspace is not { } workspace || TopLevel.GetTopLevel(this) is not Window owner ||
+            workspace.CaptureNewThreadPromptShareTarget() is not { } target)
+            return;
+
+        await Composer.ShowPromptShareReviewAsync<PromptSharePreview>(owner, static pasted =>
+        {
+            var result = PromptSharePreviewParser.ParseForNewThreadDraft(pasted);
+            return (result.Preview, result.Error);
+        }, static preview => preview,
+            preview => ReferenceEquals(Workspace, workspace) ? workspace.ApplyNewThreadPromptShare(target, preview)
+                : PromptShareDraftStatus.DestinationChanged);
+    }
 
     private void UpdateProjectPalette()
     {

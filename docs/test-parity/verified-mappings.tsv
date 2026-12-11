@@ -1415,7 +1415,7 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		无环境默认主题 generation 及去重重放收据。
 16785eaab264dcec	apps/web/src/hooks/useDefaultTheme.test.ts	88	gap_confirmed		无服务端双时间戳协调默认主题和自定义外观。
 0ce6cd2685516b53	apps/web/src/hooks/useHandleNewThread.test.ts	300	partial_verified	-	本机新建浮层恢复当前项目态，无并发远端项目默认应用。
-0d0db0f513cbffea	apps/web/src/hooks/useHandleNewThread.test.ts	332	gap_confirmed	-	没有明确接受初始文本的已连线新草稿入口；不改现有会话写入目标。
+0d0db0f513cbffea	apps/web/src/hooks/useHandleNewThread.test.ts	332	verified	native-seed-open-new-prompt-draft	原生新会话浮层显式审阅提示后，复用同一空白草稿 ID 并原样保留末尾空格；另一窗口先保存就拒绝覆盖，不发送或连接。
 e8791b560c2edfb4	apps/web/src/hooks/useHandleNewThread.test.ts	353	gap_confirmed	-	未按 T3 的会话组与普通命名空间分开复用。
 508acec2c2b951f0	apps/web/src/hooks/useHandleNewThread.test.ts	381	partial_verified	-	使用本机当前或首个可用项目，非持久环境/项目偏好。
 0a26e5970d7988c5	apps/web/src/hooks/useSettings.test.ts	45	partial_verified	ModelFavoritesTests	原生同步载入收藏，修改前事务重读，不同于混合字段异步加载。

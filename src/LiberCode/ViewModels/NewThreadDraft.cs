@@ -4,6 +4,7 @@ using System.Diagnostics;
 using Avalonia.Threading;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
+using LiberCode.Core.Composer;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 
@@ -14,6 +15,7 @@ public sealed partial class MainWindowViewModel
     private DispatcherTimer? _newThreadDraftTimer;
     private (string ProjectId, string Body, string? PreviousRevision, NewThreadDraftPreferences? Preferences)? _pendingNewThreadDraft;
     private string? _shownNewThreadDraftRevision;
+    private string _shownNewThreadDraftId = Guid.NewGuid().ToString("N");
     private NewThreadDraftPreferences? _shownNewThreadPreferences;
     private bool _restoringNewThreadDraft;
     private (string Location, string Host)? _shownNewThreadScope;
@@ -123,8 +125,16 @@ public sealed partial class MainWindowViewModel
         _pendingNewThreadDraft = null;
         try
         {
-            var revision = store.WriteNewThreadDraft(draft.ProjectId, draft.Body, draft.PreviousRevision, draft.Preferences);
-            if (NewThreadProject?.Id == draft.ProjectId) _shownNewThreadDraftRevision = revision;
+            if (draft.Body.Length == 0 && draft.Preferences?.HasChoice != true)
+            {
+                if (draft.PreviousRevision is { } previous && store.TryDeleteNewThreadDraft(draft.ProjectId, previous) &&
+                    NewThreadProject?.Id == draft.ProjectId)
+                    _shownNewThreadDraftRevision = null;
+                return;
+            }
+            var revision = store.WriteNewThreadDraft(draft.ProjectId, draft.Body, draft.PreviousRevision, draft.Preferences,
+                _shownNewThreadDraftId);
+            if (revision is not null && NewThreadProject?.Id == draft.ProjectId) _shownNewThreadDraftRevision = revision;
         }
         catch (DbException ex)
         {
@@ -149,6 +159,7 @@ public sealed partial class MainWindowViewModel
                 Trace.TraceWarning("Could not read the local new conversation draft: {0}", ex.ErrorCode);
             }
             _shownNewThreadDraftRevision = draft?.Revision;
+            _shownNewThreadDraftId = draft?.DraftId ?? Guid.NewGuid().ToString("N");
             _shownNewThreadScope = project is null ? null : (project.Location, project.Configuration.RemoteHost ?? "");
             _shownNewThreadPreferences = draft?.Preferences;
             NewThreadPrompt = draft?.Body ?? "";
@@ -168,6 +179,41 @@ public sealed partial class MainWindowViewModel
             SelectNewThreadProvider();
         }
         finally { _restoringNewThreadDraft = false; }
+    }
+
+    internal sealed record NewThreadPromptShareTarget(string ProjectId, string Location, string DraftId,
+        string? Revision, int Context, int Edit);
+
+    internal NewThreadPromptShareTarget? CaptureNewThreadPromptShareTarget() =>
+        PersistentEngine is not null && IsNewThreadOpen && !_creatingThread && NewThreadPrompt.Length == 0 &&
+        _pendingNewThreadDraft is null && NewThreadProject is { IsArchived: false, IsRemote: false, Location.Length: > 0 } project &&
+        NewThreadScopeIsCurrent(project)
+            ? new(project.Id, project.Location, _shownNewThreadDraftId, _shownNewThreadDraftRevision,
+                _newThreadDraftContext, _newThreadDraftEditVersion)
+            : null;
+
+    internal PromptShareDraftStatus ApplyNewThreadPromptShare(NewThreadPromptShareTarget target, PromptSharePreview preview)
+    {
+        if (CaptureNewThreadPromptShareTarget() != target || PersistentEngine is not { } store)
+            return NewThreadPrompt.Length == 0 ? PromptShareDraftStatus.DestinationChanged : PromptShareDraftStatus.DraftOccupied;
+
+        try
+        {
+            var revision = store.TrySeedEmptyNewThreadDraft(target.ProjectId, target.Location, target.DraftId,
+                target.Revision, preview.Body);
+            if (revision is null) return PromptShareDraftStatus.DestinationUnavailableOrOccupied;
+            _shownNewThreadDraftRevision = revision;
+            _newThreadDraftEditVersion++;
+            _restoringNewThreadDraft = true;
+            try { NewThreadPrompt = preview.Body; }
+            finally { _restoringNewThreadDraft = false; }
+            return PromptShareDraftStatus.Applied;
+        }
+        catch (DbException ex)
+        {
+            Trace.TraceWarning("Could not apply the reviewed local new conversation draft: {0}", ex.ErrorCode);
+            return PromptShareDraftStatus.DestinationUnavailableOrOccupied;
+        }
     }
 
     private async Task VerifyNewThreadBaseBranchAsync(ProjectOption project, string branch, IReadOnlyList<string> repositories)

@@ -121,6 +121,8 @@
                     </Panel>
                     <TextBox Classes="compact" MinHeight="64" AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding NewThreadPrompt}"
                              PlaceholderText="{local:UiString '输入消息，或用 @ 引用文件'}" />
+                    <Button Name="ReviewNewThreadPromptShare" Classes="ghost"
+                            Content="{local:UiString '导入提示分享链接'}" Click="ReviewNewThreadPromptShareLink" />
                     <TextBlock Text="{Binding NewThreadBranch}" Classes="muted mono" FontSize="11" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <ComboBox Classes="compact" ItemsSource="{Binding NewThreadProviders}" SelectedItem="{Binding NewThreadProvider}"

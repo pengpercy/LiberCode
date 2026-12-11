@@ -1177,7 +1177,7 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 无法读取此提示分享链接。	This prompt share link could not be read.
 已移除不可见字符，请核对实际将填入的内容。	Hidden characters were removed. Review the text that will be inserted.
 当前草稿有内容，未覆盖。	The current draft has content and was not overwritten.
-原会话已不可用或已切换，未导入。	The original conversation is unavailable or has changed. Nothing was imported.
+原草稿已不可用或已切换，未导入。	The original draft is unavailable or has changed. Nothing was imported.
 未能保存到空白草稿；现有草稿未改动。	Could not save to an empty draft. The existing draft was not changed.
 本轮已停止；后续草稿已保留，没有发送。	The current turn stopped. Your follow-up draft was kept and was not sent.
 计划模式优先。此处权限用于普通会话；可用工具取决于提供方。	Plan mode takes precedence. These permissions apply outside Plan mode; available tools depend on the provider.

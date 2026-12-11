@@ -8,7 +8,7 @@ public sealed partial class SqliteOrchestrationEngine
     private const string InitializationReceiptKey = "storage.desktop-initialization";
     // Bump this revision when adding a startup repair or a derived-index refresh
     // without changing the public database schema version.
-    private const int InitializationRevision = 6;
+    private const int InitializationRevision = 7;
 
     private static string ReadInitializationStamp(SqliteCommand command)
     {

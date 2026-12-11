@@ -318,7 +318,7 @@ public sealed class T3ServerSqlitePersistenceTests : IDisposable
         Assert.Equal("legacy draft", draft.Value.Body);
         Assert.Null(draft.Value.ReplyTurnId);
         Assert.Empty(draft.Value.Attachments);
-        Assert.Equal(new NewThreadDraftState("legacy new draft", "stable-revision", null),
+        Assert.Equal(new NewThreadDraftState("legacy new draft", "stable-revision", null, "stable-revision"),
             engine.ReadNewThreadDraft("legacy-project"));
         var state = engine.ReadThreadUiStates()["legacy-thread"];
         Assert.True(state.IsPinned);

@@ -377,6 +377,11 @@ if (only == "native-claude-changed-model-guide")
     ChatControlChecks.NativeClaudeChangedModelGuide();
     return 0;
 }
+if (only == "native-seed-open-new-prompt-draft")
+{
+    ChatControlChecks.SeedOpenNewPromptDraft();
+    return 0;
+}
 if (only == "native-drawer-thread-focus-return")
 {
     ChatControlChecks.NativeDrawerThreadFocusReturn();

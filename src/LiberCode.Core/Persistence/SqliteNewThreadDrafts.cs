@@ -44,7 +44,7 @@ public sealed record NewThreadDraftPreferences(string Location, string? ProjectH
             !part.EndsWith(".lock", StringComparison.Ordinal));
 }
 
-public sealed record NewThreadDraftState(string Body, string Revision, NewThreadDraftPreferences? Preferences);
+public sealed record NewThreadDraftState(string Body, string Revision, NewThreadDraftPreferences? Preferences, string DraftId);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(NewThreadDraftPreferences))]
@@ -57,7 +57,7 @@ public sealed partial class SqliteOrchestrationEngine
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 1;
-        cmd.CommandText = "SELECT body, revision, preferences_json FROM new_thread_drafts WHERE project_id = $project;";
+        cmd.CommandText = "SELECT body, revision, preferences_json, COALESCE(draft_id, revision) FROM new_thread_drafts WHERE project_id = $project;";
         cmd.Parameters.AddWithValue("$project", projectId);
         using var rows = cmd.ExecuteReader();
         if (!rows.Read()) return null;
@@ -71,38 +71,85 @@ public sealed partial class SqliteOrchestrationEngine
         {
             // Invalid metadata must not hide recoverable draft text.
         }
-        return new(rows.GetString(0), rows.GetString(1), preferences);
+        return new(rows.GetString(0), rows.GetString(1), preferences, rows.GetString(3));
     }
 
     public string? WriteNewThreadDraft(string projectId, string body, string? previousRevision,
-        NewThreadDraftPreferences? preferences = null)
+        NewThreadDraftPreferences? preferences = null, string? draftId = null)
     {
+        if (body.Length == 0 && preferences?.HasChoice != true)
+        {
+            if (previousRevision is not null) TryDeleteNewThreadDraft(projectId, previousRevision);
+            return null;
+        }
+
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 1;
         cmd.Parameters.AddWithValue("$project", projectId);
-        if (body.Length == 0 && preferences?.HasChoice != true)
-        {
-            cmd.CommandText = "DELETE FROM new_thread_drafts WHERE project_id = $project AND revision = $previous;";
-            cmd.Parameters.AddWithValue("$previous", (object?)previousRevision ?? DBNull.Value);
-            cmd.ExecuteNonQuery();
-            return null;
-        }
-
         var revision = Guid.NewGuid().ToString("N");
         cmd.CommandText = """
-            INSERT INTO new_thread_drafts (project_id, body, revision, preferences_json)
-            SELECT $project, $body, $revision, $preferences
-            WHERE EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project)
-                OR EXISTS (SELECT 1 FROM threads WHERE project_id = $project)
+            INSERT INTO new_thread_drafts (project_id, body, revision, preferences_json, draft_id)
+            SELECT $project, $body, $revision, $preferences, $draft
+            WHERE (EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project)
+                OR EXISTS (SELECT 1 FROM threads WHERE project_id = $project))
+              AND ($previous IS NULL OR EXISTS (
+                SELECT 1 FROM new_thread_drafts WHERE project_id = $project AND revision = $previous))
             ON CONFLICT(project_id) DO UPDATE SET body = excluded.body, revision = excluded.revision,
-                preferences_json = excluded.preferences_json WHERE new_thread_drafts.revision = $previous;
+                preferences_json = excluded.preferences_json,
+                draft_id = COALESCE(new_thread_drafts.draft_id, new_thread_drafts.revision)
+            WHERE new_thread_drafts.revision = $previous;
             """;
         cmd.Parameters.AddWithValue("$body", body);
         cmd.Parameters.AddWithValue("$revision", revision);
+        cmd.Parameters.AddWithValue("$draft", draftId ?? Guid.NewGuid().ToString("N"));
         cmd.Parameters.AddWithValue("$previous", (object?)previousRevision ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$preferences", preferences?.HasChoice == true
             ? JsonSerializer.Serialize(preferences, NewThreadDraftJsonContext.Default.NewThreadDraftPreferences) : (object)DBNull.Value);
+        return cmd.ExecuteNonQuery() == 1 ? revision : null;
+    }
+
+    public bool TryDeleteNewThreadDraft(string projectId, string revision)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = "DELETE FROM new_thread_drafts WHERE project_id = $project AND revision = $revision;";
+        cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$revision", revision);
+        return cmd.ExecuteNonQuery() == 1;
+    }
+
+    /// <summary>Applies reviewed text only, without changing project or draft preferences.</summary>
+    public string? TrySeedEmptyNewThreadDraft(string projectId, string location, string draftId, string? expectedRevision, string body)
+    {
+        if (body.Length == 0) return null;
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 1;
+        var revision = Guid.NewGuid().ToString("N");
+        cmd.CommandText = """
+            INSERT INTO new_thread_drafts (project_id, body, revision, draft_id)
+            SELECT $project, $body, $next, $draft
+            WHERE EXISTS (SELECT 1 FROM app_settings WHERE key = 'project.location:' || $project AND value = $location)
+              AND NOT EXISTS (
+                  SELECT 1 FROM app_settings WHERE key = 'project.settings:' || $project
+                    AND CASE WHEN json_valid(value) THEN
+                        COALESCE(json_extract(value, '$.archived'),0) <> 0 OR
+                        COALESCE(json_extract(value, '$.remoteHost'),'') <> '' ELSE 1 END)
+              AND ($expected IS NULL OR EXISTS (
+                  SELECT 1 FROM new_thread_drafts WHERE project_id = $project AND revision = $expected))
+            ON CONFLICT(project_id) DO UPDATE SET body = excluded.body, revision = excluded.revision,
+                draft_id = COALESCE(new_thread_drafts.draft_id, new_thread_drafts.revision)
+            WHERE new_thread_drafts.revision = $expected AND new_thread_drafts.body = ''
+              AND COALESCE(new_thread_drafts.draft_id, new_thread_drafts.revision) = $draft;
+            """;
+        cmd.Parameters.AddWithValue("$project", projectId);
+        cmd.Parameters.AddWithValue("$location", location);
+        cmd.Parameters.AddWithValue("$draft", draftId);
+        cmd.Parameters.AddWithValue("$expected", (object?)expectedRevision ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$body", body);
+        cmd.Parameters.AddWithValue("$next", revision);
         return cmd.ExecuteNonQuery() == 1 ? revision : null;
     }
 
