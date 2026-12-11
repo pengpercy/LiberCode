@@ -3040,7 +3040,7 @@ f8330554c5758b08	packages/shared/src/otelEnvironment.test.ts	236	gap_confirmed		
 fbce407672b1ce12	packages/shared/src/paletteSearch.test.ts	34	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机整词优于前缀和词中命中；未重放使用次数权重。
 04399c8984736dc5	packages/shared/src/paletteSearch.test.ts	81	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	检索识别驼峰、短横线、路径、数字和缩写边界；未匹配所有上游分数。
 1a77bac0dd196b99	packages/shared/src/paletteSearch.test.ts	104	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	使用现有本机活动时间；不记累计打开次数。
-b1d0aca1aef37c52	packages/shared/src/paletteSearch.test.ts	122	gap_confirmed		无持久化查询选择记忆。
+b1d0aca1aef37c52	packages/shared/src/paletteSearch.test.ts	122	verified	PaletteThreadPicksTests; native-palette-thread-picks	真实原生命令面板按查询记住所选会话，重开 SQLite 后优先精确或有效前缀选择；不让中段或元数据匹配越过标题整词，过期及普通打开不续期。
 6976457783f7706b	packages/shared/src/paletteSearch.test.ts	202	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机标题优先于项目词；不索引仓库分支。
 8e0574ee6b8dcc95	packages/shared/src/paletteSearch.test.ts	222	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.PaletteThreadMetadata.cs (native-palette-thread-metadata)	真实桌面命令面板允许同一会话标题、项目和已保存分支的词共同限定结果；不混不同会话字段，隐藏 Git 内部前缀不命中，引号不跨字段。不声称 PR 编号、标题或远程环境等价。
 e1fbbfc9454aae69	packages/shared/src/paletteSearch.test.ts	234	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机短语支持弯引号；不猜测拼写或拼接。

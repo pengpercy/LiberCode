@@ -477,6 +477,11 @@ if (only == "native-file-menu-presentation")
     ChatControlChecks.T3NativeFileMenuPresentation();
     return 0;
 }
+if (only == "native-palette-thread-picks")
+{
+    ChatControlChecks.NativePaletteRemembersThreadPicks();
+    return 0;
+}
 if (only == "native-palette-thread-metadata")
 {
     ChatControlChecks.PaletteThreadMetadata();

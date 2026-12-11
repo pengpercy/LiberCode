@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.ViewModels;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using System.Windows.Input;
 
 namespace LiberCode.Views;
@@ -21,6 +22,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     DateTimeOffset? LastActivity = null, bool IsPinned = false, bool IsSettled = false)
 {
     internal string BranchTerm { get; init; } = "";
+    internal string? ThreadId { get; init; }
     internal bool CanRun => Available?.Invoke() != false;
 }
 
@@ -29,6 +31,7 @@ internal sealed class WorkspaceCommandPalette : Window
 {
     private readonly IReadOnlyList<WorkspacePaletteItem> _catalog;
     private readonly MainWindowViewModel _workspace;
+    private readonly IReadOnlyList<PaletteThreadPick> _threadPicks;
     private ThreadSearchQuery _displayQuery = new("");
     private readonly TextBox _query = new() { Name = "PaletteSearchBox", Classes = { "compact" }, Height = 36, MaxLength = 200 };
     private readonly ListBox _items = new() { Name = "PaletteResults", Background = Brushes.Transparent };
@@ -39,6 +42,7 @@ internal sealed class WorkspaceCommandPalette : Window
     internal WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow = null)
     {
         _workspace = workspace;
+        _threadPicks = workspace.PaletteThreadPicks();
         _catalog = BuildCatalog(workspace, openLocalWorkflow);
         Title = UiText.T(Caption);
         Width = 530;
@@ -116,7 +120,7 @@ internal sealed class WorkspaceCommandPalette : Window
     private void Refresh()
     {
         var selected = _items.SelectedItem as WorkspacePaletteItem;
-        var list = RankQuery(_catalog, WorkspaceResults(), _query.Text ?? "", out _displayQuery);
+        var list = RankQueryCore(_catalog, WorkspaceResults(), _query.Text ?? "", out _displayQuery, _threadPicks);
         _items.ItemsSource = list;
         var index = Array.IndexOf(list, selected);
         _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
@@ -124,26 +128,56 @@ internal sealed class WorkspaceCommandPalette : Window
     }
 
     internal static WorkspacePaletteItem[] RankQuery(IEnumerable<WorkspacePaletteItem> catalog,
-        IEnumerable<WorkspacePaletteItem> workspace, string rawQuery, out ThreadSearchQuery query)
+        IEnumerable<WorkspacePaletteItem> workspace, string rawQuery, out ThreadSearchQuery query) =>
+        RankQueryCore(catalog, workspace, rawQuery, out query, []);
+
+    private static WorkspacePaletteItem[] RankQueryCore(IEnumerable<WorkspacePaletteItem> catalog,
+        IEnumerable<WorkspacePaletteItem> workspace, string rawQuery, out ThreadSearchQuery query,
+        IReadOnlyList<PaletteThreadPick> picks)
     {
         var actionsOnly = rawQuery.StartsWith('>');
         query = new ThreadSearchQuery(actionsOnly ? rawQuery[1..] : rawQuery);
         // The same stripped query drives the matcher and visible highlight spans.
         var candidates = actionsOnly ? catalog.Where(item => item.Kind == 0)
             : query.HasPaletteTerms ? catalog.Concat(workspace) : catalog;
-        return RankItems(candidates, query);
+        return RankItemsWithPicks(candidates, query, picks);
     }
 
     internal static WorkspacePaletteItem[] RankItems(IEnumerable<WorkspacePaletteItem> catalog, ThreadSearchQuery query) =>
-        catalog.Where(item => item.Kind != 0 || item.CanRun).Select(item => (item, score: Score(item, query)))
+        RankItemsWithPicks(catalog, query, []);
+
+    private static WorkspacePaletteItem[] RankItemsWithPicks(IEnumerable<WorkspacePaletteItem> catalog, ThreadSearchQuery query,
+        IReadOnlyList<PaletteThreadPick> picks)
+    {
+        var key = query.PalettePickKey;
+        var matching = key.Length == 0 ? Array.Empty<PaletteThreadPick>() : picks
+            .Where(pick => pick.Query == key || key.Length >= 3 && pick.Query.StartsWith(key, StringComparison.Ordinal))
+            .GroupBy(pick => pick.ThreadId, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(pick => pick.Query == key).ThenByDescending(pick => pick.At).First())
+            .ToArray();
+        var preferred = matching.ToDictionary(pick => pick.ThreadId, StringComparer.Ordinal);
+        return catalog.Where(item => item.Kind != 0 || item.CanRun).Select(item => (item, score: Score(item, query)))
             .Where(value => value.score >= 0)
             .GroupBy(value => value.item.Kind)
             .OrderByDescending(group => group.Max(value => value.score))
-            .SelectMany(group => group.OrderByDescending(value => value.score)
-                .ThenByDescending(value => value.item.IsPinned)
-                .ThenBy(value => value.item.IsSettled)
-                .ThenByDescending(value => value.item.LastActivity).Take(50))
+            .SelectMany(group =>
+            {
+                var hasPick = group.Key == 1 && group.Any(value => PickOf(value) is not null);
+                var ranked = hasPick ? group
+                    .OrderByDescending(value => value.score >= 16)
+                    .ThenByDescending(value => PickOf(value) is { } exact && exact.Query == key ? exact.At : DateTimeOffset.MinValue)
+                    .ThenByDescending(value => query.IsPaletteWholeName(value.item.Label))
+                    .ThenByDescending(value => PickOf(value)?.At ?? DateTimeOffset.MinValue)
+                    .ThenByDescending(value => value.score)
+                    : group.OrderByDescending(value => value.score);
+                return ranked.ThenByDescending(value => value.item.IsPinned).ThenBy(value => value.item.IsSettled)
+                    .ThenByDescending(value => value.item.LastActivity).Take(50);
+            })
             .Select(value => value.item).ToArray();
+
+        PaletteThreadPick? PickOf((WorkspacePaletteItem item, int score) value) =>
+            query.ScorePaletteTerm(value.item.Label) >= 8 && value.item.ThreadId is { } id ? preferred.GetValueOrDefault(id) : null;
+    }
 
     private static int Score(WorkspacePaletteItem item, ThreadSearchQuery query)
     {
@@ -160,16 +194,15 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private IEnumerable<WorkspacePaletteItem> WorkspaceResults()
     {
+        var key = new ThreadSearchQuery(_query.Text ?? "").PalettePickKey;
         foreach (var thread in _workspace.PaletteThreads())
         {
             var id = thread.ThreadId;
-            yield return new(thread.Title, UiText.T("会话"), thread.ProjectName, null, () =>
-            {
-                if (_workspace.FindPaletteThread(id) is { } current && _workspace.SelectThreadCommand.CanExecute(current))
-                    _workspace.SelectThreadCommand.Execute(current);
-            }, () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
+            yield return new(thread.Title, UiText.T("会话"), thread.ProjectName, null,
+                () => _ = _workspace.OpenPaletteThreadFromQueryAsync(id, key),
+                () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
-                { BranchTerm = _workspace.PaletteBranchTerm(thread) };
+                { BranchTerm = _workspace.PaletteBranchTerm(thread), ThreadId = id };
         }
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote))
         {
