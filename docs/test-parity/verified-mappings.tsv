@@ -9250,7 +9250,7 @@ afaecc53e0901585	apps/server/src/orchestration-v2/ProviderTurnStartService.test.
 6996c8683814efa8	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2608	partial_verified		本机获得维护互斥后重新捕获并比较线程工作区；不复查 T3 持久化 provider startup 快照。
 d0e312527612f4df	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2641	partial_verified		桌面发送前多次核对工作区与线程目标，取消会停止恢复；没有 T3 对租约丢失及不同启动边界的同一组合。
 6af544ab576e1a86	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2702	partial_verified		本机 provider 运行按线程隔离，工作树维护另有互斥；未验证 T3 同 checkout 在待办轮期间启动另一 provider 的行为。
-bd826be6f1e8540a	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2765	gap_confirmed		本机显示 provider 会话启动进度；未发现 T3 自动重试 session-open 时持久化 run 一直保持 starting 的状态合同。
+bd826be6f1e8540a	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2765	partial_verified	ProviderStartupReceiptTests; native-codex-durable-starting	仅本机普通 Composer 的 Codex 现有兼容回退：两个惰性进程，未写提示时原轮持续 Starting，授权后单次发送且按原轮结算；其他 provider 与通用 session-open 重试尚未对齐。
 4799e874b75d9cec	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2780	partial_verified		检测可返回 SignedOut 并显示登录要求；与 T3 服务自动重试分类和 run 状态不是同一入口。
 4f952ef78522e444	apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts	2808	partial_verified		桌面需要原生会话时有严格续接，无法确认则不另建；未覆盖另一客户端持有原生线程的 T3 锁冲突。
 304f2ddd6e5decde	apps/server/src/orchestration-v2/ThreadLaunchService.test.ts	522	partial_verified		桌面存在定时触发与线程路由及当前 provider 可用性检查；未验证 T3 绑定自动化在更换 provider 后仍使用当前实例的同一流程。

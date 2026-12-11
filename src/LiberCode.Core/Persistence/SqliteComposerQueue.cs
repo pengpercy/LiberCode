@@ -195,6 +195,7 @@ public sealed partial class SqliteOrchestrationEngine
             conn.DefaultTimeout = 1;
             using var tx = conn.BeginTransaction(deferred: false);
             if (LoadThreadInternal(conn, tx, threadId) is not { } thread) return ComposerQueueClaim.Unavailable;
+            if (HasProviderStartupFence(conn, tx, threadId)) return ComposerQueueClaim.BlockedByPriorClaim;
             using var read = conn.CreateCommand();
             read.Transaction = tx;
             read.CommandText = """

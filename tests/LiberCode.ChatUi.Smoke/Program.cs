@@ -694,6 +694,11 @@ if (only == "native-claude-checklist-replacement")
     ChatControlChecks.NativeClaudeChecklistReplacement();
     return 0;
 }
+if (only == "native-codex-durable-starting")
+{
+    ChatControlChecks.NativeCodexDurableStarting();
+    return 0;
+}
 if (only == "native-codex-manual-resume")
 {
     ChatControlChecks.NativeCodexManualResume();

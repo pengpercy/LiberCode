@@ -427,6 +427,9 @@ public sealed partial class MainWindowViewModel
         var sharedContinuation = false;
         NativeFollowUpOwner? nativeFollowUpOwner = null;
         QueuedCodexStop? queuedCodexStop = null;
+        DirectStartupOwner? startupOwner = null;
+        var startupRefused = false;
+        var startupComposerVisit = _composerDraftVisit;
         var started = false;
         ProviderResumeRefusal? resumeRefusal = null;
         DelegatedTaskRecord[] restartNoticeTasks = [];
@@ -737,6 +740,24 @@ public sealed partial class MainWindowViewModel
                 queuedCodexStop = new(run);
                 _queuedCodexStops[id] = queuedCodexStop;
             }
+            if (queuedCodexStop is not null && !IsScheduledWorker && !submission.IsUnattendedSchedule &&
+                orchestrator is not null && launch.Arguments.Count == 0 && submission.ComposerQueueId is null &&
+                usageRetry is null && PersistentEngine is { } startupStore)
+            {
+                var receipt = await Task.Run(() => startupStore.TryReserveProviderStartup(id, turn.TurnId, scope), token);
+                if (receipt is null)
+                {
+                    startupRefused = true;
+                    throw new InvalidOperationException("Local Codex startup ownership reservation was refused.");
+                }
+                startupOwner = new(startupStore, receipt);
+                _directStartupOwners[id] = (run, startupOwner);
+                if (!OwnsProviderRun(id, run) || token.IsCancellationRequested)
+                {
+                    await startupOwner.ReleaseUnsentAsync();
+                    return ThreadStatus.Interrupted;
+                }
+            }
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) :
@@ -770,7 +791,8 @@ public sealed partial class MainWindowViewModel
                 ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
                     checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
                 ManualCodexResume = manualResume?.Anchor,
-                ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume
+                ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume,
+                StartupBoundary = startupOwner?.Gate
             };
             if (IsProjectProviderDisabled(thread.ProjectId, selection.InstanceId))
                 throw new InvalidOperationException(ProjectProviderDisabledFeedback(selection.InstanceId));
@@ -1081,6 +1103,11 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
+            if (startupOwner is not null && _directStartupOwners.TryGetValue(id, out var direct) &&
+                ReferenceEquals(direct.Startup, startupOwner))
+                _directStartupOwners.Remove(id);
+            if (startupOwner is not null && !OwnsProviderRun(id, run))
+                await startupOwner.ReleaseUnsentAsync();
             if (queuedCodexStop is not null)
             {
                 if (ReferenceEquals(_queuedCodexStops.GetValueOrDefault(id), queuedCodexStop))
@@ -1113,6 +1140,27 @@ public sealed partial class MainWindowViewModel
             }
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+        if (startupRefused)
+        {
+            onResumeRefused?.Invoke(); // Suppress queue or another model after a rejected native start.
+            _turnModels.Remove(turn.TurnId);
+            if (ActiveThread?.ThreadId == id)
+            {
+                ActiveTurns.Remove(model);
+                if (ComposerContextId == id && _composerDraftVisit == startupComposerVisit &&
+                    ComposerText.Length == 0 && Attachments.Count == 0 && ReplyDraft is null)
+                {
+                    ComposerText = submission.Text;
+                    foreach (var attachment in submission.Attachments) Attachments.Add(attachment);
+                    ReplyDraft = submission.ReplyTo;
+                }
+                AttachmentFeedback = UiText.T("此会话已有未结算的本机 Codex 启动请求。未发送提示；如不能确认旧请求状态，请使用新会话。");
+            }
+            if (_engine.GetThread(id) is not { } durable) return ThreadStatus.Interrupted;
+            ReplaceSidebarThread(durable);
+            RefreshSideConversationPresentation(id);
+            return durable.Status;
+        }
         if (manualResume is not null && resumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
             ProviderResumeRefusal.CodexManualNativeIdentityChanged or ProviderResumeRefusal.CodexManualNativeThreadInUse)
         {
@@ -1215,8 +1263,11 @@ public sealed partial class MainWindowViewModel
             var savedActivities = activities.ToArray();
             // Once the provider finishes, user cancellation cannot abandon the
             // reply or separate it from the queue/delivery receipt transaction.
-            settlementWrite = TurnSettlementWrite.PersistAsync(() => _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
-                attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
+            settlementWrite = TurnSettlementWrite.PersistAsync(() =>
+                startupOwner is { } owned ? owned.Settle(prompt, transcript,
+                    selection, savedActivities, attachments, execution, workLog, submission.ReplyTo) :
+                _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
+                    attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
                 providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
             _turnWrites[id] = settlementWrite;
             finished = await settlementWrite;
@@ -1225,6 +1276,12 @@ public sealed partial class MainWindowViewModel
         {
             status = ThreadStatus.Failed;
             model.MarkLocalSaveFailed();
+            if (startupOwner?.IsDeliveryUnknown == true)
+            {
+                onResumeRefused?.Invoke(); // Never auto-chain a queue after ambiguous delivery.
+                if (ActiveThread?.ThreadId == id)
+                    AttachmentFeedback = UiText.T("无法确认 Codex 是否收到提示。未自动重发。");
+            }
             AppDiagnostics.Event("conversation.settlement.failed", ex);
             finished = turn with
             {
@@ -1429,6 +1486,8 @@ public sealed partial class MainWindowViewModel
     {
         if (target is null || !TryLatchComposerStop(target, out var run)) return;
         var threadId = target.ThreadId;
+        if (_directStartupOwners.TryGetValue(threadId, out var startup) && ReferenceEquals(startup.Run, run))
+            startup.Startup.Stop();
         _restartAfterSteer.Remove(threadId);
         // If a provider already finished, cancelling only suppresses subsequent
         // work; the write path retains its authoritative terminal reply.

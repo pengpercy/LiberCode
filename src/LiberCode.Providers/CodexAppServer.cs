@@ -101,6 +101,11 @@ public sealed partial class CodexCliDriver
                     }
                     if (!unsupported) yield break;
                 }
+                if (request.StartupBoundary is { } startup && !await startup.BeforeCompatibilityFallback(ct))
+                {
+                    yield return new(ProviderStreamEventKind.Error, "启动归属已变更，未开始 Codex 兼容重试。");
+                    yield break;
+                }
             }
             await foreach (var item in ExecuteTurnCoreAsync(request, CreateCodexTurnStartInfo(request, scoped: false), null, null, 0, instanceGeneration, ct))
                 yield return item;
@@ -913,12 +918,26 @@ public sealed partial class CodexCliDriver
                     startupRefusal = ProviderResumeRefusal.CodexManualAuthorizationChanged;
                     return (null, null, "原 Codex 会话的归属或权限已变更，未发送消息。");
                 }
+                if (request.StartupBoundary is { } beforePrompt)
+                {
+                    if (!await beforePrompt.BeforeFirstPromptWrite(setupToken) || setupToken.IsCancellationRequested)
+                    {
+                        // No SendAsync was entered. Only this known pre-write
+                        // path may revoke the durable may-have-written fence.
+                        await beforePrompt.AbandonBeforePhysicalWrite();
+                        setupToken.ThrowIfCancellationRequested();
+                        return (null, null, "启动归属已变更，未发送提示。");
+                    }
+                }
+                else setupToken.ThrowIfCancellationRequested();
                 stage = "启动轮次";
                 var turnRequestId = connection.RequestId();
                 if (useRetainedBridge) Volatile.Write(ref pendingTurnRequest, turnRequestId);
                 await SendAsync(writer, Request(turnRequestId, "turn/start", turn), setupToken);
                 var result = await ReadReplyAsync(output, writer, approvals, turnRequestId, setupToken, earlyFrames, redactProviderError: reuseCandidate);
                 var turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
+                if (request.StartupBoundary is { } accepted && !await accepted.OnProviderAcceptedPrompt(setupToken))
+                    return (null, null, "Codex 已应答，但无法确认本机启动回执。不会自动重发。");
                 nativeStartPending = result.Field("turn").Field("startedAt").ValueKind == JsonValueKind.Null;
                 Volatile.Write(ref activeTurnId, turnId);
                 return (threadId, turnId, null);

@@ -2181,3 +2181,4 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 GitLab 允许删除源分支	GitLab permits deleting the source branch
 GitLab 不允许删除源分支	GitLab does not permit deleting the source branch
 源分支删除权限未知	Source branch deletion permission is unknown
+此会话已有未结算的本机 Codex 启动请求。未发送提示；如不能确认旧请求状态，请使用新会话。	This conversation has an unsettled local Codex start. No prompt was sent. Use a new conversation if you cannot confirm the previous request.
