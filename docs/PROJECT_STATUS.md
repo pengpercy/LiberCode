@@ -4065,3 +4065,12 @@ Linux 同机 p50/p95（不同项目不是同一计时起止点）：20 次新进
 
 - OrchestratorMcpService.test.ts:4278, partial: native JSON-RPC list pages project ordered rows through a byte budget and advance the cursor by the actual returned rows, not the nominal limit. Titles share the existing scalar-safe truncation.
 - The actual handler test reads four long Unicode titles through several pages, preserving order, total and project scope under both 4 KiB and 8 KiB budgets. T3 internal shell construction is not claimed.
+
+### W594: Reject mistyped native thread filters instead of returning an unfiltered catalog
+
+- Supplements the prior executable snooze/list mapping without inflating the distinct case count. The native handler checks boolean, string, integer and status-array inputs before reading any thread metadata. Existing valid and omitted filters keep their behavior.
+- Real JSON-RPC tests verify a mistyped snooze flag, status element and byte budget return a typed tool error with zero catalog reads.
+
+#### Accept the explicit preparing filter on the native startup phase
+
+- Both preparing and starting now find the real native Preparing state without redefining the existing starting wire label or returning running rows.

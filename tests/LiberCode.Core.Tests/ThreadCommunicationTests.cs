@@ -13,6 +13,64 @@ public sealed class ThreadCommunicationTests
 {
     private readonly ModelSelection _model = new("codex", ProviderDriverKind.Codex, "test-model", "");
 
+    [Fact]
+    public async Task McpThreadListAcceptsPreparingAndStartingAsLiveStatusFilters()
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var source = engine.CreateThread("project:a", "A", "Caller", _model);
+        var queued = engine.CreateThread("project:a", "A", "Provider is preparing", _model) with
+        {
+            Status = ThreadStatus.Preparing
+        };
+        var running = engine.CreateThread("project:a", "A", "Provider already running", _model) with
+        {
+            Status = ThreadStatus.Running
+        };
+        using var coordinator = new DelegationCoordinator(engine, (_, _) =>
+            throw new InvalidOperationException("Read-only fixture cannot start a provider."));
+        var communication = new ThreadCommunicationTools(_ => Task.FromResult<IReadOnlyList<ThreadRecord>>([source, queued, running]),
+            (_, _) => throw new InvalidOperationException("Read-only fixture cannot send."), new ThreadMailbox(engine));
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [], new(source, "fixture", Path.GetTempPath()), communication);
+        foreach (var status in new[] { "preparing", "starting" })
+        {
+            using var page = await CallAsync(server, "t3_thread_list", new { statuses = new[] { status } });
+            var rows = page.RootElement.GetProperty("threads").EnumerateArray().ToArray();
+            Assert.True(rows.Length == 1, "The advertised preparing filter finds the native thread still starting.");
+            var row = Assert.Single(rows);
+            Assert.Equal(queued.ThreadId, row.GetProperty("threadId").GetString());
+            Assert.Equal("starting", row.GetProperty("status").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"snoozed":"true"}""", "snoozed")]
+    [InlineData("""{"statuses":[7]}""", "statuses")]
+    [InlineData("""{"maxResponseBytes":"4096"}""", "maxResponseBytes")]
+    public async Task McpThreadListRejectsWrongFilterTypesBeforeLoadingTheCatalog(string fields, string invalidField)
+    {
+        var engine = new InMemoryOrchestrationEngine();
+        var source = engine.CreateThread("project:a", "A", "Caller", _model);
+        var untouched = engine.CreateThread("project:a", "A", "Unfiltered row marker", _model);
+        int reads = 0;
+        using var coordinator = new DelegationCoordinator(engine, (_, _) =>
+            throw new InvalidOperationException("Read-only fixture must not start a provider."));
+        var communication = new ThreadCommunicationTools(_ =>
+        {
+            reads++;
+            return Task.FromResult<IReadOnlyList<ThreadRecord>>([source, untouched]);
+        }, (_, _) => throw new InvalidOperationException("Read-only fixture must not send."), new ThreadMailbox(engine));
+        var server = new OrchestratorMcpServer(engine, coordinator, () => [], new(source, "fixture", Path.GetTempPath()), communication);
+        var rpc = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"t3_thread_list","arguments":""" + fields + "}}";
+        var reply = (await server.HandleJsonRpcLineAsync(rpc))!;
+        using var envelope = JsonDocument.Parse(reply);
+        var result = envelope.RootElement.GetProperty("result");
+        Assert.True(result.TryGetProperty("isError", out var invalid) && invalid.GetBoolean(),
+            "A mistyped thread filter returns an error instead of broadening the list.");
+        Assert.Contains(invalidField, result.GetProperty("content")[0].GetProperty("text").GetString()!);
+        Assert.DoesNotContain("Unfiltered row marker", reply, StringComparison.Ordinal);
+        Assert.Equal(0, reads);
+    }
+
     [Theory]
     [InlineData(8_192, true)]
     [InlineData(4_096, false)]

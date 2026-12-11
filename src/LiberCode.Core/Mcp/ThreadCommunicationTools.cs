@@ -43,6 +43,7 @@ public sealed partial class OrchestratorMcpServer
             });
         }
 
+        if (name == "t3_thread_list") ValidateThreadListArguments(args);
         var threads = await tools.List(ct);
         if (name == "t3_thread_list")
         {
@@ -63,7 +64,8 @@ public sealed partial class OrchestratorMcpServer
                 .Where(thread => thread.Title.Contains(title, StringComparison.OrdinalIgnoreCase))
                 .Where(thread => !filterSnoozes || IsSnoozed(thread) == snoozed.GetBoolean())
                 .Where(thread => statuses.ValueKind != JsonValueKind.Array || statuses.GetArrayLength() == 0 ||
-                    statuses.EnumerateArray().Any(status => status.ValueKind == JsonValueKind.String && status.GetString() == StatusLabel(ProjectedStatus(thread))))
+                    statuses.EnumerateArray().Any(status => status.ValueKind == JsonValueKind.String &&
+                        MatchesThreadListStatus(ProjectedStatus(thread), status.GetString())))
                 .Where(thread => Field(args, "settled").ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
                     thread.IsSettled == IsTrue(args, "settled"))
                 .Where(thread => Field(args, "includeSubagents").ValueKind != JsonValueKind.False ||
@@ -350,6 +352,31 @@ public sealed partial class OrchestratorMcpServer
         json.WriteString("parentThreadId", delegations.FindByChild(thread.ThreadId)?.ParentThreadId);
         json.WriteNumber("itemCount", thread.Turns.Count * 2L);
         json.WriteEndObject();
+    }
+
+    private static bool MatchesThreadListStatus(ThreadStatus status, string? expected) =>
+        expected == StatusLabel(status) || (status == ThreadStatus.Preparing && expected == "preparing");
+
+    private static void ValidateThreadListArguments(JsonElement args)
+    {
+        if (args.ValueKind == JsonValueKind.Undefined) return;
+        if (args.ValueKind != JsonValueKind.Object)
+            throw new ArgumentException("Thread list arguments must be an object.");
+        foreach (var field in new[] { "allProjects", "snoozed", "settled", "includeSubagents" })
+            if (Field(args, field).ValueKind is not (JsonValueKind.Undefined or JsonValueKind.True or JsonValueKind.False))
+                throw new ArgumentException($"{field} must be a boolean.");
+        foreach (var field in new[] { "projectId", "titleContains" })
+            if (Field(args, field).ValueKind is not (JsonValueKind.Undefined or JsonValueKind.String))
+                throw new ArgumentException($"{field} must be a string.");
+        foreach (var field in new[] { "cursor", "limit", "maxResponseBytes" })
+            if (Field(args, field) is { ValueKind: not JsonValueKind.Undefined } number &&
+                (number.ValueKind != JsonValueKind.Number || !number.TryGetInt32(out _)))
+                throw new ArgumentException($"{field} must be an integer.");
+        var statuses = Field(args, "statuses");
+        if (statuses.ValueKind != JsonValueKind.Undefined &&
+            (statuses.ValueKind != JsonValueKind.Array ||
+             statuses.EnumerateArray().Any(status => status.ValueKind != JsonValueKind.String)))
+            throw new ArgumentException("statuses must be an array of strings.");
     }
 
     private sealed record ThreadTextItem(int Position, string Id, string Role, string Text, string? Sender);
