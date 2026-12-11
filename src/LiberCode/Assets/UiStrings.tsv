@@ -2168,3 +2168,5 @@ MCP 服务 {0} 启动失败	MCP server {0} failed to start
 数据表	Table
 只读预览，最多显示每张表的前 32 行。	Read-only preview. At most 32 rows per table are shown.
 无可预览的数据表	No tables can be previewed
+未跟踪文件仍在扫描。	Still scanning untracked files.
+未能完成未跟踪文件扫描。	Untracked file discovery did not finish.

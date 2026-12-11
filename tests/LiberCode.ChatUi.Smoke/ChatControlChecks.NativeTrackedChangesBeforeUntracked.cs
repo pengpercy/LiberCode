@@ -1,0 +1,125 @@
+using System.Diagnostics;
+using System.Reflection;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Projects;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void NativeTrackedChangesBeforeUntracked()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var fixture = Directory.CreateTempSubdirectory("libercode-tracked-diff-gate-");
+        var repo = Directory.CreateDirectory(Path.Combine(fixture.FullName, "source"));
+        var bin = Directory.CreateDirectory(Path.Combine(fixture.FullName, "bin"));
+        var entered = Path.Combine(fixture.FullName, "entered");
+        var release = Path.Combine(fixture.FullName, "release");
+        const string queryEnv = "LIBERCODE_FIXTURE_DIFF_UNTRACKED_ENTERED";
+        const string releaseEnv = "LIBERCODE_FIXTURE_DIFF_UNTRACKED_RELEASE";
+        var path = Environment.GetEnvironmentVariable("PATH");
+        var originalEntered = Environment.GetEnvironmentVariable(queryEnv);
+        var originalRelease = Environment.GetEnvironmentVariable(releaseEnv);
+        MainWindowViewModel? workspace = null;
+        Window? window = null;
+        try
+        {
+            Git("init", "-qb", "local");
+            var readme = Path.Combine(repo.FullName, "README.md");
+            File.WriteAllText(readme, "original\n");
+            Git("add", "--", "README.md");
+            Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
+                "commit.gpgsign=false", "commit", "-qm", "fixture");
+            File.WriteAllText(readme, "changed\n");
+            File.WriteAllText(Path.Combine(repo.FullName, "new.txt"), "untracked\n");
+            var index = Path.Combine(repo.FullName, ".git", "index");
+            var staged = File.ReadAllBytes(index);
+            var shim = Path.Combine(bin.FullName, "git");
+            File.WriteAllText(shim, """
+                #!/bin/sh
+                if [ "$#" -eq 4 ] && [ "$1" = ls-files ] && [ "$2" = --others ] && [ "$3" = --exclude-standard ] && [ "$4" = -z ]; then
+                    printf '%s\n' "$$" >> "$LIBERCODE_FIXTURE_DIFF_UNTRACKED_ENTERED"
+                    while [ ! -f "$LIBERCODE_FIXTURE_DIFF_UNTRACKED_RELEASE" ]; do /bin/sleep 0.02; done
+                fi
+                export GIT_ALLOW_PROTOCOL=file GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+                exec /usr/bin/git "$@"
+                """ + Environment.NewLine);
+            File.SetUnixFileMode(shim, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var engine = new InMemoryOrchestrationEngine();
+            workspace = new MainWindowViewModel(engine);
+            Require(AddLocalProjectFixture(workspace, repo.FullName) is null, "the local-only repository is selected");
+            var view = new RightPanelTabs { DataContext = workspace };
+            window = new Window { Width = 720, Height = 540, Content = view };
+            window.Show();
+            Pump(180);
+            Environment.SetEnvironmentVariable("PATH", bin.FullName + Path.PathSeparator + path);
+            Environment.SetEnvironmentVariable(queryEnv, entered);
+            Environment.SetEnvironmentVariable(releaseEnv, release);
+            workspace.SelectInspectorTabCommand.Execute("Diff");
+
+            var pid = 0;
+            Wait(() => File.Exists(entered) && int.TryParse(File.ReadLines(entered).FirstOrDefault(), out pid) && Alive(pid),
+                "the Changes panel has started actual held untracked discovery");
+            Wait(() => VisibleRow("README.md") is not null,
+                "tracked README appears in native Changes before held untracked discovery finishes", 3200);
+            var toggle = VisibleRow("README.md")!.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Command == workspace.ToggleDiffFileExpandedCommand);
+            if (VisiblePatch("README.md", "changed")) Click(window, toggle);
+            Click(window, toggle);
+            Wait(() => VisiblePatch("README.md", "changed"), "native expanded tracked README shows the new line pre-release");
+            Require(Alive(pid) && !File.Exists(release) && VisibleRow("new.txt") is null && Scanning() &&
+                File.ReadAllLines(entered).Length == 1,
+                "an explicit incomplete scan is shown and there has been exactly one real untracked query");
+            File.WriteAllText(release, "complete owned scan");
+            Wait(() => VisibleRow("new.txt") is not null && !Scanning(),
+                "the same discovery completes with the untracked row and clears its status");
+            Require(VisiblePatch("README.md", "changed") && File.ReadAllBytes(index).SequenceEqual(staged) &&
+                File.ReadAllLines(entered).Length == 1, "finishing preserves the expanded README and the actual Git index");
+
+            StackPanel? VisibleRow(string name) => view.GetVisualDescendants().OfType<StackPanel>().SingleOrDefault(row =>
+                row.Name == "DiffChangeFileRow" && row.IsEffectivelyVisible &&
+                row.DataContext is DiffFileGroupViewModel item && item.RelativePath == name);
+            bool VisiblePatch(string name, string expected) => VisibleRow(name)?.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .Any(line => line.IsEffectivelyVisible && line.Text == expected) == true;
+            bool Scanning() => view.GetVisualDescendants().OfType<TextBlock>().Any(status => status.IsEffectivelyVisible &&
+                status.Text is "未跟踪文件仍在扫描。" or "Still scanning untracked files.");
+        }
+        finally
+        {
+            File.WriteAllText(release, "release remaining disposable work");
+            window?.Close();
+            if (workspace is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, null);
+            Environment.SetEnvironmentVariable("PATH", path);
+            Environment.SetEnvironmentVariable(queryEnv, originalEntered);
+            Environment.SetEnvironmentVariable(releaseEnv, originalRelease);
+            fixture.Delete(recursive: true);
+        }
+
+        void Git(params string[] args)
+        {
+            var result = Task.Run(() => ProjectMachine.Local.RunAsync(repo.FullName, "/usr/bin/git", args, timeout.Token, environment:
+                new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "file", ["GIT_CONFIG_GLOBAL"] = "/dev/null",
+                    ["GIT_CONFIG_NOSYSTEM"] = "1" })).GetAwaiter().GetResult();
+            Require(result.ExitCode == 0, "the file-only Git fixture was prepared");
+        }
+
+        static bool Alive(int pid)
+        {
+            try { using var process = Process.GetProcessById(pid); return !process.HasExited; }
+            catch (ArgumentException) { return false; }
+        }
+
+        static void Wait(Func<bool> condition, string description, int milliseconds = 8000)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (!condition() && stopwatch.ElapsedMilliseconds < milliseconds) Pump(10);
+            Require(condition(), description);
+        }
+    }
+}

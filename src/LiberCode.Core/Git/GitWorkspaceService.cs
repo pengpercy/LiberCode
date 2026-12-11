@@ -41,6 +41,8 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
 {
     public bool OmitsDisplayedLines => Entries.Any(entry => entry.OmitsDisplayedLines);
     public bool OmitsUntrackedFilesAtLimit { get; init; }
+    public bool IsIncomplete { get; init; }
+    public bool PatchesDeferred { get; init; }
     public bool UsesEmptyTree { get; init; }
     public string? BaselineObject { get; init; }
     public bool IsAvailable { get; init; } = true;
@@ -510,10 +512,10 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
     }
 
     private async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree, string? Baseline)> ReadDiffFromHeadAsync(string directory,
-        string[] options, string[] paths, CancellationToken ct, bool isPatch = false)
+        string[] options, string[] paths, CancellationToken ct, bool isPatch = false, bool isMetadata = false)
     {
         var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0" };
-        if (isPatch)
+        if (isPatch || isMetadata)
         {
             environment["GIT_NO_LAZY_FETCH"] = "1";
             environment["GIT_ALLOW_PROTOCOL"] = "";
@@ -525,14 +527,16 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             string baseline, bool usesEmptyTree = false)
         {
             string[] args = [.. options, baseline, "--", .. paths];
-            var (code, output, error) = isPatch ? await ReadPatchOutputAsync(directory, args, environment, ct) : await Git(args);
+            var (code, output, error) = isPatch ? await ReadPatchOutputAsync(directory, args, environment, ct)
+                : isMetadata ? await _machine.RunLosslessLocalOutputAsync(directory, "git", args, ct, environment, 2 * 1024 * 1024)
+                : await Git(args);
             return (code, output, error, code == 0 && usesEmptyTree,
                 !usesEmptyTree && IsFullObjectId(baseline) ? baseline : null);
         }
 
         async Task<string> Head()
         {
-            if (!isPatch || !_machine.SupportsLosslessLocalOutput) return "HEAD";
+            if (!(isPatch || isMetadata) || !_machine.SupportsLosslessLocalOutput) return "HEAD";
             var (code, output, _) = await Git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
             var sha = output.TrimEnd('\r', '\n');
             return code == 0 && IsFullObjectId(sha) ? sha : "HEAD";
@@ -567,8 +571,13 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
     public Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory, CancellationToken ct = default) =>
         GetWorkspaceFileDiffSnapshotAsync(workingDirectory, diffBaseReference: null, ct);
 
+    public Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory,
+        string? diffBaseReference, CancellationToken ct) =>
+        GetWorkspaceFileDiffSnapshotAsync(workingDirectory, diffBaseReference, null, ct);
+
+    // An early passive snapshot never certifies untracked discovery or authorizes actions on old rows.
     public async Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory,
-        string? diffBaseReference, CancellationToken ct)
+        string? diffBaseReference, Action<GitWorkspaceFileDiffSnapshot>? publishTracked, CancellationToken ct)
     {
         const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
         const int reviewFileLimit = 120;
@@ -578,6 +587,11 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         var (rawDiff, usesEmptyTree, isAvailable, baselineObject) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
         if (!isAvailable) return new([], false) { IsAvailable = false };
         ParseMultiFileUnifiedDiff(rawDiff, entries);
+        ct.ThrowIfCancellationRequested();
+        publishTracked?.Invoke(new(entries.ToArray(), false)
+        {
+            UsesEmptyTree = usesEmptyTree, BaselineObject = baselineObject, IsIncomplete = true
+        });
 
         // Also include untracked workspace files (matching T3 Diff's green [+] files).
         var (untrackedCode, untrackedOut, _) = await RunGitAsync(workingDirectory,
@@ -651,7 +665,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         {
             UsesEmptyTree = usesEmptyTree,
             BaselineObject = baselineObject,
-            OmitsUntrackedFilesAtLimit = omitsUntrackedFilesAtLimit
+            OmitsUntrackedFilesAtLimit = omitsUntrackedFilesAtLimit,
+            IsIncomplete = untrackedCode != 0
         };
     }
 

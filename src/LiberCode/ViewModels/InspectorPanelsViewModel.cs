@@ -526,41 +526,57 @@ public sealed partial class MainWindowViewModel
             // it is lost before that configuration probe can start Git.
             basis = await readBasis(timeout.Token);
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
-            var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
-            var entries = snapshot.Entries;
-            var needsCheckoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative) ||
-                snapshot.BaselineObject is not null && entries.Any(e => !e.IsGitLink && e.Status is "A" or "D");
-            var checkoutRoot = needsCheckoutRoot ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token) : null;
-            var totalAdded = entries.Sum(e => e.AddedLines);
-            var totalRemoved = entries.Sum(e => e.RemovedLines);
+            var checkoutRoot = await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token);
+            GitWorkspaceFileDiffSnapshot? trackedFrame = null;
+            try
+            {
+                var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, tracked =>
+                {
+                    trackedFrame = tracked;
+                    Dispatcher.UIThread.Post(() => Publish(tracked, scanPending: true));
+                }, timeout.Token);
+                Dispatcher.UIThread.Post(() => Publish(snapshot, scanPending: false));
+            }
+            catch (OperationCanceledException) when (!cancelled.IsCancellationRequested &&
+                timeout.IsCancellationRequested && trackedFrame is { } partial && Directory.Exists(root))
+            {
+                Dispatcher.UIThread.Post(() => Publish(partial, scanPending: false));
+            }
 
-            Dispatcher.UIThread.Post(() =>
+            void Publish(GitWorkspaceFileDiffSnapshot frame, bool scanPending)
             {
                 if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
-                IsDiffLoading = false;
-                if (!snapshot.IsAvailable)
+                if (!frame.IsAvailable)
                 {
                     PublishUnavailable();
                     return;
                 }
-                DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
-                DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
-                DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
-                _diffRowsRequest = request;
-                SetBranchHistoryScope(root, request, branch, basis?.FullName, snapshot.BaselineObject);
-                var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
-                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot, snapshot.BaselineObject);
-                var status = new List<string>(3);
-                if (snapshot.OmitsUntrackedFilesAtLimit)
+                IsDiffLoading = scanPending;
+                DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
+                DiffTotalAddedLabel = FormatDiffCount("+", frame.Entries.Sum(e => e.AddedLines));
+                DiffTotalRemovedLabel = FormatDiffCount("-", frame.Entries.Sum(e => e.RemovedLines));
+                // Tracked rows are readable, but only a completed scan releases
+                // file operations tied to the current full review snapshot.
+                if (!frame.IsIncomplete)
+                {
+                    _diffRowsRequest = request;
+                    SetBranchHistoryScope(root, request, branch, basis?.FullName, frame.BaselineObject);
+                }
+                var rowIdentity = frame.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
+                ApplyInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject);
+                var status = new List<string>(4);
+                if (frame.IsIncomplete)
+                    status.Add(UiText.T(scanPending ? "未跟踪文件仍在扫描。" : "未能完成未跟踪文件扫描。"));
+                if (frame.OmitsUntrackedFilesAtLimit)
                     status.Add(UiText.T("已达到未跟踪文件的显示上限，部分文件未显示。"));
-                if (snapshot.OmitsOversizedUntracked)
+                if (frame.OmitsOversizedUntracked)
                     status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
-                if (snapshot.OmitsDisplayedLines)
+                if (frame.OmitsDisplayedLines)
                     status.Add(UiText.T("差异预览已达到行数上限，显示的改动不完整。"));
-                if (status.Count == 0 && entries.Count == 0)
+                if (status.Count == 0 && frame.Entries.Count == 0)
                     status.Add(UiText.T("工作区暂无改动。"));
                 InspectorWorkspaceStatus = string.Join(" ", status);
-            });
+            }
         }
         catch (OperationCanceledException) when (cancelled.IsCancellationRequested) { }
         catch (Exception)
