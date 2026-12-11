@@ -228,7 +228,7 @@ public sealed partial class MainWindowViewModel
     private DelegatedTaskRecord[] PendingAgentResults(string parent)
     {
         var pending = _delegations.ListByParent(parent)
-            .Where(task => !task.IsActive && task.WakeParent && !task.WakeDelivered).ToArray();
+            .Where(task => !task.IsActive && !task.InterruptedByHostExit && task.WakeParent && !task.WakeDelivered).ToArray();
         if (pending.Length == 0) return [];
         // The delivery receipt is committed with the reply so a crash between the two writes cannot replay it.
         var delivered = _engine.GetThread(parent)?.Turns

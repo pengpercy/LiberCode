@@ -30,7 +30,10 @@ public sealed record DelegatedTaskRecord(
     string? WorkingDirectory = null,
     DateTimeOffset? StartedAt = null,
     RuntimeMode? RuntimeCeiling = null,
-    InteractionMode? InteractionCeiling = null)
+    InteractionMode? InteractionCeiling = null,
+    bool InterruptedByHostExit = false,
+    string? RestartNoticeNativeScope = null,
+    string? RestartNoticeNativeSession = null)
 {
     public bool IsActive => State is DelegatedTaskState.Starting or DelegatedTaskState.Running or DelegatedTaskState.Waiting;
 }
@@ -76,7 +79,7 @@ public sealed class DelegationCoordinator : IDisposable
             var task = record.IsActive ? record with
             {
                 State = DelegatedTaskState.Interrupted, CompletedAt = DateTimeOffset.UtcNow,
-                Summary = "The host exited before this agent finished.", PendingApprovalId = null
+                Summary = "The host exited before this agent finished.", PendingApprovalId = null, InterruptedByHostExit = true
             } : record;
             _tasks[task.TaskId] = task;
             if (task != record) _store!.WriteDelegatedTask(task);
@@ -340,7 +343,8 @@ public sealed class DelegationCoordinator : IDisposable
     }
 
     public void ApplyNative(string parentId, string scope, string nativeId, string? title, ModelSelection selection,
-        DelegatedTaskState state, string? summary, bool isStart = false, string? identityScope = null)
+        DelegatedTaskState state, string? summary, bool isStart = false, string? identityScope = null,
+        string? restartNoticeScope = null, string? restartNoticeSession = null)
     {
         if (string.IsNullOrWhiteSpace(parentId) || string.IsNullOrWhiteSpace(scope) || string.IsNullOrWhiteSpace(nativeId))
             return;
@@ -357,13 +361,17 @@ public sealed class DelegationCoordinator : IDisposable
                 // A start replay or late terminal update cannot reopen a settled
                 // attempt. Another owning turn with the same wire ID is separate.
                 var updated = ChildConversationState.TransitionNative(previous, selection, state, title, summary, now);
-                if (updated is null || updated == previous) return;
+                if (updated is null) return;
+                if (previous.RestartNoticeNativeScope is null && restartNoticeScope is not null && restartNoticeSession is not null)
+                    updated = updated with { RestartNoticeNativeScope = restartNoticeScope, RestartNoticeNativeSession = restartNoticeSession };
+                if (updated == previous) return;
                 record = updated;
             }
             else
                 record = new(id, parentId, null, title ?? selection.ModelId, selection, DelegationIsolation.Shared,
                     null, state, summary, now, IsTerminal(state) ? now : null, ParentRunId: scope,
-                    IsNative: true, NativeScope: scope, StartedAt: state == DelegatedTaskState.Running ? now : null);
+                    IsNative: true, NativeScope: scope, StartedAt: state == DelegatedTaskState.Running ? now : null,
+                    RestartNoticeNativeScope: restartNoticeScope, RestartNoticeNativeSession: restartNoticeSession);
             Save(record, writeChildStatus: false);
             newlySettled = IsTerminal(record.State) && previous?.IsActive != false;
         }

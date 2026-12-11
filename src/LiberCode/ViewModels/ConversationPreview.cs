@@ -357,6 +357,7 @@ public sealed partial class MainWindowViewModel
         NativeFollowUpOwner? nativeFollowUpOwner = null;
         var started = false;
         ProviderResumeRefusal? resumeRefusal = null;
+        DelegatedTaskRecord[] restartNoticeTasks = [];
         try
         {
             _preparingProviderExecutions[id] = selection;
@@ -465,6 +466,7 @@ public sealed partial class MainWindowViewModel
             var canResume = supportsNative && ProviderContinuationScope.IsExactEndpoint(selection, admission.Provider);
             var endpointReady = ProviderContinuationScope.IsSelectedEndpointReady(selection, admission.Provider);
             var scope = ProviderSessionScope(provider, launch, directory, credentials);
+            var exactRestartNoticeRoute = HasExactRestartNoticeCredential(provider, launch, credentials);
             var usageRetry = submission.UsageLimitRecovery;
             if (usageRetry is { Anchor: { } originalPermissions } && _engine.GetThread(id) is { } currentThread)
                 thread = BoundSubmittedPermissions(currentThread, originalPermissions.RuntimeMode, originalPermissions.InteractionMode);
@@ -592,6 +594,23 @@ public sealed partial class MainWindowViewModel
             }
             if (!remoteAcpPreview && !submission.IsAgentWake && deliveredTasks is { Count: > 0 })
                 input += "\n\n" + BuildAgentWake(selection, deliveredTasks).Text;
+            if (exactRestartNoticeRoute && !fresh && !externallyTriggeredSchedule && !submission.IsAgentWake &&
+                !submission.SuppressAutomaticContinuation && inbound is null && delegatedTask is null &&
+                command is null && usageRetry is null && checkpoint is { ImportedAnchor: false } exactCheckpoint &&
+                exactCheckpoint.Scope == scope && handoff.NativeSessionId == exactCheckpoint.SessionId)
+            {
+                var candidates = RestartInterruptedNativeTasks(committed, selection, scope, exactCheckpoint.SessionId);
+                if (candidates.Length > 0)
+                {
+                    var notes = string.Join("\n", candidates.Select(task => "- " + RestartTaskLabel(task.Title)));
+                    var withNotice = input + "\n\nBackground work interrupted by the previous host exit; these tasks did not finish:\n" + notes;
+                    if (ComposerSubmissionValidator.ValidateProviderTurn(submission.Text, providerUserInput: withNotice).CanDispatch)
+                    {
+                        input = withNotice;
+                        restartNoticeTasks = candidates;
+                    }
+                }
+            }
             var machine = ProviderSetup.ProjectMachineFor(launch.Remote?.Host);
             var additionalDirectories = !externallyTriggeredSchedule &&
                 PersistentEngine?.ReadManagedWorktree(directory) is { } workspace && workspace.Host == machine.Host
@@ -818,7 +837,9 @@ public sealed partial class MainWindowViewModel
                         model.ObserveLiveProviderOutput("正在执行工具…");
                         _delegations.ApplyNative(id, turn.TurnId, child.Id, child.Title,
                             child.ProjectSelection(selection), ToDelegationState(child.Status), child.Detail,
-                            child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}");
+                            child.IsStart, sessionId is null ? scope : $"{scope}:{sessionId}",
+                            exactRestartNoticeRoute && sessionId is not null ? scope : null,
+                            exactRestartNoticeRoute ? sessionId : null);
                         break;
                     case ProviderStreamEventKind.GeneratedImage when evt.Image is { } image && selection.Driver == ProviderDriverKind.Codex:
                         var snapshot = image.SavedPath is { } savedImage
@@ -994,9 +1015,12 @@ public sealed partial class MainWindowViewModel
             gitCheckpoint = await CaptureSettledCheckpointAsync(target, id, turn.TurnId, nativeTurn);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         }
+        var confirmedRestartNotice = providerClock.ProviderCompleted && reportedSessionId is not null &&
+            reportedSessionId == requestedNativeSessionId ? restartNoticeTasks : [];
         var execution = new TurnExecutionInfo(selection, previous, handoffStrategy, sessionScope,
             retainedSession, status, submission.IsAgentWake, started,
-            status == ThreadStatus.Completed ? deliveredTasks?.Select(task => task.TaskId).ToArray() : null,
+            status == ThreadStatus.Completed && (deliveredTasks is not null || confirmedRestartNotice.Length > 0)
+                ? (deliveredTasks ?? []).Concat(confirmedRestartNotice).Select(task => task.TaskId).Distinct().ToArray() : null,
             inbound?.RunId, inbound?.SenderThreadId, inbound?.SenderTitle, submission.FreshContextRequested || inbound?.FreshContext == true,
             providerClock.ProviderCompletedAt, providerClock.LocalSettlementStartedAt, ComposerQueueId: submission.ComposerQueueId,
             ContinuationScope: continuationScope, ContextTransferAttached: contextTransferAttached,
