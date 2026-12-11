@@ -1,3 +1,4 @@
+using System.Text;
 using System.Security.Cryptography;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -224,6 +225,30 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
     private readonly Lazy<SentAttachmentInfo> _info = new(() => SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? ""));
     public string Name => string.IsNullOrWhiteSpace(attachment.Name) ? UiText.T("附件") : attachment.Name;
     public bool IsGenerated => generated;
+    internal bool IsMarkdownPreviewCandidate => !generated &&
+        (string.Equals(Path.GetExtension(attachment.Name), ".md", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(Path.GetExtension(attachment.Name), ".markdown", StringComparison.OrdinalIgnoreCase)) &&
+        (attachment.MimeType ?? "").Split(';', 2)[0].Trim().ToLowerInvariant() is
+            "text/markdown" or "text/plain" or "application/octet-stream" or "";
+
+    internal string? ReadOwnedMarkdown()
+    {
+        const int maximumBytes = 128 * 1024;
+        if (!IsMarkdownPreviewCandidate || SentAttachmentPresentation.Inspect(attachment, snapshotRoot ?? "") is not
+            { Status: SentAttachmentStatus.Available, LocalPath: { } path, SizeBytes: > 0 and <= maximumBytes } inspected)
+            return null;
+        using var stream = File.OpenRead(path);
+        if (stream.Length != inspected.SizeBytes || stream.Length is <= 0 or > maximumBytes) return null;
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1 || !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
+            Path.GetFileName(Path.GetDirectoryName(path)), StringComparison.OrdinalIgnoreCase)) return null;
+        ReadOnlySpan<byte> payload = bytes;
+        if (payload.StartsWith("\uFEFF"u8)) payload = payload[3..];
+        var text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(payload);
+        return text.Contains('\0') || text.Count(character => character == '\n') > 4_000 ? null : text;
+    }
+
     internal bool MatchesGeneratedAttachment(MessageAttachment candidate) => generated && attachment == candidate;
     internal bool IsSvgPreviewCandidate => AttachmentImagePolicy.IsSvgPreviewHint(attachment.Name, attachment.MimeType);
     internal bool BlocksOriginalVectorOpen => IsSvgPreviewCandidate || AttachmentImagePolicy.HasSvgExtension(attachment.Name);

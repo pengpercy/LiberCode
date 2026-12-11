@@ -140,6 +140,8 @@ public sealed partial class MainWindowViewModel
 
     partial void OnDraftProjectChanged(ProjectOption? value)
     {
+        NotifyDetailsEditorScopeChanged();
+        RefreshWorkspaceTextCreationScope();
         RefreshDetailsGitFeedbackScope();
         ShowComposerWorktreeOptions(value);
         RefreshGitLabScope();

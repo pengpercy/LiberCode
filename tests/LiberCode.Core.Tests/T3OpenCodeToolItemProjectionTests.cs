@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
 using Xunit;
@@ -7,6 +8,31 @@ namespace LiberCode.Core.Tests;
 
 public sealed class T3OpenCodeToolItemProjectionTests
 {
+    [Theory]
+    [InlineData("shell", "completed", "1", 1, true)]
+    [InlineData("bash", "completed", "0", 0, false)]
+    [InlineData("powershell", "error", "-7", -7, true)]
+    [InlineData("bash", "running", "9", null, false)]
+    [InlineData("bash", "completed", "\"1\"", null, false)]
+    [InlineData("read", "completed", "9", null, false)]
+    public void OnlyAnOwnedTerminalShellExitStatusAffectsTheToolOutcome(string tool, string status, string wireExit,
+        int? expectedExit, bool failed)
+    {
+        using var part = JsonDocument.Parse($$"""
+            {"id":"fixture-item","type":"tool","tool":"{{tool}}","state":{
+              "status":"{{status}}","title":"Display-only task",
+              "metadata":{"exit":{{wireExit}} },"output":"opaque fixture output"} }
+            """);
+        var projected = OpenCodeServerTurn.ProjectToolActivity(part.RootElement);
+        Assert.True(projected.CommandExitCode == expectedExit && projected.ToolFailed == failed,
+            "OpenCode shell tool items must reflect typed terminal exit metadata without using their output.");
+        Assert.Equal(status == "running" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
+            projected.Kind);
+        Assert.Equal("fixture-item", projected.ActivityId);
+        Assert.Null(projected.Detail);
+        if (tool != "read") Assert.Equal(ActivityKind.Command, projected.Activity);
+    }
+
     // Frozen toolItems.test.ts:123: provider envelope with captured 2.4.1 grouping.
     [Fact]
     public void CapturedOpenCodeGrepResultProjectsBothMatchesAsPlainTimelineText()

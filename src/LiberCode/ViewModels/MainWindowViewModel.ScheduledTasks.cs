@@ -32,12 +32,15 @@ public sealed partial class MainWindowViewModel
                 .Select(p => new ScheduledProjectChoice(p.Id, p.Name, Host: p.Configuration.RemoteHost)).ToArray(),
             () => Providers.Where(p => IsRegisteredScheduledHost(p.Configuration?.RemoteHost))
                 .SelectMany(p => p.Models.Select(m => new ScheduledModelChoice(p.InstanceId, p.Driver.ToString(),
-                    m.Id, $"{p.DisplayName} · {m.Label}", Host: p.Configuration?.RemoteHost))).ToArray(),
+                    m.Id, $"{p.DisplayName} · {m.Label}", Host: p.Configuration?.RemoteHost,
+                    EffortOptions: ScheduledModelEffortOptions(m)))).ToArray(),
             project => Threads.Where(t => t.ProjectId == project && IsScheduledThreadAvailable(t))
                 .Select(t => new ScheduledThreadChoice(t.ThreadId, t.Title, t.Selection.InstanceId, t.Selection.Driver.ToString(), t.Selection.ModelId)).ToArray(),
             task => RunLocalScheduledTaskAsync(task.TaskId, null, task),
             OpenScheduledThread, id => _activeScheduledTasks.Contains(id),
-            workerRegistration: new ScheduledWorkerRegistration(engine.DatabasePath));
+            workerRegistration: new ScheduledWorkerRegistration(engine.DatabasePath),
+            isVisible: task => task.DestinationThreadId is not { Length: > 0 } id ||
+                engine.HasScheduledDestination(id, task.ProjectId));
         Settings.ScheduledTasks.WebhookPanel = new ScheduledWebhookPanelViewModel(
             StartWebhookListeningAsync, StopWebhookListeningAsync, () => IsWebhookListening,
             EnrollOrRotateScheduledWebhookAsync, RevokeScheduledWebhookAsync,
@@ -58,6 +61,10 @@ public sealed partial class MainWindowViewModel
     private static bool SameScheduledHost(string? first, string? second) =>
         string.Equals(first ?? "", second ?? "", StringComparison.Ordinal);
 
+    private static IReadOnlyList<ModelEffortOption> ScheduledModelEffortOptions(ModelDescriptor model) =>
+        model.EffortOptions is { Count: > 0 } options ? options :
+        model.EffortLevels.Where(id => id.Length > 0).Select(id => new ModelEffortOption(id, UiText.T(id))).ToArray();
+
     private (ExecutionEnvironmentRoute Route, ModelSelection Selection)? ResolveScheduledRoute(
         ScheduledTaskRecord task, ProjectOption project)
     {
@@ -72,7 +79,9 @@ public sealed partial class MainWindowViewModel
             !SameScheduledHost(provider.Configuration?.RemoteHost, task.EnvironmentHost) ||
             _providerRouter.Resolve(provider.Driver) is null ||
             provider.Models.FirstOrDefault(model => model.Id == task.ModelId) is not { } model) return null;
-        var selection = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, model.DefaultEffort);
+        if (task.ReasoningEffort is { } effort && (task.DestinationThreadId is not null ||
+            !ScheduledModelEffortOptions(model).Any(option => option.Id == effort))) return null;
+        var selection = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, task.ReasoningEffort ?? model.DefaultEffort);
         var route = ExecutionEnvironmentRoute.Resolve(selection, task.EnvironmentHost, candidates, Settings.ProviderDevices);
         return route.Provider is null ? null : (route, selection);
     }
@@ -87,7 +96,12 @@ public sealed partial class MainWindowViewModel
             if (string.IsNullOrWhiteSpace(zoneId)) engine.WriteSetting("scheduledTasks.timeZone", zone.Id);
             return ScheduledTaskService.OpenLocal(engine.DatabasePath + ".schedules.db", zone);
         }, _hostLifetime.Token);
-        try { return await opening; }
+        try
+        {
+            var store = await opening;
+            await Task.Run(() => ReconcileDeletedThreadSchedules(engine, store), _hostLifetime.Token);
+            return store;
+        }
         catch
         {
             if (ReferenceEquals(_scheduleStore, opening)) _scheduleStore = null;
@@ -301,6 +315,9 @@ public sealed partial class MainWindowViewModel
             var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(taskId), lifetime);
             if (baseline is null || lifetime.IsCancellationRequested) return "任务已删除或不可用。";
             var task = baseline.Definition;
+            if (task.DestinationThreadId is { Length: > 0 } deletedTarget &&
+                !engine.HasScheduledDestination(deletedTarget, task.ProjectId))
+                return "任务已删除或不可用。";
             if (webhook is not null && (baseline.DefinitionVersion != webhook.DefinitionVersion ||
                 !IsScheduledWebhookEligible(task) || !webhook.StillEnrolled()))
                 return "Webhook enrollment is no longer authorized.";
@@ -330,6 +347,8 @@ public sealed partial class MainWindowViewModel
                 (background ? WorkerMayAdmit(engine.DatabasePath) :
                     !ScheduledWorkerLease.IsHeld(engine.DatabasePath, ScheduledWorkerRole.Worker)) &&
                 (webhook is null || webhook.StillEnrolled()) &&
+                (task.DestinationThreadId is not { Length: > 0 } currentTarget ||
+                    engine.HasScheduledDestination(currentTarget, task.ProjectId)) &&
                 Projects.Contains(project) && !project.IsArchived && project.Configuration == configuration &&
                 ResolveScheduledRoute(task, project) is { } currentRoute &&
                 initial.Route.IsSameRegistration(currentRoute.Route) && approvedStore.IsCurrentLocalDefinition(baseline);

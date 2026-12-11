@@ -99,6 +99,8 @@ public static class SentAttachmentPresentation
             if ((attributes & (FileAttributes.Directory | FileAttributes.Device)) != 0)
                 return Unavailable(SentAttachmentStatus.Unavailable);
             var size = new FileInfo(path).Length;
+            if (attachment.VerifiedSizeBytes is { } expected && size != expected)
+                return Unavailable(SentAttachmentStatus.Unavailable);
             return new(SentAttachmentStatus.Available, path, size, label, IsRasterMime(attachment.MimeType) &&
                 size is >= 12 and <= MaximumPreviewBytes);
         }
@@ -123,7 +125,9 @@ public static class SentAttachmentPresentation
         try
         {
             opened = File.OpenRead(path);
-            if (opened.Length is < 12 or > MaximumPreviewBytes) return false;
+            var size = opened.Length;
+            if (size is < 12 or > MaximumPreviewBytes ||
+                (attachment.VerifiedSizeBytes is { } expected && size != expected)) return false;
             Span<byte> header = stackalloc byte[12];
             opened.ReadExactly(header);
             if (!MatchesRasterMime(header, attachment.MimeType)) return false;

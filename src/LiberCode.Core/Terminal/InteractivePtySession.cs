@@ -14,6 +14,8 @@ public enum InteractiveTerminalKind { Redirected, LocalScriptPty, MacPty, Window
 /// </summary>
 public sealed class InteractivePtySession : IDisposable
 {
+    internal const string ConfiguredShellVariable = "LIBERCODE_TERMINAL_SHELL";
+
     private readonly Process? _process;
     private readonly ITerminalPtyTransport? _native;
 
@@ -54,7 +56,8 @@ public sealed class InteractivePtySession : IDisposable
                 throw new DirectoryNotFoundException("The requested terminal working directory is unavailable.");
             if (customLaunch is null && OperatingSystem.IsWindows())
             {
-                var nativeStart = WindowsConPtyTransport.LocalShell(WorkingDirectory);
+                var nativeStart = WindowsConPtyTransport.LocalShell(WorkingDirectory,
+                    Environment.GetEnvironmentVariable(ConfiguredShellVariable));
                 ApplyTerminalEnvironment(nativeStart, cols, rows);
                 _native = WindowsConPtyTransport.Start(nativeStart, cols, rows);
                 Kind = InteractiveTerminalKind.WindowsConPty;
@@ -138,9 +141,11 @@ public sealed class InteractivePtySession : IDisposable
     {
         if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/script"))
         {
+            var preferred = Environment.GetEnvironmentVariable(ConfiguredShellVariable)?.Trim();
             var requested = Environment.GetEnvironmentVariable("SHELL");
-            var shell = requested is not null && IsExecutableLinuxShell(requested)
-                ? requested : IsExecutableLinuxShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
+            var shell = preferred is not null && IsExecutableUnixShell(preferred) ? preferred
+                : requested is not null && IsExecutableUnixShell(requested) ? requested
+                : IsExecutableUnixShell("/bin/bash") ? "/bin/bash" : "/bin/sh";
             // script takes command text, not an argument vector. Use a fixed
             // POSIX interpreter and preserve the selected shell's exact path.
             var quotedShell = "'" + shell.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
@@ -185,9 +190,9 @@ public sealed class InteractivePtySession : IDisposable
         return (fallback, false);
     }
 
-    private static bool IsExecutableLinuxShell(string path)
+    internal static bool IsExecutableUnixShell(string path)
     {
-        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(path) ||
+        if ((!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || !Path.IsPathFullyQualified(path) ||
             path.Any(char.IsControl) || !File.Exists(path)) return false;
 
         try
@@ -247,6 +252,69 @@ public sealed class InteractivePtySession : IDisposable
         {
             _writeGate.Release();
         }
+    }
+
+    private static readonly byte[] BracketedPasteStart = "\u001b[200~"u8.ToArray();
+    private static readonly byte[] BracketedPasteEnd = "\u001b[201~"u8.ToArray();
+    private const int BracketedPasteChunkBytes = 64 * 1024;
+
+    public async Task WriteBracketedPasteAsync(string text, CancellationToken attachment)
+    {
+        if (string.IsNullOrEmpty(text) || attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0) return;
+        var acquired = false;
+        var opened = false;
+        try
+        {
+            var lifetime = _cts.Token;
+            var bytes = Encoding.UTF8.GetBytes(text);
+            await _writeGate.WaitAsync(attachment).ConfigureAwait(false);
+            acquired = true;
+            if (attachment.IsCancellationRequested || !CanWritePasteFrame(lifetime)) return;
+            opened = await WritePasteFrameAsync(BracketedPasteStart, lifetime).ConfigureAwait(false);
+            if (!opened) return;
+            for (var offset = 0; offset < bytes.Length;)
+            {
+                if (attachment.IsCancellationRequested || !CanWritePasteFrame(lifetime)) break;
+                var end = offset + Math.Min(BracketedPasteChunkBytes, bytes.Length - offset);
+                // Keep an entire UTF-8 scalar on one side of a cancellation boundary.
+                while (end < bytes.Length && (bytes[end] & 0xc0) == 0x80) --end;
+                if (!await WritePasteFrameAsync(bytes.AsMemory(offset, end - offset), lifetime).ConfigureAwait(false)) break;
+                offset = end;
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
+        finally
+        {
+            if (acquired)
+            {
+                try
+                {
+                    // Balance only the same endpoint that saw the opener, before another key can enter.
+                    if (opened && Volatile.Read(ref _disposed) == 0)
+                        _ = await WritePasteFrameAsync(BracketedPasteEnd, _cts.Token).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
+                finally { _writeGate.Release(); }
+            }
+        }
+    }
+
+    private bool CanWritePasteFrame(CancellationToken lifetime) =>
+        Volatile.Read(ref _disposed) == 0 && !lifetime.IsCancellationRequested;
+
+    private async ValueTask<bool> WritePasteFrameAsync(ReadOnlyMemory<byte> data, CancellationToken lifetime)
+    {
+        if (!CanWritePasteFrame(lifetime)) return false;
+        if (_native is not null)
+        {
+            await _native.WriteAsync(data, lifetime).ConfigureAwait(false);
+            return true;
+        }
+        if (_process is null || _process.HasExited) return false;
+        var stream = _process.StandardInput.BaseStream;
+        await stream.WriteAsync(data, lifetime).ConfigureAwait(false);
+        await stream.FlushAsync(lifetime).ConfigureAwait(false);
+        return true;
     }
 
     public Task WriteTextAsync(string text, CancellationToken ct = default) =>

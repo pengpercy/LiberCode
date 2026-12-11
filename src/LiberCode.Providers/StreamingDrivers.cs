@@ -52,6 +52,11 @@ public sealed record ProviderStreamEvent(
     string? PromptReceiptId = null)
 {
     public string? ToolDisplayName { get; init; }
+    public int? CommandExitCode { get; init; }
+    public ProviderResumeRefusal? ResumeRefusal { get; init; }
+    public bool ExplicitCodexStopConfirmed { get; init; }
+    public ClaudeContextSnapshot? ClaudeContext { get; init; }
+    public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
 }
 
 public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
@@ -87,7 +92,18 @@ public sealed record ProviderTurnRequest(
     Guid? NativeSteerRunId = null,
     Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null, bool RequireExactResume = false,
     LiberCode.Core.Mcp.OrchestratorMcpServer? CodexOrchestrator = null, string? PiSessionScope = null,
-    MuseMissingSessionRecovery? MuseRecovery = null);
+    MuseMissingSessionRecovery? MuseRecovery = null)
+{
+    public bool ImportedNativeSession { get; init; }
+    public CancellationToken ExplicitCodexStop { get; init; }
+    public Action<bool>? SetCodexQueuedStopAvailable { get; init; }
+    public bool ExpandPiSkillReferences { get; init; }
+    public bool ClaudeSkillAttachmentContext { get; init; }
+    public bool ExplicitClaudeCompaction { get; init; }
+    public Func<bool>? ConfirmExplicitClaudeCompaction { get; init; }
+    public CodexManualResumeAnchor? ManualCodexResume { get; init; }
+    public Func<bool>? ConfirmManualCodexResume { get; init; }
+}
 
 public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,
     string? PiCompactScope = null);
@@ -286,7 +302,18 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             }
         }
         var resumeId = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? request.ResumeSessionId : null;
-        if (request.RequireExactResume && resumeId is null)
+        if (request.ExplicitClaudeCompaction &&
+            (request.Launch?.Remote is not null || request.IsDelegated || !request.RequireExactResume ||
+             resumeId is null || request.ConversationOwnerId is not { Length: > 0 } ||
+             request.Command is not (null or "compact") || request.Prompt != "/compact" ||
+             !string.IsNullOrEmpty(request.CommandArguments) || request.TrailingCommandText is not null ||
+             request.Attachments is { Count: > 0 } || request.NativeSteerRunId is not null ||
+             request.AdditionalWorkingDirectories is { Count: > 0 }))
+        {
+            yield return new(ProviderStreamEventKind.Error, "无法确认原 Claude 会话或压缩请求已变更，未发送压缩命令。");
+            yield break;
+        }
+        if ((request.RequireExactResume || request.ImportedNativeSession) && resumeId is null)
         {
             yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
             yield break;
@@ -298,6 +325,20 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         }
         var query = await _liveQueries.TakeAsync(ticket, liveScope, resumeId);
         var warm = query is not null;
+        if (!warm && request.Launch?.Remote is null && resumeId is not null &&
+            await ClaudeResumeTranscript.CheckAsync(psi, resumeId, request.ImportedNativeSession, cancellationToken) is { } refusal)
+        {
+            // Do not send a new message under an empty imported identity or
+            // replace it automatically. The composer can offer a fresh context.
+            yield return new ProviderStreamEvent(ProviderStreamEventKind.Error,
+                refusal == ProviderResumeRefusal.EmptyClaudeTranscript
+                    ? "原 Claude 会话只有元数据，没有可恢复的消息。未发送消息；如需继续，请明确开启新上下文。"
+                    : "无法确认导入的原 Claude 会话有可恢复的历史。未发送消息；如需继续，请明确开启新上下文。")
+            {
+                ResumeRefusal = refusal
+            };
+            yield break;
+        }
         if (resumeId is not null)
         {
             psi.ArgumentList.Add("--resume");
@@ -343,7 +384,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             var requestedFast = request.Selection.ServiceTier == "fast";
             (bool FastBlocked, string? Error, string? SessionId) startup = warm
                 ? (false, null, resumeId)
-                : await InitializeClaudeTurnAsync(input, output, request.Selection, cancellationToken);
+                : await InitializeClaudeTurnAsync(input, output, request.Selection, resumeId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (startup.Error is not null)
                 ProviderProcess.Stop(proc);
@@ -393,13 +434,21 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield break;
             }
             var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken, steer?.PromptUuid);
+            Func<bool>? maySendCompact = request.ExplicitClaudeCompaction
+                ? () => owner.CanDispatch(authority) && request.ConfirmExplicitClaudeCompaction?.Invoke() == true
+                : null;
+            if (maySendCompact?.Invoke() == false)
+            {
+                yield return new(ProviderStreamEventKind.Error, "已切换会话，未发送 Claude 压缩命令。");
+                yield break;
+            }
             if (!owner.BeginPrompt(authority))
             {
                 if (dynamicMcp is not null && owner.CanGrant(authority)) dynamicMcp.FallbackBeforePrompt = true;
                 else yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
                 yield break;
             }
-            if (await WriteClaudeFirstPromptAsync(input, prompt, cancellationToken) is { } promptError)
+            if (await WriteClaudeFirstPromptAsync(input, prompt, cancellationToken, maySendCompact) is { } promptError)
             {
                 yield return new(ProviderStreamEventKind.Error, promptError);
                 yield break;
@@ -408,12 +457,19 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
             var streamedText = false;
             var usageLimit = new ClaudeUsageLimit();
+            var taskChecklist = new ClaudeTaskChecklist(request.Launch?.Remote is null &&
+                request.ConversationOwnerId is { Length: > 0 } taskOwner && resumeId is { } requestedTaskSession
+                ? () => sessionId == requestedTaskSession ? ClaudeStoredTaskList.Read(psi, taskOwner, requestedTaskSession) : []
+                : null);
             string? heldOriginal = null;
             var startsSteerReply = false;
             var crossedSteer = false;
             var steerUsage = new ClaudeSteerTokenAccounting();
             string? heldUsageId = null;
             var hasSubagents = false;
+            ClaudeContextSnapshot? contextSnapshot = null;
+            ClaudeCompactionReceipt? compactReceipt = null;
+            var competingCompactBoundaries = false;
             while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -437,8 +493,9 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, steerSession, steer.PromptUuid);
                     request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity,
                         new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode),
-                        true, (steerRequest, ct) => steer.SendAsync(steerRequest, input, authority.Disconnected, ct),
-                        retainCorrelatedReceiptOnTerminal: true)));
+                        true, (steerRequest, ct) => steer.SendAsync(steerRequest, input, authority.Disconnected, ct,
+                            () => owner.CanGrant(authority)),
+                        retainCorrelatedReceiptOnTerminal: true, allowsClaudeModelSteer: true)));
                     steerRegistered = true;
                 }
                 if (steer?.TakeAcceptance(line) == true)
@@ -461,6 +518,20 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
                 var completed = !isChildFrame && frame.Text("type") == "result";
                 var frameSession = frame.Text("session_id");
+                if (request.ExplicitClaudeCompaction && !isChildFrame && sessionId == resumeId &&
+                    frameSession == resumeId && frame.Text("type") == "system" &&
+                    frame.Text("subtype") == "compact_boundary" &&
+                    frame.Text("uuid") is { } boundaryId && Guid.TryParse(boundaryId, out var boundary) && boundary != Guid.Empty &&
+                    frame.Field("compact_metadata") is { ValueKind: JsonValueKind.Object } metadata &&
+                    metadata.Text("trigger") == "manual")
+                {
+                    var count = metadata.Field("post_tokens");
+                    long? post = count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var raw) &&
+                        raw is > 0 and <= 9_007_199_254_740_991L ? raw : null;
+                    if (compactReceipt is not null && compactReceipt.NativeBoundaryId != boundaryId)
+                        competingCompactBoundaries = true;
+                    compactReceipt ??= new(resumeId!, boundaryId, post);
+                }
                 var rootSessionMatches = !isChildFrame &&
                     (sessionId is null || frameSession is null || frameSession == sessionId);
                 if (rootSessionMatches) usageLimit.Observe(frame);
@@ -470,6 +541,10 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 // Snapshot identity before processing a result: a terminal frame cannot
                 // grant itself authority by being the first report of a native session.
                 var mayReportUsage = completed && sessionId is not null && frameSession == sessionId;
+                if (!isChildFrame && request.Launch?.Remote is null && !request.IsDelegated && !crossedSteer &&
+                    sessionId is { } contextSession && frameSession == contextSession && frame.Text("type") == "assistant" &&
+                    ClaudeTokenAccounting.Context(frame, contextSession, DateTimeOffset.UtcNow) is { } measuredContext)
+                    contextSnapshot = measuredContext;
                 var limitTerminal = completed && rootSessionMatches ? usageLimit.Terminal(frame, DateTimeOffset.UtcNow) : null;
                 var canDrain = true;
                 if (completed && dynamicMcp is not null)
@@ -483,7 +558,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                         try
                         {
                             await authority.IdleAfterTerminal.Task.WaitAsync(TimeSpan.FromMilliseconds(400), cancellationToken);
-                            keepSessionId = sessionId;
+                            if (steer?.MutableSettingsTouched != true) keepSessionId = sessionId;
                         }
                         catch (TimeoutException) { }
                     }
@@ -541,6 +616,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     }
                     yield return orchestration;
                 }
+                if (sessionId is not null && frameSession == sessionId && taskChecklist.Observe(frame) is { } taskPlan)
+                    yield return new(ProviderStreamEventKind.PlanUpdated, "", Plan: taskPlan);
                 if (isChildFrame) continue;
                 var partialText = false;
                 var evt = limitTerminal ?? ParseClaudeNdjsonLine(line, streamedText, out partialText);
@@ -552,6 +629,15 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                     evt = evt with { ClaudeUsage = crossedSteer
                         ? steerUsage.Finish(finalUsage, steer?.IsExactAcceptedUsageResult(frame) == true, hasSubagents)
                         : finalUsage };
+                    if (mayReportUsage && !crossedSteer && evt.Kind == ProviderStreamEventKind.Completed &&
+                        frame.Text("subtype") == "success" && contextSnapshot?.NativeSessionId == sessionId)
+                        evt = evt with { ClaudeContext = contextSnapshot };
+                    if (request.ExplicitClaudeCompaction && evt.Kind == ProviderStreamEventKind.Completed &&
+                        mayReportUsage && frameSession == resumeId && sessionId == resumeId &&
+                        frame.Text("subtype") == "success" && frame.Field("is_error").ValueKind == JsonValueKind.False &&
+                        !competingCompactBoundaries && compactReceipt is not null &&
+                        owner.CanDispatch(authority) && !cancellationToken.IsCancellationRequested)
+                        evt = evt with { ClaudeCompaction = compactReceipt };
                 }
                 if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
                 {
@@ -616,8 +702,8 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             if (steerRegistered) request.RegisterNativeSteer!(null);
             // Drain the per-turn cancellation callback before transferring ownership.
             await stop.DisposeAsync();
-            if (keepSessionId is not null && liveScope is not null && !cancellationToken.IsCancellationRequested &&
-                owner.TryPark(authority))
+            if (keepSessionId is not null && liveScope is not null && steer?.MutableSettingsTouched != true &&
+                !cancellationToken.IsCancellationRequested && owner.TryPark(authority))
                 await _liveQueries.StoreAsync(ticket, liveScope, keepSessionId, owner);
             else
             {
@@ -641,7 +727,7 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         {
             await input.SendAsync("{\"type\":\"control_request\",\"request_id\":" + ProviderWire.Quote(requestId) +
                 ",\"request\":{\"subtype\":\"mcp_set_servers\",\"servers\":" + servers + "}}", token);
-            var (response, sessionId, ended) = await ReadClaudeStartupResponseAsync(owner.Output, requestId, token);
+            var (response, sessionId, ended, _) = await ReadClaudeStartupResponseAsync(owner.Output, requestId, token);
             if (ended || response.Text("subtype") != "success") return (false, null);
             var result = response.Field("response");
             var errors = result.Field("errors");
@@ -695,13 +781,16 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
     }
 
-    private static async Task<string?> WriteClaudeFirstPromptAsync(ClaudeTurnInput input, string prompt, CancellationToken ct)
+    private static async Task<string?> WriteClaudeFirstPromptAsync(ClaudeTurnInput input, string prompt, CancellationToken ct,
+        Func<bool>? mayWrite = null)
     {
         try
         {
-            await input.SendAsync(prompt, ct, beginsTurn: true);
+            var authorized = true;
+            await input.SendAsync(prompt, ct, beginsTurn: true,
+                mayWrite: mayWrite is null ? null : () => authorized = mayWrite());
             ct.ThrowIfCancellationRequested();
-            return null;
+            return authorized ? null : "已切换会话，未发送 Claude 压缩命令。";
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -715,20 +804,21 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
     }
 
     private async Task<(bool FastBlocked, string? Error, string? SessionId)> InitializeClaudeTurnAsync(
-        ClaudeTurnInput input, ProviderLineReader output, ModelSelection selection, CancellationToken ct)
+        ClaudeTurnInput input, ProviderLineReader output, ModelSelection selection, string? resumeId, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(_startupTimeout);
         var token = deadline.Token;
         var stage = "初始化";
         var fastBlocked = false;
+        const string missingResume = "Claude Code 找不到要恢复的会话。未发送消息，也没有新建会话。";
         try
         {
             const string init = "libercode-initialize";
             await input.SendAsync("{\"type\":\"control_request\",\"request_id\":\"" + init +
                 "\",\"request\":{\"subtype\":\"initialize\"}}", token);
-            var (initialized, sessionId, ended) = await ReadClaudeStartupResponseAsync(output, init, token);
-            if (ended) return (false, "Claude Code 在初始化完成前结束了会话，未发送消息。", null);
+            var (initialized, sessionId, ended, missing) = await ReadClaudeStartupResponseAsync(output, init, token, resumeId);
+            if (ended) return (false, missing ? missingResume : "Claude Code 在初始化完成前结束了会话，未发送消息。", null);
             if (initialized.ValueKind == JsonValueKind.Undefined)
                 return (false, "Claude Code 在初始化时关闭了连接，未发送消息。", null);
             if (initialized.Text("subtype") != "success")
@@ -743,8 +833,10 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
                 await input.SendAsync(
                     "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
                     "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", token);
-                var (applied, appliedSessionId, endedDuringFlags) = await ReadClaudeStartupResponseAsync(output, requestId, token);
-                if (endedDuringFlags) return (fastBlocked, "Claude Code 在应用模型选项前结束了会话，未发送消息。", null);
+                var (applied, appliedSessionId, endedDuringFlags, missingDuringFlags) =
+                    await ReadClaudeStartupResponseAsync(output, requestId, token, resumeId);
+                if (endedDuringFlags)
+                    return (fastBlocked, missingDuringFlags ? missingResume : "Claude Code 在应用模型选项前结束了会话，未发送消息。", null);
                 if (applied.ValueKind == JsonValueKind.Undefined)
                     return (fastBlocked, "Claude Code 在应用模型选项时关闭了连接，未发送消息。", null);
                 if (applied.Text("subtype") != "success")
@@ -766,15 +858,16 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
         }
     }
 
-    private static async Task<(JsonElement Response, string? SessionId, bool Ended)> ReadClaudeStartupResponseAsync(
-        ProviderLineReader output, string requestId, CancellationToken ct)
+    private static async Task<(JsonElement Response, string? SessionId, bool Ended, bool ResumeMissing)> ReadClaudeStartupResponseAsync(
+        ProviderLineReader output, string requestId, CancellationToken ct, string? resumeId = null)
     {
         string? sessionId = null;
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = ProviderWire.Parse(line);
             if (frame.Field("parent_tool_use_id").ValueKind == JsonValueKind.String) continue;
-            if (frame.Text("type") == "result") return (default, null, true);
+            if (frame.Text("type") == "result")
+                return (default, null, true, HasExactMissingClaudeResume(frame, resumeId));
             // The SDK's message reader runs during initialize; remember only a validated
             // parent identity here, not arbitrary startup frames, payloads or approvals.
             if (frame.Text("type") == "system" && frame.Text("subtype") == "init" &&
@@ -783,9 +876,25 @@ public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
             if (frame.Text("type") != "control_response") continue;
             var response = frame.Field("response");
             if (response.Text("request_id") == requestId && response.Text("subtype") is "success" or "error")
-                return (response, sessionId, false);
+                return (response, sessionId, false, false);
         }
         return default;
+    }
+
+    private static bool HasExactMissingClaudeResume(JsonElement result, string? resumeId)
+    {
+        if (resumeId is null || result.Field("is_error").ValueKind != JsonValueKind.True ||
+            result.Field("errors") is not { ValueKind: JsonValueKind.Array } errors)
+            return false;
+        var session = result.Field("session_id");
+        if (session.ValueKind != JsonValueKind.Undefined &&
+            (session.ValueKind != JsonValueKind.String || !session.ValueEquals(resumeId)))
+            return false;
+
+        // Match the provider's explicit diagnosis for this request only. No
+        // provider output or native session identifier reaches the UI message.
+        var expected = "No conversation found with session ID: " + resumeId;
+        return errors.EnumerateArray().Take(16).Any(error => error.ValueKind == JsonValueKind.String && error.ValueEquals(expected));
     }
 
     internal static string? ClaudeModelFlags(ModelSelection selection)

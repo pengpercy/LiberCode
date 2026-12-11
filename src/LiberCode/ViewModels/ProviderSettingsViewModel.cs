@@ -436,6 +436,7 @@ public sealed partial class SettingsViewModel
             if (selected.Instance.Driver == ProviderDriverKind.Cursor) _providerSetup.LogoutCursorSdk(ProviderSetup.OwnedCredentialId(selected.Instance));
             ++_providerConfigurationRevision;
             SyncProviders(remaining);
+            ProviderInstanceRetired?.Invoke(selected.Instance);
             CloseOverlays();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or DbException)
@@ -445,6 +446,7 @@ public sealed partial class SettingsViewModel
     }
 
     public event Action<IReadOnlyList<ProviderInstanceInfo>>? ProviderConfigurationChanged;
+    internal event Action<ProviderInstanceInfo>? ProviderInstanceRetired;
 
     private void ReplaceProvider(SettingsProvider provider, bool persist)
     {

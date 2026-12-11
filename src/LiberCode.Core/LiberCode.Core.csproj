@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\LiberCode.Contracts\LiberCode.Contracts.csproj" />
     <InternalsVisibleTo Include="LiberCode.Core.Tests" />
+    <InternalsVisibleTo Include="LiberCode.ChatUi.Smoke" />
   </ItemGroup>
 
 </Project>

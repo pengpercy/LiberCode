@@ -175,7 +175,7 @@
         </Grid>
         <Grid Grid.Row="1" Grid.Column="1">
             <ScrollViewer x:Name="MessageScroll" Padding="12,20,26,40" ScrollChanged="OnScrollChanged"
-                          VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False">
+                          VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False" Focusable="True">
                 <!-- Keep pending UI outside ItemsSource and the virtualizing panel. -->
                 <Grid RowDefinitions="Auto,Auto,Auto" MaxWidth="736">
                 <Border x:Name="ConversationOpeningExtent" Height="0" IsHitTestVisible="False" />
@@ -313,7 +313,7 @@
                                     <ItemsControl ItemsSource="{Binding CollapsedSteers}" IsVisible="{Binding ShowCollapsedSteers}">
                                         <ItemsControl.ItemTemplate><DataTemplate><views:SteeredMessageRow /></DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
+                                    <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
                                                         IsVisible="{Binding IsLive}" FontSize="14"
                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
@@ -329,7 +329,7 @@
                                         <StackPanel Spacing="6">
                                             <Border x:Name="SearchAssistantMessage" CornerRadius="5" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
-                                                <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" FontSize="14"
+                                                <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" FontSize="14"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </Border>
                                             <ItemsControl ItemsSource="{Binding GeneratedImages}" IsVisible="{Binding HasGeneratedImages}">

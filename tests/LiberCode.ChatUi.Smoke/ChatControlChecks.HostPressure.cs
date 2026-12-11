@@ -51,6 +51,21 @@ internal static partial class ChatControlChecks
             Pump(50);
             Require(button.IsEffectivelyVisible && label.Text is "2 台设备需要注意" or "2 machines need attention",
                 "multiple severe hosts share one footer badge");
+
+            var monitor = new HostPressureMonitor();
+            var sampleAt = new DateTimeOffset(2026, 12, 10, 14, 0, 0, TimeSpan.Zero);
+            const string urgent = "libercode-pressure-v1\nmemory-pressure 11\n";
+            const string recovering = "libercode-pressure-v1\nmemory-pressure 6\n";
+            Sample(("fixture-host", "station", monitor.ApplySample(urgent, sampleAt.AddSeconds(1))));
+            Pump(50);
+            Require(button.IsEffectivelyVisible && label.Text is "station 内存不足" or "station is low on memory",
+                "the native footer marks the severe sample before the clock correction");
+            Sample(("fixture-host", "station", monitor.ApplySample(recovering, sampleAt)));
+            Pump(50);
+            Require(!button.IsVisible, "the native footer discards pressure retained from a now-future sample");
+            Sample(("fixture-host", "station", monitor.ApplySample(urgent, sampleAt.AddSeconds(2))));
+            Pump(50);
+            Require(button.IsEffectivelyVisible, "a new severe sample still appears after the clock correction");
         }
         finally { window.Close(); }
 

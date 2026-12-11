@@ -40,7 +40,7 @@ public sealed partial class SqliteOrchestrationEngine
                 ThreadId = $"thread:{Guid.NewGuid():N}", Title = title,
                 Status = ThreadStatus.Idle, UpdatedRelative = "刚刚", LastActivityAt = DateTimeOffset.UtcNow,
                 Selection = selection, RuntimeMode = RuntimeMode.ApprovalRequired, IsPinned = false, IsSettled = false,
-                ImportedConversation = null, ForkedFrom = new(source.ThreadId, target.TurnId),
+                ImportedConversation = null, LocalSideChatParentId = null, ForkedFrom = new(source.ThreadId, target.TurnId),
                 ParticipatingDrivers = history.Select(turn => Enum.TryParse<ProviderDriverKind>(turn.ProviderLabel, out var driver)
                     ? driver : selection.Driver).Append(selection.Driver).Distinct().ToArray(),
                 Turns = history

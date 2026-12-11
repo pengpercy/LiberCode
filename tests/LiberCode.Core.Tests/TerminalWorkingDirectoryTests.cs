@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using LiberCode.Core.Terminal;
 using Xunit;
 
@@ -37,6 +38,135 @@ public sealed class TerminalWorkingDirectoryTests
         {
             Environment.SetEnvironmentVariable("HOME", oldHome);
             Environment.SetEnvironmentVariable("SHELL", oldShell);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LinuxPtyPrefersAnExplicitUsableShellOverTheAmbientDefault(bool usable)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/bin/sh")) return;
+        var root = Directory.CreateTempSubdirectory("libercode-terminal-explicit-shell-");
+        const string key = "LIBERCODE_TERMINAL_SHELL";
+        var oldOverride = Environment.GetEnvironmentVariable(key);
+        var oldHome = Environment.GetEnvironmentVariable("HOME");
+        var oldShell = Environment.GetEnvironmentVariable("SHELL");
+        try
+        {
+            var preferred = Path.Combine(root.FullName, "preferred fixture shell");
+            var ambient = Path.Combine(root.FullName, "ambient fixture shell");
+            foreach (var executable in new[] { preferred, ambient })
+            {
+                await File.WriteAllTextAsync(executable, """
+                    #!/bin/sh
+                    printf '%s\n%s\n' "$SHELL" "$1" > selected-shell.txt
+                    """);
+                File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                    (executable == ambient || usable ? UnixFileMode.UserExecute : 0));
+            }
+            Environment.SetEnvironmentVariable("HOME", root.FullName);
+            Environment.SetEnvironmentVariable("SHELL", ambient);
+            Environment.SetEnvironmentVariable(key, "  " + preferred + "  ");
+            using var terminal = new InteractivePtySession("terminal-shell-preference", root.FullName);
+            _ = await terminal.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            var selected = await File.ReadAllLinesAsync(Path.Combine(root.FullName, "selected-shell.txt"));
+            Assert.True(selected.SequenceEqual(new[] { usable ? preferred : ambient, "-l" }),
+                "A usable explicit terminal executable wins over the ambient shell, with surrounding whitespace trimmed.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, oldOverride);
+            Environment.SetEnvironmentVariable("HOME", oldHome);
+            Environment.SetEnvironmentVariable("SHELL", oldShell);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MacBrokerLaunchPlanUsesTheExplicitExecutableAndRetainsAmbientFallback()
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("libercode-mac-shell-plan-");
+        const string key = "LIBERCODE_TERMINAL_SHELL";
+        var previousOverride = Environment.GetEnvironmentVariable(key);
+        var previousShell = Environment.GetEnvironmentVariable("SHELL");
+        try
+        {
+            var ambient = Path.Combine(root.FullName, "ambient shell");
+            var explicitZsh = Path.Combine(root.CreateSubdirectory("shell folder").FullName, "zsh");
+            foreach (var path in new[] { ambient, explicitZsh })
+            {
+                File.WriteAllText(path, "fixture never executed");
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            Environment.SetEnvironmentVariable("SHELL", ambient);
+            Environment.SetEnvironmentVariable(key, "  " + explicitZsh + "  ");
+            var start = MacPtyTransport.CreateLoginStartInfo(root.FullName);
+            Assert.True(explicitZsh == start.FileName, "The Mac broker launch plan honors the valid explicit terminal shell.");
+            Assert.Equal(root.FullName, start.WorkingDirectory);
+            Assert.Equal(new[] { "-l", "+o", "prompt_sp" }, start.ArgumentList.ToArray());
+            Assert.Equal(explicitZsh, start.Environment["SHELL"]);
+
+            File.SetUnixFileMode(explicitZsh, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            var fallback = MacPtyTransport.CreateLoginStartInfo(root.FullName);
+            Assert.Equal(ambient, fallback.FileName);
+            Assert.Equal("-l", Assert.Single(fallback.ArgumentList));
+            Assert.Equal(ambient, fallback.Environment["SHELL"]);
+            Assert.Equal(ambient, Environment.GetEnvironmentVariable("SHELL"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, previousOverride);
+            Environment.SetEnvironmentVariable("SHELL", previousShell);
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("custom login wrapper", "0", "")]
+    [InlineData("bash", "1", "-l")]
+    [InlineData("zsh", "3", "-l|+o|prompt_sp")]
+    public async Task MacExplicitTerminalWrapperStartsWithoutArgumentsAndKnownShellsKeepTheirOptions(
+        string name, string expectedCount, string expectedArguments)
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("libercode-mac-explicit-argv-");
+        const string key = "LIBERCODE_TERMINAL_SHELL";
+        var previousOverride = Environment.GetEnvironmentVariable(key);
+        try
+        {
+            var path = Path.Combine(root.FullName, name);
+            await ExecutableFixture.WriteAsync(path, """
+                #!/bin/sh
+                sep=
+                joined=
+                for argument do
+                  joined="$joined$sep$argument"
+                  sep='|'
+                done
+                [ "$#" = "$FIXTURE_ARG_COUNT" ] && [ "$joined" = "$FIXTURE_ARGUMENTS" ] || exit 42
+                [ "$SHELL" = "$0" ] || exit 43
+                printf '%s\n' 'fixture started'
+                """);
+            Environment.SetEnvironmentVariable(key, " " + path + " ");
+            var start = MacPtyTransport.CreateLoginStartInfo(root.FullName);
+            start.UseShellExecute = false;
+            start.RedirectStandardOutput = true;
+            Assert.Equal(path, start.FileName); // Never launch a real fallback or user profile in this fixture.
+            start.Environment["FIXTURE_ARG_COUNT"] = expectedCount;
+            start.Environment["FIXTURE_ARGUMENTS"] = expectedArguments;
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var child = await ExecutableFixture.RunAsync(() => Task.FromResult(Process.Start(start)!));
+            var output = await child.StandardOutput.ReadToEndAsync(deadline.Token);
+            await child.WaitForExitAsync(deadline.Token);
+            Assert.True(child.ExitCode == 0, "An explicit macOS terminal wrapper must start without unsupported login arguments.");
+            Assert.Equal("fixture started", output.Trim());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(key, previousOverride);
             root.Delete(recursive: true);
         }
     }

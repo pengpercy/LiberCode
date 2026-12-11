@@ -7,6 +7,17 @@ namespace LiberCode.Providers;
 
 public sealed partial class ProviderSetup
 {
+    private static async Task<int?> ObservePiExitAfterEofAsync(RpcProcess rpc, CancellationToken ct)
+    {
+        // EOF can arrive just before the OS reports child exit. Do not hang
+        // the turn when a live process closes only its output pipe.
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        wait.CancelAfter(TimeSpan.FromMilliseconds(250));
+        try { await rpc.WaitForExitAsync(wait.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+        return rpc.ObservedExitCode;
+    }
+
     internal static async IAsyncEnumerable<ProviderStreamEvent> ExecutePiTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -52,7 +63,7 @@ public sealed partial class ProviderSetup
             yield return new(ProviderStreamEventKind.Error, PiSelectionFailed);
             yield break;
         }
-        using var rpc = new RpcProcess(launch with { Arguments = [] }, args, ct, request.WorkingDirectory);
+        using var rpc = new RpcProcess(launch with { Arguments = [] }, args, ct, request.WorkingDirectory, discardError: true);
         if (await ConfirmPiTurnSelectionAsync(rpc, request.Selection, ct) is { } startupError)
         {
             yield return new(ProviderStreamEventKind.Error, startupError);
@@ -90,6 +101,9 @@ public sealed partial class ProviderSetup
             await foreach (var item in ExecutePiCompactAsync(rpc, route!, instructions, ct)) yield return item;
             yield break;
         }
+        var composedPrompt = request.ExpandPiSkillReferences && request.Launch is { Remote: null } admitted &&
+            Path.IsPathFullyQualified(admitted.Executable) && request.Command is null && request.TrailingCommandText is null
+                ? await ExpandPiLocalSkillsAsync(rpc, request.Prompt, ct) : request.Prompt;
         NativeSteerTurnIdentity? activeIdentity = route?.NativeId is { } storedId && request.NativeSteerRunId is { } runId &&
             runId != Guid.Empty && request.RegisterNativeSteer is not null && request.PiSessionScope is not null
             ? new(runId, storedId, runId.ToString("N")) : null;
@@ -111,7 +125,7 @@ public sealed partial class ProviderSetup
             var bytes = await File.ReadAllBytesAsync(image.FilePath, ct);
             images.Add(PiImagePresentation(bytes, image.MimeType));
         }
-        var prompt = ProviderAttachmentInput.WithFilePaths(request.Prompt, files.Where(file => !file.IsImage));
+        var prompt = ProviderAttachmentInput.WithFilePaths(composedPrompt, files.Where(file => !file.IsImage));
         yield return new(ProviderStreamEventKind.PermissionNotice, "Pi 会显示扩展发出的确认请求。其他操作由 Pi 的原生规则管理。");
         await SendFrameAsync("{\"id\":\"prompt\",\"type\":\"prompt\",\"message\":" + Quote(prompt) + ",\"images\":[" + string.Join(',', images) + "]}", ct);
         NativeSteerLease? registered = null;
@@ -222,7 +236,12 @@ public sealed partial class ProviderSetup
                         goto FinishTurn;
                 }
             }
-            yield return new(ProviderStreamEventKind.Error, "Pi RPC 在轮次完成前断开。");
+            ct.ThrowIfCancellationRequested();
+            var observedExit = launch.Remote is null ? await ObservePiExitAfterEofAsync(rpc, ct) : null;
+            ct.ThrowIfCancellationRequested();
+            yield return new(ProviderStreamEventKind.Error, observedExit is { } code && code != 0
+                ? $"Pi RPC 在轮次完成前退出（退出码 {code}）。"
+                : "Pi RPC 在轮次完成前断开。");
             yield break;
 
             FinishTurn:

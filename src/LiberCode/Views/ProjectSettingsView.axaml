@@ -86,6 +86,24 @@
                 </StackPanel>
             </Border>
 
+            <StackPanel Spacing="6" IsVisible="{Binding HasLocalSelectedProject}">
+                <TextBlock Classes="projectHeading" Text="{local:UiString '项目提供方'}" />
+                <Border Classes="projectCard">
+                    <StackPanel Spacing="8">
+                        <ComboBox ItemsSource="{Binding ProjectProviderOverrideChoices}"
+                                  SelectedItem="{Binding ProjectProviderOverrideChoice, Mode=TwoWay}"
+                                  AutomationProperties.Name="{local:UiString '项目提供方'}">
+                            <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate></ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <CheckBox Content="{local:UiString '在此项目停用该提供方'}"
+                                  IsEnabled="{Binding CanEditProjectProviderOverride}"
+                                  IsChecked="{Binding ProjectProviderOverrideDisabled, Mode=TwoWay}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
             <StackPanel Spacing="6" IsVisible="{Binding HasSelectedProject}">
                 <TextBlock Classes="projectHeading" Text="{local:UiString '新会话默认值'}" />
                 <Border Classes="projectCard">

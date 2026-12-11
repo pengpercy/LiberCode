@@ -33,5 +33,32 @@ internal static partial class ChatControlChecks
         Require(settings.ScopePrimaryLabel == "alpha desk" && settings.ScopeSecondaryLabel == south &&
             settings.ScopeMenuItems.Single(item => item.IsSelected).Value == scope + south,
             "selecting a same-label environment uses the real exact host, not the alphabetical row position");
+
+        foreach (var outcome in new[] { false, true })
+        {
+            var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var checkedHost = "";
+            Func<string, CancellationToken, Task<bool>> check = (host, _) =>
+            {
+                checkedHost = host;
+                return pending.Task; // Simulate a response that ignores cancellation.
+            };
+            typeof(SettingsViewModel).GetField("_checkSshForEnrollment", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic)!.SetValue(settings, check);
+            settings.OpenAddEnvironmentCommand.Execute(null);
+            settings.EnvironmentConnection = "first-unregistered.invalid";
+            var before = settings.ProviderDevices.ToArray();
+            var running = settings.ContinueAddEnvironmentCommand.ExecuteAsync(null);
+            Require(checkedHost == "first-unregistered.invalid", "the form checks only the submitted host");
+            settings.EnvironmentConnection = "second-unregistered.invalid";
+            pending.SetResult(outcome);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!running.IsCompleted && clock.Elapsed < TimeSpan.FromSeconds(3)) Pump(10);
+            Require(running.IsCompletedSuccessfully, "the obsolete verification settles");
+            Require(settings.IsAddEnvironmentOpen && settings.EnvironmentFeedback.Length == 0 &&
+                settings.ProviderDevices.SequenceEqual(before),
+                "an obsolete SSH result cannot repaint, save or close the edited environment form");
+            settings.CloseOverlaysCommand.Execute(null);
+        }
     }
 }

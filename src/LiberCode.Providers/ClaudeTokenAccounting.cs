@@ -31,6 +31,29 @@ internal static class ClaudeTokenAccounting
             thinking is { } reasoning && output is { } bound ? Math.Min(reasoning, bound) : null);
     }
 
+    internal static ClaudeContextSnapshot? Context(JsonElement assistant, string nativeSessionId, DateTimeOffset observedAt)
+    {
+        var usage = assistant.Field("message").Field("usage");
+        var sample = usage;
+        if (usage.Field("iterations") is { ValueKind: JsonValueKind.Array } iterations)
+            foreach (var iteration in iterations.EnumerateArray())
+                if (iteration.Text("type") == "message") sample = iteration;
+        var input = Read(sample, "input_tokens");
+        var created = Read(sample, "cache_creation_input_tokens");
+        var cached = Read(sample, "cache_read_input_tokens");
+        var output = Read(sample, "output_tokens");
+        if (!Optional(sample, "input_tokens", input) || !Optional(sample, "cache_creation_input_tokens", created) ||
+            !Optional(sample, "cache_read_input_tokens", cached) || !Optional(sample, "output_tokens", output)) return null;
+
+        var prompt = (input ?? 0) + (created ?? 0) + (cached ?? 0);
+        var used = prompt + (output ?? 0);
+        if (prompt <= 0 || used > Maximum) return null;
+        var cache = usage.Field("cache_creation");
+        var ttl = Read(cache, "ephemeral_1h_input_tokens") > 0 ? TimeSpan.FromHours(1)
+            : Read(cache, "ephemeral_5m_input_tokens") > 0 ? TimeSpan.FromMinutes(5) : (TimeSpan?)null;
+        return new(nativeSessionId, used, ttl, observedAt);
+    }
+
     private static bool Optional(JsonElement data, string key, long? count) =>
         count is not null || data.Field(key).ValueKind is JsonValueKind.Null or JsonValueKind.Undefined;
 

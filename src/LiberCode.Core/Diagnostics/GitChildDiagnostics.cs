@@ -4,7 +4,12 @@ namespace LiberCode.Core.Diagnostics;
 
 public enum GitChildStage { Started, StartFailed, Exited, Cancelled, Failed }
 
-public readonly record struct GitChildObservation(string Operation, GitChildStage Stage, int? Pid, int? ExitCode);
+public readonly record struct GitChildObservation(string Operation, GitChildStage Stage, int? Pid, int? ExitCode)
+{
+    // Monotonic time from the launch attempt through the terminal observation.
+    // A Started observation intentionally has no elapsed time.
+    public long? ElapsedMicroseconds { get; init; }
+}
 
 /// <summary>Optional, lossy diagnostics for direct Git calls, never raw process input or output.</summary>
 public static class GitChildDiagnostics
@@ -66,10 +71,11 @@ public static class GitChildDiagnostics
         return "other";
     }
 
-    internal static void Publish(string? operation, GitChildStage stage, int? pid = null, int? exitCode = null)
+    internal static void Publish(string? operation, GitChildStage stage, int? pid = null, int? exitCode = null,
+        long? elapsedMicroseconds = null)
     {
         if (operation is null || Observed is not { } sinks) return;
-        var observation = new GitChildObservation(operation, stage, pid, exitCode);
+        var observation = new GitChildObservation(operation, stage, pid, exitCode) { ElapsedMicroseconds = elapsedMicroseconds };
         foreach (Action<GitChildObservation> sink in sinks.GetInvocationList())
         {
             try { sink(observation); }

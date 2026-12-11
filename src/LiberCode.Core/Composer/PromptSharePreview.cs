@@ -16,7 +16,11 @@ public static class PromptSharePreviewParser
     public const int MaximumTitleLength = 120;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    public static PromptSharePreviewResult Parse(string? input)
+    public static PromptSharePreviewResult Parse(string? input) => Parse(input, preserveTrailingSpaces: false);
+
+    public static PromptSharePreviewResult ParseForNewThreadDraft(string? input) => Parse(input, preserveTrailingSpaces: true);
+
+    private static PromptSharePreviewResult Parse(string? input, bool preserveTrailingSpaces)
     {
         if (input is null) return Error(PromptSharePreviewError.UnsupportedLink);
         if (input.Length > MaximumLinkLength) return Error(PromptSharePreviewError.TooLong);
@@ -56,7 +60,7 @@ public static class PromptSharePreviewParser
             if (IsHidden(rune)) removed++;
             else visible.Append(rune.ToString());
         }
-        var body = TrimVisiblePrompt(visible.ToString());
+        var body = TrimVisiblePrompt(visible.ToString(), preserveTrailingSpaces);
         if (body.Length == 0)
             return Error(removed == 0 ? PromptSharePreviewError.MissingPrompt : PromptSharePreviewError.HiddenOnly);
         var line = body.AsSpan(0, body.IndexOf('\n') is var newline && newline >= 0 ? newline : body.Length).Trim();
@@ -75,13 +79,17 @@ public static class PromptSharePreviewParser
 
     // Discard leading blank lines, not indentation on the first visible
     // line of a multiline prompt. As in T3, inline and slash prompts trim edges.
-    private static string TrimVisiblePrompt(string text)
+    private static string TrimVisiblePrompt(string text, bool preserveTrailingSpaces)
     {
         var start = 0;
         for (var index = 0; index < text.Length && char.IsWhiteSpace(text[index]); index++)
             if (text[index] == '\n') start = index + 1;
 
-        var trimmed = text.AsSpan(start).TrimEnd();
+        var remaining = text.AsSpan(start);
+        var trimmed = remaining.TrimEnd();
+        // Preserve an explicit ASCII space suffix only on the last visible line.
+        if (preserveTrailingSpaces && !trimmed.IsEmpty && remaining[trimmed.Length..].IndexOfAnyExcept(' ') < 0)
+            trimmed = remaining;
         var unindented = trimmed.TrimStart();
         if (!trimmed.Contains('\n') || StartsWithSlashCommand(unindented))
             return unindented.ToString();

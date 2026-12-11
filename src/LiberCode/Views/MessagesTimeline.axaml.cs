@@ -69,14 +69,23 @@ public partial class MessagesTimeline : UserControl
     {
         public double RepairedOffset { get; set; } = InitialOffset;
         public bool RestoreRequested { get; set; }
+        public long CapturedAt { get; } = Stopwatch.GetTimestamp();
+        public double CapturedViewportY { get; init; }
+        public double CapturedHeight { get; init; }
+        public bool PlanArranged { get; set; }
+        public bool PlanAligned { get; set; }
+        public int AlignedSamples { get; set; }
     }
     private WorkDisclosureAnchor? _workDisclosureAnchor;
     private IDisposable? _workDisclosureEnd;
+    internal Func<Action, TimeSpan, IDisposable> ScheduleWorkDisclosureAnchor { get; set; } =
+        static (action, delay) => DispatcherTimer.RunOnce(action, delay);
     private bool _repairingWorkDisclosure;
     private const int MaxPassiveOffsetsPerFrame = 3;
     private int _passiveOffsetsInFrame;
     private bool _passiveOffsetResetPosted;
     private readonly HashSet<Button> _copyingResponses = [];
+    private readonly HashSet<(string RowKey, string PlanItemId)> _manuallyExpandedPlans = [];
 
     private void TurnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
@@ -188,6 +197,7 @@ public partial class MessagesTimeline : UserControl
         MessageScroll.LayoutUpdated += (_, _) => KeepWorkDisclosureHeader();
         MessageScroll.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(PointerPressedEvent, InterruptScrollOnPress, RoutingStrategies.Tunnel);
+        MessageScroll.AddHandler(PointerPressedEvent, FocusTimelineForQuestionTyping, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(PointerWheelChangedEvent, AnimateWheel, RoutingStrategies.Tunnel);
         MessageScroll.AddHandler(KeyDownEvent, AnimateScrollKeys, RoutingStrategies.Tunnel);
         Minimap.TurnSelected += SelectMinimapTurn;
@@ -408,6 +418,20 @@ public partial class MessagesTimeline : UserControl
             threadFind: true, planTitle: hit.IsPlanTitle);
     }
 
+    internal bool OwnsQuestionTypingFocus => MessageScroll.IsFocused && !IsFindFocused && !IsFindComposing;
+
+    private void FocusTimelineForQuestionTyping(object? sender, PointerPressedEventArgs args)
+    {
+        if (_workspace is not { ProviderQuestion: not null, IsThreadFindOpen: false, IsOverlayOpen: false } ||
+            args.Handled || args.KeyModifiers != KeyModifiers.None ||
+            args.GetCurrentPoint(MessageScroll).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+            args.Source is not Visual source ||
+            source.GetSelfAndVisualAncestors().TakeWhile(ancestor => ancestor != MessageScroll).Any(ancestor =>
+                ancestor is Button or TextBox or SelectableTextBlock or ScrollBar or MenuItem or ToggleSwitch))
+            return;
+        MessageScroll.Focus(NavigationMethod.Pointer);
+    }
+
     internal bool IsFindFocused => ThreadFindField.IsFocused;
     internal bool IsFindComposing => ThreadFindField.GetVisualDescendants().OfType<TextPresenter>()
         .Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText));
@@ -439,7 +463,9 @@ public partial class MessagesTimeline : UserControl
         ClearFindPlanReveal();
         CancelFindNavigation();
         CancelScroll();
-        _threadId = workspace.ActiveThread?.ThreadId;
+        var nextThreadId = workspace.ActiveThread?.ThreadId;
+        if (_threadId != nextThreadId) _manuallyExpandedPlans.Clear();
+        _threadId = nextThreadId;
         var position = _follow.Open(_threadId);
         ResetAnchor();
         _viewportIndex = 0;
@@ -727,9 +753,11 @@ public partial class MessagesTimeline : UserControl
 
     private void InitializeSentAttachment(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button ||
-            attachment.Preview is null || attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null)
+        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button)
             return;
+        button.Classes.Set("markdownAttachmentPreview", attachment.IsMarkdownPreviewCandidate);
+        if (attachment.IsMarkdownPreviewCandidate || attachment.Preview is null ||
+            attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null) return;
         ChatImageInteraction.Attach(button,
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
             () => attachment.ValidatedLocalPath,
@@ -746,13 +774,32 @@ public partial class MessagesTimeline : UserControl
             () => attachment.Name);
     }
 
+    private int _markdownAttachmentPreviewRequest;
+
     private async void OpenMessageAttachment(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } || TopLevel.GetTopLevel(this) is not Window owner)
+        if (sender is not Button { DataContext: SentAttachmentViewModel attachment } button ||
+            TopLevel.GetTopLevel(this) is not Window owner)
             return;
         args.Handled = true;
         try
         {
+            if (attachment.IsMarkdownPreviewCandidate)
+            {
+                var request = ++_markdownAttachmentPreviewRequest;
+                var thread = _workspace?.ActiveThread?.ThreadId;
+                var text = await Task.Run(attachment.ReadOwnedMarkdown);
+                if (request != _markdownAttachmentPreviewRequest || !owner.IsVisible || !button.IsEffectivelyVisible ||
+                    !ReferenceEquals(button.DataContext, attachment) || TopLevel.GetTopLevel(button) != owner ||
+                    _workspace?.ActiveThread?.ThreadId != thread ||
+                    owner.OwnedWindows.Any(child => child is MarkdownAttachmentPreviewWindow { IsVisible: true }))
+                    return;
+                if (text is not null)
+                    await new MarkdownAttachmentPreviewWindow(attachment.Name, text).ShowDialog(owner);
+                else
+                    _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
+                return;
+            }
             if (attachment.BlocksOriginalVectorOpen)
             {
                 using var svg = attachment.IsSvgPreviewCandidate ? attachment.DecodeSvgPreview(960) : null;
@@ -914,6 +961,25 @@ public partial class MessagesTimeline : UserControl
     internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header) =>
         AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null, group: header.DataContext as TurnActivityGroupViewModel);
 
+    private (string RowKey, string PlanItemId)? PlanDisclosureKey(ProviderTurnPlanView card)
+    {
+        if (card.DataContext is not ProviderTurnPlan plan ||
+            card.GetVisualAncestors().OfType<TurnWorkLogView>().FirstOrDefault()?.DataContext is not ChatTurnViewModel owner ||
+            _workspace is not { } workspace || !workspace.ActiveTurns.Any(turn => ReferenceEquals(turn, owner)))
+            return null;
+        return (RowKey(owner), plan.ItemId);
+    }
+
+    internal bool IsManualPlanDisclosureExpanded(ProviderTurnPlanView card) =>
+        PlanDisclosureKey(card) is { } key && _manuallyExpandedPlans.Contains(key);
+
+    internal void RememberManualPlanDisclosure(ProviderTurnPlanView card, bool expanded)
+    {
+        if (PlanDisclosureKey(card) is not { } key) return;
+        if (expanded) _manuallyExpandedPlans.Add(key);
+        else _manuallyExpandedPlans.Remove(key);
+    }
+
     internal void OnUserPlanDisclosureToggle(ProviderTurnPlanView planView, Button header)
     {
         if (planView.DataContext is not ProviderTurnPlan plan) return;
@@ -933,21 +999,38 @@ public partial class MessagesTimeline : UserControl
 
         // Keep the clicked header, not the first visible row. The virtual
         // list may recycle the actual button as it estimates new heights.
-        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, MessageScroll.Offset.Y, headerName, planItemId, group);
+        var anchor = new WorkDisclosureAnchor(visit, RowKey(turn), point.Y, MessageScroll.Offset.Y, headerName, planItemId, group)
+        {
+            CapturedViewportY = header.TranslatePoint(default, MessageScroll)?.Y ?? double.NaN,
+            CapturedHeight = header.Bounds.Height
+        };
         ReleaseForNavigation();
         _workDisclosureAnchor = anchor;
-        _workDisclosureEnd = DispatcherTimer.RunOnce(Finish, TimeSpan.FromMilliseconds(90));
+        _workDisclosureEnd = ScheduleWorkDisclosureAnchor(Finish, TimeSpan.FromMilliseconds(90));
 
         void Finish()
         {
             if (!ReferenceEquals(anchor, _workDisclosureAnchor)) return;
             var hadRestore = anchor.RestoreRequested;
             KeepWorkDisclosureHeader();
+            if (anchor.PlanItemId is not null)
+            {
+                // Plan text can publish a new extent and a passive offset on
+                // different render passes. Keep the exact card through that
+                // reflow, and release promptly on real user navigation.
+                var age = Stopwatch.GetElapsedTime(anchor.CapturedAt);
+                anchor.AlignedSamples = anchor.PlanAligned ? anchor.AlignedSamples + 1 : 0;
+                if (age < TimeSpan.FromMilliseconds(720) &&
+                    (age < TimeSpan.FromMilliseconds(420) || anchor.AlignedSamples < 2))
+                    _workDisclosureEnd = ScheduleWorkDisclosureAnchor(Finish, TimeSpan.FromMilliseconds(32));
+                else End();
+                return;
+            }
             // A long virtual list can evict the clicked row while measuring the
             // expanded placeholder. Give one keyed realization pass time to
             // arrange the same row instead of ending with its stale offset.
             if (hadRestore || anchor.RestoreRequested)
-                _workDisclosureEnd = DispatcherTimer.RunOnce(End, TimeSpan.FromMilliseconds(180));
+                _workDisclosureEnd = ScheduleWorkDisclosureAnchor(End, TimeSpan.FromMilliseconds(180));
             else End();
         }
 
@@ -964,6 +1047,7 @@ public partial class MessagesTimeline : UserControl
     {
         if (_repairingWorkDisclosure || _workDisclosureAnchor is not { } anchor || !OwnsViewport(anchor.Visit)) return;
         var index = FindRowKey(anchor.RowKey);
+        anchor.PlanAligned = false;
         if (index < 0) return;
         if (TurnList.ContainerFromIndex(index) is { } container)
         {
@@ -975,7 +1059,16 @@ public partial class MessagesTimeline : UserControl
                         ? button.Classes.Contains("workGroupHeader") && ReferenceEquals(button.DataContext, owner)
                         : button.Name == anchor.HeaderName));
             if (header?.TranslatePoint(default, TurnList) is { } current)
+            {
                 anchor.RepairedOffset = anchor.InitialOffset + current.Y - anchor.HeaderYWithinList;
+                if (anchor.PlanItemId is not null)
+                {
+                    anchor.PlanArranged |= Math.Abs(header.Bounds.Height - anchor.CapturedHeight) > 0.5;
+                    anchor.PlanAligned = anchor.PlanArranged &&
+                        header.TranslatePoint(default, MessageScroll) is { } inViewport &&
+                        Math.Abs(inViewport.Y - anchor.CapturedViewportY) <= 1.5;
+                }
+            }
         }
 
         else if (!anchor.RestoreRequested)

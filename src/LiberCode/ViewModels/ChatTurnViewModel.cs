@@ -23,7 +23,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         Revision++;
         if (itemChanged)
         {
-            foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
+            foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
                          nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
                          nameof(HasDetailText), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan) })
@@ -46,6 +46,11 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool HasFile => File is not null;
     public bool HasCommandOutput => !string.IsNullOrWhiteSpace(Item.CommandOutput);
     public string? CommandOutputPreview => TimelineToolOutput.RetainTail(Item.CommandOutput);
+    public bool HasCommandExitCode => IsCommand && Item.CommandExitCode.HasValue;
+    public string CommandExitLabel => HasCommandExitCode
+        ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            UiText.IsEnglish ? "Exit code: {0}" : "退出码：{0}", Item.CommandExitCode)
+        : "";
     public IReadOnlyList<string>? DisplayChangedFiles => TimelineToolOutput.RetainChangedFiles(Item.ChangedFiles);
     public string Title
     {
@@ -101,7 +106,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool HasCommandText => IsCommand && !string.IsNullOrWhiteSpace(Item.Title);
     public bool HasDetailText => !string.IsNullOrWhiteSpace(Item.Detail);
     public bool HasChangedFiles => IsEdit && DisplayChangedFiles is { Count: > 0 };
-    public bool CanExpand => !IsProviderPlan && (HasCommandText || HasDetailText || HasFile || HasChangedFiles || HasCommandOutput);
+    public bool CanExpand => !IsProviderPlan && (HasCommandText || HasDetailText || HasFile || HasChangedFiles || HasCommandOutput || HasCommandExitCode);
     public bool ShowActivityDetails => CanExpand && IsExpanded;
     public bool ShowCollapsedActivityChevron => CanExpand && !IsExpanded;
 
@@ -186,9 +191,16 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
     }
     public bool HasHistoricalAgents => HistoricalAgents.Count > 0;
-    public IReadOnlyList<TimelineNotice> TimelineNotices => Record.Notices?.Where(ShowLegacyNotice)
-        .Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
-    public bool HasTimelineNotices => Record.Notices?.Any(ShowLegacyNotice) == true;
+    private string? ResumeRefusalDetail => Record.Execution?.ResumeRefusal switch
+    {
+        ProviderResumeRefusal.EmptyClaudeTranscript => UiText.T("原 Claude 会话只有元数据，没有可恢复的消息。未发送消息；如需继续，请明确开启新上下文。"),
+        ProviderResumeRefusal.MissingImportedClaudeTranscript => UiText.T("无法确认导入的原 Claude 会话有可恢复的历史。未发送消息；如需继续，请明确开启新上下文。"),
+        _ => null
+    };
+    public IReadOnlyList<TimelineNotice> TimelineNotices => ResumeRefusalDetail is { } refusal
+        ? [new TimelineNotice(new(TurnNoticeKind.Failed, refusal))]
+        : Record.Notices?.Where(ShowLegacyNotice).Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
+    public bool HasTimelineNotices => ResumeRefusalDetail is not null || Record.Notices?.Any(ShowLegacyNotice) == true;
     private bool ShowLegacyNotice(TurnNotice notice) =>
         (!(IsUsageLimitFailure || ShowProviderRetry) || notice.Kind != TurnNoticeKind.Failed) &&
         // The run divider is the sole projection of a stop result, including

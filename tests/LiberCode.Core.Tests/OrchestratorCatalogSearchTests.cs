@@ -18,10 +18,13 @@ public sealed class OrchestratorCatalogSearchTests
             throw new InvalidOperationException("Read-only fixture must not start a provider."));
         var active = new ModelDescriptor("gpt-6", "Sol", ProviderDriverKind.Codex, ["low", "high"], "high",
             SupportsFastMode: true);
-        var unknown = active with { Id = "unconfigured", Label = "No reported controls", EffortLevels = [], DefaultEffort = "high" };
-        var staleDefault = active with { Id = "stale", Label = "Invalid default", EffortLevels = ["low"], DefaultEffort = "invalid" };
+        var unknown = active with { Id = "unconfigured", Label = "No reported controls", EffortLevels = [],
+            DefaultEffort = "high", SupportsFastMode = false };
+        var staleDefault = unknown with { Id = "stale", Label = "Invalid default", EffortLevels = ["low"],
+            DefaultEffort = "invalid" };
+        var fastOnly = unknown with { Id = "fast-only", Label = "Binary control", SupportsFastMode = true };
         var provider = new ProviderInstanceInfo("owner", ProviderDriverKind.Codex, "Local Codex", "", true, true,
-            [active, unknown, staleDefault]);
+            [active, unknown, staleDefault, fastOnly]);
         var server = new OrchestratorMcpServer(engine, coordinator, () => [provider],
             new(thread, "fixture", Path.GetTempPath()));
         const string rpc = """
@@ -35,7 +38,13 @@ public sealed class OrchestratorCatalogSearchTests
         Assert.Equal("Sol", models[0].GetProperty("label").GetString());
         Assert.True(models[0].TryGetProperty("options", out var options),
             "Capabilities distinguish the stable model ID, display label, and read-only option values.");
-        var effort = Assert.Single(options.EnumerateArray());
+        var advertised = options.EnumerateArray().ToArray();
+        Assert.True(advertised.Any(x => x.GetProperty("id").GetString() == "fastMode"),
+            "Catalog must report the fast-mode option advertised by a model.");
+        Assert.Equal(2, advertised.Length);
+        var effort = Assert.Single(advertised, x => x.GetProperty("id").GetString() == "effort");
+        var fast = Assert.Single(advertised, x => x.GetProperty("id").GetString() == "fastMode");
+        AssertFastMode(fast);
         Assert.Equal("effort", effort.GetProperty("id").GetString());
         Assert.Equal(new[] { "low", "high" }, effort.GetProperty("values").EnumerateArray().Select(x => x.GetString()!));
         Assert.Equal("high", effort.GetProperty("default").GetString());
@@ -43,6 +52,14 @@ public sealed class OrchestratorCatalogSearchTests
         var configuredOnly = Assert.Single(models[2].GetProperty("options").EnumerateArray());
         Assert.False(configuredOnly.TryGetProperty("default", out _));
         Assert.Equal("low", Assert.Single(configuredOnly.GetProperty("values").EnumerateArray()).GetString());
+        AssertFastMode(Assert.Single(models[3].GetProperty("options").EnumerateArray()));
+
+        static void AssertFastMode(JsonElement option)
+        {
+            Assert.Equal("fastMode", option.GetProperty("id").GetString());
+            Assert.Equal(new[] { false, true }, option.GetProperty("values").EnumerateArray().Select(x => x.GetBoolean()));
+            Assert.False(option.TryGetProperty("default", out _));
+        }
     }
 
     [Fact]
@@ -74,21 +91,42 @@ public sealed class OrchestratorCatalogSearchTests
         Assert.Equal(new[] { "first-legacy-special" }, exactLegacy[0].Ids);
         Assert.Equal(0, exactLegacy[0].Omitted);
         var unfiltered = await ReadAsync("");
-        Assert.All(unfiltered, result => Assert.Equal(12, result.Ids.Length));
+        var firstEight = Enumerable.Range(1, 8).Select(index => $"first-{index:00}").ToArray();
+        Assert.True(unfiltered[0].Ids.SequenceEqual(firstEight.Concat(["first-11"])) &&
+            unfiltered[0].Omitted == 3,
+            "The default catalog lists the first eight standard models and retains a later current model.");
+        Assert.Equal(Enumerable.Range(1, 8).Select(index => $"second-{index:00}"), unfiltered[1].Ids);
+        Assert.Equal(4, unfiltered[1].Omitted);
+
+        var withFavorites = CreateWithFavorites();
+        var pinned = await ReadAsync("", withFavorites);
+        Assert.Equal(firstEight.Concat(["first-10", "first-11"]), pinned[0].Ids);
+        Assert.Equal(2, pinned[0].Omitted);
+        Assert.Equal(Enumerable.Range(1, 8).Select(index => $"second-{index:00}").Concat(["second-legacy-special"]),
+            pinned[1].Ids);
+        Assert.Equal(3, pinned[1].Omitted);
+
+        OrchestratorMcpServer CreateWithFavorites()
+        {
+            var configuration = typeof(OrchestratorMcpServer).GetConstructors().Single();
+            return (OrchestratorMcpServer)configuration.Invoke([engine, coordinator,
+                (Func<IReadOnlyList<ProviderInstanceInfo>>)(() => providers), new OrchestratorScope(thread, "pinned", Path.GetTempPath()),
+                null, new ModelFavorite[] { new("first", "first-10"), new("second", "second-legacy-special") }]);
+        }
 
         static ProviderInstanceInfo Provider(string id, string label, ProviderDriverKind driver) => new(id, driver, label, "",
             true, true, [.. Enumerable.Range(1, 11).Select(index =>
                     new ModelDescriptor($"{id}-{index:00}", "Shared target " + index, driver, [], "")),
                 new($"{id}-legacy-special", "Shared target Legacy special", driver, [], "", IsLegacy: true)]);
 
-        async Task<(string[] Ids, int Omitted)[]> ReadAsync(string query)
+        async Task<(string[] Ids, int Omitted)[]> ReadAsync(string query, OrchestratorMcpServer? catalog = null)
         {
             var payload = JsonSerializer.Serialize(new
             {
                 jsonrpc = "2.0", id = 1, method = "tools/call",
                 @params = new { name = "orchestrator_capabilities", arguments = new { search = query } }
             });
-            using var wrapper = JsonDocument.Parse((await server.HandleJsonRpcLineAsync(payload))!);
+            using var wrapper = JsonDocument.Parse((await (catalog ?? server).HandleJsonRpcLineAsync(payload))!);
             using var result = JsonDocument.Parse(wrapper.RootElement.GetProperty("result").GetProperty("content")[0]
                 .GetProperty("text").GetString()!);
             return result.RootElement.GetProperty("providers").EnumerateArray().Select(row => (

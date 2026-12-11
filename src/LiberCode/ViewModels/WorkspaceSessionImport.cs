@@ -73,15 +73,20 @@ public sealed partial class MainWindowViewModel
                     if ((session.Provider.Configuration?.RemoteHost ?? "") != device.Host ||
                         !comparer.Equals(ImportProjectPath(session.Folder, local), location)) continue;
                     var threadId = ImportKey("import", device.Host, session.Provider.InstanceId, session.Id);
-                    if (store.GetThread(threadId) is { } existing)
-                    {
-                        if (existing.ImportedConversation is null || !CanRefreshImport(threadId)) continue;
-                        appendExisting.Add(threadId);
-                    }
                     try
                     {
+                        if (store.GetThread(threadId) is { } existing)
+                        {
+                            if (existing.ImportedConversation is null || !CanRefreshImport(threadId)) continue;
+                            appendExisting.Add(threadId);
+                        }
                         var history = await _providerSetup.ReadNativeSessionAsync(session, token);
                         threads.Add(BuildImportedThread(history, threadId, id, name, device.Label));
+                    }
+                    catch (System.Text.Json.JsonException) when (!token.IsCancellationRequested)
+                    {
+                        System.Diagnostics.Trace.TraceWarning("Native conversation import skipped an unreadable local record.");
+                        failures++;
                     }
                     catch (Exception ex) when (!token.IsCancellationRequested && ex is IOException or
                         UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException)
@@ -179,7 +184,10 @@ public sealed partial class MainWindowViewModel
     private static ProviderSessionCheckpoint? ImportedCheckpoint(ThreadRecord thread, IReadOnlyList<ChatTurnRecord> history,
         ProviderInstanceInfo provider, ProviderLaunch launch, string directory, string scope)
     {
-        if (thread.ImportedConversation is not { } imported || history.LastOrDefault()?.TurnId != imported.LastImportedTurn ||
+        // A typed refusal leaves the user's input visible, but it was never
+        // sent and must not move the anchor off the imported conversation.
+        var last = history.LastOrDefault(turn => turn.Execution is not { Started: false, ResumeRefusal: not null });
+        if (thread.ImportedConversation is not { } imported || last?.TurnId != imported.LastImportedTurn ||
             imported.InstanceId != provider.InstanceId || imported.Host != (launch.Remote?.Host ?? "") ||
             imported.ConfiguredHome != (provider.Configuration?.HomePath ?? "") ||
             !ProviderSessionCheckpoint.IsNativeSessionId(imported.SessionId))

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -12,6 +13,14 @@ namespace LiberCode.Providers;
 
 public sealed partial class AcpClientDriver
 {
+    internal TimeProvider PreviewPromptTimeProvider { get; init; } = TimeProvider.System;
+    private readonly ConcurrentDictionary<string, byte> _activePreviewOwners = new(StringComparer.Ordinal);
+
+    private sealed class PreviewPromptOwner(ConcurrentDictionary<string, byte> active, string owner) : IDisposable
+    {
+        public void Dispose() => active.TryRemove(owner, out _);
+    }
+
     private async IAsyncEnumerable<ProviderStreamEvent> ExecutePreviewTurnAsync(ProviderTurnRequest request,
         [EnumeratorCancellation] CancellationToken ct)
     {
@@ -43,6 +52,16 @@ public sealed partial class AcpClientDriver
             yield return PreviewError("ACP v2 预览最多接受 4 张本地 PNG、JPEG、GIF 或 WebP 图片，不支持其他附件。未发送消息。");
             yield break;
         }
+
+        // Do not admit another prompt for the same application conversation
+        // until this transport has settled and been disposed.
+        var owner = request.ConversationOwnerId;
+        if (!string.IsNullOrEmpty(owner) && !_activePreviewOwners.TryAdd(owner, 0))
+        {
+            yield return PreviewError("此 ACP v2 会话仍在处理当前消息，未发送新消息。");
+            yield break;
+        }
+        using var ownership = string.IsNullOrEmpty(owner) ? null : new PreviewPromptOwner(_activePreviewOwners, owner);
 
         var psi = new ProcessStartInfo(request.Launch?.Executable ?? _executable)
         {
@@ -115,10 +134,18 @@ public sealed partial class AcpClientDriver
                     ",\"cwd\":" + Quote(request.WorkingDirectory) + ",\"mcpServers\":[]}"
                 : BuildSessionNewBody(request.WorkingDirectory, AcpInitializeContract.V2);
             await SendAsync(writer, WrapRequest(2, body), setup.Token);
+            var resumeRejected = false;
             var session = await ReadPreviewResultAsync(output, writer, 2, resumeId,
-                state => synchronizedState = state, setup.Token);
+                state => synchronizedState = state, setup.Token, resuming ? () => resumeRejected = true : null);
             if (resuming)
             {
+                if (resumeRejected)
+                {
+                    // The RPC failed before we reached session/prompt. Do not expose
+                    // raw diagnostics or present this as an ambiguous submission.
+                    yield return PreviewError("ACP v2 智能体拒绝恢复原会话。未发送消息，也未开启新会话。");
+                    yield break;
+                }
                 if (synchronizedState != "idle" ||
                     session.ValueKind != JsonValueKind.Object ||
                     !ValidPreviewSessionLists(session) ||
@@ -195,6 +222,7 @@ public sealed partial class AcpClientDriver
             permissionState.SetSession(sessionId!);
             using var antigravityOutcome = AntigravityUsageLimit.Watch(Kind, request.Launch, sessionId!);
             submitted = true; // On an interrupted write, receipt is still ambiguous; never resend.
+            await using var inactivity = new AcpPromptInactivity(PreviewPromptTimeProvider, ct);
             await SendAsync(writer, prompt, ct);
             if (initialized.Field("capabilities").Field("session").ValueKind == JsonValueKind.Object &&
                 (Kind != ProviderDriverKind.Antigravity || CanAttemptManagedAntigravityResume(request.Launch)))
@@ -206,10 +234,13 @@ public sealed partial class AcpClientDriver
             var messages = new PreviewMessages();
             var pendingText = new List<ProviderStreamEvent>();
             var pendingCharacters = 0;
-            using var echoDeadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            using var echoDeadline = CancellationTokenSource.CreateLinkedTokenSource(inactivity.ReadToken);
             var echoDeadlineArmed = false;
-            while (await ReadPreviewConfirmationAwareAsync(output, IsAcceptedEcho() ? ct : echoDeadline.Token, ct) is { } line)
+            while (await ReadPreviewConfirmationAwareAsync(output,
+                IsAcceptedEcho() ? inactivity.ReadToken : echoDeadline.Token, ct) is { } line)
             {
+                // A buffered update cannot bring an already retired prompt back.
+                if (inactivity.Expired) break;
                 var frame = Parse(line);
                 if (frame.RpcId() is { } wireId && frame.Text("method") == "session/request_permission")
                 {
@@ -226,8 +257,13 @@ public sealed partial class AcpClientDriver
                     {
                         var displayed = IsAcceptedEcho() && permissionState.CanAsk(wireId, permission);
                         if (!displayed) approval.Cancel();
-                        else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                        else
+                        {
+                            inactivity.Pause();
+                            yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
+                        }
                         var decision = await approval.WaitAsync();
+                        if (displayed) inactivity.ObserveProgress();
                         if (output.Approvals.CanReply(wireId))
                             await permissionState.SendDecisionAsync(writer, wireId, permission, decision, output.Disconnected);
                         if (displayed) yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
@@ -296,6 +332,7 @@ public sealed partial class AcpClientDriver
                     // particular a resumed session may announce its prior running state.
                     else if (echoedMessage is not null && active && stopReason is null)
                     {
+                        if (IsPreviewPromptProgress(updateKind)) inactivity.ObserveProgress();
                         if (!messages.Apply(update, out var textEvent))
                         {
                             yield return PreviewError("ACP v2 返回的消息过大，预览未继续读取。");
@@ -344,6 +381,11 @@ public sealed partial class AcpClientDriver
                 }
             }
             ct.ThrowIfCancellationRequested();
+            if (inactivity.Expired)
+            {
+                yield return PreviewError("ACP v2 在 15 分钟内没有本轮进展，已停止本轮。请发送下一条消息继续；不会自动重发。");
+                yield break;
+            }
             yield return !IsAcceptedEcho() && echoDeadlineArmed
                 ? PreviewError("此智能体未按 ACP v2 预览协议确认本轮消息。已隐藏无法确认归属的回复，不会自动重发。")
                 : PreviewError("ACP v2 连接中断，消息可能已送达；不会自动重发。");
@@ -469,6 +511,13 @@ public sealed partial class AcpClientDriver
         }
     }
 
+    // Metadata announcements and session-level status do not count as prompt progress.
+    private static bool IsPreviewPromptProgress(string? update) => update is
+        "agent_message" or "agent_message_chunk" or "agent_thought" or "agent_thought_chunk" or
+        "tool_call" or "tool_call_update" or "tool_call_content_chunk" or
+        "terminal_output_chunk" or "terminal_update" or "plan" or "plan_update" or "plan_removed" or
+        "compaction_update" or "compaction_summary_chunk";
+
     private static async ValueTask<string?> ReadPreviewConfirmationAwareAsync(ProviderLineReader output,
         CancellationToken readToken, CancellationToken requestToken)
     {
@@ -480,14 +529,18 @@ public sealed partial class AcpClientDriver
     }
 
     private static async Task<JsonElement> ReadPreviewResultAsync(ProviderLineReader output, StreamWriter writer, int id,
-        string? synchronizedSession, Action<string?>? state, CancellationToken ct)
+        string? synchronizedSession, Action<string?>? state, CancellationToken ct, Action? rejected = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = Parse(line);
             if (await AnswerPreviewRequestAsync(writer, frame, ct)) continue;
             if (frame.IsResponse(id) && frame.Text("jsonrpc") == "2.0")
-                return HasRpcError(frame) ? default : frame.Field("result");
+            {
+                if (!HasRpcError(frame)) return frame.Field("result");
+                rejected?.Invoke();
+                return default;
+            }
             if (state is not null && frame.Text("method") == "session/update" &&
                 frame.Field("params").Text("sessionId") == synchronizedSession &&
                 frame.Field("params").Field("update") is var update && update.Text("sessionUpdate") == "state_update")

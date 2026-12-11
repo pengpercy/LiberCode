@@ -36,7 +36,8 @@ public sealed record ScheduledTaskRecord(
     string? WorkspaceBaseBranch = null,
     string? WorkspaceCheckout = null,
     bool AllowBackground = false,
-    bool AllowLinuxBackground = false);
+    bool AllowLinuxBackground = false,
+    string? ReasoningEffort = null);
 
 public sealed record ScheduledOccurrence(string TaskId, DateTimeOffset DueAt);
 

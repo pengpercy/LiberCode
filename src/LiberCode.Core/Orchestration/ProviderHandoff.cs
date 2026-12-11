@@ -127,6 +127,8 @@ public static class ProviderHandoffPlanner
 
     private static string? RenderVisibleTurn(ChatTurnRecord turn)
     {
+        if (turn.Execution is { Started: false, ResumeRefusal: not null }) return null;
+
         // Local cancellation before provider launch can leave a timeline status
         // row, but its held input never became a conversational message.
         if (turn.Execution is { ComposerQueueId: not null, Started: false,

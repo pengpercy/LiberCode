@@ -1,4 +1,7 @@
 using System.Net;
+using System.Globalization;
+using System.Reflection;
+using LiberCode.Contracts;
 using LiberCode.Providers;
 using Xunit;
 
@@ -49,6 +52,35 @@ public sealed class CursorSdkStartupRetryTests
         Assert.Equal(ProviderHealth.Unverified, health);
         Assert.Empty(models);
         Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task CursorTimeoutCarriesItsDurationFromProbeIntoTheSettingsDetection()
+    {
+        var calls = 0;
+        using var client = new HttpClient(new Fixture(async (_, ct) =>
+        {
+            ++calls;
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return Response(HttpStatusCode.OK, "{}");
+        }));
+        var probe = await ProviderSetup.ReadCursorSdkProbeAsync(client, "fake-test-key", false,
+            TimeSpan.FromMilliseconds(40), CancellationToken.None);
+        Assert.Equal(2, calls);
+        Assert.Equal(ProviderHealth.Unverified, probe.Health);
+
+        var instance = new ProviderInstanceInfo("fixture", ProviderDriverKind.Cursor, "Fixture", "", true, false, []);
+        var diagnostic = new ProviderDetection(instance, probe.Health);
+        var apply = typeof(ProviderSetup).GetMethod("ApplyCursorSdkProbeDiagnostic", BindingFlags.NonPublic | BindingFlags.Static);
+        var projected = apply?.Invoke(null, [diagnostic, probe]) as ProviderDetection
+            ?? (diagnostic with { Detail = probe.Detail }); // Previous settings handoff omitted format arguments.
+
+        Assert.True(projected.DetailValues is ["40"],
+            "Cursor timeout duration must survive the handoff into settings feedback.");
+        var rendered = string.Format(CultureInfo.InvariantCulture, projected.Detail!, projected.DetailValues!.Cast<object>().ToArray());
+        Assert.Contains("40", rendered);
+        Assert.DoesNotContain("{0}", rendered);
+        Assert.Equal(ProviderHealth.Unverified, projected.Health);
     }
 
     [Theory]

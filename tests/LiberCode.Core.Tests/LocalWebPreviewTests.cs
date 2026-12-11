@@ -104,8 +104,10 @@ public sealed class LocalWebPreviewTests
     public void APreviewBoundaryNeverSplitsASupplementaryUnicodeCharacter()
     {
         var prefix = new string('a', 16 * 1024 - 1);
-        Assert.Equal(prefix, InertPreviewText.Extract(prefix + "😀", html: false));
-        Assert.Equal(prefix + "b", InertPreviewText.Extract("<p>" + prefix + "b😀</p>", html: true));
+        Assert.Equal(prefix + "…", InertPreviewText.Extract(prefix + "😀", html: false));
+        Assert.Equal(prefix + "…", InertPreviewText.Extract("<p>" + prefix + "b😀</p>", html: true));
+        Assert.Equal(prefix[..^1] + "…", InertPreviewText.Extract(prefix[..^1] + "😀z", html: false));
+        Assert.Equal(prefix + "b", InertPreviewText.Extract(prefix + "b\r\n", html: false));
         Assert.Equal("Visible😀", InertPreviewText.Extract("Visible&#x1F600;", html: true));
         Assert.Equal("Visible", InertPreviewText.Extract("Visi\u202Eble", html: false));
     }

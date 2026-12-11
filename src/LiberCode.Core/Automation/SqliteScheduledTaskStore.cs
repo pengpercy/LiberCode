@@ -11,7 +11,7 @@ public sealed partial class ScheduledTaskService
             task_id, title, prompt, trigger_kind, enabled, interval_ms, time_of_day,
             run_at, last_run_at, next_at, processed_due_at, zone_id, definition_revision,
             weekdays, project_id, provider_id, model_id, provider_driver, destination_thread_id, last_thread_id, last_run_status,
-            environment_host, workspace_mode, workspace_base_branch, workspace_checkout, allow_background, allow_linux_background
+            environment_host, workspace_mode, workspace_base_branch, workspace_checkout, allow_background, allow_linux_background, reasoning_effort
             """;
 
         private readonly string _connectionString;
@@ -28,6 +28,12 @@ public sealed partial class ScheduledTaskService
             using var connection = Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
+                CREATE TABLE IF NOT EXISTS pending_deleted_task_webhooks (
+                    task_id TEXT NOT NULL,
+                    definition_revision TEXT NOT NULL,
+                    PRIMARY KEY(task_id, definition_revision)
+                );
+
                 CREATE TABLE IF NOT EXISTS local_scheduled_tasks (
                     task_id TEXT NOT NULL PRIMARY KEY,
                     title TEXT NOT NULL,
@@ -46,7 +52,8 @@ public sealed partial class ScheduledTaskService
                     destination_thread_id TEXT, last_thread_id TEXT, last_run_status TEXT,
                     environment_host TEXT, workspace_mode TEXT, workspace_base_branch TEXT, workspace_checkout TEXT,
                     allow_background INTEGER CHECK(allow_background IN (0, 1)),
-                    allow_linux_background INTEGER CHECK(allow_linux_background IN (0, 1))
+                    allow_linux_background INTEGER CHECK(allow_linux_background IN (0, 1)),
+                    reasoning_effort TEXT
                 );
                 """;
             command.ExecuteNonQuery();
@@ -70,7 +77,8 @@ public sealed partial class ScheduledTaskService
                 ("environment_host", "TEXT"), ("workspace_mode", "TEXT"),
                 ("workspace_base_branch", "TEXT"), ("workspace_checkout", "TEXT"),
                 ("allow_background", "INTEGER CHECK(allow_background IN (0, 1))"),
-                ("allow_linux_background", "INTEGER CHECK(allow_linux_background IN (0, 1))")
+                ("allow_linux_background", "INTEGER CHECK(allow_linux_background IN (0, 1))"),
+                ("reasoning_effort", "TEXT")
             })
             {
                 // Both identifiers come exclusively from the migration's fixed list.
@@ -94,8 +102,9 @@ public sealed partial class ScheduledTaskService
             using var command = connection.CreateCommand();
             command.CommandText = $"SELECT {Fields} FROM local_scheduled_tasks;";
             using var reader = command.ExecuteReader();
-            var rows = new List<ScheduleState>();
-            while (reader.Read()) rows.Add(Decode(reader));
+            var rows = DecodeMany(reader, out var corrupt);
+            if (corrupt > 0)
+                System.Diagnostics.Trace.TraceWarning("Skipped {0} unreadable schedule records; stored data was not modified.", corrupt);
             return rows;
         }
 
@@ -113,20 +122,24 @@ public sealed partial class ScheduledTaskService
             command.Parameters.AddWithValue("$now", StoreDate(now));
             command.Parameters.AddWithValue("$fixedOnly", fixedOnly);
             command.Parameters.AddWithValue("$fixed", (int)ScheduleTriggerKind.FixedTime);
-            var rows = new List<ScheduleState>();
-            var corrupt = 0;
-            using (var reader = command.ExecuteReader())
-            {
-                while (reader.Read())
-                {
-                    try { rows.Add(Decode(reader)); }
-                    catch (Exception error) when (error is InvalidDataException or InvalidOperationException or
-                        FormatException or OverflowException)
-                    { corrupt++; }
-                }
-            }
+            using var reader = command.ExecuteReader();
+            var rows = DecodeMany(reader, out var corrupt);
             if (corrupt > 0 && !fixedOnly)
                 System.Diagnostics.Trace.TraceWarning("Skipped {0} unreadable due schedule records; stored data was not modified.", corrupt);
+            return rows;
+        }
+
+        private IReadOnlyList<ScheduleState> DecodeMany(SqliteDataReader reader, out int corrupt)
+        {
+            var rows = new List<ScheduleState>();
+            corrupt = 0;
+            while (reader.Read())
+            {
+                try { rows.Add(Decode(reader)); }
+                catch (Exception error) when (error is InvalidDataException or InvalidOperationException or
+                    FormatException or OverflowException)
+                { corrupt++; }
+            }
             return rows;
         }
 
@@ -166,6 +179,53 @@ public sealed partial class ScheduledTaskService
             return result;
         }
 
+        public void RemoveBoundTasks(string threadId, string projectId)
+        {
+            using var connection = Open();
+            using var transaction = connection.BeginTransaction(deferred: false);
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandTimeout = 1;
+            command.CommandText = """
+                INSERT OR IGNORE INTO pending_deleted_task_webhooks(task_id, definition_revision)
+                SELECT task_id, definition_revision FROM local_scheduled_tasks
+                WHERE destination_thread_id = $thread AND project_id = $project
+                    AND coalesce(environment_host, '') = '';
+                DELETE FROM local_scheduled_tasks
+                WHERE destination_thread_id = $thread AND project_id = $project
+                    AND coalesce(environment_host, '') = '';
+                """;
+            command.Parameters.AddWithValue("$thread", threadId);
+            command.Parameters.AddWithValue("$project", projectId);
+            command.ExecuteNonQuery();
+            transaction.Commit();
+        }
+
+        public IReadOnlyList<DeletedScheduleWebhook> ReadDeletedWebhooks()
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = "SELECT task_id, definition_revision FROM pending_deleted_task_webhooks ORDER BY task_id LIMIT 64;";
+            using var reader = command.ExecuteReader();
+            var result = new List<DeletedScheduleWebhook>();
+            while (reader.Read()) result.Add(new(reader.GetString(0), reader.GetString(1)));
+            return result;
+        }
+
+        public void CompleteDeletedWebhook(DeletedScheduleWebhook removed)
+        {
+            using var connection = Open();
+            using var command = connection.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = """
+                DELETE FROM pending_deleted_task_webhooks WHERE task_id = $task AND definition_revision = $version;
+                """;
+            command.Parameters.AddWithValue("$task", removed.TaskId);
+            command.Parameters.AddWithValue("$version", removed.DefinitionVersion);
+            command.ExecuteNonQuery();
+        }
+
         private ScheduleState? Read(SqliteConnection connection, SqliteTransaction? tx, string taskId)
         {
             using var command = connection.CreateCommand();
@@ -187,7 +247,7 @@ public sealed partial class ScheduledTaskService
                 LastThreadId: ReadText(19), LastRunStatus: ReadText(20), EnvironmentHost: ReadText(21),
                 WorkspaceMode: ReadText(22), WorkspaceBaseBranch: ReadText(23), WorkspaceCheckout: ReadText(24),
                 AllowBackground: !reader.IsDBNull(25) && reader.GetInt64(25) == 1,
-                AllowLinuxBackground: !reader.IsDBNull(26) && reader.GetInt64(26) == 1);
+                AllowLinuxBackground: !reader.IsDBNull(26) && reader.GetInt64(26) == 1, ReasoningEffort: ReadText(27));
             string? ReadText(int column) => reader.IsDBNull(column) ? null : reader.GetString(column);
             long? ReadInteger(int column) => reader.GetValue(column) switch
             {
@@ -221,7 +281,7 @@ public sealed partial class ScheduledTaskService
                 INSERT INTO local_scheduled_tasks ({Fields})
                 VALUES ($id, $title, $prompt, $kind, $enabled, $interval, $time, $run, $last, $next, $processed, $zone, $revision,
                         $days, $project, $provider, $model, $driver, $destination, $lastThread, $runStatus,
-                        $environment, $workspaceMode, $workspaceBaseBranch, $workspaceCheckout, $allowBackground, $allowLinuxBackground)
+                        $environment, $workspaceMode, $workspaceBaseBranch, $workspaceCheckout, $allowBackground, $allowLinuxBackground, $reasoningEffort)
                 ON CONFLICT(task_id) DO UPDATE SET title = excluded.title, prompt = excluded.prompt, trigger_kind = excluded.trigger_kind,
                     enabled = excluded.enabled, interval_ms = excluded.interval_ms, time_of_day = excluded.time_of_day,
                     run_at = excluded.run_at, last_run_at = excluded.last_run_at, next_at = excluded.next_at,
@@ -233,7 +293,7 @@ public sealed partial class ScheduledTaskService
                     last_run_status = excluded.last_run_status, environment_host = excluded.environment_host,
                     workspace_mode = excluded.workspace_mode, workspace_base_branch = excluded.workspace_base_branch,
                     workspace_checkout = excluded.workspace_checkout, allow_background = excluded.allow_background,
-                    allow_linux_background = excluded.allow_linux_background;
+                    allow_linux_background = excluded.allow_linux_background, reasoning_effort = excluded.reasoning_effort;
                 """;
             var record = state.Record;
             command.Parameters.AddWithValue("$id", record.TaskId);
@@ -265,6 +325,7 @@ public sealed partial class ScheduledTaskService
             command.Parameters.AddWithValue("$workspaceCheckout", (object?)record.WorkspaceCheckout ?? DBNull.Value);
             command.Parameters.AddWithValue("$allowBackground", record.AllowBackground ? 1 : 0);
             command.Parameters.AddWithValue("$allowLinuxBackground", record.AllowLinuxBackground ? 1 : 0);
+            command.Parameters.AddWithValue("$reasoningEffort", (object?)record.ReasoningEffort ?? DBNull.Value);
             command.ExecuteNonQuery();
         }
 

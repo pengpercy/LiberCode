@@ -17,6 +17,7 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private ProviderDevice? _providerDeviceFilter;
     [ObservableProperty] private string _remoteProviderDirectory = "";
     [ObservableProperty] private string _environmentFeedback = "";
+    private Func<string, CancellationToken, Task<bool>>? _checkSshForEnrollment = null;
 
     public bool IsRemoteProvider => SelectedProviderDevice?.Host.Length > 0;
     public bool CanBrowseProviderExecutable => !IsRemoteProvider;
@@ -58,6 +59,13 @@ public sealed partial class SettingsViewModel
     partial void OnRemoteProviderDirectoryChanged(string value) => InvalidateProviderCheck();
     partial void OnEnvironmentFeedbackChanged(string value) => OnPropertyChanged(nameof(HasEnvironmentFeedback));
 
+    partial void OnEnvironmentConnectionChanged(string value)
+    {
+        if (!IsAddEnvironmentOpen) return;
+        ContinueAddEnvironmentCancelCommand.Execute(null);
+        EnvironmentFeedback = "";
+    }
+
     private void UpdateVisibleProviders()
     {
         VisibleProviders.Clear();
@@ -70,6 +78,7 @@ public sealed partial class SettingsViewModel
     [RelayCommand(IncludeCancelCommand = true)]
     private async Task ContinueAddEnvironmentAsync(CancellationToken ct)
     {
+        if (!IsAddEnvironmentOpen) return;
         var host = EnvironmentConnection.Trim();
         if (!ProviderSetup.IsValidSshHost(host))
         {
@@ -77,9 +86,13 @@ public sealed partial class SettingsViewModel
             return;
         }
         EnvironmentFeedback = UiText.T("正在连接 SSH 设备…");
+        bool IsCurrent() => !ct.IsCancellationRequested && IsAddEnvironmentOpen &&
+            string.Equals(EnvironmentConnection.Trim(), host, StringComparison.Ordinal);
         try
         {
-            if (!await _providerSetup.CheckSshConnectionAsync(host, ct))
+            var connected = await (_checkSshForEnrollment is { } check ? check(host, ct) : _providerSetup.CheckSshConnectionAsync(host, ct));
+            if (!IsCurrent()) return;
+            if (!connected)
             {
                 EnvironmentFeedback = UiText.T("无法连接。请先在终端确认主机身份和 SSH 登录，再重试。");
                 return;
@@ -97,7 +110,7 @@ public sealed partial class SettingsViewModel
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or Win32Exception or InvalidOperationException or DbException)
         {
-            EnvironmentFeedback = UiText.T("无法连接或保存 SSH 设备。");
+            if (IsCurrent()) EnvironmentFeedback = UiText.T("无法连接或保存 SSH 设备。");
         }
     }
 

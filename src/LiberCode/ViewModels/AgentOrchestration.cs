@@ -120,7 +120,8 @@ public sealed partial class MainWindowViewModel
                 provider.InstanceId == selection.InstanceId)?.Configuration?.LoginMethod == "sdk";
         if (!supportsMcp) return null;
         var scope = new OrchestratorScope(thread with { Selection = selection }, runId, directory);
-        var server = new OrchestratorMcpServer(_engine, _delegations, () => Providers, scope, CreateThreadCommunication(scope));
+        var server = new OrchestratorMcpServer(_engine, _delegations, () => Providers, scope,
+            CreateThreadCommunication(scope), modelFavorites: _favorites.ToArray());
         pipe = new OrchestratorPipe(server, ct);
         var arguments = new List<string>();
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
@@ -227,7 +228,7 @@ public sealed partial class MainWindowViewModel
     private DelegatedTaskRecord[] PendingAgentResults(string parent)
     {
         var pending = _delegations.ListByParent(parent)
-            .Where(task => !task.IsActive && task.WakeParent && !task.WakeDelivered).ToArray();
+            .Where(task => !task.IsActive && !task.InterruptedByHostExit && task.WakeParent && !task.WakeDelivered).ToArray();
         if (pending.Length == 0) return [];
         // The delivery receipt is committed with the reply so a crash between the two writes cannot replay it.
         var delivered = _engine.GetThread(parent)?.Turns

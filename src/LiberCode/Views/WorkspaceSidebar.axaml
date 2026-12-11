@@ -19,6 +19,9 @@
         <Style Selector="TextBlock.settledAge"><Setter Property="Foreground" Value="{DynamicResource TertiaryTextBrush}" /></Style>
         <Style Selector="Button.drag-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
         <Style Selector="Button.drag-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,1" /></Style>
+        <Style Selector="Button.draftNavigationRow.selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ActiveSessionRowBrush}" />
+        </Style>
         <Style Selector="Button.threadRow">
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="0" />
@@ -207,6 +210,11 @@
                             </DataTemplate></ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </Grid>
+                    <Border Classes="sidebarShortcutBadge" IsVisible="False" IsHitTestVisible="False"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                            Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="4" Padding="4,1">
+                        <TextBlock Classes="muted" FontSize="11" />
+                    </Border>
                 </Grid>
             </Button>
             <TextBox Classes="compact" Text="{Binding Title, Mode=OneWay}" Margin="10,24" Height="30"
@@ -231,6 +239,11 @@
                         <TextBlock Classes="settledAge runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
                                    Foreground="{DynamicResource SecondaryTextBrush}" IsVisible="{Binding HasStatusCaption}" />
+                    <Border Classes="sidebarShortcutBadge" IsVisible="False" IsHitTestVisible="False"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                            Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="4" Padding="4,1">
+                        <TextBlock Classes="muted" FontSize="11" />
+                    </Border>
                     </Grid>
                 </Button>
                 <Button Grid.Column="1" Classes="ghost tool undoSettle" Width="35" Height="27" Margin="0,0,3,0"
@@ -320,7 +333,7 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <ScrollViewer Grid.Row="1" Padding="8,0" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsSearchingThreads}">
+            <ScrollViewer x:Name="RecentThreadScroll" Grid.Row="1" Padding="8,0" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsSearchingThreads}">
                 <StackPanel Spacing="4">
                     <Button Classes="ghost row" Content="{local:UiString '显示所有项目'}" Command="{Binding ClearProjectFilterCommand}" IsVisible="{Binding HasProjectFilter}" />
                     <Grid Classes="section" x:Name="PinnedDragLabel" IsVisible="False" Margin="8,2" ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -330,6 +343,29 @@
                     </Grid>
                     <TextBlock Text="{local:UiString '无匹配会话'}" Classes="muted" FontSize="12" Margin="8,12"
                                HorizontalAlignment="Center" IsVisible="{Binding ShowEmptySidebarTagFilter}"/>
+                    <ItemsControl ItemsSource="{Binding SidebarProjectDraftRows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SidebarProjectDraftRow">
+                                <Button x:Name="SidebarDraftRow" Classes="ghost row draftNavigationRow"
+                                        Classes.selected="{Binding IsSelected}" Height="39"
+                                        Click="OpenSidebarProjectDraft" Loaded="InitializeSidebarShortcutBadge">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="8,0">
+                                        <local:ProjectBadge Appearance="{Binding Project.Icon}" Width="14.5" Height="14.5"
+                                                            VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Project.Name}" FontSize="13"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{local:UiString '未发送草稿'}" Classes="muted"
+                                                   FontSize="11" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" Classes="sidebarShortcutBadge" IsVisible="False"
+                                                IsHitTestVisible="False" VerticalAlignment="Center"
+                                                Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="4" Padding="4,1">
+                                            <TextBlock Classes="muted" FontSize="11" />
+                                        </Border>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <ItemsControl ItemsSource="{Binding RecentThreads}" ItemTemplate="{StaticResource SessionRow}" />
                 </StackPanel>
             </ScrollViewer>

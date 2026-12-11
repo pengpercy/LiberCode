@@ -12,6 +12,10 @@ public sealed class UpdateServiceTests
     [Theory]
     [InlineData("18.0", "v18.0.0", null)]
     [InlineData("18.0.0", "v18.0", null)]
+    [InlineData("18.0.0", "v18.0.0.0", null)]
+    [InlineData("18.1", "v18.1.0.0", null)]
+    [InlineData("18.0.0.0", "v18.0.0", null)]
+    [InlineData("18.0.0", "v18.0.0.1", "v18.0.0.1")]
     [InlineData("9.0", "v20.0.0", "v20.0.0")]
     [InlineData("18.0", "v18.0.1", "v18.0.1")]
     [InlineData("18.0", "v19.0.0-RC.1", null)]
@@ -26,7 +30,9 @@ public sealed class UpdateServiceTests
         var json = JsonSerializer.SerializeToUtf8Bytes(releases, UpdateJsonContext.Default.ListGitHubReleaseDto);
         using var updater = new UpdateService(new AssetHandler(json));
         Assert.True(AppVersionProvider.TryParseVersion(installed, out var version));
-        Assert.Equal(expected, (await updater.CheckForUpdateAsync(version))?.TagName);
+        var found = (await updater.CheckForUpdateAsync(version))?.TagName;
+        Assert.True(expected == found,
+            $"Only a numerically newer release is offered; installed {installed}, tag {tag}, actual {found ?? "(none)"}.");
     }
 
     [Theory]
@@ -412,6 +418,11 @@ public sealed class UpdateServiceTests
     [InlineData("bad-prefix")]
     public Task OfficialUpdateResumesOnlyTheNewlyWrittenPrefix(string shape) => CheckUpdateResumedRange(shape);
 
+    [Theory]
+    [InlineData("early-eof")]
+    [InlineData("response-ended")]
+    public Task OfficialUpdateResumesAfterItsResponseEndsEarly(string shape) => CheckUpdateResumedRange(shape);
+
     [Fact]
     public Task OfficialUpdateRetriesATransportTimeoutWithoutLosingItsRange() => CheckUpdateResumedRange("transport-timeout");
 
@@ -460,8 +471,24 @@ public sealed class UpdateServiceTests
             }
             Assert.Equal(prior, await File.ReadAllBytesAsync(target));
             Assert.Equal(TimeSpan.FromSeconds(60), await clock.WaitForCreatedTimerAsync());
-            clock.Advance(TimeSpan.FromSeconds(60));
-            Assert.Equal(TimeSpan.FromSeconds(2), await clock.WaitForCreatedTimerAsync());
+            if (shape is "early-eof" or "response-ended")
+            {
+                stalled.Finish(shape == "response-ended"
+                    ? new HttpIOException(HttpRequestError.ResponseEnded, "inert response ended before its expected bytes")
+                    : null);
+                var delay = clock.WaitForCreatedTimerAsync();
+                var next = await Task.WhenAny(running, delay);
+                if (next == running) _ = running.Exception;
+                Assert.True(ReferenceEquals(next, delay) && !running.IsCompleted,
+                    "An official response ending early retries the owned prefix instead of discarding it.");
+                Assert.Equal(TimeSpan.FromSeconds(2), await delay);
+                Assert.Equal(prior, await File.ReadAllBytesAsync(target));
+            }
+            else
+            {
+                clock.Advance(TimeSpan.FromSeconds(60));
+                Assert.Equal(TimeSpan.FromSeconds(2), await clock.WaitForCreatedTimerAsync());
+            }
             clock.Advance(TimeSpan.FromSeconds(2));
             if (shape == "transport-timeout")
             {
@@ -482,7 +509,7 @@ public sealed class UpdateServiceTests
                 : new string?[] { null, suffixRequest };
             Assert.True(ranges.SequenceEqual(expectedRanges),
                 "Verified retries request only the suffix after the owned prefix.");
-            if (shape is "valid" or "transport-timeout")
+            if (shape is "valid" or "transport-timeout" or "early-eof" or "response-ended")
             {
                 Assert.Null(error);
                 Assert.Equal(target, result);
@@ -677,7 +704,13 @@ public sealed class UpdateServiceTests
         private readonly Channel<byte?> _data = Channel.CreateUnbounded<byte?>();
         public Task<bool> WaitForReadAsync() => _reads.Reader.ReadAsync().AsTask().WaitAsync(IdleTestDeadline);
         public void Deliver(byte value) => _data.Writer.TryWrite(value);
-        public void Finish() => _data.Writer.TryWrite(null);
+        private Exception? _endError;
+
+        public void Finish(Exception? error = null)
+        {
+            _endError = error;
+            _data.Writer.TryWrite(null);
+        }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
             ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
@@ -686,7 +719,11 @@ public sealed class UpdateServiceTests
         {
             _reads.Writer.TryWrite(true);
             var next = await _data.Reader.ReadAsync(cancellationToken);
-            if (next is not byte value) return 0;
+            if (next is not byte value)
+            {
+                if (_endError is { } error) throw error;
+                return 0;
+            }
             buffer.Span[0] = value;
             return 1;
         }

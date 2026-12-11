@@ -144,8 +144,10 @@ public sealed partial class MainWindowViewModel
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
             var manager = await WorktreeManagerForAsync(machine, timeout.Token);
             await manager.RemoveAsync(workspace, project.Configuration, allowCustomCommand: true, timeout.Token, automatic,
-                observed is null ? null : async ct =>
+                async ct =>
                 {
+                    // Manual cleanup also waits for Git inspection. Recheck
+                    // newly opened terminals and active conversations before the mutation.
                     await Dispatcher.UIThread.InvokeAsync(() =>
                     {
                         _ = CheckRemovalStillAllowed();
@@ -164,10 +166,11 @@ public sealed partial class MainWindowViewModel
                 if (!Projects.Contains(project) || _creatingThread ||
                     current.Any(thread => IsRunning(thread) || _liveRuns.ContainsKey(thread.ThreadId) ||
                         HasRunningAgentChildren(thread.ThreadId) || _queues.GetValueOrDefault(thread.ThreadId)?.Count > 0 ||
-                        automatic && (thread.ThreadId == ActiveThread?.ThreadId || thread.ThreadId == SideThread?.ThreadId)) ||
-                    Terminals.Any(terminal => terminal.RemoteHost == machine.Host && terminal.WorkingDirectory is { } directory &&
-                        machine.Contains(workspace.Root, directory)))
-                    throw new InvalidOperationException(UiText.T("工作树正在被会话或终端使用。"));
+                        automatic && (thread.ThreadId == ActiveThread?.ThreadId || thread.ThreadId == SideThread?.ThreadId)))
+                    throw new InvalidOperationException(UiText.T("工作树正在被会话使用。"));
+                if (Terminals.Any(terminal => terminal.RemoteHost == machine.Host && terminal.WorkingDirectory is { } directory &&
+                    machine.Contains(workspace.Root, directory)))
+                    throw new InvalidOperationException(UiText.T("请先关闭工作树中的终端，再清理工作树。"));
                 return current;
             }
         }

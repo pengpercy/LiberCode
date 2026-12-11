@@ -33,7 +33,7 @@ internal static class ThreadFork
                 ReplyTo = reply,
                 Execution = turn.Execution is { } execution ? execution with
                 {
-                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null, GitCheckpoint = null
+                    SessionId = null, SessionScope = null, NativeSessionConfirmed = false, DeliveryRunId = null, DeliveredTaskIds = null, GitCheckpoint = null, ClaudeContext = null
                 } : null
             });
             if (knownTurnIds.Contains(turn.TurnId)) copiedTurnIds.Add(turn.TurnId, copiedId);
@@ -43,7 +43,7 @@ internal static class ThreadFork
         return source with
         {
             ThreadId = forkId, Title = title, Status = ThreadStatus.Idle, UpdatedRelative = "刚刚",
-            LastActivityAt = DateTimeOffset.UtcNow,
+            LastActivityAt = DateTimeOffset.UtcNow, LocalSideChatParentId = null,
             Selection = selection, IsPinned = false, IsSettled = false,
             ParticipatingDrivers = inherited.Select(turn => turn.Execution?.Selection.Driver ??
                 (Enum.TryParse<ProviderDriverKind>(turn.ProviderLabel, out var kind) ? kind : selection.Driver))

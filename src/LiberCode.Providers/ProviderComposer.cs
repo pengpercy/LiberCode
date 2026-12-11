@@ -4,7 +4,10 @@ using LiberCode.Contracts;
 namespace LiberCode.Providers;
 
 public sealed record ProviderComposerAction(string Name, string Description, bool IsSkill = false, string? FilePath = null,
-    string? Scope = null, string? DisplayName = null, string? ShortDescription = null, string? NativeSourceIdentity = null);
+    string? Scope = null, string? DisplayName = null, string? ShortDescription = null, string? NativeSourceIdentity = null)
+{
+    public bool ClaudeExplicitInvocationOnly { get; init; }
+}
 
 public sealed record ProviderComposerCapabilities(IReadOnlyList<ProviderComposerAction> Actions, bool? SupportsImages = null)
 {
@@ -149,7 +152,8 @@ public sealed partial class ProviderSetup
         }
     }
 
-    private static void AddAction(List<ProviderComposerAction> actions, string name, string description, bool skill = false, string? path = null)
+    private static void AddAction(List<ProviderComposerAction> actions, string name, string description,
+        bool skill = false, string? path = null, bool claudeExplicitInvocationOnly = false)
     {
         name = name.TrimStart('/');
         if (name.StartsWith("skill:", StringComparison.Ordinal))
@@ -158,7 +162,10 @@ public sealed partial class ProviderSetup
             skill = true;
         }
         if (name.Length is 0 or > 160 || name.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch))) return;
-        actions.Add(new(name, description, skill, string.IsNullOrEmpty(path) ? null : path));
+        actions.Add(new(name, description, skill, string.IsNullOrEmpty(path) ? null : path)
+        {
+            ClaudeExplicitInvocationOnly = claudeExplicitInvocationOnly
+        });
     }
 
     private static void ReadLocalComposerActions(ProviderDriverKind kind, ProviderLaunch launch, string directory,
@@ -188,12 +195,18 @@ public sealed partial class ProviderSetup
                     using var reader = File.OpenText(file);
                     var header = new char[ComposerSkillHeaderLimit];
                     var length = reader.ReadBlock(header, 0, header.Length);
-                    var fields = ReadComposerSkillHeader(new string(header, 0, length),
+                    var prefix = new string(header, 0, length);
+                    var fields = ReadComposerSkillHeader(prefix,
                         requireClosed: kind == ProviderDriverKind.Antigravity, atEnd: length < header.Length);
                     if (fields is null) continue;
                     string Read(string key) => fields.FirstOrDefault(line => line.StartsWith(key, StringComparison.Ordinal))?[key.Length..].Trim().Trim('"', '\'') ?? "";
                     if (Read("user-invocable:") == "false") continue;
-                    AddAction(actions, Read("name:") is { Length: > 0 } name ? name : Path.GetFileName(folder), Read("description:"), true, file);
+                    var explicitClaudeSkill = kind == ProviderDriverKind.Claude &&
+                        ReadComposerSkillHeader(prefix, requireClosed: true, atEnd: length < header.Length) is { } complete &&
+                        complete.Where(line => line.StartsWith("disable-model-invocation:", StringComparison.Ordinal)).ToArray() is [var flag] &&
+                        flag["disable-model-invocation:".Length..].Trim() == "true";
+                    AddAction(actions, Read("name:") is { Length: > 0 } name ? name : Path.GetFileName(folder), Read("description:"),
+                        true, file, claudeExplicitInvocationOnly: explicitClaudeSkill);
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }

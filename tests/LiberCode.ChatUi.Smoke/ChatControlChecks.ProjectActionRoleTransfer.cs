@@ -46,6 +46,23 @@ internal static partial class ChatControlChecks
             Require(project.Configuration.ActionApprovals?.ContainsKey(runner.Id) != true,
                 "moving both roles never grants approval to run automatically");
 
+            var legacy = Action("Manual") with { Shortcut = "Alt+Ctrl+Y" };
+            var legacyConfig = project.Configuration with
+            {
+                Actions = project.Configuration.Actions.Select(action => action.Id == legacy.Id ? legacy : action).ToArray()
+            };
+            typeof(MainWindowViewModel).GetMethod("SaveProjectConfiguration", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(workspace, [project, legacyConfig]);
+            var beforeViewing = project.Configuration.Serialize();
+            settings.EditProjectActionCommand.Execute(Action("Manual"));
+            Require(settings.ActionShortcut == "Ctrl+Alt+Y", "a native project action displays the canonical order of a saved shortcut");
+            settings.CancelProjectActionCommand.Execute(null);
+            Require(project.Configuration.Serialize() == beforeViewing && Action("Manual").Shortcut == "Alt+Ctrl+Y",
+                "viewing and cancelling an existing shortcut does not rewrite settings");
+            settings.EditProjectActionCommand.Execute(legacy with { Shortcut = "Ctrl+NotARealKey" });
+            Require(settings.ActionShortcut == "Ctrl+NotARealKey", "invalid legacy shortcut text remains visible for correction");
+            settings.CancelProjectActionCommand.Execute(null);
+
             ProjectAction Action(string name) => project.Configuration.Actions.Single(action => action.Name == name);
 
             void Save(string name, bool setup, bool settle, bool approve, ProjectAction? existing = null)

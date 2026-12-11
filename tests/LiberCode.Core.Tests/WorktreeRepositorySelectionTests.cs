@@ -87,6 +87,80 @@ public sealed class WorktreeRepositorySelectionTests : IDisposable
     }
 
     [Fact]
+    public async Task MultiRepositoryWorktreeKeepsLocalDefaultCommitsAndAnExplicitBaseWins()
+    {
+        var api = await InitAsync("shop/api", "api main");
+        var web = await InitAsync("shop/web", "web trunk initial");
+        var shop = Path.GetDirectoryName(api)!;
+        var storage = Path.Combine(_temp.FullName, "worktrees");
+        var settings = new ProjectConfiguration { Folders = [new(api, "API"), new(web, "Web")] };
+        var manager = new ManagedProjectWorktrees(storage);
+        await Git(api, "switch", "-c", "release");
+        await File.WriteAllTextAsync(Path.Combine(api, "content.txt"), "api release");
+        await Git(api, "commit", "-qam", "release");
+        var release = await Git(api, "rev-parse", "HEAD");
+        await Git(api, "switch", "main");
+        await Git(web, "branch", "-m", "trunk");
+        var tracking = await Git(web, "rev-parse", "HEAD");
+        await Git(web, "update-ref", "refs/remotes/origin/trunk", tracking);
+        await Git(web, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+        await File.WriteAllTextAsync(Path.Combine(web, "content.txt"), "must keep the unpushed local commit");
+        await Git(web, "commit", "-qam", "local trunk work");
+        var local = await Git(web, "rev-parse", "HEAD");
+        await Git(web, "switch", "-c", "unrelated-topic");
+        await Git(web, "commit", "--allow-empty", "-qm", "not the default branch");
+        var topic = await Git(web, "rev-parse", "HEAD");
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var mixed = await manager.CreateAsync(shop, settings, null, "fixture-workspace-release", "release", timeout.Token);
+        Assert.Equal(release, await CheckoutTip(mixed, api));
+        Assert.True(local == await CheckoutTip(mixed, web),
+            "A missing explicit base in a secondary repository falls back to its current local default branch, not a stale origin tracking snapshot.");
+        var normal = await manager.CreateAsync(shop, settings, null, "fixture-workspace-default", null, timeout.Token);
+        Assert.Equal(local, await CheckoutTip(normal, web));
+        Assert.Equal("must keep the unpushed local commit",
+            await File.ReadAllTextAsync(Path.Combine(Assert.Single(normal.Checkouts, c => c.Source == web).Path, "content.txt")));
+
+        var selected = await manager.CreateAsync(shop, settings, null, "fixture-workspace-picked", "release", timeout.Token,
+            selectedRepositories: Selected(api));
+        Assert.Equal(release, await CheckoutTip(selected, api));
+        Assert.DoesNotContain(selected.Checkouts, checkout => checkout.Source == web);
+        var explicitTracking = await manager.CreateAsync(shop, settings, null, "fixture-workspace-explicit-tracking",
+            "refs/remotes/origin/trunk", timeout.Token, selectedRepositories: Selected(web));
+        Assert.Equal(tracking, await CheckoutTip(explicitTracking, web));
+        var explicitHead = await manager.CreateAsync(shop, settings, null, "fixture-workspace-explicit-head",
+            "HEAD", timeout.Token, selectedRepositories: Selected(web));
+        Assert.Equal(topic, await CheckoutTip(explicitHead, web));
+        Assert.Equal(topic, await Git(web, "rev-parse", "HEAD"));
+        Assert.Equal(tracking, await Git(web, "rev-parse", "refs/remotes/origin/trunk"));
+
+        // Keep both a local default-lookalike and a dangling origin/HEAD. In
+        // the absence of a usable declaration, neither is the current branch.
+        await Git(web, "branch", "main", tracking);
+        await Git(web, "update-ref", "-d", "refs/remotes/origin/trunk");
+        Assert.Equal("refs/remotes/origin/trunk", await Git(web, "symbolic-ref", "refs/remotes/origin/HEAD"));
+        Assert.Equal("", await Git(web, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/trunk"));
+        var danglingDefault = await manager.CreateAsync(shop, settings, null, "fixture-workspace-dangling-default",
+            null, timeout.Token, selectedRepositories: Selected(web));
+        Assert.True(topic == await CheckoutTip(danglingDefault, web),
+            "Without a usable origin default ref, start from the actual local checkout rather than a guessed main branch.");
+        var unchangedExplicit = await manager.CreateAsync(shop, settings, null, "fixture-workspace-explicit-local",
+            "refs/heads/trunk", timeout.Token, selectedRepositories: Selected(web));
+        Assert.Equal(local, await CheckoutTip(unchangedExplicit, web));
+        Assert.Equal(topic, await Git(web, "rev-parse", "HEAD"));
+        Assert.Equal(tracking, await Git(web, "rev-parse", "refs/heads/main"));
+        Assert.False(File.Exists(Path.Combine(web, ".git", "FETCH_HEAD")));
+
+        static async Task<string> CheckoutTip(ManagedProjectWorktree workspace, string source)
+        {
+            var checkout = Assert.Single(workspace.Checkouts, item => item.Source == source);
+            var actual = await Git(checkout.Path, "rev-parse", "HEAD");
+            Assert.Equal(checkout.BaseCommit, actual);
+            return actual;
+        }
+    }
+
+    [Fact]
     public async Task AutomaticSelectionRejectsTwoCheckoutsOfTheSameRepositoryBeforePlanning()
     {
         var project = await InitAsync("project", "root");

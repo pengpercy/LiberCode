@@ -10,6 +10,110 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("libercode-cleanup-safety-");
 
     [Fact]
+    public async Task CleanupReportsStagedAndRenamedFileCountsWithoutChangingTheIndex()
+    {
+        var (manager, workspace) = await CreateAsync();
+        var path = workspace.ProjectPath;
+        var tracked = Path.Combine(path, "tracked.txt");
+        await File.WriteAllTextAsync(tracked, "real staged content");
+        await Git(path, "add", "--", "tracked.txt");
+        var indexBefore = await Git(path, "show", ":tracked.txt");
+        var staged = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+        Assert.True(staged.Message.Contains("Has uncommitted changes (1 file)", StringComparison.Ordinal),
+            "The cleanup blocker reports one staged file instead of a generic local-changes reason.");
+        Assert.Equal(indexBefore, await Git(path, "show", ":tracked.txt"));
+        Assert.Equal("real staged content", await File.ReadAllTextAsync(tracked));
+
+        await Git(path, "checkout", "HEAD", "--", "tracked.txt");
+        await Git(path, "config", "status.renames", "true");
+        var moved = OperatingSystem.IsWindows() ? "renamed with spaces.txt" : "renamed\nwith spaces.txt";
+        await Git(path, "mv", "--", "tracked.txt", moved);
+        await File.WriteAllTextAsync(Path.Combine(path, "untracked note.txt"), "keep this too");
+        var before = await Git(path, "status", "--porcelain", "-z", "--untracked-files=all");
+        var multiple = await Assert.ThrowsAsync<IOException>(() =>
+            manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
+        Assert.Contains("Has uncommitted changes (2 files)", multiple.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await Git(path, "status", "--porcelain", "-z", "--untracked-files=all"));
+        Assert.True(File.Exists(Path.Combine(path, moved)));
+        Assert.True(Directory.Exists(workspace.Root));
+    }
+
+    [Theory]
+    [InlineData("root")]
+    [InlineData("linked")]
+    [InlineData("nested")]
+    public async Task CleanupDoesNotScanAWorktreeWithALockedIndex(string location)
+    {
+        var (_, workspace) = await CreateAsync();
+        var root = location == "linked" ? workspace.ProjectPath : workspace.Checkouts[0].Source;
+        var current = location == "nested" ? Directory.CreateDirectory(Path.Combine(root, "nested")).FullName : root;
+        await Git(root, "config", "filter.cleanup-probe.clean", "echo observed >> .filter-runs; cat");
+        await File.WriteAllTextAsync(Path.Combine(root, ".gitattributes"), "asset.bin filter=cleanup-probe\n");
+        await File.AppendAllTextAsync(Path.Combine(root, ".gitignore"), "\n.filter-runs\n");
+        var asset = Path.Combine(current, "asset.bin");
+        await File.WriteAllTextAsync(asset, "stable filtered asset\n");
+        await Git(root, "add", "--", ".gitattributes", ".gitignore", Path.GetRelativePath(root, asset));
+        await Git(root, "commit", "-qm", "clean filter fixture");
+        File.SetLastWriteTimeUtc(asset, DateTime.UtcNow.AddHours(-1));
+        var observations = Path.Combine(root, ".filter-runs");
+        File.Delete(observations);
+        var lockPath = (await Git(current, "rev-parse", "--path-format=absolute", "--git-path", "index")) + ".lock";
+        await File.WriteAllTextAsync(lockPath, "held by another process");
+        var scans = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, environment, token) =>
+        {
+            if (executable == "git" && args.FirstOrDefault() == "status") Interlocked.Increment(ref scans);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, environment);
+        });
+        var manager = new WorktreeManager(machine);
+        var branch = await Git(current, "branch", "--show-current");
+        var tip = await Git(current, "rev-parse", "HEAD");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var kept = await manager.CleanupBlockerAsync(current, branch, tip, null, [], timeout.Token);
+        Assert.True(kept?.Contains("Git index is locked", StringComparison.Ordinal) == true &&
+            scans == 0 && !File.Exists(observations),
+            "A locked checkout index is reported before Git status or its clean filter runs.");
+        Assert.Equal("held by another process", await File.ReadAllTextAsync(lockPath));
+
+        File.Delete(lockPath);
+        Assert.Null(await manager.CleanupBlockerAsync(current, branch, tip, null, [], timeout.Token));
+        Assert.Equal(1, scans);
+        Assert.Contains("observed", await File.ReadAllTextAsync(observations));
+        Assert.Equal("stable filtered asset\n", await File.ReadAllTextAsync(asset));
+    }
+
+    [Fact]
+    public async Task UnchangedCleanupRequiresTheProjectsCurrentBranchToRetainTheCheckoutCommit()
+    {
+        var (_, workspace) = await CreateAsync();
+        var source = workspace.Checkouts[0].Source;
+        var statusScans = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, environment, token) =>
+        {
+            if (executable == "git" && args.FirstOrDefault() == "status") Interlocked.Increment(ref statusScans);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, environment);
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_temp.FullName, "worktrees"), machine);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        Task<bool> Eligible() => manager.MeetsGitCleanupRuleAsync(workspace, unchanged: true, integrated: false, timeout.Token);
+
+        Assert.True(await Eligible());
+        await Git(source, "switch", "--detach");
+        Assert.True(!await Eligible(),
+            "An unchanged checkout is kept when the project has no current local branch.");
+        await Git(source, "switch", "--orphan", "unrelated");
+        await Git(source, "commit", "-qm", "independent project history", "--allow-empty");
+        Assert.False(await Eligible());
+        Assert.True(Directory.Exists(workspace.ProjectPath));
+
+        await Git(source, "switch", "main");
+        await Git(source, "commit", "-qm", "same project branch advances", "--allow-empty");
+        Assert.True(await Eligible());
+        Assert.Equal(0, statusScans);
+    }
+
+    [Fact]
     public async Task AutomaticCleanupKeepsIgnoredLocalDataThatGitStatusOmits()
     {
         var (manager, workspace) = await CreateAsync();
@@ -122,6 +226,9 @@ public sealed class AutomaticWorktreeCleanupTests : IDisposable
             manager.RemoveAsync(workspace, new(), allowCustomCommand: true, CancellationToken.None, automatic: true));
 
         Assert.Contains("Git kept the worktree", error.Message);
+        Assert.True(error.Message.Contains("contains modified or untracked files", StringComparison.Ordinal),
+            "The late-write cleanup refusal explains Git's actual modified-file blocker.");
+        Assert.DoesNotContain("--force", error.Message, StringComparison.Ordinal);
         Assert.Equal(1, removalCalls);
         Assert.Equal(newContents, File.ReadAllText(path));
         Assert.Equal(before, await Git(checkout.Path, "rev-parse", "HEAD"));

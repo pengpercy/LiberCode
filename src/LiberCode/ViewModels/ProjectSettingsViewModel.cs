@@ -168,6 +168,12 @@ public sealed partial class SettingsViewModel
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasProjectFileError))] private string _projectFileError = "";
     public bool HasProjectFileError => !string.IsNullOrWhiteSpace(ProjectFileError);
     [ObservableProperty] private ProjectModelOption? _projectDefaultModel;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanEditProjectProviderOverride))]
+    private ProjectSettingChoice? _projectProviderOverrideChoice;
+    [ObservableProperty] private bool _projectProviderOverrideDisabled;
+    private bool _readingProjectProviderOverride;
+    public bool CanEditProjectProviderOverride => HasLocalSelectedProject && ProjectProviderOverrideChoice?.Value is { Length: > 0 };
+    public ObservableCollection<ProjectSettingChoice> ProjectProviderOverrideChoices { get; } = [];
     [ObservableProperty] private ProjectSettingChoice? _projectWorkspaceMode;
     [ObservableProperty] private ProjectSettingChoice? _projectCheckoutGrouping;
     [ObservableProperty] private string _projectFolderInput = "";
@@ -288,6 +294,15 @@ public sealed partial class SettingsViewModel
             if (settings?.DefaultModel is { } saved && FindProjectModel(saved) is null)
                 ProjectModelChoices.Add(new($"{saved.InstanceId} · {saved.ModelId} · {saved.Effort}", saved));
             ProjectDefaultModel = FindProjectModel(settings?.DefaultModel);
+            var priorOverride = ProjectProviderOverrideChoice?.Value;
+            ProjectProviderOverrideChoices.Clear();
+            if (project is { IsRemote: false })
+                foreach (var provider in _allProviders.Select(entry => entry.Instance)
+                             .Where(item => string.IsNullOrEmpty(item.Configuration?.RemoteHost)))
+                    ProjectProviderOverrideChoices.Add(new($"{provider.DisplayName} · {provider.InstanceId}", provider.InstanceId));
+            ProjectProviderOverrideChoice = ProjectProviderOverrideChoices.FirstOrDefault(choice => choice.Value == priorOverride);
+            LoadProjectProviderOverride();
+            OnPropertyChanged(nameof(CanEditProjectProviderOverride));
             ProjectWorkspaceMode = ProjectWorkspaceChoices.FirstOrDefault(choice => choice.Value == settings?.Workspace) ?? ProjectWorkspaceChoices[0];
             ProjectCheckoutGrouping = ProjectGroupingChoices.FirstOrDefault(choice => choice.Value == settings?.CheckoutGrouping) ?? ProjectGroupingChoices[0];
         }
@@ -337,10 +352,8 @@ public sealed partial class SettingsViewModel
             ProjectFolders = folders.Select(folder => new ProjectFolderRow(folder,
                 !project.Configuration.WorktreeExcludedRepositories.Contains(folder.Path, machine.PathComparer))).ToArray();
             UpdateProjectDetails();
-            var checkouts = await new GitWorkspaceService(machine).ListWorktreesAsync(project.Location, timeout.Token);
-            if (revision != _projectLoad) return;
-            var visibleCheckouts = machine.IsRemote || checkouts.Count == 0 ? checkouts :
-                await Task.Run(() => ProjectCheckoutPresentation.ForSettings(checkouts, isRemote: false), timeout.Token);
+            var visibleCheckouts = await Task.Run(
+                () => new WorktreeManager(machine).ListForSettingsAsync(project.Location, timeout.Token), timeout.Token);
             if (revision == _projectLoad)
                 ProjectCheckouts = visibleCheckouts.Count > 0 ? visibleCheckouts : [new(project.Location, null, null)];
         }
@@ -452,6 +465,38 @@ public sealed partial class SettingsViewModel
             ProjectPinned = project.Configuration.Pinned;
             _loadingProject = false;
         }
+    }
+
+    partial void OnProjectProviderOverrideChoiceChanged(ProjectSettingChoice? value) => LoadProjectProviderOverride();
+
+    private void LoadProjectProviderOverride()
+    {
+        _readingProjectProviderOverride = true;
+        try
+        {
+            ProjectProviderOverrideDisabled = ProjectProviderOverrideChoice?.Value is { } id &&
+                SelectedProject?.Configuration.IsProviderDisabled(id) == true;
+        }
+        finally { _readingProjectProviderOverride = false; }
+    }
+
+    partial void OnProjectProviderOverrideDisabledChanged(bool value)
+    {
+        if (_readingProjectProviderOverride || _loadingProject) return;
+        if (SelectedProject is not { IsRemote: false } || ProjectProviderOverrideChoice?.Value is not { Length: > 0 } id ||
+            !_allProviders.Any(entry => entry.Instance.InstanceId == id && string.IsNullOrEmpty(entry.Instance.Configuration?.RemoteHost)))
+        {
+            LoadProjectProviderOverride();
+            return;
+        }
+        if (!SaveProject(settings =>
+            {
+                var denied = (settings.DisabledProviderInstances ?? []).ToHashSet(StringComparer.Ordinal);
+                if (value) denied.Add(id);
+                else denied.Remove(id);
+                return settings with { DisabledProviderInstances = denied.OrderBy(item => item, StringComparer.Ordinal).ToArray() };
+            }))
+            LoadProjectProviderOverride();
     }
 
     partial void OnProjectDefaultModelChanged(ProjectModelOption? value)
@@ -634,7 +679,7 @@ public sealed partial class SettingsViewModel
         _actionEditorRoute = SettingsActionRoute(SelectedProject);
         ActionName = action?.Name ?? "";
         ActionCommand = action?.Command ?? "";
-        ActionShortcut = action?.Shortcut ?? "";
+        ActionShortcut = FormatStoredProjectGesture(action?.Shortcut);
         ActionIcon = action?.Icon ?? "play";
         ActionPreviewUrl = action?.PreviewUrl ?? "";
         ActionAutoOpenPreview = action?.AutoOpenPreview ?? false;

@@ -8,7 +8,7 @@ public sealed partial class SqliteOrchestrationEngine
     private const string InitializationReceiptKey = "storage.desktop-initialization";
     // Bump this revision when adding a startup repair or a derived-index refresh
     // without changing the public database schema version.
-    private const int InitializationRevision = 2;
+    private const int InitializationRevision = 7;
 
     private static string ReadInitializationStamp(SqliteCommand command)
     {
@@ -27,7 +27,12 @@ public sealed partial class SqliteOrchestrationEngine
         using var command = connection.CreateCommand();
         command.Transaction = read;
         var schema = CheckSchemaVersion(command);
-        return (schema, schema.Status == DatabaseSchemaStatus.Current && HasCompleteDesktopInitialization(command));
+        if (schema.Status != DatabaseSchemaStatus.Current) return (schema, false);
+        if (HasCompleteDesktopInitialization(command)) return (schema, true);
+        // Matching PRAGMA user_version neither proves ownership nor grants
+        // permission to repair a different application's database.
+        RequireKnownWorkspace(command, schema.Version);
+        return (schema, false);
     }
 
     private static bool HasCompleteDesktopInitialization(SqliteCommand command)
@@ -42,11 +47,14 @@ public sealed partial class SqliteOrchestrationEngine
                 SELECT 1 FROM app_settings WHERE key = $search AND value = '1'
             ) AND EXISTS (
                 SELECT 1 FROM app_settings WHERE key = $forks AND value = '1'
+            ) AND EXISTS (
+                SELECT 1 FROM app_settings WHERE key = $citations AND value = '1'
             );
             """;
         command.Parameters.AddWithValue("$key", InitializationReceiptKey);
         command.Parameters.AddWithValue("$search", VisibleSearchIndexReceipt);
         command.Parameters.AddWithValue("$forks", InheritedForkReceipt);
+        command.Parameters.AddWithValue("$citations", VisibleNativeCitationIndexReceipt);
         try { return string.Equals(command.ExecuteScalar() as string, expected, StringComparison.Ordinal); }
         catch (SqliteException error) when (error.SqliteErrorCode == 1) { return false; }
     }

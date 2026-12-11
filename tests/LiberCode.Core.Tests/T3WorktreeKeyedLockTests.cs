@@ -63,7 +63,6 @@ public sealed class T3WorktreeKeyedLockTests : IDisposable
     public async Task AbandonedWaiterNeverMutatesAndActualGitFailureReleasesTheKey()
     {
         var source = await NewRepository("source");
-        await RequireGit(source, "branch", "fixture-clash");
         var gate = await Gate(source);
         var held = gate.Hold("fixture-clash");
         var failing = Add(gate.Manager(), source, "fixture-clash");
@@ -75,6 +74,7 @@ public sealed class T3WorktreeKeyedLockTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await dropped.WaitAsync(Deadline));
         Assert.True(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
         Assert.Equal(new[] { "fixture-clash" }, gate.Mutations);
+        await RequireGit(source, "branch", "fixture-clash");
         held.Release.SetResult();
         var failed = await failing.WaitAsync(Deadline);
         Assert.False(failed.Success);
@@ -115,6 +115,50 @@ public sealed class T3WorktreeKeyedLockTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_temp.FullName, "worktrees", "fixture-cancelled-owner")));
         Assert.False(WorktreeManager.IsLocalRepositoryMutationActive(gate.Common(source)));
         Assert.Equal(new[] { "fixture-removable", "fixture-cancelled-owner", "remove" }, gate.Mutations);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RemovesARegisteredWorktreeFromOutsideTheTargetEvenWhenInvokedInsideIt(bool nested, bool bare)
+    {
+        var checkout = await NewRepository("source");
+        var source = checkout;
+        if (bare)
+        {
+            source = Path.Combine(_temp.FullName, "bare repository.git");
+            await RequireGit(checkout, "clone", "--bare", "--", checkout, source);
+        }
+        var target = Path.Combine(_temp.FullName, "linked workspace");
+        await RequireGit(source, "worktree", "add", "-b", "self-removal", "--", target, "HEAD");
+        target = (await RequireGit(target, "rev-parse", "--show-toplevel")).TrimEnd('\r', '\n');
+        var inside = nested ? Directory.CreateDirectory(Path.Combine(target, "child")).FullName : target;
+        var commit = await RequireGit(source, "rev-parse", "HEAD");
+        var sourceFile = await File.ReadAllBytesAsync(Path.Combine(checkout, "tracked.txt"));
+        var removalDirectories = new List<string>();
+
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, environment, token) =>
+        {
+            if (args.Take(2).SequenceEqual(new[] { "worktree", "remove" }))
+            {
+                removalDirectories.Add(directory);
+                // Some hosts keep a process's current directory open and cannot
+                // delete it. Model that constraint, then run real Git elsewhere.
+                if (ProjectWorkspace.ContainsFolder(target, directory))
+                    return (128, "", "fixture: running inside the directory to be removed");
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, environment);
+        });
+
+        Assert.True(await new WorktreeManager(machine).RemoveWorktreeAsync(inside, target, force: false),
+            "A registered worktree can be removed when the request originated inside its directory.");
+        Assert.True(WorktreeManager.PathsMatch(source, Assert.Single(removalDirectories)));
+        Assert.False(Directory.Exists(target));
+        Assert.DoesNotContain(await new GitWorkspaceService().ListWorktreesAsync(source),
+            item => WorktreeManager.PathsMatch(item.Path, target));
+        Assert.Equal(commit, await RequireGit(source, "rev-parse", "HEAD"));
+        Assert.Equal(sourceFile, await File.ReadAllBytesAsync(Path.Combine(checkout, "tracked.txt")));
     }
 
     private Task<WorktreeCreationResult> Add(WorktreeManager manager, string source, string name, CancellationToken token = default)

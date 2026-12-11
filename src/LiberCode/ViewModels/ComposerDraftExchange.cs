@@ -12,7 +12,7 @@ public sealed partial class MainWindowViewModel
     internal DraftExchangeOwner? GetDraftExchangeOwner(bool importing, ComposerImport? owned = null)
     {
         if (IsStaticPreview || IsImportedPreview || PersistentEngine is null || IsBrowsingComposerHistory ||
-            _creatingThread || _savingComposerQueue || (_composerImport is not null && !ReferenceEquals(_composerImport, owned)) ||
+            _creatingThread || IsSavingCurrentComposerQueue || (_composerImport is not null && !ReferenceEquals(_composerImport, owned)) ||
             HasPendingPreviewAction || IsOverlayOpen || IsModelPickerOpen || ActiveThread is not { } thread ||
             _archivedThreads.Contains(thread.ThreadId) || CurrentProject is not { IsArchived: false, IsRemote: false } project ||
             thread.ProjectId != project.Id || ReplyDraft is not null ||

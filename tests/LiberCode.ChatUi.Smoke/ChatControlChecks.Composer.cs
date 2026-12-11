@@ -20,6 +20,9 @@ internal static partial class ChatControlChecks
     internal static void ComposerSend()
     {
         ComposerQueueRace();
+        NativePlainSendWhileStopping();
+        RestartNativeWorkFollowsExactProvider();
+        TimelineQuestionShortcut();
         T3NativeQueuedComposerEdit();
         T3NativeTypingGuard();
         T3NativeLiteralComposerInput();

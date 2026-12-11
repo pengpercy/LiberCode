@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:projects="using:LiberCode.Core.Projects"
+             xmlns:projects="using:LiberCode.Core.Projects" xmlns:git="using:LiberCode.Core.Git"
              xmlns:local="using:LiberCode.Controls" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
              x:DataType="vm:MainWindowViewModel">
     <UserControl.Resources>
@@ -97,8 +97,14 @@
                             <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
                                 <StackPanel Width="136" Spacing="1">
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="VS Code" Click="SelectEditor" />
-                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Rider" Click="SelectEditor" />
-                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Finder" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Content="Zed" IsVisible="{Binding CanChooseDetailsZed}" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Content="IntelliJ IDEA" IsVisible="{Binding IsDetailsRemoteEditor}" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Rider" IsVisible="{Binding !IsDetailsRemoteEditor}" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Finder" IsVisible="{Binding !IsDetailsRemoteEditor}" Click="SelectEditor" />
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
@@ -161,12 +167,41 @@
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </ScrollViewer>
+                                    <StackPanel IsVisible="{Binding HasVisibleDetailsRemoteBranches}" Spacing="2">
+                                        <TextBlock Classes="muted" Margin="8,2" Text="{local:UiString '远端跟踪分支'}" />
+                                        <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto">
+                                            <ItemsControl x:Name="DetailsRemoteBranches" ItemsSource="{Binding VisibleDetailsRemoteBranches}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="git:GitRemoteBranchChoice">
+                                                        <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                Content="{Binding Label}" Click="SelectRemoteBranchClick" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
                     </Button>
 
-                    <!-- Recent PRs -->
+                    <TextBlock x:Name="ThreadDetailsTrackingStatus" Text="{Binding DetailsTrackingStatusLabel}"
+                               IsVisible="{Binding HasDetailsTrackingStatus}" TextTrimming="CharacterEllipsis"
+                               Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
+
+                    <Button x:Name="ThreadDetailsCurrentBranchPullRequest" x:DataType="vm:PullRequestItemViewModel"
+                            DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CurrentDetailsBranchPullRequest}"
+                            Classes="ghost row" Height="32" Padding="10,0" HorizontalAlignment="Stretch"
+                            IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasCurrentDetailsBranchPullRequest}"
+                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="{Binding Title}">
+                        <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding NumberLabel}"/><Run Text=": "/><Run Text="{Binding Title}"/></TextBlock>
+                    </Button>
+
+                    <!-- Repository-wide history is shown only on explicit request. -->
+                    <Button Classes="ghost row" Content="{local:UiString '查看最近的合并请求'}"
+                            Command="{Binding LoadDetailsRecentPullRequestsCommand}" />
                     <ItemsControl ItemsSource="{Binding VisibleDetailsPullRequests}">
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
                             <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
@@ -213,6 +248,12 @@
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
                                     <StackPanel Width="202" Spacing="1">
+                                        <Button x:Name="DetailsSelectedCommitButton" Classes="ghost row" Height="28" Padding="8,0"
+                                                CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '仅提交选中文件'}" Click="RunSelectedCommitClick" />
+                                        <Button x:Name="DetailsInitialCommitButton" Classes="ghost row" Height="28" Padding="8,0"
+                                                CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '创建首次本地提交'}" Click="RunInitialCommitClick" />
                                         <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '推送到远端'}" Click="RunGitPushClick" />
                                         <Button x:Name="DetailsResumePushButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"

@@ -859,6 +859,16 @@
                                       AutomationProperties.Name="{local:UiString '模型'}" HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ScheduledModelChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
                             </ComboBox>
+                            <StackPanel Spacing="6" IsVisible="{Binding ShowsReasoningEffort}">
+                                <TextBlock Classes="scheduleField" Text="{local:UiString '推理强度'}"/>
+                                <ComboBox Classes="compact" x:Name="ScheduledReasoningEffort" ItemsSource="{Binding ReasoningEfforts}"
+                                          SelectedItem="{Binding SelectedReasoningEffort, Mode=TwoWay}"
+                                          AutomationProperties.Name="{local:UiString '推理强度'}" HorizontalAlignment="Stretch">
+                                    <ComboBox.ItemTemplate><DataTemplate x:DataType="contracts:ModelEffortOption">
+                                        <TextBlock Text="{Binding Label}"/>
+                                    </DataTemplate></ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
                             <TextBlock Classes="scheduleField" Text="{local:UiString '目标会话'}"/>
                             <ComboBox Classes="compact" x:Name="ScheduledDestinationPicker" ItemsSource="{Binding Destinations}" SelectedItem="{Binding Destination, Mode=TwoWay}"
                                       AutomationProperties.Name="{local:UiString '目标会话'}" HorizontalAlignment="Stretch">

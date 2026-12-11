@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
@@ -13,7 +14,7 @@ internal static partial class ChatControlChecks
     {
         var engine = new InMemoryOrchestrationEngine();
         var first = engine.CreateThread("sidebar-reveal-fixture", "Fixture", "Initial fixture row", Selection);
-        for (var i = 0; i < 20; i++)
+        for (var i = 0; i < 50; i++)
             engine.CreateThread(first.ProjectId, "Fixture", $"Passive fixture row {i}", Selection);
         var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = first };
         var sidebar = new WorkspaceSidebar { DataContext = workspace };
@@ -38,6 +39,29 @@ internal static partial class ChatControlChecks
                     engine.GetThread(id)!.Turns.Count == 0,
                 "opening an already visible canned row changes selection without sending");
             Near(scroll.Offset.Y, before, "opening the visible row retains the sidebar scroll position");
+            var viewport = Rows().First().FindAncestorOfType<ScrollContentPresenter>()!;
+            var target = workspace.RecentThreads[40].Thread;
+            Button? TargetRow() => Rows().SingleOrDefault(row => ((ThreadRow)row.DataContext!).Thread.ThreadId == target.ThreadId);
+            Require(TargetRow() is { } initial && initial.TranslatePoint(default, viewport) is { } oldTop && oldTop.Y >= viewport.Bounds.Height,
+                "the route target starts below the actual sidebar viewport");
+
+            var clickedThread = workspace.ActiveThread!;
+            workspace.SelectThreadCommand.Execute(target);
+            workspace.ActiveThread = clickedThread;
+            workspace.ActiveThread = target;
+            Pump(160);
+            Near(scroll.Offset.Y, before, "an old route reveal cannot scroll on an A-B-A revisit");
+
+            workspace.ActiveThread = clickedThread;
+            Pump(80);
+            workspace.SelectThreadCommand.Execute(target);
+            bool Revealed() => workspace.ActiveThread?.ThreadId == target.ThreadId &&
+                TargetRow() is { } rendered && rendered.TranslatePoint(default, viewport) is { } top && top.Y >= -0.5 &&
+                top.Y + rendered.Bounds.Height <= viewport.Bounds.Height + 0.5;
+            for (var tick = 0; tick < 20 && !Revealed(); tick++) Pump(20);
+            Require(Revealed(), "programmatically opening a distant conversation reveals its actual sidebar row");
+            Require(scroll.Offset.Y > before && engine.GetThread(target.ThreadId)!.Turns.Count == 0,
+                "the distant route moves only the real sidebar viewport without sending");
         }
         finally { window.Close(); }
 

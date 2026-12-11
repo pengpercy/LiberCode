@@ -46,14 +46,22 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
 
     public static ProcessStartInfo CreateLoginStartInfo(string workingDirectory)
     {
-        // Respect an existing absolute login shell; never interpret $SHELL as
-        // shell syntax or prepend a user-supplied script/wrapper.
-        var shell = Environment.GetEnvironmentVariable("SHELL");
-        if (string.IsNullOrWhiteSpace(shell) || !Path.IsPathFullyQualified(shell) || !File.Exists(shell))
-            shell = File.Exists("/bin/zsh") ? "/bin/zsh" : "/bin/sh";
+        // Accept only the path of an executable. The broker receives it as
+        // a single filename, never a shell command.
+        var preferred = Environment.GetEnvironmentVariable(InteractivePtySession.ConfiguredShellVariable)?.Trim();
+        var ambient = Environment.GetEnvironmentVariable("SHELL");
+        var explicitShell = preferred is not null && InteractivePtySession.IsExecutableUnixShell(preferred) ? preferred : null;
+        var shell = explicitShell ?? (ambient is not null && InteractivePtySession.IsExecutableUnixShell(ambient) ? ambient
+            : InteractivePtySession.IsExecutableUnixShell("/bin/zsh") ? "/bin/zsh" : "/bin/sh");
         var start = new ProcessStartInfo(shell) { WorkingDirectory = workingDirectory };
-        start.ArgumentList.Add("-l");
-        if (string.Equals(Path.GetFileName(shell), "zsh", StringComparison.Ordinal))
+        start.Environment["SHELL"] = shell;
+        var executableName = Path.GetFileName(shell);
+        // The ambient login shell keeps its original startup contract. An
+        // override may instead be a wrapper with no shell-style flags.
+        if (explicitShell is null || executableName is "sh" or "bash" or "zsh" or "dash" or "ash" or
+            "fish" or "ksh" or "mksh" or "csh" or "tcsh")
+            start.ArgumentList.Add("-l");
+        if (executableName == "zsh")
         {
             start.ArgumentList.Add("+o");
             start.ArgumentList.Add("prompt_sp");

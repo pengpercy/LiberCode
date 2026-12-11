@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel
         ("Preview", "浏览器", "GlobeIcon"), ("Terminal", "终端", "TerminalIcon"),
         ("Files", "文件", "SettingsFilesIcon"), ("Diff", "差异", "FileDiffIcon"),
         ("PR", "PR", "GitPullRequestIcon"), ("Linked", "已关联项", "LinkIcon"),
+        ("Issue", "议题", "IssueIcon"),
         ("GitLab", "GitLab", "GitPullRequestIcon"),
         ("Devices", "设备", "SettingsDevicesIcon"), ("Side Thread", "侧聊", "ChatIcon")
     ];
@@ -63,10 +64,14 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshLiveInspector()
     {
+        RefreshWorkspaceTextCreationScope();
         RefreshGitLabScope();
         if (IsStaticPreview) return;
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
+        var root = InspectorWorkingDirectory;
+        RefreshRichPullRequestScope(root);
+        RefreshConversationIssueScope();
         if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
         {
@@ -87,7 +92,6 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var surface = ActiveRightPanelTab;
-        var root = InspectorWorkingDirectory;
         if (surface == "Files")
         {
             EnsureFileTreeLoaded();
@@ -173,6 +177,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        RefreshWorkspaceTextCreationScope();
         if (!value) ResetGitLabPanel();
         if (!IsDiffTab || IsStaticPreview) return;
         if (value)
@@ -187,6 +192,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        RefreshWorkspaceTextCreationScope();
         if (value != "Diff")
         {
             StopStructuredDiff();
@@ -218,6 +224,7 @@ public sealed partial class MainWindowViewModel
         if (InspectorTabs.SequenceEqual(rows)) return;
         InspectorTabs.Clear();
         foreach (var row in rows) InspectorTabs.Add(row);
+        OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
     }
 
     public void MoveInspectorTab(InspectorTab source, InspectorTab target, bool after)
@@ -242,7 +249,11 @@ public sealed partial class MainWindowViewModel
                 return;
             ResetInspectorTextEdit(keepDraft: false);
         }
+        if (!_panelOrder.Contains(tab.Id)) return;
+        var owner = ActiveThread?.ThreadId;
         CloseInspectorTab(tab);
+        if (owner is not null && ValidClosedInspectorThreadId(owner) && IsReopenableInspectorTab(tab.Id))
+            SetClosedInspectorTab((owner, tab.Id));
     }
 
     private void CloseInspectorTab(InspectorTab tab)
@@ -358,7 +369,7 @@ public sealed partial class MainWindowViewModel
                         (!IsTerminalOpen && !(IsRightPanelOpen && IsInspectorTerminal)) ||
                         !Directory.Exists(target.Path))
                         return null;
-                    var opened = CreateDetachedTerminal();
+                    var opened = CreateDetachedTerminal(retireWithOwnerDrawer: IsTerminalOpen && !IsInspectorTerminal);
                     ActiveTerminal = opened;
                     return opened;
                 }, DispatcherPriority.Normal, token);
@@ -395,6 +406,6 @@ public sealed partial class MainWindowViewModel
         if (Terminals.LastOrDefault(CanReuse) is { } matching)
             ActiveTerminal = matching;
         else
-            CreateTerminal();
+            CreateTerminal(retireWithOwnerDrawer: IsTerminalOpen && !IsInspectorTerminal);
     }
 }

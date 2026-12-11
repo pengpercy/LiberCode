@@ -18,6 +18,8 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 {
     private readonly Task<InteractivePtySession>? _ptySession;
     private readonly Task<TerminalSession>? _session;
+    private readonly TaskCompletionSource<int?> _naturalExit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private int _ownedDrawerExitTracked;
     private readonly bool _isLocalLinuxPty;
     private readonly ControlledSshPtyPlan? _controlledSsh;
     private readonly CancellationTokenSource? _terminalStartup;
@@ -124,6 +126,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     internal void AppendLifecycleText(string line) => AppendLine(line);
     internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
 
+    // Once explicitly inspected, a transcript is no longer just the
+    // transient drawer's default session; preserve it across route switches.
+    internal bool KeepCompletedInspectorTranscript { get; set; }
+    internal Task<int?> NaturalExit => _naturalExit.Task;
+    internal bool TryTrackOwnedDrawerExit() => Interlocked.Exchange(ref _ownedDrawerExitTracked, 1) == 0;
+
     internal Task WaitForStartupAsync(CancellationToken token)
     {
         Task? startup = _ptySession is { } pty ? pty : _session;
@@ -143,6 +151,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         try { pty = await startup; }
         catch (Exception error)
         {
+            _naturalExit.TrySetResult(null);
             if (_disposed) return;
             _transportFailed = true;
             OnPropertyChanged(nameof(TransportDescription));
@@ -172,16 +181,19 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         // Mirror PTY screen updates into this tab's ScreenBuffer reference.
         try
         {
-            if (await pty.Completion is { } exitCode)
+            var result = await pty.Completion;
+            if (result is { } exitCode)
             {
                 var msg = string.Format(
                     System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode);
                 AppendLine(msg);
                 pty.Buffer.FeedText("\r\n" + msg + "\r\n");
             }
+            _naturalExit.TrySetResult(result);
         }
         catch (Exception)
         {
+            _naturalExit.TrySetResult(null);
             var msg = UiText.T("无法确认终端的退出状态。");
             AppendLine(msg);
             pty.Buffer.FeedText("\r\n" + msg + "\r\n");
@@ -194,6 +206,14 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
             _ = WriteInteractiveAsync(ptyTask.Result, System.Text.Encoding.UTF8.GetBytes(text));
     }
+
+    internal Task SendBracketedPasteAsync(string text, CancellationToken attachment) =>
+        !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
+            ? pty.Result.WriteBracketedPasteAsync(text, attachment) : Task.CompletedTask;
+
+    internal Task SendInterruptAsync(CancellationToken attachment) =>
+        !_disposed && !attachment.IsCancellationRequested && _ptySession is { IsCompletedSuccessfully: true } pty
+            ? pty.Result.WriteBytesAsync([3], attachment) : Task.CompletedTask;
 
     public void SendBytes(byte[] bytes)
     {
@@ -233,18 +253,22 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         try { session = await startup; }
         catch (Exception)
         {
+            _naturalExit.TrySetResult(null);
             AppendLine(UiText.T("终端未能启动。请检查 shell、工作目录或 SSH 配置。"));
             return;
         }
 
         try
         {
-            if (await session.Completion is { } exitCode)
+            var result = await session.Completion;
+            if (result is { } exitCode)
                 AppendLine(string.Format(
                     System.Globalization.CultureInfo.CurrentCulture, UiText.T("终端已退出（退出码 {0}）。"), exitCode));
+            _naturalExit.TrySetResult(result);
         }
         catch (Exception)
         {
+            _naturalExit.TrySetResult(null);
             AppendLine(UiText.T("无法确认终端的退出状态。"));
         }
     }
@@ -294,6 +318,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _naturalExit.TrySetResult(null);
         _transcript.Close();
         try { _terminalStartup?.Cancel(); }
         catch (ObjectDisposedException) { }
@@ -344,7 +369,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(IsFilesTab),
-        nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsGitLabTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab))]
+        nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsGitLabTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab), nameof(IsConversationIssueTab))]
     private string _activeRightPanelTab = "";
 
     [ObservableProperty]
@@ -413,7 +438,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsEditorLabel))]
     private string _detailsEditor = "VS Code";
-    public string DetailsEditorLabel => string.Format(UiText.T("在 {0} 中打开"), DetailsEditor);
+    public string DetailsEditorLabel => string.Format(UiText.T("在 {0} 中打开"), DetailsEffectiveEditor);
 
     public bool ShowThreadHeaderDetails => IsRightPanelOpen && !IsRightPanelMaximized;
     public bool IsInspectorGuide => ActiveRightPanelTab.Length == 0;
@@ -550,6 +575,7 @@ public sealed partial class MainWindowViewModel
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
         InspectorDelimitedSummary = "";
+        SetInspectorArchive(null);
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
         ResetInspectorPdf();
@@ -583,6 +609,7 @@ public sealed partial class MainWindowViewModel
     {
         Bitmap? image = null;
         StyledTextDocument? richText = null;
+        LocalArchivePreview? archive = null;
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
@@ -596,7 +623,7 @@ public sealed partial class MainWindowViewModel
             else if (GetExtendedInspectorFormat(full) is { } format)
             {
                 var content = await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText) = (content.Text, content.Styled);
+                (text, richText, archive) = (content.Text, content.Styled, content.Archive);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -632,6 +659,7 @@ public sealed partial class MainWindowViewModel
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
+            SetInspectorArchive(archive);
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));
@@ -726,6 +754,7 @@ public sealed partial class MainWindowViewModel
         {
             IsTerminalOpen = false;
             EnsureTerminal();
+            if (ActiveTerminal is { } terminal) terminal.KeepCompletedInspectorTranscript = true;
             RefreshInspectorTabs();
         }
         if (tab == "Side Thread" && SideThread is null && ActiveThread is { } thread)
@@ -744,8 +773,11 @@ public sealed partial class MainWindowViewModel
     private int _inspectorOpenFileRequest;
 
     [RelayCommand]
-    private async Task OpenFileInRightPanelAsync(InlineFileReference file)
+    private Task OpenFileInRightPanelAsync(InlineFileReference file) => OpenFileInRightPanelCoreAsync(file, null);
+
+    private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains)
     {
+        if (ownerRemains?.Invoke() == false) return;
         var request = ++_inspectorOpenFileRequest;
         if (!IsStaticPreview)
         {
@@ -783,6 +815,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        if (ownerRemains?.Invoke() == false) return;
         // Reselect by path, updating the target line without adding a duplicate tab.
         var previous = OpenFiles.FirstOrDefault(item => item.FullPath == file.FullPath);
         if (previous is null)
@@ -842,7 +875,7 @@ public sealed partial class MainWindowViewModel
     private int NextTerminalDisplayNumber() =>
         TerminalLabelNumbers.NextAvailable(Terminals.Select(tab => tab.DisplayNumber).OfType<int>());
 
-    private TerminalTab CreateDetachedTerminal()
+    private TerminalTab CreateDetachedTerminal(bool retireWithOwnerDrawer = false)
     {
         // A retired display slot is reusable. A session ID is not: async output
         // and project action ownership may still refer to the closed tab.
@@ -865,12 +898,14 @@ public sealed partial class MainWindowViewModel
             terminal = new TerminalTab(id, title, initial, IsStaticPreview ? null : cwd) { DisplayNumber = number };
         terminal.InteractiveRoute = CurrentInteractiveTerminalRoute();
         Terminals.Add(terminal);
+        if (retireWithOwnerDrawer && terminal.WorkingDirectory is not null)
+            TrackOwnedDrawerTerminalExit(terminal);
         return terminal;
     }
 
-    private void CreateTerminal()
+    private void CreateTerminal(bool retireWithOwnerDrawer = false)
     {
-        ActiveTerminal = CreateDetachedTerminal();
+        ActiveTerminal = CreateDetachedTerminal(retireWithOwnerDrawer);
     }
 
     [RelayCommand]
@@ -908,7 +943,10 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectTerminal(TerminalTab terminal)
     {
-        if (CanShowActionTerminal(terminal)) ActiveTerminal = terminal;
+        if (!CanShowActionTerminal(terminal)) return;
+        ActiveTerminal = terminal;
+        if (IsRightPanelOpen && IsInspectorTerminal && !IsTerminalOpen)
+            terminal.KeepCompletedInspectorTranscript = true;
     }
 
     [RelayCommand]

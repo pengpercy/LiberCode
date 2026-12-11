@@ -82,23 +82,38 @@ public sealed class SqliteWorkflowDesktopStore
     public IReadOnlyList<WorkflowDesktopRun> ReadRecent()
     {
         using var connection = Open();
-        using var query = Command(connection, "SELECT id,state,started,definition FROM workflow_runs ORDER BY started DESC,id LIMIT 30");
-        var list = new List<WorkflowDesktopRun>();
+        // Filter unreadable metadata before the cap so it cannot displace
+        // good history. Do not repair or remove old rows on a history read.
+        using var query = Command(connection, """
+            SELECT id,state,started,definition FROM workflow_runs
+            WHERE typeof(id) = 'text' AND length(CAST(id AS BLOB)) = 32 AND length(id) = 32
+              AND id NOT GLOB '*[^0-9a-fA-F]*'
+              AND id <> '00000000000000000000000000000000'
+              AND typeof(started) = 'integer' AND started BETWEEN 0 AND $maxTicks
+            ORDER BY started DESC,id LIMIT 30
+            """, ("$maxTicks", DateTimeOffset.MaxValue.UtcTicks));
+        var entries = new List<(string Key, WorkflowDesktopRun Run)>();
         using (var rows = query.ExecuteReader())
         {
             while (rows.Read())
-                list.Add(new(Guid.ParseExact(rows.GetString(0), "N"), rows.GetString(1),
-                    new DateTimeOffset(rows.GetInt64(2), TimeSpan.Zero), rows.GetString(3), []));
+            {
+                var key = rows.GetString(0);
+                entries.Add((key, new(Guid.ParseExact(key, "N"), rows.GetString(1),
+                    new DateTimeOffset(rows.GetInt64(2), TimeSpan.Zero), rows.GetString(3), [])));
+            }
         }
-        for (var i = 0; i < list.Count; i++)
+        var list = new List<WorkflowDesktopRun>(entries.Count);
+        foreach (var (key, run) in entries)
         {
+            // The foreign key is case-sensitive; keep the spelling actually
+            // stored in an older row rather than normalizing it through Guid.
             using var observations = Command(connection, """
                 SELECT step_id,outcome FROM workflow_observations WHERE run_id=$id ORDER BY step_id LIMIT 128
-                """, ("$id", list[i].Id.ToString("N")));
+                """, ("$id", key));
             using var rows = observations.ExecuteReader();
             var values = new List<WorkflowStepObservation>();
             while (rows.Read()) values.Add(new(rows.GetString(0), (WorkflowStepOutcome)rows.GetInt32(1)));
-            list[i] = list[i] with { Observations = values.AsReadOnly() };
+            list.Add(run with { Observations = values.AsReadOnly() });
         }
         return list.AsReadOnly();
     }

@@ -32,6 +32,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _isInspectorTextWriteLocked;
     [ObservableProperty] private string _inspectorTextDraft = "";
     [ObservableProperty] private string _inspectorTextSaveStatus = "";
+    [ObservableProperty] private bool _hasInspectorTextSaveFailure;
 
     public bool CanStartInspectorTextEdit => CanEditInspectorText && !IsInspectorTextEditing;
 
@@ -97,12 +98,13 @@ public sealed partial class MainWindowViewModel
         StopInspectorTextAutosave();
         if (InspectorTextDraft == snapshot.Text)
         {
-            InspectorTextSaveStatus = "";
+            if (!HasInspectorTextSaveFailure) InspectorTextSaveStatus = "";
             return;
         }
         var delay = CancellationTokenSource.CreateLinkedTokenSource(edit.Token);
         _inspectorAutosaveCancellation = delay;
-        InspectorTextSaveStatus = GitPublicationText("待保存…", "Save pending…");
+        if (!HasInspectorTextSaveFailure)
+            InspectorTextSaveStatus = GitPublicationText("待保存…", "Save pending…");
         _ = RunInspectorTextAutosaveAsync(delay);
     }
 
@@ -149,7 +151,8 @@ public sealed partial class MainWindowViewModel
         _inspectorTextWriteReceipt = writeReceipt;
         IsInspectorTextWriteLocked = closeEditor;
         IsSavingInspectorText = true;
-        InspectorTextSaveStatus = GitPublicationText("正在保存…", "Saving…");
+        if (!HasInspectorTextSaveFailure)
+            InspectorTextSaveStatus = GitPublicationText("正在保存…", "Saving…");
         var reschedule = false;
         var waitForAccess = false;
         var reachedDisk = false;
@@ -175,6 +178,7 @@ public sealed partial class MainWindowViewModel
                     }
                     _inspectorEditSnapshot = updated;
                     _inspectorEditDrafts.Remove(key);
+                    HasInspectorTextSaveFailure = false;
                     reschedule = InspectorTextDraft != submitted;
                     if (!reschedule) InspectorTextSaveStatus = GitPublicationText("已保存。", "Saved.");
                     break;
@@ -182,13 +186,18 @@ public sealed partial class MainWindowViewModel
                     ReportInspectorTextConflict();
                     break;
                 case WorkspaceTextSaveOutcome.ReadOnly:
+                    HasInspectorTextSaveFailure = false;
                     InspectorTextSaveStatus = GitPublicationText(
                         "文件只读，草稿待保存。", "The file is read-only; your draft is pending.");
                     waitForAccess = true;
                     break;
                 default:
-                    InspectorTextSaveStatus = GitPublicationText(
-                        "无法保存此文件，草稿仍待保存。", "Could not save this file. Your draft is still pending.");
+                    if (!HasInspectorTextSaveFailure)
+                    {
+                        HasInspectorTextSaveFailure = true;
+                        InspectorTextSaveStatus = GitPublicationText(
+                            "无法保存此文件，草稿仍待保存。", "Could not save this file. Your draft is still pending.");
+                    }
                     break;
             }
         }
@@ -286,9 +295,25 @@ public sealed partial class MainWindowViewModel
         watch?.Dispose();
     }
 
-    private void ReportInspectorTextConflict() => InspectorTextSaveStatus = GitPublicationText(
-        "磁盘上的文件已变更，未覆盖。你的草稿仍在编辑器中。",
-        "The file changed on disk and was not overwritten. Your draft is still in the editor.");
+    private void ReportInspectorTextConflict()
+    {
+        HasInspectorTextSaveFailure = false;
+        InspectorTextSaveStatus = GitPublicationText(
+            "磁盘上的文件已变更，未覆盖。你的草稿仍在编辑器中。",
+            "The file changed on disk and was not overwritten. Your draft is still in the editor.");
+    }
+
+    [RelayCommand]
+    private void DismissInspectorTextSaveFailure()
+    {
+        if (!HasInspectorTextSaveFailure) return;
+        HasInspectorTextSaveFailure = false;
+        InspectorTextSaveStatus = IsSavingInspectorText
+            ? GitPublicationText("正在保存…", "Saving…")
+            : _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text
+                ? GitPublicationText("待保存…", "Save pending…")
+                : "";
+    }
 
     private async Task<bool> FlushInspectorTextBeforeCloseAsync(InlineFileReference file)
     {
@@ -333,6 +358,7 @@ public sealed partial class MainWindowViewModel
         _inspectorEditKey = null;
         _inspectorEditSnapshot = null;
         _inspectorTextWriteReceipt = null;
+        HasInspectorTextSaveFailure = false;
         var cancellation = _inspectorEditCancellation;
         _inspectorEditCancellation = null;
         cancellation?.Cancel();

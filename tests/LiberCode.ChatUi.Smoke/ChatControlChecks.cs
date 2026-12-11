@@ -181,15 +181,17 @@ internal static partial class ChatControlChecks
             }
             Require(scroll.ScrollBarMaximum.Y > oldBottom + 50, "disclosure grows the timeline rather than jumping to its new end");
 
-            var opened = scroll.Offset.Y;
             var expandedHeader = VisibleWorkHeader(timeline);
             var wheelPoint = Center(expandedHeader, timelineWindow);
             Click(timelineWindow, expandedHeader, settleMs: 0);
-            // A real wheel gesture must release the disclosure repair immediately,
-            // including when the same row collapses and the extent shrinks.
+            // Collapse can re-estimate the virtual extent and move its offset.
+            // Measure the real wheel gesture from the position it actually receives.
+            var beforeWheel = scroll.Offset.Y;
+            Require(beforeWheel > 100, "the viewport can move up without hitting the start");
             timelineWindow.MouseWheel(wheelPoint, new Vector(0, 2), default);
             Pump(320);
-            Require(scroll.Offset.Y < opened - 50, "wheel input owns the viewport after a disclosure click");
+            Require(scroll.ScrollBarMaximum.Y >= beforeWheel - 1 && scroll.Offset.Y < beforeWheel - 50,
+                "wheel input moves the viewport after a disclosure click, not merely by clamping the collapsed extent");
         }
         finally { timelineWindow.Close(); }
         Console.WriteLine("Work row: no empty status space / hover / press / downward expansion / anchored virtual timeline");

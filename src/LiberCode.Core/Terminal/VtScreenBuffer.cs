@@ -213,6 +213,10 @@ public sealed class VtScreenBuffer
     }
 
     public string ExtractText(int startRow, int startCol, int endRow, int endCol, int scrollOffsetFromBottom)
+        => CaptureText(startRow, startCol, endRow, endCol, scrollOffsetFromBottom).Text;
+
+    public (int LineStart, int LineEnd, string Text) CaptureText(int startRow, int startCol, int endRow, int endCol,
+        int scrollOffsetFromBottom)
     {
         var snap = GetSnapshot(scrollOffsetFromBottom);
         if (startRow > endRow || (startRow == endRow && startCol > endCol))
@@ -238,7 +242,8 @@ public sealed class VtScreenBuffer
             sb.Append(lineSb.ToString().TrimEnd());
             if (r < endRow) sb.Append('\n');
         }
-        return sb.ToString();
+        var firstVisibleLine = snap.ScrollbackCount - Math.Clamp(scrollOffsetFromBottom, 0, snap.ScrollbackCount) + 1;
+        return (firstVisibleLine + startRow, firstVisibleLine + endRow, sb.ToString());
     }
 
     private void ProcessChar(char ch, ref string? newTitle, ref List<byte[]>? responses)

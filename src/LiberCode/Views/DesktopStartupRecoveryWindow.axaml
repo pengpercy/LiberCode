@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:LiberCode.Controls"
+        x:Class="LiberCode.Views.DesktopStartupRecoveryWindow"
+        WindowStartupLocation="CenterScreen" SizeToContent="Height" Width="460" CanResize="False"
+        Title="{local:UiString '无法打开工作区'}">
+    <StackPanel Margin="24" Spacing="16">
+        <TextBlock FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Text="{local:UiString '无法打开工作区'}"/>
+        <TextBlock x:Name="StartupRecoveryReason" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+            <Button x:Name="ExitStartupRecovery" Click="ExitClick" Content="{local:UiString '退出 LiberCode'}"/>
+            <Button x:Name="RetryStartupRecovery" Click="RetryClick" IsDefault="True" Content="{local:UiString '重试'}"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

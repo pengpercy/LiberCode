@@ -7,8 +7,6 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private bool _savingComposerQueue;
-
     private void RestoreComposerQueue()
     {
         if (PersistentEngine is not { } store) return;
@@ -64,27 +62,26 @@ public sealed partial class MainWindowViewModel
     private static QueuedPrompt MarkPersisted(QueuedPrompt prompt) =>
         prompt with { Submission = prompt.Submission with { ComposerQueueId = prompt.Id } };
 
-    private async Task<ComposerSubmission?> SnapshotQueueSubmissionAsync(string threadId, ComposerSubmission submission)
+    private async Task<ComposerSubmission?> SnapshotQueueSubmissionAsync(string threadId, ComposerSubmission submission, CancellationToken token)
     {
         if (PersistentEngine is not { } store || submission.Attachments.Count == 0)
             return submission;
         var text = ComposerText;
         var reply = ReplyDraft;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
-        _savingComposerQueue = true;
+        var visit = _composerDraftVisit;
         try
         {
             var copies = new List<ComposerAttachment>(submission.Attachments.Count);
             foreach (var attachment in submission.Attachments)
-                copies.Add(await attachment.SnapshotForQueueAsync(store.QueuedFiles, stop.Token));
-            stop.Token.ThrowIfCancellationRequested();
+                copies.Add(await attachment.SnapshotForQueueAsync(store.QueuedFiles, token));
+            token.ThrowIfCancellationRequested();
 
             // UI remained usable while copying: never clear a changed draft or a
             // different conversation's editor when the original copy finishes.
-            if (ActiveThread?.ThreadId != threadId || ComposerText != text || ReplyDraft != reply ||
+            if (ActiveThread?.ThreadId != threadId || _composerDraftVisit != visit || ComposerText != text || ReplyDraft != reply ||
                 !Attachments.SequenceEqual(submission.Attachments))
             {
-                if (ActiveThread?.ThreadId == threadId)
+                if (ActiveThread?.ThreadId == threadId && _composerDraftVisit == visit)
                     AttachmentFeedback = UiText.T("保存附件时输入有改动，请再发送一次。");
                 return null;
             }
@@ -92,11 +89,10 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
         {
-            if (!_hostLifetime.IsCancellationRequested && ActiveThread?.ThreadId == threadId)
+            if (!token.IsCancellationRequested && ActiveThread?.ThreadId == threadId && _composerDraftVisit == visit)
                 AttachmentFeedback = UiText.T("无法保存排队附件，原内容未清空。");
             return null;
         }
-        finally { _savingComposerQueue = false; }
     }
 
     private bool TryEnqueueComposerPrompt(string threadId, QueuedPrompt prompt, bool promote)
@@ -149,9 +145,17 @@ public sealed partial class MainWindowViewModel
         }
         try
         {
-            var claim = store.ClaimComposerPromptAndApplyStagedModel(threadId, id, out modelChanged);
+            var expected = ToStoredPrompt(threadId, prompt) with { Id = id };
+            if (expected.ReplyTurnId is null && prompt.SavedQueueReplyKey is { } saved)
+                expected = expected with { ReplyTurnId = saved };
+            var claim = store.ClaimComposerPromptAndApplyStagedModel(expected, out modelChanged);
             claimedByAnotherWindow = claim == ComposerQueueClaim.StartedElsewhere;
-            deferred = claim == ComposerQueueClaim.BlockedByPriorClaim;
+            deferred = claim is ComposerQueueClaim.BlockedByPriorClaim or ComposerQueueClaim.BlockedByPriorPrompt or
+                ComposerQueueClaim.ChangedSinceSnapshot;
+            if (claim == ComposerQueueClaim.ChangedSinceSnapshot && ActiveThread?.ThreadId == threadId)
+                AttachmentFeedback = UiText.T("排队消息已在另一窗口更改，未发送此条消息。");
+            if (claim == ComposerQueueClaim.BlockedByPriorPrompt && ActiveThread?.ThreadId == threadId)
+                AttachmentFeedback = UiText.T("排队顺序已在另一窗口更改，未发送此条消息。");
             return claim == ComposerQueueClaim.Claimed;
         }
         catch (DbException)

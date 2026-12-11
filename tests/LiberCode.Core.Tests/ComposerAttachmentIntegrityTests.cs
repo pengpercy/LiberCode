@@ -7,6 +7,41 @@ namespace LiberCode.Core.Tests;
 public sealed class ComposerAttachmentIntegrityTests
 {
     [Fact]
+    public async Task CancellingADraftAbortsEveryAttachmentCheckForThatDraftOnly()
+    {
+        var type = typeof(ComposerQueueFiles).Assembly.GetType("LiberCode.Core.Orchestration.ComposerDraftOperations");
+        Assert.True(type is not null, "Composer operations are independently cancellable per draft.");
+        var owner = Activator.CreateInstance(type!)!;
+        var begin = type!.GetMethod("Begin")!;
+        var cancel = type.GetMethod("CancelAsync")!;
+        IDisposable Start(string key) => (IDisposable)begin.Invoke(owner, [key, CancellationToken.None])!;
+        CancellationToken Token(IDisposable operation) =>
+            (CancellationToken)operation.GetType().GetProperty("Token")!.GetValue(operation)!;
+        Task Cancel(string key) => (Task)cancel.Invoke(owner, [key])!;
+
+        using var first = Start("draft-A");
+        using var second = Start("draft-A");
+        using var other = Start("draft-B");
+        var firstToken = Token(first);
+        var secondToken = Token(second);
+        var otherToken = Token(other);
+        using var disposeFromCallback = secondToken.Register(second.Dispose);
+
+        await Cancel("draft-A");
+        Assert.True(firstToken.IsCancellationRequested);
+        Assert.True(secondToken.IsCancellationRequested);
+        Assert.False(otherToken.IsCancellationRequested);
+
+        using var nextVisit = Start("draft-A");
+        first.Dispose();
+        var nextToken = Token(nextVisit);
+        Assert.False(nextToken.IsCancellationRequested);
+        await Cancel("draft-A");
+        Assert.True(nextToken.IsCancellationRequested);
+        Assert.False(otherToken.IsCancellationRequested);
+    }
+
+    [Fact]
     public async Task DistinguishesUnavailableSnapshotFromMetadataLengthAndChecksumCorruption()
     {
         var temporary = Directory.CreateTempSubdirectory("lc-attachment-integrity-");

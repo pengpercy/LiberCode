@@ -1,0 +1,55 @@
+using System.Text.Json;
+using LiberCode.Contracts;
+
+namespace LiberCode.Core.Persistence;
+
+public sealed partial class SqliteOrchestrationEngine
+{
+    /// <summary>Creates an empty, explicitly bound side history without touching the origin conversation.</summary>
+    public ThreadRecord? CreateLocalSideChat(string parentId, string projectId, string title, ModelSelection selection,
+        RuntimeMode runtime, InteractionMode interaction)
+    {
+        lock (_sync)
+        {
+            using var connection = OpenConnection();
+            connection.DefaultTimeout = 1;
+            using var transaction = connection.BeginTransaction(deferred: false);
+            if (LoadThreadInternal(connection, transaction, parentId) is not { } parent ||
+                parent.ThreadId != parentId || parent.ProjectId != projectId || parent.LocalSideChatParentId is not null ||
+                parent.RuntimeMode != runtime) return null;
+            using var scoped = connection.CreateCommand();
+            scoped.Transaction = transaction;
+            scoped.CommandText = """
+                SELECT 1 FROM threads t
+                LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+                LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+                WHERE t.thread_id = $parent AND COALESCE(u.is_archived,0) = 0
+                  AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.child_id = t.thread_id)
+                  AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value)
+                    THEN COALESCE(json_extract(p.value,'$.archived'),0) = 0
+                      AND COALESCE(json_extract(p.value,'$.remoteHost'),'') = '' ELSE 0 END;
+                """;
+            scoped.Parameters.AddWithValue("$parent", parentId);
+            if (scoped.ExecuteScalar() is null) return null;
+            var side = parent with
+            {
+                ThreadId = $"thread:{Guid.NewGuid():N}", LocalSideChatParentId = parentId, Title = title,
+                Status = ThreadStatus.Idle, Selection = selection, RuntimeMode = parent.RuntimeMode, InteractionMode = interaction,
+                UpdatedRelative = "刚刚", LastActivityAt = DateTimeOffset.UtcNow, IsPinned = false, IsSettled = false,
+                ImportedConversation = null, ForkedFrom = null, Turns = [], ParticipatingDrivers = [selection.Driver]
+            };
+            var json = JsonSerializer.Serialize(side, LiberCodeJsonContext.Default.ThreadRecord);
+            UpsertThreadInternal(connection, transaction, side, json);
+            AppendEventInternal(connection, transaction, side.ThreadId, "thread.created", json);
+            RebuildFtsInternal(connection, transaction, side);
+            scoped.CommandText = """
+                INSERT INTO thread_ui_state (thread_id, is_pinned, is_settled, is_archived, auto_settle, branch, worktree_path)
+                SELECT $side, 0, 0, 0, 1, branch, worktree_path FROM thread_ui_state WHERE thread_id = $parent;
+                """;
+            scoped.Parameters.AddWithValue("$side", side.ThreadId);
+            scoped.ExecuteNonQuery();
+            transaction.Commit();
+            return side;
+        }
+    }
+}

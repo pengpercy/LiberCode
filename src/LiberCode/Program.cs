@@ -63,15 +63,19 @@ sealed partial class Program
         {
             using var hangupRegistration = RegisterDesktopHangupHandler();
             AppDiagnostics.Phase("single-instance");
+            var startedUtc = DateTime.UtcNow;
             using var singleInstance = SingleInstanceGuard.Acquire();
+            var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase);
             if (!singleInstance.IsPrimaryInstance)
             {
                 AppDiagnostics.Event("process.secondary-instance");
+                if (!preview && DesktopInstanceActivation.Request())
+                    AppDiagnostics.Event("process.secondary-instance.activation-sent");
                 return;
             }
 
+            using var activation = !preview && OperatingSystem.IsLinux() ? new DesktopInstanceActivation(null, startedUtc) : null;
             AppDiagnostics.RecordPreviousDesktopRun();
-            var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase);
             if (OperatingSystem.IsMacOS() && args.Contains(MacAppUpdateInstaller.StartupArgument, StringComparer.Ordinal) &&
                 !MacAppUpdateInstaller.TryBeginStartup(args, AppVersionProvider.GetCurrentVersion(typeof(Program).Assembly)))
             {
@@ -80,7 +84,7 @@ sealed partial class Program
                 return;
             }
             AppDiagnostics.Phase("avalonia-runtime");
-            var exitCode = BuildAvaloniaApp(preview).StartWithClassicDesktopLifetime(args);
+            var exitCode = BuildAvaloniaApp(preview, activation: activation).StartWithClassicDesktopLifetime(args);
             Environment.ExitCode = exitCode;
             AppDiagnostics.Event("desktop.returned", value: exitCode);
         }
@@ -154,10 +158,14 @@ sealed partial class Program
 
     public static AppBuilder BuildAvaloniaApp() => BuildAvaloniaApp(false);
 
-    private static AppBuilder BuildAvaloniaApp(bool preview, ScheduledWorkerBootstrap? worker = null)
+    private static AppBuilder BuildAvaloniaApp(bool preview, ScheduledWorkerBootstrap? worker = null,
+        DesktopInstanceActivation? activation = null)
     {
         var windowsOptions = OperatingSystem.IsWindows() ? new Win32PlatformOptions() : null;
-        var builder = AppBuilder.Configure(() => new App { WindowsOptions = windowsOptions, IsPreview = preview, ScheduledWorker = worker });
+        var builder = AppBuilder.Configure(() => new App
+        {
+            WindowsOptions = windowsOptions, IsPreview = preview, ScheduledWorker = worker, InstanceActivation = activation
+        });
         // User systemd does not depend on DISPLAY, Wayland, portal or an open LiberCode window.
         if (worker is not null && OperatingSystem.IsLinux())
             return builder.UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = true });

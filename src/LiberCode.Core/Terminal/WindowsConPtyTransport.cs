@@ -22,10 +22,15 @@ internal sealed class WindowsConPtyTransport : ITerminalPtyTransport
 
     internal static bool IsAvailable => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
 
-    internal static ProcessStartInfo LocalShell(string directory)
+    internal static ProcessStartInfo LocalShell(string directory, string? configuredShell = null)
     {
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe")) { WorkingDirectory = directory };
-        start.ArgumentList.Add("/D"); // do not run registry AutoRun commands
+        var preferred = configuredShell?.Trim();
+        var executable = preferred is not null && !preferred.Any(char.IsControl) &&
+            Path.IsPathFullyQualified(preferred) && Path.GetExtension(preferred).Equals(".exe", StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(preferred) ? preferred : Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        var start = new ProcessStartInfo(executable) { WorkingDirectory = directory };
+        if (Path.GetFileName(executable).Equals("cmd.exe", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add("/D"); // do not run registry AutoRun commands
         return start;
     }
 

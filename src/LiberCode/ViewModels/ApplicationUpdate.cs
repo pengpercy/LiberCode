@@ -12,6 +12,9 @@ public sealed partial class MainWindowViewModel
 {
     private enum UpdatePhase { Idle, Checking, Current, Available, Downloading, Ready, Installing, CheckFailed, DownloadFailed }
     private const string AutoDownloadAppUpdatesKey = "appUpdates.autoDownload";
+    // The owner of this app process may turn off the entire built-in updater.
+    // Keep the existing background-only switch independent of this opt-out.
+    private readonly bool _appUpdatesDisabled = Environment.GetEnvironmentVariable("LIBERCODE_DISABLE_APP_UPDATES") == "1";
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan UpdateRetryInterval = TimeSpan.FromMinutes(2);
     private bool _backgroundUpdateRetryPending;
@@ -46,20 +49,22 @@ public sealed partial class MainWindowViewModel
     public string UpdateReleaseNotes => ReleaseNotesPresentation.VisibleMarkdown(_pendingUpdate?.ReleaseNotes ?? "");
     public bool UpdateMotionEnabled => _updateMotionEnabled ?? (!OperatingSystem.IsMacOS() || !MacAppearance.PrefersReducedMotion());
     public bool IsDownloadingUpdate => _updatePhase == UpdatePhase.Downloading;
+    private bool IsCancellingUpdateDownload => IsDownloadingUpdate && _updateDownload?.IsCancellationRequested == true;
+    private bool CanCancelUpdateDownload => IsDownloadingUpdate && _updateDownload is { IsCancellationRequested: false };
     public bool IsPreparingUpdate => IsDownloadingUpdate && _updateDownloadProgress <= 0;
     public bool ShowUpdateProgress => IsDownloadingUpdate && (_updateDownloadProgress > 0 || UpdateMotionEnabled);
     public bool ShowUpdatePulse => _updatePhase == UpdatePhase.Checking && UpdateMotionEnabled;
     public bool IsInstallingAppUpdate => _updatePhase == UpdatePhase.Installing;
     public bool CanPostponeUpdate => HasUpdateAvailable && !IsDownloadingUpdate && !IsInstallingAppUpdate;
     public bool ShowUpdateRetryCheck => UpdateHasVersion && _updatePhase == UpdatePhase.CheckFailed;
-    public bool UpdateCanDownload => _pendingUpdate is { } found && IsNewerPackage(found) && UpdateService.AllowsOfficialAsset(found) &&
+    public bool UpdateCanDownload => !_appUpdatesDisabled && _pendingUpdate is { } found && IsNewerPackage(found) && UpdateService.AllowsOfficialAsset(found) &&
         PendingPackage?.MatchesCurrentPlatform() == true &&
         _updatePhase is not (UpdatePhase.Downloading or UpdatePhase.Checking or UpdatePhase.Ready or UpdatePhase.Installing);
-    public bool UpdateCanOpenDownload => _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null &&
+    public bool UpdateCanOpenDownload => !_appUpdatesDisabled && _updatePhase == UpdatePhase.Ready && _downloadedUpdatePath is not null &&
         _pendingUpdate is { } found && IsNewerPackage(found) && PendingPackage?.MatchesCurrentPlatform() == true;
     public bool UpdateCanOpenInstallerManually => UpdateCanOpenDownload && InstalledMacTarget is not null;
     public bool UpdateCanOpenRelease => _pendingUpdate is { } available && UpdateService.AllowsOfficialReleasePage(available);
-    public bool UpdateCanCheck => _updatePhase is not (UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing);
+    public bool UpdateCanCheck => !_appUpdatesDisabled && _updatePhase is not (UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing);
     public double UpdateDownloadProgress => _updateDownloadProgress;
     public string UpdateProgressLabel => !IsDownloadingUpdate || IsPreparingUpdate ? "" : $"{(int)_updateDownloadProgress}%";
     public string UpdateDownloadLabel => UiText.T(_updatePhase == UpdatePhase.DownloadFailed || _updateOpenFailed ? "重新下载" : "下载更新");
@@ -70,6 +75,7 @@ public sealed partial class MainWindowViewModel
         : "有可用更新，点击查看详情");
     public string UpdatePillText => _updatePhase switch
     {
+        UpdatePhase.Downloading when IsCancellingUpdateDownload => UiText.T("正在取消下载…"),
         UpdatePhase.Downloading when !IsPreparingUpdate => $"↓ {UpdateProgressLabel}",
         UpdatePhase.Downloading => UiText.T("正在下载更新"),
         UpdatePhase.Ready => UiText.T("更新已就绪"),
@@ -77,7 +83,8 @@ public sealed partial class MainWindowViewModel
         _ => UiText.T("发现新版本") + " · " + AvailableUpdateVersion
     };
 
-    public string UpdateStatusText => UiText.T(_updateInstallNotice ?? (_updateOpenFailed ? "暂时无法打开下载文件，可重试或前往发布页。"
+    public string UpdateStatusText => _appUpdatesDisabled ? UiText.T("当前已禁用应用更新。")
+        : UiText.T(_updateInstallNotice ?? (_updateOpenFailed ? "暂时无法打开下载文件，可重试或前往发布页。"
         : _updatePhase switch
         {
             UpdatePhase.Idle => "尚未检查软件更新。",
@@ -87,6 +94,7 @@ public sealed partial class MainWindowViewModel
                 !UpdateService.TryReadSha256(candidate.Digest, out _) => "这个安装包没有可验证的摘要。请前往官方发布页手动下载。",
             UpdatePhase.Available when !UpdateCanDownload => "发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。",
             UpdatePhase.Available => "有稳定版可用，下载不会中断当前工作。",
+            UpdatePhase.Downloading when IsCancellingUpdateDownload => "正在取消下载…",
             UpdatePhase.Downloading => _updateDownloadProgress >= 99 ? "正在验证下载…" : "正在下载更新，你可以继续使用 LiberCode。",
             UpdatePhase.Ready when InstalledMacTarget is not null => "下载已验证。安装时会退出并重新打开 LiberCode。",
             UpdatePhase.Ready when MayOpenMacDiskImage => "下载已验证。请打开安装包，按 macOS 提示完成安装。",
@@ -124,14 +132,16 @@ public sealed partial class MainWindowViewModel
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) : null;
 
     private bool HasWorkBlockingUpdate => _liveRuns.Count != 0 || _simulatedRuns.Count != 0 ||
-        _creatingThread || _savingComposerQueue;
+        _creatingThread || _composerDraftOperations.HasOutstandingExclusive;
+
+    public bool CanChangeAutomaticUpdatePreference => !_appUpdatesDisabled;
 
     public bool AutomaticallyDownloadAppUpdates
     {
         get => _automaticallyDownloadAppUpdates;
         set
         {
-            if (_automaticallyDownloadAppUpdates == value) return;
+            if (!CanChangeAutomaticUpdatePreference || _automaticallyDownloadAppUpdates == value) return;
             if (PersistentEngine is { } store)
             {
                 try { store.WriteSetting(AutoDownloadAppUpdatesKey, value ? "true" : "false"); }
@@ -144,9 +154,12 @@ public sealed partial class MainWindowViewModel
 
     internal void StartBackgroundUpdater()
     {
-        if (_updateTimer is not null || PersistentEngine is null || IsImportedPreview || _hostLifetime.IsCancellationRequested ||
-            Environment.GetEnvironmentVariable("LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES") == "1") return;
+        if (_updateTimer is not null || PersistentEngine is null || IsImportedPreview || _hostLifetime.IsCancellationRequested)
+            return;
+        // The saved preference remains visible even while policy forbids scheduling.
         LoadUpdatePreferences();
+        if (_appUpdatesDisabled || Environment.GetEnvironmentVariable("LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES") == "1")
+            return;
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         _updateTimer.Tick += OnBackgroundUpdateTick;
         _updateTimer.Start();
@@ -260,8 +273,13 @@ public sealed partial class MainWindowViewModel
             {
                 AppDiagnostics.Event("update.cache_verified");
                 _updateDownloadProgress = 100;
+                // The verifier already accepts SHA-256's case-insensitive
+                // spelling; that alone does not identify a different package.
                 var notice = previousUpdate is { MatchedAsset: { } previousAsset } &&
-                    previousUpdate.TagName == update.TagName && previousAsset == update.MatchedAsset &&
+                    update.MatchedAsset is { } currentAsset && previousUpdate.TagName == update.TagName &&
+                    previousAsset.Name == currentAsset.Name && previousAsset.DownloadUrl == currentAsset.DownloadUrl &&
+                    previousAsset.Size == currentAsset.Size &&
+                    string.Equals(previousAsset.Digest, currentAsset.Digest, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(previousDownload, _downloadedUpdatePath, StringComparison.Ordinal)
                     ? previousInstallNotice : null;
                 if (HasRecentInstallAttempt(_downloadedUpdatePath, update))
@@ -280,15 +298,28 @@ public sealed partial class MainWindowViewModel
         catch (Exception exception)
         {
             AppDiagnostics.Event("update.check_failed", exception);
-            // Keep the previously offered candidate, and don't surface URL,
-            // exception text or a modal when a background refresh fails.
+            // Keep a previously offered candidate, but a failed feed must
+            // not bypass the same local package verification as a good feed.
+            string? verifiedDownload = null;
+            if (previousDownload is not null && previousUpdate is not null)
+            {
+                try
+                {
+                    var verified = await FindVerifiedCachedUpdateAsync(previousUpdate, _hostLifetime.Token);
+                    if (string.Equals(verified, previousDownload, StringComparison.Ordinal))
+                        verifiedDownload = previousDownload;
+                }
+                catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return; }
+            }
+            if (_hostLifetime.IsCancellationRequested) return;
             _pendingUpdate = previousUpdate;
-            _downloadedUpdatePath = previousDownload;
-            var notice = previousDownload is null ? null : previousInstallNotice;
-            if (notice == PreviousInstallAttemptNotice && previousDownload is not null &&
-                !HasRecentInstallAttempt(previousDownload, previousUpdate))
+            _downloadedUpdatePath = verifiedDownload;
+            _updateDownloadProgress = verifiedDownload is not null ? 100 : 0;
+            var notice = verifiedDownload is null ? null : previousInstallNotice;
+            if (notice == PreviousInstallAttemptNotice && verifiedDownload is not null &&
+                !HasRecentInstallAttempt(verifiedDownload, previousUpdate))
                 notice = null;
-            var failurePhase = previousDownload is not null ? UpdatePhase.Ready
+            var failurePhase = verifiedDownload is not null ? UpdatePhase.Ready
                 : automatic && previousUpdate is not null ? UpdatePhase.Available : UpdatePhase.CheckFailed;
             SetUpdatePresentation(failurePhase, notice);
             if (automatic && mayRetry && _updateTimer is { } backgroundTimer && IsTransientUpdateCheckFailure(exception))
@@ -366,11 +397,17 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsDownloadingUpdate))]
+    [RelayCommand(CanExecute = nameof(CanCancelUpdateDownload))]
     private void CancelUpdateDownload()
     {
+        if (!CanCancelUpdateDownload || _updateDownload is not { } download) return;
         _cancelledUpdateTag = _pendingUpdate?.TagName;
-        _updateDownload?.Cancel();
+        download.Cancel();
+        // Keep the transfer busy until it actually finishes, but acknowledge
+        // cancellation immediately and prevent another cancel or download.
+        OnPropertyChanged(nameof(UpdateStatusText));
+        OnPropertyChanged(nameof(UpdatePillText));
+        CancelUpdateDownloadCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]

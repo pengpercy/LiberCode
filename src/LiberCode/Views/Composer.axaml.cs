@@ -40,6 +40,9 @@ public partial class Composer : UserControl
     internal Func<Key, bool>? NavigateTimelinePage { get; set; }
 
     internal void FocusEditor() => MessageInput.Focus();
+
+    internal bool TryFocusEditorPreservingSelection() =>
+        MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled && MessageInput.Focus();
     internal void FocusModelEffort()
     {
         if (DataContext is not MainWindowViewModel workspace) return;
@@ -81,13 +84,19 @@ public partial class Composer : UserControl
         return true;
     }
 
-    internal void FocusEditorAtEnd()
+    internal void FocusEditorAtEnd() => FocusEditorAtEndCore();
+
+    internal bool TryFocusEditorForTimelineTyping() =>
+        MessageInput.IsEffectivelyVisible && !ImeOwnsEditorKey(Key.None) && FocusEditorAtEndCore();
+
+    private bool FocusEditorAtEndCore()
     {
-        if (!MessageInput.Focus()) return;
+        if (!MessageInput.Focus()) return false;
         var end = MessageInput.Text?.Length ?? 0;
         MessageInput.CaretIndex = end;
         MessageInput.SelectionStart = end;
         MessageInput.SelectionEnd = end;
+        return true;
     }
 
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
@@ -226,7 +235,8 @@ public partial class Composer : UserControl
                 break;
             case ComposerEnterAction.Send:
                 if (ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
-                    workspace.CanWriteMainConversation, workspace.HasProviderQuestion, workspace.IsActiveThreadStopping, routeEnabled: true))
+                    workspace.CanWriteMainConversation, workspace.HasProviderQuestion,
+                    workspace.IsActiveThreadStopping && !workspace.CanQueueOrdinarySendWhileStopping, routeEnabled: true))
                     workspace.SendPromptCommand.Execute(null);
                 args.Handled = true;
                 break;

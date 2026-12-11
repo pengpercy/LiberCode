@@ -52,6 +52,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshPendingHandoffPresentation()
     {
+        OnPropertyChanged(nameof(OffersCodexManualResume));
         var revision = ++_handoffPresentationRevision;
         var thread = ActiveThread;
         var target = CurrentSelection();

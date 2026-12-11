@@ -19,6 +19,25 @@ public sealed class HostPressureMonitorTests
     }
 
     [Fact]
+    public void BackwardClockDoesNotKeepHysteresisFromAPreviousFutureSample()
+    {
+        var monitor = new HostPressureMonitor();
+        const string severe = Header + "cpu-pressure 70\nidle 0.02\nmemory-pressure 11\nio-pressure 36\ndisk 960000 20000000\n";
+        const string recovering = Header + "cpu-pressure 40\nidle 0.15\nmemory-pressure 6\nio-pressure 20\ndisk 1100000 20000000\n";
+        const HostPressureKind all = HostPressureKind.Cpu | HostPressureKind.Memory | HostPressureKind.Io | HostPressureKind.Disk;
+
+        Assert.Equal(all, monitor.ApplySample(severe, Start.AddSeconds(20)));
+        Assert.Equal(all, monitor.ApplySample(recovering, Start.AddSeconds(21)));
+        Assert.True(monitor.ApplySample(recovering, Start) == HostPressureKind.None,
+            "Clock correction must not keep an earlier future pressure warning latched.");
+
+        Assert.Equal(HostPressureKind.Memory, monitor.ApplySample(Header + "memory-pressure 11\n", Start.AddSeconds(1)));
+        Assert.Equal(HostPressureKind.Memory, monitor.ApplySample(recovering, Start.AddSeconds(2)));
+        Assert.Equal(HostPressureKind.None, monitor.ApplySample(recovering, Start));
+        Assert.Equal(all, monitor.ApplySample(severe, Start.AddSeconds(-1)));
+    }
+
+    [Fact]
     public void LoadWithoutBusyCpusIsNotSevere()
     {
         var monitor = new HostPressureMonitor();

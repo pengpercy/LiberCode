@@ -386,6 +386,9 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 var approvalWriteUncertain = false;
                 JsonElement initialResult = default;
                 var searchInput = new AcpToolSearchInput();
+                var openTools = new Dictionary<string, ProviderStreamEvent>(StringComparer.Ordinal);
+                var terminalTools = new HashSet<string>(StringComparer.Ordinal);
+                const int MaximumTerminalToolIds = 4096;
                 while (await output.ReadAsync(cancellationToken) is { } line)
                 {
                     if (approvalWriteUncertain) cancellationToken.ThrowIfCancellationRequested();
@@ -482,7 +485,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                             ? AntigravityUsageLimit.ReadTerminal(Kind, root.Field("result").Text("stopReason"),
                                 antigravityOutcome, DateTimeOffset.UtcNow)
                             : null;
-                        yield return responseError.ValueKind != JsonValueKind.Undefined
+                        ProviderStreamEvent terminal = responseError.ValueKind != JsonValueKind.Undefined
                             ? new(ProviderStreamEventKind.Error, registryLimit is null
                                 ? responseError.Text("message") ?? "ACP 未正常完成轮次。" : "Mistral Vibe 已达到用量限制。",
                                 UsageLimit: registryLimit)
@@ -491,6 +494,10 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                                 : usageLimit is not null
                                     ? new(ProviderStreamEventKind.Error, "Antigravity 已达到用量限制。", UsageLimit: usageLimit)
                                     : new(ProviderStreamEventKind.Completed, "");
+                        if (terminal.Kind == ProviderStreamEventKind.Error)
+                            foreach (var tool in FailedOpenTools(openTools, cancellationToken)) yield return tool;
+                        cancellationToken.ThrowIfCancellationRequested();
+                        yield return terminal;
                         yield break;
                     }
                     // Only notifications in this prompt's session belong to the
@@ -500,7 +507,23 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     followUp?.ObserveProgress(root);
                     if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId &&
                         ParseAcpNotificationLine(line, searchInput, Kind) is { } evt)
+                    {
+                        if (evt.ActivityId is { Length: > 0 and <= 512 } toolId && !toolId.Any(char.IsControl))
+                        {
+                            if (evt.Kind == ProviderStreamEventKind.ToolCallCompleted)
+                            {
+                                openTools.Remove(toolId);
+                                if (terminalTools.Count < MaximumTerminalToolIds)
+                                    terminalTools.Add(toolId);
+                            }
+                            else if (evt.Kind == ProviderStreamEventKind.ToolCallStarted && openTools.Count < 128 &&
+                                terminalTools.Count < MaximumTerminalToolIds && !terminalTools.Contains(toolId))
+                                // Retain known terminal IDs until the stream ends. Once the
+                                // bound is reached, don't guess about earlier untracked IDs.
+                                openTools.TryAdd(toolId, evt);
+                        }
                         yield return evt;
+                    }
                 }
 
                 await proc.WaitForExitAsync(cancellationToken);
@@ -508,6 +531,8 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                     psi.Environment.TryGetValue("HOME", out var home) ? home : null,
                     psi.Environment.TryGetValue("USERPROFILE", out var userProfile) ? userProfile : null);
+                foreach (var tool in FailedOpenTools(openTools, cancellationToken)) yield return tool;
+                cancellationToken.ThrowIfCancellationRequested();
                 yield return new ProviderStreamEvent(ProviderStreamEventKind.Error,
                     $"ACP 在返回提示结果前退出（{proc.ExitCode}）。{error}");
             }
@@ -516,6 +541,16 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 followUp?.Dispose();
                 ProviderProcess.Stop(proc);
             }
+        }
+    }
+
+    private static IEnumerable<ProviderStreamEvent> FailedOpenTools(Dictionary<string, ProviderStreamEvent> openTools,
+        CancellationToken cancellationToken)
+    {
+        foreach (var tool in openTools.Values)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return tool with { Kind = ProviderStreamEventKind.ToolCallCompleted, ToolFailed = true };
         }
     }
 
@@ -970,11 +1005,18 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, ttxt.GetString() ?? string.Empty);
                 }
 
-                if (kind == "tool_call" && update.TryGetProperty("title", out var title))
+                // This is a passive label only. Never interpret arguments or claim a rendered page.
+                var canonicalKiroLabel = (kind is "tool_call" or "tool_call_update") && driver == ProviderDriverKind.Kiro &&
+                    WorkField("toolCallId") is { Length: > 0 and <= 512 } &&
+                    update.Field("_meta").Field("kiro").Text("serverName") == "t3-code" &&
+                    update.Field("rawInput").Text("tool_id") == "t3-code::html_render"
+                    ? "t3-code.html_render" : null;
+                if (kind == "tool_call" && (canonicalKiroLabel is not null || WorkField("title") is not null))
                 {
                     if (WorkField("kind") == "search")
                         searchInput?.Observe(update.Field("rawInput"), WorkField("toolCallId"), completed: false);
-                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, title.GetString() ?? "tool", title.GetString(),
+                    var title = canonicalKiroLabel ?? WorkField("title");
+                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, title ?? "tool", title,
                         ActivityId: WorkField("toolCallId"), Activity: WorkKind());
                 }
 
@@ -999,10 +1041,14 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     var exit = driver == ProviderDriverKind.Antigravity && status.GetString() == "completed" &&
                         WorkField("kind") == "execute" && WorkField("toolCallId") is { Length: > 0 and <= 512 }
                         ? update.Field("rawOutput").Field("exit_code") : default;
-                    var nonzeroExit = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var exitCode) && exitCode != 0;
-                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, WorkField("title") ?? "",
-                        Detail: searchOutput ?? commandOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
-                        ToolFailed: status.GetString() is "failed" or "cancelled" || nonzeroExit);
+                    int? commandExitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var exitCode)
+                        ? exitCode : null;
+                    return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallCompleted, canonicalKiroLabel ?? WorkField("title") ?? "",
+                        ToolName: canonicalKiroLabel, Detail: searchOutput ?? commandOutput, ActivityId: WorkField("toolCallId"), Activity: WorkKind(),
+                        ToolFailed: status.GetString() is "failed" or "cancelled" || commandExitCode is not null and not 0)
+                    {
+                        CommandExitCode = commandExitCode,
+                    };
                 }
 
                 string? WorkField(string name) => update.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String

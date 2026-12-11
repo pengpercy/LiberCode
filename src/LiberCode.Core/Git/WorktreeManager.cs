@@ -3,10 +3,12 @@ using LiberCode.Core.Projects;
 namespace LiberCode.Core.Git;
 
 public enum WorktreeDiscoveryFailure { NotARepository, Unavailable }
+internal enum WorktreeRemovalStatus { Refused, Removed, ModifiedOrUntracked }
 
 public sealed record WorktreeCreationResult(bool Success, string WorktreePath, string BranchName, string? ErrorMessage = null)
 {
     public WorktreeDiscoveryFailure? DiscoveryFailure { get; init; }
+    public string? ConflictingBranch { get; init; }
 }
 
 public sealed class WorktreeManager(ProjectMachine? machine = null)
@@ -21,7 +23,18 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         new Dictionary<string, string>(StringComparer.Ordinal) { ["GIT_OPTIONAL_LOCKS"] = "0" };
 
     public Task<IReadOnlyList<GitWorktreeEntry>> ListAsync(string repoRoot, CancellationToken ct = default) =>
-        _git.ListWorktreesAsync(repoRoot, ct);
+        _git.ListCurrentWorktreesAsync(repoRoot, ct);
+
+    public async Task<IReadOnlyList<GitWorktreeEntry>> ListForSettingsAsync(string repoRoot, CancellationToken ct)
+    {
+        if (_machine.IsRemote) return await _git.ListWorktreesAsync(repoRoot, ct);
+        var omitted = new List<GitWorktreeEntry>();
+        var current = await _git.ListCurrentWorktreesAsync(repoRoot, ct, omitted);
+        // Confirmed missing branches remain visible for recovery, without an openable checkout path.
+        var missing = ProjectCheckoutPresentation.ForSettings(omitted, isRemote: false)
+            .Where(entry => entry.Path.Length == 0);
+        return [.. current, .. missing];
+    }
 
     internal const string MissingBaseMessage =
         "The worktree base is unavailable. Choose an existing branch, tag, or commit and try again.";
@@ -85,11 +98,38 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
             var repositoryDirectory = _machine.Resolve(repository, root);
             targetPath = _machine.Resolve($"{branchSlug}-{Guid.NewGuid().ToString("N")[..16]}", repositoryDirectory);
         }
+        if (!existingBranch)
+        {
+            const string heads = "refs/heads/";
+            var slash = safeBranch.IndexOf('/');
+            var top = slash < 0 ? safeBranch : safeBranch[..slash];
+            var local = await ReadGitAsync(gitRoot,
+                ["for-each-ref", "--sort=refname", "--format=%(refname)", heads + top], ct);
+            if (local.ExitCode != 0)
+                return new(false, targetPath, safeBranch, "Could not verify whether the requested Git branch exists.");
+            var conflicting = local.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(name => name.TrimEnd('\r'))
+                .Where(name => name.StartsWith(heads, StringComparison.Ordinal) && !name.Any(char.IsControl))
+                .Select(name => name[heads.Length..])
+                .FirstOrDefault(name => name.Length > 0 && (name == safeBranch ||
+                    name.StartsWith(safeBranch + "/", StringComparison.Ordinal) ||
+                    safeBranch.StartsWith(name + "/", StringComparison.Ordinal)));
+            if (conflicting is not null)
+            {
+                var message = conflicting == safeBranch
+                    ? $"Branch \"{safeBranch}\" already exists. Choose another name."
+                    : $"Branch \"{safeBranch}\" conflicts with local branch \"{conflicting}\". Choose another name.";
+                return new(false, targetPath, safeBranch, message) { ConflictingBranch = conflicting };
+            }
+        }
         await _machine.EnsureWorkspacePathAsync(root, targetPath, ct);
         if ((await _machine.EntryAsync(targetPath, ct)).Exists)
             return new(false, targetPath, safeBranch, $"The checkout path is occupied: {targetPath}");
         if (existingBranch)
             baseRef = safeBranch;
+        else if (baseRef == "-")
+            // Git's worktree checkout shorthand is not a revision for
+            // rev-parse and show. Resolve the same previous checkout in both.
+            baseRef = "@{-1}";
         var expectedTip = await ResolveCommitAsync(gitRoot, baseRef ?? "HEAD", ct);
         if (expectedTip is null)
             return new(false, targetPath, safeBranch, MissingBaseMessage);
@@ -103,15 +143,21 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 return new(false, targetPath, safeBranch, patternFile.StdErr.Trim());
             patterns = patternFile.StdOut;
         }
-        await _machine.MakeDirectoryAsync(root, ct);
         var args = new List<string> { "worktree", "add" };
         if (patterns is not null) args.Add("--no-checkout");
         if (existingBranch)
         {
             var registered = await _git.ListWorktreesAsync(gitRoot, ct);
             foreach (var entry in registered.Where(entry => entry.Branch == safeBranch))
-                if (!_machine.SamePath(entry.Path, targetPath) || await _machine.DirectoryExistsAsync(entry.Path, ct))
-                    return new(false, targetPath, safeBranch, $"Branch {safeBranch} is already checked out.");
+            {
+                var present = await _machine.DirectoryExistsAsync(entry.Path, ct);
+                if (!present && _machine.SamePath(entry.Path, targetPath)) continue;
+                var primary = present && await IsPrimaryCheckoutAsync(gitRoot, entry.Path, ct);
+                return new(false, targetPath, safeBranch, primary
+                    ? $"Branch \"{safeBranch}\" is already checked out in the main repository."
+                    : present ? $"Branch \"{safeBranch}\" is already checked out in another worktree."
+                    : $"Branch \"{safeBranch}\" is still registered to another worktree.");
+            }
             if (registered.Any(entry => _machine.SamePath(entry.Path, targetPath) && entry.Branch == safeBranch))
                 args.Add("--force");
         }
@@ -122,6 +168,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         if (!string.IsNullOrWhiteSpace(baseRef))
             args.Add(baseRef);
 
+        await _machine.MakeDirectoryAsync(root, ct);
         var (code, _, stderr) = await RunGitAsync(gitRoot, args, ct);
         // A failed add does not prove which process owns a newly observed
         // registration. Do not remove anything until our own add has succeeded.
@@ -178,10 +225,30 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                     await ResolveCommitAsync(targetPath, "HEAD", cleanup.Token) != expectedTip ||
                     await LocalCleanupBlockerAsync(targetPath, safeBranch, [], cleanup.Token, protectHiddenLocalFiles: true) is not null)
                     return;
-                if (await RemoveWorktreeCoreAsync(gitRoot, targetPath, force: false, cleanup.Token) && !existingBranch)
+                if (await RemoveWorktreeCoreAsync(gitRoot, targetPath, force: false, cleanup.Token) == WorktreeRemovalStatus.Removed &&
+                    !existingBranch)
                     await DeleteNewBranchCoreAsync(gitRoot, safeBranch, expectedTip, cleanup.Token);
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
+        }
+    }
+
+    private async Task<bool> IsPrimaryCheckoutAsync(string repository, string checkout, CancellationToken token)
+    {
+        try
+        {
+            if (await _git.GetCommonGitDirectoryAsync(repository, token) is not { } expectedCommon)
+                return false;
+            var result = await ReadGitAsync(checkout,
+                ["rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir"], token);
+            var paths = result.StdOut.TrimEnd('\r', '\n').Split('\n').Select(path => path.TrimEnd('\r')).ToArray();
+            return result.ExitCode == 0 && paths.Length == 2 && paths.All(_machine.IsAbsolute) &&
+                _machine.SamePath(paths[0], paths[1]) && _machine.SamePath(paths[0], expectedCommon);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is (IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception))
+        {
+            return false;
         }
     }
 
@@ -238,6 +305,44 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return result.ExitCode == 0 ? result.StdOut.Trim() : null;
     }
 
+    public async Task<string?> ResolveWorktreeBaseCommitAsync(string repository, string reference, CancellationToken ct)
+    {
+        // Prefer a revision Git already understands. The fallback is for visible short names
+        // from an exact, unique ref in an alternate namespace, not revision expressions.
+        var env = new Dictionary<string, string>
+        {
+            ["GIT_OPTIONAL_LOCKS"] = "0",
+            ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = ""
+        };
+        async Task<string?> ResolveAsync(string name)
+        {
+            var result = await _machine.RunAsync(repository, "git",
+                ["rev-parse", "--verify", "--end-of-options", name + "^{commit}"], ct, environment: env);
+            var id = result.StdOut.TrimEnd('\r', '\n');
+            return result.ExitCode == 0 && IsObjectId(id) ? id : null;
+        }
+        static bool IsObjectId(string value) => value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
+
+        if (string.IsNullOrWhiteSpace(reference) || reference.Any(char.IsControl)) return null;
+        if (await ResolveAsync(reference == "-" ? "@{-1}" : reference) is { } exact) return exact;
+        if (reference.StartsWith("refs/", StringComparison.Ordinal) || reference.StartsWith('-') ||
+            IsObjectId(reference) || reference == "HEAD") return null;
+        var validName = await _machine.RunAsync(repository, "git",
+            ["check-ref-format", "refs/heads/" + reference], ct, environment: env);
+        if (validName.ExitCode != 0) return null;
+
+        var listed = await _machine.RunAsync(repository, "git", ["for-each-ref", "--format=%(refname)"], ct,
+            environment: env);
+        if (listed.ExitCode != 0) return null;
+        var suffix = "/" + reference;
+        var matches = listed.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(name => name.TrimEnd('\r'))
+            .Where(name => name.StartsWith("refs/", StringComparison.Ordinal) &&
+                name.EndsWith(suffix, StringComparison.Ordinal) && !name.Any(char.IsControl))
+            .Take(2).ToArray();
+        return matches.Length == 1 ? await ResolveAsync(matches[0]) : null;
+    }
+
     internal async Task<bool> IsNestedPathUnoccupiedAsync(string repository, string commit,
         string relative, CancellationToken token)
     {
@@ -269,12 +374,24 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
     {
         var current = await RunGitAsync(checkout, ["symbolic-ref", "--quiet", "--short", "HEAD"], ct);
         if (current.ExitCode != 0 || current.StdOut.Trim() != branch) return $"Unexpected branch in {checkout}.";
+        // Even status with optional writes disabled can run clean filters.
+        // Treat a writer's per-checkout index lock as a busy checkout.
+        var indexLocation = await ReadGitAsync(checkout, ["rev-parse", "--path-format=absolute", "--git-path", "index"], ct);
+        var indexPath = indexLocation.StdOut.TrimEnd('\r', '\n');
+        if (indexLocation.ExitCode != 0 || !_machine.IsAbsolute(indexPath) || indexPath.Any(char.IsControl))
+            return $"Could not verify the Git index: {checkout}";
+        if ((await _machine.EntryAsync(indexPath + ".lock", ct)).Exists)
+            return $"The Git index is locked: {checkout}";
         string[] paths = ["--", ".", .. nestedCheckouts.Select(path => ":(exclude,literal)" + path)];
         if (!_machine.IsRemote && await LocalSubmoduleCleanupBlockerAsync(checkout, paths, ct) is { } submodule)
             return submodule;
         var status = await ReadGitAsync(checkout, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none",
             .. paths], ct);
-        if (status.ExitCode != 0 || status.StdOut.Length != 0) return $"The worktree contains local changes: {checkout}";
+        if (status.ExitCode != 0) return $"Could not inspect local changes: {checkout}";
+        if (status.StdOut.Length != 0)
+            return CountPorcelainChanges(status.StdOut) is { } files
+                ? $"Has uncommitted changes ({files} {(files == 1 ? "file" : "files")}): {checkout}"
+                : $"The worktree contains local changes: {checkout}";
         if (!protectHiddenLocalFiles) return null;
 
         // Git status and even non-forced worktree remove can both overlook
@@ -325,6 +442,26 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return null;
     }
 
+    private static int? CountPorcelainChanges(string raw)
+    {
+        // Porcelain v1 -z emits one status/path record per change,
+        // plus the source path of a rename or copy as its own NUL field.
+        if (raw.Length == 0 || raw.Length > 2 * 1024 * 1024 || raw[^1] != '\0') return null;
+        const string codes = " MADRCUT?!";
+        var entries = raw.Split('\0');
+        var count = 0;
+        for (var i = 0; i < entries.Length - 1; i++)
+        {
+            var entry = entries[i];
+            if (entry.Length < 4 || entry[2] != ' ' || !codes.Contains(entry[0]) || !codes.Contains(entry[1]))
+                return null;
+            if (entry[0] is 'R' or 'C' || entry[1] is 'R' or 'C')
+                if (++i >= entries.Length - 1 || entries[i].Length == 0) return null;
+            count++;
+        }
+        return count;
+    }
+
     private async Task<string?> LocalSubmoduleCleanupBlockerAsync(string checkout, string[] paths, CancellationToken ct)
     {
         var index = await ReadGitAsync(checkout, ["ls-files", "--stage", "-z", .. paths], ct);
@@ -345,7 +482,31 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
                 (entry.IsDirectory && Directory.EnumerateFileSystemEntries(path).Any()))
                 return $"The worktree contains a populated submodule: {checkout}";
         }
-        return null;
+        if (inspected == 0) return null;
+
+        // A normal submodule deinit empties its checkout but retains the
+        // repository inside this worktree's Git directory. Removing the
+        // worktree would discard those local refs even when git status is clean.
+        var metadata = await ReadGitAsync(checkout,
+            ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-path", "modules"], ct);
+        var locations = metadata.StdOut.TrimEnd('\r', '\n').Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        if (metadata.ExitCode != 0 || locations.Length != 2 ||
+            locations.Any(path => !_machine.IsAbsolute(path) || path.Any(char.IsControl)) ||
+            !_machine.SamePath(locations[1], _machine.Resolve("modules", locations[0])))
+            return $"Could not inspect retained submodule metadata: {checkout}";
+
+        var modules = await _machine.EntryAsync(locations[1], ct);
+        if (modules.Link is not null || modules.IsFile)
+            return $"Could not inspect retained submodule metadata: {checkout}";
+        try
+        {
+            return modules.IsDirectory && Directory.EnumerateFileSystemEntries(locations[1]).Any()
+                ? $"The worktree retains deinitialized submodule history: {checkout}" : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return $"Could not inspect retained submodule metadata: {checkout}";
+        }
     }
 
     private bool TryResolveIndexPath(string checkout, string relative, out string resolved)
@@ -386,15 +547,64 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         RemoveValidatedWorktreeAsync(repoRoot, worktreePath, force, null, ct);
 
     internal async Task<bool> RemoveValidatedWorktreeAsync(string repoRoot, string worktreePath, bool force,
-        Func<CancellationToken, Task<bool>>? validateBeforeGit, CancellationToken ct)
+        Func<CancellationToken, Task<bool>>? validateBeforeGit, CancellationToken ct) =>
+        await RemoveValidatedWorktreeWithStatusAsync(repoRoot, worktreePath, force, validateBeforeGit, ct) ==
+            WorktreeRemovalStatus.Removed;
+
+    internal async Task<WorktreeRemovalStatus> RemoveValidatedWorktreeWithStatusAsync(
+        string repoRoot, string worktreePath, bool force, Func<CancellationToken, Task<bool>>? validateBeforeGit, CancellationToken ct)
     {
         var admission = await AdmitMutationAsync(repoRoot, ct);
         using var mutation = admission.Lease;
-        if (!admission.Allowed) return false;
+        if (!admission.Allowed) return WorktreeRemovalStatus.Refused;
         ct.ThrowIfCancellationRequested();
-        if (validateBeforeGit is not null && !await validateBeforeGit(ct)) return false;
+        if (!await IsRegisteredCheckoutForRemovalAsync(repoRoot, worktreePath, ct)) return WorktreeRemovalStatus.Refused;
+        // A Git process launched inside the target can hold its directory open.
+        // Move only the command's cwd, not the caller's, to a verified checkout
+        // of this repository before asking Git to unregister the original path.
+        var removalDirectory = repoRoot;
+        if (_machine.Contains(worktreePath, repoRoot) ||
+            await _git.GetRepositoryRootAsync(repoRoot, ct) is { } discoveredRoot &&
+            _machine.Contains(worktreePath, discoveredRoot))
+        {
+            var outside = (await _git.ListCurrentWorktreesAsync(repoRoot, ct))
+                .FirstOrDefault(entry => !_machine.Contains(worktreePath, entry.Path));
+            if (outside is not null)
+                removalDirectory = outside.Path;
+            else
+            {
+                // A bare primary is also a valid anchor, but is omitted from the
+                // current-checkout display list. Require its registered path to
+                // equal the independently resolved common directory.
+                var common = await _git.GetCommonGitDirectoryAsync(repoRoot, ct);
+                if (common is null || _machine.Contains(worktreePath, common) ||
+                    !(await _git.ListWorktreesAsync(repoRoot, ct)).Any(entry => _machine.SamePath(entry.Path, common)))
+                    return WorktreeRemovalStatus.Refused;
+                removalDirectory = common;
+            }
+            if (!await IsRegisteredCheckoutForRemovalAsync(removalDirectory, worktreePath, ct))
+                return WorktreeRemovalStatus.Refused;
+        }
+        if (validateBeforeGit is not null && !await validateBeforeGit(ct)) return WorktreeRemovalStatus.Refused;
         ct.ThrowIfCancellationRequested();
-        return await RemoveWorktreeCoreAsync(repoRoot, worktreePath, force, ct);
+        return await RemoveWorktreeCoreAsync(removalDirectory, worktreePath, force, ct);
+    }
+
+    private async Task<bool> IsRegisteredCheckoutForRemovalAsync(string repository, string checkout, CancellationToken token)
+    {
+        if (!_machine.IsAbsolute(checkout)) return false;
+        if (!(await _git.ListWorktreesAsync(repository, token)).Any(entry => _machine.SamePath(entry.Path, checkout)))
+            return false;
+        var target = await _machine.EntryAsync(checkout, token);
+        if (target.Link is not null) return false;
+        // A missing checkout may still legitimately own a stale registration.
+        if (!target.Exists) return true;
+        if (!target.IsDirectory || await _git.GetRepositoryRootAsync(checkout, token) is not { } root ||
+            !_machine.SamePath(root, checkout))
+            return false;
+        var expected = await _git.GetCommonGitDirectoryAsync(repository, token);
+        var actual = await _git.GetCommonGitDirectoryAsync(checkout, token);
+        return expected is not null && actual is not null && _machine.SamePath(expected, actual);
     }
 
     private static bool IsWindowsDeviceName(string name) =>
@@ -402,13 +612,18 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         name.Length == 4 && (name.StartsWith("com", StringComparison.Ordinal) || name.StartsWith("lpt", StringComparison.Ordinal)) &&
         name[3] is >= '1' and <= '9';
 
-    private async Task<bool> RemoveWorktreeCoreAsync(string repoRoot, string worktreePath, bool force, CancellationToken ct)
+    private async Task<WorktreeRemovalStatus> RemoveWorktreeCoreAsync(string repoRoot, string worktreePath, bool force, CancellationToken ct)
     {
         var args = force
             ? new[] { "worktree", "remove", "--force", "--", worktreePath }
             : new[] { "worktree", "remove", "--", worktreePath };
-        var (code, _, _) = await RunGitAsync(repoRoot, args, ct);
-        return code == 0;
+        var (code, _, error) = await _machine.RunAsync(repoRoot, "git", args, ct, environment:
+            new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" });
+        if (code == 0) return WorktreeRemovalStatus.Removed;
+        if (!force && error.Split('\n').Any(line => line.StartsWith("fatal: ", StringComparison.Ordinal) &&
+            line.TrimEnd('\r').EndsWith(" contains modified or untracked files, use --force to delete it", StringComparison.Ordinal)))
+            return WorktreeRemovalStatus.ModifiedOrUntracked;
+        return WorktreeRemovalStatus.Refused;
     }
 
     private async Task<(bool Allowed, IDisposable? Lease)> AdmitMutationAsync(string repository, CancellationToken token)

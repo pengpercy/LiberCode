@@ -30,7 +30,15 @@ internal static class ProviderAttachmentInput
             json.WriteStartArray("content");
             var attachments = request.Attachments ?? [];
             var prompt = ClaudePrompt(request.Prompt, request.Selection.Effort);
-            WriteText(json, WithFilePaths(prompt, attachments.Where(item => !item.IsImage)));
+            var includeSkillFileContext = request.Selection.Driver == ProviderDriverKind.Claude &&
+                request.ClaudeSkillAttachmentContext && request.Launch?.Remote is null && request.TrailingCommandText is not null;
+            // The first block of a split skill input is context, not the
+            // trailing native slash command. Preserve its prior effort prefix.
+            if (includeSkillFileContext && request.Selection.Effort.Equals("ultrathink", StringComparison.OrdinalIgnoreCase) &&
+                ComposerSlashCommands.TryParseLeading(prompt, out _))
+                prompt = "Ultrathink:\n" + prompt;
+            var files = attachments.Where(item => !item.IsImage).ToArray();
+            WriteText(json, WithFilePaths(prompt, files));
             foreach (var image in attachments.Where(item => item.IsImage))
             {
                 json.WriteStartObject();
@@ -43,7 +51,7 @@ internal static class ProviderAttachmentInput
                 json.WriteEndObject();
             }
             if (request.TrailingCommandText is { } command)
-                WriteText(json, command);
+                WriteText(json, includeSkillFileContext ? WithFilePaths(command, files) : command);
             json.WriteEndArray();
             json.WriteEndObject();
             json.WriteEndObject();

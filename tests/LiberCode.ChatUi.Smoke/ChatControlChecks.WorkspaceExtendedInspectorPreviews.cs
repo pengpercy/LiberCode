@@ -103,6 +103,12 @@ internal static partial class ChatControlChecks
                     """));
             var csv = Path.Combine(root, "two.csv");
             File.WriteAllText(csv, "name,count\nAda,1\nGrace,2\n");
+            var mixedTar = Path.Combine(root, "mixed.tar");
+            var gzipTar = Path.Combine(root, "backup.gz");
+            var gzipPlain = Path.Combine(root, "notes.gz");
+            File.WriteAllBytes(mixedTar, LiberCode.TestFixtures.LocalTarFixture.Mixed());
+            File.WriteAllBytes(gzipTar, LiberCode.TestFixtures.LocalTarFixture.GzipTar());
+            File.WriteAllBytes(gzipPlain, LiberCode.TestFixtures.LocalTarFixture.GzipNonTar());
             store.WriteSetting("project.location:extended-preview", root);
             var thread = store.CreateThread("extended-preview", "Fixture", "Extended preview", Selection);
             vm = new MainWindowViewModel(store) { ActiveThread = thread };
@@ -113,7 +119,10 @@ internal static partial class ChatControlChecks
             var odpChip = Chip(odp);
             var epubChip = Chip(epub);
             var csvChip = Chip(csv);
-            var links = new StackPanel { Children = { rtfChip, odsChip, odtChip, odpChip, epubChip, csvChip } };
+            var tarChip = Chip(mixedTar);
+            var gzipTarChip = Chip(gzipTar);
+            var gzipPlainChip = Chip(gzipPlain);
+            var links = new StackPanel { Children = { rtfChip, odsChip, odtChip, odpChip, epubChip, csvChip, tarChip, gzipTarChip, gzipPlainChip } };
             var host = new Grid { ColumnDefinitions = new("250,*"), Children = { links, inspector } };
             Grid.SetColumn(inspector, 1);
             window = new Window { Width = 950, Height = 550, Content = host, DataContext = vm };
@@ -168,6 +177,43 @@ internal static partial class ChatControlChecks
                     status.Contains("2 行 · 2 列 ·", StringComparison.Ordinal)) && status.EndsWith(" B", StringComparison.Ordinal) &&
                 vm.InspectorFileLines.Any(row => row.Text.Contains("Grace", StringComparison.Ordinal)),
                 "actual CSV preview shows non-header row and column counts plus size");
+            var filesBefore = Directory.GetFiles(root).Order(StringComparer.Ordinal).ToArray();
+            var members = inspector.FindControl<ListBox>("InspectorArchiveMembers");
+            var entryText = inspector.FindControl<SelectableTextBlock>("InspectorArchiveEntryText");
+            var entryStatus = inspector.FindControl<TextBlock>("InspectorArchiveEntryStatus");
+            OpenArchive(tarChip, ["before.txt", "large.txt", "empty.txt", "large-link.txt", "after.txt"]);
+            SelectArchiveEntry(0);
+            Require(entryText?.Text == "before", "the native inspector reads the first TAR member without extraction");
+            SelectArchiveEntry(1);
+            Require(string.IsNullOrEmpty(entryText?.Text) && entryStatus?.Text is ("Archive entry is too large to preview." or "归档条目过大，无法预览。"),
+                "the oversized TAR member cannot render");
+            SelectArchiveEntry(2);
+            Require(string.IsNullOrEmpty(entryText?.Text) && entryStatus?.Text is ("Empty archive entry." or "空归档条目。"),
+                "the empty TAR member is not mistaken for a missing payload");
+            SelectArchiveEntry(3);
+            Require(string.IsNullOrEmpty(entryText?.Text) && entryStatus?.Text is ("Archive entry is too large to preview." or "归档条目过大，无法预览。"),
+                "the linked oversized TAR member has the same budget");
+            SelectArchiveEntry(4);
+            Require(entryText?.Text == "after", "later TAR entries still open after an oversized member");
+            OpenArchive(gzipTarChip, ["notes.txt"]);
+            Require(string.IsNullOrEmpty(entryText?.Text), "switching archive clears the previous member text");
+            SelectArchiveEntry(0);
+            Require(entryText?.Text == "hi\n", "a valid TAR header inside a plain .gz selects TAR member preview");
+            OpenArchive(gzipPlainChip, ["notes"]);
+            Require(string.IsNullOrEmpty(entryText?.Text) && Directory.GetFiles(root).Order(StringComparer.Ordinal).SequenceEqual(filesBefore),
+                "gzip lookalike uses a plain member and no file is extracted");
+
+            void OpenArchive(InlineFileChip chip, string[] expected)
+            {
+                Click(window!, (Button)chip.Content!);
+                bool IsCurrentArchive() => vm.ActiveInspectorFile?.FullPath == chip.File?.FullPath &&
+                    members is { IsEffectivelyVisible: true } && members.Items.Select(row =>
+                        (string?)row?.GetType().GetProperty("Path")?.GetValue(row)).SequenceEqual(expected);
+                for (var i = 0; i < 100 && !IsCurrentArchive(); i++) Pump(25);
+                Require(IsCurrentArchive(), "the real Files inspector lists the bounded TAR/GZIP archive members");
+            }
+
+            void SelectArchiveEntry(int index) { members!.SelectedIndex = index; Pump(30); }
             Console.WriteLine("T3 rich previews: native RTF and ODT styles, saved ODS value, visible ODP layers and EPUB spine order.");
         }
         finally

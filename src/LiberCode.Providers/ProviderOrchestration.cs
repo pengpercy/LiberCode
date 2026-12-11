@@ -12,7 +12,17 @@ public sealed record ProviderOrchestrator(string Command, [property: System.Text
     internal static string Encode(string value) => JsonSerializer.Serialize(value, LiberCodeJsonContext.Default.String);
 }
 
-public sealed record ProviderSubagentUpdate(string Id, string? Title, string? Model, ThreadStatus Status, string? Detail, bool IsStart = false);
+public sealed record ProviderSubagentUpdate(string Id, string? Title, string? Model, ThreadStatus Status, string? Detail, bool IsStart = false)
+{
+    internal string? ReasoningEffort { get; init; }
+
+    /// <summary>Display metadata only: child reasoning choices do not come from the parent turn.</summary>
+    public ModelSelection ProjectSelection(ModelSelection parent) => parent with
+    {
+        ModelId = Model ?? parent.ModelId,
+        Effort = parent.Driver == ProviderDriverKind.Codex ? ReasoningEffort ?? "" : parent.Effort
+    };
+}
 
 internal static class ProviderOrchestrationEvents
 {
@@ -66,15 +76,18 @@ internal static class ProviderOrchestrationEvents
             var states = Field(item, "agents_states");
             if (states.ValueKind != JsonValueKind.Object) states = Field(item, "agentsStates");
             var tool = Text(item, "tool");
-            var title = tool is "spawnAgent" or "spawn_agent" ? Text(item, "prompt")?.Split('\n', 2)[0] : null;
+            var spawning = tool is "spawnAgent" or "spawn_agent";
+            var title = spawning ? Text(item, "prompt")?.Split('\n', 2)[0] : null;
             var model = Text(item, "model");
+            var effort = spawning ? ReadCodexChildEffort(item) : null;
             if (states.ValueKind == JsonValueKind.Object && states.EnumerateObject().Any())
-                return states.EnumerateObject().Select(state => Agent(state.Name, title, model, Status(Text(state.Value, "status")), Text(state.Value, "message"))).ToArray();
+                return states.EnumerateObject().Select(state => Agent(state.Name, title, model,
+                    Status(Text(state.Value, "status")), Text(state.Value, "message"), effort: effort)).ToArray();
             var receivers = Field(item, "receiver_thread_ids");
             if (receivers.ValueKind != JsonValueKind.Array) receivers = Field(item, "receiverThreadIds");
-            if ((tool is "spawnAgent" or "spawn_agent") && receivers.ValueKind == JsonValueKind.Array)
+            if (spawning && receivers.ValueKind == JsonValueKind.Array)
                 return receivers.EnumerateArray().Where(id => id.ValueKind == JsonValueKind.String)
-                    .Select(id => Agent(id.GetString()!, title, model, ThreadStatus.Preparing, null)).ToArray();
+                    .Select(id => Agent(id.GetString()!, title, model, ThreadStatus.Preparing, null, effort: effort)).ToArray();
             return [];
         }
         catch (JsonException) { return []; }
@@ -90,9 +103,17 @@ internal static class ProviderOrchestrationEvents
         catch (JsonException) { return false; }
     }
 
-    private static ProviderStreamEvent Agent(string id, string? title, string? model, ThreadStatus state, string? detail, bool isStart = false) =>
+    private static string? ReadCodexChildEffort(JsonElement item) =>
+        Text(item, "reasoningEffort", "reasoning_effort") is { } value &&
+        value is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max" ? value : null;
+
+    private static ProviderStreamEvent Agent(string id, string? title, string? model, ThreadStatus state, string? detail,
+        bool isStart = false, string? effort = null) =>
         new(ProviderStreamEventKind.Subagent, "", Subagent: new(id,
-            title is { Length: > 100 } ? title[..100] : title, string.IsNullOrWhiteSpace(model) ? null : model, state, detail, isStart));
+            title is { Length: > 100 } ? title[..100] : title, string.IsNullOrWhiteSpace(model) ? null : model, state, detail, isStart)
+        {
+            ReasoningEffort = effort
+        });
 
     private static ThreadStatus Status(string? state) => state switch
     {

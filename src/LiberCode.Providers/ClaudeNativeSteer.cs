@@ -12,6 +12,8 @@ internal sealed class ClaudeNativeSteer
     private readonly Queue<string> _accepted = new();
     private readonly HashSet<string> _approvalIds = new(StringComparer.Ordinal);
     private Pending? _pending;
+    private ModelSetting? _modelSetting;
+    private bool _mutableSettingsTouched;
     private string? _session;
     private bool _proven;
     private bool _terminal;
@@ -21,6 +23,7 @@ internal sealed class ClaudeNativeSteer
     public string PromptUuid { get; } = Guid.NewGuid().ToString("D");
 
     public string? ProvenSession { get { lock (_gate) return !_terminal && _proven ? _session : null; } }
+    public bool MutableSettingsTouched { get { lock (_gate) return _mutableSettingsTouched; } }
 
     public bool Observe(string line, JsonElement frame, bool child, string? session)
     {
@@ -36,6 +39,17 @@ internal sealed class ClaudeNativeSteer
                 _approvalIds.Remove(cancelled);
 
             var frameSession = frame.Text("session_id");
+            var frameOwner = frame.Field("session_id");
+            if (type == "control_response" && _modelSetting is { Dispatched: true } setting &&
+                _proven && _session == setting.Session && session == setting.Session &&
+                (frameOwner.ValueKind == JsonValueKind.Undefined ||
+                 frameOwner.ValueKind == JsonValueKind.String && frameSession == setting.Session))
+            {
+                var response = frame.Field("response");
+                if (response.Text("request_id") == setting.Id && response.Text("subtype") is "success" or "error")
+                    setting.Receipt.TrySetResult(response.Text("subtype") == "success");
+            }
+
             if (session is not null && ProviderOrchestrationEvents.IsSessionId(frameSession) && frameSession == session)
             {
                 _session = session;
@@ -87,6 +101,7 @@ internal sealed class ClaudeNativeSteer
             if (type == "result")
             {
                 _terminal = true;
+                _modelSetting?.Receipt.TrySetResult(null);
                 _pending?.Receipt.TrySetResult(new(null));
             }
             return false;
@@ -144,8 +159,46 @@ internal sealed class ClaudeNativeSteer
         lock (_gate) _approvalIds.Remove(id);
     }
 
+    private async Task<bool?> ApplySettingAsync(NativeSteerRequest request, ClaudeTurnInput input,
+        string payload, Func<bool> providerStillOwnsTurn, CancellationToken token)
+    {
+        var setting = new ModelSetting(Guid.NewGuid().ToString("D"), request.ThreadId);
+        lock (_gate)
+        {
+            if (!CanChangeSettings(request, setting.Session) || _modelSetting is not null) return null;
+            _modelSetting = setting;
+        }
+        try
+        {
+            await input.SendAsync("{\"type\":\"control_request\",\"request_id\":" + Quote(setting.Id) +
+                ",\"request\":" + payload + "}", token, mayWrite: () =>
+            {
+                // The read pump takes its owner lock first. Keep that order and
+                // check again under the same write semaphore as the control frame.
+                if (!providerStillOwnsTurn() || request.HasLiveLease?.Invoke() != true) return false;
+                lock (_gate)
+                {
+                    if (!CanChangeSettings(request, setting.Session) || !ReferenceEquals(_modelSetting, setting)) return false;
+                    setting.Dispatched = true;
+                    _mutableSettingsTouched = true;
+                    return true;
+                }
+            });
+            return setting.Dispatched ? await setting.Receipt.Task.WaitAsync(token) : null;
+        }
+        finally
+        {
+            lock (_gate)
+                if (ReferenceEquals(_modelSetting, setting)) _modelSetting = null;
+        }
+    }
+
+    private bool CanChangeSettings(NativeSteerRequest request, string session) =>
+        !_terminal && _proven && _session == session && request.ExpectedTurnId == PromptUuid &&
+        _pending is not { Accepted: false } && !_holdUntil.HasValue && _approvalIds.Count == 0;
+
     public async ValueTask<NativeSteerReceipt> SendAsync(NativeSteerRequest request, ClaudeTurnInput input,
-        CancellationToken wireLifetime, CancellationToken caller)
+        CancellationToken wireLifetime, CancellationToken caller, Func<bool> providerStillOwnsTurn)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(wireLifetime, caller);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -154,14 +207,35 @@ internal sealed class ClaudeNativeSteer
         var previousCrossed = false;
         var previousNotice = false;
         var attempted = false;
+        var switchesModel = request.RequestedClaudeSelection is not null;
+        NativeSteerReceipt NotDelivered() => new(null, Rejected: !switchesModel || !MutableSettingsTouched);
         try
         {
+            if (request.RequestedClaudeSelection is { } selection)
+            {
+                var model = ProviderSetup.ClaudeWireModel(selection);
+                var effort = ProviderSetup.ClaudeWireEffort(selection.Effort, selection.ModelId);
+                if (string.IsNullOrWhiteSpace(model) || model.Length > 160 || model.Any(char.IsControl) ||
+                    effort is not ("" or "low" or "medium" or "high" or "xhigh" or "max") ||
+                    selection.ServiceTier is not (null or "fast" or "standard"))
+                    return new(null, Rejected: true);
+                // Keep the fixed wire shape usable with reflection-free Native AOT.
+                var flags = "{\"effortLevel\":" + (effort.Length == 0 ? "null" : Quote(effort)) +
+                    ",\"fastMode\":" + (selection.ServiceTier is null ? "null" : selection.ServiceTier == "fast" ? "true" : "false") +
+                    ",\"ultracode\":" + (selection.Ultracode is { } enabled ? enabled ? "true" : "false" : "null") + "}";
+                if (await ApplySettingAsync(request, input, "{\"subtype\":\"set_model\",\"model\":" + Quote(model) + "}",
+                    providerStillOwnsTurn, timeout.Token) != true ||
+                    await ApplySettingAsync(request, input, "{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}",
+                        providerStillOwnsTurn, timeout.Token) != true)
+                    return NotDelivered();
+            }
+
             string? session;
             lock (_gate)
             {
                 if (_terminal || !_proven || _session != request.ThreadId || request.ExpectedTurnId != PromptUuid ||
                     _pending is { Accepted: false } || _holdUntil.HasValue || _approvalIds.Count != 0)
-                    return new(null, Rejected: true);
+                    return new(null, Rejected: !switchesModel || !_mutableSettingsTouched);
                 previous = _pending;
                 previousCrossed = _crossed;
                 previousNotice = _shownSpanNotice;
@@ -175,6 +249,7 @@ internal sealed class ClaudeNativeSteer
                 Quote(request.Text) + "}}";
             await input.SendAsync(frame, timeout.Token, mayWrite: () =>
             {
+                if (switchesModel && (!providerStillOwnsTurn() || request.HasLiveLease?.Invoke() != true)) return false;
                 lock (_gate)
                 {
                     if (_terminal || _approvalIds.Count != 0 || !ReferenceEquals(_pending, offered)) return false;
@@ -186,15 +261,20 @@ internal sealed class ClaudeNativeSteer
             if (!attempted)
             {
                 RestorePrevious();
-                return new(null, Rejected: true);
+                return NotDelivered();
             }
-            return await offered.Receipt.Task.WaitAsync(timeout.Token);
+            var receipt = await offered.Receipt.Task.WaitAsync(timeout.Token);
+            return switchesModel && receipt.Rejected ? new(null) : receipt;
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or InvalidOperationException)
         {
-            if (offered?.Receipt.Task.IsCompletedSuccessfully == true) return await offered.Receipt.Task;
+            if (offered?.Receipt.Task.IsCompletedSuccessfully == true)
+            {
+                var receipt = await offered.Receipt.Task;
+                return switchesModel && receipt.Rejected ? new(null) : receipt;
+            }
             if (!attempted) RestorePrevious();
-            return attempted ? new(null) : new(null, Rejected: true);
+            return attempted ? new(null) : NotDelivered();
         }
 
         void RestorePrevious()
@@ -214,6 +294,7 @@ internal sealed class ClaudeNativeSteer
         lock (_gate)
         {
             _terminal = true;
+            _modelSetting?.Receipt.TrySetResult(null);
             _pending?.Receipt.TrySetResult(new(null));
         }
     }
@@ -238,6 +319,14 @@ internal sealed class ClaudeNativeSteer
         frame.Text("user_message_uuid") == id ||
         frame.Field("user_message_uuids") is { ValueKind: JsonValueKind.Array } ids &&
         ids.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.GetString() == id);
+
+    private sealed class ModelSetting(string id, string session)
+    {
+        public string Id { get; } = id;
+        public string Session { get; } = session;
+        public bool Dispatched { get; set; }
+        public TaskCompletionSource<bool?> Receipt { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     private sealed class Pending(string uuid, string previousUuid)
     {

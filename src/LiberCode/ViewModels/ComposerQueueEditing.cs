@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Data.Common;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 
@@ -15,8 +16,31 @@ public sealed partial class MainWindowViewModel
     private static readonly ComposerDraftWriteGuard MissingQueuedEditDraft = new(null, null, null);
     private bool _queueEditDraftChanged;
     [ObservableProperty] private string _queuedEditText = "";
+    [ObservableProperty] private ModelSelection? _queuedEditSelection;
+    [ObservableProperty] private ProjectModelOption? _queuedEditRouteChoice;
+    [ObservableProperty] private IReadOnlyList<ProjectModelOption> _queuedEditRouteChoices = [];
+    partial void OnQueuedEditRouteChoiceChanged(ProjectModelOption? value) => QueuedEditSelection = value?.Selection;
     public bool IsEditingQueuedPrompt => _queueEdit is { } edit && ActiveThread?.ThreadId == edit.ThreadId;
     public string QueueHeaderLabel => TimelineWorkText.Format("排队消息（{0}）", QueuedPrompts.Count);
+
+    private IReadOnlyList<ProjectModelOption> ReadQueuedEditRouteChoices(string threadId)
+    {
+        var result = new List<ProjectModelOption> { new(UiText.T("保留排队消息的原模型"), null) };
+        if (Threads.FirstOrDefault(t => t.ThreadId == threadId) is not { } thread) return result;
+        var project = Projects.FirstOrDefault(p => p.Id == thread.ProjectId);
+        foreach (var provider in ProvidersForProject(project).Where(p => HasUsablePickerModels(p) &&
+            !ComposerModelOptionPolicy.RequiresLiveOptions(p.Driver) && !IsProjectProviderDisabled(thread.ProjectId, p.InstanceId)))
+        foreach (var model in provider.Models)
+        foreach (var effort in model.EffortLevels.Prepend(model.DefaultEffort).Distinct(StringComparer.Ordinal))
+        foreach (var tier in new string?[] { null }.Concat(model.ServiceTiers?.Select(item => item.Id) ?? []).Distinct(StringComparer.Ordinal))
+        {
+            var target = new ModelSelection(provider.InstanceId, provider.Driver, model.Id, effort, tier);
+            if (ComposerModelOptionPolicy.ValidateCatalogSelection(target, model, restore: false) == target)
+                result.Add(new(string.Join(" · ", new[] { provider.DisplayName, provider.InstanceId, model.Label,
+                    effort.Length == 0 ? null : UiText.T(effort), tier is null ? null : UiText.T(tier) }.OfType<string>()), target));
+        }
+        return result.DistinctBy(choice => choice.Selection).ToArray();
+    }
 
     private void OpenQueuedPromptEditor(string threadId, QueuedPrompt prompt)
     {
@@ -27,6 +51,9 @@ public sealed partial class MainWindowViewModel
         PropertyChanged += TrackQueuedEditDraftProperty;
         Attachments.CollectionChanged += TrackQueuedEditDraftAttachments;
         QueuedEditText = prompt.Text;
+        QueuedEditRouteChoices = ReadQueuedEditRouteChoices(threadId);
+        QueuedEditRouteChoice = QueuedEditRouteChoices[0];
+        QueuedEditSelection = null;
         OnPropertyChanged(nameof(IsEditingQueuedPrompt));
     }
 
@@ -37,13 +64,16 @@ public sealed partial class MainWindowViewModel
         Attachments.CollectionChanged -= TrackQueuedEditDraftAttachments;
         _queueEdit = null;
         QueuedEditText = "";
+        QueuedEditRouteChoice = null;
+        QueuedEditSelection = null;
+        QueuedEditRouteChoices = [];
         OnPropertyChanged(nameof(IsEditingQueuedPrompt));
     }
 
     [RelayCommand]
     private void SaveQueuedPromptEdit()
     {
-        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit || _savingComposerQueue) return;
+        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit || IsSavingCurrentComposerQueue) return;
         var index = QueuedPrompts.IndexOf(edit.Prompt);
         if (index < 0)
         {
@@ -57,8 +87,17 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("请检查排队消息内容或长度，编辑尚未保存。");
             return;
         }
+        var target = QueuedEditSelection;
+        if (target is not null && !ReadQueuedEditRouteChoices(edit.ThreadId).Any(choice => choice.Selection == target))
+        {
+            AttachmentFeedback = UiText.T("所选提供方、模型或选项已不可用，未保存编辑。");
+            return;
+        }
+        var original = ToStoredPrompt(edit.ThreadId, edit.Prompt);
+        if (original.ReplyTurnId is null && edit.Prompt.SavedQueueReplyKey is { } saved)
+            original = original with { ReplyTurnId = saved };
         if (PersistentEngine is { } store &&
-            !SaveComposerQueueChange(() => store.TryEditComposerPromptText(ToStoredPrompt(edit.ThreadId, edit.Prompt), text)))
+            !SaveComposerQueueChange(() => store.TryEditComposerPrompt(original, text, target)))
         {
             AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
             return;
@@ -66,13 +105,48 @@ public sealed partial class MainWindowViewModel
         var reviewCommand = StoredComposerPrompt.RequiresCommandReview(text);
         QueuedPrompts[index] = edit.Prompt with
         {
-            // Text changes can't grant a new provider action or change model, identity or ceilings.
-            Submission = edit.Prompt.Submission with { Text = text, Actions = [] },
+            // This changes only the explicit route and text, never authority, identity or attachments.
+            Selection = target ?? edit.Prompt.Selection,
+            Submission = edit.Prompt.Submission with
+            {
+                Text = text, ProviderId = target?.InstanceId ?? edit.Prompt.Submission.ProviderId, Actions = []
+            },
             NeedsContentReview = reviewCommand
         };
         CancelQueuedPromptEdit();
         AttachmentFeedback = "";
         NotifyQueue();
+    }
+
+    internal bool TryStashQueuedPromptEdit()
+    {
+        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit || ComposerStashBlocked ||
+            PersistentEngine is not { } store || edit.Prompt.Submission.ComposerQueueId is not { } id ||
+            edit.Prompt.Submission.ThreadDelivery is not null || !_queues.TryGetValue(edit.ThreadId, out var queue) ||
+            !queue.Contains(edit.Prompt))
+            return false;
+
+        // Stash is not a send: preserve the edited text exactly, including indent.
+        var body = QueuedEditText;
+        var expected = ToStoredPrompt(edit.ThreadId, edit.Prompt) with { Id = id };
+        if (expected.ReplyTurnId is null && edit.Prompt.SavedQueueReplyKey is { } savedReply)
+            expected = expected with { ReplyTurnId = savedReply };
+        if (expected.Attachments?.Length != edit.Prompt.Submission.Attachments.Count ||
+            (string.IsNullOrWhiteSpace(body) && expected.ReplyTurnId is null && expected.Attachments is not { Length: > 0 }) ||
+            !ComposerSubmissionValidator.ValidateProviderTurn(body, edit.Prompt.Submission.ReplyTo).CanDispatch)
+        {
+            AttachmentFeedback = UiText.T("请检查排队消息内容或长度，编辑尚未保存。");
+            return false;
+        }
+
+        if (!SaveComposerQueueChange(() => store.TryMoveEditedComposerPromptToStash(expected, body))) return false;
+        // End editing before removing the item so the ordinary queue refresh
+        // cannot treat this intentional move as an expired edit to recover.
+        CancelQueuedPromptEdit();
+        queue.Remove(edit.Prompt);
+        AttachmentFeedback = UiText.T("提示词已暂存。输入框为空时再次使用暂存命令即可取回。");
+        NotifyQueue();
+        return true;
     }
 
     [RelayCommand]
@@ -112,7 +186,7 @@ public sealed partial class MainWindowViewModel
         if (!ReferenceEquals(_queueEdit, edit)) return;
         var text = QueuedEditText;
         var canKeep = edit.EmptyDraft && !_queueEditDraftChanged && edit.Visit == _composerDraftVisit &&
-            !_savingComposerQueue && CanRecoverQueuedEditToEmptyDraft(edit.ThreadId) &&
+            !IsSavingCurrentComposerQueue && CanRecoverQueuedEditToEmptyDraft(edit.ThreadId) &&
             _queues.TryGetValue(edit.ThreadId, out var queue) && !queue.Any(prompt => prompt.Id == edit.Prompt.Id) &&
             !string.IsNullOrWhiteSpace(text) && text != edit.Prompt.Text &&
             !StoredComposerPrompt.RequiresCommandReview(text.TrimStart()) &&

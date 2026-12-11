@@ -10,8 +10,12 @@ public sealed record OrchestratorScope(ThreadRecord Parent, string RunId, string
 
 /// <summary>Model-facing orchestration tools bound to one host-owned provider run.</summary>
 public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, DelegationCoordinator delegations,
-    Func<IReadOnlyList<ProviderInstanceInfo>> providerCatalog, OrchestratorScope scope, ThreadCommunicationTools? communication = null)
+    Func<IReadOnlyList<ProviderInstanceInfo>> providerCatalog, OrchestratorScope scope, ThreadCommunicationTools? communication = null,
+    IReadOnlyList<ModelFavorite>? modelFavorites = null)
 {
+    private const int CatalogModelLimit = 8;
+    private readonly HashSet<ModelFavorite> _catalogFavorites = (modelFavorites ?? []).ToHashSet();
+
     public Task ServeStdioAsync(TextReader input, TextWriter output, CancellationToken ct = default) =>
         ServeStdioAsync(input, output, HandleJsonRpcLineAsync, ct);
 
@@ -90,7 +94,31 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
     }
 
     private static string ToolError(string id, string message) =>
-        Result(id, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":" + Quote(message) + "}]}");
+        Result(id, "{\"isError\":true,\"content\":[{\"type\":\"text\",\"text\":" + Quote(BoundPublicError(message)) + "}]}");
+
+    private static string BoundPublicError(string message)
+    {
+        const int limit = 1000;
+        if (message.Length <= limit) return message;
+        var length = 0;
+        var count = 0;
+        foreach (var rune in message.EnumerateRunes())
+        {
+            if (count++ == limit) return message[..length];
+            length += rune.Utf16SequenceLength;
+        }
+        return message;
+    }
+
+    private IReadOnlyList<ProviderInstanceInfo> ReadProviderCatalog()
+    {
+        try { return providerCatalog(); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException)
+        {
+            // Catalog implementation errors are not authored tool rejections.
+            throw new IOException("Could not read the configured provider catalog.", ex);
+        }
+    }
 
     internal bool IncludesCommunication => communication is not null;
 
@@ -196,7 +224,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         var providerId = Text(target, "providerInstanceId");
         var driver = Text(target, "driverKind") ?? Text(args, "driver");
         var requestedModel = Text(target, "model") ?? Text(args, "model");
-        var providers = providerCatalog();
+        var providers = ReadProviderCatalog();
         var provider = providerId is not null ? providers.FirstOrDefault(item => item.InstanceId == providerId)
             : driver is not null && (Enum.TryParse<ProviderDriverKind>(driver, true, out var kind) ||
                 driver == "claudeAgent" && (kind = ProviderDriverKind.Claude) == ProviderDriverKind.Claude)
@@ -291,25 +319,29 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         {
             writer.WriteStartObject();
             writer.WriteStartArray("providers");
-            foreach (var provider in providerCatalog())
+            foreach (var provider in ReadProviderCatalog())
             {
-                var omitted = 0;
-                var visible = provider.Models;
-                if (terms.Length > 0)
+                var providerNames = FoldCatalogText(string.Join(' ', provider.InstanceId, provider.DisplayName,
+                    ModelPickerSearch.DriverId(provider.Driver)));
+                var providerOnly = AllTermsIn(providerNames);
+                IReadOnlyList<ModelDescriptor> visible;
+                int omitted;
+                if (providerOnly)
                 {
-                    const int queryLimit = 8;
-                    var providerNames = FoldCatalogText(string.Join(' ', provider.InstanceId, provider.DisplayName,
-                        ModelPickerSearch.DriverId(provider.Driver)));
-                    var providerOnly = AllTermsIn(providerNames);
+                    visible = CatalogOverview(provider);
+                    omitted = provider.Models.Count - visible.Count;
+                }
+                else
+                {
                     bool Matches(ModelDescriptor model)
                     {
                         var modelText = FoldCatalogText(string.Join(' ', model.Id, model.Label,
                             model.ShortName, model.SubProvider, string.Join(' ', model.Aliases ?? [])));
                         return AllTermsIn(providerNames + " " + modelText);
                     }
-                    var matches = providerOnly ? provider.Models : provider.Models.Where(Matches).ToArray();
-                    visible = matches.Where(model => !providerOnly || !model.IsLegacy).Take(queryLimit).ToArray();
-                    omitted = matches.Count - visible.Count;
+                    var matches = provider.Models.Where(Matches).ToArray();
+                    visible = matches.Take(CatalogModelLimit).ToArray();
+                    omitted = matches.Length - visible.Count;
                 }
                 var payload = JsonSerializer.SerializeToElement(provider with { Models = visible, Configuration = null },
                     LiberCodeJsonContext.Default.ProviderInstanceInfo);
@@ -333,6 +365,17 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
         return Encoding.UTF8.GetString(buffer.ToArray());
 
         bool AllTermsIn(string fields) => terms.All(term => fields.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private IReadOnlyList<ModelDescriptor> CatalogOverview(ProviderInstanceInfo provider)
+    {
+        var parent = scope.Parent.Selection;
+        var head = provider.Models.Where(model => !model.IsLegacy).DistinctBy(model => model.Id, StringComparer.Ordinal)
+            .Take(CatalogModelLimit).Select(model => model.Id).ToHashSet(StringComparer.Ordinal);
+        return provider.Models.Where(model => head.Contains(model.Id) ||
+            ModelFavoriteCatalog.IsFavorite(_catalogFavorites, provider, model) ||
+            provider.InstanceId == parent.InstanceId && provider.Driver == parent.Driver && model.Id == parent.ModelId)
+            .DistinctBy(model => model.Id, StringComparer.Ordinal).ToArray();
     }
 
     private static void WriteCapabilityModels(Utf8JsonWriter writer, JsonElement serialized,
@@ -359,6 +402,16 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
                 writer.WriteEndArray();
                 if (effort.Contains(descriptor.DefaultEffort, StringComparer.Ordinal))
                     writer.WriteString("default", descriptor.DefaultEffort);
+                writer.WriteEndObject();
+            }
+            if (descriptor.SupportsFastMode)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("id", "fastMode");
+                writer.WriteStartArray("values");
+                writer.WriteBooleanValue(false);
+                writer.WriteBooleanValue(true);
+                writer.WriteEndArray();
                 writer.WriteEndObject();
             }
             writer.WriteEndArray();
@@ -389,7 +442,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
     private static string? Text(JsonElement elem, string prop) => Field(elem, prop) is { ValueKind: JsonValueKind.String } item ? item.GetString() : null;
     private static string Quote(string value) => JsonSerializer.Serialize(value, LiberCodeJsonContext.Default.String);
     private static string Result(string id, string body) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + body + "}";
-    private static string Error(string id, int code, string message) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(message) + "}}";
+    private static string Error(string id, int code, string message) => "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(BoundPublicError(message)) + "}}";
 
     private const string ThreadTools = """
         {"name":"t3_thread_list","description":"Find existing conversations. Defaults to the current project.","inputSchema":{"type":"object","properties":{"maxResponseBytes":{"type":"integer","minimum":4096,"maximum":30000},"projectId":{"type":"string"},"allProjects":{"type":"boolean"},"snoozed":{"type":"boolean"},"titleContains":{"type":"string"},"statuses":{"type":"array","items":{"type":"string"}},"includeSubagents":{"type":"boolean"},"settled":{"type":"boolean"},"cursor":{"type":"integer"},"limit":{"type":"integer"}}}},
@@ -400,7 +453,7 @@ public sealed partial class OrchestratorMcpServer(IOrchestrationEngine engine, D
 
     private const string Tools = """
         {"tools":[
-          {"name":"orchestrator_capabilities","description":"List configured LiberCode providers and models. Optionally filter by model or provider name.","inputSchema":{"type":"object","properties":{"search":{"type":"string","maxLength":256}}}},
+          {"name":"orchestrator_capabilities","description":"List configured providers and a short model overview. Use search to find models not shown.","inputSchema":{"type":"object","properties":{"search":{"type":"string","maxLength":256}}}},
           {"name":"delegate_task","description":"Start a child agent in this thread's project. Async completion wakes this thread. Wait only when the current turn needs the result.","inputSchema":{"type":"object","required":["task"],"properties":{"task":{"type":"string"},"title":{"type":"string"},"role":{"type":"string","enum":["implementation","research","review","design","test","general"]},"target":{"type":"object","properties":{"providerInstanceId":{"type":"string"},"model":{"type":"string"}}},"clientRequestId":{"type":"string"},"mode":{"enum":["async","wait"]},"timeoutMs":{"type":"number","maximum":45000},"isolation":{"enum":["shared","worktree"]},"runtimeMode":{"enum":["inherit","approval-required","auto-accept-edits","auto","full-access"]},"interactionMode":{"enum":["inherit","default","plan"]}}}},
           {"name":"task_status","description":"Read a child agent's task status.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"}}}},
           {"name":"task_cancel","description":"Stop a delegated child and its descendants.","inputSchema":{"type":"object","required":["taskId"],"properties":{"taskId":{"type":"string"},"reason":{"type":"string"}}}},

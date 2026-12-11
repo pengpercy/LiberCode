@@ -114,6 +114,34 @@ public sealed class ComposerModelDraftTests : IDisposable
         Assert.Empty(reopened.GetThread(id)!.Turns);
     }
 
+    [Fact]
+    public void EditingOneQueuedRouteCannotApplyACoincidingPendingComposerSelection()
+    {
+        var committed = new ModelSelection("existing", ProviderDriverKind.Claude, "sonnet", "");
+        var original = new ModelSelection("original", ProviderDriverKind.Codex, "original-model", "");
+        var edited = new ModelSelection("edited", ProviderDriverKind.Codex, "edited-model", "medium", "fast");
+        using var engine = Open();
+        var threadId = engine.CreateThread("p", "Fixture", "Queue ownership", committed).ThreadId;
+        Assert.True(engine.TryQueueComposerPrompt(new(Guid.NewGuid(), threadId, "Old text", original,
+            RuntimeMode.ApprovalRequired, InteractionMode.Default, 0, Attachments: []), promote: false));
+        var stale = Assert.Single(engine.ReadComposerQueue());
+        Assert.True(engine.TryWritePendingComposerModel(threadId, committed, edited));
+        Assert.True(engine.TryEditComposerPrompt(stale, "Edited text", edited));
+
+        using var reopened = Open();
+        Assert.Equal(ComposerQueueClaim.ChangedSinceSnapshot,
+            reopened.ClaimComposerPromptAndApplyStagedModel(stale, out var changed));
+        Assert.Null(changed);
+        var current = Assert.Single(reopened.ReadComposerQueue());
+        Assert.False(current.Claimed);
+        Assert.Equal(edited, current.Selection);
+        Assert.Equal(ComposerQueueClaim.Claimed, reopened.ClaimComposerPromptAndApplyStagedModel(current, out changed));
+        Assert.Null(changed);
+        Assert.Equal(committed, reopened.GetThread(threadId)!.Selection);
+        Assert.Equal(edited, reopened.ReadPendingComposerModel(threadId, committed));
+        Assert.Empty(reopened.GetThread(threadId)!.Turns);
+    }
+
     [Theory]
     [InlineData(ProviderDriverKind.Codex, true)]
     [InlineData(ProviderDriverKind.Claude, true)]

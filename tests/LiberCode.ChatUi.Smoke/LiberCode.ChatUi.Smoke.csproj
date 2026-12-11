@@ -10,4 +10,7 @@
     <ProjectReference Include="../../src/LiberCode/LiberCode.csproj" />
     <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Fixtures/LocalTarFixture.cs" Link="LocalTarFixture.cs" />
+  </ItemGroup>
 </Project>

@@ -124,6 +124,13 @@
                             <TextBox x:Name="QueuedEditInput" Text="{Binding QueuedEditText, Mode=TwoWay}"
                                      FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="46" MaxHeight="100"
                                      AutomationProperties.Name="{local:UiString '编辑排队消息'}" />
+                            <ComboBox x:Name="QueuedEditRoutePicker" ItemsSource="{Binding QueuedEditRouteChoices}"
+                                      SelectedItem="{Binding QueuedEditRouteChoice, Mode=TwoWay}"
+                                      AutomationProperties.Name="{local:UiString '排队消息的提供方和模型'}">
+                                <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectModelOption">
+                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                                 <Button Classes="ghost" Content="{local:UiString '取消编辑'}"
                                         Command="{Binding CancelQueuedPromptEditCommand}" />
@@ -138,6 +145,26 @@
                     </StackPanel>
                 </local:AnimatedDisclosure>
             </StackPanel>
+        </Border>
+        <Border x:Name="ClaudeResumeCompactionOffer" IsVisible="{Binding HasClaudeResumeCompactionOffer}"
+                Padding="9,5" CornerRadius="7" BorderThickness="1"
+                BorderBrush="{DynamicResource BorderHairlineBrush}">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <TextBlock Text="{local:UiString 'Claude 上下文缓存已过期。'}" Classes="muted" FontSize="12"
+                           VerticalAlignment="Center" TextWrapping="Wrap" />
+                <Button Grid.Column="1" x:Name="KeepFullHistoryButton" Classes="ghost soft"
+                        Content="{local:UiString '保留完整历史'}" Command="{Binding KeepFullClaudeHistoryCommand}"
+                        CommandParameter="{Binding ClaudeResumeCompaction}" />
+                <Button Grid.Column="2" x:Name="CompactHistoryButton" Classes="ghost soft"
+                        IsVisible="{Binding CanReviewClaudeCompaction}" Content="{local:UiString '压缩上下文'}"
+                        Command="{Binding ReviewCompactClaudeHistoryCommand}" CommandParameter="{Binding ClaudeResumeCompaction}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasPendingClaudeCompaction}">
+                    <Button x:Name="ConfirmCompactHistoryButton" Classes="ghost soft" Content="{local:UiString '确认压缩'}"
+                            Command="{Binding ConfirmCompactClaudeHistoryCommand}" CommandParameter="{Binding PendingClaudeCompaction}" />
+                    <Button x:Name="CancelCompactHistoryButton" Classes="ghost soft" Content="{local:UiString '取消'}"
+                            Command="{Binding CancelCompactClaudeHistoryCommand}" />
+                </StackPanel>
+            </Grid>
         </Border>
         <Border x:Name="UsageLimitRecoveryBanner" IsVisible="{Binding UsageLimitBannerVisible}"
                 Padding="11,7" CornerRadius="9" BorderThickness="1"
@@ -237,6 +264,19 @@
                     <Panel IsVisible="{Binding IsProjectDraftOpen}">
                         <views:WorktreeDraftPanel DataContext="{Binding ComposerWorktreeOptions}" />
                     </Panel>
+                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding IsProjectDraftOpen}">
+                        <ComboBox Classes="compact" ItemsSource="{Binding AvailableProjects}"
+                                  SelectedItem="{Binding DraftMoveDestination, Mode=TwoWay}"
+                                  PlaceholderText="{local:UiString '选择目标项目'}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ProjectOption">
+                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Location}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Classes="ghost" Content="{local:UiString '移动草稿'}"
+                                Command="{Binding MoveProjectComposerDraftCommand}" CommandParameter="{Binding DraftMoveDestination}" />
+                    </StackPanel>
                     <ScrollViewer MaxHeight="162" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Attachments}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -351,6 +391,10 @@
                             <Button x:Name="ComposerVoiceButton" Classes="ghost tool" Width="31" Height="31" Margin="10,0,6,0"
                                     ToolTip.Tip="{Binding ComposerVoiceToolTip}" AutomationProperties.Name="{local:UiString '语音输入'}"
                                     Command="{Binding ToggleVoiceCommand}" Classes.selected="{Binding IsRecordingVoice}"><local:SymbolIcon Classes="icon" IconKey="MicIcon" /></Button>
+                            <Button x:Name="ContinueNativeCodexButton" Classes="ghost compact"
+                                    Content="{local:UiString '继续原 Codex 会话'}"
+                                    IsVisible="{Binding OffersCodexManualResume}" IsEnabled="{Binding !IsActiveThreadRunning}"
+                                    Command="{Binding ContinueNativeCodexConversationCommand}" />
                             <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding IsActiveThreadRunning}"
                                     Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
@@ -366,8 +410,8 @@
                                         <Binding Path="Attachments.Count" />
                                         <Binding Path="CanWriteMainConversation" />
                                         <Binding Path="HasProviderQuestion" />
-                                        <Binding Path="IsActiveThreadStopping" />
-                                        <Binding Path="CanSendActiveFollowUp" />
+                                        <Binding Path="IsActiveThreadSettling" />
+                                        <Binding Path="CanSendOrdinaryFollowUp" />
                                     </MultiBinding>
                                 </Button.IsEnabled>
                                 <local:SymbolIcon Classes="icon" IconKey="SendIcon" Width="12" Height="12" />

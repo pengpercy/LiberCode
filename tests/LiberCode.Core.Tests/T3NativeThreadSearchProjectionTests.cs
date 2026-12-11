@@ -32,6 +32,68 @@ public sealed class T3NativeThreadSearchProjectionTests
     }
 
     [Fact]
+    public void LegacyNativeCitationIndexProjectsVisibleFileNamesWithoutRewritingUnrelatedRows()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-file-citation-backfill-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "workspace.db");
+            var model = new ModelSelection("fixture", ProviderDriverKind.Codex, "model", "");
+            const string source = """See :codex-file-citation{path="file:///legacydirectoryneedle/r%C3%A9sum%C3%A9.md"}.""";
+            const string unrelatedIndex = "untouched-index-sentinel";
+            string citedId, unrelatedId, literalId;
+            using (var store = new SqliteOrchestrationEngine(path))
+            {
+                citedId = store.CreateThread("p", "Fixture", "Citation fixture", model).ThreadId;
+                unrelatedId = store.CreateThread("p", "Fixture", "Unrelated fixture", model).ThreadId;
+                literalId = store.CreateThread("p", "Fixture", "Literal fixture", model).ThreadId;
+                store.AppendTurn(citedId, "Read the note", source, model);
+                store.AppendTurn(unrelatedId, "Read another note", "This note has no file links.", model);
+                store.AppendTurn(literalId, source, "This was pasted as text.", model);
+            }
+
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false }.ToString());
+            connection.Open();
+            using var sql = connection.CreateCommand();
+            sql.CommandText = """
+                UPDATE threads_fts SET content=$legacy WHERE thread_id=$cited;
+                UPDATE threads_fts SET content=$unrelatedIndex WHERE thread_id=$unrelated;
+                DELETE FROM app_settings WHERE key='search.visible-native-file-citations-v1';
+                """;
+            sql.Parameters.AddWithValue("$legacy", "Read the note\n" + source);
+            sql.Parameters.AddWithValue("$cited", citedId);
+            sql.Parameters.AddWithValue("$unrelatedIndex", unrelatedIndex);
+            sql.Parameters.AddWithValue("$unrelated", unrelatedId);
+            sql.ExecuteNonQuery();
+
+            var beforeCited = IndexEntry(citedId);
+            var beforeUnrelated = IndexEntry(unrelatedId);
+            var beforeLiteral = IndexEntry(literalId);
+            using var reopened = new SqliteOrchestrationEngine(path);
+            Assert.Equal(citedId, Assert.Single(reopened.SearchThreads("résumé")).ThreadId);
+            Assert.Equal(literalId, Assert.Single(reopened.SearchThreads("legacydirectoryneedle")).ThreadId);
+            Assert.Equal(source, Assert.Single(reopened.GetThread(citedId)!.Turns).AssistantMarkdown);
+            Assert.Equal(beforeCited.Id, IndexEntry(citedId).Id);
+            Assert.Equal(unrelatedIndex, beforeUnrelated.Content);
+            Assert.Equal(beforeUnrelated, IndexEntry(unrelatedId));
+            Assert.Equal(beforeLiteral, IndexEntry(literalId));
+            Assert.Equal("1", reopened.ReadSetting("search.visible-native-file-citations-v1"));
+
+            (long Id, string Content) IndexEntry(string threadId)
+            {
+                using var read = connection.CreateCommand();
+                read.CommandText = "SELECT rowid, content FROM threads_fts WHERE thread_id = $id;";
+                read.Parameters.AddWithValue("$id", threadId);
+                using var row = read.ExecuteReader();
+                Assert.True(row.Read());
+                return (row.GetInt64(0), row.GetString(1));
+            }
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void PersistedMessageProjectionMatchesLinkLabelsNotTheirDestinations()
     {
         var root = Directory.CreateTempSubdirectory("libercode-search-labels-");
@@ -87,7 +149,7 @@ public sealed class T3NativeThreadSearchProjectionTests
                     UPDATE threads_fts
                     SET content = 'syntheticwakeword unfinishedanswerword rawadapterword'
                     WHERE thread_id = $id;
-                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2','search.visible-transcript-index-v3');
                     """;
                 edit.Parameters.AddWithValue("$id", id);
                 Assert.True(edit.ExecuteNonQuery() > 0);
@@ -161,7 +223,7 @@ public sealed class T3NativeThreadSearchProjectionTests
                 using var edit = connection.CreateCommand();
                 edit.CommandText = """
                     UPDATE threads_fts SET content = 'hiddenpath' WHERE thread_id = $id;
-                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2');
+                    DELETE FROM app_settings WHERE key IN ('search.visible-transcript-index-v1','search.visible-transcript-index-v2','search.visible-transcript-index-v3');
                     """;
                 edit.Parameters.AddWithValue("$id", id);
                 edit.ExecuteNonQuery();

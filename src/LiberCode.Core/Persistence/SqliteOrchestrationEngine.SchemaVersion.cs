@@ -65,7 +65,7 @@ public sealed partial class SqliteOrchestrationEngine
             new(databasePath, allowMigration: true, allowCreate: false);
     }
 
-    private static void RequireKnownWorkspace(SqliteCommand command)
+    private static void RequireKnownWorkspace(SqliteCommand command, long? receipt = null)
     {
         command.CommandText = """
             SELECT count(*) = 3
@@ -79,7 +79,9 @@ public sealed partial class SqliteOrchestrationEngine
               WHERE type = 'table' AND name IN ('threads','events','app_settings');
             """;
         if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 1)
-            throw new InvalidOperationException("The existing database is not a recognized LiberCode workspace.");
+            throw new InvalidOperationException(receipt is { } version
+                ? FormattableString.Invariant($"The database schema receipt {version} does not belong to a recognized LiberCode workspace.")
+                : "The existing database is not a recognized LiberCode workspace.");
     }
 
     private static DatabaseSchemaPreflight CheckSchemaVersion(SqliteCommand command)

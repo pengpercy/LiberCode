@@ -134,7 +134,7 @@ public sealed class GitCommitPreparation
         string checkout, string gitDir, string index, CancellationToken token)
     {
         if (Exists(index + ".lock")) return (GitCommitPreparationStatus.IndexBusy, null);
-        if (Operations.Any(operation => Exists(Path.Combine(gitDir, operation))))
+        if (HasOperationInProgress(gitDir))
             return (GitCommitPreparationStatus.Unsupported, null);
         if (!Exists(index)) return (GitCommitPreparationStatus.NoStagedChanges, null);
 
@@ -193,6 +193,9 @@ public sealed class GitCommitPreparation
         catch (EncoderFallbackException) { return false; }
     }
 
+    internal static bool HasOperationInProgress(string gitDirectory) =>
+        Operations.Any(operation => Exists(Path.Combine(gitDirectory, operation)));
+
     private static bool Exists(string path)
     {
         try { _ = File.GetAttributes(path); return true; }
@@ -200,7 +203,7 @@ public sealed class GitCommitPreparation
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    private static async Task<bool> IsRegularFileAsync(string path, CancellationToken token)
+    internal static async Task<bool> IsRegularFileAsync(string path, CancellationToken token)
     {
         if (OperatingSystem.IsWindows())
             return (File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) == 0;

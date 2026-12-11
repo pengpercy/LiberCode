@@ -37,6 +37,30 @@ public sealed class AppImageChildEnvironmentTests
         Assert.Equal("http://127.0.0.1:8000", environment["HTTPS_PROXY"]);
     }
 
+    [Fact]
+    public void RemovesStaleLiberCodeAppImagePathWithoutTouchingUnrelatedDirectories()
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["APPIMAGE"] = "/home/user/LiberCode-0.1.40.AppImage",
+            ["APPDIR"] = "/tmp/.mount_LiberCA1b2c3/",
+            ["PATH"] = "/tmp/.mount_LiberCA1b2c3/usr/bin:/tmp//.mount_LiberCd4E5f6/./usr/bin:/usr/bin:" +
+                "/tmp/.mount_OtheraBC123/usr/bin:/tmp/.mount_LiberCd4E5f6-tools/bin:" +
+                "/opt/.mount_LiberCd4E5f6/usr/bin:/tmp/.mount_LiberCd4E5f6/../keep"
+        };
+
+        AppImageChildEnvironment.StripInherited(environment, linux: true);
+
+        Assert.True(environment["PATH"] == "/usr/bin:/tmp/.mount_OtheraBC123/usr/bin:" +
+            "/tmp/.mount_LiberCd4E5f6-tools/bin:/opt/.mount_LiberCd4E5f6/usr/bin:/tmp/.mount_LiberCd4E5f6/../keep",
+            "PATH must exclude the active and stale LiberCode mounts, retaining neighbors and unrelated AppImages.");
+
+        environment["APPDIR"] = "/opt/development";
+        environment["PATH"] = "/tmp/.mount_LiberCd4E5f6/bin:/opt/development/bin:/usr/bin";
+        AppImageChildEnvironment.StripInherited(environment, linux: true);
+        Assert.Equal("/tmp/.mount_LiberCd4E5f6/bin:/usr/bin", environment["PATH"]);
+    }
+
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]

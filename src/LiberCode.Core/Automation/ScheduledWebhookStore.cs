@@ -92,6 +92,28 @@ public sealed class ScheduledWebhookStore
         return command.ExecuteNonQuery() == 1;
     }
 
+    public IReadOnlyList<string> RetireDeletedDefinition(DeletedScheduleWebhook removed)
+    {
+        using var connection = Open();
+        using var tx = connection.BeginTransaction(deferred: false);
+        using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("$task", removed.TaskId);
+        cmd.Parameters.AddWithValue("$version", removed.DefinitionVersion);
+        const string predicate = "task_id = $task AND definition_version = $version";
+        cmd.CommandText = "SELECT endpoint_id FROM scheduled_webhook_endpoints WHERE " + predicate;
+        var endpoints = new List<string>();
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read()) endpoints.Add(reader.GetString(0));
+        cmd.CommandText = "UPDATE scheduled_webhook_endpoints SET enabled = 0 WHERE " + predicate + ";" +
+            "DELETE FROM scheduled_webhook_deliveries WHERE endpoint_id IN (SELECT endpoint_id " +
+            "FROM scheduled_webhook_endpoints WHERE " + predicate + ");";
+        cmd.ExecuteNonQuery();
+        tx.Commit();
+        // Disabled IDs remain reserved so an old public endpoint is never reused.
+        return endpoints;
+    }
+
     public ScheduledWebhookEndpoint? Find(string endpointId)
     {
         if (!EndpointId(endpointId)) return null;

@@ -1,5 +1,6 @@
 using LiberCode.Core.Automation;
 using LiberCode.Core.Persistence;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -62,6 +63,48 @@ public sealed class WorkflowDesktopStoreTests
         Assert.False(store.Finish(old, WorkflowManualRunStatus.Succeeded));
     }
 
+    [Fact]
+    public void RecentWorkflowHistoryRetainsReadableRunsAndTheirNamedStepsBesideDamagedRows()
+    {
+        using var temp = new LocalFixture();
+        var store = temp.Open();
+        const string definition = "check | delay | 0";
+        var current = store.BeginRun(definition);
+        Assert.True(store.Record(current, new("check", WorkflowStepOutcome.Failed)));
+        Assert.True(store.Finish(current, WorkflowManualRunStatus.Failed));
+
+        var legacyId = Guid.ParseExact("ABCDEFABCDEFABCD0123456789ABCDEF", "N");
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = temp.Database, Pooling = false }.ToString());
+        connection.Open();
+        using var add = connection.CreateCommand();
+        add.CommandText = """
+            INSERT INTO workflow_runs VALUES ($legacy, $definition, $then, 'Interrupted');
+            INSERT INTO workflow_observations VALUES ($legacy, 'check', $outcome);
+            WITH RECURSIVE rows(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM rows WHERE n < 35)
+                INSERT INTO workflow_runs
+                SELECT 'unreadable-' || n, $definition, 9223372036854770000 - n, 'Failed' FROM rows;
+            INSERT INTO workflow_runs VALUES ('ABCDABCDABCDABCDABCDABCDABCDABCD', $definition, 9223372036854775807, 'Failed');
+            INSERT INTO workflow_runs VALUES ('BCDEBCDEBCDEBCDEBCDEBCDEBCDEBCDE', $definition, 'not-an-instant', 'Failed');
+            """;
+        add.Parameters.AddWithValue("$legacy", legacyId.ToString("N").ToUpperInvariant());
+        add.Parameters.AddWithValue("$definition", definition);
+        add.Parameters.AddWithValue("$then", DateTimeOffset.UnixEpoch.UtcTicks);
+        add.Parameters.AddWithValue("$outcome", (int)WorkflowStepOutcome.Succeeded);
+        add.ExecuteNonQuery();
+
+        var history = temp.Open().ReadRecent();
+        Assert.Equal(new[] { current, legacyId }, history.Select(run => run.Id));
+        Assert.Equal("Failed", history[0].State);
+        Assert.Equal(new WorkflowStepObservation("check", WorkflowStepOutcome.Failed), Assert.Single(history[0].Observations));
+        Assert.Equal("Interrupted", history[1].State);
+        Assert.Equal(new WorkflowStepObservation("check", WorkflowStepOutcome.Succeeded), Assert.Single(history[1].Observations));
+
+        using var count = connection.CreateCommand();
+        count.CommandText = "SELECT count(*) FROM workflow_runs;";
+        Assert.Equal(39L, count.ExecuteScalar());
+    }
+
     [Theory]
     [InlineData("exec | shell | touch /tmp/unexpected")]
     [InlineData("one | delay | 30001")]
@@ -80,7 +123,8 @@ public sealed class WorkflowDesktopStoreTests
     private sealed class LocalFixture : IDisposable
     {
         private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("workflow-desktop-");
-        internal SqliteWorkflowDesktopStore Open() => new(Path.Combine(_temp.FullName, "workflows.db"));
+        internal string Database => Path.Combine(_temp.FullName, "workflows.db");
+        internal SqliteWorkflowDesktopStore Open() => new(Database);
         public void Dispose() => _temp.Delete(recursive: true);
     }
 }

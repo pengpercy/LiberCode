@@ -22,6 +22,7 @@ public partial class App : Application
 
     internal bool IsPreview { get; init; }
     internal ScheduledWorkerBootstrap? ScheduledWorker { get; init; }
+    internal DesktopInstanceActivation? InstanceActivation { get; init; }
 
     // Startup resolves the same whitelist as a live settings change.
     internal static ThemeVariant ResolveDeviceTheme(string? preference) => preference switch
@@ -90,50 +91,117 @@ public partial class App : Application
                 ComposerAttachment.CleanupDrafts();
             };
             MacAppearance.Attach(this);
-            AppDiagnostics.Phase(IsPreview ? "preview-engine" : "database-open");
-            var sqlite = IsPreview ? null : new SqliteOrchestrationEngine(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "libercode.db"),
-                migration => AppDiagnostics.Event(migration.DiagnosticCode, value: migration.Current));
-
-            AppDiagnostics.Phase("workspace-restore");
-            var snapshot = IsPreview ? PreviewConversationSnapshot.LoadLocal() : null;
-            IOrchestrationEngine engine = sqlite is null ? new InMemoryOrchestrationEngine(snapshot?.Threads) : sqlite;
-            var vm = new MainWindowViewModel(engine, IsPreview, snapshot);
-            desktop.Exit += (_, _) =>
+            var initializing = true;
+            if (IsPreview)
+                desktop.MainWindow = CreateDesktopWindow(desktop, null);
+            else
             {
-                // Keep the foreground scheduler lease through orchestration shutdown.
-                try { vm.CloseOrchestration(); }
-                finally { vm.StopLocalScheduledTasks(); }
-                vm.DisposeUpdater();
-                sqlite?.Dispose();
-                AppDiagnostics.Event("desktop.cleanup.complete");
-            };
-            RequestedThemeVariant = ResolveDeviceTheme(vm.Settings.DeviceTheme);
-            DataContext = vm;
-            AppDiagnostics.Phase("window-create");
-            var window = new MainWindow { DataContext = vm };
-            DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.Main);
-            desktop.MainWindow = window;
-            _desktopWebLinks?.Subscribe(this);
-            _desktopWebLinks?.Attach(window);
-            MacMenuLocalization.Attach(this, window, vm.Settings);
-            desktop.MainWindow.Opened += (_, _) =>
-            {
-                AppDiagnostics.Phase("window-opened");
-                vm.StartBackgroundUpdater();
-                vm.StartLocalScheduledTasks();
-            };
-            if (!IsPreview && OperatingSystem.IsMacOS() && desktop.Args is [MacAppUpdateInstaller.StartupArgument, _, _] startupArgs)
-                window.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    ".libercode", "libercode.db");
+                var recovery = new DesktopStartupRecovery(OpenWorkspaceWindowAsync, window =>
                 {
-                    if (window.IsVisible && MacAppUpdateInstaller.TryAcknowledgeStartup(startupArgs,
-                            AppVersionProvider.GetCurrentVersion(typeof(App).Assembly)))
-                        AppDiagnostics.Event("app.update.startup-ready");
-                }, DispatcherPriority.Background);
-            desktop.MainWindow.Closed += (_, _) => AppDiagnostics.Event("window.closed");
+                    desktop.MainWindow = window;
+                    if (!initializing) window.Show();
+                }, code => desktop.Shutdown(code));
+                desktop.Exit += (_, _) => recovery.Dispose();
+                recovery.Start();
+
+                async Task<Window> OpenWorkspaceWindowAsync(CancellationToken token)
+                {
+                    AppDiagnostics.Phase("database-open");
+                    var sqlite = initializing ? OpenStartupWorkspace(path) :
+                        await Task.Run(() => OpenStartupWorkspace(path), token);
+                    try
+                    {
+                        token.ThrowIfCancellationRequested();
+                        return CreateDesktopWindow(desktop, sqlite);
+                    }
+                    catch
+                    {
+                        sqlite.Dispose();
+                        throw;
+                    }
+                }
+            }
+            initializing = false;
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static SqliteOrchestrationEngine OpenStartupWorkspace(string path)
+    {
+        try
+        {
+            return new SqliteOrchestrationEngine(path,
+                migration => AppDiagnostics.Event(migration.DiagnosticCode, value: migration.Current));
+        }
+        catch (InvalidOperationException error) when (HasUnsupportedWorkspaceSchema(path))
+        {
+            throw new DesktopStartupStorageException(StartupStorageFailure.Incompatible, error);
+        }
+        catch (Exception error) when (DesktopStartupRecovery.Classify(error) is not null)
+        {
+            throw new DesktopStartupStorageException(DesktopStartupRecovery.Classify(error)!.Value, error);
+        }
+    }
+
+    private static bool HasUnsupportedWorkspaceSchema(string path)
+    {
+        try { return SqliteOrchestrationEngine.ReadSchemaPreflight(path).Status == DatabaseSchemaStatus.Unsupported; }
+        catch (Exception error) when (DesktopStartupRecovery.Classify(error) is not null) { return false; }
+    }
+
+    private Window CreateDesktopWindow(IClassicDesktopStyleApplicationLifetime desktop, SqliteOrchestrationEngine? sqlite)
+    {
+        if (IsPreview) AppDiagnostics.Phase("preview-engine");
+        AppDiagnostics.Phase("workspace-restore");
+        var snapshot = IsPreview ? PreviewConversationSnapshot.LoadLocal() : null;
+        IOrchestrationEngine engine = sqlite is null ? new InMemoryOrchestrationEngine(snapshot?.Threads) : sqlite;
+        var vm = new MainWindowViewModel(engine, IsPreview, snapshot);
+        desktop.Exit += (_, _) =>
+        {
+            // Keep the foreground scheduler lease through orchestration shutdown.
+            try { vm.CloseOrchestration(); }
+            finally { vm.StopLocalScheduledTasks(); }
+            vm.DisposeUpdater();
+            sqlite?.Dispose();
+            AppDiagnostics.Event("desktop.cleanup.complete");
+        };
+        RequestedThemeVariant = ResolveDeviceTheme(vm.Settings.DeviceTheme);
+        DataContext = vm;
+        AppDiagnostics.Phase("window-create");
+        var window = new MainWindow { DataContext = vm };
+        DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.Main);
+        _desktopWebLinks?.Subscribe(this);
+        _desktopWebLinks?.Attach(window);
+        MacMenuLocalization.Attach(this, window, vm.Settings);
+        var windowClosed = false;
+        window.Opened += (_, _) =>
+        {
+            AppDiagnostics.Phase("window-opened");
+            InstanceActivation?.Attach(() => Dispatcher.UIThread.Post(() =>
+            {
+                if (windowClosed || !ReferenceEquals(desktop.MainWindow, window) || !window.IsVisible) return;
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+                window.Activate();
+            }));
+            vm.StartBackgroundUpdater();
+            vm.StartLocalScheduledTasks();
+        };
+        if (!IsPreview && OperatingSystem.IsMacOS() && desktop.Args is [MacAppUpdateInstaller.StartupArgument, _, _] startupArgs)
+            window.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+            {
+                if (window.IsVisible && MacAppUpdateInstaller.TryAcknowledgeStartup(startupArgs,
+                        AppVersionProvider.GetCurrentVersion(typeof(App).Assembly)))
+                    AppDiagnostics.Event("app.update.startup-ready");
+            }, DispatcherPriority.Background);
+        window.Closed += (_, _) =>
+        {
+            windowClosed = true;
+            AppDiagnostics.Event("window.closed");
+        };
+        return window;
     }
 
     private static void StartScheduledWorker(IClassicDesktopStyleApplicationLifetime desktop, ScheduledWorkerBootstrap worker)

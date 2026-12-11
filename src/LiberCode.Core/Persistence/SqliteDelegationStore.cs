@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
@@ -11,13 +12,31 @@ public sealed partial class SqliteOrchestrationEngine
     {
         using var conn = OpenConnection();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT payload_json FROM delegated_tasks;";
+        cmd.CommandText = "SELECT task_id, parent_id, payload_json FROM delegated_tasks;";
         using var reader = cmd.ExecuteReader();
         var rows = new List<DelegatedTaskRecord>();
+        var unreadable = 0;
         while (reader.Read())
-            if (JsonSerializer.Deserialize(reader.GetString(0), DelegationJsonContext.Default.DelegatedTaskRecord) is { } row)
+        {
+            if (DecodeDelegatedTask(reader.GetString(2), reader.GetString(0), reader.GetString(1)) is { } row)
                 rows.Add(row);
+            else unreadable++;
+        }
+        if (unreadable > 0)
+            Trace.TraceWarning("Skipped {0} unreadable delegation records; stored data was not modified.", unreadable);
         return rows;
+    }
+
+    private static DelegatedTaskRecord? DecodeDelegatedTask(string payload, string taskId, string parentId)
+    {
+        try
+        {
+            var row = JsonSerializer.Deserialize(payload, DelegationJsonContext.Default.DelegatedTaskRecord);
+            // The relational keys, not a damaged payload, identify a task and its owner.
+            return row is not null && row.TaskId == taskId && row.ParentThreadId == parentId &&
+                row.Selection is not null && Enum.IsDefined(row.State) ? row : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     internal void CreateDelegatedChild(ThreadRecord child, DelegatedTaskRecord task)

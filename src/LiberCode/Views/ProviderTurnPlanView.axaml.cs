@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Input.Platform;
@@ -32,6 +33,16 @@ public partial class ProviderTurnPlanView : UserControl
         RefreshPlan();
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (_plan is not null)
+        {
+            _manuallyExpanded = this.FindAncestorOfType<MessagesTimeline>()?.IsManualPlanDisclosureExpanded(this) == true;
+            RefreshDisclosure();
+        }
+    }
+
     private void RefreshPlan()
     {
         if (SearchPlanProposal is null || ReferenceEquals(_plan, DataContext)) return;
@@ -43,7 +54,9 @@ public partial class ProviderTurnPlanView : UserControl
         DefaultProposalTitle.IsVisible = display.Title is null;
         _displayBody = display.Body;
         _disclosure = PlanProposalDisclosure.Analyze(_displayBody);
-        _manuallyExpanded = _findRevealed = false;
+        _findRevealed = false;
+        _manuallyExpanded = _plan is not null &&
+            this.FindAncestorOfType<MessagesTimeline>()?.IsManualPlanDisclosureExpanded(this) == true;
         SetExportStatus(null);
         RefreshDisclosure();
     }
@@ -62,9 +75,11 @@ public partial class ProviderTurnPlanView : UserControl
     private void ToggleProposalDisclosure(object? sender, RoutedEventArgs e)
     {
         if (!_disclosure.CanCollapse || sender is not Button header) return;
-        this.FindAncestorOfType<MessagesTimeline>()?.OnUserPlanDisclosureToggle(this, header);
+        var timeline = this.FindAncestorOfType<MessagesTimeline>();
+        timeline?.OnUserPlanDisclosureToggle(this, header);
         _manuallyExpanded = IsCollapsed;
         _findRevealed = false;
+        timeline?.RememberManualPlanDisclosure(this, _manuallyExpanded);
         RefreshDisclosure();
     }
 

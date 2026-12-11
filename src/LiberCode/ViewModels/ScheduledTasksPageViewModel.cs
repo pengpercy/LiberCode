@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Orchestration;
 using LiberCode.Helpers;
@@ -12,7 +13,8 @@ public sealed record ScheduledProjectChoice(string Id, string Label, string? Hos
 {
     public string DisplayLabel => string.IsNullOrEmpty(Host) ? Label : $"{Label} · {Host}";
 }
-public sealed record ScheduledModelChoice(string ProviderId, string Driver, string ModelId, string Label, string? Host = null);
+public sealed record ScheduledModelChoice(string ProviderId, string Driver, string ModelId, string Label, string? Host = null,
+    IReadOnlyList<ModelEffortOption>? EffortOptions = null);
 public sealed record ScheduledScopeChoice(string? Host, string Label, bool All = false);
 public sealed record ScheduledWorkspaceChoice(string Mode, string Label);
 public sealed record ScheduledThreadChoice(string? Id, string Label,
@@ -41,7 +43,8 @@ public sealed partial class ScheduledTasksPageViewModel(
     Func<IReadOnlyList<ScheduledModelChoice>> modelChoices,
     Func<string, IReadOnlyList<ScheduledThreadChoice>> threadChoices,
     Func<ScheduledTaskRecord, Task<string?>> run,
-    Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null) : ViewModelBase
+    Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null,
+    Func<ScheduledTaskRecord, bool>? isVisible = null) : ViewModelBase
 {
     public ScheduledWebhookPanelViewModel? WebhookPanel { get; internal set; }
     private ScheduledDefinitionEditBaseline? _baseline;
@@ -49,12 +52,13 @@ public sealed partial class ScheduledTasksPageViewModel(
 
     private sealed record WebhookDraftSnapshot(string Name, string Prompt, ScheduleTriggerKind Trigger, string Value,
         int Weekdays, ScheduledProjectChoice? Project, ScheduledModelChoice? Model, ScheduledThreadChoice? Destination,
-        ScheduledWorkspaceChoice? Workspace, string BaseBranch, string Checkout, bool Enabled, bool AllowBackground);
+        ScheduledWorkspaceChoice? Workspace, string BaseBranch, string Checkout, bool Enabled, bool AllowBackground,
+        string? ReasoningEffort);
 
     private WebhookDraftSnapshot CaptureWebhookDraft() => new(TaskName, Prompt, Trigger, ScheduleValue,
         Weekdays.Where(day => day.Selected).Aggregate(0, (mask, day) => mask | day.Bit),
         SelectedProject, SelectedModel, Destination, SelectedWorkspaceMode, WorkspaceBaseBranch, WorkspaceCheckout,
-        Enabled, AllowBackground);
+        Enabled, AllowBackground, ReasoningEffortId);
     private IReadOnlyList<ScheduledTaskOverview> _overview = [];
     private IReadOnlyList<ScheduledProjectChoice> _allProjects = [];
     private IReadOnlyList<ScheduledModelChoice> _allModels = [];
@@ -91,6 +95,31 @@ public sealed partial class ScheduledTasksPageViewModel(
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanAllowBackground))]
     private ScheduledModelChoice? _selectedModel;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowsReasoningEffort))]
+    private IReadOnlyList<ModelEffortOption> _reasoningEfforts = [];
+    [ObservableProperty] private ModelEffortOption? _selectedReasoningEffort;
+    public bool ShowsReasoningEffort => CanSelectModel && ReasoningEfforts.Count > 1;
+    private string? ReasoningEffortId => SelectedReasoningEffort?.Id is { Length: > 0 } id ? id : null;
+
+    partial void OnSelectedModelChanged(ScheduledModelChoice? oldValue, ScheduledModelChoice? newValue)
+    {
+        var same = oldValue is not null && newValue is not null &&
+            IsModel(oldValue, newValue.ProviderId, newValue.Driver, newValue.ModelId, newValue.Host);
+        RestoreReasoningEffort(same ? ReasoningEffortId : null);
+    }
+
+    private void RestoreReasoningEffort(string? selection)
+    {
+        var options = CanSelectModel && SelectedModel?.EffortOptions is { } configured
+            ? configured.Where(option => option.Id.Length > 0).DistinctBy(option => option.Id).ToList()
+            : [];
+        if (CanSelectModel && selection is not null && !options.Any(option => option.Id == selection))
+            options.Add(new(selection, $"{selection} · {UiText.T("不可用")}"));
+        ReasoningEfforts = options.Count == 0 ? [] : [new("", UiText.T("使用默认设置")), .. options];
+        SelectedReasoningEffort = ReasoningEfforts.FirstOrDefault(option => option.Id == selection) ??
+            ReasoningEfforts.FirstOrDefault();
+    }
+
     [ObservableProperty] private ScheduledThreadChoice? _destination;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCalendar), nameof(IsOnce), nameof(IsInterval))]
@@ -127,7 +156,8 @@ public sealed partial class ScheduledTasksPageViewModel(
     private static bool SameBackgroundExecution(ScheduledTaskRecord old, ScheduledTaskRecord replacement) =>
         old.Prompt == replacement.Prompt && old.ProjectId == replacement.ProjectId &&
         old.ProviderId == replacement.ProviderId && old.ProviderDriver == replacement.ProviderDriver &&
-        old.ModelId == replacement.ModelId && old.DestinationThreadId == replacement.DestinationThreadId &&
+        old.ModelId == replacement.ModelId && old.ReasoningEffort == replacement.ReasoningEffort &&
+        old.DestinationThreadId == replacement.DestinationThreadId &&
         old.EnvironmentHost == replacement.EnvironmentHost && old.WorkspaceMode == replacement.WorkspaceMode &&
         old.WorkspaceBaseBranch == replacement.WorkspaceBaseBranch && old.WorkspaceCheckout == replacement.WorkspaceCheckout;
 
@@ -219,7 +249,9 @@ public sealed partial class ScheduledTasksPageViewModel(
             WorkspaceBaseBranch = "";
             WorkspaceCheckout = "";
         }
+        RestoreReasoningEffort(value?.Id is null ? ReasoningEffortId : null);
         OnPropertyChanged(nameof(CanSelectModel));
+        OnPropertyChanged(nameof(ShowsReasoningEffort));
         OnPropertyChanged(nameof(CanSelectWorkspace));
         OnPropertyChanged(nameof(UsesWorktree));
         OnPropertyChanged(nameof(UsesCheckout));
@@ -252,7 +284,8 @@ public sealed partial class ScheduledTasksPageViewModel(
         try
         {
             var store = await storeFactory();
-            var result = await Task.Run(store.ListOverview);
+            var result = await Task.Run(() => store.ListOverview()
+                .Where(row => isVisible?.Invoke(row.Task) != false).ToArray());
             if (revision != _refreshRevision) return;
             // A running task can refresh the list while the editor is open.
             // Do not replace a live draft's ComboBox sources or selections.
@@ -395,6 +428,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         SelectedModel = record is null ? Models.FirstOrDefault()
             : Models.FirstOrDefault(model => IsModel(model, record.ProviderId, record.ProviderDriver, record.ModelId, record.EnvironmentHost));
         Destination = Destinations.FirstOrDefault(target => target.Id == record?.DestinationThreadId);
+        RestoreReasoningEffort(record?.ReasoningEffort);
         SelectedWorkspaceMode = WorkspaceModes.FirstOrDefault(choice => choice.Mode ==
             (record?.DestinationThreadId is null ? record?.WorkspaceMode ?? ProjectMode : ProjectMode));
         WorkspaceBaseBranch = record?.WorkspaceBaseBranch ?? "";
@@ -441,7 +475,7 @@ public sealed partial class ScheduledTasksPageViewModel(
         if (_webhookDraftSnapshot is not null && e.PropertyName is nameof(TaskName) or nameof(Prompt)
             or nameof(Trigger) or nameof(ScheduleValue) or nameof(SelectedProject) or nameof(SelectedModel)
             or nameof(Destination) or nameof(SelectedWorkspaceMode) or nameof(WorkspaceBaseBranch)
-            or nameof(WorkspaceCheckout) or nameof(Enabled) or nameof(AllowBackground))
+            or nameof(WorkspaceCheckout) or nameof(Enabled) or nameof(AllowBackground) or nameof(SelectedReasoningEffort))
             NotifyWebhookDraftChanged();
     }
 
@@ -488,11 +522,13 @@ public sealed partial class ScheduledTasksPageViewModel(
             mode == CheckoutMode && string.IsNullOrEmpty(checkout))
         { Feedback = UiText.T("请填写有效的基础分支或绝对检出路径。"); return; }
         var baseline = _baseline;
+        var effort = ReasoningEffortId;
         var allowBackground = AllowBackground && CanAllowBackground;
         try
         {
             var store = await storeFactory();
-            if ((AllowBackground && CanAllowBackground) != allowBackground || !EditorOpen || !ReferenceEquals(_baseline, baseline) || SelectedProject != project || SelectedModel != model ||
+            if ((AllowBackground && CanAllowBackground) != allowBackground || !EditorOpen || !ReferenceEquals(_baseline, baseline) ||
+                SelectedProject != project || SelectedModel != model || ReasoningEffortId != effort ||
                 Destination != destination || (destination.Id is null && SelectedWorkspaceMode?.Mode != mode) ||
                 (mode == WorktreeMode && WorkspaceBaseBranch.Trim() != branch) ||
                 (mode == CheckoutMode && WorkspaceCheckout.Trim() != checkout))
@@ -503,6 +539,10 @@ public sealed partial class ScheduledTasksPageViewModel(
                 (destination.Id is { } threadId && !threadChoices(project.Id).Any(thread => thread.Id == threadId &&
                     IsModel(model, thread.ProviderId, thread.Driver, thread.ModelId, project.Host))))
             { Feedback = UiText.T("目标项目、模型或会话已更改；请刷新后重新确认。"); return; }
+            if (effort is not null && (destination.Id is not null || !modelChoices().Any(choice =>
+                IsModel(choice, model.ProviderId, model.Driver, model.ModelId, project.Host) &&
+                choice.EffortOptions?.Any(option => option.Id == effort) == true)))
+            { Feedback = UiText.T("所选推理强度已不可用，请重新选择。"); return; }
             long? interval = null;
             string? time = null;
             DateTimeOffset? once = null;
@@ -531,7 +571,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                 Trigger, Enabled, interval, time, once, WeekdayMask: days, ProjectId: project.Id,
                 ProviderId: model.ProviderId, ModelId: model.ModelId, ProviderDriver: model.Driver, DestinationThreadId: destination.Id,
                 EnvironmentHost: HostId(project.Host), WorkspaceMode: mode == ProjectMode && _baseline?.Definition.WorkspaceMode != ProjectMode ? null : mode,
-                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout);
+                WorkspaceBaseBranch: branch, WorkspaceCheckout: checkout, ReasoningEffort: effort);
             // Keep a different platform's authorization only for an unchanged execution route and prompt.
             // Enabling Linux does not copy the historical macOS flag (nor the reverse).
             var prior = baseline?.Definition;

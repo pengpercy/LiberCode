@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel
     private (string Id, bool IsProject, string Text, string? ReplyTurnId, ComposerQueueAttachment[] Files)? _pendingComposerTextDraft;
     private ComposerDraftWriteGuard? _pendingComposerDraftGuard;
     private long _composerDraftVisit;
+    private readonly ComposerDraftOperations _composerDraftOperations = new();
     private readonly Dictionary<string, string> _projectComposerDraftRevisions = new(StringComparer.Ordinal);
     private sealed record ProjectComposerDraftSnapshot(string ProjectId, string Context, string Text, string? Revision);
     private bool _restoringComposerTextDraft;
@@ -99,7 +100,14 @@ public sealed partial class MainWindowViewModel
             {
                 var revision = store.WriteProjectComposerDraft(draft.Id, draft.Text,
                     _projectComposerDraftRevisions.GetValueOrDefault(draft.Id), draft.Files);
-                RememberProjectComposerRevision(draft.Id, revision);
+                // Do not treat a stale content write as a fresh empty slot. A
+                // second edit from the same old editor must still fail closed.
+                if (revision is not null || draft.Text.Length == 0 && draft.Files.Length == 0 &&
+                    store.ReadProjectComposerDraft(draft.Id) is null)
+                    RememberProjectComposerRevision(draft.Id, revision);
+                else if (ActiveThread is null && DraftProject?.Id == draft.Id)
+                    AttachmentFeedback = UiText.T("草稿已在另一窗口变更；当前输入未覆盖已保存草稿。");
+                RefreshSidebarProjectDraftRows();
             }
             else
             {
@@ -176,7 +184,8 @@ public sealed partial class MainWindowViewModel
         try
         {
             if (project is null) store.TryAppendComposerDraftAttachment(context, descriptor);
-            else if (store.TryAppendProjectComposerDraftAttachment(project.Id, descriptor) is { } revision)
+            else if (store.TryAppendProjectComposerDraftAttachment(project.Id, descriptor,
+                _projectComposerDraftRevisions.GetValueOrDefault(project.Id)) is { } revision)
                 RememberProjectComposerRevision(project.Id, revision);
         }
         catch (DbException exception)
@@ -185,29 +194,44 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task<bool> VerifyComposerAttachmentsBeforeSendAsync(ComposerSubmission submission)
+    internal Func<ComposerAttachment, CancellationToken, Task<AttachmentSnapshotStatus>> ComposerSnapshotVerifier { get; set; } =
+        static (file, token) => file.VerifySnapshotAsync(token);
+
+    private bool IsSavingCurrentComposerQueue => _composerDraftOperations.IsBusy(ComposerContextId ?? "");
+    private ComposerDraftOperations.Operation? TryBeginComposerQueueOperation() =>
+        _composerDraftOperations.TryBeginExclusive(ComposerContextId ?? "", _hostLifetime.Token);
+
+    private async Task<bool> VerifyComposerAttachmentsBeforeSendAsync(ComposerSubmission submission, CancellationToken token)
     {
         var context = ComposerContextId;
         var visit = _composerDraftVisit;
         var text = ComposerText;
-        _savingComposerQueue = true;
         try
         {
             foreach (var file in submission.Attachments)
-                if (AttachmentSnapshotFeedback(await file.VerifySnapshotAsync(_hostLifetime.Token), forSend: true) is { } feedback)
+                if (AttachmentSnapshotFeedback(await ComposerSnapshotVerifier(file, token), forSend: true) is { } feedback)
                 {
-                    if (ComposerContextId == context && _composerDraftVisit == visit)
+                    if (!token.IsCancellationRequested && ComposerContextId == context && _composerDraftVisit == visit)
                         AttachmentFeedback = feedback;
                     return false;
                 }
-            if (_hostLifetime.IsCancellationRequested || ComposerContextId != context || _composerDraftVisit != visit) return false;
+            if (token.IsCancellationRequested || ComposerContextId != context || _composerDraftVisit != visit) return false;
             if (ComposerText == text && ReplyDraft == submission.ReplyTo && Attachments.SequenceEqual(submission.Attachments))
                 return true;
             AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
             return false;
         }
-        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return false; }
-        finally { _savingComposerQueue = false; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
+    }
+
+    private void CancelComposerDraftOperations(string? context)
+    {
+        _ = CancelAndObserveAsync(context ?? "");
+        async Task CancelAndObserveAsync(string key)
+        {
+            try { await _composerDraftOperations.CancelAsync(key); }
+            catch (Exception ex) { Trace.TraceWarning("Could not cancel a composer draft operation: {0}", ex.GetType().Name); }
+        }
     }
 
     private void RestoreComposerDraftFields(string? context)
@@ -386,5 +410,9 @@ public sealed partial class MainWindowViewModel
     private ComposerQueueAttachment[] CachedDraftAttachments() => Attachments
         .Select(file => file.QueueSnapshot).OfType<ComposerQueueAttachment>().ToArray();
 
-    private void ClearComposerDraftFields() => SetComposerDraftFields("", null, files: []);
+    private void ClearComposerDraftFields()
+    {
+        CancelComposerDraftOperations(ComposerContextId);
+        SetComposerDraftFields("", null, files: []);
+    }
 }

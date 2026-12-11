@@ -29,6 +29,9 @@ public partial class WorkspaceSidebar : UserControl
     private static readonly DataFormat<string> SessionDrag = DataFormat.CreateStringApplicationFormat("libercode-session-id");
 
     private MainWindowViewModel? _searchWorkspace;
+    private MainWindowViewModel? _routeWorkspace;
+    private string? _routeActiveThreadId;
+    private int _routeRevealRevision;
     private int _selectionAnimation;
     private Rect? _selectionPosition;
     private readonly TranslateTransform _selectionOffset = new();
@@ -41,12 +44,65 @@ public partial class WorkspaceSidebar : UserControl
         DataContextChanged += (_, _) =>
         {
             StopSelectionSlide();
+            BindRouteReveal(TopLevel.GetTopLevel(this) is null ? null : Workspace);
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
             _searchWorkspace = Workspace;
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested += FocusThreadSearch;
         };
         ThreadSearchField.AddHandler(KeyDownEvent, HandleThreadSearchKey, RoutingStrategies.Tunnel);
         ThreadSearchField.TextChanged += (_, _) => ThreadSearchScroll.ScrollToHome();
+    }
+
+    private bool _showSidebarShortcutBadges;
+    private bool _sidebarBadgeRefreshQueued;
+
+    private void QueueSidebarShortcutBadgeRefresh()
+    {
+        if (!_showSidebarShortcutBadges || _sidebarBadgeRefreshQueued) return;
+        _sidebarBadgeRefreshQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _sidebarBadgeRefreshQueued = false;
+            if (_showSidebarShortcutBadges) ApplySidebarShortcutBadges();
+        }, DispatcherPriority.Loaded);
+    }
+
+    internal void SetSidebarShortcutBadges(bool show)
+    {
+        _showSidebarShortcutBadges = show;
+        ApplySidebarShortcutBadges();
+    }
+
+    private void InitializeSidebarShortcutBadge(object? sender, RoutedEventArgs args)
+    {
+        QueueSidebarShortcutBadgeRefresh();
+    }
+
+    private void ApplySidebarShortcutBadges()
+    {
+        var rows = _showSidebarShortcutBadges && IsEffectivelyVisible ? Workspace?.VisibleSidebarNavigation() : null;
+        var isMac = OperatingSystem.IsMacOS();
+        foreach (var button in this.GetVisualDescendants().OfType<Button>().Where(button =>
+                     button.Classes.Contains("threadRow") || button.Classes.Contains("draftNavigationRow")))
+        {
+            var number = rows is null ? 0 : button.DataContext switch
+            {
+                SidebarProjectDraftRow draft => Array.FindIndex(rows, item => item.Draft?.DraftId == draft.DraftId) + 1,
+                ThreadRow row => Array.FindIndex(rows, item => item.ThreadId == row.Thread.ThreadId) + 1,
+                _ => 0
+            };
+            if (button.GetVisualDescendants().OfType<Border>().FirstOrDefault(border =>
+                    border.Classes.Contains("sidebarShortcutBadge")) is not { Child: TextBlock label } badge) continue;
+            var show = number is >= 1 and <= 9 && button.IsEffectivelyVisible;
+            if (show) label.Text = (isMac ? "⌘" : "Ctrl+") + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            badge.IsVisible = show;
+        }
+    }
+
+    private async void OpenSidebarProjectDraft(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: SidebarProjectDraftRow row } && Workspace is { } workspace)
+            await workspace.NavigateSidebarTargetAsync(new(null, row));
     }
 
     internal bool IsSearchFocused => ThreadSearchField.IsFocused;
@@ -56,6 +112,57 @@ public partial class WorkspaceSidebar : UserControl
         var workspace = Workspace;
         workspace?.CheckUpdatesOnOpen();
         AppUpdateCard.PrepareFlyout(sender, workspace);
+    }
+
+    private void BindRouteReveal(MainWindowViewModel? workspace)
+    {
+        if (ReferenceEquals(_routeWorkspace, workspace)) return;
+        ++_routeRevealRevision;
+        if (_routeWorkspace is not null)
+        {
+            _routeWorkspace.PropertyChanged -= InvalidateRouteReveal;
+            _routeWorkspace.SidebarRouteRevealRequested -= QueueRouteReveal;
+        }
+        _routeWorkspace = workspace;
+        _routeActiveThreadId = workspace?.ActiveThread?.ThreadId;
+        if (workspace is null) return;
+        workspace.PropertyChanged += InvalidateRouteReveal;
+        workspace.SidebarRouteRevealRequested += QueueRouteReveal;
+    }
+
+    private void InvalidateRouteReveal(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(MainWindowViewModel.SidebarProjectDraftRows) or
+            nameof(MainWindowViewModel.IsRunningSectionOpen) or nameof(MainWindowViewModel.IsSettledSectionOpen) or
+            nameof(MainWindowViewModel.IsSearchingThreads) or nameof(MainWindowViewModel.ActiveThread) or
+            nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
+            QueueSidebarShortcutBadgeRefresh();
+        if (args.PropertyName == nameof(MainWindowViewModel.IsSearchingThreads))
+            ++_routeRevealRevision;
+        else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
+            _routeWorkspace?.ActiveThread?.ThreadId != _routeActiveThreadId)
+        {
+            _routeActiveThreadId = _routeWorkspace?.ActiveThread?.ThreadId;
+            ++_routeRevealRevision;
+        }
+    }
+
+    private void QueueRouteReveal(string threadId)
+    {
+        if (_routeWorkspace is not { } workspace || workspace.IsSearchingThreads) return;
+        var revision = ++_routeRevealRevision;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (revision != _routeRevealRevision || !ReferenceEquals(workspace, _routeWorkspace) ||
+                workspace.ActiveThread?.ThreadId != threadId || !RecentThreadScroll.IsEffectivelyVisible ||
+                RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport ||
+                FindSessionRow(viewport, threadId) is not { } row || row.Bounds.Height <= 0 ||
+                row.TranslatePoint(default, viewport) is not { } top || viewport.Bounds.Height <= 0) return;
+            var delta = top.Y < 0 ? top.Y : Math.Max(0, top.Y + row.Bounds.Height - viewport.Bounds.Height);
+            if (Math.Abs(delta) <= 0.5) return;
+            var offset = RecentThreadScroll.Offset;
+            RecentThreadScroll.Offset = new Vector(offset.X, Math.Clamp(offset.Y + delta, 0, RecentThreadScroll.ScrollBarMaximum.Y));
+        }, DispatcherPriority.Loaded);
     }
 
     private void FocusThreadSearch() =>
@@ -99,6 +206,8 @@ public partial class WorkspaceSidebar : UserControl
 
     private void InitializeRow(object? sender, RoutedEventArgs args)
     {
+        QueueSidebarShortcutBadgeRefresh();
+
         if (sender is not Button { DataContext: ThreadRow row } button || button.Tag is true)
             return;
         button.Tag = true;
@@ -304,8 +413,15 @@ public partial class WorkspaceSidebar : UserControl
         await workspace.SelectSidebarThread(row);
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        BindRouteReveal(Workspace);
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        BindRouteReveal(null);
         StopSelectionSlide();
         base.OnDetachedFromVisualTree(e);
     }
@@ -582,6 +698,8 @@ public partial class WorkspaceSidebar : UserControl
                 Add(copy, "分支", () => Copy(copyBranch));
             Add(copy, "会话", () => Copy(string.Join("\n\n", thread.Turns.Select(turn => $"{turn.UserMessage}\n{turn.AssistantMarkdown}"))));
             Add(copy, "会话 ID", () => Copy(thread.ThreadId));
+            if (workspace.ThreadFolderPromotionAction(thread) is { } promotionAction)
+                Add(menu, promotionAction, () => workspace.PromoteThreadFolder(thread));
             Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));
             menu.Items.Add(new Separator());
             Add(menu, "归档", () => ConfirmArchive([thread]), !row.IsRunning);

@@ -1,6 +1,7 @@
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace LiberCode.Core.Tests;
@@ -38,6 +39,99 @@ public sealed class T3NativeThreadSettlementTests
             Assert.Equal(ThreadStatus.Completed, stored.Status);
             Assert.Equal(turn.TurnId, Assert.Single(stored.Turns).TurnId);
             Assert.Equal(events, reopened.GetEvents(id).ToArray());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void UnreadableSettlementTimeDoesNotHideSettledOrHealthySidebarRows()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-settlement-legacy-value-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            using var store = new SqliteOrchestrationEngine(path);
+            var damaged = store.CreateThread("p", "Fixture", "Damaged metadata", Selection).ThreadId;
+            var healthy = store.CreateThread("p", "Fixture", "Valid metadata", Selection).ThreadId;
+            var settled = new ThreadUiState(true, true, false, null, false, 7, "fixture", null) { SettledAt = Now };
+            var healthyState = settled with { IsPinned = false, SortIndex = 3, SettledAt = Now.AddHours(-1) };
+            store.WriteThreadUiStates([new(damaged, settled), new(healthy, healthyState)]);
+
+            using var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+            raw.Open();
+            using var sql = raw.CreateCommand();
+            const string oldValue = "unreadable legacy timestamp";
+            sql.CommandText = "UPDATE thread_ui_state SET settled_at = $value WHERE thread_id = $thread;";
+            sql.Parameters.AddWithValue("$value", oldValue);
+            var id = sql.Parameters.AddWithValue("$thread", damaged);
+            Assert.Equal(1, sql.ExecuteNonQuery());
+            sql.Parameters.RemoveAt("$value");
+            sql.CommandText = "SELECT settled_at FROM thread_ui_state WHERE thread_id = $thread;";
+            id.Value = healthy;
+            var healthyRaw = Assert.IsType<string>(sql.ExecuteScalar());
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            var restored = reopened.ReadThreadUiStates();
+            Assert.Equal(settled with { SettledAt = null }, restored[damaged]);
+            Assert.Equal(healthyState, restored[healthy]);
+            Assert.Equal(healthyRaw, sql.ExecuteScalar());
+            id.Value = damaged;
+            Assert.Equal(oldValue, sql.ExecuteScalar());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void ActiveThreadCannotRecoverOrPersistAStaleSettlementTimestamp()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-settlement-timestamps-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            using var store = new SqliteOrchestrationEngine(path);
+            var active = store.CreateThread("p", "Fixture", "Active", Selection).ThreadId;
+            var settled = store.CreateThread("p", "Fixture", "Settled", Selection).ThreadId;
+            var archived = store.CreateThread("p", "Fixture", "Archived", Selection).ThreadId;
+            var ordered = store.CreateThread("p", "Fixture", "Apply order", Selection).ThreadId;
+            var activeState = new ThreadUiState(true, false, false, Now.AddDays(1), true, 3, "fixture", null);
+            var old = Now.AddDays(-30);
+            store.WriteThreadUiStates([
+                new(active, activeState),
+                new(settled, activeState with { IsSettled = true, SettledAt = old }),
+                new(archived, activeState with { IsArchived = true, SettledAt = old })
+            ]);
+
+            using var raw = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
+            raw.Open();
+            using var statement = raw.CreateCommand();
+            statement.CommandText = "UPDATE thread_ui_state SET settled_at = $old WHERE thread_id = $id;";
+            statement.Parameters.AddWithValue("$old", old.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            var idParameter = statement.Parameters.AddWithValue("$id", active);
+            Assert.Equal(1, statement.ExecuteNonQuery());
+            var before = store.GetThread(active);
+            var events = store.GetEvents(active).ToArray();
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            var restored = reopened.ReadThreadUiStates();
+            Assert.Equal(activeState, restored[active]);
+            Assert.Equal(old, restored[settled].SettledAt);
+            Assert.Equal(old, restored[archived].SettledAt);
+
+            // Recovery is read-only, and does not rewrite the old row or transcript.
+            statement.CommandText = "SELECT settled_at FROM thread_ui_state WHERE thread_id = $id;";
+            statement.Parameters.RemoveAt("$old");
+            Assert.Equal(old.ToString("O", System.Globalization.CultureInfo.InvariantCulture), statement.ExecuteScalar());
+            Assert.Equal(before?.LastActivityAt, reopened.GetThread(active)?.LastActivityAt);
+            Assert.Equal(events, reopened.GetEvents(active).ToArray());
+
+            // Neither a concurrent/sidebar-order insertion nor a normal preference
+            // save can assign that obsolete timestamp to an active conversation.
+            reopened.WriteThreadOrder([new(ordered, activeState with { SettledAt = old })]);
+            idParameter.Value = ordered;
+            Assert.Equal(DBNull.Value, statement.ExecuteScalar());
+            reopened.WriteThreadUiStates([new(active, activeState with { SettledAt = old })]);
+            idParameter.Value = active;
+            Assert.Equal(DBNull.Value, statement.ExecuteScalar());
         }
         finally { root.Delete(recursive: true); }
     }

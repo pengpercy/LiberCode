@@ -254,8 +254,7 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
 
     private static bool HasAudibleInput(ReadOnlySpan<byte> pcm)
     {
-        // Ignore muted/empty input and isolated clicks; not a language or speech detector.
-        if (pcm.Length < SampleRate / 2) return false;
+        // Require 100 ms of audible samples, without a separate minimum recording length.
         var audible = 0;
         for (var i = 0; i < pcm.Length; i += 2)
         {

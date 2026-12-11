@@ -43,10 +43,19 @@ public sealed partial class GitQuickPublication
                 return GitQuickPublicationStatus.Stale;
 
             pushing = true;
-            await PushAsync(reviewed.Checkout, reviewed.Commit, reviewed.Endpoint, reviewed.Destination, token);
+            var push = await PushAsync(reviewed.Checkout, reviewed.Commit, reviewed.Endpoint, reviewed.Destination, token);
             var confirmed = await ReadPublishedHeadAsync(reviewed, token);
-            if (!confirmed.Available || !string.Equals(confirmed.Commit, reviewed.Commit, StringComparison.OrdinalIgnoreCase))
+            if (!confirmed.Available) return GitQuickPublicationStatus.PushUnconfirmed;
+            if (!string.Equals(confirmed.Commit, reviewed.Commit, StringComparison.OrdinalIgnoreCase))
+            {
+                // A concrete rejection is useful only when the post-push
+                // read agrees that the previously observed destination did
+                // not move; an ambiguous read cannot prove non-delivery.
+                if (string.Equals(confirmed.Commit, observed.Commit, StringComparison.OrdinalIgnoreCase) &&
+                    push is GitQuickPublicationStatus.PushRejectedByRemote or GitQuickPublicationStatus.PushRejectedNonFastForward)
+                    return push;
                 return GitQuickPublicationStatus.PushUnconfirmed;
+            }
             locked.Write(reviewed with { Pushed = true });
             return GitQuickPublicationStatus.Pushed;
         }
@@ -86,5 +95,10 @@ public sealed partial class GitQuickPublication
     private async Task<bool> MatchesReceiptAsync(GitRollbackExpectation identity, GitQuickPublicationReceipt receipt,
         CancellationToken token) => identity.CheckoutRoot == receipt.Checkout && identity.BranchReference == receipt.Branch &&
         identity.Tip == receipt.Commit && await ReadTargetAsync(identity, token) is { } target &&
-        target == (receipt.Remote, receipt.Endpoint, receipt.Destination);
+        (target.Remote, target.Endpoint, target.Destination) == (receipt.Remote, receipt.Endpoint, receipt.Destination) &&
+        (receipt.PullRemote is null && receipt.PullReference is null && receipt.ExplicitPushRemote is null
+            // Older receipts cannot authorize a triangular push that was not supported when they were created.
+            ? !target.IsTriangular
+            : (target.PullRemote, target.PullReference, target.ExplicitPushRemote) ==
+                (receipt.PullRemote, receipt.PullReference, receipt.ExplicitPushRemote));
 }

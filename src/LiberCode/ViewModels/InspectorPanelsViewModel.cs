@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Git;
 using LiberCode.Core.Integrations;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
@@ -22,13 +23,31 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public IReadOnlyList<DiffLine> Lines { get; }
     public ChangedFileKind ChangeKind { get; }
     internal string? PreviewPath { get; }
+    internal string? BaselineObject { get; }
+    internal string? CheckoutRoot { get; }
+    internal string? FullVersionPath { get; }
+    public bool OffersFullVersions => FullVersionPath is not null && BaselineObject is not null && CheckoutRoot is not null &&
+        !IsBinary && (Status is "A" or "D" || Status == "M" && (AddedLines > 0 || RemovedLines > 0));
+    public bool ShowsFullVersionsControl => OffersFullVersions && IsExpanded;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsFullVersions))]
+    private GitDiffFileVersions? _fullVersions;
+    public bool ShowsFullVersions => FullVersions is not null;
+    [ObservableProperty] private bool _isReadingFullVersions;
+
     internal bool PathIsWorkingDirectoryRelative { get; }
     public bool OffersFilePreview => PreviewPath is not null;
     public bool IsBinary { get; }
     [ObservableProperty]
     private bool _isShown = true;
 
-    public bool OffersUnstagedHunks => !IsBinary && Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
+    public bool? IsNowExecutable { get; }
+    public bool ShowsExecutableChange => IsExpanded && IsNowExecutable.HasValue;
+    public string ExecutableChangeLabel => IsNowExecutable is true
+        ? UiText.T("已添加可执行权限。") : UiText.T("已移除可执行权限。");
+    public bool OffersUnstagedHunks => !IsBinary && Status == "M" &&
+        (IsNowExecutable is null || AddedLines > 0 || RemovedLines > 0) &&
+        (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
     public string AddedLabel => $"+{AddedLines}";
     public string RemovedLabel => $"-{RemovedLines}";
     public string StatusIconKey => Status switch
@@ -44,22 +63,32 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         _ => SolidColorBrush.Parse("#D97706")
     };
 
+    public string? PreviousPath { get; }
+    public string DisplayPath => PreviousPath is { Length: > 0 } source && source != RelativePath
+        ? $"{source} → {RelativePath}" : RelativePath;
+
     public string DiffDisclosureLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture,
-        UiText.T(IsExpanded ? "收起 {0}" : "展开 {0}"), RelativePath);
+        UiText.T(IsExpanded ? "收起 {0}" : "展开 {0}"), DisplayPath);
     public bool IsWaitingForDiffLines => IsExpanded && !IsBinary && Lines.Count == 0 &&
         (AddedLines > 0 || RemovedLines > 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines))]
+    [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines), nameof(ShowsExecutableChange), nameof(ShowsFullVersionsControl))]
     private bool _isExpanded;
 
-    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null)
+    public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null,
+        string? checkoutRoot = null, string? baselineObject = null, string? fullVersionPath = null)
     {
         Status = entry.Status;
         IsBinary = entry.IsBinary;
+        IsNowExecutable = entry.IsNowExecutable;
         RelativePath = entry.RelativePath;
+        PreviousPath = entry.PreviousPath;
         ClipboardPath = workspacePath ?? RelativePath;
         PreviewPath = previewPath;
+        CheckoutRoot = checkoutRoot;
+        BaselineObject = baselineObject;
+        FullVersionPath = fullVersionPath;
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
@@ -232,6 +261,25 @@ public sealed partial class MainWindowViewModel
 {
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
+    private bool _showingOfflinePullRequestList;
+    private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
+
+    private void RefreshRichPullRequestScope(string checkout)
+    {
+        var project = CurrentProject;
+        var scope = (Project: project?.Id, Checkout: checkout, Remote: project?.IsRemote == true,
+            Archived: project?.IsArchived == true);
+        if (_richPullRequestScope is { } previous && previous.Project == scope.Project &&
+            ProjectWorkspace.PathComparer.Equals(previous.Checkout, scope.Checkout) &&
+            previous.Remote == scope.Remote && previous.Archived == scope.Archived)
+            return;
+
+        _richPullRequestScope = scope;
+        _showingOfflinePullRequestList = false;
+        SelectedPullRequest = null;
+        InspectorRecentPullRequests.Clear();
+        InspectorGitHubStatus = "";
+    }
 
     private const string HideDiffTestFilesPreference = "inspector.diff.hideTestFiles";
     private bool? _hideDiffTestFiles;
@@ -378,7 +426,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectPullRequest(PullRequestItemViewModel? pr)
     {
-        if (pr is null) return;
+        if (pr is null || _showingOfflinePullRequestList || !InspectorRecentPullRequests.Contains(pr)) return;
         SelectedPullRequest = pr;
         ActivePullRequestSubTab = "Summary";
         if (ActiveRightPanelTab != "PR")
@@ -472,9 +520,9 @@ public sealed partial class MainWindowViewModel
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
             var entries = snapshot.Entries;
-            var checkoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative)
-                ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token)
-                : null;
+            var needsCheckoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative) ||
+                snapshot.BaselineObject is not null && entries.Any(e => !e.IsGitLink && e.Status is "A" or "D");
+            var checkoutRoot = needsCheckoutRoot ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token) : null;
             var totalAdded = entries.Sum(e => e.AddedLines);
             var totalRemoved = entries.Sum(e => e.RemovedLines);
 
@@ -491,9 +539,12 @@ public sealed partial class MainWindowViewModel
                 DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
                 DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
                 _diffRowsRequest = request;
+                SetBranchHistoryScope(root, request, branch, basis?.FullName, snapshot.BaselineObject);
                 var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
-                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot);
-                var status = new List<string>(2);
+                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot, snapshot.BaselineObject);
+                var status = new List<string>(3);
+                if (snapshot.OmitsUntrackedFilesAtLimit)
+                    status.Add(UiText.T("已达到未跟踪文件的显示上限，部分文件未显示。"));
                 if (snapshot.OmitsOversizedUntracked)
                     status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
                 if (snapshot.OmitsDisplayedLines)
@@ -534,15 +585,43 @@ public sealed partial class MainWindowViewModel
             {
                 if (request != _workspaceRequest) return;
                 RememberComposerPullRequests(root, verifiedRepository, error is null ? prs : []);
+                var offline = false;
+                if (PersistentEngine is { } sqlite && CurrentProject is { IsRemote: false, IsArchived: false } project &&
+                    ProjectWorkspace.PathComparer.Equals(root, InspectorWorkingDirectory) && verifiedRepository is { } route)
+                {
+                    try
+                    {
+                        if (error is null) sqlite.SaveOfflinePullRequestList(project.Id, root, route, prs);
+                        else if (sqlite.ReadOfflinePullRequestList(project.Id, root, route) is { } cached)
+                        {
+                            prs = cached;
+                            offline = true;
+                        }
+                    }
+                    catch (System.Data.Common.DbException)
+                    {
+                        // Offline cache availability does not change the live result.
+                    }
+                }
+                _showingOfflinePullRequestList = offline;
+                var previousSelection = SelectedPullRequest;
                 InspectorRecentPullRequests.Clear();
                 foreach (var pr in PullRequestListProjection.Rank(prs))
                     InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));
-                InspectorGitHubStatus = error is not null
-                    ? UiText.T(error)
+                InspectorGitHubStatus = offline
+                    ? UiText.T("离线显示上次保存的拉取请求列表。")
+                    : error is not null ? UiText.T(error)
                     : prs.Count == 0 ? UiText.T("此仓库暂无拉取请求。") : "";
+                // Keep a detail only when the latest successful list contains
+                // its exact repository/URL. An error or changed route must
+                // not retain the old project's live details.
+                SelectedPullRequest = error is null && previousSelection is { } previous
+                    ? InspectorRecentPullRequests.FirstOrDefault(item => item.Number == previous.Number &&
+                        item.Repository == previous.Repository && item.Url == previous.Url)
+                    : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??
@@ -553,8 +632,11 @@ public sealed partial class MainWindowViewModel
         {
             Dispatcher.UIThread.Post(() =>
             {
-                if (request == _workspaceRequest)
-                    InspectorGitHubStatus = error.Message;
+                if (request != _workspaceRequest) return;
+                _showingOfflinePullRequestList = false;
+                SelectedPullRequest = null;
+                InspectorRecentPullRequests.Clear();
+                InspectorGitHubStatus = error.Message;
             });
         }
     }
@@ -607,6 +689,11 @@ public sealed partial class MainWindowViewModel
             else if (OperatingSystem.IsLinux())
             {
                 var path = Path.GetFullPath(fullPath);
+                if (DetailsEditor == "Zed")
+                {
+                    _ = OpenInLinuxZedAsync(path);
+                    return;
+                }
                 if (DetailsEditor == "VS Code")
                 {
                     string[] arguments = Directory.Exists(path) ? ["--new-window", path] : [path];

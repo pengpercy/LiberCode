@@ -11,6 +11,7 @@ public sealed record ThreadUiState(
     bool AutoSettleEnabled, int? SortIndex, string? Branch, string? WorktreePath)
 {
     public DateTimeOffset? SettledAt { get; init; }
+    internal DateTimeOffset? PersistableSettledAt => IsSettled || IsArchived ? SettledAt : null;
 }
 
 public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, IDisposable
@@ -89,6 +90,11 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             if (schema.Status == DatabaseSchemaStatus.Current) return false;
             RequireKnownWorkspace(cmd);
         }
+        else if (schema.Status == DatabaseSchemaStatus.Current)
+        {
+            // Recheck on the same connection and write reservation used for DDL.
+            RequireKnownWorkspace(cmd, schema.Version);
+        }
         var upgrading = schema.Status == DatabaseSchemaStatus.Pending;
         // Report actual in-transaction work, not preflight guesses or progress
         // on a current database. Observer failures cannot fail or roll back SQLite.
@@ -104,6 +110,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             ApplySchemaChanges(cmd, upgrading, Report);
             RefreshVisibleSearchIndex(cmd, conn, migration);
+            RefreshNativeFileCitationSearchIndex(cmd, conn, migration);
             RestoreInheritedForkTurns(cmd, conn, migration);
             RememberDesktopInitialization(cmd);
             migration.Commit();
@@ -135,11 +142,38 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 payload_json TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS pending_thread_schedule_delete (
+                thread_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                intent_id TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS composer_drafts (
                 thread_id TEXT PRIMARY KEY,
                 body TEXT NOT NULL,
                 reply_turn_id TEXT
             );
+
+            CREATE TABLE IF NOT EXISTS composer_terminal_references (
+                thread_id TEXT NOT NULL,
+                reference_id TEXT NOT NULL,
+                marker TEXT NOT NULL,
+                line_start INTEGER NOT NULL,
+                line_end INTEGER NOT NULL,
+                snapshot TEXT NOT NULL,
+                PRIMARY KEY (thread_id, reference_id)
+            );
+
+            CREATE TRIGGER IF NOT EXISTS prune_composer_terminal_refs_on_edit
+            AFTER UPDATE OF body ON composer_drafts BEGIN
+                DELETE FROM composer_terminal_references
+                  WHERE thread_id = NEW.thread_id AND instr(NEW.body, marker) = 0;
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS prune_composer_terminal_refs_on_clear
+            AFTER DELETE ON composer_drafts BEGIN
+                DELETE FROM composer_terminal_references WHERE thread_id = OLD.thread_id;
+            END;
 
             CREATE TABLE IF NOT EXISTS new_thread_drafts (
                 project_id TEXT PRIMARY KEY,
@@ -255,6 +289,14 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE thread_ui_state ADD COLUMN settled_at TEXT;";
             cmd.ExecuteNonQuery();
         }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'archived_at';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE thread_ui_state ADD COLUMN archived_at TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = LocalIssueLinkSchema;
+        cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_drafts') WHERE name = 'reply_turn_id';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
@@ -273,10 +315,31 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN attachments_json TEXT;";
             cmd.ExecuteNonQuery();
         }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('project_composer_drafts') WHERE name = 'draft_id';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN draft_id TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('project_composer_drafts') WHERE name = 'model_json';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = "ALTER TABLE project_composer_drafts ADD COLUMN model_json TEXT;";
+            cmd.ExecuteNonQuery();
+        }
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('new_thread_drafts') WHERE name = 'preferences_json';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
             cmd.CommandText = "ALTER TABLE new_thread_drafts ADD COLUMN preferences_json TEXT;";
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('new_thread_drafts') WHERE name = 'draft_id';";
+        if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
+        {
+            cmd.CommandText = """
+                ALTER TABLE new_thread_drafts ADD COLUMN draft_id TEXT;
+                UPDATE new_thread_drafts SET draft_id = revision;
+                """;
             cmd.ExecuteNonQuery();
         }
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_stash') WHERE name = 'entry_token';";
@@ -387,7 +450,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT thread_id, is_pinned, is_settled, is_archived, snoozed_until,
-                   auto_settle, sort_index, branch, worktree_path, settled_at FROM thread_ui_state;
+                   auto_settle, sort_index, branch, worktree_path,
+                   CASE WHEN is_settled OR is_archived THEN settled_at END FROM thread_ui_state;
             """;
         using var reader = cmd.ExecuteReader();
         var states = new Dictionary<string, ThreadUiState>(StringComparer.Ordinal);
@@ -399,7 +463,13 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 reader.GetBoolean(5), reader.IsDBNull(6) ? null : reader.GetInt32(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
                 reader.IsDBNull(8) ? null : reader.GetString(8))
-            { SettledAt = reader.IsDBNull(9) ? null : DateTimeOffset.Parse(reader.GetString(9), CultureInfo.InvariantCulture) });
+            {
+                // This timestamp is auxiliary: an old unreadable value must not
+                // erase the explicit settled state or block other sidebar rows.
+                SettledAt = !reader.IsDBNull(9) &&
+                    DateTimeOffset.TryParse(reader.GetString(9), CultureInfo.InvariantCulture, DateTimeStyles.None, out var settledAt)
+                    ? settledAt : null
+            });
         }
         return states;
     }
@@ -446,7 +516,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 cmd.Parameters.AddWithValue("$sort", (object?)state.SortIndex ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$branch", (object?)state.Branch ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$worktree", (object?)state.WorktreePath ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$settledAt", (object?)state.SettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$settledAt", (object?)state.PersistableSettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -477,6 +547,9 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var tx = conn.BeginTransaction();
             cmd.Transaction = tx;
             cmd.CommandText = """
+                INSERT INTO pending_thread_schedule_delete(thread_id, project_id, intent_id)
+                SELECT thread_id, project_id, $intent FROM threads WHERE thread_id = $id
+                ON CONFLICT(thread_id) DO UPDATE SET project_id = excluded.project_id, intent_id = excluded.intent_id;
                 DELETE FROM composer_queue WHERE thread_id = $id;
                 DELETE FROM composer_drafts WHERE thread_id = $id;
                 DELETE FROM composer_model_drafts WHERE thread_id = $id;
@@ -487,6 +560,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM threads WHERE thread_id = $id;
                 """;
             cmd.Parameters.AddWithValue("$id", threadId);
+            cmd.Parameters.AddWithValue("$intent", Guid.NewGuid().ToString("N"));
             cmd.ExecuteNonQuery();
             tx.Commit();
         }
@@ -519,12 +593,15 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM events WHERE thread_id IN (SELECT thread_id FROM threads WHERE project_id = $id);
                 DELETE FROM threads WHERE project_id = $id;
                 DELETE FROM managed_worktrees WHERE project_id = $id;
-                DELETE FROM app_settings WHERE key IN ('project.location:' || $id, 'project.icon:' || $id, 'project.settings:' || $id, 'guest.local-project:' || $id);
+                DELETE FROM app_settings WHERE key IN ('project.location:' || $id, 'project.icon:' || $id, 'project.settings:' || $id, 'guest.local-project:' || $id, 'project.promoted-from:' || $id);
+                DELETE FROM app_settings WHERE substr(key, 1, length($offlinePrScope)) = $offlinePrScope;
                 """;
             var id = cmd.Parameters.Add("$id", SqliteType.Text);
+            var offlinePrScope = cmd.Parameters.Add("$offlinePrScope", SqliteType.Text);
             foreach (var projectId in projectIds)
             {
                 id.Value = projectId;
+                offlinePrScope.Value = OfflinePullRequestScope(projectId);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -540,15 +617,23 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         {
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT payload_json, updated_at FROM threads ORDER BY is_pinned DESC, updated_at DESC, thread_id COLLATE BINARY;";
+            cmd.CommandText = "SELECT payload_json, updated_at, thread_id FROM threads ORDER BY is_pinned DESC, updated_at DESC, thread_id COLLATE BINARY;";
             using var reader = cmd.ExecuteReader();
             var list = new List<ThreadRecord>();
+            var unreadable = 0;
             while (reader.Read())
             {
-                var record = ReadThread(reader);
-                if (record is not null)
+                if (ReadThreadProjection(reader) is { } record)
                     list.Add(record);
+                else
+                    unreadable++;
             }
+            // Workspace startup treats a genuinely empty database differently.
+            // Do not hide complete history loss behind that empty-state path.
+            if (unreadable > 0 && list.Count == 0)
+                throw new InvalidDataException("The workspace contains saved conversations, but none could be read.");
+            if (unreadable > 0)
+                System.Diagnostics.Trace.TraceWarning("Skipped {0} unreadable workspace conversations; stored data was not modified.", unreadable);
             return list;
         }
     }
@@ -599,12 +684,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             var results = new List<ThreadRecord>();
             while (reader.Read())
             {
-                try
-                {
-                    if (ReadThread(reader) is { Turns: not null } rec && rec.ThreadId == reader.GetString(2))
-                        results.Add(rec);
-                }
-                catch (JsonException) { /* Malformed stored shapes are not searchable results. */ }
+                if (ReadThreadProjection(reader) is { } record)
+                    results.Add(record);
             }
             return results;
         }
@@ -683,6 +764,17 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 // The saved turn won settlement already. A loss of the caller's
                 // acknowledgement is not permission to append a second reply.
                 return settled;
+            }
+
+            if (execution is { ApplicationRunId: { Length: > 0 } applicationRun, DeliveryRunId: null, ComposerQueueId: null } &&
+                ThreadMailbox.IsTerminal(execution.Status) &&
+                existing.Turns.LastOrDefault(turn => !turn.IsInherited &&
+                    turn.Execution is { DeliveryRunId: null, ComposerQueueId: null } saved &&
+                    saved.ApplicationRunId == applicationRun && ThreadMailbox.IsTerminal(saved.Status)) is { } directSettlement)
+            {
+                // A direct provider result can be retried after the caller
+                // loses acknowledgment, without a mailbox or queue receipt.
+                return directSettlement;
             }
 
             var queueId = execution is not null && ThreadMailbox.IsTerminal(execution.Status) ? execution.ComposerQueueId : null;
@@ -852,6 +944,18 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         return reader.Read() ? ReadThread(reader) : null;
     }
 
+    // Collection projections isolate unreadable rows. Direct reads/writes
+    // still use the strict decoder so corruption cannot look like absence.
+    private static ThreadRecord? ReadThreadProjection(SqliteDataReader reader)
+    {
+        try
+        {
+            return ReadThread(reader) is { Turns: not null } record && record.ThreadId == reader.GetString(2)
+                ? record : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
     private static ThreadRecord? ReadThread(SqliteDataReader reader)
     {
         var thread = JsonSerializer.Deserialize(reader.GetString(0), LiberCodeJsonContext.Default.ThreadRecord);
@@ -913,16 +1017,22 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             del.ExecuteNonQuery();
         }
 
-        var content = string.Join("\n", record.Turns.Select(turn =>
-            $"{(turn.Execution?.IsAgentWake == true ? "" : turn.UserMessage)}\n" +
-            ThreadSearchQuery.SearchableAssistantText(turn)));
         using var ins = conn.CreateCommand();
         ins.Transaction = tx;
         ins.CommandText = "INSERT INTO threads_fts (thread_id, title, content) VALUES ($id, $title, $content);";
         ins.Parameters.AddWithValue("$id", record.ThreadId);
         ins.Parameters.AddWithValue("$title", record.Title);
-        ins.Parameters.AddWithValue("$content", content);
+        ins.Parameters.AddWithValue("$content", VisibleSearchContent(record));
         ins.ExecuteNonQuery();
+    }
+
+    private static string VisibleSearchContent(ThreadRecord record)
+    {
+        var importedCount = ThreadSearchQuery.ImportedHistoryLength(record);
+        var importedInstance = record.ImportedConversation?.InstanceId;
+        return string.Join("\n", record.Turns.Select((turn, index) =>
+            $"{(turn.Execution?.IsAgentWake == true ? "" : turn.UserMessage)}\n" +
+            ThreadSearchQuery.SearchableAssistantText(turn, index < importedCount ? importedInstance : null)));
     }
 
     public void Dispose() => SqliteConnection.ClearAllPools();

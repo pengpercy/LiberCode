@@ -1,0 +1,90 @@
+using System.Diagnostics;
+using LiberCode.Core.Git;
+using LiberCode.Core.Projects;
+using Xunit;
+
+namespace LiberCode.Core.Tests;
+
+public sealed class GitDefaultBranchComparisonTests : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("libercode-default-branch-");
+
+    [Theory]
+    [InlineData("main", false)]
+    [InlineData("trunk", true)]
+    public async Task NewUntrackedBranchCountsOwnCommitsAgainstRealDefaultWithoutFetching(string defaultBranch, bool hasRemoteHead)
+    {
+        await SetupAsync(defaultBranch, hasRemoteHead);
+        await GitAsync("branch", $"--set-upstream-to=origin/{defaultBranch}", defaultBranch);
+        await GitAsync("switch", "-c", "feature/no-upstream");
+        await GitAsync("commit", "--allow-empty", "-qm", "feature");
+        if (hasRemoteHead) await GitAsync("branch", "-D", defaultBranch);
+        var refs = await GitAsync("show-ref", "--head");
+        var index = Path.Combine(_root.FullName, ".git", "index");
+        var before = await File.ReadAllBytesAsync(index);
+        var service = new GitWorkspaceService();
+        var delta = await service.GetNoUpstreamDefaultDeltaAsync(_root.FullName, "feature/no-upstream");
+        Assert.Equal($"origin/{defaultBranch}", delta?.BaseLabel);
+        Assert.False(delta!.HasUpstream);
+        Assert.Equal(1, delta.AheadCount);
+        Assert.Equal(0, delta.BehindCount);
+        Assert.Equal(1, delta.AheadOfDefaultCount);
+        Assert.Equal(refs, await GitAsync("show-ref", "--head"));
+        Assert.Equal(before, await File.ReadAllBytesAsync(index));
+        Assert.False(File.Exists(Path.Combine(_root.FullName, ".git", "FETCH_HEAD")));
+    }
+
+    [Fact]
+    public async Task DefaultRefRemainsMarkedWhenOnlyItsRemoteTrackingCopyExists()
+    {
+        await SetupAsync();
+        await GitAsync("branch", "--set-upstream-to=origin/trunk", "trunk");
+        var service = new GitWorkspaceService();
+        var local = await service.ListDiffBaseReferencesAsync(_root.FullName);
+        Assert.Equal("trunk", await service.GetCurrentBranchAsync(_root.FullName));
+        Assert.Equal("origin/trunk", await service.GetTrackingBranchAsync(_root.FullName, "trunk"));
+        Assert.True(Assert.Single(local, choice => choice.FullName == "refs/heads/trunk").IsDefault);
+        Assert.True(Assert.Single(local, choice => choice.FullName == "refs/remotes/origin/trunk").IsDefault);
+        await GitAsync("switch", "-c", "feature/only-local");
+        await GitAsync("branch", "-D", "trunk");
+        var remaining = await service.ListDiffBaseReferencesAsync(_root.FullName);
+        Assert.DoesNotContain(remaining, choice => choice.FullName == "refs/heads/trunk");
+        Assert.DoesNotContain(remaining, choice => choice.FullName == "refs/remotes/origin/HEAD");
+        Assert.True(Assert.Single(remaining, choice => choice.FullName == "refs/remotes/origin/trunk").IsDefault);
+        await GitAsync("update-ref", "-d", "refs/remotes/origin/trunk");
+        Assert.DoesNotContain(await service.ListDiffBaseReferencesAsync(_root.FullName), choice => choice.IsDefault);
+    }
+
+    private async Task SetupAsync(string defaultBranch = "trunk", bool hasRemoteHead = true)
+    {
+        await GitAsync("init", "-qb", defaultBranch);
+        await GitAsync("config", "user.name", "Fixture");
+        await GitAsync("config", "user.email", "fixture@example.invalid");
+        await GitAsync("config", "commit.gpgsign", "false");
+        await GitAsync("config", "core.hooksPath", Path.Combine(_root.FullName, ".no-hooks"));
+        await File.WriteAllTextAsync(Path.Combine(_root.FullName, "fixture.txt"), "initial\n");
+        await GitAsync("add", "--", "fixture.txt");
+        await GitAsync("commit", "-qm", "base");
+        await GitAsync("remote", "add", "origin", Path.Combine(_root.FullName, ".no-remote"));
+        await GitAsync("update-ref", $"refs/remotes/origin/{defaultBranch}", "HEAD");
+        if (hasRemoteHead)
+            await GitAsync("symbolic-ref", "refs/remotes/origin/HEAD", $"refs/remotes/origin/{defaultBranch}");
+    }
+
+    private async Task<string> GitAsync(params string[] args)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var command = new ProcessStartInfo("git") { WorkingDirectory = _root.FullName };
+        foreach (var key in command.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+            command.Environment.Remove(key);
+        command.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        command.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+        command.Environment["GIT_ALLOW_PROTOCOL"] = "";
+        foreach (var arg in args) command.ArgumentList.Add(arg);
+        var result = await ProjectMachine.RunProcessAsync(command, null, limit.Token);
+        Assert.True(result.ExitCode == 0, result.StdErr);
+        return result.StdOut.TrimEnd('\r', '\n');
+    }
+
+    public void Dispose() => _root.Delete(recursive: true);
+}

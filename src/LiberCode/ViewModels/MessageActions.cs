@@ -58,7 +58,7 @@ public sealed partial class MainWindowViewModel
     internal bool BeginEditingPastPrompt(ChatTurnViewModel turn)
     {
         if (ActiveThread is not { } thread || !CanWriteMainConversation || HasProviderQuestion || IsOverlayOpen || IsModelPickerOpen ||
-            HasPendingPreviewAction || _composerImports > 0 || _creatingThread || _savingComposerQueue ||
+            HasPendingPreviewAction || _composerImports > 0 || _creatingThread || IsSavingCurrentComposerQueue ||
             turn.IsLive || !ActiveTurns.Contains(turn) || !ComposerPromptHistory.CanRecall(turn.Record))
             return false;
 
@@ -93,7 +93,7 @@ public sealed partial class MainWindowViewModel
 
     internal bool CanForkForPromptEdit(ChatTurnViewModel turn) =>
         PersistentEngine is not null && ActiveThread is not null && CanWriteMainConversation && !HasProviderQuestion && !IsOverlayOpen &&
-        !IsModelPickerOpen && !HasPendingPreviewAction && !_creatingThread && !_savingComposerQueue &&
+        !IsModelPickerOpen && !HasPendingPreviewAction && !_creatingThread && !IsSavingCurrentComposerQueue &&
         turn.CanEditPrompt && ActiveTurns.Contains(turn);
 
     internal bool ForkForPromptEdit(ChatTurnViewModel turn, string originalThreadId)

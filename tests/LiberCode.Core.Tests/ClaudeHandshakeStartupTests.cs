@@ -132,6 +132,34 @@ public sealed class ClaudeHandshakeStartupTests : IDisposable
         Assert.Contains("Do not send this until ready", await File.ReadAllTextAsync(Path.Combine(_root.FullName, "prompt")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExactMissingResumeGetsAFixedMessageBeforePromptWithoutLeakingDiagnostics(bool owned)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string session = "70cd36ea-804c-4d12-aaa1-cee2312067e8";
+        var request = await RequestAsync("""
+            #!/bin/sh
+            IFS= read -r init || exit 2
+            printf '%s\n' 'PRIVATE-STDERR-FIXTURE' >&2
+            printf '%s\n' '{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"__CLAUDE_SESSION__","errors":["No conversation found with session ID: __CLAUDE_SESSION__","PRIVATE-PROTOCOL-FIXTURE"]}'
+            if IFS= read -r unexpected; then printf '%s\n' "$unexpected" > unexpected; fi
+            """.Replace("__CLAUDE_SESSION__", owned ? session : "70cd36ea-804c-4d12-aaa1-cee2312067e9", StringComparison.Ordinal));
+
+        var events = await CollectAsync(request with { ResumeSessionId = session, RequireExactResume = true });
+        Assert.Equal("resume", Assert.Single(events, item => item.Kind == ProviderStreamEventKind.StartupPhase).Text);
+        var error = Assert.Single(events, item => item.Kind == ProviderStreamEventKind.Error);
+        var expected = owned ? "找不到要恢复的会话" : "初始化完成前结束了会话";
+        Assert.True(error.Text.Contains(expected, StringComparison.Ordinal),
+            "A matching Claude missing-session result must be distinguished from a generic startup exit.");
+        Assert.Contains("未发送消息", error.Text);
+        Assert.DoesNotContain("PRIVATE-", error.Text);
+        Assert.DoesNotContain("70cd36ea", error.Text);
+        Assert.DoesNotContain(events, item => item.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.SessionIdentity);
+        Assert.False(File.Exists(Path.Combine(_root.FullName, "unexpected")));
+    }
+
     [Fact]
     public async Task BrokenFirstPromptPipeReturnsUncertainDeliveryRatherThanLeakingAnException()
     {

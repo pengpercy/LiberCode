@@ -29,7 +29,8 @@ public sealed partial class LocalDiagnosticLog
             : Path.Combine(user, ".libercode", "logs");
     }
 
-    public void Write(string eventCode, Exception? exception = null, int? value = null, string? phase = null)
+    public void Write(string eventCode, Exception? exception = null, int? value = null, string? phase = null,
+        long? elapsedMicroseconds = null)
     {
         try
         {
@@ -38,6 +39,8 @@ public sealed partial class LocalDiagnosticLog
                 .Append(' ').Append(eventCode);
             if (phase is not null) line.Append(" phase=").Append(phase);
             if (value is { } numeric) line.Append(" value=").Append(numeric.ToString(CultureInfo.InvariantCulture));
+            if (elapsedMicroseconds is >= 0)
+                line.Append(" elapsed_us=").Append(elapsedMicroseconds.Value.ToString(CultureInfo.InvariantCulture));
             for (var depth = 0; exception is not null && depth < 4; depth++, exception = exception.InnerException)
             {
                 var typeName = exception.GetType().FullName;
@@ -49,6 +52,8 @@ public sealed partial class LocalDiagnosticLog
                 // Reflection metadata may be incomplete in NativeAOT; the phase and type remain useful.
                 if (exception is Microsoft.Data.Sqlite.SqliteException sqlite)
                     line.Append(" sqlite=").Append(sqlite.SqliteErrorCode).Append('/').Append(sqlite.SqliteExtendedErrorCode);
+                if (exception is HttpRequestException { StatusCode: { } status } && (int)status is >= 400 and <= 599)
+                    line.Append(" http_status=").Append(((int)status).ToString(CultureInfo.InvariantCulture));
                 AppendFrames(line, exception);
                 if (line.Length >= _maxBytes) break;
             }
@@ -247,6 +252,5 @@ public sealed partial class LocalDiagnosticLog
         }
     }
 
-    private static bool IsCode(string value) => value.Length is > 0 and <= 80 &&
-        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-');
+    private static bool IsCode(string value) => IsFieldCode(value);
 }

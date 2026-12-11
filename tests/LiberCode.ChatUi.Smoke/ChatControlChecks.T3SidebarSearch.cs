@@ -13,6 +13,7 @@ internal static partial class ChatControlChecks
 {
     internal static void T3SidebarSearch()
     {
+        OlderSettledSidebarSearch();
         var fixture = Directory.CreateTempSubdirectory("libercode-t3-sidebar-");
         try
         {

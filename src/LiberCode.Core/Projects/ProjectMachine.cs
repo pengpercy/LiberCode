@@ -66,6 +66,19 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         IReadOnlyList<string> args, CancellationToken token, string? input = null, IReadOnlyDictionary<string, string>? environment = null) =>
         (command ?? RunLocalAsync)(directory, executable, args, input, environment, token);
 
+    internal bool SupportsLosslessLocalOutput => !IsRemote && command is null;
+
+    // Latin-1 carries each byte unchanged. Only callers that own their wire
+    // framing use this; ordinary stdout and all stderr remain UTF-8.
+    internal Task<(int ExitCode, string StdOut, string StdErr)> RunLosslessLocalOutputAsync(
+        string directory, string executable, IReadOnlyList<string> args, CancellationToken token,
+        IReadOnlyDictionary<string, string>? environment = null, int? maximumOutputBytes = null)
+    {
+        if (!SupportsLosslessLocalOutput) return RunAsync(directory, executable, args, token, environment: environment);
+        var start = BuildLocalStartInfo(directory, executable, args, environment, OperatingSystem.IsWindows());
+        return RunProcessAsync(start, null, token, Encoding.Latin1, maximumOutputBytes);
+    }
+
     public async Task<string> HomeAsync(CancellationToken token)
     {
         if (!IsRemote) return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -194,15 +207,17 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
     }
 
     public static async Task<(int ExitCode, string StdOut, string StdErr)> RunProcessAsync(ProcessStartInfo start,
-        string? input, CancellationToken token)
+        string? input, CancellationToken token, Encoding? stdoutEncoding = null, int? maximumOutputBytes = null)
     {
         token.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
         start.RedirectStandardOutput = start.RedirectStandardError = true;
         start.RedirectStandardInput = input is not null;
-        start.StandardOutputEncoding = start.StandardErrorEncoding = Encoding.UTF8;
+        start.StandardOutputEncoding = stdoutEncoding ?? Encoding.UTF8;
+        start.StandardErrorEncoding = Encoding.UTF8;
         if (input is not null) start.StandardInputEncoding = new UTF8Encoding(false);
         var operation = GitChildDiagnostics.Track(start);
+        var gitStartedAt = operation is null ? (long?)null : Stopwatch.GetTimestamp();
         using var process = Start();
         var pid = operation is null ? (int?)null : process.Id;
         GitChildDiagnostics.Publish(operation, GitChildStage.Started, pid);
@@ -214,7 +229,8 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
                 catch (InvalidOperationException) { }
                 catch (System.ComponentModel.Win32Exception) { }
             });
-            var output = process.StandardOutput.ReadToEndAsync(token);
+            var output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
+                ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token, maximumOutputBytes);
             var errors = process.StandardError.ReadToEndAsync(token);
             if (input is not null)
             {
@@ -223,29 +239,55 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
             }
             await process.WaitForExitAsync(token);
             var result = (process.ExitCode, await output, await errors);
-            GitChildDiagnostics.Publish(operation, GitChildStage.Exited, pid, result.ExitCode);
+            GitChildDiagnostics.Publish(operation, GitChildStage.Exited, pid, result.ExitCode, GitElapsedMicroseconds());
             return result;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            GitChildDiagnostics.Publish(operation, GitChildStage.Cancelled, pid);
+            GitChildDiagnostics.Publish(operation, GitChildStage.Cancelled, pid, elapsedMicroseconds: GitElapsedMicroseconds());
             throw;
         }
         catch
         {
-            GitChildDiagnostics.Publish(operation, GitChildStage.Failed, pid);
+            GitChildDiagnostics.Publish(operation, GitChildStage.Failed, pid, elapsedMicroseconds: GitElapsedMicroseconds());
             throw;
         }
+
+        long? GitElapsedMicroseconds() => gitStartedAt is { } timestamp
+            ? Stopwatch.GetElapsedTime(timestamp).Ticks / TimeSpan.TicksPerMicrosecond : null;
 
         Process Start()
         {
             try { return Process.Start(start) ?? throw new IOException($"Could not launch {start.FileName}."); }
             catch
             {
-                GitChildDiagnostics.Publish(operation, GitChildStage.StartFailed);
+                GitChildDiagnostics.Publish(operation, GitChildStage.StartFailed, elapsedMicroseconds: GitElapsedMicroseconds());
                 throw;
             }
         }
+    }
+
+    private static async Task<string> ReadEncodedOutputAsync(Stream output, Encoding encoding, CancellationToken token,
+        int? maximumOutputBytes)
+    {
+        // Do not let the Process StreamReader interpret or strip a BOM.
+        using var bytes = new MemoryStream();
+        if (maximumOutputBytes is not int maximum)
+            await output.CopyToAsync(bytes, token);
+        else
+        {
+            var buffer = new byte[16 * 1024];
+            var oversized = false;
+            while (await output.ReadAsync(buffer.AsMemory(), token) is var read && read > 0)
+            {
+                if (oversized || bytes.Length + read > maximum) { oversized = true; continue; }
+                bytes.Write(buffer, 0, read);
+            }
+            // Drain excess output so the child cannot block on a full pipe.
+            // Never send the partial patch into Git's structural parser.
+            if (oversized) throw new InvalidDataException("Git output exceeds the bounded preview size.");
+        }
+        return encoding.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
     }
 
     private static Task<(int ExitCode, string StdOut, string StdErr)> RunLocalAsync(

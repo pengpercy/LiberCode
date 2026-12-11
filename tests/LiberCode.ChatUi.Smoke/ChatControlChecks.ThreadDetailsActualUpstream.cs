@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 
@@ -13,6 +14,7 @@ internal static partial class ChatControlChecks
         var root = Directory.CreateTempSubdirectory("libercode-thread-tracking-");
         var previousRepo = Environment.GetEnvironmentVariable("GH_REPO");
         Environment.SetEnvironmentVariable("GH_REPO", null);
+        Avalonia.Controls.Window? detailsWindow = null;
         try
         {
             var repo = root.CreateSubdirectory("repo").FullName;
@@ -57,6 +59,32 @@ internal static partial class ChatControlChecks
             }
             finally { Environment.SetEnvironmentVariable("GIT_DIR", previousDirectory); }
 
+            var view = new LiberCode.Views.ThreadDetails { DataContext = workspace };
+            detailsWindow = new Avalonia.Controls.Window { Width = 420, Height = 640, Content = view };
+            detailsWindow.Show();
+            Refresh();
+            var trackingStatus = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.TextBlock>(
+                view, "ThreadDetailsTrackingStatus");
+            Require(trackingStatus is { IsVisible: false },
+                $"Thread details has a separate, initially hidden local upstream commit status (found={trackingStatus is not null}, visible={trackingStatus?.IsVisible}, text={trackingStatus?.Text}).");
+            Git("switch", "-c", "upstream-tip");
+            Git("commit", "--allow-empty", "-m", "remote commit one");
+            Git("commit", "--allow-empty", "-m", "remote commit two");
+            Git("update-ref", "refs/remotes/team/review/named", "HEAD");
+            Git("switch", "topic/fixture");
+            Git("commit", "--allow-empty", "-m", "one local commit");
+            Refresh();
+            Require(trackingStatus is { IsVisible: true } && trackingStatus.Text is
+                ("Local tracking info: ↑1 ↓2" or "本地上游记录：↑1 ↓2"),
+                "The inspector shows one local-only and two upstream-only commits from real refs.");
+            Require(workspace.DetailsAddedLabel == "+1" && workspace.DetailsRemovedLabel == "-1" &&
+                !File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")),
+                "The status refresh neither fetches nor mixes commit counts with uncommitted line counts.");
+            Git("update-ref", "-d", "refs/remotes/team/review/named");
+            Refresh();
+            Require(trackingStatus is { IsVisible: false } &&
+                workspace.DetailsCompareRefLabel.Contains("team/review/named", StringComparison.Ordinal),
+                "A missing tracking ref hides unknown counts without forgetting the configured label.");
             Git("branch", "--unset-upstream", "topic/fixture");
             Refresh();
             Require(workspace.IsDetailsGitAvailable &&
@@ -64,9 +92,26 @@ internal static partial class ChatControlChecks
                 workspace.DetailsAddedLabel == "+1" && workspace.DetailsRemovedLabel == "-1",
                 "a branch with no tracking reference still presents the worktree without a false comparison");
 
+            Git("remote", "add", "origin", Path.Combine(root.FullName, "offline-origin"));
+            Git("update-ref", "refs/remotes/origin/trunk", "HEAD^");
+            Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+            var index = File.ReadAllBytes(Path.Combine(repo, ".git", "index"));
+            Refresh();
+            Require(trackingStatus is { IsVisible: true } && trackingStatus.Text is
+                ("No upstream · 1 ahead of origin/trunk" or "未配置上游，比 origin/trunk 多 1 个提交"),
+                "The no-upstream feature displays the local commit ahead of the actual default branch.");
+            Require(workspace.DetailsCompareRefLabel is "仅工作树" or "Working tree only",
+                "a default comparison is never presented as a configured upstream");
+            Require(workspace.DetailsAddedLabel == "+1" && workspace.DetailsRemovedLabel == "-1" &&
+                index.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(repo, ".git", "index"))) &&
+                !File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")),
+                "reading the default branch leaves the real worktree statistics, index and local-only state unchanged.");
+
             void Refresh()
             {
-                var run = (Task)refresh.Invoke(workspace, [repo, (int)version.GetValue(workspace)!])!;
+                // This fixture is a single checkout; it has no worktree thread capture to publish.
+                var run = (Task)refresh.Invoke(workspace, [repo, (int)version.GetValue(workspace)!,
+                    Array.Empty<KeyValuePair<string, ThreadUiState>>()])!;
                 Complete(run);
                 Pump(120);
             }
@@ -84,6 +129,7 @@ internal static partial class ChatControlChecks
         }
         finally
         {
+            detailsWindow?.Close();
             Environment.SetEnvironmentVariable("GH_REPO", previousRepo);
             root.Delete(recursive: true);
         }

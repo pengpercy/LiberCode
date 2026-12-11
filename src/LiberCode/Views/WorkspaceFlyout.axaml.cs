@@ -8,6 +8,8 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using LiberCode.Core.Projects;
+using LiberCode.Core.Composer;
+using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -20,10 +22,12 @@ public partial class WorkspaceFlyout : UserControl
     private int _projectSession;
     private int _folderQuery;
     private bool _pickingFolder;
+    private CancellationTokenSource? _projectClone;
 
     public WorkspaceFlyout()
     {
         InitializeComponent();
+        DetachedFromVisualTree += (_, _) => _projectClone?.Cancel();
         ProjectPalette.PropertyChanged += (_, args) =>
         {
             if (args.Property == IsVisibleProperty)
@@ -36,6 +40,21 @@ public partial class WorkspaceFlyout : UserControl
 
     private MainWindowViewModel? Workspace => DataContext as MainWindowViewModel;
 
+    private async void ReviewNewThreadPromptShareLink(object? sender, RoutedEventArgs args)
+    {
+        if (Workspace is not { } workspace || TopLevel.GetTopLevel(this) is not Window owner ||
+            workspace.CaptureNewThreadPromptShareTarget() is not { } target)
+            return;
+
+        await Composer.ShowPromptShareReviewAsync<PromptSharePreview>(owner, static pasted =>
+        {
+            var result = PromptSharePreviewParser.ParseForNewThreadDraft(pasted);
+            return (result.Preview, result.Error);
+        }, static preview => preview,
+            preview => ReferenceEquals(Workspace, workspace) ? workspace.ApplyNewThreadPromptShare(target, preview)
+                : PromptShareDraftStatus.DestinationChanged);
+    }
+
     private void UpdateProjectPalette()
     {
         var session = ++_projectSession;
@@ -47,6 +66,7 @@ public partial class WorkspaceFlyout : UserControl
             return;
         }
 
+        _projectClone?.Cancel();
         ClearProjectFolders();
         var previousFocus = _projectReturnFocus;
         _projectReturnFocus = null;
@@ -78,12 +98,14 @@ public partial class WorkspaceFlyout : UserControl
         var query = ProjectSourceField.Text?.Trim() ?? "";
         LocalFolderSource.IsVisible = "本地文件夹 浏览磁盘上的文件夹 Local folder Browse a folder on disk directory"
             .Contains(query, StringComparison.OrdinalIgnoreCase);
-        NoProjectSources.IsVisible = !LocalFolderSource.IsVisible;
+        CloneRepositorySource.IsVisible = "克隆 Git 仓库 Clone Git repository".Contains(query, StringComparison.OrdinalIgnoreCase);
+        NoProjectSources.IsVisible = !LocalFolderSource.IsVisible && !CloneRepositorySource.IsVisible;
     }
 
     private void ShowProjectSources()
     {
-        ProjectFolders.IsVisible = ProjectBackButton.IsVisible = false;
+        _projectClone?.Cancel();
+        ProjectClone.IsVisible = ProjectFolders.IsVisible = ProjectBackButton.IsVisible = false;
         ProjectSources.IsVisible = true;
         ProjectPathField.Text = "";
         ClearProjectFolders();
@@ -98,10 +120,71 @@ public partial class WorkspaceFlyout : UserControl
 
     private void OpenFolderBrowser(object? sender, RoutedEventArgs args)
     {
-        ProjectSources.IsVisible = false;
+        ProjectSources.IsVisible = ProjectClone.IsVisible = false;
         ProjectFolders.IsVisible = ProjectBackButton.IsVisible = true;
         BrowseProjectButton.IsVisible = TopLevel.GetTopLevel(this)?.StorageProvider.CanPickFolder == true;
         SetProjectPath(MainWindowViewModel.ProjectBrowserHome);
+    }
+
+    private void OpenCloneRepository(object? sender, RoutedEventArgs args)
+    {
+        ProjectSources.IsVisible = ProjectFolders.IsVisible = false;
+        ProjectClone.IsVisible = ProjectBackButton.IsVisible = true;
+        CloneRepositoryInput.Text = CloneDestinationInput.Text = CloneRepositoryProgress.Text = "";
+        CloneRepositoryError.IsVisible = false;
+        FocusProjectInput(CloneRepositoryInput);
+    }
+
+    private void CancelProjectClone(object? sender, RoutedEventArgs args) => _projectClone?.Cancel();
+
+    private async void SubmitProjectClone(object? sender, RoutedEventArgs args)
+    {
+        if (_projectClone is not null || Workspace is not { IsAddProjectOpen: true } workspace ||
+            !ProjectClone.IsEffectivelyVisible) return;
+        var session = _projectSession;
+        using var owner = new CancellationTokenSource();
+        _projectClone = owner;
+        SubmitCloneRepository.IsEnabled = CloneRepositoryInput.IsEnabled = CloneDestinationInput.IsEnabled = false;
+        CancelCloneRepository.IsVisible = true;
+        CloneRepositoryError.IsVisible = false;
+        CloneRepositoryProgress.Text = "";
+        bool IsCurrent() => ReferenceEquals(owner, _projectClone) && Workspace == workspace &&
+            workspace.IsAddProjectOpen && ProjectClone.IsEffectivelyVisible && session == _projectSession;
+        var progress = new Progress<GitCloneProgress>(update =>
+        {
+            if (!IsCurrent() || owner.IsCancellationRequested) return;
+            CloneRepositoryProgress.Text = update is { Stage: "receiving", Percent: int percent }
+                ? string.Format(UiText.T("正在接收对象：{0}%"), percent) + (update.Detail is { } detail ? " · " + detail : "")
+                : UiText.T("正在统计 Git 对象…");
+        });
+        try
+        {
+            var result = await GitProjectClone.RunAsync(CloneRepositoryInput.Text?.Trim() ?? "",
+                CloneDestinationInput.Text?.Trim() ?? "", progress, owner.Token);
+            if (!IsCurrent() || owner.IsCancellationRequested) return;
+            var error = result.Error;
+            if (result.Directory is { } checkout)
+                error = await workspace.AddLocalProjectAsync(checkout,
+                    () => IsCurrent() && !owner.IsCancellationRequested);
+            if (error is not null && IsCurrent())
+            {
+                CloneRepositoryError.Text = UiText.T(error);
+                CloneRepositoryError.IsVisible = true;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (IsCurrent()) CloneRepositoryProgress.Text = UiText.T("克隆已取消。");
+        }
+        finally
+        {
+            if (ReferenceEquals(owner, _projectClone))
+            {
+                _projectClone = null;
+                CancelCloneRepository.IsVisible = false;
+                SubmitCloneRepository.IsEnabled = CloneRepositoryInput.IsEnabled = CloneDestinationInput.IsEnabled = true;
+            }
+        }
     }
 
     private void FocusProjectInput(TextBox field)

@@ -13,9 +13,16 @@ public static class ReleaseNotesPresentation
         var lines = notes.Split('\n');
         var first = lines[0].TrimEnd('\r');
         var metadata = first.IndexOf("** · ", 3, StringComparison.Ordinal);
-        if (metadata <= 3 || !first.AsSpan(metadata + 5).Contains(" changes from ", StringComparison.Ordinal) ||
-            !first.EndsWith(" contributors", StringComparison.Ordinal))
-            return notes;
+        if (metadata <= 3) return notes;
+        var totals = first.AsSpan(metadata + 5);
+        var from = totals.IndexOf(" from ", StringComparison.Ordinal);
+        if (from <= 0 || !IsGeneratedCount(totals[..from], "change", "changes")) return notes;
+        var contributors = totals[(from + 6)..];
+        // Some existing releases use "1 contributors". Older clients accepted it
+        // with the legacy sections, not as evidence of a modern generated summary.
+        var legacyContributorCount = contributors.SequenceEqual("1 contributors") &&
+            totals[..from].EndsWith(" changes", StringComparison.Ordinal);
+        if (!legacyContributorCount && !IsGeneratedCount(contributors, "contributor", "contributors")) return notes;
 
         var end = lines.Length - 1;
         while (end > 0 && string.IsNullOrWhiteSpace(lines[end])) end--;
@@ -38,7 +45,9 @@ public static class ReleaseNotesPresentation
 
             var summary = i + 1;
             while (summary < end && string.IsNullOrWhiteSpace(lines[summary])) summary++;
-            if (!hasHighlights || !hasFixes ||
+            var generated = hasHighlights && hasFixes ||
+                !legacyContributorCount && HasModernGeneratedSummary(lines.AsSpan(1, i - 1));
+            if (!generated ||
                 !lines[summary].TrimEnd('\r').Equals("<summary>Full changelog</summary>", StringComparison.OrdinalIgnoreCase))
                 return notes;
 
@@ -55,5 +64,67 @@ public static class ReleaseNotesPresentation
         }
 
         return notes;
+    }
+
+    // Current release notes use a bounded group of bold-label bullets with an
+    // optional generated count footer; with no highlights, only a count remains.
+    private static bool HasModernGeneratedSummary(ReadOnlySpan<string> lines)
+    {
+        var bullets = 0;
+        var countLine = false;
+        foreach (var source in lines)
+        {
+            var line = source.AsSpan().TrimEnd('\r');
+            if (line.Trim().IsEmpty) continue;
+            if (countLine) return false;
+            if (line.StartsWith("- **", StringComparison.Ordinal))
+            {
+                var label = line[4..];
+                var separator = label.IndexOf(".** ", StringComparison.Ordinal);
+                if (separator <= 0 || label[(separator + 4)..].Trim().IsEmpty || ++bullets > 7) return false;
+                continue;
+            }
+
+            const string footer = "### Plus ";
+            if (bullets > 0 && line.StartsWith(footer, StringComparison.Ordinal) &&
+                line.EndsWith(".", StringComparison.Ordinal) && IsModernGeneratedTotal(line[footer.Length..^1], footer: true))
+                countLine = true;
+            else if (bullets == 0 && line.Length > 5 && line.StartsWith("**", StringComparison.Ordinal) &&
+                line.EndsWith(".**", StringComparison.Ordinal) && IsModernGeneratedTotal(line[2..^3], footer: false))
+                countLine = true;
+            else return false;
+        }
+        return bullets > 0 || countLine;
+    }
+
+    private static bool IsModernGeneratedTotal(ReadOnlySpan<char> label, bool footer)
+    {
+        var space = label.IndexOf(' ');
+        if (space <= 0) return false;
+        var count = label[..space];
+        if (count[0] == '0') return false;
+        foreach (var character in count)
+            if (!char.IsAsciiDigit(character)) return false;
+
+        var category = label[(space + 1)..];
+        if (footer)
+        {
+            if (!category.StartsWith("more ", StringComparison.Ordinal)) return false;
+            category = category[5..];
+        }
+        return count.SequenceEqual("1")
+            ? category is "bug fix" or "performance improvement"
+            : category is "bug fixes" or "performance improvements" or "bug fixes and performance improvements";
+    }
+
+    private static bool IsGeneratedCount(ReadOnlySpan<char> label, string singular, string plural)
+    {
+        var space = label.IndexOf(' ');
+        if (space <= 0) return false;
+        var count = label[..space];
+        if (count.Length > 1 && count[0] == '0') return false;
+        foreach (var character in count)
+            if (!char.IsAsciiDigit(character)) return false;
+        return label[(space + 1)..].SequenceEqual(count.SequenceEqual("1") ? singular : plural);
     }
 }

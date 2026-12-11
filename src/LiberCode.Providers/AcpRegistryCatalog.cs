@@ -62,8 +62,9 @@ public sealed partial class ProviderSetup
         foreach (var item in list.EnumerateArray())
         {
             var id = Text(item, "id");
+            var name = Text(item, "name").Trim();
             var version = Text(item, "version");
-            if (!RegistryToken().IsMatch(id) || !RegistryToken().IsMatch(version)) continue;
+            if (name.Length == 0 || !RegistryToken().IsMatch(id) || !RegistryToken().IsMatch(version)) continue;
             var distribution = Field(item, "distribution");
             var variants = new List<AcpRegistryDistribution>();
             var platformBinary = Field(Field(distribution, "binary"), platform);
@@ -80,7 +81,7 @@ public sealed partial class ProviderSetup
                     variants.Add(ReadRegistryDistribution(package, kind));
             }
             if (variants.Count > 0)
-                agents.Add(new(id, Text(item, "name", "id"), version, Text(item, "description"), variants));
+                agents.Add(new(id, name, version, Text(item, "description"), variants));
         }
         return agents.DistinctBy(agent => agent.Id).OrderBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }

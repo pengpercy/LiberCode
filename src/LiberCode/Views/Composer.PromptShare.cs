@@ -17,7 +17,17 @@ public partial class Composer
             workspace.PromptShareTargetId is not { } target || TopLevel.GetTopLevel(this) is not Window owner)
             return;
 
-        PromptShareDraftReview? reviewed = null;
+        await ShowPromptShareReviewAsync<PromptShareDraftReview>(owner,
+            pasted => PromptShareDraftReview.Prepare(target, pasted), review => review.Preview,
+            review => ReferenceEquals(DataContext, workspace) && CanInsertCodeFence()
+                ? workspace.ApplyComposerPromptShare(review) : PromptShareDraftStatus.DestinationChanged);
+    }
+
+    internal static async Task ShowPromptShareReviewAsync<T>(Window owner,
+        Func<string?, (T? Review, PromptSharePreviewError Error)> prepare, Func<T, PromptSharePreview> show,
+        Func<T, PromptShareDraftStatus> applyReview) where T : class
+    {
+        T? reviewed = null;
         string? reviewedLink = null;
         var link = new TextBox
         {
@@ -71,25 +81,25 @@ public partial class Composer
         preview.Click += (_, _) =>
         {
             var pasted = link.Text;
-            var (review, error) = PromptShareDraftReview.Prepare(target, pasted);
+            var (review, error) = prepare(pasted);
             reviewed = review;
             reviewedLink = pasted;
             apply.IsEnabled = heading.IsVisible = body.IsVisible = review is not null;
-            heading.Text = review?.Preview.Title ?? "";
-            body.Text = review?.Preview.Body ?? "";
+            var text = review is not null ? show(review) : null;
+            heading.Text = text?.Title ?? "";
+            body.Text = text?.Body ?? "";
             notice.Text = review is null ? UiText.T(error switch
             {
                 PromptSharePreviewError.TooLong => "分享链接或提示内容过长。",
                 PromptSharePreviewError.HiddenOnly => "提示仅含不可见字符，未进行导入。",
                 _ => "无法读取此提示分享链接。"
-            }) : review.Preview.RemovedHiddenCharacters > 0
+            }) : text is { RemovedHiddenCharacters: > 0 }
                 ? UiText.T("已移除不可见字符，请核对实际将填入的内容。") : "";
         };
         apply.Click += (_, _) =>
         {
             if (reviewed is not { } review || !string.Equals(reviewedLink, link.Text, StringComparison.Ordinal)) return;
-            var status = ReferenceEquals(DataContext, workspace) && CanInsertCodeFence()
-                ? workspace.ApplyComposerPromptShare(review) : PromptShareDraftStatus.DestinationChanged;
+            var status = applyReview(review);
             if (status == PromptShareDraftStatus.Applied)
             {
                 dialog.Close();
@@ -98,7 +108,7 @@ public partial class Composer
             notice.Text = UiText.T(status switch
             {
                 PromptShareDraftStatus.DraftOccupied => "当前草稿有内容，未覆盖。",
-                PromptShareDraftStatus.DestinationChanged => "原会话已不可用或已切换，未导入。",
+                PromptShareDraftStatus.DestinationChanged => "原草稿已不可用或已切换，未导入。",
                 _ => "未能保存到空白草稿；现有草稿未改动。"
             });
         };

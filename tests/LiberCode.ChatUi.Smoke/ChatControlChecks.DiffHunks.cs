@@ -1,3 +1,4 @@
+using LiberCode.Core.Projects;
 using System.Diagnostics;
 using System.Reflection;
 using Avalonia.Controls;
@@ -14,9 +15,79 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    private static void DiffUntrackedFileCountLimit()
+    {
+        var directory = Directory.CreateTempSubdirectory("libercode-diff-file-count-");
+        MainWindowViewModel? workspace = null;
+        Window? window = null;
+        var previousGhRepo = Environment.GetEnvironmentVariable("GH_REPO");
+        try
+        {
+            Environment.SetEnvironmentVariable("GH_REPO", null);
+            Git("init", "-qb", "base");
+            Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "-c", "commit.gpgsign=false", "-c", $"core.hooksPath={Path.Combine(directory.FullName, ".no-hooks")}",
+                "commit", "--allow-empty", "-qm", "fixture");
+            var before = Git("rev-parse", "HEAD");
+            var bulk = directory.CreateSubdirectory("many");
+            for (var i = 0; i < 121; i++)
+                File.WriteAllText(Path.Combine(bulk.FullName, $"file-{i:D3}.txt"), "change\n");
+
+            workspace = new MainWindowViewModel(new InMemoryOrchestrationEngine());
+            Require(AddLocalProjectFixture(workspace, directory.FullName) is null, "the disposable worktree is selected");
+            var panel = new RightPanelTabs { DataContext = workspace };
+            window = new Window { Width = 640, Height = 690, Content = panel };
+            window.Show();
+            workspace.SelectInspectorTabCommand.Execute("Diff");
+            Wait(() => !workspace.IsDiffLoading && workspace.InspectorDiffFiles.Count == 120,
+                "the actual Diff panel displays its bounded file list");
+            Require((workspace.InspectorWorkspaceStatus is
+                    "已达到未跟踪文件的显示上限，部分文件未显示。" or
+                    "The Diff preview reached its untracked file limit. Files shown are incomplete.") &&
+                bulk.EnumerateFiles().Count() == 121 && workspace.DiffTotalAddedLabel == "+120",
+                "The Changes panel explains that the untracked file limit makes the preview incomplete.");
+
+            bulk.Delete(recursive: true);
+            File.WriteAllText(Path.Combine(directory.FullName, "note.txt"), "one\ntwo\n");
+            workspace.RefreshDiffFilesCommand.Execute(null);
+            Wait(() => !workspace.IsDiffLoading && workspace.InspectorDiffFiles.Count == 1 &&
+                workspace.InspectorDiffFiles[0].RelativePath == "note.txt",
+                "Changes refreshes immediately when the oversized untracked set shrinks");
+            Require(workspace.InspectorWorkspaceStatus.Length == 0 && workspace.DiffTotalAddedLabel == "+2" &&
+                Git("rev-parse", "HEAD") == before,
+                "the previously incomplete Changes preview recovers and reports the correct line count");
+        }
+        finally
+        {
+            window?.Close();
+            if (workspace is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, null);
+            Environment.SetEnvironmentVariable("GH_REPO", previousGhRepo);
+            directory.Delete(recursive: true);
+        }
+
+        string Git(params string[] args)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var result = Task.Run(() => ProjectMachine.Local.RunAsync(directory.FullName, "git", args, timeout.Token,
+                environment: new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "file",
+                    ["GIT_CONFIG_NOSYSTEM"] = "1", ["GIT_CONFIG_GLOBAL"] = "/dev/null" })).GetAwaiter().GetResult();
+            Require(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
+
+        static void Wait(Func<bool> condition, string description)
+        {
+            var timer = Stopwatch.StartNew();
+            while (!condition() && timer.Elapsed < TimeSpan.FromSeconds(8)) Pump(10);
+            Require(condition(), description);
+        }
+    }
+
     internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false, bool binaryNotice = false, bool hiddenRefresh = false)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
+        if (oversizedUntracked) DiffUntrackedFileCountLimit();
         var sandbox = Directory.CreateTempSubdirectory("libercode-diff-hunks-ui-");
         MainWindowViewModel? workspace = null;
         Window? window = null;

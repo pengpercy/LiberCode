@@ -73,6 +73,10 @@ public sealed partial class MainWindowViewModel
             !string.IsNullOrWhiteSpace(submission.Text) && (registration.PiCompactScope is not null
                 ? selection.Driver == ProviderDriverKind.Pi && ProviderSetup.TryParsePiCompact(submission.Text, out _)
                 : !submission.Text.AsSpan().TrimStart().StartsWith("/") && !submission.Text.Any(IsCurrencyPrefix));
+        // This identifier belongs to the user's explicit submission, not
+        // the native setting request, original turn, or an SDK retry.
+        var clientMessageId = selection.Driver == ProviderDriverKind.Codex && selection.ServiceTier == "fast"
+            ? "message-" + Guid.NewGuid().ToString("N") : null;
         if (CurrentAdmission() is null || !plain) return false;
 
         owner.AwaitingReceipt = true;
@@ -129,14 +133,31 @@ public sealed partial class MainWindowViewModel
                 ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner) == false ||
                 !ReferenceEquals(owner.Registration, registration) ||
                 _activeProviderExecutions.GetValueOrDefault(threadId) is not { IsLocal: true, IsDirectComposerTurn: true } active ||
-                active.Selection != selection || active.RuntimeMode != submission.RuntimeCeiling ||
+                active.RuntimeMode != submission.RuntimeCeiling ||
                 active.InteractionMode != submission.InteractionCeiling || IsMultiModel ||
                 (_pendingActions.ContainsKey(threadId) || _providerQuestions.ContainsKey(threadId)) || _settlementLabels.ContainsKey(threadId) ||
                 _delegations.ListByParent(threadId).Any(task => task.IsActive) ||
                 registration.PiCompactScope is { } piScope && !IsCurrentPiCompactScope(thread, selection, piScope))
                 return null;
-            return new(registration.Identity, new ComposerRunningTurn(active.Selection, active.RuntimeMode, active.InteractionMode),
-                IsLocal: true, HasPendingApproval: false, IsMultiModel: false, HasActiveChildren: false);
+            var proposed = new ComposerRunningTurn(selection, active.RuntimeMode, active.InteractionMode);
+            if (active.Selection != selection)
+            {
+                if (!registration.Lease.AcceptsRunningSelection(proposed)) return null;
+                if (active.Selection.Driver == ProviderDriverKind.Claude)
+                {
+                    if (ActiveThread?.ThreadId != threadId || IsOverlayOpen || CurrentSelection() != selection ||
+                        active.NativeSessionScope is not { Length: > 0 } claudeScope ||
+                        !IsCurrentClaudeResumeScope(thread, selection, claudeScope))
+                        return null;
+                }
+                else if (active.Selection != (selection with { ServiceTier = active.Selection.ServiceTier }))
+                    return null;
+            }
+            return new(registration.Identity, proposed,
+                IsLocal: true, HasPendingApproval: false, IsMultiModel: false, HasActiveChildren: false)
+            {
+                ClientUserMessageId = clientMessageId
+            };
         }
     }
 

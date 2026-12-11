@@ -22,6 +22,8 @@ public sealed partial class SidebarSearchRow(
 
 public sealed partial class MainWindowViewModel
 {
+    private const int OlderSettledSearchLimit = 12;
+    private const int SidebarMessageSearchLimit = 50;
     private CancellationTokenSource? _sidebarSearch;
     private ThreadSearchEntry[] _lastSearchEntries = [];
     private string? _highlightedSearchThread;
@@ -79,24 +81,53 @@ public sealed partial class MainWindowViewModel
 
         var query = new ThreadSearchQuery(SearchQuery);
         var metadata = query.RankMetadata(entries, ThreadSearchQuery.SidebarTitleLimit);
-        var matched = metadata.Select(hit => hit.Entry.Thread.ThreadId).ToHashSet();
+        var matched = metadata.Select(hit => hit.Entry.Thread.ThreadId).ToHashSet(StringComparer.Ordinal);
+        var olderSettled = metadata.Count == ThreadSearchQuery.SidebarTitleLimit
+            ? OlderSettledSearchScope(entries) : new HashSet<string>(StringComparer.Ordinal);
+        // A title-only result pushed below the ordinary quota cannot be
+        // recovered by matching transcripts. Add a separate, bounded slice
+        // from the old settled conversations in this exact sidebar scope.
+        var olderTitles = query.RankMetadata(entries.Where(entry => olderSettled.Contains(entry.Thread.ThreadId) &&
+                !matched.Contains(entry.Thread.ThreadId)).ToArray()).Where(hit => hit.Field == ThreadSearchField.Title)
+            .Take(OlderSettledSearchLimit).ToArray();
         SearchResults.Clear();
-        foreach (var hit in metadata)
+        foreach (var hit in metadata.Concat(olderTitles))
+        {
+            matched.Add(hit.Entry.Thread.ThreadId);
             SearchResults.Add(new(ToThreadRow(hit.Entry.Thread), FieldLabel(hit.Field),
                 hit.Field == ThreadSearchField.Title ? "" : hit.Text, query));
+        }
 
         IsSearchingMessages = query.CanSearchMessages && matched.Count < entries.Length;
         if (IsSearchingMessages)
         {
             var source = new CancellationTokenSource();
             _sidebarSearch = source;
-            _ = CompleteMessageSearchAsync(entries.Where(entry => !matched.Contains(entry.Thread.ThreadId)).ToArray(), query, source);
+            _ = CompleteMessageSearchAsync(entries.Where(entry => !matched.Contains(entry.Thread.ThreadId)).ToArray(),
+                query, source, olderSettled, OlderSettledSearchLimit - olderTitles.Length);
         }
         KeepSearchHighlight();
         OnPropertyChanged(nameof(ShowSearchStatus));
     }
 
-    private async Task CompleteMessageSearchAsync(ThreadSearchEntry[] entries, ThreadSearchQuery query, CancellationTokenSource source)
+    private HashSet<string> OlderSettledSearchScope(ThreadSearchEntry[] alreadyScopedEntries)
+    {
+        // The native shelf is paged by count, not by a server's wall-clock
+        // horizon. Use the first shelf page's strictly older settled dates
+        // and do not guess from general activity on legacy undated rows.
+        var localProjects = Projects.Where(project => !project.IsRemote).Select(project => project.Id).ToHashSet(StringComparer.Ordinal);
+        var dated = alreadyScopedEntries.Where(entry => entry.Thread.IsSettled && localProjects.Contains(entry.Thread.ProjectId))
+            .Select(entry => (Thread: entry.Thread, Date: _threadUiStates.GetValueOrDefault(entry.Thread.ThreadId)?.SettledAt))
+            .Where(row => row.Date is not null).ToArray();
+        var cutoff = dated.Where(row => !row.Thread.IsPinned).Select(row => row.Date!.Value)
+            .OrderByDescending(date => date).Skip(ShelfInitialCount - 1).Select(date => (DateTimeOffset?)date).FirstOrDefault();
+        return cutoff is { } before
+            ? dated.Where(row => row.Date < before).Select(row => row.Thread.ThreadId).ToHashSet(StringComparer.Ordinal)
+            : new(StringComparer.Ordinal);
+    }
+
+    private async Task CompleteMessageSearchAsync(ThreadSearchEntry[] entries, ThreadSearchQuery query, CancellationTokenSource source,
+        HashSet<string> olderSettled, int olderMessageLimit)
     {
         using (source)
         {
@@ -117,9 +148,19 @@ public sealed partial class MainWindowViewModel
                     .ThenBy(result => ThreadSearchQuery.IsUntouchedAutomation(result.Entry.Thread))
                     .ThenByDescending(result => result.Count).ToArray(), token);
                 if (_sidebarSearch != source) return;
-                foreach (var (entry, hit, _) in matches)
+                bool IsOlder(ThreadSearchEntry entry) => olderSettled.Contains(entry.Thread.ThreadId);
+                var supplementalMessages = matches.Where(result => IsOlder(result.Entry)).Take(olderMessageLimit).ToArray();
+                var used = supplementalMessages.Select(result => result.Entry.Thread.ThreadId).ToHashSet(StringComparer.Ordinal);
+                // Keep exact same-scope transcript matching. Those not in the
+                // supplemental slice can still fill the ordinary message quota.
+                var ordinaryMessages = matches.Where(result => !used.Contains(result.Entry.Thread.ThreadId))
+                    .Take(SidebarMessageSearchLimit);
+                foreach (var (entry, hit, _) in supplementalMessages.Concat(ordinaryMessages))
+                {
+                    if (!IsInSidebarSearchScope(entry.Thread)) continue;
                     SearchResults.Add(new(ToThreadRow(entry.Thread), UiText.T(hit!.AttachmentIndex is not null ? "文件" :
                         hit.IsUser ? "你" : "智能体"), hit.Snippet, query, hit));
+                }
                 KeepSearchHighlight();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }

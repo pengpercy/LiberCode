@@ -159,10 +159,18 @@ public sealed record TurnActivityItem(
     IReadOnlyList<string>? ChangedFiles = null, TurnActivityLifecycle Lifecycle = TurnActivityLifecycle.Unknown,
     ProviderTurnPlan? Plan = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MessageAttachment? GeneratedImage = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GeneratedImageSourceKey = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GeneratedImageSourceKey = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? CommandExitCode { get; init; }
+}
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)
 {
+    // Optional: old history snapshots were recorded without a verified size.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? VerifiedSizeBytes { get; init; }
+
     public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
 }
 
@@ -185,6 +193,12 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MuseCredentialProof = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClaudeTurnUsage? ClaudeUsage = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProviderResumeRefusal? ResumeRefusal { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClaudeContextSnapshot? ClaudeContext { get; init; }
+
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
 
@@ -255,6 +269,7 @@ public sealed record ThreadRecord(
 {
     public DateTimeOffset? LastActivityAt { get; init; }
     public ImportedProviderConversation? ImportedConversation { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? LocalSideChatParentId { get; init; }
 }
 
 public sealed record OrchestrationEvent(
@@ -280,3 +295,7 @@ public sealed record ModelFavorite(string ProviderInstanceId, string ModelId);
 [JsonSerializable(typeof(OrchestrationEvent))]
 [JsonSerializable(typeof(List<ThreadRecord>))]
 public partial class LiberCodeJsonContext : JsonSerializerContext;
+
+public sealed record ClaudeContextSnapshot(string NativeSessionId, long UsedTokens, TimeSpan? PromptCacheTtl, DateTimeOffset ObservedAt);
+
+public sealed record ClaudeCompactionReceipt(string NativeSessionId, string NativeBoundaryId, long? PostTokens);

@@ -47,7 +47,16 @@ public sealed partial class SqliteOrchestrationEngine
                 if (appendExisting.Contains(thread.ThreadId))
                 {
                     // A row deleted during the source read is not resurrected by an update.
-                    if (LoadThreadInternal(connection, transaction, thread.ThreadId) is not { } current ||
+                    ThreadRecord? current;
+                    try { current = LoadThreadInternal(connection, transaction, thread.ThreadId); }
+                    catch (JsonException)
+                    {
+                        // Preserve the unreadable row so it can be retried; a
+                        // different conversation's accepted history can still commit.
+                        System.Diagnostics.Trace.TraceWarning("Skipped an unreadable imported conversation while refreshing its history.");
+                        continue;
+                    }
+                    if (current is null ||
                         ExtendImportedThread(current, thread) is not { } updated ||
                         HasLocalImportActivity(connection, transaction, thread.ThreadId))
                         continue;
@@ -79,7 +88,7 @@ public sealed partial class SqliteOrchestrationEngine
         if (current.ProjectId != candidate.ProjectId || current.Status != ThreadStatus.Completed ||
             current.ForkedFrom is not null || current.ImportedConversation is not { } before ||
             candidate.ImportedConversation is not { } after || before != (after with { LastImportedTurn = before.LastImportedTurn }) ||
-            current.Turns.Count == 0 || current.Turns[^1].TurnId != before.LastImportedTurn ||
+            current.Turns is not { Count: > 0 } || current.Turns[^1]?.TurnId != before.LastImportedTurn ||
             candidate.Turns.Count <= current.Turns.Count || candidate.Turns[^1].TurnId != after.LastImportedTurn)
             return null;
 

@@ -191,6 +191,14 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
+    internal bool TryClearSidebarBatchSelection()
+    {
+        if (_batchSelection.Count == 0) return false;
+        _batchSelection.Clear();
+        RefreshSidebarAfterSelection();
+        return true;
+    }
+
     public void ToggleThreadSelection(ThreadRecord thread)
     {
         if (!IsInSidebarTagScope(thread.ThreadId)) return;
@@ -233,8 +241,12 @@ public sealed partial class MainWindowViewModel
     {
         if (string.IsNullOrWhiteSpace(title))
             return;
-        PersistentEngine?.RenameThread(thread.ThreadId, title.Trim());
-        ReplaceSidebarThread(thread with { Title = title.Trim() });
+        // A menu may hold a snapshot from before the latest turn arrived.
+        var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
+        if (current is null) return;
+        var nextTitle = title.Trim();
+        PersistentEngine?.RenameThread(current.ThreadId, nextTitle);
+        ReplaceSidebarThread(current with { Title = nextTitle });
     }
 
     public void SetPinned(ThreadRecord thread, bool pinned)
@@ -305,13 +317,14 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
-    private bool HasArchiveBlockingRun(ThreadRecord thread) => thread.Status switch
-    {
-        ThreadStatus.Preparing or ThreadStatus.Starting or ThreadStatus.Running => true,
-        // Queued by itself does not mean a provider run has been assigned.
-        ThreadStatus.Queued => _liveRuns.ContainsKey(thread.ThreadId) || _simulatedRuns.ContainsKey(thread.ThreadId),
-        _ => false,
-    };
+    private bool HasArchiveBlockingRun(ThreadRecord thread) =>
+        HasRunningAgentChildren(thread.ThreadId) || (thread.Status switch
+        {
+            ThreadStatus.Preparing or ThreadStatus.Starting or ThreadStatus.Running => true,
+            // Queued by itself does not mean a provider run has been assigned.
+            ThreadStatus.Queued => _liveRuns.ContainsKey(thread.ThreadId) || _simulatedRuns.ContainsKey(thread.ThreadId),
+            _ => false,
+        });
 
     public void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive)
     {
@@ -363,6 +376,9 @@ public sealed partial class MainWindowViewModel
                 !IsHiddenBySidebarTags(thread.ThreadId));
         }
         UpdateThreadRows();
+        if (!archive && Settings.ScheduledTasks is { } scheduled && PersistentEngine is { } engine &&
+            File.Exists(engine.DatabasePath + ".schedules.db"))
+            _ = scheduled.RefreshAsync(quiet: true);
     }
 
     public bool CanMoveThread(ThreadRecord source, ThreadRecord target) =>
@@ -451,7 +467,8 @@ public sealed partial class MainWindowViewModel
     }
 
     private IEnumerable<ProviderInstanceInfo> ProvidersForProject(ProjectOption? project) => Providers.Where(provider =>
-        project is not { IsRemote: true } || provider.Configuration?.RemoteHost == project.Configuration.RemoteHost);
+        project?.Configuration.IsProviderDisabled(provider.InstanceId) != true &&
+        (project is not { IsRemote: true } || provider.Configuration?.RemoteHost == project.Configuration.RemoteHost));
 
     public IEnumerable<ProviderInstanceInfo> NewThreadProviders => ProvidersForProject(NewThreadProject).Where(HasUsablePickerModels);
 
@@ -472,7 +489,8 @@ public sealed partial class MainWindowViewModel
         finally { _restoringNewThreadDraft = previous; }
     }
 
-    public bool CanCreateThread => !_creatingThread && NewThreadProject is not null && NewThreadProvider is { } provider && HasUsablePickerModels(provider);
+    public bool CanCreateThread => !_creatingThread && NewThreadProject is { } project && NewThreadProvider is { } provider &&
+        !project.Configuration.IsProviderDisabled(provider.InstanceId) && HasUsablePickerModels(provider);
     public IEnumerable<ProviderInstanceInfo> SessionProviders => ProvidersForProject(CurrentProject).Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
     public bool IsAddProjectOpen => Overlay == WorkspaceOverlay.AddProject;
@@ -639,7 +657,7 @@ public sealed partial class MainWindowViewModel
         }
         if (previous != ComposerContextId)
         {
-            ApplyProjectDefaultModel(project.Configuration.DefaultModel);
+            ApplyProjectDefaultModel(ReadMovedProjectDraftModel(project.Id) ?? project.Configuration.DefaultModel);
             if (IsModelPickerOpen) RefreshPicker();
         }
         CloseOverlay();
@@ -661,15 +679,24 @@ public sealed partial class MainWindowViewModel
 
     internal Task<bool> SelectSidebarThread(ThreadRow row) => SelectThreadAfterDraftAsync(row.Thread, fromSidebar: true);
 
-    private async Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar = false)
+    private Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar)
     {
-        if (thread is null) return false;
+        if (thread is null) return Task.FromResult(false);
+        return SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == thread.ThreadId, () =>
+        {
+            SelectThread(thread, fromSidebar);
+            return true;
+        });
+    }
+
+    private async Task<bool> SelectWorkspaceDestinationAfterDraftAsync(Func<bool> isCurrent, Func<bool> commit)
+    {
         var selection = ++_threadSelectionRequest;
         // Choosing the current conversation cancels the pending destination
         // without rebuilding the editor while its save is still in progress.
-        if (ActiveThread?.ThreadId == thread.ThreadId && _threadSelectionFlush is not null)
+        if (isCurrent() && _threadSelectionFlush is not null)
             return true;
-        if (ActiveThread?.ThreadId != thread.ThreadId && IsInspectorTextEditing &&
+        if (!isCurrent() && IsInspectorTextEditing &&
             ActiveInspectorFile is { } active)
         {
             var owner = CaptureInspectorEditKey();
@@ -693,9 +720,10 @@ public sealed partial class MainWindowViewModel
                     _threadSelectionFlush = null;
             }
         }
-        SelectThread(thread, fromSidebar);
-        return true;
+        return commit();
     }
+
+    internal event Action<string>? SidebarRouteRevealRequested;
 
     private void SelectThread(ThreadRecord thread, bool fromSidebar = false)
     {
@@ -714,6 +742,8 @@ public sealed partial class MainWindowViewModel
         }
         finally { _selectingSidebarRow = wasSelectingSidebarRow; }
         CloseOverlay();
+        if (!fromSidebar && !sameThread && ActiveThread?.ThreadId == thread.ThreadId)
+            SidebarRouteRevealRequested?.Invoke(thread.ThreadId);
     }
 
     [RelayCommand]
@@ -1076,6 +1106,7 @@ public sealed partial class MainWindowViewModel
         SyncVisibleRows(RunningThreads, running, refreshLabels);
         SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);
         RefreshShelves(refreshLabels);
+        RefreshSidebarProjectDraftRows();
         RefreshSidebarSearch();
         OnPropertyChanged(nameof(HasProjectFilter));
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));

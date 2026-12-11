@@ -78,6 +78,39 @@ public sealed class TerminalCanvas : Control
     private double _cellHeight = 20.0;
 
     private bool _selecting;
+    private int _terminalAttachmentVisit;
+    private (TerminalTab Session, (int Row, int Col) Cell, TerminalCompilerLink Link)? _compilerPress;
+
+    private static KeyModifiers TerminalLocationModifier => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+
+    private TerminalCompilerLink? CompilerLinkAt(TerminalTab terminal, (int Row, int Col) cell)
+    {
+        var screen = terminal.ScreenBuffer.GetSnapshot(_scrollOffset);
+        if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
+        var row = screen.Lines[cell.Row];
+        // Preserve physical columns, including continuations of wide glyphs.
+        var content = string.Create(row.Length, row, (span, cells) =>
+        {
+            for (var i = 0; i < cells.Length; i++)
+                span[i] = (cells[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '�' :
+                    char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
+        });
+        var link = TerminalCompilerLink.At(content, cell.Col);
+        if (link is not { Start: 0 }) return link;
+
+        // The rendered VT snapshot does not distinguish a soft-wrapped row
+        // from a hard break. Never mistake the suffix of a foreign/absolute
+        // token for a new relative filename at an ambiguous row boundary.
+        if (cell.Row == 0) return screen.ScrollbackCount == 0 ? link : null;
+        var previous = screen.Lines[cell.Row - 1];
+        if (previous.Length == 0) return link;
+        var boundary = row.Length > 1 && (row[1].Flags & TerminalCellFlags.WideContinuation) != 0
+            ? Math.Max(0, previous.Length - 2) : previous.Length - 1;
+        return previous.Skip(boundary).Any(last =>
+            (last.Flags & TerminalCellFlags.WideContinuation) != 0 ||
+            !char.IsWhiteSpace(last.Char) && !char.IsControl(last.Char)) ? null : link;
+    }
+
     private (int Row, int Col)? _clickSpanAnchor;
     private (int Row, int Col)? _selStart;
     private (int Row, int Col)? _selEnd;
@@ -96,6 +129,21 @@ public sealed class TerminalCanvas : Control
 
     public TerminalCanvas()
     {
+        var reference = new MenuItem();
+        var selectionMenu = new ContextMenu { Items = { reference } };
+        selectionMenu.Opened += (_, _) =>
+        {
+            reference.Header = UiText.T("将选中的终端输出引用到草稿");
+            reference.IsEnabled = _boundSession is not null && TryGetOrderedSelection(out _, out _, out _, out _) &&
+                TopLevel.GetTopLevel(this) is Views.MainWindow;
+        };
+        reference.Click += (_, _) =>
+        {
+            if (_boundSession is { } terminal && TryGetOrderedSelection(out var sr, out var sc, out var er, out var ec) &&
+                TopLevel.GetTopLevel(this) is Views.MainWindow window)
+                window.ReferenceTerminalSelection(terminal, sr, sc, er, ec, _scrollOffset);
+        };
+        ContextMenu = selectionMenu;
         Focusable = true;
         ClipToBounds = true;
         Cursor = new Cursor(StandardCursorType.Ibeam);
@@ -142,6 +190,8 @@ public sealed class TerminalCanvas : Control
 
     private void DetachSession()
     {
+        _terminalAttachmentVisit++;
+        _compilerPress = null;
         _inputAttachment.Invalidate();
         if (_boundSession is not null)
         {
@@ -342,6 +392,9 @@ public sealed class TerminalCanvas : Control
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             var cell = PointToCell(e.GetPosition(this));
+            _compilerPress = e.ClickCount == 1 && e.KeyModifiers == TerminalLocationModifier &&
+                _boundSession is { } candidate && CompilerLinkAt(candidate, cell) is { } link
+                    ? (candidate, cell, link) : null;
             _selecting = true;
             _selStart = cell;
             _selEnd = cell;
@@ -368,6 +421,7 @@ public sealed class TerminalCanvas : Control
         base.OnPointerMoved(e);
         if (!_selecting) return;
         var end = PointToCell(e.GetPosition(this));
+        if (_compilerPress is { } press && end != press.Cell) _compilerPress = null;
         if (_clickSpanAnchor is { } anchor)
         {
             if (end == anchor) return;
@@ -381,9 +435,21 @@ public sealed class TerminalCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        var click = _compilerPress;
+        _compilerPress = null;
         if (!_selecting) return;
         _selecting = false;
         e.Pointer.Capture(null);
+        if (click is { } press && e.InitialPressMouseButton == MouseButton.Left &&
+            e.KeyModifiers == TerminalLocationModifier && ReferenceEquals(_boundSession, press.Session) &&
+            PointToCell(e.GetPosition(this)) == press.Cell && CompilerLinkAt(press.Session, press.Cell) == press.Link &&
+            DataContext is MainWindowViewModel workspace)
+        {
+            var visit = _terminalAttachmentVisit;
+            _ = workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
+                () => visit == _terminalAttachmentVisit && ReferenceEquals(_boundSession, press.Session) &&
+                    ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible);
+        }
         if (_selStart == _selEnd && _clickSpanAnchor is null)
             _selStart = _selEnd = null;
         InvalidateVisual();
@@ -453,12 +519,15 @@ public sealed class TerminalCanvas : Control
             var ctrlByte = ctrlNul ? (byte)0 : (byte)(e.Key - Key.A + 1);
             _scrollOffset = 0;
             _selStart = _selEnd = null;
-            if (ctrlByte == 3)
+            if (ctrlByte == 3 && _boundSession is { } target)
             {
-                // Interrupt reaches the terminal even while a clipboard read is held.
+                // Revoke the old paste and its pending keys. The fresh interrupt waits only for
+                // the already-started frame plus closure on the same session, not the whole clipboard.
                 _inputAttachment.Invalidate();
+                _ = _inputAttachment.Enqueue((_, token) => target.SendInterruptAsync(token));
             }
-            QueueTerminalInput(ctrlByte, static (target, value) => target.SendBytes([value]));
+            else
+                QueueTerminalInput(ctrlByte, static (target, value) => target.SendBytes([value]));
             e.Handled = true;
             return;
         }
@@ -516,7 +585,7 @@ public sealed class TerminalCanvas : Control
             _scrollOffset = 0;
             var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
             if (target.ScreenBuffer.BracketedPasteMode)
-                target.SendText($"\x1B[200~{normalized}\x1B[201~");
+                await target.SendBracketedPasteAsync(normalized, cancellation);
             else
                 target.SendText(normalized);
         });

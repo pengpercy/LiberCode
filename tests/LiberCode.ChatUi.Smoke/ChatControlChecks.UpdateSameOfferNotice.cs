@@ -107,6 +107,40 @@ internal static partial class ChatControlChecks
             }
             finally { timer.Stop(); }
 
+            // The same offer is still available, but the cached bytes might
+            // have changed between the original check and the failed refresh.
+            handler.Release = Cache("99.3.0", 73);
+            Check("v99.3.0", 14);
+            var install = card.FindControl<Button>("UpdatePrimaryInstallAction")!;
+            Require(install.IsEffectivelyVisible, "the intact fake offer is ready before the failed refresh");
+            var cachePath = Path.Combine(root.FullName, "99.3.0", "LiberCode-99.3.0.linux.x86_64.AppImage");
+            var replaced = File.ReadAllBytes(cachePath);
+            replaced[^1] ^= 0xff; // Same file length and package header; only its digest has changed.
+            File.WriteAllBytes(cachePath, replaced);
+            handler.Fail = true;
+            Recheck(15);
+            Require(!active.UpdateCanOpenDownload && !install.IsEffectivelyVisible,
+                "A failed update refresh must not offer installation from a changed cached package.");
+            Require(active.AvailableUpdateVersion == "v99.3.0" && active.UpdateCanDownload &&
+                    active.ShowUpdateRetryCheck && active.UpdateDownloadProgress == 0,
+                "the failed refresh still allows retrying the known official offer without claiming a verified download");
+            Require(File.ReadAllBytes(cachePath).SequenceEqual(replaced),
+                "checking a changed package neither replaces nor deletes the cached bytes");
+
+            handler.Fail = false;
+            handler.Release = Cache("99.4.0", 79);
+            Check("v99.4.0", 16);
+            typeof(MainWindowViewModel).GetField("_updateInstallNotice", hidden)!.SetValue(active, refusal);
+            var noticeBeforeCaseChange = active.UpdateStatusText;
+            var offer = handler.Release!;
+            var asset = offer.Assets!.Single();
+            var equivalentDigest = "SHA256:" + asset.Digest![7..].ToLowerInvariant();
+            handler.Release = offer with { Assets = [asset with { Digest = equivalentDigest }] };
+            Check("v99.4.0", 17);
+            Require(active.UpdateStatusText == noticeBeforeCaseChange &&
+                    label.IsEffectivelyVisible && label.Text == noticeBeforeCaseChange,
+                "Changing only the verified digest casing must retain the same package's installation notice.");
+
             void Tick(int count)
             {
                 tick.Invoke(active, [timer, EventArgs.Empty]);

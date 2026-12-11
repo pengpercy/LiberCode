@@ -53,10 +53,9 @@ public sealed partial class MainWindowViewModel
             ProjectWorkspace.PathComparer.Equals(tab.WorkingDirectory, checkout)).Take(8).ToArray();
         try
         {
-            var rows = await Task.Run(() => terminals.SelectMany(tab => tab.PinLocalPreviewOwner() is { } owner
+            var rows = await Task.Run(() => ProjectLocalPreviewChoices(terminals.SelectMany(tab => tab.PinLocalPreviewOwner() is { } owner
                     ? LiberCode.Core.Preview.LocalPreviewPorts.Discover(owner, checkout, owned.Token)
-                        .Select(proof => new InspectorLocalPortRow(tab.Title, proof.Url, proof)) : [])
-                .DistinctBy(row => row.Address).OrderBy(row => row.Proof.Port).ToArray(), owned.Token);
+                        .Select(proof => new InspectorLocalPortRow(tab.Title, proof.Url, proof)) : [])), owned.Token);
             if (!ReferenceEquals(_localDiscoveryWork, owned) || owned.IsCancellationRequested || !OwnsLocalWebSurface(checkout)) return;
             LocalPreviewPorts = rows;
             LocalPreviewFeedback = UiText.T(rows.Length > 0
@@ -227,4 +226,6 @@ public sealed partial class MainWindowViewModel
         LocalWebPreviewStatus.Timeout => "本机预览已超时。",
         _ => "无法读取此本机预览。"
     };
+    private static InspectorLocalPortRow[] ProjectLocalPreviewChoices(IEnumerable<InspectorLocalPortRow> rows) =>
+        rows.DistinctBy(row => row.Address).OrderBy(row => row.Proof.Port).Take(32).ToArray();
 }

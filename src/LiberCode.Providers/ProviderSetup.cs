@@ -368,6 +368,7 @@ public sealed partial class ProviderSetup(string dataDirectory)
         }
 
         public bool HasExited => _process.HasExited;
+        public int? ObservedExitCode => _process.HasExited ? _process.ExitCode : null;
         public Task WaitForExitAsync(CancellationToken ct) => _process.WaitForExitAsync(ct);
         public void Stop() => ProviderProcess.Stop(_process);
         public ValueTask<string?> ReadLineAsync(CancellationToken ct) => _stdout.ReadUnboundedLineAsync(ct);

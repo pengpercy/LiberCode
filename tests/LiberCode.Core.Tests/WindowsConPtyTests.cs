@@ -15,6 +15,32 @@ public sealed class WindowsConPtyTests
     }
 
     [Fact]
+    public void WindowsLaunchPlanPreservesTheExplicitExecutableAndCmdFallback()
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-conpty-shell-");
+        try
+        {
+            var preferred = Path.Combine(root.FullName, "fixture shell.EXE");
+            File.WriteAllText(preferred, "inert fixture, never launched");
+            var explicitStart = WindowsConPtyTransport.LocalShell(root.FullName, " " + preferred + " ");
+            Assert.Equal(preferred, explicitStart.FileName);
+            Assert.Equal(root.FullName, explicitStart.WorkingDirectory);
+            Assert.Empty(explicitStart.ArgumentList);
+
+            foreach (var invalid in new[] { "relative.exe", preferred + " --login", Path.Combine(root.FullName, "absent.exe") })
+            {
+                var fallback = WindowsConPtyTransport.LocalShell(root.FullName, invalid);
+                Assert.Equal(Path.Combine(Environment.SystemDirectory, "cmd.exe"), fallback.FileName);
+                Assert.Equal("/D", Assert.Single(fallback.ArgumentList));
+            }
+            var configuredCmd = Path.Combine(root.FullName, "CMD.EXE");
+            File.WriteAllText(configuredCmd, "inert fixture, never launched");
+            Assert.Equal("/D", Assert.Single(WindowsConPtyTransport.LocalShell(root.FullName, configuredCmd).ArgumentList));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void UnsupportedHostDoesNotStartRedirectedReplacement()
     {
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return;

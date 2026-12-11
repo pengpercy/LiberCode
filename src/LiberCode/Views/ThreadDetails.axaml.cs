@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using LiberCode.Controls;
+using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -14,6 +15,12 @@ public partial class ThreadDetails : UserControl
     public ThreadDetails()
     {
         InitializeComponent();
+        if (EditorDropdownButton.Flyout is { } editorFlyout)
+            editorFlyout.Opened += (_, _) =>
+            {
+                if (DataContext is MainWindowViewModel workspace)
+                    _ = workspace.RefreshExternalEditorChoicesAsync();
+            };
         if (BranchDropdownButton.Flyout is { } branchFlyout)
             branchFlyout.Opened += (_, _) =>
             {
@@ -45,7 +52,7 @@ public partial class ThreadDetails : UserControl
     private void SelectEditor(object? sender, RoutedEventArgs args)
     {
         if (sender is Button { Content: string editor } && DataContext is MainWindowViewModel workspace)
-            workspace.DetailsEditor = editor;
+            workspace.SelectDetailsEditor(editor);
         EditorDropdownButton.Flyout?.Hide();
     }
 
@@ -56,8 +63,31 @@ public partial class ThreadDetails : UserControl
         BranchDropdownButton.Flyout?.Hide();
     }
 
+    private void SelectRemoteBranchClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: GitRemoteBranchChoice remote } && DataContext is MainWindowViewModel workspace)
+            workspace.SwitchDetailsRemoteBranchCommand.Execute(remote);
+        BranchDropdownButton.Flyout?.Hide();
+    }
+
     private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args) =>
         await PublishGitAsync(includeCommit: true);
+
+    private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
+        GitActionsDropdownButton.Flyout?.Hide();
+        await workspace.CreateDetailsSelectedCommitAsync(plan => PreviewDialog.ConfirmGitSelectedCommitAsync(owner, plan),
+            () => owner.IsVisible && ReferenceEquals(DataContext, workspace) && ReferenceEquals(PublicationOwner(), owner));
+    }
+
+    private async void RunInitialCommitClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
+        GitActionsDropdownButton.Flyout?.Hide();
+        await workspace.CreateDetailsInitialCommitAsync(plan => PreviewDialog.ConfirmGitInitialCommitAsync(owner, plan),
+            () => owner.IsVisible && ReferenceEquals(DataContext, workspace) && ReferenceEquals(PublicationOwner(), owner));
+    }
 
     private async void RunGitPushClick(object? sender, RoutedEventArgs args)
     {

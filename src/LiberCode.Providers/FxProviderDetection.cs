@@ -98,10 +98,10 @@ public sealed partial class ProviderSetup
 
     private static async Task<string[]> ReadFxConfiguredBackendsAsync(ProviderLaunch launch, CancellationToken ct)
     {
-        var home = launch.Environment.GetValueOrDefault("FX_HOME") ?? Environment.GetEnvironmentVariable("FX_HOME");
+        var home = (launch.Environment.GetValueOrDefault("FX_HOME") ?? Environment.GetEnvironmentVariable("FX_HOME"))?.Trim();
         try
         {
-            var path = Path.Combine(string.IsNullOrWhiteSpace(home) ? Path.Combine(UserHome, ".fx") : home, "settings.json");
+            var path = Path.Combine(string.IsNullOrEmpty(home) ? Path.Combine(UserHome, ".fx") : home, "settings.json");
             await using var stream = File.OpenRead(path);
             if (stream.Length > 1024 * 1024) return [];
             using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);

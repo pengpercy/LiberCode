@@ -18,7 +18,7 @@ public sealed partial class MainWindowViewModel
 
     private bool _restoringProjectComposerStash;
 
-    private bool ComposerStashBlocked => _creatingThread || _savingComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
+    private bool ComposerStashBlocked => _creatingThread || IsSavingCurrentComposerQueue || _composerImports > 0 || HasPendingPreviewAction ||
         IsBrowsingComposerHistory || IsOverlayOpen || IsModelPickerOpen || IsImportedPreview;
 
     internal IReadOnlyList<ProjectComposerStashChoice> GetProjectComposerStashChoices()
@@ -175,6 +175,7 @@ public sealed partial class MainWindowViewModel
                 }
                 _composerTextDraftRetries.Remove(thread.ThreadId);
                 ClearPendingStashEdit(thread.ThreadId);
+                CancelComposerDraftOperations(thread.ThreadId);
                 SetComposerDraftFields("", null, persist: false, files: []);
                 AttachmentFeedback = UiText.T("提示词已暂存。输入框为空时再次使用暂存命令即可取回。");
             }

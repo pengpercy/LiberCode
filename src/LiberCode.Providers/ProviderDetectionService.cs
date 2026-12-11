@@ -34,7 +34,6 @@ public sealed partial class ProviderSetup
         AcpRegistryProbeResult? registry = null;
         var registryV1 = instance.Driver == ProviderDriverKind.AcpRegistry && !config.AcpV2Preview;
         OpenCodeProbeResult? openCode = null;
-        CursorSdkProbeResult? cursor = null;
         FxProbeResult? fx = null;
         string? antigravityDetail = null, antigravityVersion = null, claudeDetail = null;
         IReadOnlyList<string>? antigravityDetailValues = null, claudeDetailValues = null;
@@ -78,8 +77,8 @@ public sealed partial class ProviderSetup
                         ? ProviderHealth.RuntimeIncompatible : ProviderHealth.Unverified);
                 }
                 var (key, browser) = CursorSdkCredentialSource(OwnedCredentialId(instance), secret);
-                cursor = await ReadCursorSdkProbeAsync(key, browser, config, ct);
-                return Result(cursor.Health, cursor.Models);
+                var cursor = await ReadCursorSdkProbeAsync(key, browser, config, ct);
+                return ApplyCursorSdkProbeDiagnostic(Result(cursor.Health, cursor.Models), cursor);
             }
             if (antigravityProbe != 0 && config.RemoteHost.Length == 0 &&
                 FindExecutable(instance.Driver, config.BinaryPath) is { } antigravityExecutable &&
@@ -236,7 +235,7 @@ public sealed partial class ProviderSetup
             }
             return new(updated, status, launch?.Executable ?? "", authMethods)
             {
-                Detail = antigravityDetail ?? fx?.Detail ?? muse?.Detail ?? kiro?.Detail ?? openCode?.Detail ?? cursor?.Detail ?? pi?.Detail ?? registry?.Detail ?? claudeDetail ?? ((instance.Driver, status) switch
+                Detail = antigravityDetail ?? fx?.Detail ?? muse?.Detail ?? kiro?.Detail ?? openCode?.Detail ?? pi?.Detail ?? registry?.Detail ?? claudeDetail ?? ((instance.Driver, status) switch
                 {
                     (ProviderDriverKind.Pi, ProviderHealth.Missing) => PiMissingDetail,
                     (ProviderDriverKind.Muse, ProviderHealth.Missing) => MuseMissingDetail,

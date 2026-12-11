@@ -35,9 +35,16 @@ internal static partial class ChatControlChecks
                 Directory.CreateDirectory(Path.GetDirectoryName(other)!);
                 File.WriteAllText(other, "unchanged\n");
             }
+            const string oldRelative = "frontend/original notes.txt";
+            const string newRelative = "frontend/renamed notes.txt";
+            const string goneRelative = "frontend/removed.txt";
+            File.WriteAllText(Path.Combine(root, oldRelative), "This content stays identical through the rename.\n");
+            File.WriteAllText(Path.Combine(root, goneRelative), "This other content will be removed.\n");
             File.WriteAllText(tracked, "FROM scratch\n");
             Git("add", "--", ".");
             Git("commit", "-m", "fixture");
+            Git("mv", "--", oldRelative, newRelative);
+            File.Delete(Path.Combine(root, goneRelative));
             File.AppendAllText(tracked, "LABEL example=fixture\n");
             File.WriteAllText(untracked, "new notes\n");
             foreach (var relative in otherPaths)
@@ -88,6 +95,23 @@ internal static partial class ChatControlChecks
             Preview("notes.txt", untracked);
 
             workspace.SelectInspectorTabCommand.Execute("Diff");
+            Wait(() => workspace.InspectorDiffFiles.Any(row => row.RelativePath == newRelative),
+                "the real staged rename appears in the native Diff");
+            var moved = workspace.InspectorDiffFiles.Single(row => row.RelativePath == newRelative);
+            var deleted = workspace.InspectorDiffFiles.Single(row => row.RelativePath == goneRelative);
+            var renamedTitle = oldRelative + " → " + newRelative;
+            Require(inspector.GetVisualDescendants().OfType<Button>().Any(button => ReferenceEquals(button.DataContext, moved) &&
+                button.Content is TextBlock label && label.Text == renamedTitle),
+                "The native Changes row shows both the original and destination paths of a real Git rename.");
+            Require(moved.Status == "R" && moved.ClipboardPath == "renamed notes.txt" && !File.Exists(Path.Combine(root, oldRelative)),
+                "copy targets the destination and does not resurrect the previous path");
+            Require(deleted.Status == "D" && !deleted.OffersFilePreview &&
+                inspector.GetVisualDescendants().OfType<Button>().Any(button => ReferenceEquals(button.DataContext, deleted) &&
+                    button.Content is TextBlock label && label.Text == goneRelative),
+                "a deleted row only displays its deleted path and offers no preview");
+            Preview(newRelative, Path.Combine(root, newRelative), fromTitle: true, displayTitle: renamedTitle);
+
+            workspace.SelectInspectorTabCommand.Execute("Diff");
             const BindingFlags instancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
             var expectedRequest = (int)typeof(MainWindowViewModel).GetField("_workspaceRequest", instancePrivate)!.GetValue(workspace)!;
             var rowsRequest = typeof(MainWindowViewModel).GetField("_diffRowsRequest", instancePrivate)!;
@@ -115,13 +139,13 @@ internal static partial class ChatControlChecks
                 "The absolute in-workspace diff copies a path relative to the active project.");
             Preview(source, source);
 
-            void Preview(string relative, string expected, bool fromTitle = false)
+            void Preview(string relative, string expected, bool fromTitle = false, string? displayTitle = null)
             {
                 var row = workspace.InspectorDiffFiles.Single(value => value.RelativePath == relative && value.OffersFilePreview);
                 Pump(100);
                 var button = fromTitle
                     ? inspector.GetVisualDescendants().OfType<Button>().Single(candidate => candidate.DataContext == row &&
-                        candidate.Content is TextBlock label && label.Text == relative)
+                        candidate.Content is TextBlock label && label.Text == (displayTitle ?? relative))
                     : inspector.GetVisualDescendants().OfType<Button>()
                         .SingleOrDefault(value => value.Name == "OpenDiffFilePreviewButton" && value.DataContext == row);
                 Require(button is { IsVisible: true, IsEnabled: true }, "diff row exposes an in-app file preview action");

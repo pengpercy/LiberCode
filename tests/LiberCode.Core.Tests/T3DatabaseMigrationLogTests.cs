@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using LiberCode.Contracts;
 using LiberCode.Core.Diagnostics;
 using LiberCode.Core.Persistence;
 using Microsoft.Data.Sqlite;
@@ -76,7 +77,7 @@ public sealed class T3DatabaseMigrationLogTests : IDisposable
 
     [Theory]
     [InlineData("storage.desktop-initialization")]
-    [InlineData("search.visible-transcript-index-v2")]
+    [InlineData("search.visible-transcript-index-v3")]
     [InlineData("storage.inherited-fork-turns-v1")]
     public void ACurrentDesktopDatabaseRepairsAMissingInitializationReceipt(string receipt)
     {
@@ -93,6 +94,55 @@ public sealed class T3DatabaseMigrationLogTests : IDisposable
 
         using var reopened = new SqliteOrchestrationEngine(Database);
         Assert.False(string.IsNullOrWhiteSpace(reopened.ReadSetting(receipt)));
+    }
+
+    [Fact]
+    public void ACompleteRevisionFourReceiptDoesNotSkipInstallingTheScheduleDeleteJournal()
+    {
+        string threadId;
+        using (var initialized = new SqliteOrchestrationEngine(Database))
+        {
+            var selection = new ModelSelection("fixture", ProviderDriverKind.Codex, "local-model", "");
+            threadId = initialized.CreateThread("fixture-project", "Fixture", "Delete after upgrade", selection).ThreadId;
+        }
+        using (var connection = Connect())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP TABLE IF EXISTS pending_thread_schedule_delete;";
+            command.ExecuteNonQuery();
+            // Keep a consistent older receipt; a changed cookie alone must not trigger repair.
+            command.CommandText = "PRAGMA schema_version;";
+            var priorReceipt = FormattableString.Invariant($"4:{command.ExecuteScalar()}");
+            command.CommandText = "UPDATE app_settings SET value = $stamp WHERE key = 'storage.desktop-initialization';";
+            command.Parameters.AddWithValue("$stamp", priorReceipt);
+            Assert.Equal(1, command.ExecuteNonQuery());
+            command.CommandText = "PRAGMA journal_mode;";
+            Assert.Equal("wal", command.ExecuteScalar());
+        }
+        Assert.Equal(DatabaseSchemaStatus.Current, SqliteOrchestrationEngine.ReadSchemaPreflight(Database).Status);
+        using (var upgraded = new SqliteOrchestrationEngine(Database))
+        {
+            using var connection = Connect();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name = 'pending_thread_schedule_delete';";
+            Assert.Equal(1L, Assert.IsType<long>(command.ExecuteScalar()));
+            upgraded.DeleteThread(threadId);
+        }
+        using (var reopened = new SqliteOrchestrationEngine(Database))
+        using (var connection = Connect())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT project_id, intent_id FROM pending_thread_schedule_delete p
+                WHERE thread_id = $thread AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.thread_id = p.thread_id);
+                """;
+            command.Parameters.AddWithValue("$thread", threadId);
+            using var reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.Equal("fixture-project", reader.GetString(0));
+            Assert.True(Guid.TryParseExact(reader.GetString(1), "N", out _));
+            Assert.False(reader.Read());
+        }
     }
 
     [Fact]

@@ -216,7 +216,7 @@ public sealed partial class LocalDiagnosticLog
     {
         if (value.Length is < 1 or > 80) return false;
         foreach (var character in value)
-            if (!char.IsAsciiLetterOrDigit(character) && character is not ('.' or '-'))
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('.' or '-' or '_'))
                 return false;
         return true;
     }

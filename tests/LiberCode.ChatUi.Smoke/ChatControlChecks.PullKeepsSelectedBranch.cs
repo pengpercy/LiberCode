@@ -113,8 +113,12 @@ internal static partial class ChatControlChecks
             Require(workspace.DetailsGitFeedback is "正在拉取…" or "Pulling…",
                 "the owner sees its own in-progress pull");
             Require(AddLocalProjectFixture(workspace, maker) is null, "a different local checkout is selected");
-            Await(() => workspace.IsDetailsGitAvailable && workspace.DraftProject?.Location == maker,
-                "the other local checkout is visible");
+            Require(!workspace.IsDetailsGitAvailable && !workspace.DetailsBranches.Contains("separate"),
+                "switching checkouts drops the old Git projection before opening details");
+            workspace.RefreshThreadDetails();
+            Await(() => workspace.DraftProject?.Location == maker && workspace.IsDetailsGitAvailable &&
+                workspace.DetailsBranches.Contains("main") && !workspace.DetailsBranches.Contains("separate"),
+                "the refreshed details belong to the other local checkout");
             Pump(100);
             Require(workspace.DetailsGitFeedback == "",
                 "Switching local checkouts clears the previous checkout's Git feedback.");

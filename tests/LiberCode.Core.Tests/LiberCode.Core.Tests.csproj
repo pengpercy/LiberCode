@@ -23,4 +23,7 @@
     <ProjectReference Include="..\..\src\LiberCode.Providers\LiberCode.Providers.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Fixtures/LocalTarFixture.cs" Link="LocalTarFixture.cs" />
+  </ItemGroup>
 </Project>

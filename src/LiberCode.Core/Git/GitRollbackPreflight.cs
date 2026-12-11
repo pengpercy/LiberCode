@@ -111,7 +111,18 @@ public sealed class GitRollbackPreflight
             if (before != GitRollbackPreflightStatus.Ready) return before;
 
             var type = await ReadAsync(checkout, ["cat-file", "-t", expected.Checkpoint], cancellationToken);
-            if (type.ExitCode != 0 || type.StdOut.TrimEnd('\r', '\n') != "commit")
+            if (type.ExitCode != 0)
+            {
+                // The absence diagnostic can follow an object storage error.
+                // Tolerate this unrelated configuration warning, not storage diagnostics.
+                const string fsyncDeprecation = "warning: core.fsyncObjectFiles is deprecated; use core.fsync instead";
+                var diagnostics = type.StdErr.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => line.TrimEnd('\r')).Where(line => line != fsyncDeprecation).ToArray();
+                return type.ExitCode == 128 && type.StdOut.Length == 0 &&
+                    diagnostics is ["fatal: git cat-file: could not get object info"]
+                    ? GitRollbackPreflightStatus.CheckpointMissing : GitRollbackPreflightStatus.InspectionFailed;
+            }
+            if (type.StdOut.TrimEnd('\r', '\n') != "commit")
                 return GitRollbackPreflightStatus.CheckpointMissing;
             var ancestry = await ReadAsync(checkout, ["merge-base", "--is-ancestor", expected.Checkpoint, expected.Tip],
                 cancellationToken);
@@ -208,7 +219,7 @@ public sealed class GitRollbackPreflight
         };
     }
 
-    private static async Task<string?> ReadDirectoryIdentityAsync(string path, CancellationToken token)
+    internal static async Task<string?> ReadDirectoryIdentityAsync(string path, CancellationToken token)
     {
         // Directory device/inode distinguish a replacement from the directory
         // that the user confirmed even if its path and all Git objects match.
@@ -275,6 +286,8 @@ public sealed class GitRollbackPreflight
         // checkout, index, or replacement object than the user inspected.
         foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
             start.Environment.Remove(key);
+        start.Environment["LC_ALL"] = "C";
+        start.Environment["LANGUAGE"] = "C";
         start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
         start.Environment["GIT_ATTR_NOSYSTEM"] = "1";

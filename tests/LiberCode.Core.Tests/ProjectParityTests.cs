@@ -186,6 +186,64 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Fact]
+    public async Task FailedBranchSwitchPreservesStateAndDoesNotRetainRawGitDiagnostics()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "fixture-private-checkout"));
+        const string missing = "private-fixture-branch";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var head = await ProjectMachine.Local.RunAsync(repository, "git", ["rev-parse", "HEAD"], timeout.Token);
+        Assert.Equal(0, head.ExitCode);
+        var edited = Path.Combine(repository, "tracked.txt");
+        await File.WriteAllTextAsync(edited, "local edit");
+        var git = new GitWorkspaceService();
+        var refused = await git.SwitchBranchWhenIdleAsync(repository, missing, () => [], () => true, timeout.Token);
+        Assert.False(refused.Switched);
+        Assert.Equal(head, await ProjectMachine.Local.RunAsync(repository, "git", ["rev-parse", "HEAD"], timeout.Token));
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("local edit", await File.ReadAllTextAsync(edited));
+        Assert.True(string.IsNullOrEmpty(refused.Error),
+            "The rejected switch must not return Git command arguments or raw diagnostics to the application.");
+        Assert.DoesNotContain(missing, refused.ToString());
+        Assert.DoesNotContain(repository, refused.ToString());
+        Assert.True(refused.GetType().GetProperty("ExitCode")?.GetValue(refused) is int exitCode && exitCode != 0);
+        Assert.True(refused.GetType().GetProperty("StandardErrorByteLength")?.GetValue(refused) is int size && size > 0);
+    }
+
+    [Fact]
+    public async Task BranchSwitchPreservesAnIgnoredLocalFileTrackedByTheTarget()
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "ignored-file-checkout"));
+        const string file = "local.settings";
+        const string target = "track-settings";
+        var localFile = Path.Combine(repository, file);
+        await File.WriteAllTextAsync(Path.Combine(repository, ".gitignore"), file + "\n");
+        await GitAsync(repository, "add", ".gitignore");
+        await GitAsync(repository, "commit", "-qm", "ignore developer-local settings");
+        await GitAsync(repository, "switch", "-c", target);
+        await File.WriteAllTextAsync(localFile, "branch default\n");
+        await GitAsync(repository, "add", "-f", "--", file);
+        await GitAsync(repository, "commit", "-qm", "add shared branch settings");
+        await GitAsync(repository, "switch", "main");
+        await File.WriteAllTextAsync(localFile, "local settings to preserve\n");
+        await GitAsync(repository, "check-ignore", "--", file);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var git = new GitWorkspaceService();
+        var refused = await git.SwitchBranchWhenIdleAsync(repository, target, () => [], () => true, timeout.Token);
+        Assert.True(!refused.Switched && refused.LocalChangesWouldBeOverwritten,
+            "Switching branches must not silently overwrite ignored developer-local files.");
+        Assert.True(refused.GetType().GetProperty("UntrackedFilesWouldBeOverwritten")?.GetValue(refused) is true);
+        Assert.Equal("main", await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("local settings to preserve\n", await File.ReadAllTextAsync(localFile, timeout.Token));
+        Assert.DoesNotContain(file, refused.ToString(), StringComparison.Ordinal);
+        var saved = Path.Combine(_root, "saved settings");
+        File.Move(localFile, saved);
+        Assert.True((await git.SwitchBranchWhenIdleAsync(repository, target, () => [], () => true, timeout.Token)).Switched);
+        Assert.Equal(target, await git.GetCurrentBranchAsync(repository, timeout.Token));
+        Assert.Equal("branch default\n", await File.ReadAllTextAsync(localFile, timeout.Token));
+        Assert.Equal("local settings to preserve\n", await File.ReadAllTextAsync(saved, timeout.Token));
+    }
+
+    [Fact]
     public async Task MissingBranchNeverChecksOutADirtyFileOfTheSameName()
     {
         var repository = await RepositoryAsync(Path.Combine(_root, "checkout"));
@@ -210,6 +268,307 @@ public sealed class ProjectParityTests : IDisposable
         Assert.True(switched.Switched, switched.Error);
         Assert.Equal(name, await git.GetCurrentBranchAsync(repository, timeout.Token));
         Assert.Equal("uncommitted work", await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
+    public async Task CurrentWorktreesOmitStaleAndBareRegistrationsWithoutPruningThem()
+    {
+        var seed = await RepositoryAsync(Path.Combine(_root, "seed"));
+        var repository = Path.Combine(_root, "bare.git");
+        await GitAsync(_root, "clone", "--bare", "--quiet", seed, repository);
+        var current = Path.Combine(_root, "real checkout");
+        var detached = Path.Combine(_root, "detached checkout");
+        var missing = Path.Combine(_root, "missing checkout");
+        var replaced = Path.Combine(_root, "replaced checkout");
+        var copied = Path.Combine(_root, "copied entry");
+        await GitAsync(repository, "worktree", "add", current, "main");
+        await GitAsync(repository, "worktree", "add", "--detach", detached, "main");
+        await GitAsync(repository, "worktree", "lock", detached);
+        await GitAsync(repository, "worktree", "add", "-b", "missing", missing, "main");
+        await GitAsync(repository, "worktree", "add", "-b", "replaced", replaced, "main");
+        await GitAsync(repository, "worktree", "lock", replaced);
+        await GitAsync(repository, "worktree", "add", "-b", "copied", copied, "main");
+        var realGitPointer = await File.ReadAllTextAsync(Path.Combine(current, ".git"));
+        await File.WriteAllTextAsync(Path.Combine(copied, ".git"), realGitPointer);
+        Directory.Delete(missing, recursive: true);
+        Directory.Delete(replaced, recursive: true);
+        await RepositoryAsync(replaced);
+        var subdirectory = Directory.CreateDirectory(Path.Combine(current, "query subdirectory")).FullName;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var service = new GitWorkspaceService();
+        var originalRegistry = await service.ListWorktreesAsync(subdirectory, timeout.Token);
+        Assert.Equal(6, originalRegistry.Count);
+        var visible = await new WorktreeManager().ListAsync(subdirectory, timeout.Token);
+        Assert.True(visible.Count == 2,
+            "Visible checkouts exclude the bare repository and stale registrations even when the old path exists.");
+        Assert.Equal("main", visible.Single(entry => entry.Path == current).Branch);
+        Assert.Null(visible.Single(entry => entry.Path == detached).Branch);
+        var settings = await new WorktreeManager().ListForSettingsAsync(subdirectory, timeout.Token);
+        Assert.Equal(visible, settings.Where(entry => entry.Path.Length != 0));
+        if (OperatingSystem.IsLinux())
+            Assert.Equal("missing", Assert.Single(settings, entry => entry.Path.Length == 0).Branch);
+        Assert.Equal(originalRegistry, await service.ListWorktreesAsync(subdirectory, timeout.Token));
+        Assert.Equal(realGitPointer, await File.ReadAllTextAsync(Path.Combine(copied, ".git")));
+        Assert.True(File.Exists(Path.Combine(replaced, "tracked.txt")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LegacyWorktreeListRetriesOnlyAnUnsupportedNullOption(bool unsupported)
+    {
+        var repository = await RepositoryAsync(Path.Combine(_root, "legacy repo"));
+        var linked = Path.Combine(_root, "中文 linked checkout");
+        await GitAsync(repository, "worktree", "add", "-b", "feature/old-git", linked, "main");
+        if (!OperatingSystem.IsWindows())
+            await GitAsync(repository, "worktree", "add", "-b", "ambiguous-lines",
+                Path.Combine(_root, "unusual\nname"), "main");
+        var legacyCalls = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (args.Contains("worktree") && args.Contains("list"))
+            {
+                if (args.Contains("-z"))
+                    return unsupported ? (129, "", "error: unknown switch `z'\n") :
+                        (128, "", "fatal: not a git repository\n");
+                Interlocked.Increment(ref legacyCalls);
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var visible = await new WorktreeManager(machine).ListAsync(repository, timeout.Token);
+        Assert.True(legacyCalls == (unsupported ? 1 : 0),
+            "Only an unsupported NUL option triggers the legacy Git worktree-list attempt.");
+        if (unsupported)
+        {
+            Assert.Equal(2, visible.Count);
+            Assert.Contains(visible, entry => entry.Branch == "feature/old-git" &&
+                machine.SamePath(linked, entry.Path));
+            Assert.Contains(visible, entry => entry.Branch == "main" &&
+                machine.SamePath(repository, entry.Path));
+        }
+        else Assert.Empty(visible);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LegacyWorktreeKeepsAnExplicitlyUnbornCheckout(bool hasZeroHead)
+    {
+        var repo = Directory.CreateDirectory(Path.Combine(_root, "brand new checkout")).FullName;
+        await GitAsync(repo, "init", "-qb", "initial");
+        var root = (await new GitWorkspaceService().GetRepositoryRootAsync(repo))!;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (args.Contains("worktree") && args.Contains("list"))
+            {
+                if (args.Contains("-z")) return (129, "", "error: unknown switch `z'\n");
+                var head = hasZeroHead ? $"HEAD {new string('0', 40)}\n" : "";
+                return (0, $"worktree {root}\n{head}branch refs/heads/initial\nunborn\n\n", "");
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var shown = await new WorktreeManager(machine).ListAsync(repo, timeout.Token);
+        Assert.True(shown is [{ Branch: "initial" }] && machine.SamePath(root, shown[0].Path),
+            "An explicit unborn property retains the checkout without requiring a commit.");
+        Assert.Equal(hasZeroHead ? new string('0', 40) : null, shown[0].HeadSha);
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+    }
+
+    [Fact]
+    public async Task ManagedWorktreeUsesOnlyAnUnambiguousShortBaseFromOtherRefNamespaces()
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "worktree short ref source"));
+        var adds = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "add" }))
+                Interlocked.Increment(ref adds);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "output checkouts"), machine);
+        var git = new WorktreeManager(machine);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var baseline = (await git.ResolveCommitAsync(repo, "HEAD", timeout.Token))!;
+        await GitAsync(repo, "switch", "-c", "temporary-tip");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "explicit ref content");
+        await GitAsync(repo, "commit", "-qam", "tip");
+        var chosen = (await git.ResolveCommitAsync(repo, "HEAD", timeout.Token))!;
+        await GitAsync(repo, "update-ref", "refs/remotes/team/feature/topic", chosen);
+        await GitAsync(repo, "symbolic-ref", "refs/remotes/team/short-alias", "refs/remotes/team/feature/topic");
+        await GitAsync(repo, "update-ref", "refs/mirror/team/mirrored", chosen);
+        await GitAsync(repo, "switch", "main");
+        await GitAsync(repo, "branch", "-D", "temporary-tip");
+
+        var destinations = new[] { "feature/topic", "short-alias", "mirrored" };
+        for (var i = 0; i < destinations.Length; i++)
+        {
+            var from = destinations[i];
+            ManagedProjectWorktree? created = null;
+            var error = await Record.ExceptionAsync(async () =>
+                created = await manager.CreateAsync(repo, new(), null, $"target-{i}", from, timeout.Token));
+            Assert.True(error is null && created is not null,
+                "An unambiguous short base name in another ref namespace can create the real checkout.");
+            Assert.Equal(from, created!.BaseRef);
+            Assert.Equal(chosen, await git.ResolveCommitAsync(created.ProjectPath, "HEAD", timeout.Token));
+            Assert.Equal("explicit ref content", await File.ReadAllTextAsync(Path.Combine(created.ProjectPath, "tracked.txt")));
+        }
+        Assert.Equal(3, adds);
+        await GitAsync(repo, "update-ref", "refs/remotes/other/feature/topic", baseline);
+        foreach (var invalid in new[] { "feature/topic", "feature/*", "not-recorded" })
+            await Assert.ThrowsAsync<IOException>(() =>
+                manager.CreateAsync(repo, new(), null, "must-not-be-created", invalid, timeout.Token));
+        Assert.Equal(3, adds);
+        Assert.Equal(baseline, await git.ResolveCommitAsync(repo, "HEAD", timeout.Token));
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+    }
+
+    [Fact]
+    public async Task WorktreeBranchCollisionStopsBeforeWritingARegistrationWithSafeFeedback()
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "checkout"));
+        const string conflicting = "feature/existing";
+        await GitAsync(repo, "branch", conflicting);
+        var storage = Path.Combine(_root, "must-not-exist-on-collision");
+        var adds = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "add" }))
+                Interlocked.Increment(ref adds);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        var manager = new WorktreeManager(machine);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var before = await manager.ResolveCommitAsync(repo, "HEAD", timeout.Token);
+        var denied = await manager.CreateWorktreeAsync(repo, conflicting, "main", storage, timeout.Token);
+        Assert.True(!denied.Success && adds == 0 && !Directory.Exists(storage),
+            "A branch name collision is detected before worktree add and workspace allocation.");
+        Assert.Equal(conflicting, denied.BranchName);
+        Assert.Equal(conflicting, typeof(WorktreeCreationResult).GetProperty("ConflictingBranch")?.GetValue(denied));
+        Assert.Contains(conflicting, denied.ErrorMessage ?? "");
+        Assert.DoesNotContain(repo, denied.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.Equal(before, await manager.ResolveCommitAsync(repo, $"refs/heads/{conflicting}", timeout.Token));
+        Assert.Equal(before, await manager.ResolveCommitAsync(repo, "HEAD", timeout.Token));
+        Assert.Single(await new GitWorkspaceService().ListWorktreesAsync(repo, timeout.Token));
+
+        var admitted = await manager.CreateWorktreeAsync(repo, conflicting, worktreesRoot: storage,
+            ct: timeout.Token, existingBranch: true);
+        Assert.True(admitted.Success, admitted.ErrorMessage);
+        Assert.Equal(1, adds);
+        Assert.Equal(before, await manager.ResolveCommitAsync(admitted.WorktreePath, "HEAD", timeout.Token));
+    }
+
+    [Theory]
+    [InlineData("workshop", "workshop/baseline")]
+    [InlineData("workshop/baseline", "workshop")]
+    public async Task WorktreePrefixConflictsNameBothBranchesWithoutAllocatingCheckout(string existing, string requested)
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "private branch fixture"));
+        await GitAsync(repo, "branch", existing);
+        const string permitted = "workshop-baseline";
+        await GitAsync(repo, "tag", "refs/heads/" + permitted);
+        var storage = Path.Combine(_root, "not created for a blocked branch");
+        var adds = 0;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "add" }))
+                Interlocked.Increment(ref adds);
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        var manager = new WorktreeManager(machine);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var original = await manager.ResolveCommitAsync(repo, "HEAD", timeout.Token);
+        var denied = await manager.CreateWorktreeAsync(repo, requested, "main", storage, timeout.Token);
+        Assert.True(!denied.Success && adds == 0 && !Directory.Exists(storage),
+            "A slash-prefix branch collision is refused before worktree Git writes.");
+        Assert.Equal(requested, denied.BranchName);
+        Assert.Equal(existing, denied.ConflictingBranch);
+        Assert.Contains($"\"{requested}\"", denied.ErrorMessage ?? "");
+        Assert.Contains($"\"{existing}\"", denied.ErrorMessage ?? "");
+        Assert.DoesNotContain(repo, denied.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.Equal(original, await manager.ResolveCommitAsync(repo, "HEAD", timeout.Token));
+        Assert.Equal(original, await manager.ResolveCommitAsync(repo, $"refs/heads/{existing}", timeout.Token));
+        Assert.Single(await new GitWorkspaceService().ListWorktreesAsync(repo, timeout.Token));
+
+        var accepted = await manager.CreateWorktreeAsync(repo, permitted, "main", storage, timeout.Token);
+        Assert.True(accepted.Success && adds == 1, accepted.ErrorMessage);
+        Assert.Equal(original, await manager.ResolveCommitAsync(accepted.WorktreePath, "HEAD", timeout.Token));
+        Assert.Equal(original, await manager.ResolveCommitAsync(repo, "refs/tags/refs/heads/" + permitted, timeout.Token));
+    }
+
+    [Fact]
+    public async Task ExistingBranchRefusalDistinguishesPrimaryAndLinkedCheckout()
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "private primary checkout"));
+        await GitAsync(repo, "switch", "-c", "feature/primary");
+        var linked = Path.Combine(_root, "private linked checkout");
+        await GitAsync(repo, "worktree", "add", "-b", "feature/linked", linked, "main");
+        await File.WriteAllTextAsync(Path.Combine(linked, "tracked.txt"), "independent uncommitted edit");
+        var storage = Path.Combine(_root, "must not be allocated");
+        var manager = new WorktreeManager();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var first = await manager.CreateWorktreeAsync(linked, "feature/primary", worktreesRoot: storage,
+            ct: timeout.Token, existingBranch: true);
+        Assert.True(!first.Success && first.ErrorMessage?.Contains("already checked out in the main repository",
+            StringComparison.Ordinal) == true, "A branch in the main repository is identified even when launched from a linked checkout.");
+        var second = await manager.CreateWorktreeAsync(repo, "feature/linked", worktreesRoot: storage,
+            ct: timeout.Token, existingBranch: true);
+        Assert.True(!second.Success && second.ErrorMessage?.Contains("already checked out in another worktree",
+            StringComparison.Ordinal) == true, "An occupied linked branch gets a different safe diagnostic.");
+        Assert.DoesNotContain(repo, first.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain(linked, second.ErrorMessage ?? "", StringComparison.Ordinal);
+        Assert.False(Directory.Exists(storage));
+        Assert.Equal("independent uncommitted edit", await File.ReadAllTextAsync(Path.Combine(linked, "tracked.txt")));
+        var service = new GitWorkspaceService();
+        Assert.Equal("feature/primary", await service.GetCurrentBranchAsync(repo, timeout.Token));
+        Assert.Equal("feature/linked", await service.GetCurrentBranchAsync(linked, timeout.Token));
+        Assert.Equal(2, (await service.ListWorktreesAsync(repo, timeout.Token)).Count);
+    }
+
+    [Fact]
+    public async Task RemovingAWorktreeChecksItsExactOwnerBeforeStartingGitRemoval()
+    {
+        var owner = await RepositoryAsync(Path.Combine(_root, "owner"));
+        var other = await RepositoryAsync(Path.Combine(_root, "other repository"));
+        var linked = Path.Combine(_root, "linked checkout");
+        await GitAsync(owner, "worktree", "add", "-b", "feature/owned", linked, "main");
+        var removeCalls = 0;
+        var allowOwnedRemoval = false;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, vars, token) =>
+        {
+            if (executable == "git" && args.Take(2).SequenceEqual(new[] { "worktree", "remove" }))
+            {
+                Interlocked.Increment(ref removeCalls);
+                if (!allowOwnedRemoval) return (128, "", "fixture prevented an unexpected deletion");
+            }
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, vars);
+        });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var manager = new WorktreeManager(machine);
+        var git = new GitWorkspaceService(machine);
+        Assert.True(!await manager.RemoveWorktreeAsync(other, linked, force: true, ct: timeout.Token) && removeCalls == 0,
+            "A different repository cannot start the Git worktree removal command.");
+        Assert.Contains(await git.ListWorktreesAsync(owner, timeout.Token), item => machine.SamePath(linked, item.Path));
+        Assert.True(File.Exists(Path.Combine(linked, ".git")));
+
+        var parked = Path.Combine(_root, "parked fixture");
+        Directory.Move(linked, parked);
+        await RepositoryAsync(linked);
+        var replacementContents = await File.ReadAllTextAsync(Path.Combine(linked, "tracked.txt"));
+        Assert.False(await manager.RemoveWorktreeAsync(owner, linked, force: true, ct: timeout.Token));
+        Assert.Equal(0, removeCalls);
+        Assert.Equal(replacementContents, await File.ReadAllTextAsync(Path.Combine(linked, "tracked.txt")));
+        Assert.Contains(await git.ListWorktreesAsync(owner, timeout.Token), item => machine.SamePath(linked, item.Path));
+
+        Directory.Delete(linked, recursive: true);
+        Directory.Move(parked, linked);
+        allowOwnedRemoval = true;
+        Assert.True(await manager.RemoveWorktreeAsync(owner, linked, force: false, ct: timeout.Token));
+        Assert.Equal(1, removeCalls);
+        Assert.False(Directory.Exists(linked));
+        Assert.Single(await git.ListWorktreesAsync(owner, timeout.Token));
     }
 
     [Fact]
@@ -345,6 +704,69 @@ public sealed class ProjectParityTests : IDisposable
         Assert.False(Directory.Exists(storage));
         Assert.Equal(folderExists, Directory.Exists(folder));
         if (folderExists) Assert.Equal("local data", await File.ReadAllTextAsync(local));
+    }
+
+    [Theory]
+    [InlineData("refs/remotes/origin/", "origin/release/topic")]
+    [InlineData("refs/tracking/origin/", "tracking/origin/release/topic")]
+    public async Task TrackingStatusUsesConfiguredLocalMappedRefsWithoutFetching(string mappedPrefix, string expectedLabel)
+    {
+        var repository = Directory.CreateDirectory(Path.Combine(_root, "offline tracking")).FullName;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var environment = new Dictionary<string, string>
+        {
+            ["GIT_ALLOW_PROTOCOL"] = "file",
+            ["GIT_CONFIG_NOSYSTEM"] = "1",
+            ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null"
+        };
+        await FixtureGit("init", "-qb", "feature");
+        await FixtureGit("config", "core.hooksPath", Path.Combine(repository, ".no-hooks"));
+        await FixtureGit("config", "user.name", "Fixture");
+        await FixtureGit("config", "user.email", "fixture@example.invalid");
+        await FixtureGit("config", "commit.gpgsign", "false");
+        await File.WriteAllTextAsync(Path.Combine(repository, "tracked.txt"), "unchanged\n");
+        await FixtureGit("add", "--", "tracked.txt");
+        await FixtureGit("commit", "-qm", "base");
+        var initial = await FixtureGit("rev-parse", "HEAD");
+        await FixtureGit("commit", "-qm", "ahead", "--allow-empty");
+        await FixtureGit("remote", "add", "origin", Path.Combine(_root, "deliberately unavailable remote"));
+        await FixtureGit("config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:" + mappedPrefix + "*");
+        await FixtureGit("config", "branch.feature.remote", "origin");
+        await FixtureGit("config", "branch.feature.merge", "refs/heads/release/topic");
+        var trackingRef = mappedPrefix + "release/topic";
+        await FixtureGit("update-ref", trackingRef, initial);
+
+        var commands = 0;
+        var machine = new ProjectMachine(command: (path, executable, args, input, flags, token) =>
+        {
+            Assert.Equal("git", executable);
+            Assert.Equal("for-each-ref", args[0]);
+            Assert.Equal("", flags!["GIT_ALLOW_PROTOCOL"]);
+            Interlocked.Increment(ref commands);
+            return ProjectMachine.Local.RunAsync(path, executable, args, token, input, flags);
+        });
+        var workspace = new GitWorkspaceService(machine);
+        var refs = await FixtureGit("show-ref");
+        var index = Path.Combine(repository, ".git", "index");
+        var indexBefore = await File.ReadAllBytesAsync(index);
+        var current = await workspace.GetTrackingBranchStatusAsync(repository, "feature", timeout.Token);
+        Assert.True(current == new GitTrackingBranchStatus(expectedLabel, 1, 0),
+            "Tracking status reports the branch and divergence for the actual configured local tracking ref.");
+        Assert.Equal(expectedLabel, await workspace.GetTrackingBranchAsync(repository, "feature", timeout.Token));
+        Assert.Equal(refs, await FixtureGit("show-ref"));
+
+        await FixtureGit("update-ref", "-d", trackingRef);
+        Assert.Equal(new GitTrackingBranchStatus(expectedLabel, null, null),
+            await workspace.GetTrackingBranchStatusAsync(repository, "feature", timeout.Token));
+        Assert.Equal(3, commands);
+        Assert.Equal(indexBefore, await File.ReadAllBytesAsync(index));
+
+        async Task<string> FixtureGit(params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(repository, "git", args, timeout.Token, environment: environment);
+            Assert.True(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
     }
 
     [Fact]

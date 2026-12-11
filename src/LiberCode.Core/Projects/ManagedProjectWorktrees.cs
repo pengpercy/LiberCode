@@ -87,7 +87,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
         {
             var requested = baseRef ?? "HEAD";
             var commit = baseRef is not null || repository == projectRepository
-                ? await _git.ResolveCommitAsync(repository, requested, token) : null;
+                ? await _git.ResolveWorktreeBaseCommitAsync(repository, requested, token) : null;
             if (commit is null && repository != projectRepository) commit = await DefaultCommitAsync(repository, token);
             if (commit is null)
                 throw new IOException(WorktreeManager.MissingBaseMessage);
@@ -136,9 +136,23 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
 
     private async Task<string?> DefaultCommitAsync(string repository, CancellationToken token)
     {
-        foreach (var candidate in new[] { "refs/remotes/origin/HEAD", "refs/heads/main", "refs/heads/master", "HEAD" })
-            if (await _git.ResolveCommitAsync(repository, candidate, token) is { } commit) return commit;
-        return null;
+        // origin/HEAD tells us the default *branch*, not which tip to use.
+        // Prefer the same local branch so work not yet pushed is not lost.
+        const string origin = "refs/remotes/origin/";
+        var (code, output, _) = await _machine.RunAsync(repository, "git",
+            ["rev-parse", "--verify", "--quiet", "--symbolic-full-name", origin + "HEAD"], token,
+            environment: new Dictionary<string, string> { ["GIT_OPTIONAL_LOCKS"] = "0",
+                ["GIT_NO_LAZY_FETCH"] = "1", ["GIT_ALLOW_PROTOCOL"] = "" });
+        var trackingRef = output.TrimEnd('\r', '\n');
+        if (code == 0 && trackingRef.StartsWith(origin, StringComparison.Ordinal) &&
+            trackingRef.Length > origin.Length && trackingRef != origin + "HEAD" && !trackingRef.Any(char.IsControl))
+        {
+            var localRef = "refs/heads/" + trackingRef[origin.Length..];
+            if (await _git.ResolveWorktreeBaseCommitAsync(repository, localRef, token) is { } local) return local;
+            if (await _git.ResolveWorktreeBaseCommitAsync(repository, trackingRef, token) is { } tracking) return tracking;
+        }
+        // With no valid default declaration, use what is actually checked out.
+        return await _git.ResolveWorktreeBaseCommitAsync(repository, "HEAD", token);
     }
 
     public async Task<ManagedProjectWorktree?> AdoptSingleWorktreeAsync(string project, string path, string branch,
@@ -176,7 +190,10 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             var tip = await _git.ResolveCommitAsync(checkout.Source, $"refs/heads/{record.Branch}", token);
             if (tip is null) return false;
             someCommitChanged |= tip != checkout.BaseCommit;
-            allUnchanged &= tip == checkout.BaseCommit;
+            // An old captured base is not enough if the project is detached
+            // or has switched to a branch that does not retain that commit.
+            allUnchanged = allUnchanged && tip == checkout.BaseCommit &&
+                await CurrentProjectBranchRetainsCommitAsync(checkout.Source, tip, token);
             if (allIntegrated)
             {
                 var upstream = await DefaultCommitAsync(checkout.Source, token);
@@ -185,6 +202,19 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             }
         }
         return allUnchanged || allIntegrated && someCommitChanged;
+    }
+
+    private async Task<bool> CurrentProjectBranchRetainsCommitAsync(string checkout, string tip, CancellationToken token)
+    {
+        var (code, output, _) = await _machine.RunAsync(checkout, "git", ["symbolic-ref", "--quiet", "HEAD"], token);
+        var reference = output.TrimEnd('\r', '\n');
+        if (code != 0 || !reference.StartsWith("refs/heads/", StringComparison.Ordinal) || reference.Any(char.IsControl))
+            return false;
+        if (await _git.ResolveWorktreeBaseCommitAsync(checkout, reference, token) is not { } projectHead)
+            return false;
+        var comparison = await _machine.RunAsync(checkout, "git", ["merge-base", "--is-ancestor", tip, projectHead],
+            token, environment: new Dictionary<string, string> { ["GIT_NO_LAZY_FETCH"] = "1", ["GIT_ALLOW_PROTOCOL"] = "" });
+        return comparison.ExitCode == 0;
     }
 
     /// <summary>Verifies live Git ownership before reusing a workspace. An occupied but
@@ -325,7 +355,7 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
             if (!await _machine.DirectoryExistsAsync(checkout.Path, token)) continue;
             // Acquiring a local repo lease can wait behind another mutation.
             // Recheck ownership and hidden files only after that wait.
-            if (!await _git.RemoveValidatedWorktreeAsync(checkout.Source, checkout.Path, force: false, async validationToken =>
+            var removal = await _git.RemoveValidatedWorktreeWithStatusAsync(checkout.Source, checkout.Path, force: false, async validationToken =>
                 {
                     await VerifyCheckoutAsync(record, checkout, validationToken);
                     if (await _git.ResolveCommitAsync(checkout.Path, "HEAD", validationToken) != safeHeads[checkout.Path])
@@ -343,7 +373,10 @@ public sealed class ManagedProjectWorktrees(string storage, ProjectMachine? mach
                         throw new IOException(reason);
                     if (validateBeforeRemoval is not null) await validateBeforeRemoval(validationToken);
                     return true;
-                }, token))
+                }, token);
+            if (removal == WorktreeRemovalStatus.ModifiedOrUntracked)
+                throw new IOException($"Git kept the worktree at {checkout.Path} because it contains modified or untracked files.");
+            if (removal != WorktreeRemovalStatus.Removed)
                 throw new IOException($"Git kept the worktree at {checkout.Path}. Check its local files and submodules.");
         }
         if (!record.UsesCustomLayout)

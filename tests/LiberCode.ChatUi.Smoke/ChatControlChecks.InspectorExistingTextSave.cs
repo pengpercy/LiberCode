@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false, bool dismissSaveError = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -62,6 +62,56 @@ internal static partial class ChatControlChecks
             var save = inspector.FindControl<Button>("SaveInspectorText");
             Await(() => editor is { IsEffectivelyVisible: true } && save is { IsEffectivelyVisible: true }, "native edit and save controls are present");
             Require(editor!.Text == "旧内容\n", "editor opens exact source text without preview decorations");
+
+            if (dismissSaveError)
+            {
+                var dismissFeedback = inspector.FindControl<TextBlock>("InspectorTextSaveStatus")!;
+                var writes = new List<string>();
+                var notifications = 0;
+                Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer =
+                    (_, contents, _) =>
+                    {
+                        writes.Add(contents);
+                        return Task.FromResult(WorkspaceTextSaveOutcome.Unavailable);
+                    };
+                typeof(MainWindowViewModel).GetField("_writeInspectorText", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(vm, writer);
+                static bool IsFailure(string? value) => value?.Contains("Could not save", StringComparison.Ordinal) == true ||
+                    value?.Contains("无法保存", StringComparison.Ordinal) == true;
+                void Watch(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                {
+                    if (args.PropertyName == nameof(vm.InspectorTextSaveStatus) && IsFailure(vm.InspectorTextSaveStatus))
+                        notifications++;
+                }
+                vm.PropertyChanged += Watch;
+                try
+                {
+                    editor.Text = "a";
+                    Await(() => writes.Count == 1 && !vm.IsSavingInspectorText && IsFailure(dismissFeedback.Text),
+                        "the first file write fails in the real editor");
+                    var dismiss = inspector.FindControl<Button>("DismissInspectorTextSaveFailure");
+                    Require(dismiss is { IsEffectivelyVisible: true, IsEnabled: true } && notifications == 1,
+                        "The current file displays a dismissible save failure.");
+                    editor.Text = "ab";
+                    Await(() => writes.Count == 2 && !vm.IsSavingInspectorText,
+                        "new edits still attempt another save behind the same visible failure");
+                    Require(dismiss!.IsEffectivelyVisible && IsFailure(dismissFeedback.Text) && notifications == 1,
+                        "Another failure keeps the existing notice without announcing it again.");
+                    Click(window, dismiss!, settleMs: 0);
+                    Await(() => !dismiss!.IsEffectivelyVisible && !IsFailure(dismissFeedback.Text), "dismissing the current failure hides just the notice");
+                    Require(dismissFeedback.IsEffectivelyVisible && writes.Count == 2 && editor.Text == "ab" &&
+                        editor.IsEffectivelyVisible && File.ReadAllText(target) == "旧内容\n",
+                        "dismissing an error keeps the draft pending and never attempts a write");
+                    editor.Text = "abc";
+                    Await(() => writes.Count == 3 && !vm.IsSavingInspectorText && IsFailure(dismissFeedback.Text) && dismiss!.IsEffectivelyVisible,
+                        "the next failed write can report a new error after dismissal");
+                    Require(notifications == 2 && writes.SequenceEqual(new[] { "a", "ab", "abc" }) &&
+                        editor.Text == "abc" && File.ReadAllText(target) == "旧内容\n",
+                        "re-reporting the failure never changes the file or retires the latest draft");
+                }
+                finally { vm.PropertyChanged -= Watch; }
+                return;
+            }
 
             if (pendingStatus)
             {

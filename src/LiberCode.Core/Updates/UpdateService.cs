@@ -246,7 +246,7 @@ public sealed class UpdateService : IDisposable
                         break;
                     }
                     catch (Exception failure) when (package is not null && !ct.IsCancellationRequested &&
-                        attempt < maxRetries && output.Position < asset.Size && IsTransientDownloadTimeout(failure))
+                        attempt < maxRetries && output.Position < asset.Size && IsTransientDownloadInterruption(failure))
                     {
                         // An untouched staging file retries with no Range. Only
                         // this transfer's own bytes can become the next prefix.
@@ -283,8 +283,13 @@ public sealed class UpdateService : IDisposable
         return targetPath;
     }
 
-    private static bool IsTransientDownloadTimeout(Exception error) =>
-        error is TimeoutException
+    private sealed class IncompleteUpdateResponseException() :
+        IOException("The update download ended before its expected length.");
+
+    private static bool IsTransientDownloadInterruption(Exception error) =>
+        error is TimeoutException or IncompleteUpdateResponseException
+            or HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded }
+            or HttpRequestException { StatusCode: null, HttpRequestError: HttpRequestError.ResponseEnded }
             or HttpRequestException { StatusCode: null, InnerException: TimeoutException }
             or OperationCanceledException { InnerException: TimeoutException };
 
@@ -334,7 +339,13 @@ public sealed class UpdateService : IDisposable
                 }
                 watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 if (totalBytes > 0 && downloaded < totalBytes)
+                {
+                    transferToken.ThrowIfCancellationRequested();
+                    // An official transfer can retry only its own fully written
+                    // offset. Never turn a malformed range into a retry.
+                    if (official) throw new IncompleteUpdateResponseException();
                     throw new IOException("The update download ended before its expected length.");
+                }
             }
 
             // A cancellation raised while closing the response still wins.
@@ -452,10 +463,13 @@ public sealed class UpdateService : IDisposable
     {
         var root = new DirectoryInfo(cacheRoot);
         if (!IsPlainDirectory(root)) return;
+        // Apply the same x.y == x.y.0 comparison used to select the update.
+        var installedKey = CompareKey(installedVersion);
         foreach (var directory in root.EnumerateDirectories())
         {
             if (!IsPlainDirectory(directory) || !Version.TryParse(directory.Name, out var version) ||
                 directory.Name != version.ToString()) continue;
+            var superseded = CompareKey(version) < installedKey;
             foreach (var file in directory.EnumerateFiles())
             {
                 if (!IsPlainDirectory(root) || !IsPlainDirectory(directory)) break;
@@ -464,8 +478,13 @@ public sealed class UpdateService : IDisposable
                     file.Name.EndsWith(".partial", StringComparison.Ordinal) &&
                     Guid.TryParseExact(file.Name[18..^8], "N", out _);
                 var knownPackage = UpdatePackage.ForRelease(version, file.Name) is not null;
+                const string receiptSuffix = InstallAttemptNotice.ReceiptSuffix;
+                // The native installer creates advisory receipts only for Mac DMGs.
+                // Leave arbitrary files and all other receipt-shaped names alone.
+                var macReceipt = file.Name.EndsWith(receiptSuffix, StringComparison.Ordinal) &&
+                    UpdatePackage.ForRelease(version, file.Name[..^receiptSuffix.Length]) is { Kind: UpdatePackageKind.MacDiskImage };
                 if (!(partial && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-1)) &&
-                    !(knownPackage && version < installedVersion && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-7)))
+                    !(superseded && (knownPackage || macReceipt) && file.LastWriteTimeUtc < now.UtcDateTime.AddDays(-7)))
                     continue;
                 try { file.Delete(); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
@@ -528,9 +547,11 @@ public sealed class UpdateService : IDisposable
         return false;
     }
 
-    // Compare a two-part version as x.y.0 without changing the release's package identity.
+    // An omitted build or revision compares as zero. Compare keys only;
+    // canonical tags and asset filenames still use the original version.
     private static Version CompareKey(Version version) =>
-        version.Build < 0 ? new Version(version.Major, version.Minor, 0) : version;
+        version is { Build: >= 0, Revision: >= 0 } ? version
+            : new Version(version.Major, version.Minor, Math.Max(version.Build, 0), 0);
 
     public static GitHubReleaseAssetDto? MatchAssetForPlatform(
         IReadOnlyList<GitHubReleaseAssetDto>? assets,

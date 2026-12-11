@@ -24,6 +24,7 @@ internal sealed partial class ThreadDeliveryJson : JsonSerializerContext;
 /// <summary>Durable receipts and status notifications for messages sent between existing conversations.</summary>
 public sealed class ThreadMailbox
 {
+    private static readonly TimeSpan ExternalCommitPollInterval = TimeSpan.FromMilliseconds(250);
     private readonly SqliteOrchestrationEngine? _store;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, ThreadDelivery> _messages = [];
@@ -154,7 +155,14 @@ public sealed class ThreadMailbox
                 if (!delivery.IsActive || delivery.Status == ThreadStatus.Waiting) return (delivery, false);
                 changed = _changed.Task;
             }
-            try { await changed.WaitAsync(deadline.Token); }
+            try
+            {
+                // The local pulse is immediate, but another SQLite connection
+                // can commit without access to this instance's signal.
+                if (_store is null) await changed.WaitAsync(deadline.Token);
+                else await changed.WaitAsync(ExternalCommitPollInterval, deadline.Token);
+            }
+            catch (TimeoutException) when (_store is not null) { /* Re-read the committed receipt. */ }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 var current = Get(runId);

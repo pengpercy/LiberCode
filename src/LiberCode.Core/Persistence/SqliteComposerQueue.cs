@@ -8,13 +8,14 @@ namespace LiberCode.Core.Persistence;
 
 public sealed record StoredComposerPrompt(Guid Id, string ThreadId, string Text, ModelSelection Selection,
     RuntimeMode? RuntimeCeiling, InteractionMode? InteractionCeiling, long QueueOrder, bool Claimed = false,
-    string? ReplyTurnId = null, ComposerQueueAttachment[]? Attachments = null, bool ReviewCommandOnRestart = false)
+    string? ReplyTurnId = null, ComposerQueueAttachment[]? Attachments = null, bool ReviewCommandOnRestart = false,
+    bool SuppressStagedComposerModel = false)
 {
     public static bool RequiresCommandReview(string text) => text.StartsWith('/') ||
         text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
 }
 
-public enum ComposerQueueClaim { Unavailable, StartedElsewhere, BlockedByPriorClaim, Claimed }
+public enum ComposerQueueClaim { Unavailable, StartedElsewhere, BlockedByPriorClaim, Claimed, BlockedByPriorPrompt, ChangedSinceSnapshot }
 
 public sealed record ComposerQueuePosition(Guid? ComposerId, string? DeliveryId);
 
@@ -181,7 +182,11 @@ public sealed partial class SqliteOrchestrationEngine
     public ComposerQueueClaim ClaimComposerPromptAndApplyStagedModel(string threadId, Guid id, out ThreadRecord? modelChanged) =>
         TryClaimComposerPromptCore(threadId, id, applyStagedModel: true, out modelChanged);
 
-    private ComposerQueueClaim TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel, out ThreadRecord? modelChanged)
+    public ComposerQueueClaim ClaimComposerPromptAndApplyStagedModel(StoredComposerPrompt expected, out ThreadRecord? modelChanged) =>
+        TryClaimComposerPromptCore(expected.ThreadId, expected.Id, applyStagedModel: true, out modelChanged, expected);
+
+    private ComposerQueueClaim TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel,
+        out ThreadRecord? modelChanged, StoredComposerPrompt? expected = null)
     {
         modelChanged = null;
         lock (_sync)
@@ -196,7 +201,7 @@ public sealed partial class SqliteOrchestrationEngine
                 SELECT q.payload_json, d.base_json, d.pick_json, q.claimed,
                     EXISTS (SELECT 1 FROM composer_queue active
                             WHERE active.thread_id = q.thread_id AND active.claimed = 1
-                              AND active.prompt_id <> q.prompt_id)
+                              AND active.prompt_id <> q.prompt_id), q.queue_order
                 FROM composer_queue q LEFT JOIN composer_model_drafts d ON d.thread_id = q.thread_id
                 WHERE q.thread_id = $thread AND q.prompt_id = $id
                     AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
@@ -204,15 +209,39 @@ public sealed partial class SqliteOrchestrationEngine
             read.Parameters.AddWithValue("$thread", threadId);
             read.Parameters.AddWithValue("$id", id.ToString("N"));
             ModelSelection? staged = null;
+            long queueOrder;
             using (var rows = read.ExecuteReader())
             {
                 if (!rows.Read() || DecodeComposerPrompt(rows.GetString(0), threadId, id) is not { } prompt) return ComposerQueueClaim.Unavailable;
                 if (rows.GetBoolean(3)) return ComposerQueueClaim.StartedElsewhere;
+                if (expected is not null && !SameComposerPromptContent(prompt, expected))
+                    return ComposerQueueClaim.ChangedSinceSnapshot;
                 if (rows.GetBoolean(4)) return ComposerQueueClaim.BlockedByPriorClaim;
+                queueOrder = rows.GetInt64(5);
                 // Claiming an older queue entry must not overwrite a newer interactive pick.
-                if (applyStagedModel && !rows.IsDBNull(1) && ParseModelSelection(rows.GetString(1)) == thread.Selection &&
+                if (applyStagedModel && !prompt.SuppressStagedComposerModel && !rows.IsDBNull(1) &&
+                    ParseModelSelection(rows.GetString(1)) == thread.Selection &&
                     !rows.IsDBNull(2) && ParseModelSelection(rows.GetString(2)) is { } pick && prompt.Selection == pick)
                     staged = pick;
+            }
+            // The automatic launch path may be holding an old in-memory head.
+            // Recheck the durable composer order under the same write reservation
+            // as the claim, without letting unreadable data hide readable prompts.
+            if (applyStagedModel)
+            {
+                read.CommandText = """
+                    SELECT q.prompt_id, q.payload_json FROM composer_queue q
+                    WHERE q.thread_id = $thread AND q.claimed = 0
+                      AND (q.queue_order < $order OR (q.queue_order = $order AND q.prompt_id < $id))
+                      AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id)
+                    ORDER BY q.queue_order, q.prompt_id;
+                    """;
+                read.Parameters.AddWithValue("$order", queueOrder);
+                using var earlier = read.ExecuteReader();
+                while (earlier.Read())
+                    if (Guid.TryParseExact(earlier.GetString(0), "N", out var priorId) &&
+                        DecodeComposerPrompt(earlier.GetString(1), threadId, priorId) is not null)
+                        return ComposerQueueClaim.BlockedByPriorPrompt;
             }
             read.CommandText = "UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;";
             if (read.ExecuteNonQuery() != 1) return ComposerQueueClaim.Unavailable;
@@ -224,7 +253,10 @@ public sealed partial class SqliteOrchestrationEngine
     }
 
     /// <summary>Edits the expected live queue entry without moving it or mutating submission metadata.</summary>
-    public bool TryEditComposerPromptText(StoredComposerPrompt expected, string text)
+    public bool TryEditComposerPromptText(StoredComposerPrompt expected, string text) =>
+        TryEditComposerPrompt(expected, text, null);
+
+    public bool TryEditComposerPrompt(StoredComposerPrompt expected, string text, ModelSelection? selection)
     {
         if (expected.Claimed || expected.Id == Guid.Empty ||
             (string.IsNullOrWhiteSpace(text) && expected.ReplyTurnId is null && expected.Attachments is not { Length: > 0 }))
@@ -247,10 +279,13 @@ public sealed partial class SqliteOrchestrationEngine
             !SameComposerPromptContent(stored, expected))
             return false;
 
-        if (stored.Text == text) return true;
+        if (stored.Text == text && (selection is null || stored.Selection == selection)) return true;
         var updated = stored with
         {
             Text = text,
+            Selection = selection ?? stored.Selection,
+            SuppressStagedComposerModel = stored.SuppressStagedComposerModel ||
+                selection is not null && selection != stored.Selection,
             ReviewCommandOnRestart = stored.ReviewCommandOnRestart || StoredComposerPrompt.RequiresCommandReview(text)
         };
         cmd.CommandText = """

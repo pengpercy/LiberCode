@@ -24,7 +24,11 @@ public sealed record PullRequestDetail(
     IReadOnlyList<string>? Reviewers = null,
     IReadOnlyList<string>? Labels = null,
     IReadOnlyList<PullRequestCheckItem>? Checks = null,
-    IReadOnlyList<PullRequestCommentItem>? Comments = null);
+    IReadOnlyList<PullRequestCommentItem>? Comments = null)
+{
+    public string? HeadObject { get; init; }
+    public string? HeadRepository { get; init; }
+}
 public sealed record IssueSummary(int Number, string Title, string State, string Url);
 
 /// <summary>
@@ -40,6 +44,8 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private const string NoFetchRepository = "未配置可用于读取 GitHub 数据的拉取仓库。";
     private const string AmbiguousFetchRepository = "无法唯一确认 GitHub 拉取仓库。请配置默认仓库后重试。";
+    private const string GitHubTimeout = "GitHub CLI 请求超时。";
+    private const string GitHubNetworkUnavailable = "GitHub 网络连接不可用。";
     private const string UnknownFetchRepository = "无法读取 Git 拉取仓库配置。";
     private sealed record FetchRepository(string Remote, string Host, string Name);
 
@@ -67,7 +73,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
     }
 
     public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error, string? VerifiedRepository)> GetRecentPullRequestSnapshotAsync(
-        string workingDirectory, CancellationToken ct = default)
+        string workingDirectory, CancellationToken ct = default, bool includeShippingEvidence = false)
     {
         var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
         if (targetError is not null) return ([], targetError, null);
@@ -77,8 +83,13 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             "--json", "number,title,state,url,headRefName,baseRefName,author,additions,deletions,changedFiles,body,updatedAt,reviewRequests,labels,statusCheckRollup,comments",
             "--limit", "20"
         ];
+        if (includeShippingEvidence) args[5] += ",headRefOid,headRepository,headRepositoryOwner";
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
-        if (error is not null) return ([], error, null);
+        // For a recognized temporary transport failure, the locally resolved
+        // repository still establishes the scope of the read-only offline list.
+        // Authentication, authorization and ambiguous routing never do.
+        if (error is not null)
+            return ([], error, error is GitHubTimeout or GitHubNetworkUnavailable ? repo : null);
         var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
         return (ParsePullRequestDetailsJson(stdout, repoDisplay), null, repo);
     }
@@ -162,8 +173,17 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     }
                 }
 
+                var source = Property(pr, "headRepository");
+                var owner = Value(Property(pr, "headRepositoryOwner"), "login");
+                var sourceName = Value(source, "name");
+                var sourceRepo = Value(source, "nameWithOwner") ??
+                    (owner is null || sourceName is null ? null : $"{owner}/{sourceName}");
                 items.Add(new PullRequestDetail(number, title, state, url, repo, head, @base, author,
-                    additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments));
+                    additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments)
+                {
+                    HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,
+                    HeadRepository = sourceRepo is not null && IsRepositoryName(sourceRepo) ? sourceRepo : null
+                });
             }
             return items;
         }
@@ -183,8 +203,43 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return (error is null ? ParseIssuesJson(stdout) : [], error);
     }
 
+    public async Task<bool> IsBoundConversationIssueAsync(string checkout, ConversationIssueLink issue, CancellationToken ct)
+    {
+        var (repo, error) = await ResolveReadOnlyRepositoryAsync(checkout, ct, bindFetchIdentity: true);
+        return error is null && string.Equals(repo, issue.Repository, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public async Task<(ConversationIssueDetail? Detail, string? Error)> ReadBoundConversationIssueAsync(
+        string checkout, ConversationIssueLink issue, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(issue.Url, UriKind.Absolute, out var url) ||
+            !ConversationIssueLink.TryParse(url, out var canonical) || canonical != issue ||
+            !await IsBoundConversationIssueAsync(checkout, issue, ct))
+            return (null, "议题不属于当前仓库。");
+        var (json, error) = await RunGhAsync(checkout,
+            ["issue", "view", issue.Key, "--repo", issue.Repository, "--json", "number,title,state,body,url"], ct);
+        if (error is not null) return (null, error);
+        if (json.Length > 512 * 1024) return (null, "无法读取议题详情。");
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var row = doc.RootElement;
+            if (row.ValueKind == JsonValueKind.Object &&
+                row.TryGetProperty("number", out var number) && number.ValueKind == JsonValueKind.Number &&
+                number.TryGetInt32(out var parsedNumber) && parsedNumber == issue.Number &&
+                Uri.TryCreate(Read("url"), UriKind.Absolute, out var returned) &&
+                ConversationIssueLink.TryParse(returned, out var identity) && identity == issue)
+                return (new(Read("title"), Read("state"), Read("body")), null);
+
+            string Read(string field) => row.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? "" : "";
+        }
+        catch (JsonException) { }
+        return (null, "无法读取议题详情。");
+    }
+
     private async Task<(string? Repository, string? Error)> ResolveReadOnlyRepositoryAsync(string workingDirectory,
-        CancellationToken ct)
+        CancellationToken ct, bool bindFetchIdentity = false)
     {
         // An explicit gh repository overrides discovery in the local Git checkout.
         if (!_machine.IsRemote && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GH_REPO")))
@@ -251,7 +306,9 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var selected = candidates.Where(remote => remote.Remote == mark.Groups[1].Value).ToArray();
                 if (!SameFetchRepository(selected)) return (null, AmbiguousFetchRepository);
                 var target = mark.Groups[2].Value;
-                if (target == "base") target = selected[0].Name;
+                // A CLI preference can select a remote for discovery, but it
+                // cannot authorize a conversation link to a different repository.
+                if (bindFetchIdentity || target == "base") target = selected[0].Name;
                 if (!IsRepositoryName(target)) return (null, AmbiguousFetchRepository);
                 if (IsQualifiedHostingName(selected[0].Host)) return ($"{selected[0].Host}/{target}", null);
                 return SameFetchRepository(candidates) ? (null, null) : (null, AmbiguousFetchRepository);
@@ -400,6 +457,61 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return false;
     }
 
+    public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Repository)> GetCurrentBranchPullRequestsAsync(
+        string directory, string remote, string branch, bool defaultBranch, CancellationToken token)
+    {
+        if (_machine.IsRemote || await RemoteRepositoryAsync(directory, remote, false, token) is not { } fetch)
+            return ([], null);
+        var host = fetch.Host.Equals("ssh.github.com", StringComparison.OrdinalIgnoreCase) ? "github.com" : fetch.Host;
+        var expectedRepo = $"{host}/{fetch.Name}";
+        var (repository, error) = await ResolveReadOnlyRepositoryAsync(directory, token, bindFetchIdentity: true);
+        if (error is not null || !string.Equals(repository, expectedRepo, StringComparison.OrdinalIgnoreCase))
+            return ([], null);
+
+        var (json, listError) = await RunGhAsync(directory, ["pr", "list", "--repo", expectedRepo, "--head", branch,
+            "--state", "all", "--json", "number,title,state,url,headRefName,baseRefName,headRefOid,headRepository,headRepositoryOwner,updatedAt",
+            "--limit", "20"], token);
+        if (listError is not null || await RemoteRepositoryAsync(directory, remote, false, token) is not { } latestFetch ||
+            !string.Equals(fetch.Host, latestFetch.Host, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(fetch.Name, latestFetch.Name, StringComparison.OrdinalIgnoreCase))
+            return ([], null);
+        var (confirmed, routeError) = await ResolveReadOnlyRepositoryAsync(directory, token, bindFetchIdentity: true);
+        if (routeError is not null || !string.Equals(confirmed, expectedRepo, StringComparison.OrdinalIgnoreCase))
+            return ([], null);
+        var items = ParsePullRequestDetailsJson(json, fetch.Name);
+        return (items.Where(pr => pr.Number > 0 && pr.HeadRefName == branch && (!defaultBranch || pr.State == "OPEN") &&
+                string.Equals(pr.HeadRepository, fetch.Name, StringComparison.OrdinalIgnoreCase) &&
+                Uri.TryCreate(pr.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
+                url.IsDefaultPort && url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0 &&
+                string.Equals(url.Host, host, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(url.AbsolutePath, $"/{fetch.Name}/pull/{pr.Number}", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(pr => pr.State == "OPEN").ThenByDescending(pr => pr.Number).ToArray(), expectedRepo);
+    }
+
+    /// <summary>Returns only evidence from the actual fetch repository for the observed default.</summary>
+    public async Task<string?> FindMergedShippingTipAsync(string directory, string remote, string resolvedRepository,
+        string branch, string defaultBranch, IReadOnlyList<PullRequestDetail> prs, CancellationToken token)
+    {
+        if (branch == defaultBranch || _machine.IsRemote ||
+            await RemoteRepositoryAsync(directory, remote, false, token) is not { } fetch)
+            return null;
+        var host = fetch.Host.Equals("ssh.github.com", StringComparison.OrdinalIgnoreCase) ? "github.com" : fetch.Host;
+        if (!string.Equals($"{host}/{fetch.Name}", resolvedRepository, StringComparison.OrdinalIgnoreCase))
+            return null;
+        foreach (var pr in prs)
+        {
+            if (pr.State != "MERGED" || pr.HeadRefName != branch || pr.BaseRefName != defaultBranch ||
+                !string.Equals(pr.HeadRepository, fetch.Name, StringComparison.OrdinalIgnoreCase) ||
+                pr.HeadObject is not { Length: 40 or 64 } oid || !oid.All(char.IsAsciiHexDigit) ||
+                !Uri.TryCreate(pr.Url, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps ||
+                !string.Equals(url.Host, host, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(url.AbsolutePath, $"/{fetch.Name}/pull/{pr.Number}", StringComparison.OrdinalIgnoreCase))
+                continue;
+            return oid;
+        }
+        return null;
+    }
+
     private async Task<(string Host, string Name)?> RemoteRepositoryAsync(string directory, string remote, bool push,
         CancellationToken token)
     {
@@ -475,7 +587,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return ("", "GitHub CLI 请求超时。");
+            return ("", GitHubTimeout);
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode is 2 or 3)
         {
@@ -497,10 +609,18 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         // detail, exception type or arbitrary stderr to the inspector.
         if (RateLimitFailure.IsMatch(standardError))
             return "已达到 GitHub 请求上限。请在限额重置后重试。";
+        if (standardError.Split('\n').Any(IsGitHubTransportFailure))
+            return GitHubNetworkUnavailable;
         // CLI output can contain account names, remote URLs, or credentials.
         // Present a fixed status rather than forwarding raw stderr to the inspector.
         return "无法读取 GitHub 仓库数据。请检查仓库访问权限和网络连接。";
     }
+
+    private static bool IsGitHubTransportFailure(string line) =>
+        line.Contains("no such host", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("network is unreachable", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("i/o timeout", StringComparison.OrdinalIgnoreCase) ||
+        line.Contains("TLS handshake timeout", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAuthenticationFailure(string line)
     {

@@ -32,6 +32,15 @@ public sealed partial class MarkdownBody : ContentControl
     public static readonly StyledProperty<bool> OpenChatLinksExternallyProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OpenChatLinksExternally));
 
+    public static readonly StyledProperty<bool> RouteConversationIssueLinksProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(RouteConversationIssueLinks));
+
+    public bool RouteConversationIssueLinks
+    {
+        get => GetValue(RouteConversationIssueLinksProperty);
+        set => SetValue(RouteConversationIssueLinksProperty, value);
+    }
+
     public bool OpenChatLinksExternally
     {
         get => GetValue(OpenChatLinksExternallyProperty);
@@ -170,6 +179,16 @@ public sealed partial class MarkdownBody : ContentControl
     {
         get => GetValue(FindQueryProperty);
         set => SetValue(FindQueryProperty, value);
+    }
+
+    // The standalone owned attachment preview does not activate inline links,
+    // file chips, commands or images, even when ordinary chat would.
+    internal bool InertAttachment { get; init; }
+
+    internal int CountFindOccurrences()
+    {
+        EnsureRendered();
+        return _findBlocks.Sum(block => block.FindSpans().Length);
     }
 
     internal (FindTextBlock Text, Rect Bounds)? FindOccurrence(int occurrence)
@@ -371,7 +390,7 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
             {
-                body.Children.Add(BuildImageCard(imageAlt, imageTarget));
+                body.Children.Add(InertAttachment ? InlineText(imageAlt, [], inert: true) : BuildImageCard(imageAlt, imageTarget));
                 lineIndex++;
             }
             else
@@ -693,6 +712,7 @@ public sealed partial class MarkdownBody : ContentControl
     private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
         bool[]? threadLiteralLines = null, int threadFirstLine = -1)
     {
+        inert |= InertAttachment;
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
         if (isProse) block.Classes.Add("markdownProse");
         _findBlocks.Add(block);
@@ -735,6 +755,16 @@ public sealed partial class MarkdownBody : ContentControl
                 inline = new Run(strike) { TextDecorations = TextDecorations.Strikethrough };
                 end = strikeEnd;
             }
+            else if (InertAttachment && TryReadInlineImage(text, index, out var inertAlt, out _, out var inertImageEnd))
+            {
+                inline = new Run(inertAlt);
+                end = inertImageEnd;
+            }
+            else if (InertAttachment && TryReadInlineLink(text, index, out var inertLink))
+            {
+                inline = new Run(inertLink.Label);
+                end = inertLink.End;
+            }
             else if (!inert && TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
             {
                 inline = new InlineUIContainer(BuildImageCard(imageAlt, imageTarget, maxWidth: 320, maxHeight: 240));
@@ -748,7 +778,7 @@ public sealed partial class MarkdownBody : ContentControl
                 var file = ResolveFileReference(href, files);
                 inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
                     : ChatWebUrls.TryCreate(href, out var uri)
-                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview))
+                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
                         : TryBuildLocalImageLink(block, label, href) is { } imageLink
                             ? new InlineUIContainer(imageLink)
                             : new Run(label);
@@ -780,7 +810,7 @@ public sealed partial class MarkdownBody : ContentControl
             else if (!inert && OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
             {
                 inlineLabel = text[index..urlEnd];
-                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare));
+                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare, routePlainChatLink: RoutePlainChatLinkAsync));
                 end = urlEnd;
             }
             else if (TryReadWindowsProsePath(text, index, out var windowsPath, out var windowsEnd))
@@ -833,6 +863,11 @@ public sealed partial class MarkdownBody : ContentControl
             block.Inlines!.Add(new Run(plain.ToString()));
         return block;
     }
+
+    private Task<bool> RoutePlainChatLinkAsync(Uri uri) =>
+        RouteConversationIssueLinks && this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
+            ? workspace.TryOpenConversationIssueAsync(uri, Turn)
+            : Task.FromResult(false);
 
     private void OpenInPreview(Uri uri)
     {

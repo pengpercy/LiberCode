@@ -163,13 +163,22 @@ internal static class ChatImageInteraction
     internal static async Task<bool> CopyImageAsync(Control anchor, Func<FileStream?> openRaster)
     {
         if (TopLevel.GetTopLevel(anchor)?.Clipboard is not { } clipboard) return false;
-        using var stream = openRaster();
-        if (stream is null) return false;
         try
         {
+            using var stream = openRaster();
+            if (stream is null) return false;
             using var bitmap = NativeRasterPreview.Decode(stream, int.MaxValue);
-            var item = new DataTransferItem();
-            item.SetBitmap(bitmap);
+            // Clipboard implementations can resolve image data after this
+            // call/source window ends. Flush is not a lifetime fence.
+            using var encoded = new MemoryStream();
+            bitmap.Save(encoded, PngBitmapEncoderOptions.Default);
+            var snapshot = encoded.GetBuffer();
+            var length = checked((int)encoded.Length);
+            var item = DataTransferItem.Create(DataFormat.Bitmap, () =>
+            {
+                using var png = new MemoryStream(snapshot, 0, length, writable: false);
+                return new Bitmap(png);
+            });
             var transfer = new DataTransfer();
             transfer.Add(item);
             await clipboard.SetDataAsync(transfer);

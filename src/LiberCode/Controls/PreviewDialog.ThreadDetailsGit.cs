@@ -8,6 +8,53 @@ namespace LiberCode.Controls;
 
 internal static partial class PreviewDialog
 {
+    internal static Task<GitInitialCommitPlan?> ConfirmGitInitialCommitAsync(Window owner, GitInitialCommitPlan plan) =>
+        ConfirmGitFileCommitAsync(owner, plan.Branch, plan.Message, plan.Paths, plan.Select, first: true);
+
+    internal static Task<GitSelectedCommitPlan?> ConfirmGitSelectedCommitAsync(Window owner, GitSelectedCommitPlan plan) =>
+        ConfirmGitFileCommitAsync(owner, plan.Branch, plan.Message, plan.Paths, plan.Select, first: false);
+
+    private static async Task<TPlan?> ConfirmGitFileCommitAsync<TPlan>(Window owner, string branch, string initialMessage,
+        IReadOnlyList<string> choices, Func<IReadOnlyList<string>, string, TPlan?> select, bool first) where TPlan : class
+    {
+        static string L(string cn, string en) => MainWindowViewModel.GitPublicationText(cn, en);
+        var dialog = Create(first ? L("首次本地提交", "First Local Commit") : L("仅提交选中文件", "Commit Selected Files"),
+            L("仅提交到本地", "Commit Locally"),
+            out var body, out var accept, out var cancel);
+        dialog.Width = 520;
+        accept.IsDefault = false;
+        var options = new StackPanel { Spacing = 3 };
+        var files = choices.Select(path =>
+            new CheckBox { Content = DisplayGitValue(path), IsChecked = first }).ToArray();
+        foreach (var file in files)
+        {
+            file.Classes.Add(first ? "gitInitialCommitFile" : "gitSelectedCommitFile");
+            options.Children.Add(file);
+        }
+        accept.Classes.Add(first ? "gitInitialCommitConfirm" : "gitSelectedCommitConfirm");
+        var message = new TextBox { Text = initialMessage, PlaceholderText = L("提交说明", "Commit message"), MaxLength = 4000 };
+        var details = new StackPanel { Spacing = 8 };
+        details.Children.Add(new TextBlock { Text = L("分支：", "Branch: ") + DisplayGitValue(branch) });
+        details.Children.Add(message);
+        details.Children.Add(new ScrollViewer { Content = options, MaxHeight = 220 });
+        details.Children.Add(new TextBlock
+        {
+            Text = L("只提交勾选的文件，不推送。", "Commit only the checked files. Nothing is pushed."),
+            TextWrapping = TextWrapping.Wrap
+        });
+        body.Children.Insert(1, details);
+        TPlan? selected = null;
+        accept.Click += (_, _) =>
+        {
+            var paths = choices.Where((_, i) => files[i].IsChecked == true).ToArray();
+            selected = select(paths, message.Text ?? "");
+            if (selected is not null) dialog.Close(true);
+        };
+        cancel.Click += (_, _) => dialog.Close(false);
+        dialog.Opened += (_, _) => cancel.Focus();
+        return await dialog.ShowDialog<bool>(owner) ? selected : null;
+    }
+
     internal static Task<bool> ConfirmGitPublicationAsync(Window owner, GitQuickPublicationPlan plan)
     {
         static string L(string chinese, string english) => MainWindowViewModel.GitPublicationText(chinese, english);

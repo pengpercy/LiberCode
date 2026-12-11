@@ -163,7 +163,9 @@ Esc 关闭	Esc to close
 置顶	Pin
 运行中	Working
 关闭标签	Close tab
+重新打开关闭的面板	Reopen closed panel
 关闭文件	Close file
+关闭保存错误	Dismiss save error
 停靠到底部	Dock below
 拉取请求	Pull requests
 检查结果	Checks
@@ -754,7 +756,13 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 未找到匹配的命令	No matching commands
 无法读取当前项目文件	Could not read the current project files
 预览文件	Preview file
+已添加可执行权限。	Executable permission added.
+已移除可执行权限。	Executable permission removed.
+对照原版与当前文件	Compare base and current file
+基准版本	Base version
+当前版本	Current version
 二进制文件已变更，不显示文本差异。	Binary file changed. No text diff is available.
+已达到未跟踪文件的显示上限，部分文件未显示。	The Diff preview reached its untracked file limit. Files shown are incomplete.
 Diff 未显示超过 256 MiB 的未跟踪文件。	Diff omits untracked files larger than 256 MiB.
 差异预览已达到行数上限，显示的改动不完整。	This preview has reached its line limit. Changes shown are incomplete.
 无法读取智能体能力	Could not read agent capabilities
@@ -956,7 +964,8 @@ Git 仓库	Git repository
 回收磁盘上的工作树，保留分支和会话。	Clean up the worktree on disk and keep its branch and conversations.
 确认回收	Confirm cleanup
 会话的工作树已不存在。	The conversation's worktree is missing.
-工作树正在被会话或终端使用。	A conversation or terminal is using this worktree.
+工作树正在被会话使用。	A conversation is using this worktree.
+请先关闭工作树中的终端，再清理工作树。	Close the terminals in this worktree before cleaning it up.
 工作树已回收。打开会话并发送消息即可恢复。	The worktree was cleaned up. Send a message in the conversation to restore it.
 工作树正在更新，请稍后再试。	The worktree is being updated. Try again shortly.
 纳入工作树	Include in worktrees
@@ -1131,10 +1140,12 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 模型选择器不支持此按键，仍使用 {0}。	The model picker does not support this key. Still using {0}.
 模型选择器不支持此按键，此动作仍停用。	The model picker does not support this key. This action is still disabled.
 尚未检查软件更新。	No update check yet.
+当前已禁用应用更新。	App updates are disabled.
 正在检查软件更新…	Checking for updates…
 你正在使用最新稳定版本。	You are on the latest stable version.
 发现新版，但未找到可直接下载的匹配安装包。可前往发布页查看。	A new version is available, but no matching download was found. See the release page.
 有稳定版可用，下载不会中断当前工作。	A stable update is available. You can keep working while it downloads.
+正在取消下载…	Cancelling download…
 正在验证下载…	Verifying the download…
 正在下载更新，你可以继续使用 LiberCode。	Downloading the update. You can keep using LiberCode.
 下载已验证。请在方便时打开安装包，按 macOS 提示完成安装。	Download verified. Open the installer when convenient, then follow the macOS prompts.
@@ -1166,7 +1177,7 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 无法读取此提示分享链接。	This prompt share link could not be read.
 已移除不可见字符，请核对实际将填入的内容。	Hidden characters were removed. Review the text that will be inserted.
 当前草稿有内容，未覆盖。	The current draft has content and was not overwritten.
-原会话已不可用或已切换，未导入。	The original conversation is unavailable or has changed. Nothing was imported.
+原草稿已不可用或已切换，未导入。	The original draft is unavailable or has changed. Nothing was imported.
 未能保存到空白草稿；现有草稿未改动。	Could not save to an empty draft. The existing draft was not changed.
 本轮已停止；后续草稿已保留，没有发送。	The current turn stopped. Your follow-up draft was kept and was not sent.
 计划模式优先。此处权限用于普通会话；可用工具取决于提供方。	Plan mode takes precedence. These permissions apply outside Plan mode; available tools depend on the provider.
@@ -1275,6 +1286,8 @@ ACP v2 预览	ACP v2 Preview
 本地收尾失败。	Could not finalize this turn locally.
 未能准备本轮。	Could not prepare this turn.
 提供方执行失败。	The provider could not complete this turn.
+原 Claude 会话只有元数据，没有可恢复的消息。未发送消息；如需继续，请明确开启新上下文。	The original Claude conversation contains only metadata, with no messages to resume. Nothing was sent. To continue, explicitly start a new context.
+无法确认导入的原 Claude 会话有可恢复的历史。未发送消息；如需继续，请明确开启新上下文。	Could not confirm any resumable history for the imported Claude conversation. Nothing was sent. To continue, explicitly start a new context.
 待交接上下文	Context handoff pending
 正在交接上下文	Handing off context
 上下文交接未完成	Context handoff did not finish
@@ -1563,6 +1576,8 @@ Webhook 地址	Webhook URL
 复制提及	Copy Mention
 打开工作区文件夹	Open Workspace Folder
 提交并推送	Commit & Push
+创建首次本地提交	Create First Local Commit
+仅提交选中文件	Commit Selected Files
 推送到远端	Push to Remote
 拉取远端	Pull from Remote
 收起	Show less
@@ -1985,6 +2000,7 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 无法访问远端仓库（Git 退出码 {0}）。请检查远端地址、网络和权限。	Could not access the remote repository (Git exit code {0}). Check the remote address, network, and permissions.
 拉取失败（Git 退出码 {0}）。请检查上游分支和本地改动。	Pull failed (Git exit code {0}). Check the upstream branch and local changes.
 拉取前分支已切换，请重试。	The branch changed before the pull started. Please retry.
+切换分支会覆盖本地未跟踪的文件。请先将冲突文件移走，再重试。	Switching branches would overwrite an untracked local file. Move the conflicting files aside, then try again.
 本地改动会被覆盖，未切换分支。请先提交或储藏改动，再重试。	Switching branches would overwrite local changes. Commit or stash them, then try again.
 来自派生仓库	From a fork
 无法读取此目录的 Git 差异。	Git diff is unavailable for this folder.
@@ -1995,6 +2011,7 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 展开 {0}	Expand {0}
 收起 {0}	Collapse {0}
 差异内容尚未加载。	Diff content has not loaded yet.
+默认分支	Default branch
 更改对比目标	Change comparison target
 搜索 Git 引用…	Search Git refs…
 没有匹配的 Git 引用。	No matching Git refs.
@@ -2003,3 +2020,109 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 另一个更新正在下载。下载结束后可以重试。	Another update is downloading. You can retry when it finishes.
 GitLab 请求过于频繁。请至少等 {0} 秒后重试。	GitLab is receiving too many requests. Wait at least {0} seconds before retrying.
 GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab did not accept authentication. Retry with a valid read-only token.
+归档条目	Archive entries
+归档条目过大，无法预览。	Archive entry is too large to preview.
+归档条目无法预览。	Archive entry cannot be previewed.
+空归档条目。	Empty archive entry.
+此归档条目不是 UTF-8 文本。	This archive entry is not UTF-8 text.
+
+将此文件夹设为独立项目	Make This Folder a Project
+同步此项目下的计划任务	Sync Scheduled Tasks for This Project
+此文件夹不能提升为独立项目，原会话保持不变。	This folder cannot become a separate project. Existing conversations were kept.
+未能确认文件夹提升结果。可以重新尝试，重复操作不会创建第二个项目。	The project change could not be confirmed. Retrying will not create a duplicate project.
+工作区相对路径	Workspace-relative path
+新建文本	New text file
+文件已存在，未覆盖。	The file already exists and was not overwritten.
+无法在当前工作区新建此文件。	Could not create this file in the current workspace.
+本机 Issue 会话	Local Issue Conversations
+跟踪器，例如 linear	Tracker, e.g. linear
+主机，例如 linear.app	Host, e.g. linear.app
+范围，例如团队或仓库	Scope, e.g. team or repository
+精确 Issue 编号	Exact issue key
+查找相关会话	Find Related Conversations
+关联当前会话	Link Current Conversation
+取消当前会话关联	Unlink Current Conversation
+没有找到此 Issue 的本机关联会话。	No local conversations are linked to this issue.
+暂时无法读取本机关联。	Local links could not be read.
+已保存本机关联。	Local link saved.
+已移除本机关联。	Local link removed.
+暂时无法保存本机关联。	Local link could not be saved.
+继续原 Codex 会话	Continue Codex session
+无法继续原 Codex 会话。请确认会话可续接，且没有未发送的草稿、附件或排队消息。	Could not continue the original Codex session. Check that it can be resumed and that there are no drafts, attachments, or queued messages.
+Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a different conversation ID. Nothing was sent.
+新建侧聊？	Start a Side Chat?
+发送至侧聊	Send to Side Chat
+将创建新的侧聊，不会向当前主会话发送。	A new side chat will open. Nothing will be sent to the main conversation.
+无法从此草稿启动本机侧聊。原草稿已保留。	This draft cannot start a local side chat. Your draft was kept.
+当前模型无法用于本机侧聊。原草稿已保留。	The current model cannot start a local side chat. Your draft was kept.
+当前侧聊内容或附件不能发送，原草稿已保留。	This side chat message or its attachments cannot be sent. Your draft was kept.
+此会话已经变更。原草稿已保留。	The conversation changed. Your draft was kept.
+侧聊未完成。原草稿及附件已保留。	The side chat did not finish. Your draft and attachments were kept.
+选择目标项目	Choose a Destination Project
+移动草稿	Move Draft
+目标项目无法使用当前模型，原草稿未移动。	The destination does not offer the current model. The draft was not moved.
+目标项目已有草稿，没有覆盖。	The destination already has a draft. It was not replaced.
+草稿或项目已变化，没有移动或覆盖草稿。	The draft or project changed. No draft was moved or replaced.
+未能移动草稿，请重试。	The draft could not be moved. Try again.
+草稿已在另一窗口变更；当前输入未覆盖已保存草稿。	The draft changed in another window. The saved draft was not replaced.
+请先重试工作树设置。排队消息已保留，未发送。	Retry worktree setup first. The queued message was kept and was not sent.
+项目已停用提供方实例 {0}。未发送消息。	This project disabled provider instance {0}. No message was sent.
+项目提供方	Project providers
+在此项目停用该提供方	Disable this provider for this project
+仍绑定所选会话的本机定时任务也将被删除。	Local scheduled tasks still bound to the selected conversations will also be deleted.
+将选中的终端输出引用到草稿	Reference selected terminal output in draft
+引用的终端输出使提示词超出长度限制。请缩短引用；草稿未发送。	The terminal output references exceed the prompt limit. Shorten them before sending. Your draft was kept.
+侧聊不能再启动侧聊。原草稿已保留。	A side conversation cannot start another side conversation. Your draft was kept.
+已委派的子会话不能启动侧聊。原草稿已保留。	A delegated conversation cannot start a side conversation. Your draft was kept.
+此会话或其权限已经变更。请重新确认，原草稿已保留。	This conversation or its permissions changed. Confirm again to retry; your draft was kept.
+排队消息已在另一窗口更改，未发送此条消息。	This queued message changed in another window and was not sent.
+保留排队消息的原模型	Keep the original model for this queued message
+所选提供方、模型或选项已不可用，未保存编辑。	The selected provider, model, or option is no longer available. The edit was not saved.
+排队消息的提供方和模型	Queued message provider and model
+查看最近的合并请求	Show recent pull requests
+所选推理强度已不可用，请重新选择。	The selected reasoning effort is no longer available. Choose it again.
+分支提交	Branch commits
+仅显示最近的 100 个提交。	Showing only the latest 100 commits.
+无法读取当前分支的提交。	Could not read commits for this branch.
+此分支没有独有提交。	This branch has no unique commits.
+远端跟踪分支	Remote-tracking branches
+已有同名本地分支，且未跟踪所选远端分支。请选择本地分支。	A local branch with this name does not track the selected remote branch. Select the local branch instead.
+克隆 Git 仓库	Clone Git repository
+本地仓库路径或 HTTPS 地址	Local repository path or HTTPS URL
+新目标文件夹的完整路径	Full path to a new destination folder
+请输入本地 Git 仓库路径或不含凭据的 HTTPS 地址，以及新的本地目标文件夹。	Enter a local Git repository path or an HTTPS URL without credentials, and a new local destination folder.
+请选择尚不存在的目标文件夹，且其父文件夹必须已存在。	Choose a new destination folder inside an existing folder.
+无法准备克隆目标。	Could not prepare the clone destination.
+正在接收对象：{0}%	Receiving objects: {0}%
+正在统计 Git 对象…	Counting Git objects…
+克隆已取消。	Clone canceled.
+无法打开工作区	Could not open the workspace
+工作区数据库正在被占用。释放数据库锁后重试。	The workspace database is locked. Release the database lock and try again.
+当前版本无法打开此工作区数据库。请使用与该数据库兼容的 LiberCode 版本。	This version cannot open the workspace database. Use a compatible version of LiberCode.
+无法读取或写入工作区数据库。请检查本机存储和访问权限后重试。	Could not read or write the workspace database. Check local storage and access permissions, then try again.
+重试	Retry
+Claude 上下文缓存已过期。	The Claude context cache has expired.
+保留完整历史	Keep Full History
+确认压缩	Confirm compaction
+Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context compaction. Your draft hasn’t been sent.
+未确认 Claude 已完成压缩。草稿尚未发送。	Claude didn’t confirm context compaction. Your draft hasn’t been sent.
+未收到 Claude 的本机压缩确认，草稿尚未发送。	Claude's native compaction confirmation wasn't received. Your draft hasn’t been sent.
+未发送草稿	Unsent draft
+审阅提交	Review commit
+完整提交 ID	Full commit ID
+显示差异	Show diff
+无法读取此提交。请输入已有的完整提交 ID。	Could not read this commit. Enter a full local commit ID.
+无法读取此提交的差异。	Could not read the changes in this commit.
+显示 Markdown 源码	Show Markdown source
+显示渲染后的 Markdown	Show rendered Markdown
+在文件中查找	Find in file
+仅列出根提交文件	List root commit files only
+无法列出根提交文件。请输入本机根提交的完整 ID。	To list root commit files, enter a full local root commit ID.
+会话标题	Conversation title
+读取合并请求权限	Read merge request permissions
+可以合并	Can merge
+无合并权限	Cannot merge
+合并权限未知	Merge permission unknown
+可以编辑标签	Can edit labels
+无标签编辑权限	Cannot edit labels
+标签编辑权限未知	Label permission unknown

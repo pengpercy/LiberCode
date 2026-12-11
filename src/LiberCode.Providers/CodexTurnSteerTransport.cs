@@ -16,14 +16,18 @@ public sealed partial class CodexCliDriver
         private readonly HashSet<(string Turn, string Id)> _approvals = [];
         private readonly HashSet<string> _observedTerminals = new(StringComparer.Ordinal);
         private PendingWrite? _pending;
+        private PendingSettings? _pendingSettings;
         private bool _unprovenWrite;
+        private bool _appliedTierChange;
         private bool _retired;
         private bool _overflow;
         private const int MaximumPendingApprovals = 128;
 
         public bool CanReturnToPool
         {
-            get { lock (_sync) return !_unprovenWrite; }
+            // A live thread whose settings changed no longer belongs to its
+            // rental's original service-tier scope.
+            get { lock (_sync) return !_unprovenWrite && !_appliedTierChange; }
         }
 
         public bool CanRegister(string turnId)
@@ -43,6 +47,15 @@ public sealed partial class CodexCliDriver
 
             lock (_sync)
             {
+                if (_pendingSettings is { } settings && frame.IsResponse(settings.Id))
+                {
+                    var receipt = CodexNativeSteerFrame.ReadSettingsReply(settings.Id, frame);
+                    if (settings.Receipt.TrySetResult(receipt) && receipt != CodexNativeSteerFrame.TierReceipt.Unknown)
+                    {
+                        _unprovenWrite = false;
+                        _appliedTierChange |= receipt == CodexNativeSteerFrame.TierReceipt.Applied;
+                    }
+                }
                 if (_pending is { } pending && frame.IsResponse(pending.Id))
                 {
                     var receipt = CodexNativeSteerFrame.ReadReply(pending.Id, frame);
@@ -60,6 +73,8 @@ public sealed partial class CodexCliDriver
                     else _observedTerminals.Add(terminal);
                     if (_pending is { } sent && sent.ExpectedTurnId == terminal)
                         sent.Receipt.TrySetResult(new(null));
+                    if (_pendingSettings is { } changing && changing.ExpectedTurnId == terminal)
+                        changing.Receipt.TrySetResult(CodexNativeSteerFrame.TierReceipt.Unknown);
                 }
                 else if ((IsApproval(method) || method == UserInputRequest) && frame.RpcId() is { } id && body.Text("turnId") is { Length: > 0 } turn)
                 {
@@ -82,6 +97,45 @@ public sealed partial class CodexCliDriver
             {
                 _retired = true;
                 _pending?.Receipt.TrySetResult(new(null));
+                _pendingSettings?.Receipt.TrySetResult(CodexNativeSteerFrame.TierReceipt.Unknown);
+            }
+        }
+
+        // Called under the ownership gate before both writes.
+        private bool CanWrite(NativeSteerRequest request) =>
+            !_retired && !_overflow && !_unprovenWrite && _pending is null && _pendingSettings is null &&
+            request.ThreadId == readThreadId() && request.ExpectedTurnId == readTurnId() &&
+            !_observedTerminals.Contains(request.ExpectedTurnId) &&
+            !_approvals.Any(key => key.Turn == request.ExpectedTurnId) && hasCurrentAuth() &&
+            request.HasLiveLease?.Invoke() != false;
+
+        private async Task<CodexNativeSteerFrame.TierReceipt> ApplyTierAsync(NativeSteerRequest request, CancellationToken ct)
+        {
+            PendingSettings? pending = null;
+            try
+            {
+                await connection.Writes.WaitAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    ct.ThrowIfCancellationRequested();
+                    lock (_sync)
+                    {
+                        if (!CanWrite(request)) return CodexNativeSteerFrame.TierReceipt.Rejected;
+                        pending = new(connection.RequestId(), request.ExpectedTurnId);
+                        _pendingSettings = pending;
+                        _unprovenWrite = true;
+                    }
+                    await ProviderWire.SendAsync(connection.Process.StandardInput,
+                        CodexNativeSteerFrame.SettingsUpdate(pending.Id, request), ct).ConfigureAwait(false);
+                }
+                finally { connection.Writes.Release(); }
+
+                return await pending.Receipt.Task.WaitAsync(ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_sync)
+                    if (ReferenceEquals(_pendingSettings, pending)) _pendingSettings = null;
             }
         }
 
@@ -94,17 +148,22 @@ public sealed partial class CodexCliDriver
             PendingWrite? pending = null;
             try
             {
+                if (request.ServiceTier is not null)
+                {
+                    if (request.ServiceTier != "fast" || request.ClientUserMessageId is null || request.HasLiveLease is null)
+                        return new(null, Rejected: true);
+                    var tier = await ApplyTierAsync(request, ct).ConfigureAwait(false);
+                    if (tier == CodexNativeSteerFrame.TierReceipt.Rejected) return new(null, Rejected: true);
+                    if (tier is not (CodexNativeSteerFrame.TierReceipt.Applied or CodexNativeSteerFrame.TierReceipt.Unsupported))
+                        return new(null);
+                }
                 await connection.Writes.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
                     ct.ThrowIfCancellationRequested();
                     lock (_sync)
                     {
-                        if (_retired || _overflow || _unprovenWrite || _pending is not null ||
-                            request.ThreadId != readThreadId() || request.ExpectedTurnId != readTurnId() ||
-                            _observedTerminals.Contains(request.ExpectedTurnId) ||
-                            _approvals.Any(key => key.Turn == request.ExpectedTurnId) || !hasCurrentAuth())
-                            return new(null, Rejected: true);
+                        if (!CanWrite(request)) return new(null, Rejected: true);
 
                         pending = new(connection.RequestId(), request.ExpectedTurnId);
                         _pending = pending;
@@ -130,6 +189,12 @@ public sealed partial class CodexCliDriver
                 lock (_sync)
                     if (ReferenceEquals(_pending, pending)) _pending = null;
             }
+        }
+
+        private sealed record PendingSettings(int Id, string ExpectedTurnId)
+        {
+            public TaskCompletionSource<CodexNativeSteerFrame.TierReceipt> Receipt { get; } =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
         private sealed record PendingWrite(int Id, string ExpectedTurnId)
