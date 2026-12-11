@@ -122,7 +122,7 @@ internal static partial class ChatControlChecks
             File.WriteAllText(source, "export const fixture = 1;");
             var entry = new GitFileDiffEntry("A", source, 1, 0, [new("1", "+", "export const fixture = 1;")]);
             var apply = typeof(MainWindowViewModel).GetMethod("ApplyInspectorDiffRows", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            apply.Invoke(workspace, [nested, "HEAD", new[] { entry }, root]);
+            apply.Invoke(workspace, [nested, "HEAD", new[] { entry }, root, null]);
             Pump(100);
             var absoluteRow = workspace.InspectorDiffFiles.Single(item => item.RelativePath == source && item.OffersFilePreview);
             var visual = inspector.GetVisualDescendants().OfType<StackPanel>().Single(item =>
