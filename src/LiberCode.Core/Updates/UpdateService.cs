@@ -246,7 +246,7 @@ public sealed class UpdateService : IDisposable
                         break;
                     }
                     catch (Exception failure) when (package is not null && !ct.IsCancellationRequested &&
-                        attempt < maxRetries && output.Position < asset.Size && IsTransientDownloadTimeout(failure))
+                        attempt < maxRetries && output.Position < asset.Size && IsTransientDownloadInterruption(failure))
                     {
                         // An untouched staging file retries with no Range. Only
                         // this transfer's own bytes can become the next prefix.
@@ -283,8 +283,13 @@ public sealed class UpdateService : IDisposable
         return targetPath;
     }
 
-    private static bool IsTransientDownloadTimeout(Exception error) =>
-        error is TimeoutException
+    private sealed class IncompleteUpdateResponseException() :
+        IOException("The update download ended before its expected length.");
+
+    private static bool IsTransientDownloadInterruption(Exception error) =>
+        error is TimeoutException or IncompleteUpdateResponseException
+            or HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded }
+            or HttpRequestException { StatusCode: null, HttpRequestError: HttpRequestError.ResponseEnded }
             or HttpRequestException { StatusCode: null, InnerException: TimeoutException }
             or OperationCanceledException { InnerException: TimeoutException };
 
@@ -334,7 +339,13 @@ public sealed class UpdateService : IDisposable
                 }
                 watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 if (totalBytes > 0 && downloaded < totalBytes)
+                {
+                    transferToken.ThrowIfCancellationRequested();
+                    // An official transfer can retry only its own fully written
+                    // offset. Never turn a malformed range into a retry.
+                    if (official) throw new IncompleteUpdateResponseException();
                     throw new IOException("The update download ended before its expected length.");
+                }
             }
 
             // A cancellation raised while closing the response still wins.

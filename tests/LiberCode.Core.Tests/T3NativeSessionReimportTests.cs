@@ -58,6 +58,79 @@ public sealed class T3NativeSessionReimportTests
     }
 
     [Fact]
+    public void AFailedStoredTranscriptDoesNotAbortLaterReimportsAndCanBeRetried()
+    {
+        var fixture = Directory.CreateTempSubdirectory("libercode-native-reimport-retry-");
+        try
+        {
+            var path = Path.Combine(fixture.FullName, "history.db");
+            using var store = new SqliteOrchestrationEngine(path);
+            var selected = new ModelSelection("provider", ProviderDriverKind.Codex, "fixture-model", "");
+            ChatTurnRecord Turn(string id, string answer) =>
+                new(id, "Question " + id, answer, "Codex", "Fixture model", "", "", [], [],
+                    Execution: new(selected, null, null, Started: false));
+            ThreadRecord Source(string id)
+            {
+                var first = Turn(id + "-first", "First saved reply");
+                return new(id, "project", "Fixture", "F", "Local " + id, "Fixture device",
+                    ThreadStatus.Completed, "", selected, RuntimeMode.Auto, InteractionMode.Default,
+                    false, false, [selected.Driver], [first])
+                {
+                    ImportedConversation = new("provider", id, fixture.FullName, "", "", first.TurnId)
+                };
+            }
+            ThreadRecord Extension(ThreadRecord source, string newText)
+            {
+                var second = Turn(source.ThreadId + "-second", newText);
+                return source with
+                {
+                    Title = "Replacement title must not win",
+                    Turns = [source.Turns[0], second],
+                    ImportedConversation = source.ImportedConversation! with { LastImportedTurn = second.TurnId },
+                };
+            }
+
+            var failed = Source("first");
+            var later = Source("later");
+            Assert.Equal(2, store.ImportProjectHistory("project", fixture.FullName, new(), [failed, later]));
+            var failedNext = Extension(failed, "retrysearchneedle");
+            var laterNext = Extension(later, "latersearchneedle");
+            var known = new HashSet<string> { failed.ThreadId, later.ThreadId };
+            using var raw = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = path, Pooling = false }.ToString());
+            raw.Open();
+            using var read = raw.CreateCommand();
+            read.CommandText = "SELECT payload_json FROM threads WHERE thread_id = $id;";
+            read.Parameters.AddWithValue("$id", failed.ThreadId);
+            var original = Assert.IsType<string>(read.ExecuteScalar());
+            using var setPayload = raw.CreateCommand();
+            setPayload.CommandText = "UPDATE threads SET payload_json = $json WHERE thread_id = $id;";
+            setPayload.Parameters.AddWithValue("$id", failed.ThreadId);
+            var payload = setPayload.Parameters.AddWithValue("$json", "{unreadable old fixture");
+            Assert.Equal(1, setPayload.ExecuteNonQuery());
+
+            using var reopened = new SqliteOrchestrationEngine(path);
+            var imported = reopened.ImportProjectHistoryChanges("project", fixture.FullName, new(), [failedNext, laterNext], known);
+            Assert.Equal(0, imported.Inserted);
+            Assert.Equal(later.ThreadId, Assert.Single(imported.Accepted).ThreadId);
+            Assert.Equal("{unreadable old fixture", read.ExecuteScalar());
+            Assert.Single(reopened.GetEvents(failed.ThreadId));
+            Assert.Equal(later.ThreadId, Assert.Single(reopened.SearchThreads("latersearchneedle")).ThreadId);
+
+            payload.Value = original;
+            Assert.Equal(1, setPayload.ExecuteNonQuery());
+            var retried = reopened.ImportProjectHistoryChanges("project", fixture.FullName, new(), [failedNext, laterNext], known);
+            Assert.Equal(0, retried.Inserted);
+            var recovered = Assert.Single(retried.Accepted);
+            Assert.Equal(failed.ThreadId, recovered.ThreadId);
+            Assert.Equal(failed.Title, recovered.Title);
+            Assert.Equal(failed.ThreadId, Assert.Single(reopened.SearchThreads("retrysearchneedle")).ThreadId);
+            Assert.Equal(2, reopened.GetEvents(failed.ThreadId).Count);
+        }
+        finally { fixture.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void ExtendsOnlyPristineMatchingHistoryWithoutReplacingThreadMetadata()
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-native-reimport-");

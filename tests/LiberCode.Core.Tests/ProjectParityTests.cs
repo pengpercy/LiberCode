@@ -672,6 +672,69 @@ public sealed class ProjectParityTests : IDisposable
         if (folderExists) Assert.Equal("local data", await File.ReadAllTextAsync(local));
     }
 
+    [Theory]
+    [InlineData("refs/remotes/origin/", "origin/release/topic")]
+    [InlineData("refs/tracking/origin/", "tracking/origin/release/topic")]
+    public async Task TrackingStatusUsesConfiguredLocalMappedRefsWithoutFetching(string mappedPrefix, string expectedLabel)
+    {
+        var repository = Directory.CreateDirectory(Path.Combine(_root, "offline tracking")).FullName;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var environment = new Dictionary<string, string>
+        {
+            ["GIT_ALLOW_PROTOCOL"] = "file",
+            ["GIT_CONFIG_NOSYSTEM"] = "1",
+            ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null"
+        };
+        await FixtureGit("init", "-qb", "feature");
+        await FixtureGit("config", "core.hooksPath", Path.Combine(repository, ".no-hooks"));
+        await FixtureGit("config", "user.name", "Fixture");
+        await FixtureGit("config", "user.email", "fixture@example.invalid");
+        await FixtureGit("config", "commit.gpgsign", "false");
+        await File.WriteAllTextAsync(Path.Combine(repository, "tracked.txt"), "unchanged\n");
+        await FixtureGit("add", "--", "tracked.txt");
+        await FixtureGit("commit", "-qm", "base");
+        var initial = await FixtureGit("rev-parse", "HEAD");
+        await FixtureGit("commit", "-qm", "ahead", "--allow-empty");
+        await FixtureGit("remote", "add", "origin", Path.Combine(_root, "deliberately unavailable remote"));
+        await FixtureGit("config", "--replace-all", "remote.origin.fetch", "+refs/heads/*:" + mappedPrefix + "*");
+        await FixtureGit("config", "branch.feature.remote", "origin");
+        await FixtureGit("config", "branch.feature.merge", "refs/heads/release/topic");
+        var trackingRef = mappedPrefix + "release/topic";
+        await FixtureGit("update-ref", trackingRef, initial);
+
+        var commands = 0;
+        var machine = new ProjectMachine(command: (path, executable, args, input, flags, token) =>
+        {
+            Assert.Equal("git", executable);
+            Assert.Equal("for-each-ref", args[0]);
+            Assert.Equal("", flags!["GIT_ALLOW_PROTOCOL"]);
+            Interlocked.Increment(ref commands);
+            return ProjectMachine.Local.RunAsync(path, executable, args, token, input, flags);
+        });
+        var workspace = new GitWorkspaceService(machine);
+        var refs = await FixtureGit("show-ref");
+        var index = Path.Combine(repository, ".git", "index");
+        var indexBefore = await File.ReadAllBytesAsync(index);
+        var current = await workspace.GetTrackingBranchStatusAsync(repository, "feature", timeout.Token);
+        Assert.True(current == new GitTrackingBranchStatus(expectedLabel, 1, 0),
+            "Tracking status reports the branch and divergence for the actual configured local tracking ref.");
+        Assert.Equal(expectedLabel, await workspace.GetTrackingBranchAsync(repository, "feature", timeout.Token));
+        Assert.Equal(refs, await FixtureGit("show-ref"));
+
+        await FixtureGit("update-ref", "-d", trackingRef);
+        Assert.Equal(new GitTrackingBranchStatus(expectedLabel, null, null),
+            await workspace.GetTrackingBranchStatusAsync(repository, "feature", timeout.Token));
+        Assert.Equal(3, commands);
+        Assert.Equal(indexBefore, await File.ReadAllBytesAsync(index));
+
+        async Task<string> FixtureGit(params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(repository, "git", args, timeout.Token, environment: environment);
+            Assert.True(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
+    }
+
     [Fact]
     public async Task AnUnbornCheckoutReportsItsConfiguredBranchWithoutCreatingHead()
     {

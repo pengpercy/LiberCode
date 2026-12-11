@@ -4,11 +4,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Input.Raw;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using LiberCode.Controls;
 using LiberCode.Views;
+using SkiaSharp;
 
 namespace LiberCode.ChatUi.Smoke;
 
@@ -68,5 +70,74 @@ internal static partial class ChatControlChecks
                 "Escape closes the actual native viewer without opening any image source");
         }
         finally { if (window.IsVisible) window.Close(); }
+
+        NativeImageClipboardSnapshot(constructor);
+    }
+
+    private static void NativeImageClipboardSnapshot(ConstructorInfo previewConstructor)
+    {
+        var root = Directory.CreateTempSubdirectory("libercode-native-image-clipboard-");
+        try
+        {
+            var source = Path.Combine(root.FullName, "fixture.png");
+            using (var original = new SKBitmap(3, 2))
+            {
+                original.Erase(SKColors.MediumPurple);
+                original.SetPixel(1, 1, SKColors.Orange);
+                using var png = original.Encode(SKEncodedImageFormat.Png, 100);
+                File.WriteAllBytes(source, png.ToArray());
+            }
+
+            using var pixels = new Bitmap(source);
+            Func<FileStream?> open = () => File.OpenRead(source);
+            Func<string?> path = () => source;
+            var preview = (ImagePreviewWindow)previewConstructor.Invoke([pixels, "Clipboard fixture", open, path, false]);
+            var receiving = new Window { Width = 380, Height = 240, Content = new Button { Content = "Paste target" } };
+            preview.Show();
+            try
+            {
+                Pump(100);
+                Click(preview, preview.FindControl<Button>("CopyImageButton")!);
+                receiving.Show();
+                receiving.Activate();
+                preview.Close();
+                File.Delete(source);
+                Pump(100);
+
+                var clipboard = receiving.Clipboard!;
+                // Deferred consumers own their readbacks independently. Closing
+                // the viewer or disposing the first read must not break the next.
+                VerifyReadback();
+                VerifyReadback();
+
+                void VerifyReadback()
+                {
+                    try
+                    {
+                        var read = clipboard.TryGetBitmapAsync();
+                        for (var i = 0; i < 80 && !read.IsCompleted; i++) Pump(20);
+                        Require(read.IsCompleted, "native clipboard resolves its image format");
+                        using var bitmap = read.GetAwaiter().GetResult();
+                        Require(bitmap is not null, "the image viewer writes a native clipboard bitmap format");
+                        using var bytes = new MemoryStream();
+                        bitmap!.Save(bytes, PngBitmapEncoderOptions.Default);
+                        using var decoded = SKBitmap.Decode(bytes.ToArray());
+                        Require(decoded is { Width: 3, Height: 2 } && decoded.GetPixel(0, 0) == SKColors.MediumPurple &&
+                            decoded.GetPixel(1, 1) == SKColors.Orange,
+                            "deferred clipboard reads preserve the copied PNG pixels in another window");
+                    }
+                    catch (ObjectDisposedException error)
+                    {
+                        throw new InvalidOperationException("The native clipboard bitmap remains readable after the source window closes.", error);
+                    }
+                }
+            }
+            finally
+            {
+                if (preview.IsVisible) preview.Close();
+                if (receiving.IsVisible) receiving.Close();
+            }
+        }
+        finally { root.Delete(recursive: true); }
     }
 }

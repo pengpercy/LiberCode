@@ -200,7 +200,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             ["GIT_NO_LAZY_FETCH"] = "1",
             ["GIT_ALLOW_PROTOCOL"] = ""
         };
-        const string fields = "--format=%(refname)%09%(upstream)";
+        const string fields = "--format=%(refname)%09%(upstream)%09%(upstream:short)";
         var (code, stdout, _) = await _machine.RunAsync(workingDirectory, "git",
             ["for-each-ref", includeCounts ? fields + "%09%(upstream:track,nobracket)" : fields, localRef],
             ct, environment: environment);
@@ -209,18 +209,24 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         foreach (var line in stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var columns = line.TrimEnd('\r').Split('\t');
-            if (columns.Length != (includeCounts ? 3 : 2) || columns[0] != localRef) continue;
+            if (columns.Length != (includeCounts ? 4 : 3) || columns[0] != localRef) continue;
             var reference = columns[1];
             if (reference.Any(char.IsControl)) return null;
             string? label = null;
             foreach (var prefix in new[] { "refs/remotes/", "refs/heads/" })
                 if (reference.StartsWith(prefix, StringComparison.Ordinal) && reference.Length > prefix.Length)
                     label = reference[prefix.Length..];
+            // An explicit fetch refspec can track a ref outside refs/remotes.
+            // Ask Git for an unambiguous display name rather than assuming
+            // that a configured upstream has to live in either common namespace.
+            if (label is null && reference.StartsWith("refs/", StringComparison.Ordinal) &&
+                columns[2] is { Length: > 0 } shortReference && !shortReference.Any(char.IsControl))
+                label = shortReference;
             if (label is null) return null;
             if (!includeCounts) return new(label, null, null);
-            if (columns[2].Length == 0) return new(label, 0, 0);
+            if (columns[3].Length == 0) return new(label, 0, 0);
             int? ahead = null, behind = null;
-            foreach (var count in columns[2].Split(", ", StringSplitOptions.None))
+            foreach (var count in columns[3].Split(", ", StringSplitOptions.None))
             {
                 var separator = count.IndexOf(' ');
                 if (separator < 0 || !int.TryParse(count.AsSpan(separator + 1),
