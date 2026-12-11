@@ -1012,7 +1012,7 @@ e3b0298eeafebfc9	apps/web/src/components/pullRequest/PullRequestTimelineTab.brow
 c4e44a1adb85e9f1	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	57	gap_confirmed		无 Forgejo shell 链接路径；未执行命令。
 34cbf86ad3bda7cc	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	98	partial_verified	T3PullRequestDetailProjectionTests	真实本机 PR 详情解析按精确评论 ID 保留首次内容、保持未知与独立回复；无 T3 base/page 合并。
 2f0c4e3f60d3595c	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	132	gap_confirmed		无 T3 合并动作建议选择。
-0d1fbc815f2d6399	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	143	gap_confirmed		无 reviewer 最后一票的归并。
+0d1fbc815f2d6399	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	143	verified	PullRequestReviewVerdictTests; native-pull-request-review-verdicts	真实 PR 摘要按审阅者选择最后一条有效结论，不受乱序和普通评论覆盖；审查撤回和另一 PR 状态独立。
 19b31514c1873aaa	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	175	gap_confirmed		无网页 conversation 按事件拆段。
 c1a08649ee603d9e	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	251	gap_confirmed		无 finding + replies 网页行组合。
 c8fafd40f5c96b32	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	282	gap_confirmed		原生排序纯评论，不按 conversation 页保留可编辑基底。

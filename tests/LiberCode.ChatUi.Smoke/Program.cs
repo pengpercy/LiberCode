@@ -207,6 +207,11 @@ if (only == "native-diff-cancel-on-hide")
     ChatControlChecks.DiffCancelOnHide();
     return 0;
 }
+if (only == "native-pull-request-review-verdicts")
+{
+    ChatControlChecks.NativePullRequestReviewVerdicts();
+    return 0;
+}
 if (only == "native-diff-base-deferred")
 {
     ChatControlChecks.DiffBaseDeferred();

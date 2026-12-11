@@ -9,6 +9,7 @@ namespace LiberCode.Core.Integrations;
 
 public sealed record PullRequestSummary(int Number, string Title, string State, string Url, string HeadRefName);
 public sealed record PullRequestCheckItem(string Name, string Status, string Conclusion);
+public sealed record PullRequestReviewVerdict(string Reviewer, bool Approved, DateTimeOffset SubmittedAt);
 public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt);
 public sealed record PullRequestDetail(
     int Number,
@@ -30,6 +31,8 @@ public sealed record PullRequestDetail(
     IReadOnlyList<PullRequestCommentItem>? Comments = null)
 {
     public string? HeadObject { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PullRequestReviewVerdict>? ReviewVerdicts { get; init; }
     public string? HeadRepository { get; init; }
     internal bool HasObservedOpenState { get; init; }
 }
@@ -90,7 +93,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
 
     public async Task<(IReadOnlyList<PullRequestDetail> Items, string? Error, string? VerifiedRepository)> GetRecentPullRequestSnapshotAsync(
         string workingDirectory, CancellationToken ct = default, bool includeShippingEvidence = false,
-        bool includeLocalCheckoutEvidence = false)
+        bool includeLocalCheckoutEvidence = false, bool includeReviewVerdicts = false)
     {
         var (repo, targetError) = await ResolveReadOnlyRepositoryAsync(workingDirectory, ct);
         if (targetError is not null) return ([], targetError, null);
@@ -103,6 +106,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             "--limit", "20"
         ];
         if (includeShippingEvidence || includeLocalCheckoutEvidence) args[5] += ",headRefOid,headRepository,headRepositoryOwner";
+        if (includeReviewVerdicts && repo is not null) args[5] += ",reviews";
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
         // For a recognized temporary transport failure, the locally resolved
         // repository still establishes the scope of the read-only offline list.
@@ -159,6 +163,34 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (!string.Equals(selected.HeadRepository, fullName, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(selected.Url, expectedUrl, StringComparison.OrdinalIgnoreCase)) return null;
         return new(checkout, repository, selected.Number, selected.HeadRefName, objectId.ToLowerInvariant());
+    }
+
+    internal static IReadOnlyList<PullRequestReviewVerdict>? ReadReviewVerdicts(JsonElement reviews)
+    {
+        if (reviews.ValueKind != JsonValueKind.Array || reviews.GetArrayLength() > 1000) return null;
+        var order = new List<string>();
+        var latest = new Dictionary<string, (string Reviewer, bool? Approved, DateTimeOffset At)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in reviews.EnumerateArray())
+        {
+            var outcome = Value(item, "state")?.Trim().Replace('_', '-').ToLowerInvariant();
+            if (outcome is not ("approved" or "changes-requested" or "dismissed") ||
+                !DateTimeOffset.TryParse(Value(item, "submittedAt"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at)) continue;
+            var login = Value(Property(item, "author"), "login");
+            var validLogin = login is { Length: > 0 and <= 80 } &&
+                login.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' or '[' or ']');
+            var id = Value(item, "id");
+            if (!validLogin && (id is not { Length: > 0 and <= 128 } || id.Any(char.IsControl))) continue;
+            var key = validLogin ? "login:" + login : "id:" + id;
+            if (latest.TryGetValue(key, out var previous))
+            {
+                if (previous.At > at) continue;
+            }
+            else order.Add(key);
+            latest[key] = (validLogin ? login! : "", outcome == "dismissed" ? null : outcome == "approved", at);
+        }
+        return order.Select(key => latest[key]).Where(value => value.Approved.HasValue)
+            .Select(value => new PullRequestReviewVerdict(value.Reviewer, value.Approved == true, value.At)).ToArray();
     }
 
     internal static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
@@ -249,6 +281,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments)
                 {
                     HasObservedOpenState = string.Equals(Value(pr, "state"), "OPEN", StringComparison.OrdinalIgnoreCase),
+                    ReviewVerdicts = ReadReviewVerdicts(Property(pr, "reviews")),
                     HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,
                     HeadRepository = sourceRepo is not null && IsRepositoryName(sourceRepo) ? sourceRepo : null
                 });

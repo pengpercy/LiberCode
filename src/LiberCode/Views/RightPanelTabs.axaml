@@ -800,6 +800,16 @@
                                     </StackPanel>
                                     <TextBlock Grid.Column="1" Text="{Binding ReviewersSummary}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
                                 </Grid>
+                                <Grid ColumnDefinitions="96,*" MinHeight="24" ColumnSpacing="8" IsVisible="{Binding HasReviewVerdicts}">
+                                    <TextBlock Text="{local:UiString '审查结论'}" Classes="muted" FontSize="12" VerticalAlignment="Top" />
+                                    <ItemsControl x:Name="PullRequestReviewVerdicts" Grid.Column="1" ItemsSource="{Binding ReviewVerdictLabels}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
                                 <Grid ColumnDefinitions="96,*" MinHeight="24" ColumnSpacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <local:SymbolIcon Classes="icon" IconKey="StarIcon" Width="13" Height="13" VerticalAlignment="Center" />
