@@ -95,6 +95,7 @@ public sealed class InMemoryOrchestrationEngine : IOrchestrationEngine
             if (!_threads.TryGetValue(threadId, out var existing))
                 throw new KeyNotFoundException($"Thread not found: {threadId}");
 
+            execution = ClaudeChecklistLifecycle.ValidateForAppend(existing, execution, activities);
             var turn = new ChatTurnRecord(
                 TurnId: $"turn:{Guid.NewGuid():N}",
                 UserMessage: userPrompt,

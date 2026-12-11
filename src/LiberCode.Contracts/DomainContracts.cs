@@ -178,6 +178,8 @@ public sealed record CodexAsyncQuestion(string NativeThreadId, string NativeTurn
     IReadOnlyList<CodexAsyncQuestionItem> Questions);
 public sealed record CodexAsyncQuestionItem(string Title, IReadOnlyList<string> Options);
 
+public sealed record ClaudeChecklistReplacement(string ReplacedTurnId, string ReplacedPlanId, string NewPlanId);
+
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
     string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
@@ -209,6 +211,12 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClaudeChecklistReplacement? ClaudeChecklistReplaces { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ClaudeChecklistDetached { get; init; }
 
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }

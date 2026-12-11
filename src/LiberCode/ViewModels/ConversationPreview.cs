@@ -404,6 +404,8 @@ public sealed partial class MainWindowViewModel
         var activities = new List<TurnActivityItem>();
         var toolActivities = new ToolActivityProjection();
         var pendingCodexChoices = new List<CodexAsyncQuestion>();
+        using var checklistPreview = selection.Driver == ProviderDriverKind.Claude
+            ? new ChecklistReplacementPreview(this) : null;
         IReadOnlyList<MessageAttachment> attachments = [];
         string? sessionScope = null;
         string? continuationScope = null;
@@ -907,7 +909,15 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.PlanUpdated when evt.Plan is { } plan:
                         model.ObserveLiveProviderOutput();
                         if (ProviderTurnPlanProjection.Apply(activities, plan, DateTimeOffset.UtcNow.ToString("O")))
+                        {
+                            if (checklistPreview is { Candidate: null } transition && launch.Remote is null &&
+                                carriesProvenExactAnchor && reportedSessionId is { } exact && exact == requestedNativeSessionId &&
+                                sessionScope is { } checklistScope && inbound is null && delegatedTask is null &&
+                                !submission.IsAgentWake && !submission.IsUnattendedSchedule && !externallyTriggeredSchedule &&
+                                ClaudeChecklistLifecycle.Propose(thread.Turns, selection, checklistScope, exact, plan) is { } replacement)
+                                transition.Show(replacement);
                             model.SetLiveActivities(activities);
+                        }
                         break;
                     case ProviderStreamEventKind.CodexAsyncQuestion when evt.CodexAsyncQuestion is { } choice &&
                         selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
@@ -1188,6 +1198,8 @@ public sealed partial class MainWindowViewModel
                 sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
                 measuredClaudeContext?.NativeSessionId == reportedSessionId ? measuredClaudeContext : null
         };
+        if (status == ThreadStatus.Completed && providerClock.ProviderCompleted && checklistPreview?.Candidate is { } pendingReplacement)
+            execution = execution with { ClaudeChecklistReplaces = pendingReplacement };
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
@@ -1232,6 +1244,8 @@ public sealed partial class MainWindowViewModel
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         model.StopLiveActivity();
+        checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
+            ? persisted.ClaudeChecklistReplaces : null);
         model.Complete(finished);
         model.HistoricalAgents = HistoricalTurnAgents(id, finished);
         _turnModels.Remove(turn.TurnId);

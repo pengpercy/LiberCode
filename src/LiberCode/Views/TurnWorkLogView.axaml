@@ -159,7 +159,8 @@
 
                 </StackPanel>
                 <StackPanel IsVisible="{Binding IsProviderPlan}">
-                    <views:ProviderTurnPlanView DataContext="{Binding Item.Plan}" />
+                    <views:ProviderTurnPlanView DataContext="{Binding Item.Plan}"
+                        ChecklistSuperseded="{Binding $parent[views:TurnWorkLogView].((vm:ChatTurnViewModel)DataContext).IsChecklistSuperseded}" />
                     <Panel IsVisible="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).CanWriteMainConversation}">
                     <Button IsVisible="{Binding CanDraftPlan}" HorizontalAlignment="Right" Classes="soft" Margin="0,1,0,5"
                             Content="{local:UiString '将计划加入草稿'}"

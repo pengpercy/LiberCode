@@ -674,6 +674,11 @@ if (only == "native-codex-resume-after-confirmed-stop")
     ChatControlChecks.NativeCodexResumeAfterConfirmedStop();
     return 0;
 }
+if (only == "native-claude-checklist-replacement")
+{
+    ChatControlChecks.NativeClaudeChecklistReplacement();
+    return 0;
+}
 if (only == "native-codex-manual-resume")
 {
     ChatControlChecks.NativeCodexManualResume();

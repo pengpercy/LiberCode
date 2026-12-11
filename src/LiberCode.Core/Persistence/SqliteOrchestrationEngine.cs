@@ -791,6 +791,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                     throw new InvalidOperationException("The queued prompt is no longer available for settlement.");
             }
 
+            execution = ClaudeChecklistLifecycle.ValidateForAppend(existing, execution, activities);
             var turn = new ChatTurnRecord(
                 TurnId: $"turn:{Guid.NewGuid():N}",
                 UserMessage: userPrompt,
