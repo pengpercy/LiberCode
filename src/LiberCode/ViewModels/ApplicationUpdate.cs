@@ -273,8 +273,13 @@ public sealed partial class MainWindowViewModel
             {
                 AppDiagnostics.Event("update.cache_verified");
                 _updateDownloadProgress = 100;
+                // The verifier already accepts SHA-256's case-insensitive
+                // spelling; that alone does not identify a different package.
                 var notice = previousUpdate is { MatchedAsset: { } previousAsset } &&
-                    previousUpdate.TagName == update.TagName && previousAsset == update.MatchedAsset &&
+                    update.MatchedAsset is { } currentAsset && previousUpdate.TagName == update.TagName &&
+                    previousAsset.Name == currentAsset.Name && previousAsset.DownloadUrl == currentAsset.DownloadUrl &&
+                    previousAsset.Size == currentAsset.Size &&
+                    string.Equals(previousAsset.Digest, currentAsset.Digest, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(previousDownload, _downloadedUpdatePath, StringComparison.Ordinal)
                     ? previousInstallNotice : null;
                 if (HasRecentInstallAttempt(_downloadedUpdatePath, update))

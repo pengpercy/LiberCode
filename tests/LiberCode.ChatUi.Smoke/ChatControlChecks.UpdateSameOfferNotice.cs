@@ -127,6 +127,20 @@ internal static partial class ChatControlChecks
             Require(File.ReadAllBytes(cachePath).SequenceEqual(replaced),
                 "checking a changed package neither replaces nor deletes the cached bytes");
 
+            handler.Fail = false;
+            handler.Release = Cache("99.4.0", 79);
+            Check("v99.4.0", 16);
+            typeof(MainWindowViewModel).GetField("_updateInstallNotice", hidden)!.SetValue(active, refusal);
+            var noticeBeforeCaseChange = active.UpdateStatusText;
+            var offer = handler.Release!;
+            var asset = offer.Assets!.Single();
+            var equivalentDigest = "SHA256:" + asset.Digest![7..].ToLowerInvariant();
+            handler.Release = offer with { Assets = [asset with { Digest = equivalentDigest }] };
+            Check("v99.4.0", 17);
+            Require(active.UpdateStatusText == noticeBeforeCaseChange &&
+                    label.IsEffectivelyVisible && label.Text == noticeBeforeCaseChange,
+                "Changing only the verified digest casing must retain the same package's installation notice.");
+
             void Tick(int count)
             {
                 tick.Invoke(active, [timer, EventArgs.Empty]);
