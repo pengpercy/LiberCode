@@ -322,6 +322,11 @@ if (only == "native-queued-edit-provider-route")
     ChatControlChecks.NativeQueuedEditProviderRoute();
     return 0;
 }
+if (only == "native-thread-details-own-published-ref-pr")
+{
+    ChatControlChecks.ThreadDetailsOwnPublishedRefPr();
+    return 0;
+}
 if (only == "native-thread-details-current-pr")
 {
     ChatControlChecks.ThreadDetailsCurrentPr();
