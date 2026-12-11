@@ -8,6 +8,42 @@ public sealed class GitDiffDisplayTests : IDisposable
 {
     private readonly DirectoryInfo _checkout = Directory.CreateTempSubdirectory("libercode-diff-display-");
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ModeOnlyDiffReportsTheExecutableBitWithoutTextLines(bool makeExecutable)
+    {
+        await Git("init");
+        await Git("config", "user.name", "Fixture");
+        await Git("config", "user.email", "fixture@example.invalid");
+        await Git("config", "commit.gpgsign", "false");
+        await Git("config", "core.hooksPath", Path.Combine(_checkout.FullName, ".disabled-test-hooks"));
+        await Git("config", "core.fileMode", "false");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "a-tool.sh"), "echo sample\n");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "z-normal.txt"), "original\n");
+        await Git("add", "--", "a-tool.sh", "z-normal.txt");
+        if (!makeExecutable) await Git("update-index", "--chmod=+x", "--", "a-tool.sh");
+        await Git("commit", "-m", "baseline");
+        await Git("update-index", makeExecutable ? "--chmod=+x" : "--chmod=-x", "--", "a-tool.sh");
+        await File.WriteAllTextAsync(Path.Combine(_checkout.FullName, "z-normal.txt"), "replacement\n");
+        var index = Path.Combine(_checkout.FullName, ".git", "index");
+        var before = await File.ReadAllBytesAsync(index);
+        var workspace = new GitWorkspaceService();
+        var files = (await workspace.GetWorkspaceFileDiffSnapshotAsync(_checkout.FullName)).Entries;
+        var mode = Assert.Single(files, file => file.RelativePath == "a-tool.sh");
+        Assert.Equal(0, mode.AddedLines);
+        Assert.Equal(0, mode.RemovedLines);
+        Assert.Empty(mode.Lines);
+        var property = typeof(GitFileDiffEntry).GetProperty("IsNowExecutable");
+        Assert.True(property?.GetValue(mode) is bool enabled && enabled == makeExecutable,
+            "Native Changes preserves a real executable permission change even without text changes.");
+        var content = Assert.Single(files, file => file.RelativePath == "z-normal.txt");
+        Assert.Null(property?.GetValue(content));
+        Assert.Equal(1, content.AddedLines);
+        Assert.Equal(1, content.RemovedLines);
+        Assert.Equal(before, await File.ReadAllBytesAsync(index));
+    }
+
     [Fact]
     public async Task RealGitClassifiesPureRenamesAndBinaryChangesAndPreservesSourceMarkers()
     {

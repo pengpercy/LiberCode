@@ -28,7 +28,13 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     [ObservableProperty]
     private bool _isShown = true;
 
-    public bool OffersUnstagedHunks => !IsBinary && Status == "M" && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
+    public bool? IsNowExecutable { get; }
+    public bool ShowsExecutableChange => IsExpanded && IsNowExecutable.HasValue;
+    public string ExecutableChangeLabel => IsNowExecutable is true
+        ? UiText.T("已添加可执行权限。") : UiText.T("已移除可执行权限。");
+    public bool OffersUnstagedHunks => !IsBinary && Status == "M" &&
+        (IsNowExecutable is null || AddedLines > 0 || RemovedLines > 0) &&
+        (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
     public string AddedLabel => $"+{AddedLines}";
     public string RemovedLabel => $"-{RemovedLines}";
     public string StatusIconKey => Status switch
@@ -54,13 +60,14 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         (AddedLines > 0 || RemovedLines > 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines))]
+    [NotifyPropertyChangedFor(nameof(DiffDisclosureLabel), nameof(IsWaitingForDiffLines), nameof(ShowsExecutableChange))]
     private bool _isExpanded;
 
     public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null)
     {
         Status = entry.Status;
         IsBinary = entry.IsBinary;
+        IsNowExecutable = entry.IsNowExecutable;
         RelativePath = entry.RelativePath;
         PreviousPath = entry.PreviousPath;
         ClipboardPath = workspacePath ?? RelativePath;

@@ -284,6 +284,8 @@
                                             CommandParameter="{Binding}" />
                                     <TextBlock Text="{local:UiString '二进制文件已变更，不显示文本差异。'}"
                                                IsVisible="{Binding IsBinary}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding ExecutableChangeLabel}" IsVisible="{Binding ShowsExecutableChange}"
+                                               Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">

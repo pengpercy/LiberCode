@@ -21,6 +21,7 @@ public sealed record GitFileDiffEntry(
     public bool IsGitLink { get; init; }
     // The source of a rename is display metadata only, never a preview route.
     public string? PreviousPath { get; init; }
+    public bool? IsNowExecutable { get; init; }
     public bool IsBinary { get; init; }
     public bool OmitsDisplayedLines { get; init; }
 }
@@ -453,7 +454,7 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
     {
         if (string.IsNullOrEmpty(rawDiff)) return;
         var rawLines = rawDiff.ReplaceLineEndings("\n").Split('\n');
-        string? currentPath = null, previousPath = null;
+        string? currentPath = null, previousPath = null, oldMode = null, newMode = null;
         var currentStatus = "M";
         var currentLines = new List<GitFileDiffLine>();
         var omitsLines = false;
@@ -477,11 +478,21 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
         {
             if (currentPath is null) return;
             entries.Add(new GitFileDiffEntry(currentStatus, currentPath, added, removed, currentLines.ToArray())
-                { OmitsDisplayedLines = omitsLines, IsBinary = isBinary, PreviousPath = currentStatus == "R" ? previousPath : null });
+                {
+                    OmitsDisplayedLines = omitsLines,
+                    IsBinary = isBinary,
+                    PreviousPath = currentStatus == "R" ? previousPath : null,
+                    IsNowExecutable = (oldMode, newMode) switch
+                    {
+                        ("100644", "100755") => true,
+                        ("100755", "100644") => false,
+                        _ => null
+                    }
+                });
             isBinary = false;
             omitsLines = false;
             inHunk = false;
-            currentPath = previousPath = null;
+            currentPath = previousPath = oldMode = newMode = null;
             currentStatus = "M";
             currentLines.Clear();
             added = 0;
@@ -504,6 +515,8 @@ public sealed class GitWorkspaceService(ProjectMachine? machine = null)
             {
                 if (line.StartsWith("new file mode ", StringComparison.Ordinal)) currentStatus = "A";
                 else if (line.StartsWith("deleted file mode ", StringComparison.Ordinal)) currentStatus = "D";
+                else if (line.StartsWith("old mode ", StringComparison.Ordinal)) oldMode = line["old mode ".Length..];
+                else if (line.StartsWith("new mode ", StringComparison.Ordinal)) newMode = line["new mode ".Length..];
                 else if (line.StartsWith("rename from ", StringComparison.Ordinal))
                 {
                     currentStatus = "R";

@@ -124,6 +124,7 @@ public sealed partial class MainWindowViewModel
     private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath)
     {
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
+            row.IsNowExecutable != entry.IsNowExecutable ||
             !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
             row.AddedLines != entry.AddedLines ||
             row.RemovedLines != entry.RemovedLines || row.Lines.Count != entry.Lines.Count)
