@@ -612,6 +612,11 @@ if (only == "native-codex-async-choice")
     ChatControlChecks.NativeCodexAsyncChoice();
     return 0;
 }
+if (only == "native-codex-live-compaction")
+{
+    ChatControlChecks.NativeCodexLiveCompaction();
+    return 0;
+}
 if (only == "native-codex-mcp-startup")
 {
     ChatControlChecks.NativeCodexMcpStartup();

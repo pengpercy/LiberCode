@@ -97,7 +97,16 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public string? RunningProgram => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? CommandActivityProgram.FromCommand(Item.Title) : null;
     public bool HasRunningProgram => RunningProgram is not null;
-    public string RowLabel => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
+    private string? _compactionLabel;
+    internal void SetCompactionLabel(string key)
+    {
+        if (_compactionLabel == key) return;
+        _compactionLabel = key;
+        OnPropertyChanged(nameof(RowLabel));
+    }
+
+    public string RowLabel => _compactionLabel is { } key ? UiText.T(key)
+        : IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
         : IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
     public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
@@ -480,10 +489,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     private TurnActivityGroupViewModel? _liveTail;
-    public bool ShowLiveStatusRow => HasLiveActivity && _liveTail?.HasLiveHeader != true;
+    public bool ShowLiveStatusRow => HasLiveActivity && !_compactionOwnsSlot && _liveTail?.HasLiveHeader != true;
 
     private void RefreshLiveWorkTail()
     {
+        RefreshCompactionLabels();
         var tail = IsLive && _workRows.Count > 0 ? _workRows[^1] as TurnActivityGroupViewModel : null;
         if (!ReferenceEquals(_liveTail, tail))
         {
@@ -498,7 +508,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             var entry = tail.Entries.LastOrDefault();
             // Only promote a real observed entry matching the current phase. Ready, reply,
             // approvals, workspace setup and completion retain their status presentation.
-            var matchesPhase = !ProviderTurnEnded && _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
+            var matchesPhase = !_compactionOwnsSlot && !ProviderTurnEnded && _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
                 entry is not null && !string.IsNullOrWhiteSpace(entry.Title) &&
                 (entry.IsReasoning
                     ? EffectiveLiveActivityKey == "正在思考…"
@@ -633,6 +643,15 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             for (; activityIndex < end; activityIndex++)
             {
                 var activity = VisibleActivities[activityIndex];
+                // A compaction is a timeline boundary, not part of the adjacent
+                // collapsible tool group. Its own activity row carries the live label.
+                if (_compactionIds?.Contains(activity.Item.Id) == true)
+                {
+                    CommitWorkGroup();
+                    activity.IsStandalone = true;
+                    rows.Add(activity);
+                    continue;
+                }
                 if (activity.IsProviderPlan)
                 {
                     CommitWorkGroup();

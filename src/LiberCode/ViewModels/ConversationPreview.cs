@@ -1189,7 +1189,6 @@ public sealed partial class MainWindowViewModel
                         break;
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
-                        model.ObserveLiveProviderOutput("正在执行工具…");
                         CaptureActivity(evt);
                         if (selection.Driver == ProviderDriverKind.Muse && preparedWorkspace.Host is null)
                             model.ObserveRecordedEdit(toolActivities, evt, directory);
@@ -1502,6 +1501,12 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
+            // Only the Codex adapter's own correlated contextCompaction projection.
+            // An arbitrary tool called context_compaction is still a normal tool.
+            var compaction = selection.Driver == ProviderDriverKind.Codex &&
+                evt is { Activity: ActivityKind.Tool, ToolName: "context_compaction", ToolDisplayName: "压缩上下文" } &&
+                evt.ActivityId?.StartsWith("codex-compaction:", StringComparison.Ordinal) == true;
+            if (!compaction) model.ObserveLiveProviderOutput("正在执行工具…");
             var kind = evt.Activity ?? ToolActivityProjection.Classify(evt.ToolName);
             var changedFiles = TimelineToolOutput.RetainChangedFiles(evt.ChangedFiles);
             var title = changedFiles?.FirstOrDefault() ??
@@ -1518,8 +1523,13 @@ public sealed partial class MainWindowViewModel
             {
                 CommandExitCode = completed && kind == ActivityKind.Command ? evt.CommandExitCode : null,
             };
-            if (toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed))
-                model.SetLiveActivities(activities);
+            var previousCount = activities.Count;
+            if (!toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed)) return;
+            // The projection keeps the first local row ID across duplicate starts and
+            // completion. Remember that ID for display only, not in persisted history.
+            if (compaction && activities.Count > previousCount) model.RegisterLiveCompaction(incoming.Id);
+            model.SetLiveActivities(activities);
+            if (compaction) model.ResumeAfterCompactionEvent();
         }
     }
 

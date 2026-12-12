@@ -643,7 +643,7 @@ a415044b8d293acb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 57197e0d0b0d9878	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	2153	partial_verified	native timeline smoke and projection	原生保留终态工具结果，不是同一网页已结束组初始运行行。
 2c033f55ae59e8c6	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	40	partial_verified	ConversationPreview	原生独立暂停审批或问题，不嵌入网页命令组。
 603a3f2678cee414	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	151	partial_verified	MessagesTimeline.axaml	原生 notice 独立，不按 V2 取代运行过滤。
-5ff4b180aaf38bda	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	251	gap_confirmed		有压缩提示但无 runless 压缩与恢复共用思考栏。
+5ff4b180aaf38bda	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	251	partial_verified	ChatControlChecks.NativeCodexLiveCompaction	原生 Codex 已授权本轮的真实压缩状态占用当前活动提示，结束恢复思考且停止后不亮；事件无可信前后 token 计数，不推算。
 fb118b14e157a50b	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	330	gap_confirmed		无上游 rewind 计时重建机制。
 1c969b8998bfcab5	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	387	partial_verified	ChatTurnViewModel	原生折叠已结束活动并保留最终回复，不等价于终态 phase 独立顺序。
 f06d642d842d76e8	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	501	partial_verified	native-steer	原生有已确认的工作、引导、最后回复次序，不覆盖 T3 多次引导矩阵。
