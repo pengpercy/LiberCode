@@ -632,6 +632,11 @@ if (only == "native-palette-thread-picks")
     ChatControlChecks.NativePaletteRemembersThreadPicks();
     return 0;
 }
+if (only == "native-composer-italic-typing")
+{
+    ChatControlChecks.NativeComposerItalicTyping();
+    return 0;
+}
 if (only == "native-composer-inline-emphasis")
 {
     ChatControlChecks.NativeComposerInlineEmphasis();

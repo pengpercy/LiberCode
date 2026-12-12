@@ -46,13 +46,14 @@ public partial class Composer
         };
         MessageInput.LostFocus += (_, _) =>
         {
+            _italicTypingRun = null;
             _typingGuard.Blur();
             RenderTypingRequests();
         };
         MessageInput.AddHandler(TextInputEvent, (_, args) =>
         {
             if (!string.IsNullOrEmpty(args.Text)) TrackComposerTyping();
-            if (TryWrapInlineEmphasis(args)) args.Handled = true;
+            if (TryTypeItalicText(args) || TryWrapInlineEmphasis(args)) args.Handled = true;
         }, RoutingStrategies.Tunnel);
         MessageInput.AddHandler(KeyDownEvent, (_, args) =>
         {

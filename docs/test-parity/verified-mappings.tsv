@@ -450,7 +450,7 @@ c2e978b702f8b3a9	apps/web/src/components/CommandPalette.logic.test.ts	355	gap_co
 a6f30c210b5642d0	apps/web/src/components/ComposerPromptEditorTiptap.citationDraft.browser.test.tsx	81	gap_confirmed	-	原生无行内空批注发送后清空并聚焦的对应回调。
 87957570145108d7	apps/web/src/components/ComposerPromptEditorTiptap.citationDraft.browser.test.tsx	105	gap_confirmed	-	原生整回合的独立引用区域没有行内批注标记旁的输入光标。
 9876bfc75998c1a1	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	179	verified	composer	真实原生消息编辑器按键保留下划线原文。
-36c50245a31f314f	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	195	gap_confirmed		无 rich Mod+I 结构编辑。
+36c50245a31f314f	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	195	verified	native-composer-italic-typing	原生 Markdown 编辑器中折叠光标按 Mod+I 开始斜体输入，再按一次继续普通文本。真实键盘、光标和跨草稿隔离已验证；不声明浏览器编辑技术。
 6e21b20bef3430ad	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	218	gap_confirmed		无 ProseMirror Android 输入事件回放。
 e1b2801a37e9c156	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	243	partial_verified	composer; Composer source	原生有各范围的应用快捷键，缺 T3 Mod+E 仲裁。
 75baaae7eb044dd3	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	287	partial_verified	composer; Composer source	原生输入法预编辑优先，未模拟上游 UMLAUT 的 Android/DOM。
