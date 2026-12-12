@@ -493,7 +493,7 @@ a3afe3bcc32fb36f	apps/web/src/components/Sidebar.browser.test.tsx	302	partial_ve
 621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	gap_confirmed	-	原生侧栏处理普通点击，未等价处理网页明确的双击计数。
 6acab0cfa75f7a66	apps/web/src/components/Sidebar.browser.test.tsx	462	gap_confirmed	-	原生本地更多项目入口不包含网页分页失败重试。
 20e673e2616a183f	apps/web/src/components/Sidebar.browser.test.tsx	564	partial_verified	native-sidebar-row-layout	原生两个固定尺寸行已有回归，未复刻网页布局高度组合。
-750f42d60852500b	apps/web/src/components/Sidebar.browser.test.tsx	979	gap_confirmed	-	原生运行圆点不等价网页行四代理数量标记。
+750f42d60852500b	apps/web/src/components/Sidebar.browser.test.tsx	979	verified	native-sidebar-subagent-count	原生侧栏通过真实运行中的委派事件验证独立子项计数更新、独立运行不显示计数，以及窄侧栏可访问呈现。
 8b2dd8e626f4bc5d	apps/web/src/components/Sidebar.drag.test.ts	110	gap_confirmed		无网页活动区整组碰撞。
 ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生允许 active 对置顶目标排序，不实现跨分隔条几何及自动滚动。
 18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。

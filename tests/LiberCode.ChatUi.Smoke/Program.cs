@@ -1351,6 +1351,11 @@ if (only == "thread-git-publication")
     ChatControlChecks.ThreadGitPublication();
     return 0;
 }
+if (only == "native-sidebar-subagent-count")
+{
+    ChatControlChecks.NativeSidebarSubagentCount();
+    return 0;
+}
 if (only == "sidebar-tag-goal")
 {
     ChatControlChecks.SidebarTagGoal();

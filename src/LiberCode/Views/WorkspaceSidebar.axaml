@@ -175,6 +175,15 @@
                             <local:ThreadAgeTextBlock Classes="muted" Timestamp="{Binding Thread.LastActivityAt}"
                                        Fallback="{Binding Status}" FontSize="12" LineHeight="18"
                                        VerticalAlignment="Center" IsVisible="{Binding !HasStatusCaption}" />
+                            <StackPanel Orientation="Horizontal" Spacing="3" VerticalAlignment="Center"
+                                        IsVisible="{Binding HasRunningSubagents}" IsHitTestVisible="False">
+                                <local:SymbolIcon Classes="icon" IconKey="BotIcon" Width="13" Height="13"
+                                                  VerticalAlignment="Center" />
+                                <TextBlock x:Name="RunningSubagentBadge" Text="{Binding RunningSubagentCount}"
+                                           AutomationProperties.Name="{Binding RunningSubagentLabel}"
+                                           Foreground="{DynamicResource MainInfoTextBrush}" FontSize="11"
+                                           FontWeight="Medium" VerticalAlignment="Center" />
+                            </StackPanel>
                             <Ellipse Width="5" Height="5" Fill="{DynamicResource AccentBrush}"
                                      VerticalAlignment="Center" IsVisible="{Binding IsUnread}" />
                         </StackPanel>
