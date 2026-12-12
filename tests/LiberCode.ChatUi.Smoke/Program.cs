@@ -779,6 +779,11 @@ if (only == "native-scheduled-prompt-card")
     ChatControlChecks.NativeScheduledPromptCard();
     return 0;
 }
+if (only == "native-acp-running-command-output")
+{
+    ChatControlChecks.NativeAcpRunningCommandOutput();
+    return 0;
+}
 if (only == "native-acp-manual-busy-retry")
 {
     ChatControlChecks.NativeAcpManualBusyRetry();

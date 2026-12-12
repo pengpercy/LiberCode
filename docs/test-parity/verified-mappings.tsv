@@ -2301,7 +2301,7 @@ beb2e9ac40fe2c5d	packages/client-runtime/src/work-log/threadFeed.test.ts	3013	ga
 a7420cdf0158cad0	packages/provider-acp/src/server/runtimeModel.test.ts	442	partial_verified	T3AcpPassiveToolOutputTests	ACP v1 已结束命令仅投影类型明确的有限文本尾部，不等于进行中的累计更新。
 577ea0e3aed13bbb	packages/provider-acp/src/server/runtimeModel.test.ts	483	gap_confirmed	-	未合并大量运行中进度帧。
 b624692212fb007e	packages/provider-acp/src/server/runtimeModel.test.ts	558	verified	ProviderToolLifecycleProjectionTests	原生终态更新不需要新增正文才结算。
-774e45fdd7b24b22	packages/provider-acp/src/server/runtimeModel.test.ts	578	gap_confirmed	-	仅终态有命令文本尾部，未实现 T3 运行中更新限频。
+774e45fdd7b24b22	packages/provider-acp/src/server/runtimeModel.test.ts	578	verified	AcpRunningCommandOutputWireTests.OwnedV1CommandShowsFirstAndEleventhTypedSnapshotsOnItsOneIdentity; native-acp-running-command-output	惰性本地 ACP v1 精确的同一命令行显示第一及第十一小型输出快照；其他会话不串入，终态输出以单条活动持久化。
 dfa316313c95530f	packages/provider-acp/src/server/runtimeModel.test.ts	617	partial_verified	T3AcpMessageIdentityProjectionTests	离线验证文本消息标识与交错，不读取文件或资源，其他元数据仍缺。
 4e37189302068ebb	packages/provider-acp/src/server/runtimeModel.test.ts	672	verified	T3AcpPreviewChecklistProjectionTests	ACP v2 用原生计划标识替换条目，匹配的移除事件隐藏清单，错 ID 不影响当前条目。
 05416d673b45eaa4	packages/provider-acp/src/server/runtimeModel.test.ts	709	partial_verified	T3AcpPreviewCompactionProjectionTests	合成压缩进度与终态可显示，仍无摘要替换或提示用量，未触发压缩。

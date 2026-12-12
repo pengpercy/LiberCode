@@ -387,6 +387,7 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                 JsonElement initialResult = default;
                 var searchInput = new AcpToolSearchInput();
                 var openTools = new Dictionary<string, ProviderStreamEvent>(StringComparer.Ordinal);
+                var commandProgress = new AcpCommandProgress();
                 var terminalTools = new HashSet<string>(StringComparer.Ordinal);
                 const int MaximumTerminalToolIds = 4096;
                 while (await output.ReadAsync(cancellationToken) is { } line)
@@ -505,22 +506,37 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                     if (followUp?.ObserveReplyBoundary(root) == true)
                         yield return new(ProviderStreamEventKind.NativeFollowUpReplyBoundary, "");
                     followUp?.ObserveProgress(root);
-                    if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId &&
-                        ParseAcpNotificationLine(line, searchInput, Kind) is { } evt)
+                    if (root.Text("method") == "session/update" && root.Field("params").Text("sessionId") == sessionId)
                     {
+                        var update = root.Field("params").Field("update");
+                        if (commandProgress.TryObserveRunningUpdate(update, out var running))
+                        {
+                            if (running is { ActivityId: { } id })
+                            {
+                                openTools[id] = running;
+                                yield return running;
+                            }
+                            continue;
+                        }
+
+                        if (ParseAcpNotificationLine(line, searchInput, Kind) is not { } evt) continue;
                         if (evt.ActivityId is { Length: > 0 and <= 512 } toolId && !toolId.Any(char.IsControl))
                         {
                             if (evt.Kind == ProviderStreamEventKind.ToolCallCompleted)
                             {
                                 openTools.Remove(toolId);
+                                commandProgress.Complete(toolId);
                                 if (terminalTools.Count < MaximumTerminalToolIds)
                                     terminalTools.Add(toolId);
                             }
                             else if (evt.Kind == ProviderStreamEventKind.ToolCallStarted && openTools.Count < 128 &&
                                 terminalTools.Count < MaximumTerminalToolIds && !terminalTools.Contains(toolId))
+                            {
                                 // Retain known terminal IDs until the stream ends. Once the
                                 // bound is reached, don't guess about earlier untracked IDs.
-                                openTools.TryAdd(toolId, evt);
+                                if (openTools.TryAdd(toolId, evt) && update.Text("kind") == "execute")
+                                    openTools[toolId] = evt = commandProgress.Start(toolId, evt, update);
+                            }
                         }
                         yield return evt;
                     }
