@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.1.43
+
+### 中文
+
+#### 输入框与斜杠菜单
+
+- 重做斜杠菜单，命令和说明同行显示，弹层随输入框宽度调整。支持鼠标和键盘选择，提供方命令加载完成后保留手动选中的条目。长列表支持滚动浏览。
+- `/model` 直接打开当前会话的模型选择器，保留命令之外的草稿内容。输入框底部也简化了 Codex 模型和推理强度的显示。
+- `/plan` 由当前智能体提供。支持切换计划模式的会话仍可使用输入框上的计划模式控件。
+- 技能在斜杠菜单中显示 `/skill:` 前缀和来源，选中后插入对应的 `$技能名`。可在聊天设置里关闭斜杠菜单中的技能，仍可使用 `$` 补全。执行 `/reload-skills` 或 `/reload-plugins` 成功后会刷新对应提供方的命令和技能列表。
+
+#### 新上下文、侧聊与压缩
+
+- 选择 `/clear` 后立即在输入框上方显示可关闭的提示条。历史消息仍可阅读，下一条消息会交给全新的智能体上下文。关闭提示条即可继续当前上下文并保留草稿。
+- 生成期间也可以为下一条消息启用新上下文。该消息会进入队列，等待当前轮次结束。新上下文标记随排队消息保存，重启应用后仍然有效。
+- 在支持侧聊的本机会话中，可从菜单插入 `/side` 或 `/btw`，在写好问题并确认后创建独立侧聊。已有排队消息不能通过编辑改发到侧聊。
+- `/compact` 根据当前提供方和原生会话状态出现。仍在生成的会话可以将压缩请求加入队列，支持实时压缩的 Pi 会话可继续在当前轮次执行。
+
+#### Codex 原生目标与账户用量
+
+- 支持原生目标的空闲本机 Codex 会话可以使用 `/goal <目标>` 设定目标。使用 `/goal` 查看，使用 `/goal pause`、`/goal resume` 和 `/goal clear` 管理目标。执行前会核对目标会话归属。
+- `/usage-limits` 在输入框上方显示受支持的本机 Codex 账户用量窗口和读取时间。关闭提示或切换会话会取消尚未完成的读取。
+
+### English
+
+#### Composer and slash menu
+
+- The slash menu now fits the composer width and puts each command and description on one row. Mouse and keyboard selection are supported. When provider commands finish loading, the menu keeps the highlighted item if it is still available. Long lists are scrollable.
+- `/model` opens the model picker for the current conversation and preserves the rest of the draft. The composer footer also simplifies how it displays the Codex model and reasoning level.
+- `/plan` is supplied by the selected agent. The composer still provides a plan mode control for conversations that support it.
+- Skills appear with the `/skill:` prefix and a source label. Selecting one inserts its `$skill-name` reference. Chat settings can hide skills from the slash menu while keeping `$` completion available. A successful `/reload-skills` or `/reload-plugins` refreshes that provider's commands and skills.
+
+#### Fresh context, side chats, and compaction
+
+- Selecting `/clear` immediately opens a dismissible notice above the composer. Earlier messages stay visible and the next message starts with fresh agent context. Dismiss the notice to keep the current context and draft.
+- You can prepare a fresh-context message while a response is running. The message queues behind the active turn, and the fresh-context choice is saved with the queued message across app restarts.
+- In eligible local conversations, select `/side` or `/btw` from the menu, write the question, and confirm to start a separate side chat. Editing a queued message cannot redirect it to a side chat.
+- `/compact` is offered according to the provider and native session state. Compaction can queue behind a running turn, while Pi sessions with live compaction support can compact within the current turn.
+
+#### Native Codex goals and account usage
+
+- In an idle local Codex session with native goal support, use `/goal <objective>` to set a goal. Use `/goal` to view it, and `/goal pause`, `/goal resume`, or `/goal clear` to manage it. LiberCode checks native session ownership before executing the command.
+- `/usage-limits` shows the supported local Codex account's usage windows and the reading time above the composer. Dismissing the notice or switching conversations cancels any pending read.
+
 ## 0.1.42
 
 ### 中文
