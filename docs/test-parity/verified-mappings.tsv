@@ -13,7 +13,7 @@ fc01d568f6d52187	apps/desktop/src/app/DesktopWebLinks.test.ts	85	partial_verifie
 9f6177cddecdb521	apps/desktop/src/updates/githubUpdateFeed.test.ts	80	gap_confirmed		无指针缺失后的 nightly REST 扫描。
 0f74f05f12d0c982	apps/desktop/src/updates/githubUpdateFeed.test.ts	88	gap_confirmed		无 feed nightly 排序和多版本说明逻辑。
 525a0eda77d27451	apps/desktop/src/updates/releaseNotes.test.ts	6	gap_confirmed		无上游原始说明最新八条及 nightly 标签日期推导。
-a91b2a9d7e4f6b07	apps/desktop/src/updates/releaseNotes.test.ts	49	gap_confirmed		未移植原始 HTML 源转换或 DOM 节点筛选。
+a91b2a9d7e4f6b07	apps/desktop/src/updates/releaseNotes.test.ts	49	verified	update-dialog-first-open	真实原生更新卡显示冻结的 GitHub 发布说明中最新在前的两条题目；不展示贡献者及尾部，保留普通 Markdown。
 bf669eafc7ee6ce8	apps/desktop/src/updates/releaseNotes.test.ts	64	partial_verified	T3ReleaseNotesPresentationTests; update-dialog-first-open; T3StableUpdateNotesIdentityTests	已识别生成版摘要隐藏末尾重复全文，原人工说明、可见条目次序和围栏不变；无上游总数和日期 DTO。 生成器实际输出的单数 change/contributor 也只隐藏重复全文；保留计数语法不明的手工说明。 当前生成器的粗体标题要点与可选计数、无精选时的计数摘要也保留可读内容，仅隐藏已识别的重复折叠全文。 历史 Highlights/Fixes 摘要兼容单人复数旧写法，不误处理现代手写内容。
 e6192a25a9ac478d	apps/desktop/src/window/SpellCheckerLanguages.test.ts	9	platform_specific		Chromium/Electron 按系统次序替换自带词典，无对应的本机选词典入口。
 0a4f342d9a7f91f9	apps/mobile-nitro/src/features/usage/limitLabels.test.ts	18	platform_specific		T3 移动端使用倒计时；本机原生显示经验证的重置绝对时间，并不承诺同一倒计时。

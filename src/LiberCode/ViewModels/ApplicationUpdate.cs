@@ -24,6 +24,8 @@ public sealed partial class MainWindowViewModel
     private readonly bool? _updateMotionEnabled;
     private UpdatePhase _updatePhase;
     private AvailableUpdate? _pendingUpdate;
+    private AvailableUpdate? _htmlNotesOffer;
+    private string? _htmlNotesText;
     private DispatcherTimer? _updateTimer;
     private CancellationTokenSource? _updateDownload;
     private string? _downloadedUpdatePath;
@@ -46,7 +48,22 @@ public sealed partial class MainWindowViewModel
     public bool HasUpdateAvailable => _showUpdateIndicator && _pendingUpdate is not null;
     public bool UpdateHasVersion => _pendingUpdate is not null;
     public bool UpdateHasNotes => !string.IsNullOrWhiteSpace(_pendingUpdate?.ReleaseNotes);
-    public string UpdateReleaseNotes => ReleaseNotesPresentation.VisibleMarkdown(_pendingUpdate?.ReleaseNotes ?? "");
+    public string UpdateReleaseNotes => UpdateHasHtmlNotes ? "" :
+        ReleaseNotesPresentation.VisibleMarkdown(_pendingUpdate?.ReleaseNotes ?? "");
+    public string UpdateHtmlNotes
+    {
+        get
+        {
+            var offer = _pendingUpdate;
+            if (!ReferenceEquals(_htmlNotesOffer, offer))
+            {
+                _htmlNotesText = ReleaseNotesPresentation.VisibleGitHubHtml(offer?.ReleaseNotes ?? "");
+                _htmlNotesOffer = offer;
+            }
+            return _htmlNotesText ?? "";
+        }
+    }
+    public bool UpdateHasHtmlNotes => UpdateHtmlNotes.Length != 0;
     public bool UpdateMotionEnabled => _updateMotionEnabled ?? (!OperatingSystem.IsMacOS() || !MacAppearance.PrefersReducedMotion());
     public bool IsDownloadingUpdate => _updatePhase == UpdatePhase.Downloading;
     private bool IsCancellingUpdateDownload => IsDownloadingUpdate && _updateDownload?.IsCancellationRequested == true;
@@ -585,7 +602,8 @@ public sealed partial class MainWindowViewModel
     {
         foreach (var name in new[] { nameof(HasUpdateAvailable), nameof(CanPostponeUpdate), nameof(ShowUpdateRetryCheck),
                      nameof(UpdateHasVersion), nameof(AvailableUpdateVersion),
-                     nameof(UpdateHasNotes), nameof(UpdateReleaseNotes), nameof(UpdateStatusText), nameof(IsDownloadingUpdate),
+                     nameof(UpdateHasNotes), nameof(UpdateReleaseNotes), nameof(UpdateHtmlNotes), nameof(UpdateHasHtmlNotes),
+                     nameof(UpdateStatusText), nameof(IsDownloadingUpdate),
                      nameof(IsPreparingUpdate), nameof(ShowUpdateProgress), nameof(ShowUpdatePulse), nameof(UpdateCanDownload),
                      nameof(UpdateCanOpenDownload), nameof(UpdateCanOpenRelease), nameof(UpdateCanCheck),
                      nameof(IsInstallingAppUpdate), nameof(UpdateCanOpenInstallerManually), nameof(UpdateDownloadProgress), nameof(UpdateProgressLabel), nameof(UpdatePillText), nameof(UpdatePillTooltip), nameof(UpdateOpenLabel), nameof(UpdateDownloadLabel) })

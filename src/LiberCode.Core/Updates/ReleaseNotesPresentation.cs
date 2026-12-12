@@ -1,7 +1,7 @@
 namespace LiberCode.Core.Updates;
 
 /// <summary>Display policy for an already-selected release's existing Markdown.</summary>
-public static class ReleaseNotesPresentation
+public static partial class ReleaseNotesPresentation
 {
     public static string VisibleMarkdown(string notes)
     {

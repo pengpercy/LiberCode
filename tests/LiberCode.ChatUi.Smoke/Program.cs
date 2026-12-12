@@ -1512,6 +1512,7 @@ if (only is null)
 if (only is null or "update-dialog-first-open")
 {
     ChatControlChecks.T3GeneratedReleaseNotes();
+    ChatControlChecks.NativeHtmlReleaseNotes();
     ChatControlChecks.UpdateDialogFirstOpen();
 }
 if (only is null or "progressive-work") ChatControlChecks.ProgressiveWorkDisclosure();
