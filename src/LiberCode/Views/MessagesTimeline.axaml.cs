@@ -5,6 +5,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using LiberCode.Controls;
@@ -23,11 +24,22 @@ namespace LiberCode.Views;
 
 public partial class MessagesTimeline : UserControl
 {
+    // The count binding rechecks a mounted row on local additions/removals.
+    // Always resolve the exact identity again on click, never a sender title.
+    public static IMultiValueConverter CanOpenSender { get; } = new SenderAvailability();
+
+    private sealed class SenderAvailability : IMultiValueConverter
+    {
+        public object Convert(IList<object?> values, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+            values is [true, ChatTurnRecord { Execution.SenderThreadId: { } id }, IReadOnlyList<ThreadRecord> threads, int] &&
+            threads.Any(thread => thread.ThreadId == id);
+    }
+
     private void OpenMessageSender(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: ChatTurnViewModel turn } &&
-            turn.Record.Execution?.SenderThreadId is { } threadId)
-            _workspace?.OpenMessageSender(threadId);
+        if (sender is Button { DataContext: ChatTurnViewModel { IsUserMessageDisclosureOpen: true } turn } &&
+            turn.Record.Execution?.SenderThreadId is { } threadId && _workspace?.ActiveTurns.Contains(turn) == true)
+            _workspace.OpenMessageSender(threadId);
     }
 
     private const double BottomTolerance = 14;

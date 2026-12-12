@@ -174,7 +174,7 @@ public sealed record TimelineNotice(TurnNotice Notice)
 public sealed partial class ChatTurnViewModel : ViewModelBase
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUserMessageDisclosureOpen))]
+    [NotifyPropertyChangedFor(nameof(IsUserMessageDisclosureOpen), nameof(ShowUserMessageContent), nameof(ShowUserTextBody))]
     private bool _isUserMessageExpanded;
 
     [ObservableProperty]
@@ -337,8 +337,17 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public string UserMessage => UiText.T(Record.UserMessage);
     public string UserMessageDisplayText => UserMessagePresentation.WithoutTrailingBlankLines(UserMessage);
     public bool HasUserMessageDisplayText => !string.IsNullOrWhiteSpace(UserMessageDisplayText);
-    public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
-    public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
+    public bool HasThreadSender => !string.IsNullOrWhiteSpace(Record.Execution?.SenderThreadId);
+    public string ThreadSenderLabel
+    {
+        get
+        {
+            if (!HasThreadSender) return "";
+            var sender = UserMessagePresentation.FirstLinePreview(Record.Execution?.SenderTitle ?? "");
+            var preview = UserMessagePresentation.FirstLinePreview(UserMessage);
+            return string.Join(" · ", new[] { UiText.T("来自会话"), sender, preview }.Where(part => part.Length != 0));
+        }
+    }
     public bool IsAgentWake => Record.Execution?.IsAgentWake == true;
     public string ExecutionChange
     {

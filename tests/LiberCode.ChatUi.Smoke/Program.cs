@@ -1099,6 +1099,11 @@ if (only == "native-file-match-display")
     ChatControlChecks.T3FileMatchDisplay();
     return 0;
 }
+if (only == "native-thread-sender-disclosure")
+{
+    ChatControlChecks.NativeThreadSenderDisclosure();
+    return 0;
+}
 if (only == "native-find-visible-ranges")
 {
     ChatControlChecks.T3NativeFindVisibleRanges();

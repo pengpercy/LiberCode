@@ -222,11 +222,26 @@
                                                         <TextBlock Grid.Column="1" Text="{Binding ReplyTo?.Excerpt}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
                                                     </Grid>
                                                 </Button>
-                                                <Button IsVisible="{Binding HasThreadSender}" Classes="ghost" Padding="0,1"
-                                                        Click="OpenMessageSender" ToolTip.Tip="{local:UiString '在侧聊中打开'}">
-                                                    <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
-                                                               TextWrapping="Wrap" />
-                                                </Button>
+                                                <Grid IsVisible="{Binding HasThreadSender}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <ToggleButton x:Name="ThreadSenderDisclosure" Classes="ghost" Padding="0,1"
+                                                                  IsChecked="{Binding IsUserMessageDisclosureOpen, Mode=TwoWay}"
+                                                                  AutomationProperties.Name="{Binding ThreadSenderLabel}">
+                                                        <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
+                                                                   MaxLines="1" TextTrimming="CharacterEllipsis" />
+                                                    </ToggleButton>
+                                                    <Button x:Name="OpenThreadSender" Grid.Column="1" Classes="ghost" Padding="0,1"
+                                                            Click="OpenMessageSender" Content="{local:UiString '在侧聊中打开'}"
+                                                            AutomationProperties.Name="{local:UiString '在侧聊中打开'}">
+                                                        <Button.IsVisible>
+                                                            <MultiBinding Converter="{x:Static views:MessagesTimeline.CanOpenSender}">
+                                                                <Binding Path="IsUserMessageDisclosureOpen" />
+                                                                <Binding Path="Record" />
+                                                                <Binding Path="$parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).Threads" />
+                                                                <Binding Path="$parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).Threads.Count" />
+                                                            </MultiBinding>
+                                                        </Button.IsVisible>
+                                                    </Button>
+                                                </Grid>
                                                 <Grid IsVisible="{Binding HasPendingUserAttachments}" ColumnDefinitions="Auto,*" ColumnSpacing="6"
                                                       x:Name="PendingUserAttachments">
                                                     <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" Width="12" Height="12"
@@ -265,6 +280,7 @@
                                                     <ToggleButton.IsVisible>
                                                         <MultiBinding Converter="{x:Static conv:BoolConverters.And}">
                                                             <Binding Path="ShowUserTextBody" />
+                                                            <Binding Path="!HasThreadSender" />
                                                             <Binding Path="CanCollapse" ElementName="UserMessageFold" />
                                                         </MultiBinding>
                                                     </ToggleButton.IsVisible>
@@ -279,7 +295,7 @@
                                                            FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                             </StackPanel>
                                         </Border>
-                                        <StackPanel Classes="userMessageActions" IsVisible="{Binding ShowScheduledPromptBody}" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
+                                        <StackPanel Classes="userMessageActions" IsVisible="{Binding ShowUserMessageContent}" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
                                             <TextBlock Text="{Binding UserMessageTimestamp}" Classes="muted mono" FontSize="10"
                                                        ToolTip.Tip="{Binding UserMessageTimestampTooltip}" VerticalAlignment="Center" />
                                             <Button Classes="ghost tool metaAction" Click="ForkToEditPrompt" IsVisible="{Binding CanEditPrompt}"

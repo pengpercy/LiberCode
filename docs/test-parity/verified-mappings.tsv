@@ -625,8 +625,8 @@ e5177bf64d7c58e2	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 8383fc3b25e21036	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1089	partial_verified	native timeline smoke and projection	原生有本机引用跳转，无浏览器 screenreader focus 路线。
 b06ad7a42b749e2b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1158	partial_verified	native timeline smoke and projection	原生恢复已存行偏移，精确重开按钮状态未验证。
 a0813ce2ccb686f7	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1196	verified	native-scheduled-prompt-card	真实本机惰性定时任务在临时双库落盘；重开后默认折起，展开复制未改变的原始提示，按稳定 ID 打开同名任务中的原项，不再次执行，普通同文本消息不折叠。
-11cda2cced16f743	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1220	gap_confirmed		无 incoming peer 单行折叠和搜索。
-6fce470fdd845f2a	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1261	gap_confirmed		无网页 peer 所有权投影。
+11cda2cced16f743	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1220	partial_verified	native-thread-sender-disclosure	本地收到的会话消息可展开、打开确切来源并收起，来源不可用不误开；尚未覆盖跨环境来源。
+6fce470fdd845f2a	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1261	verified	native-thread-sender-disclosure	搜索到折叠消息深处时自动展开，真实命中高亮并进入可视区域；退出搜索只恢复自动展开状态。
 598b19489753bc63	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1315	gap_confirmed		无网页截屏上下文注释。
 72dc0f148852b3f8	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1368	gap_confirmed		无含媒体元信息的时间线音频。
 f2612bdae05d75bb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1425	gap_confirmed		无网页时间线音频标题固定。

@@ -6,15 +6,16 @@ namespace LiberCode.ViewModels;
 public sealed partial class ChatTurnViewModel
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowScheduledPromptBody))]
+    [NotifyPropertyChangedFor(nameof(ShowUserMessageContent))]
     private bool _isScheduledPromptExpanded;
 
     public ScheduledPromptOrigin? ScheduledPrompt => !Record.IsInherited ? Record.Execution?.ScheduledPrompt : null;
     public bool HasScheduledPrompt => ScheduledPrompt is not null;
     public string ScheduledPromptLabel => ScheduledPrompt is { } source
         ? TimelineWorkText.Format("定时任务 · {0}", source.Title) : "";
-    public bool ShowScheduledPromptBody => !HasScheduledPrompt || IsScheduledPromptExpanded;
-    public bool ShowUserTextBody => HasUserMessageDisplayText && ShowScheduledPromptBody;
+    public bool ShowUserMessageContent => (!HasScheduledPrompt || IsScheduledPromptExpanded) &&
+        (!HasThreadSender || IsUserMessageDisclosureOpen);
+    public bool ShowUserTextBody => HasUserMessageDisplayText && ShowUserMessageContent;
 
     partial void OnIsScheduledPromptExpandedChanged(bool value)
     {
@@ -27,7 +28,7 @@ public sealed partial class ChatTurnViewModel
         OnPropertyChanged(nameof(ScheduledPrompt));
         OnPropertyChanged(nameof(HasScheduledPrompt));
         OnPropertyChanged(nameof(ScheduledPromptLabel));
-        OnPropertyChanged(nameof(ShowScheduledPromptBody));
+        OnPropertyChanged(nameof(ShowUserMessageContent));
         OnPropertyChanged(nameof(ShowUserTextBody));
     }
 }

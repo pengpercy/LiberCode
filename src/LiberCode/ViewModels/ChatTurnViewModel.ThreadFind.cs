@@ -20,6 +20,11 @@ public sealed partial class ChatTurnViewModel
         if (_findUserMessageRevealed == value) return;
         _findUserMessageRevealed = value;
         OnPropertyChanged(nameof(IsUserMessageDisclosureOpen));
+        if (HasThreadSender)
+        {
+            OnPropertyChanged(nameof(ShowUserMessageContent));
+            OnPropertyChanged(nameof(ShowUserTextBody));
+        }
     }
 
     public bool IsWorkDisclosureOpen => IsWorkExpanded || _findWorkRevealed;
