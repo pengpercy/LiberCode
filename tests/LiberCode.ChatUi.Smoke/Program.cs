@@ -472,6 +472,11 @@ if (only == "native-create-local-branch")
     ChatControlChecks.NativeCreateBranch();
     return 0;
 }
+if (only == "native-inspector-editor-find")
+{
+    ChatControlChecks.NativeInspectorEditorFind();
+    return 0;
+}
 if (only == "native-inspector-find-routing")
 {
     ChatControlChecks.NativeInspectorFindRouting();

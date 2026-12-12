@@ -2,7 +2,8 @@
              xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
              xmlns:integrations="using:LiberCode.Core.Integrations" xmlns:git="using:LiberCode.Core.Git"
              xmlns:preview="using:LiberCode.Core.Preview" xmlns:persistence="using:LiberCode.Core.Persistence"
-             x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel">
+             x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
+             Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
     <UserControl.Styles>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
@@ -597,7 +598,10 @@
                                     <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
                                 </Button>
                             </Grid>
-                            <TextBox Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
+                            <TextBox x:Name="InspectorEditorFind" IsVisible="False"
+                                     AutomationProperties.Name="{local:UiString '在文件中查找'}"
+                                     PlaceholderText="{local:UiString '在文件中查找'}" KeyDown="HandleInspectorEditorFindKey" />
+                            <TextBox x:Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
                                      MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
                                      IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
 

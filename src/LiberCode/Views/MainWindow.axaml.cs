@@ -822,11 +822,11 @@ public partial class MainWindow : Window
             if (workspace.IsRightPanelOpen && Inspector.IsEffectivelyVisible && args.Source is Visual focus &&
                 (focus == Inspector || Inspector.IsVisualAncestorOf(focus)))
             {
-                // Search the active Files tree without resetting its query. Changes has
-                // no local Find responder, so leave the key unclaimed by the window.
+                // The editable source owns its Find gesture; otherwise preserve the
+                // Files tree query. Leave Changes without a local Find responder.
                 if (workspace.IsFilesTab)
                 {
-                    args.Handled = Inspector.TryFocusFileTreeSearch();
+                    args.Handled = Inspector.TryFocusInspectorEditorFind(focus) || Inspector.TryFocusFileTreeSearch();
                     return;
                 }
                 if (workspace.IsDiffTab) return;

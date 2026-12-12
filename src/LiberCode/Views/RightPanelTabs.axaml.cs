@@ -35,6 +35,7 @@ public partial class RightPanelTabs : UserControl
             }
             _workspace = DataContext as MainWindowViewModel;
             ResetInspectorSourceViewport();
+            ResetInspectorEditorFind();
             if (_workspace is not null)
                 _workspace.PropertyChanged += WorkspaceChanged;
         };
@@ -119,6 +120,11 @@ public partial class RightPanelTabs : UserControl
             _workspace is { IsDiffBasePickerScopeCurrent: false } &&
             DiffCompareTargetButton.Flyout is { IsOpen: true } stale)
             stale.Hide();
+
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveInspectorFile) ||
+            (args.PropertyName is nameof(MainWindowViewModel.IsInspectorTextEditing) &&
+             _workspace?.IsInspectorTextEditing != true))
+            ResetInspectorEditorFind();
 
         ObserveInspectorEditUndo(args.PropertyName);
         if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
