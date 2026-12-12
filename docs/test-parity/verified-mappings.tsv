@@ -537,7 +537,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 37def5975adda002	apps/web/src/components/Sidebar.pointer.browser.test.tsx	56	gap_confirmed	-	原生平台拖放无网页主动拖放的零按键最后落点及回调契约。
 851cb3bd7cd88a9c	apps/web/src/components/Sidebar.pointer.browser.test.tsx	75	partial_verified	native-sidebar-pointer-press	低于拖动阈值的合成移动后仍只激活原生行一次，未覆盖网页取消回调。
 40cc8d9c2d588730	apps/web/src/components/Sidebar.search.browser.test.tsx	33	partial_verified	native-sidebar-search-retention	原生打开合成结果后查询和结果保留并可按 Escape 清除；无网页最近历史和存储容错。
-239b66f4580cc063	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	46	gap_confirmed	-	原生无根据行自行位移取消待处理点击的五百毫秒门控。
+239b66f4580cc063	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	46	partial_verified	native-sidebar-passive-shift	原生固定鼠标指向下的行被动替换时，499ms 内忽略普通左键，500ms 后恢复，键盘正常；故意移鼠与上游网页逐行门控未完全等价。
 246492e93d34ef08	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	61	partial_verified	WorkspaceSidebar.axaml.cs	未移动的行可以点击，原生没有相对位移二像素容差。
 d10925f3301f61b2	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	74	gap_confirmed	-	原生无区分自己的输入引发移动与被动移动的保护例外。
 392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。

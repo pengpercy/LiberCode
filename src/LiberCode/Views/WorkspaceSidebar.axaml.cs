@@ -40,9 +40,11 @@ public partial class WorkspaceSidebar : UserControl
     {
         InitializeComponent();
         InitializeHostPressure();
+        InitializePassiveSidebarShift();
         SelectionHighlight.RenderTransform = _selectionOffset;
         DataContextChanged += (_, _) =>
         {
+            ResetPassiveSidebarShift();
             StopSelectionSlide();
             BindRouteReveal(TopLevel.GetTopLevel(this) is null ? null : Workspace);
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
@@ -421,6 +423,7 @@ public partial class WorkspaceSidebar : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        ResetPassiveSidebarShift();
         BindRouteReveal(null);
         StopSelectionSlide();
         base.OnDetachedFromVisualTree(e);
@@ -554,7 +557,11 @@ public partial class WorkspaceSidebar : UserControl
         if (args.Source is Visual source &&
             source.FindAncestorOfType<Button>(includeSelf: true) is { } pressed &&
             pressed != button)
+        {
+            ObserveOwnSidebarInput();
             return;
+        }
+        if (DropsPassivelyShiftedPress(args, row)) return;
         if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
         {
             if (Workspace is { } workspace) MarkSessionRow(workspace, button, row, args.KeyModifiers);
