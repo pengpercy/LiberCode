@@ -1156,6 +1156,8 @@ public sealed partial class MainWindowViewModel
 
 public sealed record DiffLine(string Number, string Marker, string Source)
 {
+    internal string? PreviousNumber { get; init; }
+    public string ReviewNumber => PreviousNumber is { } old && old != Number ? $"{old} → {Number}" : Number;
     public bool IsAddition => Marker == "+";
     public bool IsRemoval => Marker == "-";
 }

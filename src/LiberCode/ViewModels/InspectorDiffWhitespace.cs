@@ -38,9 +38,8 @@ public sealed partial class DiffFileGroupViewModel
 
     private static (IReadOnlyList<DiffLine>, int) BuildWhitespaceProjection(IReadOnlyList<DiffLine> original)
     {
-        // A safe presentation-only comparison: neutralize positionally paired
-        // whitespace-only replacements in balanced runs. No re-diff, staging, or
-        // guessing about which lines were paired in unequal-size change runs.
+        // Keep original review rows intact for full-source validation. Never match
+        // across Git context, gaps in line numbers, or pure insertions/deletions.
         List<DiffLine>? output = null;
         var pairs = 0;
         for (var start = 0; start < original.Count;)
@@ -56,34 +55,83 @@ public sealed partial class DiffFileGroupViewModel
             while (startAddition < original.Count && original[startAddition].IsRemoval) startAddition++;
             var end = startAddition;
             while (end < original.Count && original[end].IsAddition) end++;
-            var deletions = startAddition - start;
             var additions = end - startAddition;
-            if (deletions == additions && Contiguous(original, start, startAddition) &&
-                Contiguous(original, startAddition, end))
+            if (additions > 0 && Contiguous(original, start, startAddition) && Contiguous(original, startAddition, end))
             {
-                var neutral = new bool[deletions];
-                for (var i = 0; i < deletions; i++)
-                    neutral[i] = WithoutWhitespaceEqual(original[start + i].Source, original[startAddition + i].Source);
-                if (neutral.Any(value => value))
+                var left = start;
+                var right = startAddition;
+                foreach (var (before, after) in MatchRows(original, start, startAddition, end))
                 {
                     output ??= original.Take(start).ToList();
-                    for (var i = 0; i < deletions; i++)
-                        if (!neutral[i]) output.Add(original[start + i]);
-                    for (var i = 0; i < additions; i++)
-                    {
-                        var added = original[startAddition + i];
-                        if (neutral[i]) { output.Add(added with { Marker = " " }); pairs++; }
-                        else output.Add(added);
-                    }
-                    start = end;
-                    continue;
+                    while (left < before) output.Add(original[left++]);
+                    while (right < after) output.Add(original[right++]);
+                    output.Add(original[right++] with { Marker = " ", PreviousNumber = original[left++].Number });
+                    pairs++;
                 }
+                if (output is not null)
+                {
+                    while (left < startAddition) output.Add(original[left++]);
+                    while (right < end) output.Add(original[right++]);
+                }
+                start = end;
+                continue;
             }
             if (output is not null)
                 for (var i = start; i < end; i++) output.Add(original[i]);
             start = end;
         }
         return ((IReadOnlyList<DiffLine>?)output ?? original, pairs);
+    }
+
+    private static IEnumerable<(int Before, int After)> MatchRows(IReadOnlyList<DiffLine> rows,
+        int start, int middle, int end)
+    {
+        var removed = middle - start;
+        var added = end - middle;
+        if (removed == added)
+        {
+            for (var i = 0; i < removed; i++)
+                if (WithoutWhitespaceEqual(rows[start + i].Source, rows[middle + i].Source))
+                    yield return (start + i, middle + i);
+            yield break;
+        }
+
+        // Unequal runs can wrap a whole block. Bound work on the UI thread and
+        // leave oversized runs literal. Intern local tokens so the longest common
+        // subsequence compares integers, not a long source string for every cell.
+        if (end - start > 256) yield break;
+        var budget = 128 * 1024;
+        var keys = new Dictionary<string, int>(StringComparer.Ordinal);
+        var tokens = new int[end - start];
+        for (var line = start; line < end; line++)
+        {
+            var text = rows[line].Source;
+            if (text.Length > budget) yield break;
+            budget -= text.Length;
+            var key = new string(text.Where(c => !char.IsWhiteSpace(c)).ToArray());
+            if (!keys.TryGetValue(key, out var token)) keys.Add(key, token = keys.Count);
+            tokens[line - start] = token;
+        }
+
+        var lengths = new int[removed + 1, added + 1];
+        for (var i = removed - 1; i >= 0; i--)
+            for (var j = added - 1; j >= 0; j--)
+                lengths[i, j] = tokens[i] == tokens[removed + j]
+                    ? lengths[i + 1, j + 1] + 1
+                    : Math.Max(lengths[i + 1, j], lengths[i, j + 1]);
+
+        int left = 0, right = 0;
+        while (left < removed && right < added)
+        {
+            if (tokens[left] == tokens[removed + right])
+            {
+                yield return (start + left, middle + right);
+                left++;
+                right++;
+            }
+            else if (lengths[left + 1, right] >= lengths[left, right + 1]) left++;
+            else right++;
+        }
     }
 
     private static bool Contiguous(IReadOnlyList<DiffLine> rows, int start, int end)

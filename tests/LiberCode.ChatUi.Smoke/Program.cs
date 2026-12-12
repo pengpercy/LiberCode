@@ -1509,6 +1509,11 @@ if (only == "native-diff-unavailable-not-clean")
     ChatControlChecks.DiffUnavailableNotClean();
     return 0;
 }
+if (only == "native-diff-indentation")
+{
+    ChatControlChecks.NativeDiffIndentation();
+    return 0;
+}
 if (only == "native-diff-whitespace")
 {
     ChatControlChecks.NativeDiffWhitespace();

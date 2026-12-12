@@ -452,6 +452,7 @@
                                                 <Border Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
                                                 <Border Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
                                                 <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
+                                                           AutomationProperties.Name="{Binding ReviewNumber}"
                                                            HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding Source}" FontSize="11.5"
                                                                      TextWrapping="Wrap" Margin="4,2,10,2" />
