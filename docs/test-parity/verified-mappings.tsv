@@ -1611,7 +1611,7 @@ beb80a4485e32e3f	apps/web/src/markdown/wordsHast.test.ts	292	gap_confirmed		无 
 e735fa97f5538225	apps/web/src/markdown/wordsHast.test.ts	311	partial_verified	T3MarkdownWordsProjectionTests; streaming-copy	真实原生指令仅显示已定义标签，隐藏说明和本地路径不纳入搜索。
 cc6136cdcac80cc6	apps/web/src/markdown/wordsHast.test.ts	326	gap_confirmed		无浏览器 reference definition 导出。
 878c70bc8251da83	apps/web/src/markdown/wordsHast.test.ts	333	gap_confirmed		没有 SVG DOM sanitizer，原生不渲染顶层 HTML。
-920b5bcd5d3c8bc2	apps/web/src/modelSelection.test.ts	72	gap_confirmed		无按实例 hiddenModels 的同类回退。
+920b5bcd5d3c8bc2	apps/web/src/modelSelection.test.ts	72	verified	native-provider-model-visibility	真实原生设置按提供方实例隐藏模型，当前选择回退到同一实例的可见模型；其他实例不变，SQLite 重开保留，运行中会话不被改写。不发送请求。
 ed5b7d3a0b4bc3d8	apps/web/src/modelSelection.test.ts	108	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生精确实例、模型、driver 偏好和可用 fallback，不复刻整个 Web 选择定义。
 dc94ac7d603b1e4f	apps/web/src/modelSelection.test.ts	157	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	原生保留已保存的不可用线程项，但无通用 preserveUnavailableSelection。
 cd653bcfec4629a6	apps/web/src/modelSelection.test.ts	186	partial_verified	T3WebModelChoiceTests; NewThreadDraftPreferences	本机草稿回退只使用已有候选、去掉不兼容选项，无上游 dispatcher。

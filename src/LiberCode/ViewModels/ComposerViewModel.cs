@@ -350,10 +350,10 @@ public sealed partial class MainWindowViewModel
         if (ActiveThread is { } thread && !string.IsNullOrEmpty(thread.Selection.InstanceId))
             SyncThreadSelection(thread);
         else if (CurrentSelection() is { } selection && SessionProviders.FirstOrDefault(provider => provider.InstanceId == selection.InstanceId && HasUsablePickerModels(provider)) is { } provider &&
-                 FindPickerModel(provider, selection.ModelId) is { } updated)
+                 FindPickerModel(provider, selection.ModelId) is { } updated && !IsProviderModelHidden(provider.InstanceId, updated.Id))
             SetModel(provider, updated, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, contextWindow: selection.ContextWindow);
         else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
-            SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
+            SetModel(first, OrderedPickerModels(first)[0], OrderedPickerModels(first)[0].DefaultEffort);
         else
         {
             SelectedProvider = null;
@@ -631,7 +631,7 @@ public sealed partial class MainWindowViewModel
     private bool IsFavorite(ProviderInstanceInfo provider, ModelDescriptor model) =>
         ModelFavoriteCatalog.IsFavorite(_favorites, provider, model);
 
-    private bool HasUsablePickerModels(ProviderInstanceInfo provider) => provider.Models.Count > 0 &&
+    private bool HasUsablePickerModels(ProviderInstanceInfo provider) => provider.Models.Any(model => !IsProviderModelHidden(provider.InstanceId, model.Id)) &&
         (IsStaticPreview || provider.IsAvailable && (provider.IsAuthenticated || Settings.PickerCatalogHasUnverifiedLogin(provider.InstanceId)));
 
     private void RefreshPickerSpeeds()
@@ -716,7 +716,7 @@ public sealed partial class MainWindowViewModel
         if (!item.IsSelectable) return;
         var current = ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == item.Provider.InstanceId);
         var model = current?.Models.FirstOrDefault(model => model.Id == item.Model.Id);
-        if (current is null || !IsPickerProviderAllowed(current) || !HasUsablePickerModels(current) || model is null) return;
+        if (current is null || !IsPickerProviderAllowed(current) || !HasUsablePickerModels(current) || model is null || IsProviderModelHidden(current.InstanceId, model.Id)) return;
 
         if (additive)
         {
@@ -827,7 +827,7 @@ public sealed partial class MainWindowViewModel
     private ModelSelection? CurrentSelection()
     {
         if (SelectedProvider is not { } provider || SelectedModel is not { } model ||
-            !IsPickerProviderAllowed(provider) || !HasUsablePickerModels(provider)) return null;
+            !IsPickerProviderAllowed(provider) || !HasUsablePickerModels(provider) || IsProviderModelHidden(provider.InstanceId, model.Id)) return null;
         var selection = ComposerModelOptionPolicy.ValidateCatalogSelection(
             new(provider.InstanceId, provider.Driver, model.Id, SelectedEffort, _selectedServiceTier, _selectedThinking,
                 SelectedUltracode, _selectedContextWindow), model, restore: false);

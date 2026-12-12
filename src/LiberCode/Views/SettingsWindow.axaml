@@ -736,7 +736,7 @@
                                         <ScrollViewer MaxHeight="190" HorizontalScrollBarVisibility="Disabled">
                                             <ItemsControl ItemsSource="{Binding ProviderModelOrderRows}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ModelOrderSettingRow">
-                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="0,2">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4" Margin="0,2">
                                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
                                                             <local:SymbolIcon Classes="icon xs accent" IconKey="FavoriteIcon" IsVisible="{Binding IsFavorite}" />
                                                             <TextBlock Grid.Column="1" Text="{Binding Label}" AutomationProperties.Name="{Binding ModelId}"
@@ -752,6 +752,9 @@
                                                                 AutomationProperties.Name="{local:UiString '向下移动模型'}"
                                                                 IsEnabled="{Binding CanMoveDown}"
                                                                 Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).MoveProviderModelDownCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Grid.Column="3" Classes="ghost" Content="{Binding VisibilityLabel}"
+                                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ToggleProviderModelVisibilityCommand}"
                                                                 CommandParameter="{Binding}" />
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
