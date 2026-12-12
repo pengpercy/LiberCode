@@ -652,6 +652,8 @@ public sealed partial class MarkdownBody : ContentControl
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
         var copying = false;
+        Func<Task> copyPng = CopyPng;
+        Func<bool> canCopyPng = () => !copying && TablePngSize(table, out _, out _);
         AddRow(columns, isHeader: true);
         index += 2;
         while (index < lines.Length && lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } cells)
@@ -673,6 +675,8 @@ public sealed partial class MarkdownBody : ContentControl
                 visibleCells[column] = text;
                 text.CopyTableCsv = () => CopyTable(false);
                 text.CopyTableForChat = () => CopyTable(true);
+                text.CopyTablePng = copyPng;
+                text.CanCopyTablePng = canCopyPng;
                 text.CopyTableHtml = CopyHtml;
                 text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
@@ -691,6 +695,24 @@ public sealed partial class MarkdownBody : ContentControl
                 Grid.SetRow(cell, row);
                 table.Children.Add(cell);
             }
+        }
+
+        async Task CopyPng()
+        {
+            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard ||
+                !TablePngSize(table, out var pixels, out var scale)) return;
+            copying = true;
+            try
+            {
+                using var bitmap = CaptureTablePng(table, pixels, scale);
+                await ChatImageInteraction.WritePngClipboardAsync(clipboard, bitmap);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or
+                NotSupportedException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
+            {
+                // Keep clipboard rendering best effort without logging message text.
+            }
+            finally { copying = false; }
         }
 
         async Task CopyHtml()

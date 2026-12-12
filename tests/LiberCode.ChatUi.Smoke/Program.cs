@@ -49,6 +49,11 @@ if (only == "native-markdown-disclosure")
     ChatControlChecks.NativeMarkdownDisclosure();
     return 0;
 }
+if (only == "native-markdown-table-png")
+{
+    ChatControlChecks.NativeMarkdownTablePng();
+    return 0;
+}
 if (only == "native-markdown-table-html")
 {
     ChatControlChecks.NativeMarkdownTableHtml();

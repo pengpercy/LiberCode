@@ -1,4 +1,5 @@
 using System.Text;
+using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 
 namespace LiberCode.Controls;
@@ -7,6 +8,9 @@ public sealed partial class FindTextBlock
 {
     internal Func<Task>? CopyTableCsv { get; set; }
     internal Func<Task>? CopyTableForChat { get; set; }
+    private MenuItem? _copyTablePngMenuItem;
+    internal Func<Task>? CopyTablePng { get; set; }
+    internal Func<bool>? CanCopyTablePng { get; set; }
     internal Func<Task>? CopyTableHtml { get; set; }
 
     // Read the current rendered inlines without modifying the selection or

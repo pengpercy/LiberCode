@@ -168,27 +168,32 @@ internal static class ChatImageInteraction
             using var stream = openRaster();
             if (stream is null) return false;
             using var bitmap = NativeRasterPreview.Decode(stream, int.MaxValue);
-            // Clipboard implementations can resolve image data after this
-            // call/source window ends. Flush is not a lifetime fence.
-            using var encoded = new MemoryStream();
-            bitmap.Save(encoded, PngBitmapEncoderOptions.Default);
-            var snapshot = encoded.GetBuffer();
-            var length = checked((int)encoded.Length);
-            var item = DataTransferItem.Create(DataFormat.Bitmap, () =>
-            {
-                using var png = new MemoryStream(snapshot, 0, length, writable: false);
-                return new Bitmap(png);
-            });
-            var transfer = new DataTransfer();
-            transfer.Add(item);
-            await clipboard.SetDataAsync(transfer);
-            await clipboard.FlushAsync();
+            await WritePngClipboardAsync(clipboard, bitmap);
             return true;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
         {
             return false;
         }
+    }
+
+    internal static async Task WritePngClipboardAsync(IClipboard clipboard, Bitmap bitmap)
+    {
+        // Clipboard implementations can resolve image data after this
+        // call/source window ends. Flush is not a lifetime fence.
+        using var encoded = new MemoryStream();
+        bitmap.Save(encoded, PngBitmapEncoderOptions.Default);
+        var snapshot = encoded.GetBuffer();
+        var length = checked((int)encoded.Length);
+        var item = DataTransferItem.Create(DataFormat.Bitmap, () =>
+        {
+            using var png = new MemoryStream(snapshot, 0, length, writable: false);
+            return new Bitmap(png);
+        });
+        var transfer = new DataTransfer();
+        transfer.Add(item);
+        await clipboard.SetDataAsync(transfer);
+        await clipboard.FlushAsync();
     }
 
     private static Cursor CreateZoomInCursor()

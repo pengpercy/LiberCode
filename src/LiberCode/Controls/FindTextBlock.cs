@@ -227,6 +227,16 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                     copyHtml.Click += async (_, _) => await copyTableHtml();
                     ContextMenu.Items.Add(copyHtml);
                 }
+                if (CopyTablePng is { } copyTablePng)
+                {
+                    _copyTablePngMenuItem = new MenuItem
+                    {
+                        Name = "MarkdownCopyTablePng",
+                        Header = LiberCode.ViewModels.UiText.IsEnglish ? "Copy table as PNG" : "复制表格为 PNG"
+                    };
+                    _copyTablePngMenuItem.Click += async (_, _) => await copyTablePng();
+                    ContextMenu.Items.Add(_copyTablePngMenuItem);
+                }
                 if (CopyTableForChat is { } copyTableForChat)
                 {
                     var copyChat = new MenuItem
@@ -247,6 +257,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 ContextMenu.Items.Add(_refillPromptMenuItem);
             }
         }
+        if (_copyTablePngMenuItem is not null)
+            _copyTablePngMenuItem.IsEnabled = CanCopyTablePng?.Invoke() == true;
         if (_refillPromptMenuItem is not null && _refillPromptSeparator is not null)
             _refillPromptMenuItem.IsVisible = _refillPromptSeparator.IsVisible = CanRefillPrompt;
 

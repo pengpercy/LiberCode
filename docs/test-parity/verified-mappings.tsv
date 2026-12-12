@@ -782,7 +782,7 @@ b1b45e21853bbae4	apps/web/src/components/chat/queuedMessageEdit.test.ts	122	part
 1eceac3ac0317d50	apps/web/src/components/chat/runtimeModeConfig.test.ts	21	gap_confirmed	-	原生显示标签不包含多模型支持集合的并集规则。
 1d158c63f94221d3	apps/web/src/components/chat/runtimeModeConfig.test.ts	33	gap_confirmed	-	原生可阻止不支持的选择，不按多个模型能力自动回退。
 886c7bc3a16f5c39	apps/web/src/components/chat/runtimeModeConfig.test.ts	43	gap_confirmed	-	原生读取当前提供方，不按会话所属混合提供方解析文件限制。
-6b51815c4dc74471	apps/web/src/components/chat/tablePng.browser.test.ts	71	gap_confirmed	-	原生未提供带背景和像素单位的 PNG 表格导出。
+6b51815c4dc74471	apps/web/src/components/chat/tablePng.browser.test.ts	71	verified	native-markdown-table-png	实际右键复制 PNG，保留已渲染的文字、空单元格与边缘，有 16 DIP 背景，并可延迟回读。大尺寸显式禁用，未覆盖另一条自动换行用例或其他平台实机。
 66dad4cded131e4a	apps/web/src/components/chat/tablePng.browser.test.ts	95	gap_confirmed	-	原生表格单元不换行且无 PNG，未呈现浏览器多行像素布局。
 d462161ed45f5c12	apps/web/src/components/chat/threadContextDrag.browser.test.tsx	28	gap_confirmed	-	本机在项目间移动会话，不支持拖进现有草稿。
 b7d18e1f9338fddc	apps/web/src/components/chat/threadDetailsItems.test.ts	10	gap_confirmed	-	原生详情固定分组，没有 T3 用量、上下文和 Labs 开关的显示覆盖。
