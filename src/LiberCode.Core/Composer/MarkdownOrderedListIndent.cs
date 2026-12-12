@@ -1,8 +1,11 @@
+using System.Globalization;
+using System.Text;
+
 namespace LiberCode.Core.Composer;
 
 public sealed record MarkdownOrderedIndentEdit(int Start, int End, string Replacement, int Caret);
 
-/// <summary>Moves an ordinary numbered sibling under a preceding numbered parent.</summary>
+/// <summary>Edits ordinary numbered list items in the native Markdown composer.</summary>
 public static class MarkdownOrderedListIndent
 {
     public static MarkdownOrderedIndentEdit? NestFirstChild(string text, int caret)
@@ -40,6 +43,64 @@ public static class MarkdownOrderedListIndent
         var replacedEnd = start + item.IndentLength + item.NumberLength;
         var replacement = previousLine[..parent.IndentLength].ToString() + new string(' ', parent.ContentColumn - parent.Indent) + "1";
         return new(start, replacedEnd, replacement, caret - (replacedEnd - start) + replacement.Length);
+    }
+
+    /// <summary>Split the current item, updating only subsequent siblings in this list.</summary>
+    public static MarkdownOrderedIndentEdit? ContinueAtCaret(string text, int caret, string defaultNewLine)
+    {
+        const int maxNumber = 999_999_999;
+        if (caret <= 0 || caret > text.Length) return null;
+        var start = LineStart(text, caret);
+        var end = LineEnd(text, caret);
+        var line = text.AsSpan(start, end - start);
+        if (Parse(line) is not { } item || item.Indent > 3 || caret < start + item.Content ||
+            MarkdownCodeIndentation.IsLiteralCodeLine(text, caret))
+            return null;
+
+        var body = line[item.Content..];
+        var task = body.Length >= 3 && body[0] == '[' && body[1] is 'x' or 'X' or ' ' && body[2] == ']' &&
+            (body.Length == 3 || body[3] is ' ' or '\t');
+        if (task)
+        {
+            var content = body[3..].TrimStart();
+            if (content.IsEmpty || caret < end - content.Length) return null;
+        }
+
+        var range = MarkdownEditorRange.Create(text, caret, caret, defaultNewLine);
+        if (range.Start != caret || range.End != caret) return null;
+        var number = int.Parse(line.Slice(item.IndentLength, item.NumberLength), CultureInfo.InvariantCulture);
+        var next = Math.Min(number + 1, maxNumber).ToString(CultureInfo.InvariantCulture).PadLeft(item.NumberLength, '0');
+        var insertion = range.NewLine + line[..item.IndentLength].ToString() + next + item.Delimiter + (task ? " [ ] " : " ");
+
+        // Build one replacement up to the last changed digit. Unmodified text,
+        // including the split suffix and the original line endings, is verbatim.
+        var replacement = new StringBuilder(insertion);
+        var copied = caret;
+        var expected = number + 2;
+        while (end < text.Length && expected <= maxNumber)
+        {
+            var at = end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+            end = LineEnd(text, at);
+            var following = text.AsSpan(at, end - at);
+            var indent = IndentLength(following);
+            var width = Columns(following[..indent], 0);
+            if (width < item.Indent || following.Trim().IsEmpty) break;
+            if (width > item.Indent)
+            {
+                // A nested code block can contain unindented marker-like lines.
+                if (following[indent..].StartsWith("```") || following[indent..].StartsWith("~~~")) break;
+                continue;
+            }
+            if (Parse(following) is not { } sibling || sibling.Delimiter != item.Delimiter) break;
+            var digits = following.Slice(indent, sibling.NumberLength);
+            var corrected = expected.ToString(CultureInfo.InvariantCulture);
+            expected++;
+            if (digits[0] == '0') corrected = corrected.PadLeft(digits.Length, '0');
+            if (digits.SequenceEqual(corrected)) continue;
+            replacement.Append(text, copied, at + indent - copied).Append(corrected);
+            copied = at + indent + digits.Length;
+        }
+        return new(caret, copied, replacement.ToString(), caret + insertion.Length);
     }
 
     private static int LineStart(string value, int at)
