@@ -367,7 +367,7 @@ d314e8e42eadf829	apps/web/src/components/BranchToolbar.logic.test.ts	111	gap_con
 e8430547d43855bf	apps/web/src/components/BranchToolbar.logic.test.ts	220	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 4f5d4e992274ed27	apps/web/src/components/BranchToolbar.logic.test.ts	243	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 6f59823124498f8a	apps/web/src/components/BranchToolbar.logic.test.ts	247	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
-7f04c653711e6e24	apps/web/src/components/BranchToolbar.logic.test.ts	255	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
+7f04c653711e6e24	apps/web/src/components/BranchToolbar.logic.test.ts	255	verified	native-create-local-branch	Linux 原生输入 new   branch 先显示规范名 new-branch，确认才创建本地引用；重复和无效名拒绝，HEAD、索引与工作区不变。只验证冻结的空白归并规则。
 f3500e5e8b9ebdc4	apps/web/src/components/BranchToolbar.logic.test.ts	269	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 550546cdcb4a641d	apps/web/src/components/ChatMarkdown.browser.test.tsx	201	gap_confirmed		无聊天选区朗读。
 3206ac81405dd93b	apps/web/src/components/ChatMarkdown.browser.test.tsx	232	gap_confirmed		无朗读句子高亮定位。

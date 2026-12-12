@@ -183,6 +183,13 @@
                                              PlaceholderText="{local:UiString '搜索分支'}"
                                              AutomationProperties.Name="{local:UiString '搜索分支'}"
                                              Text="{Binding DetailsBranchSearch, Mode=TwoWay}" />
+                                    <Button x:Name="CreateDetailsLocalBranchButton" Classes="ghost row"
+                                            IsVisible="{Binding CanCreateDetailsLocalBranch}" Click="CreateLocalBranchClick"
+                                            Content="{Binding DetailsNewBranchLabel}"
+                                            AutomationProperties.Name="{Binding DetailsNewBranchLabel}"
+                                            ToolTip.Tip="{Binding DetailsNewBranchLabel}" HorizontalAlignment="Stretch" />
+                                    <TextBlock Classes="muted" Margin="8,2" TextWrapping="Wrap"
+                                               Text="{Binding DetailsGitFeedback}" IsVisible="{Binding !!DetailsGitFeedback}"/>
                                     <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding VisibleDetailsBranches}">
                                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">

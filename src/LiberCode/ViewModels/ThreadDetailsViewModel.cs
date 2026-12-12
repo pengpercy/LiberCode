@@ -59,6 +59,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches), nameof(VisibleDetailsRemoteBranches), nameof(HasVisibleDetailsRemoteBranches))]
     private string _detailsBranchSearch = "";
+    partial void OnDetailsBranchSearchChanged(string value) => NotifyDetailsBranchCreation();
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest))]
     private PullRequestItemViewModel? _currentDetailsBranchPullRequest;
     public bool HasCurrentDetailsBranchPullRequest => CurrentDetailsBranchPullRequest is not null;
@@ -75,6 +76,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
     private string _detailsBranchName = "main";
+    partial void OnDetailsBranchNameChanged(string value) => NotifyDetailsBranchCreation();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay))]
@@ -88,6 +90,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
     private bool _isDetailsGitAvailable;
+    partial void OnIsDetailsGitAvailableChanged(bool value) => NotifyDetailsBranchCreation();
 
     [ObservableProperty]
     private string _detailsCompareRefLabel = "";
@@ -431,6 +434,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisibleDetailsBranches));
         OnPropertyChanged(nameof(VisibleDetailsRemoteBranches));
         OnPropertyChanged(nameof(HasVisibleDetailsRemoteBranches));
+        NotifyDetailsBranchCreation();
     }
 
     private static string? DescribeShipping(GitShippingBranchSnapshot snapshot, bool exactMergedTip)

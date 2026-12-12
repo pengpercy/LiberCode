@@ -442,6 +442,11 @@ if (only == "native-file-tree-search-projection")
     ChatControlChecks.NativeFileTreeSearchProjection();
     return 0;
 }
+if (only == "native-create-local-branch")
+{
+    ChatControlChecks.NativeCreateBranch();
+    return 0;
+}
 if (only == "native-inspector-find-routing")
 {
     ChatControlChecks.NativeInspectorFindRouting();
