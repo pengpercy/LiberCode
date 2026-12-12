@@ -6,6 +6,19 @@ public sealed partial class ThreadSearchQuery
 {
     public bool HasPaletteTerms => _words.Length > 0;
 
+    public string PalettePickKey
+    {
+        get
+        {
+            var key = _phrase.ToUpperInvariant();
+            if (key.Length <= 32) return key;
+            return key[..(char.IsHighSurrogate(key[31]) ? 31 : 32)].TrimEnd();
+        }
+    }
+
+    public bool IsPaletteWholeName(string text) =>
+        _phrase.Length > 0 && Comparison.Compare(_phrase, Normalize(BoundPaletteText(text)), Fold) == 0;
+
     /// <summary>Ranks one displayed palette term; words from unrelated labels are not pooled.</summary>
     public int ScorePaletteTerm(string text)
     {

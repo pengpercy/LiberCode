@@ -832,6 +832,7 @@ public sealed class CodexLiveAppServerTests
             var terminal = Assert.Single(events, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
             Assert.Equal(ProviderStreamEventKind.Error, terminal.Kind);
             Assert.Equal(acknowledged, terminal.ExplicitCodexStopConfirmed);
+            if (acknowledged) Assert.Equal("turn-1", terminal.NativeTurnId);
         }
         finally
         {
@@ -873,6 +874,61 @@ public sealed class CodexLiveAppServerTests
         static bool IsInterrupt(JsonElement frame) => Method(frame) == "turn/interrupt";
     }
 
+    [Theory]
+    [InlineData("before")]
+    [InlineData("during")]
+    public async Task ProjectsOnlyExactThreadMcpStartupFailuresWithoutStartingLogin(string timing)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        File.WriteAllText(Path.Combine(fixture.Root, "mcp-startup-timing"), timing);
+        using var driver = new CodexCliDriver();
+        var events = await fixture.RunAsync(driver, fixture.Request("mcp-startup-owner", "use example_mcp") with { Orchestrator = null });
+        Assert.Contains(events, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity && evt.Text == "native-fixture");
+        Assert.Single(events, evt => evt.Kind == ProviderStreamEventKind.Completed);
+        var notices = events.Where(evt => evt.CodexMcpStartup is not null).ToArray();
+        Assert.Equal(new[] { new CodexMcpStartupNotice("example_mcp", false), new CodexMcpStartupNotice("login_mcp", true) },
+            notices.Select(evt => evt.CodexMcpStartup!));
+        Assert.Equal(new[] { "MCP server example_mcp failed to start", "MCP server login_mcp failed to start" },
+            notices.Select(evt => evt.Text));
+        Assert.All(events, evt => Assert.DoesNotContain("UNTRUSTED-FIXTURE", evt.Text + evt.Detail, StringComparison.Ordinal));
+        var calls = fixture.Frames().Select(Method).ToArray();
+        Assert.Single(calls, method => method == "turn/start");
+        Assert.DoesNotContain(calls, method => method?.Contains("login", StringComparison.OrdinalIgnoreCase) == true);
+        Assert.Single(fixture.Pids());
+    }
+
+    [Fact]
+    public async Task CompletedTurnKeepsOneAsynchronousMessageQuestionWithoutChangingUsage()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        File.WriteAllText(Path.Combine(fixture.Root, "async-message-question"), "");
+        using var driver = new CodexCliDriver();
+        var stream = await fixture.RunAsync(driver, fixture.Request("async-question-owner", "unused") with { Orchestrator = null });
+        var identity = Assert.Single(stream, evt => evt.Kind == ProviderStreamEventKind.SessionIdentity);
+        Assert.Equal("native-fixture", identity.Text);
+        Assert.Equal("turn-1", identity.NativeTurnId);
+        var terminal = Assert.Single(stream, evt => evt.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
+        Assert.Equal(ProviderStreamEventKind.Completed, terminal.Kind);
+        var counts = new CodexTokenCounts(10, 2, 5, 1);
+        Assert.Equal(new CodexTurnUsage(counts, counts, counts, 200_000, true), terminal.CodexUsage);
+        var questionEvents = stream.Where(evt => evt.Kind == ProviderStreamEventKind.CodexAsyncQuestion).ToArray();
+        Assert.True(questionEvents.Length == 1, "the finished native turn keeps exactly one owned asynchronous message choice");
+        var observed = questionEvents[0];
+        Assert.DoesNotContain(stream, evt => evt.Kind is ProviderStreamEventKind.TextDelta or ProviderStreamEventKind.UserQuestionRequired);
+        Assert.True(stream.IndexOf(identity) < stream.IndexOf(observed) && stream.IndexOf(observed) < stream.IndexOf(terminal));
+        var question = Assert.IsType<CodexAsyncQuestion>(observed.CodexAsyncQuestion);
+        Assert.Equal(("native-fixture", "turn-1", "async-question-item"), (question.NativeThreadId, question.NativeTurnId, question.NativeItemId));
+        var choice = Assert.Single(question.Questions);
+        Assert.Equal("Which branch?", choice.Title);
+        Assert.Equal(new[] { "main", "dev" }, choice.Options);
+        var frames = fixture.Frames();
+        Assert.All(frames, frame => Assert.True(frame.TryGetProperty("method", out _), "no response is written for the async offer"));
+        Assert.Equal(new[] { "initialize", "initialized", "thread/start", "turn/start" }, frames.Select(Method));
+        Assert.Single(fixture.Pids());
+    }
+
     private static string? Method(JsonElement frame) => frame.GetProperty("method").GetString();
     private static string[] BridgeArgs(JsonElement frame) =>
         frame.GetProperty("params").GetProperty("config").GetProperty("mcp_servers.libercode").GetProperty("args")
@@ -887,6 +943,48 @@ public sealed class CodexLiveAppServerTests
             await process.WaitForExitAsync(timeout.Token);
         }
         catch (ArgumentException) { } // Already reaped.
+    }
+
+    [Fact]
+    public async Task ReverseFileApprovalsDescribeOnlyTheirOwnExactPatch()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        using var fixture = await Fixture.CreateAsync();
+        await File.WriteAllTextAsync(Path.Combine(fixture.Root, "reverse-file-approvals"), "");
+        using var driver = new CodexCliDriver();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var seen = new List<string>();
+        var terminal = new List<ProviderStreamEvent>();
+
+        await foreach (var item in driver.ExecuteTurnAsync(
+            fixture.Request("owner-file-approval", "bridge-file-approval"), deadline.Token))
+        {
+            if (item.Kind == ProviderStreamEventKind.ApprovalRequired)
+            {
+                var approval = Assert.IsType<ProviderApproval>(item.Approval);
+                Assert.Equal("Codex · File change", approval.Tool);
+                seen.Add(approval.Action);
+                // The inert process only records the response; it never changes a project file.
+                Assert.True(approval.TryDecide(seen.Count == 1 ? ProviderApprovalDecision.Deny : ProviderApprovalDecision.AllowOnce));
+            }
+            if (item.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error)
+                terminal.Add(item);
+        }
+
+        Assert.Equal(ProviderStreamEventKind.Completed, Assert.Single(terminal).Kind);
+        var replies = File.ReadAllLines(Path.Combine(fixture.Root, "file-approval-replies")).Select(line =>
+        {
+            using var json = JsonDocument.Parse(line);
+            var frame = json.RootElement;
+            return (frame.GetProperty("id").GetInt32(), frame.GetProperty("result").GetProperty("decision").GetString());
+        }).ToArray();
+        Assert.Collection(replies, first => Assert.Equal((0, "decline"), first), second => Assert.Equal((1, "accept"), second));
+        Assert.Equal(new[]
+        {
+            "update /w/b.ts",
+            "add /w/a.ts\nupdate /w/c.ts -> /w/d.ts\ndelete /w/e.ts"
+        }, seen);
     }
 
     private sealed class Fixture(DirectoryInfo directory, string executable) : IDisposable
@@ -924,12 +1022,21 @@ public sealed class CodexLiveAppServerTests
             {
                 var executable = Path.Combine(root.FullName, "codex-free-fixture");
                 await File.WriteAllTextAsync(Path.Combine(root.FullName, "version"), version);
-                await File.WriteAllTextAsync(executable, """
+                await ExecutableFixture.WriteAsync(executable, """
                     #!/bin/sh
                     printf '%s\n' "$$" >> "$CODEX_HOME/pids"
                     printf '%s\n' "$@" >> "$CODEX_HOME/argv"
                     version=$(cat "$CODEX_HOME/version")
                     turn=0
+                    mcp_timing=
+                    if [ -f "$CODEX_HOME/mcp-startup-timing" ]; then mcp_timing=$(cat "$CODEX_HOME/mcp-startup-timing"); fi
+                    emit_mcp_startup() {
+                      printf '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"%s","name":"example_mcp","status":"starting","error":null,"failureReason":null}}\n' "$native"
+                      printf '%s\n' '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"other-native","name":"foreign_mcp","status":"failed","error":"UNTRUSTED-FIXTURE"}}'
+                      printf '%s\n' '{"method":"mcpServer/startupStatus/updated","params":{"name":"unscoped_mcp","status":"failed","error":"UNTRUSTED-FIXTURE"}}'
+                      printf '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"%s","name":"example_mcp","status":"failed","error":"UNTRUSTED-FIXTURE handshake failed","failureReason":null}}\n' "$native"
+                      printf '{"method":"mcpServer/startupStatus/updated","params":{"threadId":"%s","name":"login_mcp","status":"failed","error":"The login_mcp MCP server is not logged in. Run `codex mcp login login_mcp`.","failureReason":null}}\n' "$native"
+                    }
                     wait_marker() {
                       tries=0
                       until [ -f "$CODEX_HOME/$1" ]; do
@@ -948,6 +1055,7 @@ public sealed class CodexLiveAppServerTests
                         *'"method":"thread/start"'*|*'"method":"thread/resume"'*)
                           native=native-fixture
                           if [ -f "$CODEX_HOME/native-id" ]; then native=$(cat "$CODEX_HOME/native-id"); fi
+                          [ "$mcp_timing" != before ] || emit_mcp_startup
                           printf '{"id":%s,"result":{"thread":{"id":"%s"}}}\n' "$id" "$native" ;;
                         *'"method":"thread/compact/start"'*)
                           printf '%s\n' '{"method":"turn/started","params":{"threadId":"foreign-fixture","turn":{"id":"foreign-turn"}}}'
@@ -968,6 +1076,55 @@ public sealed class CodexLiveAppServerTests
                           printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"interrupted"}}}\n' "$native" "$turn" ;;
                         *'"method":"turn/start"'*)
                           turn=$((turn + 1))
+                          if [ -f "$CODEX_HOME/reverse-file-approvals" ]; then
+                            printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            emit_patch() {
+                              printf '{"method":"item/%s","params":{"threadId":"%s","turnId":"%s","item":{"type":"fileChange","id":"%s","changes":%s}}}\n' "$1" "$2" "$3" "$4" "$5"
+                            }
+                            issue_approval() {
+                              printf '{"id":%s,"method":"item/fileChange/requestApproval","params":{"threadId":"%s","turnId":"turn-%s","itemId":"%s","startedAtMs":2,"reason":null,"grantRoot":null}}\n' "$1" "$native" "$turn" "$2"
+                              IFS= read -r reply || exit 81
+                              printf '%s\n' "$reply" >> "$CODEX_HOME/file-approval-replies"
+                            }
+                            patch_a='[{"path":"/w/c.ts","kind":{"type":"update","move_path":"/w/d.ts"},"diff":"@@"},{"path":"/w/e.ts","kind":{"type":"delete"},"diff":"gone"},{"path":"/w/a.ts","kind":{"type":"add"},"diff":"export {};"}]'
+                            patch_b='[{"path":"/w/b.ts","kind":{"type":"update","move_path":null},"diff":"@@"}]'
+                            foreign='[{"path":"/w/FOREIGN-MUST-NOT-APPEAR.ts","kind":{"type":"delete"},"diff":"ignored"}]'
+                            emit_patch started "$native" "turn-$turn" patch-a "$patch_a"
+                            emit_patch started "$native" "turn-$turn" patch-b "$patch_b"
+                            emit_patch started foreign-native "turn-$turn" patch-a "$foreign"
+                            emit_patch started "$native" foreign-turn patch-b "$foreign"
+                            issue_approval 0 patch-b
+                            emit_patch completed "$native" "turn-$turn" patch-b "$patch_b"
+                            issue_approval 1 patch-a
+                            emit_patch completed "$native" "turn-$turn" patch-a "$patch_a"
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn"
+                            continue
+                          fi
+                          if [ -f "$CODEX_HOME/async-message-question" ]; then
+                            printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            emit_async_question() {
+                              printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"%s","item":{"type":"agentMessage","id":"async-question-item","text":"Which branch?","delivery":"async","questions":[{"title":"Which branch?","options":["main","dev"]}]}}}\n' "$1" "$2"
+                            }
+                            printf '{"id":42,"method":"item/completed","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"agentMessage","id":"not-a-request","text":"No response","delivery":"async","questions":[{"title":"Ignored","options":["main"]}]}}}\n' "$native" "$turn"
+                            printf '{"method":"item/completed","params":{"threadId":"%s","turnId":"turn-%s","item":{"type":"agentMessage","id":"async-question-item","text":"MALFORMED-SENTINEL","delivery":"async","questions":{"title":"Malformed"}}}}\n' "$native" "$turn"
+                            emit_async_question foreign-native "turn-$turn"
+                            emit_async_question "$native" foreign-turn
+                            emit_async_question "$native" "turn-$turn"
+                            emit_async_question "$native" "turn-$turn"
+                            counts='{"totalTokens":15,"inputTokens":10,"cachedInputTokens":2,"outputTokens":5,"reasoningOutputTokens":1}'
+                            printf '{"method":"thread/tokenUsage/updated","params":{"threadId":"%s","turnId":"turn-%s","tokenUsage":{"total":%s,"last":%s,"modelContextWindow":200000}}}\n' "$native" "$turn" "$counts" "$counts"
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn"
+                            continue
+                          fi
+                          if [ -n "$mcp_timing" ]; then
+                            printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$id" "$turn"
+                            printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"inProgress"}}}\n' "$native" "$turn"
+                            [ "$mcp_timing" != during ] || emit_mcp_startup
+                            printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"turn-%s","status":"completed"}}}\n' "$native" "$turn"
+                            continue
+                          fi
                           if [ -f "$CODEX_HOME/queued-stop" ]; then
                             printf '{"id":%s,"result":{"turn":{"id":"turn-%s","status":"inProgress","startedAt":null}}}\n' "$id" "$turn"
                             wait_marker stop-requested
@@ -1078,8 +1235,6 @@ public sealed class CodexLiveAppServerTests
                       esac
                     done
                     """ + "\n");
-                if (!OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 return new(root, executable);
             }
             catch

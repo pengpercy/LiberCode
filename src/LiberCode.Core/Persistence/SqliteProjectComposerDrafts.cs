@@ -2,6 +2,38 @@ namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
 {
+    public IReadOnlyDictionary<string, ProjectDraftSidebarSnapshot> ReadProjectDraftSidebarPreviews(
+        IEnumerable<string> visibleProjectIds, string unreadableQuoteLabel)
+    {
+        var ids = visibleProjectIds.Distinct(StringComparer.Ordinal).ToArray();
+        var result = new Dictionary<string, ProjectDraftSidebarSnapshot>(StringComparer.Ordinal);
+        if (ids.Length == 0) return result;
+        using var conn = OpenConnection();
+        foreach (var chunk in ids.Chunk(128))
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandTimeout = 1;
+            var arguments = string.Join(", ", chunk.Select((id, index) =>
+            {
+                var key = "$project" + index;
+                cmd.Parameters.AddWithValue(key, id);
+                return key;
+            }));
+            cmd.CommandText = $"""
+                SELECT project_id, COALESCE(draft_id, revision), revision, substr(body, 1, $limit)
+                FROM project_composer_drafts WHERE project_id IN ({arguments}) AND
+                    (body <> '' OR CASE WHEN json_valid(attachments_json)
+                        THEN json_array_length(attachments_json) > 0 ELSE 0 END);
+                """;
+            cmd.Parameters.AddWithValue("$limit", ProjectDraftSidebarPreview.MaximumInput);
+            using var rows = cmd.ExecuteReader();
+            while (rows.Read())
+                result.Add(rows.GetString(0), new(rows.GetString(1), rows.GetString(2),
+                    ProjectDraftSidebarPreview.Format(rows.GetString(3), unreadableQuoteLabel)));
+        }
+        return result;
+    }
+
     public Dictionary<string, string> ReadProjectComposerDraftLocations()
     {
         using var conn = OpenConnection();

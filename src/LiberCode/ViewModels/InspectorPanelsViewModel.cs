@@ -118,6 +118,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     }
 
     public PullRequestDetail Model { get; }
+    public bool OffersDetailsChecksDraft { get; init; }
     public int Number => Model.Number;
     public string NumberLabel => $"#{Model.Number}";
     public string Title => Model.Title;
@@ -151,6 +152,10 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public IReadOnlyList<string> Labels => Model.Labels ?? [];
     public IReadOnlyList<PullRequestCheckItem> Checks => Model.Checks ?? [];
     public IReadOnlyList<PullRequestCommentItem> Comments => Model.Comments ?? [];
+    public IReadOnlyList<string> ReviewVerdictLabels => (Model.ReviewVerdicts ?? []).Select(review =>
+        $"{(review.Reviewer.Length == 0 ? UiText.T("已删除的审查者") : review.Reviewer)} · " +
+        UiText.T(review.Approved ? "已批准" : "要求修改")).ToArray();
+    public bool HasReviewVerdicts => Model.ReviewVerdicts is { Count: > 0 };
     public string ReviewersSummary => Reviewers.Count == 0 ? UiText.T("无") : string.Join(", ", Reviewers);
     public string LabelsSummary => Labels.Count == 0 ? UiText.T("无") : string.Join(", ", Labels);
     public bool HasChecks => Checks.Count > 0;
@@ -274,6 +279,7 @@ public sealed partial class MainWindowViewModel
             previous.Remote == scope.Remote && previous.Archived == scope.Archived)
             return;
 
+        InvalidateOpenPullRequestLocalBranch();
         _richPullRequestScope = scope;
         _showingOfflinePullRequestList = false;
         SelectedPullRequest = null;
@@ -380,6 +386,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
         RefreshInspectorTabs();
     }
@@ -501,8 +508,10 @@ public sealed partial class MainWindowViewModel
             CloseInspectorTab(tab);
     }
 
-    private async Task LoadStructuredDiffAsync(string root, int request, GitDiffBaseReference? basis, CancellationToken cancelled)
+    private async Task LoadStructuredDiffAsync(string root, int request,
+        Func<CancellationToken, Task<GitDiffBaseReference?>> readBasis, CancellationToken cancelled)
     {
+        GitDiffBaseReference? basis = null;
         Dispatcher.UIThread.Post(() =>
         {
             if (!cancelled.IsCancellationRequested && request == _workspaceRequest) IsDiffLoading = true;
@@ -517,42 +526,62 @@ public sealed partial class MainWindowViewModel
             }
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancelled);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            // Resolving a configured base is part of the request. A vanished
+            // checkout must reach the same unavailable projection even when
+            // it is lost before that configuration probe can start Git.
+            basis = await readBasis(timeout.Token);
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
-            var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, timeout.Token);
-            var entries = snapshot.Entries;
-            var needsCheckoutRoot = entries.Any(e => e.Status != "D" && !e.PathIsWorkingDirectoryRelative) ||
-                snapshot.BaselineObject is not null && entries.Any(e => !e.IsGitLink && e.Status is "A" or "D");
-            var checkoutRoot = needsCheckoutRoot ? await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token) : null;
-            var totalAdded = entries.Sum(e => e.AddedLines);
-            var totalRemoved = entries.Sum(e => e.RemovedLines);
+            var checkoutRoot = await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token);
+            GitWorkspaceFileDiffSnapshot? trackedFrame = null;
+            try
+            {
+                var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, tracked =>
+                {
+                    trackedFrame = tracked;
+                    Dispatcher.UIThread.Post(() => Publish(tracked, scanPending: true));
+                }, timeout.Token);
+                Dispatcher.UIThread.Post(() => Publish(snapshot, scanPending: false));
+            }
+            catch (OperationCanceledException) when (!cancelled.IsCancellationRequested &&
+                timeout.IsCancellationRequested && trackedFrame is { } partial && Directory.Exists(root))
+            {
+                Dispatcher.UIThread.Post(() => Publish(partial, scanPending: false));
+            }
 
-            Dispatcher.UIThread.Post(() =>
+            void Publish(GitWorkspaceFileDiffSnapshot frame, bool scanPending)
             {
                 if (cancelled.IsCancellationRequested || request != _workspaceRequest) return;
-                IsDiffLoading = false;
-                if (!snapshot.IsAvailable)
+                if (!frame.IsAvailable)
                 {
                     PublishUnavailable();
                     return;
                 }
-                DiffCompareRef = snapshot.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
-                DiffTotalAddedLabel = FormatDiffCount("+", totalAdded);
-                DiffTotalRemovedLabel = FormatDiffCount("-", totalRemoved);
-                _diffRowsRequest = request;
-                SetBranchHistoryScope(root, request, branch, basis?.FullName, snapshot.BaselineObject);
-                var rowIdentity = snapshot.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
-                ApplyInspectorDiffRows(root, rowIdentity, entries, checkoutRoot, snapshot.BaselineObject);
-                var status = new List<string>(3);
-                if (snapshot.OmitsUntrackedFilesAtLimit)
+                IsDiffLoading = scanPending;
+                DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
+                DiffTotalAddedLabel = FormatDiffCount("+", frame.Entries.Sum(e => e.AddedLines));
+                DiffTotalRemovedLabel = FormatDiffCount("-", frame.Entries.Sum(e => e.RemovedLines));
+                // Tracked rows are readable, but only a completed scan releases
+                // file operations tied to the current full review snapshot.
+                if (!frame.IsIncomplete)
+                {
+                    _diffRowsRequest = request;
+                    SetBranchHistoryScope(root, request, branch, basis?.FullName, frame.BaselineObject);
+                }
+                var rowIdentity = frame.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
+                ApplyInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject);
+                var status = new List<string>(4);
+                if (frame.IsIncomplete)
+                    status.Add(UiText.T(scanPending ? "未跟踪文件仍在扫描。" : "未能完成未跟踪文件扫描。"));
+                if (frame.OmitsUntrackedFilesAtLimit)
                     status.Add(UiText.T("已达到未跟踪文件的显示上限，部分文件未显示。"));
-                if (snapshot.OmitsOversizedUntracked)
+                if (frame.OmitsOversizedUntracked)
                     status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
-                if (snapshot.OmitsDisplayedLines)
+                if (frame.OmitsDisplayedLines)
                     status.Add(UiText.T("差异预览已达到行数上限，显示的改动不完整。"));
-                if (status.Count == 0 && entries.Count == 0)
+                if (status.Count == 0 && frame.Entries.Count == 0)
                     status.Add(UiText.T("工作区暂无改动。"));
                 InspectorWorkspaceStatus = string.Join(" ", status);
-            });
+            }
         }
         catch (OperationCanceledException) when (cancelled.IsCancellationRequested) { }
         catch (Exception)
@@ -580,7 +609,7 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root);
+            var (prs, error, verifiedRepository) = await _inspectorGitHub.GetRecentPullRequestSnapshotAsync(root, includeLocalCheckoutEvidence: true, includeReviewVerdicts: true);
             Dispatcher.UIThread.Post(() =>
             {
                 if (request != _workspaceRequest) return;

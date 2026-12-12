@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
@@ -195,6 +196,7 @@ public sealed partial class SqliteOrchestrationEngine
             conn.DefaultTimeout = 1;
             using var tx = conn.BeginTransaction(deferred: false);
             if (LoadThreadInternal(conn, tx, threadId) is not { } thread) return ComposerQueueClaim.Unavailable;
+            if (HasProviderStartupFence(conn, tx, threadId)) return ComposerQueueClaim.BlockedByPriorClaim;
             using var read = conn.CreateCommand();
             read.Transaction = tx;
             read.CommandText = """
@@ -333,11 +335,67 @@ public sealed partial class SqliteOrchestrationEngine
         return true;
     }
 
+    public bool MatchesUnclaimedComposerPromptForEdit(StoredComposerPrompt expected)
+    {
+        if (expected.Id == Guid.Empty || expected.Claimed) return false;
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT q.payload_json
+            FROM composer_queue q JOIN threads t ON t.thread_id = q.thread_id
+            WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 0
+              AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id);
+            """;
+        cmd.Parameters.AddWithValue("$thread", expected.ThreadId);
+        cmd.Parameters.AddWithValue("$id", expected.Id.ToString("N"));
+        return cmd.ExecuteScalar() is string payload &&
+            DecodeComposerPrompt(payload, expected.ThreadId, expected.Id) is { } content &&
+            SameComposerPromptContent(content, expected);
+    }
+
     private static bool SameComposerPromptContent(StoredComposerPrompt stored, StoredComposerPrompt expected) =>
         stored.Text == expected.Text && stored.Selection == expected.Selection &&
         stored.RuntimeCeiling == expected.RuntimeCeiling && stored.InteractionCeiling == expected.InteractionCeiling &&
         stored.ReplyTurnId == expected.ReplyTurnId &&
         (stored.Attachments ?? []).SequenceEqual(expected.Attachments ?? []);
+
+    /// <summary>Recovers a parked edit only for a still-claimed exact queue submission, never over another draft.</summary>
+    public bool TryRecoverStartedQueueEdit(StoredComposerPrompt expected, string body)
+    {
+        if (expected.Id == Guid.Empty || expected.ReplyTurnId is not null || expected.Attachments is { Length: > 0 } ||
+            string.IsNullOrWhiteSpace(body) || body == expected.Text || StoredComposerPrompt.RequiresCommandReview(body.TrimStart()) ||
+            !ComposerSubmissionValidator.ValidateProviderTurn(body).CanDispatch)
+            return false;
+
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = """
+            SELECT q.payload_json FROM composer_queue q JOIN threads t ON t.thread_id = q.thread_id
+            WHERE q.thread_id = $thread AND q.prompt_id = $id AND q.claimed = 1
+              AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = q.prompt_id)
+              AND NOT EXISTS (SELECT 1 FROM thread_ui_state u WHERE u.thread_id = q.thread_id AND u.is_archived = 1);
+            """;
+        cmd.Parameters.AddWithValue("$thread", expected.ThreadId);
+        cmd.Parameters.AddWithValue("$id", expected.Id.ToString("N"));
+        if (cmd.ExecuteScalar() is not string payload ||
+            DecodeComposerPrompt(payload, expected.ThreadId, expected.Id) is not { } original ||
+            !SameComposerPromptContent(original, expected))
+            return false;
+
+        cmd.CommandText = """
+            INSERT INTO composer_drafts (thread_id, body)
+            VALUES ($thread, $body) ON CONFLICT (thread_id) DO NOTHING;
+            """;
+        cmd.Parameters.AddWithValue("$body", body);
+        var inserted = cmd.ExecuteNonQuery() == 1;
+        tx.Commit();
+        return inserted;
+    }
 
     public bool ReorderComposerQueue(string threadId, IReadOnlyList<ComposerQueuePosition> order)
     {

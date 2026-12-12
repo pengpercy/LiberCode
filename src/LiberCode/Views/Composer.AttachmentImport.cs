@@ -3,6 +3,9 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -87,10 +90,49 @@ public partial class Composer
         await workspace.PrepareComposerAttachmentAsync(import, UiText.T(name), buffer);
     }
 
+    private static bool HasFileMentionDrag(IDataTransfer data) => data.Formats.Contains(RightPanelTabs.FileMentionTransferFormat);
+
+    private static MainWindowViewModel.FileMentionDrag? MatchFileMentionDrop(MainWindowViewModel workspace, IDataTransfer data)
+    {
+        if (!workspace.IsFileMentionDragActive) return null;
+        return workspace.MatchFileMentionDrag(data.TryGetValue(RightPanelTabs.FileMentionGrantFormat),
+            data.TryGetValue(RightPanelTabs.FileMentionTransferFormat));
+    }
+
+    private async Task InsertFileMentionDropAsync(MainWindowViewModel workspace, MainWindowViewModel.FileMentionDrag drag)
+    {
+        // Receipt is consumed even if this draft changes before file verification completes.
+        workspace.EndFileMentionDrag(drag);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try
+        {
+            if (!CanApplyStructuredEdit() ||
+                await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(drag.Path, drag.Root, [drag.Root], deadline.Token) is null ||
+                !this.IsAttachedToVisualTree() || !ReferenceEquals(DataContext, workspace) ||
+                !workspace.OwnsFileMentionDrag(drag) || !CanApplyStructuredEdit()) return;
+            var text = MessageInput.Text ?? "";
+            var separator = text.Length == 0 || char.IsWhiteSpace(text[^1]) ? "" : " ";
+            var insertion = separator + drag.Markdown + " ";
+            if ((long)text.Length + insertion.Length > ComposerSubmissionValidator.ProviderTurnLimit) return;
+            var end = text.Length + insertion.Length;
+            ApplyMarkdownEdit(text.Length, text.Length, insertion, end, end);
+        }
+        catch (OperationCanceledException) { }
+    }
+
     private static bool HasDropAttachment(IDataTransfer data) => data.Formats.Contains(DataFormat.File) || data.Formats.Contains(DataFormat.Bitmap);
 
     private void DragOverComposer(object? sender, DragEventArgs args)
     {
+        if (HasFileMentionDrag(args.DataTransfer))
+        {
+            var owns = DataContext is MainWindowViewModel owner && MatchFileMentionDrop(owner, args.DataTransfer) is not null &&
+                CanApplyStructuredEdit();
+            InputCard.Classes.Set("attachmentDrop", owns);
+            args.DragEffects = owns ? DragDropEffects.Move : DragDropEffects.None;
+            args.Handled = true;
+            return;
+        }
         var acceptsDrop = HasDropAttachment(args.DataTransfer) &&
             DataContext is MainWindowViewModel { IsAttachmentImporting: false };
         InputCard.Classes.Set("attachmentDrop", acceptsDrop);
@@ -102,6 +144,18 @@ public partial class Composer
     private async void DropIntoComposer(object? sender, DragEventArgs args)
     {
         InputCard.Classes.Set("attachmentDrop", false);
+        if (HasFileMentionDrag(args.DataTransfer))
+        {
+            args.Handled = true;
+            if (DataContext is MainWindowViewModel owner && MatchFileMentionDrop(owner, args.DataTransfer) is { } drag &&
+                CanApplyStructuredEdit())
+            {
+                args.DragEffects = DragDropEffects.Move;
+                await InsertFileMentionDropAsync(owner, drag);
+            }
+            else args.DragEffects = DragDropEffects.None;
+            return;
+        }
         if (DataContext is not MainWindowViewModel workspace || !HasDropAttachment(args.DataTransfer) ||
             workspace.BeginComposerImport() is not { } import) return;
         args.Handled = true;

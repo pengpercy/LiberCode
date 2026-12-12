@@ -104,7 +104,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         // records. The worker owns one scheduled attempt, not desktop recovery.
         var communication = scheduledWorker ? new InMemoryOrchestrationEngine() : engine;
         _threadMailbox = new ThreadMailbox(communication);
-        _delegations = new DelegationCoordinator(communication, ExecuteDelegatedAsync, IsImportedPreview ? snapshot?.Agents : null);
+        _delegations = new DelegationCoordinator(communication, ExecuteDelegatedAsync,
+            IsImportedPreview ? snapshot?.Agents : null, IsImportedPreview ? null : _managedWorktrees);
         if (!scheduledWorker) _delegations.TaskChanged += AgentTaskChanged;
         var catalog = BuiltInProviderCatalog.GetDefaultInstances();
         var providerData = staticPreview
@@ -127,6 +128,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
         var projectOrderStore = PersistentEngine;
+        Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
+            projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
         InitializeNewThreadProjectPickerOrder();
@@ -285,6 +288,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
+        OnPropertyChanged(nameof(HasNativeThreadStash));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
             NotifyDetailsEditorScopeChanged();
@@ -296,6 +300,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             DismissComposerSuggestions();
             _suggestionText = null;
             _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
+            SuspendQueuedPromptEdit(oldValue?.ThreadId);
             RestoreComposerDraft(oldValue?.ThreadId ?? ProjectDraftId, newValue?.ThreadId ?? ProjectDraftId);
 
             foreach (var turn in ActiveTurns)
@@ -311,6 +316,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             if (newValue is null && IsModelPickerOpen) RefreshPicker();
             RefreshSidebarAfterSelection();
             NotifyQueue();
+            TryResumeQueuedPromptEdit();
             ResetAgentPages();
             RefreshAgentRuns();
         }

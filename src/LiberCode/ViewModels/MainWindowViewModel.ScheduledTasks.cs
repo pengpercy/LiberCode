@@ -428,6 +428,7 @@ public sealed partial class MainWindowViewModel
                 new ComposerSubmission(task.Prompt, [], selection.InstanceId, [], RuntimeCeiling: RuntimeMode.ApprovalRequired)
                 {
                     SuppressAutomaticContinuation = true, SuppressAutomaticWorkspaceRestore = true,
+                    ScheduledPrompt = new(baseline.Definition.TaskId, task.Title, project.Id),
                     IsUnattendedSchedule = background,
                     IsWebhookSchedule = webhook is not null,
                     ConfirmUnattendedAdmission = background || webhook is not null ? RouteRemainsAuthorized : null

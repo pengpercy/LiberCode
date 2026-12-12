@@ -58,6 +58,7 @@ public sealed class VtScreenBuffer
     private int _altSavedCursorCol;
     private int _altSavedCursorRow;
     private bool _inAltScreen;
+    private int _dragSurface;
 
     private int _cols;
     private int _rows;
@@ -106,6 +107,7 @@ public sealed class VtScreenBuffer
         {
             if (cols == _cols && rows == _rows) return;
             resized = true;
+            _dragSurface++;
             _screen = ResizeScreen(_screen, rows, cols);
             if (_altSavedScreen is { } primary)
                 _altSavedScreen = ResizeScreen(primary, rows, cols);
@@ -169,6 +171,7 @@ public sealed class VtScreenBuffer
         lock (_sync)
         {
             _scrollback.Clear();
+            _dragSurface++;
             _screen = AllocateScreen(_rows, _cols);
             _cursorCol = 0;
             _cursorRow = 0;
@@ -177,10 +180,61 @@ public sealed class VtScreenBuffer
         Changed?.Invoke();
     }
 
-    public TerminalRenderSnapshot GetSnapshot(int scrollOffsetFromBottom)
+    public sealed class DragRowAnchor
+    {
+        internal DragRowAnchor(TerminalCell[] row, int surface)
+        {
+            Row = row;
+            Surface = surface;
+        }
+
+        internal TerminalCell[] Row { get; }
+        internal int Surface { get; }
+    }
+
+    public DragRowAnchor? CaptureDragRow(int visibleRow, int scrollOffsetFromBottom)
+    {
+        lock (_sync)
+            return DragVisibleSourceRow(visibleRow, scrollOffsetFromBottom) is { } row ? new(row, _dragSurface) : null;
+    }
+
+    public DragRowAnchor CaptureDragEndRow(int requestedRow, int scrollOffsetFromBottom, out int visibleRow)
     {
         lock (_sync)
         {
+            visibleRow = Math.Clamp(requestedRow, 0, _rows - 1);
+            return new(DragVisibleSourceRow(visibleRow, scrollOffsetFromBottom)!, _dragSurface);
+        }
+    }
+
+    public int? FindDragRow(DragRowAnchor anchor, int scrollOffsetFromBottom)
+    {
+        lock (_sync)
+        {
+            if (anchor.Surface != _dragSurface) return null;
+            for (var i = 0; i < _rows; i++)
+                if (ReferenceEquals(anchor.Row, DragVisibleSourceRow(i, scrollOffsetFromBottom))) return i;
+            return null;
+        }
+    }
+
+    private TerminalCell[]? DragVisibleSourceRow(int row, int scrollOffsetFromBottom)
+    {
+        if ((uint)row >= (uint)_rows) return null;
+        var scrollback = _inAltScreen ? 0 : _scrollback.Count;
+        var index = scrollback - Math.Clamp(scrollOffsetFromBottom, 0, scrollback) + row;
+        return index < scrollback ? _scrollback[index] : _screen[index - scrollback];
+    }
+
+    public TerminalRenderSnapshot GetSnapshot(int scrollOffsetFromBottom) =>
+        GetAlignedDragSnapshot(scrollOffsetFromBottom, null, null, out _, out _);
+
+    public TerminalRenderSnapshot GetAlignedDragSnapshot(int scrollOffsetFromBottom, DragRowAnchor? start, DragRowAnchor? end,
+        out int? startRow, out int? endRow)
+    {
+        lock (_sync)
+        {
+            startRow = endRow = null;
             var totalScrollback = _inAltScreen ? 0 : _scrollback.Count;
             var clampedOffset = Math.Clamp(scrollOffsetFromBottom, 0, totalScrollback);
             var lines = new TerminalCell[_rows][];
@@ -197,6 +251,8 @@ public sealed class VtScreenBuffer
                     source = screenRow >= 0 && screenRow < _rows ? _screen[screenRow] : CreateEmptyRow(_cols);
                 }
 
+                if (start is not null && start.Surface == _dragSurface && ReferenceEquals(start.Row, source)) startRow = r;
+                if (end is not null && end.Surface == _dragSurface && ReferenceEquals(end.Row, source)) endRow = r;
                 var copy = new TerminalCell[_cols];
                 Array.Copy(source, copy, Math.Min(source.Length, _cols));
                 for (var c = source.Length; c < _cols; c++)
@@ -216,9 +272,12 @@ public sealed class VtScreenBuffer
         => CaptureText(startRow, startCol, endRow, endCol, scrollOffsetFromBottom).Text;
 
     public (int LineStart, int LineEnd, string Text) CaptureText(int startRow, int startCol, int endRow, int endCol,
-        int scrollOffsetFromBottom)
+        int scrollOffsetFromBottom) =>
+        CaptureTextInSnapshot(GetSnapshot(scrollOffsetFromBottom), startRow, startCol, endRow, endCol, scrollOffsetFromBottom);
+
+    public static (int LineStart, int LineEnd, string Text) CaptureTextInSnapshot(TerminalRenderSnapshot snap,
+        int startRow, int startCol, int endRow, int endCol, int scrollOffsetFromBottom)
     {
-        var snap = GetSnapshot(scrollOffsetFromBottom);
         if (startRow > endRow || (startRow == endRow && startCol > endCol))
         {
             (startRow, endRow) = (endRow, startRow);
@@ -454,6 +513,7 @@ public sealed class VtScreenBuffer
                 _state = ParseState.Ground;
                 return;
             case 'c':
+                _dragSurface++;
                 _screen = AllocateScreen(_rows, _cols);
                 _cursorCol = 0;
                 _cursorRow = 0;
@@ -732,6 +792,7 @@ public sealed class VtScreenBuffer
     {
         if (enable && !_inAltScreen)
         {
+            _dragSurface++;
             _altSavedScreen = _screen;
             _altSavedCursorCol = _cursorCol;
             _altSavedCursorRow = _cursorRow;
@@ -742,6 +803,7 @@ public sealed class VtScreenBuffer
         }
         else if (!enable && _inAltScreen)
         {
+            _dragSurface++;
             _screen = _altSavedScreen ?? AllocateScreen(_rows, _cols);
             _altSavedScreen = null;
             _cursorCol = Math.Clamp(_altSavedCursorCol, 0, _cols - 1);
@@ -865,6 +927,7 @@ public sealed class VtScreenBuffer
                 break;
             case 2:
             case 3:
+                _dragSurface++;
                 if (mode == 3) _scrollback.Clear();
                 for (var r = 0; r < _rows; r++)
                     _screen[r] = CreateEmptyRow(_cols);

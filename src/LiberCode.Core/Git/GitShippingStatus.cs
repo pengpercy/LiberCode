@@ -4,10 +4,13 @@ namespace LiberCode.Core.Git;
 
 public sealed record GitShippingBranchSnapshot(string Branch, string Tip, string Remote, string DefaultBranch,
     string DefaultRef, string DefaultTip, int AheadOfDefault, GitTrackingBranchStatus? Tracking, bool? HasUpstream,
-    string? UpstreamRef = null)
+    string? UpstreamRef = null, string? OwnRemoteTip = null)
 {
     public bool CanLookUpBranchPullRequest => Branch == DefaultBranch ||
-        string.Equals(UpstreamRef, $"refs/remotes/{Remote}/{Branch}", StringComparison.Ordinal);
+        string.Equals(UpstreamRef, $"refs/remotes/{Remote}/{Branch}", StringComparison.Ordinal) ||
+        // A plain push can publish the feature's exact tip without changing
+        // the inherited default upstream. That is not a PR on the default.
+        UpstreamRef == DefaultRef && string.Equals(OwnRemoteTip, Tip, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed partial class GitWorkspaceService
@@ -34,24 +37,31 @@ public sealed partial class GitWorkspaceService
         if (count.ExitCode != 0 ||
             !int.TryParse(count.StdOut.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var ahead)) return null;
         var tracking = await GetTrackingBranchStatusAsync(directory, branch, token);
+        var localRef = "refs/heads/" + branch;
+        var ownRemoteRef = $"refs/remotes/{remote}/{branch}";
         var trackingState = await RunReadOnlyComparisonAsync(directory, ["for-each-ref",
-            "--format=%(refname)%09%(upstream)%09%(upstream:track,nobracket)", "refs/heads/" + branch], token);
+            "--format=%(refname)%09%(upstream)%09%(upstream:track,nobracket)%09%(objectname)%09%(symref)",
+            localRef, ownRemoteRef], token);
         bool? hasUpstream = null;
-        string? upstreamRef = null;
+        string? upstreamRef = null, ownRemoteTip = null;
         if (trackingState.ExitCode == 0)
         {
             foreach (var line in trackingState.StdOut.Split('\n'))
             {
                 var fields = line.TrimEnd('\r').Split('\t');
-                if (fields is not [var reference, var upstream, var state] || reference != "refs/heads/" + branch)
+                if (fields is not [var reference, var upstream, var state, var objectId, var symbolic])
                     continue;
-                if (upstream.Length > 0) upstreamRef = upstream;
-                if (upstream.Length == 0 || state == "gone") hasUpstream = false;
-                else if (tracking is { Ahead: not null, Behind: not null }) hasUpstream = true;
-                break;
+                if (reference == ownRemoteRef && symbolic.Length == 0 && IsFullObjectId(objectId) && objectId.Length == tip.Length)
+                    ownRemoteTip = objectId;
+                else if (reference == localRef)
+                {
+                    if (upstream.Length > 0) upstreamRef = upstream;
+                    if (upstream.Length == 0 || state == "gone") hasUpstream = false;
+                    else if (tracking is { Ahead: not null, Behind: not null }) hasUpstream = true;
+                }
             }
         }
-        return new(branch, tip, remote, defaultBranch, defaultRef, baseTip, ahead, tracking, hasUpstream, upstreamRef);
+        return new(branch, tip, remote, defaultBranch, defaultRef, baseTip, ahead, tracking, hasUpstream, upstreamRef, ownRemoteTip);
     }
 
     public async Task<bool> IsPastShippingTipAsync(string directory, string merged, string observedTip,

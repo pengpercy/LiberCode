@@ -12,9 +12,13 @@ namespace LiberCode.Views;
 
 public partial class ThreadDetails : UserControl
 {
+    private long _remoteEditorPathFlyoutVisit;
+
     public ThreadDetails()
     {
         InitializeComponent();
+        if (RemoteEditorPathButton.Flyout is { } remotePathFlyout)
+            remotePathFlyout.Opened += (_, _) => _remoteEditorPathFlyoutVisit++;
         if (EditorDropdownButton.Flyout is { } editorFlyout)
             editorFlyout.Opened += (_, _) =>
             {
@@ -54,6 +58,28 @@ public partial class ThreadDetails : UserControl
         if (sender is Button { Content: string editor } && DataContext is MainWindowViewModel workspace)
             workspace.SelectDetailsEditor(editor);
         EditorDropdownButton.Flyout?.Hide();
+    }
+
+    private async void OpenRemoteEditorPathClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button button || DataContext is not MainWindowViewModel workspace ||
+            RemoteEditorPathButton.Flyout is not Flyout { IsOpen: true, Content: StackPanel panel } flyout ||
+            panel.Children is not [TextBox path, ComboBox { SelectedItem: ComboBoxItem { Content: string editor } } choices,
+                Button submit, TextBlock feedback] || !ReferenceEquals(button, submit) || !button.IsEnabled ||
+            path.Text is not { Length: > 0 } requested) return;
+        var visit = _remoteEditorPathFlyoutVisit;
+        button.IsEnabled = path.IsEnabled = choices.IsEnabled = false;
+        feedback.IsVisible = false;
+        bool StillOwnsView() => visit == _remoteEditorPathFlyoutVisit && flyout.IsOpen && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace) &&
+            path.Text == requested && choices.SelectedItem is ComboBoxItem { Content: string current } && current == editor;
+        try
+        {
+            var opened = await workspace.TryOpenBoundRemoteEditorPathAsync(editor, requested, StillOwnsView);
+            if (!StillOwnsView()) return;
+            if (opened) flyout.Hide();
+            else feedback.IsVisible = true;
+        }
+        finally { button.IsEnabled = path.IsEnabled = choices.IsEnabled = true; }
     }
 
     private void SelectBranchClick(object? sender, RoutedEventArgs args)
@@ -109,6 +135,22 @@ public partial class ThreadDetails : UserControl
     }
 
     private async void RunGitResumeClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(false);
+    private async void RunGitPullRequestDraftPreviewClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEnabled: true } button || DataContext is not MainWindowViewModel workspace ||
+            PublicationOwner() is not { } owner) return;
+        GitActionsDropdownButton.Flyout?.Hide();
+        button.IsEnabled = false;
+        try
+        {
+            bool ViewMatches() => owner.IsVisible && ReferenceEquals(PublicationOwner(), owner) &&
+                ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible;
+            var draft = await workspace.ReadDetailsPullRequestDraftPreviewAsync(ViewMatches);
+            if (draft is not null && ViewMatches()) await PreviewDialog.ShowLocalPullRequestDraftAsync(owner, draft);
+        }
+        finally { button.IsEnabled = true; }
+    }
+
     private async void RunGitPullRequestClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(true);
 
     private async Task ContinueGitPublicationAsync(bool pullRequest)
@@ -137,6 +179,13 @@ public partial class ThreadDetails : UserControl
         return root as Window ?? (this.FindLogicalAncestorOfType<Popup>()?.PlacementTarget is { } anchor
             ? TopLevel.GetTopLevel(anchor) as Window
             : null);
+    }
+
+    private void RunGitFetchTrackingClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel workspace)
+            workspace.GitFetchTrackingDetailsCommand.Execute(null);
+        GitActionsDropdownButton.Flyout?.Hide();
     }
 
     private void RunGitPullClick(object? sender, RoutedEventArgs args)

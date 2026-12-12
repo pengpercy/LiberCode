@@ -348,11 +348,12 @@
                             <DataTemplate x:DataType="vm:SidebarProjectDraftRow">
                                 <Button x:Name="SidebarDraftRow" Classes="ghost row draftNavigationRow"
                                         Classes.selected="{Binding IsSelected}" Height="39"
+                                        AutomationProperties.Name="{Binding AccessibleName}"
                                         Click="OpenSidebarProjectDraft" Loaded="InitializeSidebarShortcutBadge">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="8,0">
                                         <local:ProjectBadge Appearance="{Binding Project.Icon}" Width="14.5" Height="14.5"
                                                             VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Project.Name}" FontSize="13"
+                                        <TextBlock Grid.Column="1" Text="{Binding Preview}" FontSize="13"
                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{local:UiString '未发送草稿'}" Classes="muted"
                                                    FontSize="11" VerticalAlignment="Center" />
@@ -470,11 +471,13 @@
                         </Button>
                         <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '拉取请求'}" AutomationProperties.Name="{local:UiString '拉取请求'}"
+                                IsVisible="{Binding Settings.ShowSidebarPullRequests}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Pull requests">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="BranchIcon" />
                         </Button>
                         <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '议题'}" AutomationProperties.Name="{local:UiString '议题'}"
+                                IsVisible="{Binding Settings.ShowSidebarIssues}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Issues">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="IssueIcon" />
                         </Button>
@@ -485,6 +488,7 @@
                         </Button>
                         <Button Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '用量'}" AutomationProperties.Name="{local:UiString '用量'}"
+                                IsVisible="{Binding Settings.ShowSidebarUsage}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="用量">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="ChartIcon" />
                         </Button>

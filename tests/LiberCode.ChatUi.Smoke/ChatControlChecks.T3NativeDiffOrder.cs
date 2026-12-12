@@ -53,7 +53,7 @@ internal static partial class ChatControlChecks
 
         void Publish(params GitFileDiffEntry[] snapshot)
         {
-            apply.Invoke(workspace, ["fixture-checkout", "HEAD", snapshot, null]);
+            apply.Invoke(workspace, ["fixture-checkout", "HEAD", snapshot, null, null]);
             Pump(125);
         }
     }

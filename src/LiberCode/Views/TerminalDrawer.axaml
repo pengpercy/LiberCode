@@ -5,18 +5,47 @@
             BorderBrush="{DynamicResource WindowDividerBrush}"
             BorderThickness="{Binding #DrawerRoot.TopBorderThickness}">
         <Panel Height="{Binding #DrawerRoot.ContentHeight}">
-            <local:TerminalCanvas x:Name="PrimaryTerminalCanvas" Session="{Binding ActiveTerminal}"
-                                  AutomationProperties.Name="{Binding ActiveTerminal.Title}"
-                                  IsVisible="{Binding IsTerminalSinglePane}" />
+            <Grid RowDefinitions="*,Auto" IsVisible="{Binding IsTerminalSinglePane}">
+                    <local:TerminalCanvas x:Name="PrimaryTerminalCanvas" Session="{Binding ActiveTerminal}"
+                                  AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                    <TextBlock Grid.Row="1" Text="{Binding ActiveTerminal.InputFeedback}"
+                               IsVisible="{Binding ActiveTerminal.HasInputFeedback}" TextWrapping="Wrap"
+                               Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Grid>
             <Grid ColumnDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitHorizontalView}">
-                <local:TerminalCanvas Grid.Column="0" Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                <Grid RowDefinitions="*,Auto" Grid.Column="0">
+                    <local:TerminalCanvas Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                    <TextBlock Grid.Row="1" Text="{Binding ActiveTerminal.InputFeedback}"
+                               IsVisible="{Binding ActiveTerminal.HasInputFeedback}" TextWrapping="Wrap"
+                               Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Grid>
                 <Border Grid.Column="1" Background="{DynamicResource WindowDividerBrush}" />
-                <local:TerminalCanvas Grid.Column="2" Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
+                <Grid RowDefinitions="*,Auto" Grid.Column="2">
+                    <local:TerminalCanvas Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
+                    <TextBlock Grid.Row="1" Text="{Binding SecondaryTerminal.InputFeedback}"
+                               IsVisible="{Binding SecondaryTerminal.HasInputFeedback}" TextWrapping="Wrap"
+                               Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Grid>
             </Grid>
             <Grid RowDefinitions="*,1,*" IsVisible="{Binding IsTerminalSplitVerticalView}">
-                <local:TerminalCanvas Grid.Row="0" Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                <Grid RowDefinitions="*,Auto" Grid.Row="0">
+                    <local:TerminalCanvas Session="{Binding ActiveTerminal}" AutomationProperties.Name="{Binding ActiveTerminal.Title}" />
+                    <TextBlock Grid.Row="1" Text="{Binding ActiveTerminal.InputFeedback}"
+                               IsVisible="{Binding ActiveTerminal.HasInputFeedback}" TextWrapping="Wrap"
+                               Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Grid>
                 <Border Grid.Row="1" Background="{DynamicResource WindowDividerBrush}" />
-                <local:TerminalCanvas Grid.Row="2" Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
+                <Grid RowDefinitions="*,Auto" Grid.Row="2">
+                    <local:TerminalCanvas Session="{Binding SecondaryTerminal}" AutomationProperties.Name="{Binding SecondaryTerminal.Title}" />
+                    <TextBlock Grid.Row="1" Text="{Binding SecondaryTerminal.InputFeedback}"
+                               IsVisible="{Binding SecondaryTerminal.HasInputFeedback}" TextWrapping="Wrap"
+                               Margin="8,4,8,4" FontSize="12" Foreground="{DynamicResource WarningBrush}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </Grid>
             </Grid>
             <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,12,0"
                     Background="{DynamicResource SurfaceCardBrush}"

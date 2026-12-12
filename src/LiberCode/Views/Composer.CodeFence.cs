@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using LiberCode.Core.Orchestration;
 using Avalonia.VisualTree;
@@ -82,6 +83,27 @@ public partial class Composer
     }
 
     private bool CanApplyStructuredEdit() => CanInsertCodeFence() && !_undoScopeResetPending && MessageInput.IsUndoEnabled;
+
+    private bool TryWrapInlineEmphasis(TextInputEventArgs input)
+    {
+        if (input.Handled || input.Text != "*" || !MessageInput.IsKeyboardFocusWithin || ImeOwnsEditorKey(Key.None) ||
+            !CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
+            text.Length > ComposerSubmissionValidator.ProviderTurnLimit - 2 ||
+            MarkdownInlineEmphasis.WrapSelection(text, MessageInput.SelectionStart, MessageInput.SelectionEnd) is not { } edit)
+            return false;
+        ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.ContentStart, edit.ContentEnd);
+        return true;
+    }
+
+    private bool TryIndentCodeNewline()
+    {
+        if (!CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
+            MessageInput.SelectionStart != MessageInput.SelectionEnd) return false;
+        var caret = MessageInput.CaretIndex;
+        if (MarkdownCodeIndentation.NewLine(text, caret, MessageInput.NewLine) is not { } insert) return false;
+        ApplyMarkdownEdit(caret, caret, insert, caret + insert.Length, caret + insert.Length);
+        return true;
+    }
 
     private void InsertMarkdownQuote()
     {

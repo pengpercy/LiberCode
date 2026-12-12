@@ -12,14 +12,14 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCodexManualResume()
+    internal static void NativeCodexManualResume(bool writerBusy = false)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/bin/false")) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         const string session = "owned-fixture-native-session";
         var root = Directory.CreateTempSubdirectory("libercode-native-codex-manual-resume-");
         using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "fixture.db"));
-        var driver = new ManualResumeComposerFixture(session);
+        var driver = new ManualResumeComposerFixture(session, writerBusy);
         MainWindowViewModel? vm = null;
         Window? window = null;
         try
@@ -95,6 +95,48 @@ internal static partial class ChatControlChecks
                 Guid.TryParseExact(before.ApplicationRunId, "N", out var appRun) && appRun != Guid.Empty,
                 "SQLite row identity is separate from the recorded application run receipt");
 
+            if (writerBusy)
+            {
+                Click(window, button);
+                Await(() => driver.Requests.Count == 2 && driver.AdmissionConfirmed && !vm.IsActiveThreadRunning &&
+                    !vm.IsActiveThreadSettling,
+                    "the real Continue click receives the confirmed writer-busy refusal before native turn start");
+                var refused = store.GetThread(thread.ThreadId)!.Turns;
+                Require(resumeClicks == 1 && driver.ManualTurnStarts == 0 && refused.Count == 1 &&
+                    refused[0].TurnId == lastOwnedTurn.TurnId && refused[0].Execution?.ApplicationRunId == before.ApplicationRunId &&
+                    refused[0].Execution?.SessionId == session && vm.ComposerText.Length == 0 &&
+                    store.ReadComposerQueue().Count == 0 && button.IsEffectivelyVisible && button.IsEffectivelyEnabled,
+                    "writer busy leaves the original durable anchor and Continue entry intact without sending");
+                CheckManualRequest(driver.Requests[1]);
+                Require(!vm.AttachmentFeedback.Contains("UNTRUSTED", StringComparison.Ordinal) &&
+                    (vm.AttachmentFeedback.Contains("另一个 Codex", StringComparison.Ordinal) ||
+                     vm.AttachmentFeedback.Contains("another Codex client", StringComparison.OrdinalIgnoreCase)),
+                    "the real composer shows a safe actionable busy message, not provider error text");
+                driver.Release.TrySetResult();
+                Pump(160);
+                Require(driver.Requests.Count == 2 && driver.ManualTurnStarts == 0,
+                    "the released writer does not cause an automatic retry");
+                Click(window, button);
+                Await(() => !vm.IsActiveThreadRunning && !vm.IsActiveThreadSettling && store.GetThread(thread.ThreadId)!.Turns.Count == 2,
+                    "only the actual second Continue click settles one empty exact-session continuation");
+                CheckManualRequest(driver.Requests[2]);
+                using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(Path.Combine(root.FullName, "fixture.db"));
+                var reopenedHistory = reopened.GetThread(thread.ThreadId)!.Turns;
+                Require(resumeClicks == 2 && driver.Requests.Count == 3 && driver.ManualTurnStarts == 1 &&
+                    reopenedHistory[0].TurnId == lastOwnedTurn.TurnId && reopenedHistory[0].UserMessage == "Original prompt that must not replay" &&
+                    reopenedHistory[1].UserMessage.Length == 0 && reopenedHistory[1].Execution is
+                        { Status: ThreadStatus.Completed, NativeSessionConfirmed: true, SessionId: session } &&
+                    reopened.ReadComposerQueue().Count == 0,
+                    "fresh SQLite sees only the original and one empty same-session continuation without replay");
+                return;
+
+                void CheckManualRequest(ProviderTurnRequest attempt) => Require(attempt.RequireExactResume &&
+                    attempt.ResumeSessionId == session && attempt.Selection == selection && attempt.ConversationOwnerId == thread.ThreadId &&
+                    attempt.Prompt.Length == 0 && attempt.Attachments is not { Count: > 0 } && attempt.Orchestrator is null &&
+                    typeof(ProviderTurnRequest).GetProperty("ManualCodexResume")?.GetValue(attempt) is not null,
+                    "the actual button attempts only a signed empty continuation on the exact original owner");
+            }
+
             Click(window, button);
             try
             {
@@ -162,7 +204,7 @@ internal static partial class ChatControlChecks
         }
     }
 
-    private sealed class ManualResumeComposerFixture(string session) : IStreamingProviderDriver
+    private sealed class ManualResumeComposerFixture(string session, bool writerBusy) : IStreamingProviderDriver
     {
         public ProviderDriverKind Kind => ProviderDriverKind.Codex;
         public string DisplayName => "Offline composer continuation";
@@ -181,6 +223,15 @@ internal static partial class ChatControlChecks
             {
                 var confirm = typeof(ProviderTurnRequest).GetProperty("ConfirmManualCodexResume")?.GetValue(request) as Func<bool>;
                 AdmissionConfirmed = confirm?.Invoke() == true;
+                if (writerBusy && Requests.Count == 2)
+                {
+                    Require(AdmissionConfirmed && request.RequireExactResume && request.ResumeSessionId == session && request.Prompt.Length == 0,
+                        "only an application-confirmed exact empty resume may receive the inert busy refusal");
+                    var busy = Enum.TryParse<ProviderResumeRefusal>("CodexManualNativeThreadInUse", out var refusal)
+                        ? (ProviderResumeRefusal?)refusal : null;
+                    yield return new(ProviderStreamEventKind.Error, "UNTRUSTED writer busy text") { ResumeRefusal = busy };
+                    yield break;
+                }
                 // Simulate a pending exact native thread/resume acknowledgment.
                 await Release.Task.WaitAsync(cancellationToken);
                 if (!AdmissionConfirmed || confirm!.Invoke() != true)

@@ -445,7 +445,7 @@
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:FileTreeNode">
                                 <Button Classes="ghost row file-tree-row" Classes.selected="{Binding IsSelected}" Height="28" Margin="8,0" Padding="{Binding RowPadding}" CornerRadius="6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                        ContextRequested="FileTreeRowContextRequested"
+                                        Loaded="EnableFileMentionDrag" ContextRequested="FileTreeRowContextRequested"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ActivateFileTreeNodeCommand}"
                                         CommandParameter="{Binding}">
                                     <Button.ContextMenu>
@@ -527,7 +527,7 @@
                             </Button>
                         </Grid>
                     </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="InspectorFileViewport" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="10,10,10,14" Spacing="8">
                             <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" FontSize="11" TextWrapping="Wrap" />
                             <TextBlock x:Name="InspectorDelimitedStatus" Classes="muted" Text="{Binding InspectorDelimitedSummary}"
@@ -744,6 +744,33 @@
                                     <TextBlock Text="{Binding CheckoutCommand}" Classes="muted mono" FontSize="11.5" />
                                 </Button>
                             </Grid>
+                            <Button x:Name="OpenPullRequestLocalBranchButton" Classes="soft" HorizontalAlignment="Left"
+                                    Content="{local:UiString '打开本地分支'}"
+                                    IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ShowsOpenPullRequestLocalBranch}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenPullRequestLocalBranchCommand}"
+                                    CommandParameter="{Binding}" />
+                            <Button x:Name="OpenExistingPullRequestWorktreeButton" Classes="soft" HorizontalAlignment="Left"
+                                    Content="{local:UiString '打开现有工作树'}"
+                                    IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ShowsOpenPullRequestLocalBranch}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenExistingPullRequestWorktreeCommand}"
+                                    CommandParameter="{Binding}" />
+                            <StackPanel Spacing="6"
+                                        IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasBorrowExistingWorktreeOffer}">
+                                <TextBlock Text="{local:UiString '使用这个现有检出？不会拉取、重置或运行工作区设置。'}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="BorrowExistingWorktreePathLabel" Classes="mono" TextWrapping="Wrap"
+                                           Text="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).BorrowExistingWorktreePath}" />
+                                <WrapPanel>
+                                    <Button x:Name="ConfirmBorrowExistingWorktreeButton" Classes="soft"
+                                            Content="{local:UiString '使用这个工作树'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ConfirmBorrowExistingWorktreeCommand}" />
+                                    <Button x:Name="CancelBorrowExistingWorktreeButton" Classes="ghost"
+                                            Content="{local:UiString '取消'}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CancelBorrowExistingWorktreeCommand}" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <TextBlock x:Name="PullRequestLocalCheckoutStatus" TextWrapping="Wrap" Classes="muted"
+                                       Text="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).PullRequestLocalCheckoutStatus}"
+                                       IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasPullRequestLocalCheckoutStatus}" />
 
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                 <TextBlock Text="{Binding ReverseBranchFlow}" Classes="muted mono" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -791,6 +818,16 @@
                                         <TextBlock Text="{local:UiString '审查者'}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
                                     </StackPanel>
                                     <TextBlock Grid.Column="1" Text="{Binding ReviewersSummary}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                </Grid>
+                                <Grid ColumnDefinitions="96,*" MinHeight="24" ColumnSpacing="8" IsVisible="{Binding HasReviewVerdicts}">
+                                    <TextBlock Text="{local:UiString '审查结论'}" Classes="muted" FontSize="12" VerticalAlignment="Top" />
+                                    <ItemsControl x:Name="PullRequestReviewVerdicts" Grid.Column="1" ItemsSource="{Binding ReviewVerdictLabels}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="x:String">
+                                                <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </Grid>
                                 <Grid ColumnDefinitions="96,*" MinHeight="24" ColumnSpacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -983,6 +1020,9 @@
                         <Button x:Name="ReadGitLabProjectButton" Classes="soft" HorizontalAlignment="Left"
                                 IsEnabled="{Binding CanReadGitLab}" Content="{local:UiString '读取只读列表'}"
                                 Command="{Binding ReadGitLabProjectCommand}" />
+                        <Button x:Name="ReadMergedGitLabRequestsButton" Classes="soft" HorizontalAlignment="Left"
+                                IsEnabled="{Binding CanReadGitLab}" Content="{local:UiString '读取已合并请求'}"
+                                Command="{Binding ReadGitLabProjectCommand}" CommandParameter="Merged" />
                         <TextBox x:Name="GitLabFilterBox" Classes="compact" MaxLength="160"
                                  Text="{Binding GitLabSearch, Mode=TwoWay}" PlaceholderText="{local:UiString '筛选议题、合并请求或标签'}"
                                  AutomationProperties.Name="{local:UiString '筛选议题、合并请求或标签'}" />
@@ -990,8 +1030,31 @@
                                   Content="{local:UiString '仅显示待分类'}" />
                     </StackPanel>
                     <TextBlock Text="{Binding GitLabStatus}" TextWrapping="Wrap" Classes="muted" />
+                    <TextBlock x:Name="GitLabProjectMergeStrategiesStatus" Text="{Binding GitLabProjectMergeStrategiesStatus}"
+                               IsVisible="{Binding HasGitLabProjectMergeStrategiesStatus}" TextWrapping="Wrap" Classes="muted" />
                     <TextBlock x:Name="GitLabMergeRequestPermissionsStatus" Text="{Binding GitLabMergeRequestPermissionsStatus}"
                                IsVisible="{Binding HasGitLabMergeRequestPermissionsStatus}" TextWrapping="Wrap" Classes="muted" />
+                    <StackPanel x:Name="GitLabReviewerRoster" IsVisible="{Binding HasGitLabReviewerRoster}" Spacing="4">
+                        <TextBlock Text="{Binding GitLabReviewerTitle}" Classes="muted" />
+                        <TextBox x:Name="GitLabReviewerSearchBox" Classes="compact" Text="{Binding GitLabReviewerSearch, Mode=TwoWay}"
+                                 MaxLength="160" IsEnabled="{Binding !GitLabBusy}" PlaceholderText="{local:UiString '搜索项目审阅者'}"
+                                 AutomationProperties.Name="{local:UiString '搜索项目审阅者'}" />
+                        <Button x:Name="SearchGitLabReviewerRosterButton" Classes="soft" IsEnabled="{Binding CanReadGitLab}"
+                                Command="{Binding SearchGitLabReviewerRosterCommand}" Content="{local:UiString '搜索项目审阅者'}" />
+                        <TextBlock IsVisible="{Binding GitLabReviewerRosterTruncated}" Classes="muted"
+                                   Text="{local:UiString '名单未完整显示，请缩小搜索范围。'}" />
+                        <ItemsControl ItemsSource="{Binding GitLabReviewerRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GitLabReviewerDisplay">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock x:Name="GitLabReviewerLogin" Text="{Binding Login}" />
+                                        <TextBlock x:Name="GitLabReviewerRequestedBadge" IsVisible="{Binding IsRequested}"
+                                                   Text="{Binding RequestedLabel}" Classes="muted" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding GitLabRows}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:GitLabInspectorRow">
@@ -1016,6 +1079,12 @@
                                         IsVisible="{Binding IsMergeRequest}"
                                         IsEnabled="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReadGitLab}"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ReadGitLabMergeRequestPermissionsCommand}"
+                                        CommandParameter="{Binding}" />
+                                <Button x:Name="ReadGitLabReviewerRosterButton" Classes="ghost"
+                                        HorizontalAlignment="Left" Content="{local:UiString '读取审阅者名单'}"
+                                        IsVisible="{Binding CanReadReviewers}"
+                                        IsEnabled="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReadGitLab}"
+                                        Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ReadGitLabReviewerRosterCommand}"
                                         CommandParameter="{Binding}" />
                                 </StackPanel>
                             </DataTemplate>

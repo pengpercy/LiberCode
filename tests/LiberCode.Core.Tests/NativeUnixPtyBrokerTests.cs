@@ -111,6 +111,69 @@ public sealed class NativeUnixPtyBrokerTests
         }
     }
 
+    [LinuxNativeBrokerFact]
+    public async Task FramedLocalModeIsReadFromTheKernelAndChildDataCannotMasqueradeAsAReply()
+    {
+        using var fixture = await BuildBrokerAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var token = deadline.Token;
+        using var pty = MacPtyTransport.StartWithBroker(fixture.Broker,
+            fixture.Shell("-c", """
+                stty icanon icrnl opost onlcr -echo || exit 15
+                printf 'CANONICAL\n'
+                IFS= read -r reply || exit 16
+                test "$reply" = y || exit 17
+                stty raw -echo || exit 18
+                printf '\003\000\000\000\005ABCD\002LCP1LCP2'
+                IFS= read -r reply || exit 19
+                test "$reply" = done || exit 20
+                exit 23
+                """), 80, 24, framed: true);
+        var marker = new byte["CANONICAL\r\n"u8.Length];
+        await pty.Output.ReadExactlyAsync(marker, token);
+        Assert.Equal("CANONICAL\r\n"u8.ToArray(), marker);
+        Assert.Equal(NativePtyInputMode.Canonical, await pty.ProbeInputModeAsync(token));
+        await SendAsync(pty, "y\r", token);
+        var data = new byte[18];
+        await pty.Output.ReadExactlyAsync(data, token);
+        Assert.Equal(new byte[] { 3, 0, 0, 0, 5, 65, 66, 67, 68, 2, 76, 67, 80, 49, 76, 67, 80, 50 }, data);
+        Assert.Equal(NativePtyInputMode.Noncanonical, await pty.ProbeInputModeAsync(token));
+        await SendAsync(pty, "done\n", token);
+        Assert.Equal(23, await pty.Completion.WaitAsync(token));
+    }
+
+    [LinuxNativeBrokerFact]
+    public void FramedCapabilityProbeUsesTheSameCleanLoaderScopeAsTheNativeLaunch()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var temp = Directory.CreateTempSubdirectory("libercode-broker-probe-env-");
+        try
+        {
+            var mount = temp.CreateSubdirectory("appimage-mount");
+            var kept = temp.CreateSubdirectory("user-libraries");
+            var binary = Path.Combine(temp.FullName, "inert-broker");
+            File.WriteAllText(binary, """
+                #!/bin/sh
+                test "$#" -eq 1 && test "$1" = '--capabilities' || exit 31
+                test -z "${APPDIR+x}" && test -z "${APPIMAGE+x}" || exit 32
+                test -z "${OWD+x}" && test -z "${ARGV0+x}" || exit 33
+                test "$LD_LIBRARY_PATH" = "$FIXTURE_USER_LIBS" || exit 34
+                printf 'LCP2\n'
+                """.ReplaceLineEndings("\n") + "\n");
+            File.SetUnixFileMode(binary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var probe = MacPtyTransport.CreateCapabilityProbe(binary);
+            probe.Environment["APPIMAGE"] = Path.Combine(temp.FullName, "parent.AppImage");
+            probe.Environment["APPDIR"] = mount.FullName;
+            probe.Environment["ARGV0"] = "parent.AppImage";
+            probe.Environment["OWD"] = temp.FullName;
+            probe.Environment["LD_LIBRARY_PATH"] = Path.Combine(mount.FullName, "lib") + ":" + kept.FullName;
+            probe.Environment["FIXTURE_USER_LIBS"] = kept.FullName;
+
+            Assert.True(MacPtyTransport.ProbeLinuxFramedSupport(probe));
+        }
+        finally { temp.Delete(recursive: true); }
+    }
+
     private static Task SendAsync(MacPtyTransport pty, string text, CancellationToken token) =>
         pty.WriteAsync(Encoding.UTF8.GetBytes(text), token).AsTask();
 

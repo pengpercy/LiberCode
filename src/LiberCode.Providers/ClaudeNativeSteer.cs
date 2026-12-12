@@ -17,6 +17,9 @@ internal sealed class ClaudeNativeSteer
     private string? _session;
     private bool _proven;
     private bool _terminal;
+    private string? _foregroundBashTool;
+    private string? _foregroundBashTask;
+    private bool _stopEvidenceTaken;
     private bool _crossed;
     private bool _shownSpanNotice;
     private long? _holdUntil;
@@ -58,6 +61,16 @@ internal sealed class ClaudeNativeSteer
                 if ((state == "started" && frame.Text("command_uuid") == PromptUuid) ||
                     ((type is "assistant" or "stream_event") && Echoes(frame, PromptUuid)))
                     _proven = true;
+
+                ObserveForegroundTask(frame, type);
+                if (_pending is { } offered)
+                {
+                    if (lifecycle && state == "queued" && frame.Text("command_uuid") == offered.Uuid)
+                        offered.Queued = true;
+                    if ((type is ("assistant" or "stream_event") && Echoes(frame, offered.Uuid)) ||
+                        (lifecycle && state == "started" && frame.Text("command_uuid") == offered.Uuid))
+                        offered.RootRead = true;
+                }
 
                 // A positively different root result can be a background query
                 // on the same session. It cannot satisfy or terminate our steer.
@@ -105,6 +118,46 @@ internal sealed class ClaudeNativeSteer
                 _pending?.Receipt.TrySetResult(new(null));
             }
             return false;
+        }
+    }
+
+    private void ObserveForegroundTask(JsonElement frame, string? type)
+    {
+        if (type == "assistant" && HasExactEcho(frame, PromptUuid) &&
+            frame.Field("message").Field("content") is { ValueKind: JsonValueKind.Array } content)
+        {
+            foreach (var part in content.EnumerateArray())
+                if (part.Text("type") == "tool_use" && part.Text("name") == "Bash" &&
+                    part.Text("id") is { Length: > 0 and <= 512 } tool)
+                {
+                    if (_foregroundBashTool != tool) _foregroundBashTask = null;
+                    _foregroundBashTool = tool;
+                }
+        }
+        if (type == "system" && frame.Text("subtype") == "task_started" &&
+            frame.Text("task_type") == "local_bash" &&
+            frame.Field("is_backgrounded").ValueKind == JsonValueKind.False &&
+            _foregroundBashTool is { } foreground && frame.Text("tool_use_id") == foreground &&
+            frame.Text("task_id") is { Length: > 0 and <= 512 } task)
+            _foregroundBashTask = task;
+        if (_foregroundBashTask is { } running &&
+            ((type == "system" && frame.Text("subtype") == "task_notification" && frame.Text("task_id") == running) ||
+             (type == "user" && frame.Field("message").Field("content") is { ValueKind: JsonValueKind.Array } parts &&
+              parts.EnumerateArray().Any(part => part.Text("type") == "tool_result" &&
+                                                part.Text("tool_use_id") == _foregroundBashTool))))
+            _foregroundBashTask = null;
+    }
+
+    public string? TakeUnreadGuideOnExplicitStop()
+    {
+        lock (_gate)
+        {
+            if (_stopEvidenceTaken || _terminal || !_proven ||
+                _pending is not { RootRead: false, ForegroundTask: { } task, AuthoredText: { } text } pending ||
+                (!pending.Written && !pending.Queued) || _foregroundBashTask != task)
+                return null;
+            _stopEvidenceTaken = true;
+            return text;
         }
     }
 
@@ -239,7 +292,11 @@ internal sealed class ClaudeNativeSteer
                 previous = _pending;
                 previousCrossed = _crossed;
                 previousNotice = _shownSpanNotice;
-                offered = new(Guid.NewGuid().ToString("D"), previous?.Uuid ?? PromptUuid);
+                offered = new(Guid.NewGuid().ToString("D"), previous?.Uuid ?? PromptUuid)
+                {
+                    ForegroundTask = _foregroundBashTask,
+                    AuthoredText = _foregroundBashTask is null ? null : request.Text
+                };
                 _pending = offered;
                 _crossed = _shownSpanNotice = false;
                 session = _session;
@@ -263,6 +320,7 @@ internal sealed class ClaudeNativeSteer
                 RestorePrevious();
                 return NotDelivered();
             }
+            lock (_gate) offered.Written = true;
             var receipt = await offered.Receipt.Task.WaitAsync(timeout.Token);
             return switchesModel && receipt.Rejected ? new(null) : receipt;
         }
@@ -332,6 +390,11 @@ internal sealed class ClaudeNativeSteer
     {
         public string Uuid { get; } = uuid;
         public string PreviousUuid { get; } = previousUuid;
+        public string? ForegroundTask { get; init; }
+        public string? AuthoredText { get; init; }
+        public bool Written { get; set; }
+        public bool Queued { get; set; }
+        public bool RootRead { get; set; }
         public bool Accepted { get; set; }
         public bool Dispatched { get; set; }
         public TaskCompletionSource<NativeSteerReceipt> Receipt { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

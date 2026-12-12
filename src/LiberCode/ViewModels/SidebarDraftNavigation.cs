@@ -1,8 +1,12 @@
 using System.Data.Common;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
-public sealed record SidebarProjectDraftRow(ProjectOption Project, string DraftId, bool IsSelected);
+public sealed record SidebarProjectDraftRow(ProjectOption Project, string DraftId, bool IsSelected, string Preview)
+{
+    public string AccessibleName => $"{Preview}, {UiText.T("未发送草稿")}";
+}
 
 public sealed partial class MainWindowViewModel
 {
@@ -14,17 +18,48 @@ public sealed partial class MainWindowViewModel
         SidebarProjectDraftRow[] rows = [];
         if (!HasSidebarTagScope && PersistentEngine is { } store)
         {
-            Dictionary<string, string> locations;
-            try { locations = store.ReadProjectComposerDraftLocations(); }
+            var visible = Projects.Where(project => !project.IsArchived && !project.IsRemote && IsProjectInSidebarScope(project.Id)).ToArray();
+            IReadOnlyDictionary<string, ProjectDraftSidebarSnapshot> previews;
+            try { previews = store.ReadProjectDraftSidebarPreviews(visible.Select(project => project.Id), UiText.T("助手引用")); }
             catch (DbException) { return; }
-            rows = Projects.Where(project => !project.IsArchived && !project.IsRemote && IsProjectInSidebarScope(project.Id))
-                .Where(project => locations.ContainsKey(project.Id))
-                .Select(project => new SidebarProjectDraftRow(project, locations[project.Id],
-                    ActiveThread is null && DraftProject?.Id == project.Id)).ToArray();
+            rows = visible.Where(project => previews.TryGetValue(project.Id, out var draft) &&
+                    !_sidebarDraftPromotions.ContainsKey((project.Id, draft.Revision)))
+                .Select(project =>
+                {
+                    var draft = previews[project.Id];
+                    return new SidebarProjectDraftRow(project, draft.DraftId, ActiveThread is null && DraftProject?.Id == project.Id,
+                        draft.Preview.Length == 0 ? project.Name : draft.Preview);
+                }).ToArray();
         }
         if (_sidebarProjectDraftRows.SequenceEqual(rows)) return;
         _sidebarProjectDraftRows = rows;
         OnPropertyChanged(nameof(SidebarProjectDraftRows));
+    }
+
+    private readonly Dictionary<(string Project, string Revision), object> _sidebarDraftPromotions = new();
+
+    private sealed class SidebarDraftPromotion(MainWindowViewModel owner) : IDisposable
+    {
+        private (string Project, string Revision)? _key;
+
+        internal void Begin(ProjectComposerDraftSnapshot? draft)
+        {
+            if (draft?.Revision is not { } revision) return;
+            var key = (draft.ProjectId, revision);
+            if (!owner._sidebarDraftPromotions.TryAdd(key, this)) return;
+            _key = key;
+            owner.RefreshSidebarProjectDraftRows();
+        }
+
+        public void Dispose()
+        {
+            if (_key is not { } key || !ReferenceEquals(owner._sidebarDraftPromotions.GetValueOrDefault(key), this))
+                return;
+            owner._sidebarDraftPromotions.Remove(key);
+            // Re-read the current durable row after success, cancellation, or
+            // a competing window's new revision; never restore old text here.
+            owner.RefreshSidebarProjectDraftRows();
+        }
     }
 
     internal sealed record SidebarNavigationTarget(string? ThreadId, SidebarProjectDraftRow? Draft);

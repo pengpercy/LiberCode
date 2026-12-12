@@ -111,6 +111,31 @@
                     </Button>
                 </Grid>
 
+                <Button x:Name="RemoteEditorPathButton" Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
+                        IsVisible="{Binding IsDetailsRemoteEditor}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Content="{local:UiString '在 SSH 编辑器打开项目路径'}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
+                            <StackPanel Width="252" Spacing="7" Margin="8">
+                                <TextBox AutomationProperties.Name="{local:UiString '项目相对路径'}"
+                                         PlaceholderText="{local:UiString '项目相对路径'}" MaxLength="2048" />
+                                <ComboBox HorizontalAlignment="Stretch" SelectedIndex="0"
+                                          AutomationProperties.Name="{local:UiString '选择编辑器'}">
+                                    <ComboBoxItem Content="VS Code" />
+                                    <ComboBoxItem Content="Cursor" />
+                                    <ComboBoxItem Content="Zed" />
+                                    <ComboBoxItem Content="PyCharm" />
+                                    <ComboBoxItem Content="IntelliJ IDEA" />
+                                </ComboBox>
+                                <Button Content="{local:UiString '打开'}" Click="OpenRemoteEditorPathClick" />
+                                <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="False"
+                                           Text="{local:UiString '无法确认此路径在当前 SSH 项目中，未打开编辑器。'}" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+
                 <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                         Command="{Binding OpenProjectActionsCommand}">
@@ -147,7 +172,7 @@
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                         <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
                             <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="14" Height="14" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding DetailsBranchName}" FontSize="13" FontWeight="Medium"
+                            <TextBlock Grid.Column="1" Text="{Binding DetailsBranchDisplay}" FontSize="13" FontWeight="Medium"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="DownIcon" Width="9" Height="5" VerticalAlignment="Center" />
                         </Grid>
@@ -204,6 +229,7 @@
                             Command="{Binding LoadDetailsRecentPullRequestsCommand}" />
                     <ItemsControl ItemsSource="{Binding VisibleDetailsPullRequests}">
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                             <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     ToolTip.Tip="{Binding Title}"
@@ -218,6 +244,13 @@
                                     </TextBlock>
                                 </Grid>
                             </Button>
+                            <Button x:Name="DetailsFixPullRequestChecksButton" Grid.Column="1" Classes="ghost row"
+                                    Height="32" Padding="7,0" IsVisible="{Binding OffersDetailsChecksDraft}"
+                                    Content="{local:UiString '修复检查'}" ToolTip.Tip="{local:UiString '加入当前草稿，不发送'}"
+                                    AutomationProperties.Name="{local:UiString '修复失败的检查'}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddDetailsFailedChecksToDraftCommand}"
+                                    CommandParameter="{Binding}" />
+                          </Grid>
                         </DataTemplate></ItemsControl.ItemTemplate>
                     </ItemsControl>
 
@@ -258,8 +291,14 @@
                                                 Content="{local:UiString '推送到远端'}" Click="RunGitPushClick" />
                                         <Button x:Name="DetailsResumePushButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitResumePushLabel}" Click="RunGitResumeClick" />
+                                        <Button x:Name="DetailsPreviewPullRequestDraftButton" Classes="ghost row" Height="28" Padding="8,0"
+                                                CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '预览拉取请求草稿'}" Click="RunGitPullRequestDraftPreviewClick" />
                                         <Button x:Name="DetailsCreatePullRequestButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitCreatePullRequestLabel}" Click="RunGitPullRequestClick" />
+                                        <Button x:Name="DetailsFetchTrackingButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Content="{local:UiString '仅刷新远端引用'}" Click="RunGitFetchTrackingClick" />
                                         <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '拉取远端'}" Click="RunGitPullClick" />
                                     </StackPanel>

@@ -626,7 +626,7 @@ public sealed class WorktreeManager(ProjectMachine? machine = null)
         return WorktreeRemovalStatus.Refused;
     }
 
-    private async Task<(bool Allowed, IDisposable? Lease)> AdmitMutationAsync(string repository, CancellationToken token)
+    internal async Task<(bool Allowed, IDisposable? Lease)> AdmitMutationAsync(string repository, CancellationToken token)
     {
         if (_machine.IsRemote) return (true, null);
         var common = await _git.GetCommonGitDirectoryAsync(repository, token);

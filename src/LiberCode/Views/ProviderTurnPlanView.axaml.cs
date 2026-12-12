@@ -12,6 +12,15 @@ namespace LiberCode.Views;
 
 public partial class ProviderTurnPlanView : UserControl
 {
+    public static readonly StyledProperty<bool> ChecklistSupersededProperty =
+        AvaloniaProperty.Register<ProviderTurnPlanView, bool>(nameof(ChecklistSuperseded));
+
+    public bool ChecklistSuperseded
+    {
+        get => GetValue(ChecklistSupersededProperty);
+        set => SetValue(ChecklistSupersededProperty, value);
+    }
+
     private ProviderTurnPlan? _plan;
     private string _body = "";
     private string _displayBody = "";

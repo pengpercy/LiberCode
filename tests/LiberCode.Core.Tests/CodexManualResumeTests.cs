@@ -19,6 +19,10 @@ public sealed class CodexManualResumeTests
     [InlineData("native-id-changed")]
     [InlineData("owner-lost-after-load")]
     [InlineData("missing-admission")]
+    [InlineData("writer-busy")]
+    [InlineData("writer-wrong-thread")]
+    [InlineData("writer-wrong-code")]
+    [InlineData("writer-stale-response")]
     public async Task ExplicitContinuationUsesAnEmptyInputOnOnlyTheExistingOwnedNativeSession(string scenario)
     {
         if (OperatingSystem.IsWindows()) return;
@@ -38,6 +42,23 @@ public sealed class CodexManualResumeTests
                       printf '{"id":%s,"result":{"userAgent":"fixture/0.156.1"}}\n' "$id" ;;
                     *'"method":"initialized"'*) ;;
                     *'"method":"thread/resume"'*)
+                      if [ "$CASE" = writer-busy ]; then
+                        printf '{"id":%s,"error":{"code":-32600,"message":"thread native-fixture already has an active writer"}}\n' "$id"
+                        continue
+                      fi
+                      if [ "$CASE" = writer-wrong-thread ]; then
+                        printf '{"id":%s,"error":{"code":-32600,"message":"thread other-fixture already has an active writer"}}\n' "$id"
+                        continue
+                      fi
+                      if [ "$CASE" = writer-wrong-code ]; then
+                        printf '{"id":%s,"error":{"code":-32603,"message":"thread native-fixture already has an active writer"}}\n' "$id"
+                        continue
+                      fi
+                      if [ "$CASE" = writer-stale-response ]; then
+                        printf '%s\n' '{"id":991,"error":{"code":-32600,"message":"thread native-fixture already has an active writer"}}'
+                        printf '{"id":%s,"error":{"code":-32600,"message":"PRIVATE-ERROR-SENTINEL"}}\n' "$id"
+                        continue
+                      fi
                       if [ "$CASE" = native-id-changed ]; then
                         printf '{"id":%s,"result":{"thread":{"id":"native-replacement"}}}\n' "$id"
                       else
@@ -76,10 +97,19 @@ public sealed class CodexManualResumeTests
 
             using var driver = new CodexCliDriver();
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var legacyThrow = false;
             var events = await ExecutableFixture.RunAsync(async () =>
             {
                 var result = new List<ProviderStreamEvent>();
-                await foreach (var item in driver.ExecuteTurnAsync(request, deadline.Token)) result.Add(item);
+                try
+                {
+                    await foreach (var item in driver.ExecuteTurnAsync(request, deadline.Token)) result.Add(item);
+                }
+                catch (InvalidOperationException) when (scenario.StartsWith("writer-", StringComparison.Ordinal))
+                {
+                    legacyThrow = true;
+                    result.Add(new(ProviderStreamEventKind.Error, "Legacy untyped startup rejection"));
+                }
                 return result;
             });
             var completed = Assert.Single(events, item => item.Kind is ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error);
@@ -87,6 +117,22 @@ public sealed class CodexManualResumeTests
             var frames = File.Exists(file) ? (await File.ReadAllLinesAsync(file, deadline.Token)).Select(Read).ToArray() : [];
             Assert.DoesNotContain(frames, frame => Method(frame) == "thread/start");
             Assert.DoesNotContain(frames, frame => Method(frame) == "turn/steer");
+            if (scenario.StartsWith("writer-", StringComparison.Ordinal))
+            {
+                Assert.Equal(ProviderStreamEventKind.Error, completed.Kind);
+                Assert.DoesNotContain(events, e => e.Kind == ProviderStreamEventKind.SessionIdentity);
+                var resume = Assert.Single(frames, f => Method(f) == "thread/resume").GetProperty("params");
+                Assert.Equal(session, resume.GetProperty("threadId").GetString());
+                Assert.DoesNotContain(frames, f => Method(f) == "turn/start");
+                Assert.DoesNotContain("PRIVATE-ERROR-SENTINEL", completed.Text);
+                Assert.DoesNotContain("already has an active writer", completed.Text);
+                if (scenario == "writer-busy")
+                    Assert.True(completed.ResumeRefusal?.ToString() == "CodexManualNativeThreadInUse",
+                        "only the correlated exact writer refusal must produce the typed pre-send result");
+                else Assert.Null(completed.ResumeRefusal);
+                Assert.False(legacyThrow, "manual load failures are reported without an untyped throw or private diagnostics");
+                return;
+            }
             if (scenario != "resume")
             {
                 Assert.Equal(ProviderStreamEventKind.Error, completed.Kind);

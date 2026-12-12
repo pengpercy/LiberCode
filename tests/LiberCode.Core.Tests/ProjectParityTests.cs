@@ -1,4 +1,8 @@
+using LiberCode.Core.Integrations;
 using System.Diagnostics;
+using System.Text.Json;
+using LiberCode.Core.Mcp;
+using LiberCode.Core.Orchestration;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
 using LiberCode.Core.Persistence;
@@ -981,6 +985,431 @@ public sealed class ProjectParityTests : IDisposable
         await manager.RemoveAsync(worktree, new(), true, timeout.Token);
         Assert.False(Directory.Exists(worktree.Root));
         Assert.Equal("merge as squash", File.ReadAllText(Path.Combine(project, "tracked.txt")));
+    }
+
+    [Theory]
+    [InlineData("release/v2", false)]
+    [InlineData("origin/release/v2", false)]
+    [InlineData("release/v2", true)]
+    public async Task RemoteOnlyWorktreeBaseBecomesTheReopenedComparisonRef(string requested, bool hasExplicitBase)
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "remote-only-base"));
+        await GitAsync(repo, "remote", "add", "origin", Path.Combine(_root, "no-fixture-origin"));
+        await GitAsync(repo, "switch", "--detach", "HEAD");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "release baseline\n");
+        await GitAsync(repo, "commit", "-qam", "release fixture");
+        var release = (await Run("rev-parse", "HEAD")).StdOut.Trim();
+        await GitAsync(repo, "update-ref", "refs/remotes/origin/release/v2", release);
+        await GitAsync(repo, "switch", "main");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "main baseline\n");
+        await GitAsync(repo, "commit", "-qam", "main fixture");
+        var original = (await Run("rev-parse", "HEAD")).StdOut.Trim();
+        await GitAsync(repo, "update-ref", "refs/remotes/origin/main", original);
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "remote-only-storage"));
+        const string branch = "feature/remote-base";
+        if (hasExplicitBase)
+            await GitAsync(repo, "config", "--local", $"branch.{branch}.gh-merge-base", "origin/main");
+        var opened = await manager.CreateAsync(repo, new(), null, branch, requested, default);
+        var actual = await ProjectMachine.Local.RunAsync(opened.ProjectPath, "git", ["rev-parse", "HEAD"], default);
+        Assert.Equal(release, actual.StdOut.Trim());
+        Assert.Equal(original, (await Run("rev-parse", "HEAD")).StdOut.Trim());
+        var config = await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base");
+        if (hasExplicitBase)
+        {
+            Assert.Equal(1, config.ExitCode);
+            Assert.Equal(1, (await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base-ref")).ExitCode);
+            Assert.Equal("origin/main", (await Run("config", "--local", "--get", $"branch.{branch}.gh-merge-base")).StdOut.Trim());
+        }
+        else
+        {
+            Assert.True(config.ExitCode == 0 && config.StdOut.Trim() == "release/v2",
+                "new remote-based worktree stores its normalized review base");
+            Assert.Equal("refs/remotes/origin/release/v2",
+                (await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base-ref")).StdOut.Trim());
+        }
+        var comparison = await new GitWorkspaceService().GetConfiguredChangesBaseAsync(opened.ProjectPath);
+        Assert.Equal(hasExplicitBase ? "refs/remotes/origin/main" : "refs/remotes/origin/release/v2", comparison?.FullName);
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+
+        Task<(int ExitCode, string StdOut, string StdErr)> Run(params string[] args) =>
+            ProjectMachine.Local.RunAsync(repo, "git", args, default);
+    }
+
+    [Theory]
+    [InlineData("ahead")]
+    [InlineData("foreign")]
+    [InlineData("behind")]
+    [InlineData("busy")]
+    [InlineData("collision")]
+    [InlineData("origin-changed")]
+    public async Task OpensOnlyObservedExistingLocalPullRequestBranches(string scenario)
+    {
+        var repo = await RepositoryAsync(Path.Combine(_root, "open-local-pr-branch"));
+        const string branch = "feature/pr-safe", repoName = "demo/view", remote = "https://github.com/demo/view.git";
+        await GitAsync(repo, "remote", "add", "origin", remote);
+        await GitAsync(repo, "config", "core.hooksPath", Path.Combine(_root, "no-local-hooks"));
+        await GitAsync(repo, "config", "protocol.allow", "never");
+        await GitAsync(repo, "switch", "-qc", branch);
+        await File.WriteAllTextAsync(Path.Combine(repo, "pr.txt"), "Known pull request\n");
+        await GitAsync(repo, "add", "--", "pr.txt");
+        await GitAsync(repo, "commit", "-qm", "Observed pull request");
+        var prHead = await Rev();
+        await File.WriteAllTextAsync(Path.Combine(repo, "mine.txt"), "Unpublished user work\n");
+        await GitAsync(repo, "add", "--", "mine.txt");
+        await GitAsync(repo, "commit", "-qm", "Local work above pull request");
+        var localTip = await Rev();
+        await GitAsync(repo, "switch", "main");
+        await File.WriteAllTextAsync(Path.Combine(repo, "main.txt"), "Main only\n");
+        await GitAsync(repo, "add", "--", "main.txt");
+        await GitAsync(repo, "commit", "-qm", "Independently advanced main");
+        var main = await Rev();
+        var ghCalls = 0;
+        var metadata = new GitHubSourceControlService(new ProjectMachine(null, (directory, exe, args, _, _, token) =>
+        {
+            if (exe == "git")
+            {
+                Assert.Contains(args[0], new[] { "rev-parse", "remote", "config" });
+                return ProjectMachine.Local.RunAsync(directory, "git", args, token,
+                    environment: new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "" });
+            }
+            Assert.Equal("gh", exe);
+            Assert.Equal(new[] { "pr", "list" }, args.Take(2));
+            Assert.Contains("github.com/demo/view", args);
+            ghCalls++;
+            return Task.FromResult((0, System.Text.Json.JsonSerializer.Serialize(new[] { new
+            {
+                number = 91, title = "Local branch proof", state = "OPEN",
+                url = "https://github.com/demo/view/pull/91", baseRefName = "main", headRefName = branch,
+                headRefOid = scenario == "behind" ? main : prHead,
+                headRepository = new { nameWithOwner = scenario == "foreign" ? "other/view" : repoName },
+                headRepositoryOwner = new { login = scenario == "foreign" ? "other" : "demo" }
+            }}), ""));
+        }));
+        var (rows, error, _) = await metadata.GetRecentPullRequestSnapshotAsync(repo, includeLocalCheckoutEvidence: true);
+        Assert.Null(error);
+        var selected = Assert.Single(rows);
+        Assert.Null(await metadata.ReadBoundLocalPullRequestBranchAsync(repo, selected with { }, default));
+        if (scenario == "origin-changed")
+            await GitAsync(repo, "remote", "set-url", "origin", "https://github.com/demo/another.git");
+        var authority = await metadata.ReadBoundLocalPullRequestBranchAsync(repo, selected, default);
+        if (scenario is "foreign" or "origin-changed")
+        {
+            Assert.Null(authority);
+            Assert.Equal(main, await Rev());
+            return;
+        }
+        Assert.NotNull(authority);
+        if (scenario == "collision")
+            await File.WriteAllTextAsync(Path.Combine(repo, "mine.txt"), "Untracked caller file\n");
+        var refs = (await ProjectMachine.Local.RunAsync(repo, "git", ["show-ref"], default)).StdOut;
+        var workspace = new GitWorkspaceService();
+        var result = await workspace.OpenObservedLocalPullRequestBranchAsync(authority.Checkout, authority.Branch, authority.HeadObject,
+            () => scenario == "busy" ? [new(repo, "Busy native thread")] : [],
+            () => true, async token => ReferenceEquals(authority, await metadata.ReadBoundLocalPullRequestBranchAsync(repo, selected, token)));
+        Assert.Equal(scenario == "ahead", result.Opened);
+        Assert.Equal(scenario == "ahead" ? false : (bool?)null, result.IsOnPullRequestHead);
+        Assert.Equal(scenario == "ahead" ? localTip : main, await Rev());
+        Assert.Equal(scenario == "ahead" ? branch : "main", await workspace.GetCurrentBranchAsync(repo));
+        if (scenario == "ahead") Assert.Equal("Unpublished user work\n", File.ReadAllText(Path.Combine(repo, "mine.txt")));
+        if (scenario == "collision") Assert.Equal("Untracked caller file\n", File.ReadAllText(Path.Combine(repo, "mine.txt")));
+        if (scenario == "busy") Assert.Equal("Busy native thread", result.Switch.BlockingThreadTitle);
+        Assert.Equal(refs, (await ProjectMachine.Local.RunAsync(repo, "git", ["show-ref"], default)).StdOut);
+        Assert.Equal(1, ghCalls);
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+
+        async Task<string> Rev() => (await ProjectMachine.Local.RunAsync(repo, "git", ["rev-parse", "HEAD"], default)).StdOut.Trim();
+    }
+
+    [Theory]
+    [InlineData("pinned-parent")]
+    [InlineData("other-project")]
+    [InlineData("moved-owner")]
+    [InlineData("archived-owner")]
+    [InlineData("branch-drift")]
+    [InlineData("late-archive")]
+    [InlineData("late-move")]
+    public async Task DelegationFromAManagedContainerChecksOutOnlyTheParentBranchRepositories(string scenario)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var ct = deadline.Token;
+        var project = Directory.CreateDirectory(Path.Combine(_root, "several-repositories")).FullName;
+        var a = await RepositoryAsync(Path.Combine(project, "checkout-a"));
+        var b = await RepositoryAsync(Path.Combine(project, "checkout-b"));
+        var home = Path.Combine(_root, "managed");
+        var managed = new ManagedProjectWorktrees(home);
+        var config = new ProjectConfiguration { Folders = [new(a, "A"), new(b, "B")] };
+        var parentWorkspace = await managed.CreateAsync(project, config, new(null, null, "none", null, null, null),
+            "feature/parent", "main", ct, selectedRepositories: new HashSet<string>(ProjectWorkspace.PathComparer) { a });
+        var parentCheckout = Assert.Single(parentWorkspace.Checkouts).Path;
+        File.WriteAllText(Path.Combine(parentCheckout, "only-parent.txt"), "the unpublished parent bytes");
+        await GitAsync(parentCheckout, "add", "only-parent.txt");
+        await GitAsync(parentCheckout, "commit", "-qm", "parent-only work");
+        if (scenario == "branch-drift")
+            await GitAsync(parentCheckout, "switch", "-qc", "feature/moved");
+        var aBase = await Git(a, "rev-parse", "HEAD");
+        var bBase = await Git(b, "rev-parse", "HEAD");
+        var parentTip = await Git(parentCheckout, "rev-parse", "HEAD");
+        Assert.NotEqual(aBase, parentTip);
+        Assert.Null(await new GitWorkspaceService().GetRepositoryRootAsync(parentWorkspace.ProjectPath, ct));
+        var aIndexPath = Path.Combine(a, ".git", "index");
+        var parentIndexPath = await Git(parentCheckout, "rev-parse", "--path-format=absolute", "--git-path", "index");
+        var aIndex = File.ReadAllBytes(aIndexPath);
+        var parentIndex = File.ReadAllBytes(parentIndexPath);
+        var bRefs = await Git(b, "show-ref");
+
+        var database = Path.Combine(_root, "delegation.sqlite");
+        using var store = new SqliteOrchestrationEngine(database);
+        var selection = new ModelSelection("local-codex", ProviderDriverKind.Codex, "test-model", "high");
+        var parent = store.CreateThread("project", "Project", "Parent", selection, RuntimeMode.Auto);
+        store.WriteSetting("project.location:" + parent.ProjectId, project);
+        store.WriteManagedWorktree(scenario == "other-project" ? "other-project" : parent.ProjectId, parentWorkspace);
+        store.WriteThreadUiStates([KeyValuePair.Create(parent.ThreadId, new ThreadUiState(false, false, scenario == "archived-owner",
+            null, false, null, parentWorkspace.Branch, scenario == "moved-owner" ? project : parentWorkspace.ProjectPath))]);
+
+        if (scenario is "late-archive" or "late-move")
+        {
+            var expected = Assert.IsType<SqliteOrchestrationEngine.ManagedDelegationSource>(
+                store.ReadManagedDelegationSource(parent.ThreadId, parent.ProjectId, parentWorkspace.ProjectPath));
+            var placeholder = parent with { ThreadId = "fixture-child", Turns = [] };
+            var starting = new DelegatedTaskRecord("fixture-task", parent.ThreadId, placeholder.ThreadId, "fixture child",
+                selection, DelegationIsolation.Worktree, null, DelegatedTaskState.Starting, null, DateTimeOffset.UtcNow,
+                null, WorkingDirectory: parentWorkspace.ProjectPath, RuntimeCeiling: parent.RuntimeMode,
+                InteractionCeiling: parent.InteractionMode);
+            store.CreateDelegatedChild(placeholder, starting);
+            var staged = await managed.CreateDelegationFromContainerAsync(expected.Workspace, "delegate-fixture", ct);
+            try
+            {
+                Assert.Equal(parentTip, await Git(Assert.Single(staged.Checkouts).Path, "rev-parse", "HEAD"));
+                using var second = SqliteOrchestrationEngine.OpenCurrentSchema(database);
+                var state = second.ReadThreadUiStates()[parent.ThreadId];
+                second.WriteThreadUiStates([KeyValuePair.Create(parent.ThreadId, scenario == "late-archive"
+                    ? state with { IsArchived = true } : state with { WorktreePath = project })]);
+                var ready = starting with { WorktreePath = staged.ProjectPath, WorkingDirectory = staged.ProjectPath };
+                Assert.False(store.TryBindManagedDelegation(parent.ProjectId, parentWorkspace.ProjectPath, expected, staged, starting, ready));
+                var unchanged = Assert.Single(second.ReadDelegatedTasks());
+                Assert.Equal(starting.TaskId, unchanged.TaskId);
+                Assert.Equal(starting.State, unchanged.State);
+                Assert.Equal(starting.WorkingDirectory, unchanged.WorkingDirectory);
+                Assert.Null(unchanged.WorktreePath);
+                Assert.Null(second.ReadManagedWorktree(staged.ProjectPath));
+            }
+            finally { await managed.DiscardUnstartedDelegationAsync(staged); }
+            Assert.False(Directory.Exists(staged.Root));
+            Assert.Equal(aBase, await Git(a, "rev-parse", "HEAD"));
+            Assert.Equal(parentTip, await Git(parentCheckout, "rev-parse", "HEAD"));
+            return;
+        }
+
+        DelegationExecution? observed = null;
+        Task<DelegationResult> Run(DelegationExecution call, CancellationToken token)
+        {
+            Assert.Null(observed);
+            observed = call;
+            return Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, "local fixture reached"));
+        }
+        // The injectable trusted storage is added by the fix. Old code still
+        // exercises the identical receiver against the real non-repository parent.
+        var extended = typeof(DelegationCoordinator).GetConstructors().SingleOrDefault(constructor =>
+            constructor.GetParameters() is [_, _, _, { ParameterType: var type }] && type == typeof(ManagedProjectWorktrees));
+        using var coordinator = extended?.Invoke([store, (Func<DelegationExecution, CancellationToken, Task<DelegationResult>>)Run, null, managed])
+            as DelegationCoordinator ?? new DelegationCoordinator(store, Run);
+        var template = BuiltInProviderCatalog.GetDefaultInstances().First(item => item.Driver == selection.Driver);
+        var receiver = new OrchestratorMcpServer(store, coordinator, () => [template with { InstanceId = selection.InstanceId }],
+            new(parent, "current-run", parentWorkspace.ProjectPath));
+        const string call = """
+          {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"delegate_task","arguments":{"title":"Child Worker","task":"Check proof files","mode":"wait","isolation":"worktree","target":{"providerInstanceId":"local-codex","model":"test-model"}}}}
+          """;
+        using var response = JsonDocument.Parse((await receiver.HandleJsonRpcLineAsync(call, ct))!);
+        using var payload = JsonDocument.Parse(response.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!);
+        if (scenario == "pinned-parent")
+        {
+            Assert.Equal("completed", payload.RootElement.GetProperty("status").GetString());
+            Assert.NotNull(observed);
+            Assert.NotEqual(parentWorkspace.ProjectPath, observed.Directory);
+            Assert.Equal(observed.Directory, payload.RootElement.GetProperty("worktreePath").GetString());
+            var childCheckout = Path.Combine(observed.Directory, "checkout-a");
+            Assert.Equal(parentTip, await Git(childCheckout, "rev-parse", "HEAD"));
+            Assert.Equal("the unpublished parent bytes", File.ReadAllText(Path.Combine(childCheckout, "only-parent.txt")));
+            var unselected = new DirectoryInfo(Path.Combine(observed.Directory, "checkout-b"));
+            Assert.False(unselected.Exists);
+            Assert.Null(unselected.LinkTarget);
+            using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(database);
+            var child = Assert.Single(reopened.ListManagedWorktrees(parent.ProjectId), worktree =>
+                worktree.ProjectPath == observed.Directory);
+            Assert.Equal(a, Assert.Single(child.Checkouts).Source);
+            Assert.Equal("refs/heads/" + child.Branch, await Git(childCheckout, "symbolic-ref", "HEAD"));
+            Assert.Equal(await Git(a, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                await Git(childCheckout, "rev-parse", "--path-format=absolute", "--git-common-dir"));
+            Assert.Empty(child.Links);
+        }
+        else
+        {
+            Assert.Equal("failed", payload.RootElement.GetProperty("status").GetString());
+            Assert.Null(observed);
+            Assert.Single(Directory.EnumerateDirectories(home));
+        }
+        Assert.Equal(aBase, await Git(a, "rev-parse", "HEAD"));
+        Assert.Equal(parentTip, await Git(parentCheckout, "rev-parse", "HEAD"));
+        Assert.Equal(bBase, await Git(b, "rev-parse", "HEAD"));
+        Assert.Equal(bRefs, await Git(b, "show-ref"));
+        Assert.Equal(aIndex, File.ReadAllBytes(aIndexPath));
+        Assert.Equal(parentIndex, File.ReadAllBytes(parentIndexPath));
+
+        async Task<string> Git(string directory, params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(directory, "git", args, ct);
+            Assert.True(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
+    }
+
+    [IsolatedNamedDelegationFact]
+    public async Task ParentBranchNamesDelegationBaseForExplicitPeerRepository()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var ct = deadline.Token;
+        var root = Directory.CreateDirectory(Path.Combine(_root, "ordinary-project-and-peer")).FullName;
+        var primary = await RepositoryAsync(Path.Combine(root, "primary"));
+        var peer = await RepositoryAsync(Path.Combine(primary, "explicit-peer"));
+        var untouched = await RepositoryAsync(Path.Combine(primary, "not-registered"));
+        var managed = new ManagedProjectWorktrees(Path.Combine(root, "owned-managed"));
+        var primaryMain = await Git(primary, "rev-parse", "HEAD");
+        var peerMain = await Git(peer, "rev-parse", "HEAD");
+        var untouchedRefs = await Git(untouched, "show-ref");
+        await GitAsync(primary, "switch", "-qc", "release");
+        await GitAsync(peer, "switch", "-qc", "release");
+        await CommitFile(primary, "primary-release-proof.txt", "unpublished exact primary release bytes");
+        await CommitFile(peer, "peer-release-proof.txt", "selected exact peer release bytes");
+        var primaryTip = await Git(primary, "rev-parse", "HEAD");
+        var peerTip = await Git(peer, "rev-parse", "HEAD");
+        await GitAsync(peer, "switch", "-q", "main");
+        Assert.NotEqual(primaryMain, primaryTip);
+        Assert.NotEqual(peerMain, peerTip);
+        Assert.NotEqual(primaryTip, peerTip);
+        var primaryIndex = await Git(primary, "rev-parse", "--path-format=absolute", "--git-path", "index");
+        var peerIndex = await Git(peer, "rev-parse", "--path-format=absolute", "--git-path", "index");
+        var primaryIndexBytes = File.ReadAllBytes(primaryIndex);
+        var peerIndexBytes = File.ReadAllBytes(peerIndex);
+        const string project = "ordinary-base-owner";
+        var database = Path.Combine(root, "delegation.sqlite");
+        using var store = new SqliteOrchestrationEngine(database);
+        var selection = new ModelSelection("local-codex", ProviderDriverKind.Codex, "test-model", "high");
+        var parent = store.CreateThread(project, "Fixture", "Persisted on release", selection, RuntimeMode.Auto);
+        store.WriteSetting($"project.location:{project}", primary);
+        store.WriteSetting(ProjectConfiguration.SettingKey(project),
+            new ProjectConfiguration { Folders = [new(peer, "Explicit peer")] }.Serialize());
+        store.WriteThreadUiStates([KeyValuePair.Create(parent.ThreadId, new ThreadUiState(false, false, false,
+            null, false, null, "release", null))]);
+
+        DelegationExecution? observed = null;
+        Task<DelegationResult> Run(DelegationExecution call, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Assert.Null(observed);
+            observed = call;
+            return Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, "no external agent started"));
+        }
+        using var coordinator = new DelegationCoordinator(store, Run, managedWorktrees: managed);
+        var template = BuiltInProviderCatalog.GetDefaultInstances().First(item => item.Driver == selection.Driver);
+        var receiver = new OrchestratorMcpServer(store, coordinator, () => [template with { InstanceId = selection.InstanceId }],
+            new(store.GetThread(parent.ThreadId)!, "owned-current-run", primary));
+        const string call = """
+            {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"delegate_task","arguments":{"title":"Child Worker","task":"Read fixture proof files only","mode":"wait","isolation":"worktree","target":{"providerInstanceId":"local-codex","model":"test-model"}}}}
+            """;
+        using var response = JsonDocument.Parse((await receiver.HandleJsonRpcLineAsync(call, ct))!);
+        using var payload = JsonDocument.Parse(response.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!);
+        Assert.Equal("completed", payload.RootElement.GetProperty("status").GetString());
+        Assert.NotNull(observed);
+        Assert.Equal(observed.Directory, payload.RootElement.GetProperty("worktreePath").GetString());
+        Assert.NotEqual(primary, observed.Directory);
+        using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(database);
+        var allocations = reopened.ListManagedWorktrees(project).Where(x => x.ProjectPath == observed.Directory).ToArray();
+        Assert.True(allocations.Length == 1, "the actual delegated ordinary checkout must carry its named base into the registered peer allocation");
+        var child = allocations.Single();
+        Assert.Equal("release", child.BaseRef);
+        Assert.Equal(2, child.Checkouts.Length);
+        Assert.Empty(child.Links);
+        var primaryLeaf = Assert.Single(child.Checkouts, x => x.Source == primary);
+        var peerLeaf = Assert.Single(child.Checkouts, x => x.Source == peer);
+        Assert.Equal(primaryTip, primaryLeaf.BaseCommit);
+        Assert.Equal(peerTip, peerLeaf.BaseCommit);
+        Assert.Equal(primaryTip, await Git(primaryLeaf.Path, "rev-parse", "HEAD"));
+        Assert.Equal(peerTip, await Git(peerLeaf.Path, "rev-parse", "HEAD"));
+        Assert.Equal("unpublished exact primary release bytes", File.ReadAllText(Path.Combine(primaryLeaf.Path, "primary-release-proof.txt")));
+        Assert.Equal("selected exact peer release bytes", File.ReadAllText(Path.Combine(peerLeaf.Path, "peer-release-proof.txt")));
+        Assert.Equal(await Git(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+            await Git(primaryLeaf.Path, "rev-parse", "--path-format=absolute", "--git-common-dir"));
+        Assert.Equal(await Git(peer, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+            await Git(peerLeaf.Path, "rev-parse", "--path-format=absolute", "--git-common-dir"));
+        Assert.Equal(primaryTip, await Git(primary, "rev-parse", "HEAD"));
+        Assert.Equal(peerMain, await Git(peer, "rev-parse", "HEAD"));
+        Assert.Equal(untouchedRefs, await Git(untouched, "show-ref"));
+        Assert.Equal(primaryIndexBytes, File.ReadAllBytes(primaryIndex));
+        Assert.Equal(peerIndexBytes, File.ReadAllBytes(peerIndex));
+
+        async Task CommitFile(string directory, string name, string body)
+        {
+            File.WriteAllText(Path.Combine(directory, name), body);
+            await GitAsync(directory, "add", "--", name);
+            await GitAsync(directory, "commit", "-qm", "owned fixture branch proof");
+        }
+        async Task<string> Git(string directory, params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(directory, "git", args, ct,
+                environment: new Dictionary<string, string> { ["GIT_ALLOW_PROTOCOL"] = "", ["GIT_OPTIONAL_LOCKS"] = "0" });
+            Assert.True(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
+    }
+
+    [IsolatedNamedDelegationFact]
+    public async Task DeniedNamedOrdinaryDelegationDoesNotFallBackToAnUncontrolledSingleWorktree()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var ct = deadline.Token;
+        var primary = await RepositoryAsync(Path.Combine(_root, "denied-ordinary"));
+        var companion = await RepositoryAsync(Path.Combine(primary, "explicit-peer"));
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "owned-worktrees"));
+        using var store = new SqliteOrchestrationEngine(Path.Combine(_root, "delegation.sqlite"));
+        const string project = "ordinary-denied";
+        var selection = new ModelSelection("retired-provider", ProviderDriverKind.Codex, "test-model", "high");
+        var parent = store.CreateThread(project, "Fixture", "Owner", selection, RuntimeMode.Auto);
+        store.WriteSetting($"project.location:{project}", primary);
+        var configured = new ProjectConfiguration { Folders = [new(companion, "Explicit peer")] };
+        store.WriteSetting(ProjectConfiguration.SettingKey(project), configured.Serialize());
+        var stale = new DelegationRequest(parent, "inert-manual-owner", primary, selection,
+            "Read only the owned test tree", "Child", DelegationIsolation.Worktree, RuntimeMode.Auto, InteractionMode.Default);
+        // Persist a newer policy after capturing the old request, but before
+        // the coordinator prepares any real checkout for it.
+        store.WriteSetting(ProjectConfiguration.SettingKey(project),
+            (configured with { DisabledProviderInstances = [selection.InstanceId] }).Serialize());
+        var ran = 0;
+        using var coordinator = new DelegationCoordinator(store, (execution, token) =>
+        {
+            Interlocked.Increment(ref ran);
+            return Task.FromResult(new DelegationResult(DelegatedTaskState.Completed, "must not enter"));
+        }, managedWorktrees: manager);
+        var task = coordinator.Start(stale);
+        var result = await coordinator.WaitAsync(task.TaskId, TimeSpan.FromSeconds(10), ct);
+        Assert.False(result.TimedOut);
+        Assert.Equal(DelegatedTaskState.Failed, result.Task.State);
+        Assert.Null(result.Task.WorktreePath);
+        Assert.Equal(0, Volatile.Read(ref ran));
+        Assert.Empty(store.ListManagedWorktrees(project));
+    }
+
+    private sealed class IsolatedNamedDelegationFactAttribute : FactAttribute
+    {
+        public IsolatedNamedDelegationFactAttribute()
+        {
+            var home = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            var temp = Path.GetFullPath(Path.GetTempPath());
+            // The red revision legitimately allocates a standalone worktree
+            // in HOME. Only a dedicated test process can supply that sandbox.
+            if (!OperatingSystem.IsLinux() || !Path.GetFileName(home).StartsWith("libercode-", StringComparison.Ordinal) ||
+                !temp.StartsWith(Path.TrimEndingDirectorySeparator(home) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                Skip = "Run the native delegation fixture with an isolated LiberCode HOME and TMPDIR.";
+        }
     }
 
     private static async Task<string> RepositoryAsync(string path)

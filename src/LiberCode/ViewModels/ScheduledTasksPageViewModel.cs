@@ -385,18 +385,33 @@ public sealed partial class ScheduledTasksPageViewModel(
     [RelayCommand]
     private async Task Edit(ScheduledSettingsRow? row)
     {
-        if (row is null || EditorOpen) return;
+        if (row is not null) await TryEditExactAsync(row.Overview.Task.TaskId, _ => true);
+    }
+
+    internal async Task<bool> TryEditExactAsync(string taskId, Func<ScheduledTaskRecord, bool> stillAllowed)
+    {
+        if (EditorOpen || string.IsNullOrWhiteSpace(taskId)) return false;
         try
         {
             var store = await storeFactory();
-            var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(row.Overview.Task.TaskId));
-            if (EditorOpen) return;
-            if (baseline is null) { Feedback = UiText.T("任务已更改，请刷新后重试。"); return; }
+            var baseline = await Task.Run(() => store.CaptureLocalDefinitionEdit(taskId));
+            if (EditorOpen) return false;
+            if (baseline is null || baseline.Definition.TaskId != taskId ||
+                isVisible?.Invoke(baseline.Definition) == false || !stillAllowed(baseline.Definition))
+            {
+                Feedback = UiText.T("任务已更改，请刷新后重试。");
+                return false;
+            }
             _allProjects = projectChoices();
             _allModels = modelChoices();
             Fill(baseline, baseline.Definition, store);
+            return true;
         }
-        catch (Exception error) when (IsStorageError(error)) { Feedback = UiText.T("无法读取本机定时任务。"); }
+        catch (Exception error) when (IsStorageError(error))
+        {
+            Feedback = UiText.T("无法读取本机定时任务。");
+            return false;
+        }
     }
 
     private void Fill(ScheduledDefinitionEditBaseline? baseline, ScheduledTaskRecord? record, ScheduledTaskService? store)

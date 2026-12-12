@@ -75,6 +75,40 @@ internal static partial class ChatControlChecks
                     opened.FullPath == source && workspace.OpenFiles.Count == 1,
                     "the frozen compiler location opens exactly main.go at 10:5 without including its trailing diagnostic colon");
 
+                if (OperatingSystem.IsWindows())
+                {
+                    var sourceFolder = Directory.CreateDirectory(Path.Combine(root, "src folder")).FullName;
+                    var windowsSource = Path.Combine(sourceFolder, "my file.cs");
+                    File.WriteAllLines(windowsSource, Enumerable.Range(1, 12).Select(i => $"// Windows source line {i}"));
+                    var foreignFolder = Directory.CreateDirectory(Path.Combine(temp.FullName, "checkout other")).FullName;
+                    var foreign = Path.Combine(foreignFolder, "my file.cs");
+                    File.WriteAllText(foreign, "// not in the terminal checkout");
+                    window.Width = 1500;
+                    Pump(145);
+                    var absolute = $"1>{windowsSource}(10,5)";
+                    const string relative = @".\src folder\my file.cs:7:3";
+                    tab.ScreenBuffer.FeedText($"\u001b[2J\u001b[H{absolute}: error CS0000\r\n{relative}: warning CS0001\r\n{foreign}(1,1): error");
+                    Pump(145);
+                    var windowsScreen = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(new string(windowsScreen.Lines[0].Take(absolute.Length).Select(cell => cell.Char).ToArray()) == absolute,
+                        "the full Windows path with spaces is rendered on one native terminal row");
+                    ClickCell(0, 5, RawInputModifiers.None);
+                    ClickCell(0, absolute.Length, mod);
+                    ClickCell(2, 5, mod);
+                    Pump(165);
+                    Require(workspace.ActiveInspectorFile?.FullPath == source && workspace.OpenFiles.Count == 1,
+                        "plain click, diagnostic suffix and the existing adjacent checkout never open a file");
+                    ClickCell(0, 5, mod);
+                    for (var i = 0; i < 100 && workspace.ActiveInspectorFile?.FullPath != windowsSource; i++) Pump(25);
+                    Require(canvas.IsFocused && workspace.ActiveInspectorFile is { LineRange: "10", Column: 5 } selected &&
+                        selected.FullPath == windowsSource && workspace.OpenFiles.Count == 2,
+                        "real Windows Ctrl+click opens the scoped absolute MSBuild destination and focuses the terminal");
+                    ClickCell(1, 6, mod);
+                    for (var i = 0; i < 100 && workspace.ActiveInspectorFile?.LineRange != "7"; i++) Pump(25);
+                    Require(workspace.ActiveInspectorFile is { LineRange: "7", Column: 3 } same && same.FullPath == windowsSource &&
+                        workspace.OpenFiles.Count == 2, "Windows backslash-relative location reuses that tab at the exact line and column");
+                }
+
                 void ClickCell(int row, int col, RawInputModifiers mods)
                 {
                     var cellWidth = (double)typeof(TerminalCanvas).GetField("_cellWidth", hidden)!.GetValue(canvas)!;

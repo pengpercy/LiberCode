@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.VisualTree;
 using LiberCode.Core.Integrations;
 using LiberCode.Core.Orchestration;
@@ -14,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false, bool honorCooldown = false, bool mrPermissions = false)
+    internal static void GitLabInspectorReadOnly(bool rateLimited = false, bool exactReferences = false, bool honorCooldown = false, bool mrPermissions = false, bool mergeStrategies = false, bool mrReviewers = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         using var folder = new GitLabSmokeFolder();
@@ -26,7 +27,7 @@ internal static partial class ChatControlChecks
             typeof(MainWindowViewModel).GetField("_gitLabClock", BindingFlags.Instance | BindingFlags.NonPublic)?
                 .SetValue(workspace, clock);
         }
-        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences, honorCooldown, mrPermissions);
+        using var handler = new GitLabSmokeHttp(rateLimited, exactReferences, honorCooldown, mrPermissions, mergeStrategies, mrReviewers);
         using var client = new HttpClient(handler);
         var service = typeof(GitLabReviewService).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
             null, [typeof(HttpClient)], null)!.Invoke([client]);
@@ -132,6 +133,64 @@ internal static partial class ChatControlChecks
                     handler.Requests.Count == 3,
                 "The GitLab inspector labels only the confirmed cross-project merge request without more requests");
 
+            if (mergeStrategies)
+            {
+                var policy = inspector.FindControl<TextBlock>("GitLabProjectMergeStrategiesStatus");
+                Require(policy is { IsEffectivelyVisible: true }, "The GitLab inspector shows the authorized project's merge strategies.");
+                Require(policy!.Text is "项目合并方式 · 合并提交：不允许 · 压缩：不允许 · 变基式：允许" or
+                    "Project merge strategies · Merge commit: Not allowed · Squash: Not allowed · Rebase-style: Allowed",
+                    "fast-forward with squash disabled projects all three project-level strategies");
+                Require(handler.Requests.Count == 3 && token.Text == "" && handler.Requests.All(call => call.Method == HttpMethod.Get),
+                    "project strategies reuse the existing scoped GET without requesting more credentials or data");
+            }
+
+            if (mrReviewers)
+            {
+                var entry = inspector.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                    button.Name == "ReadGitLabReviewerRosterButton" && button.IsEffectivelyVisible &&
+                    button.DataContext is GitLabInspectorRow { Reference: "!5" });
+                Require(entry is not null && !inspector.GetVisualDescendants().OfType<Button>().Any(button =>
+                    button.Name == "ReadGitLabReviewerRosterButton" && button.IsEffectivelyVisible &&
+                    button.DataContext is GitLabInspectorRow { Reference: "!4" or "#3" }) && handler.Requests.Count == 3,
+                    "only the confirmed same-project MR offers the explicit roster without dispatching reads");
+                token.Text = "glpat-roster-inert";
+                entry!.BringIntoView(); Pump(75); Click(window, entry!);
+                var roster = inspector.FindControl<StackPanel>("GitLabReviewerRoster")!;
+                WaitFor(() => !workspace.GitLabBusy && handler.Requests.Count == 5 && roster.IsEffectivelyVisible);
+                Require(token.Text == "" && Rows().SequenceEqual(new[] { ("fixture-reviewer", true), ("hubot", false) }),
+                    "the actual roster excludes the MR author and badges exactly the requested reviewer");
+                var search = inspector.FindControl<TextBox>("GitLabReviewerSearchBox")!;
+                search.BringIntoView(); Pump(60); Require(search.Focus(), "real reviewer search field accepts keyboard input");
+                window.KeyTextInput("octo cat"); Pump(100);
+                Require(search.Text == "octo cat" && handler.Requests.Count == 5 && Rows().Length == 2,
+                    "typing does not send a request or re-filter data locally");
+                token.Text = "glpat-search-inert";
+                ClickButton("SearchGitLabReviewerRosterButton");
+                WaitFor(() => !workspace.GitLabBusy && handler.Requests.Count == 7);
+                Require(token.Text == "" && Rows().SequenceEqual(new[] { ("fixture-reviewer", true) }) &&
+                    handler.ReviewerPaths.Last().EndsWith("/users?per_page=100&search=octo%20cat", StringComparison.Ordinal) &&
+                    handler.Requests.Skip(3).All(call => call.Method == HttpMethod.Get && call.Host == "gitlab.com") &&
+                    handler.Requests.Skip(3).Take(2).All(call => call.Token == "glpat-roster-inert") &&
+                    handler.Requests.Skip(5).All(call => call.Token == "glpat-search-inert"),
+                    "explicit server search encodes the query, excludes the unrelated reviewer, and uses only fresh exact GETs");
+                token.Text = "glpat-stale-inert";
+                ClickButton("SearchGitLabReviewerRosterButton");
+                WaitFor(() => handler.StaleRosterReplyStarted.Task.IsCompletedSuccessfully);
+                inspector.FindControl<TextBox>("GitLabFilterBox")!.Text = "!4";
+                Pump(100);
+                Require(!roster.IsEffectivelyVisible && !search.IsEffectivelyVisible,
+                    "removing the exact MR immediately hides roster and search");
+                handler.ReleaseStaleRosterReply.TrySetResult();
+                WaitFor(() => !workspace.GitLabBusy);
+                Require(!roster.IsEffectivelyVisible && !search.IsEffectivelyVisible && workspace.GitLabRows.Single().Reference == "!4",
+                    "a stale same-checkout reply cannot repaint into another selected MR");
+                return;
+
+                (string Login, bool Requested)[] Rows() => roster.GetVisualDescendants().OfType<TextBlock>()
+                    .Where(label => label.IsEffectivelyVisible && label.Name == "GitLabReviewerLogin")
+                    .Select(label => (label.Text!, (label.Parent as StackPanel)!.Children.OfType<TextBlock>()
+                        .Any(mark => mark.Name == "GitLabReviewerRequestedBadge" && mark.IsEffectivelyVisible))).ToArray();
+            }
             if (mrPermissions)
             {
                 var details = inspector.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
@@ -176,12 +235,16 @@ internal static partial class ChatControlChecks
             WaitFor(() => !workspace.HasGitLabConsent);
             Require(handler.Requests.Count == 3 && workspace.GitLabRows.Count == 0 && token.Text == "",
                 "a changed origin revokes the previous UI consent before any more requests");
+            if (mergeStrategies)
+                Require(inspector.FindControl<TextBlock>("GitLabProjectMergeStrategiesStatus") is { IsEffectivelyVisible: false },
+                    "changing the checkout origin hides the previous project's merge strategies");
             workspace.ToggleRightPanelCommand.Execute(null);
             Require(workspace.GitLabEndpoint.Length == 0 && workspace.GitLabToken.Length == 0, "closing the inspector clears the scoped state");
             Console.WriteLine("GitLab Inspector: current checkout consent, exact APIs, one-read token, local triage and stale-origin rejection.");
         }
         finally
         {
+            handler.ReleaseStaleRosterReply.TrySetResult();
             window.Close();
             typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(workspace, null);
@@ -226,9 +289,12 @@ internal static partial class ChatControlChecks
         public void Dispose() => Directory.Delete(Path, true);
     }
 
-    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences, bool honorCooldown, bool mrPermissions) : HttpMessageHandler
+    private sealed class GitLabSmokeHttp(bool rateLimited, bool exactReferences, bool honorCooldown, bool mrPermissions, bool mergeStrategies, bool mrReviewers) : HttpMessageHandler
     {
         internal List<(HttpMethod Method, string Host, string? Token)> Requests { get; } = [];
+        internal List<string> ReviewerPaths { get; } = [];
+        internal TaskCompletionSource StaleRosterReplyStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource ReleaseStaleRosterReply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -244,6 +310,42 @@ internal static partial class ChatControlChecks
                 return limited;
             }
             var phase = honorCooldown ? (Requests.Count - 1) % 3 + 1 : Requests.Count;
+            if (mrReviewers && phase is >= 4 and <= 9)
+            {
+                Require(request.Method == HttpMethod.Get && request.RequestUri!.Host == "gitlab.com",
+                    "roster uses only scoped GitLab GETs");
+                var path = request.RequestUri!.PathAndQuery;
+                ReviewerPaths.Add(path);
+                string rosterBody;
+                if (phase is 4 or 6 or 8)
+                {
+                    Require(path == "/api/v4/projects/8/merge_requests/5", "read only the selected canonical MR detail");
+                    rosterBody = """
+                        {"project_id":8,"target_project_id":8,"source_project_id":8,"iid":5,"state":"opened",
+                         "web_url":"https://gitlab.com/demo/view/-/merge_requests/5","author":{"id":1,"username":"author"},
+                         "reviewers":[{"id":5,"username":"fixture-reviewer"}]}
+                        """;
+                    if (phase != 4)
+                        rosterBody = rosterBody.Replace("}]}", """},{"id":42,"username":"unrelated"}]}""", StringComparison.Ordinal);
+                }
+                else
+                {
+                    Require(path == "/api/v4/projects/demo%2Fview/users?per_page=100" +
+                        (phase == 5 ? "" : "&search=octo%20cat"), "only the exact project users search is sent");
+                    rosterBody = phase == 5
+                        ? """[{"id":1,"username":"author"},{"id":5,"username":"fixture-reviewer"},{"id":9,"username":"hubot"}]"""
+                        : """[{"id":5,"username":"fixture-reviewer"}]""";
+                    if (phase == 9)
+                    {
+                        StaleRosterReplyStarted.TrySetResult();
+                        await ReleaseStaleRosterReply.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                    }
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(rosterBody, Encoding.UTF8, "application/json"), RequestMessage = request
+                };
+            }
             if (mrPermissions && phase == 4)
                 Require(request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/api/v4/projects/8/merge_requests/5",
                     "the native selection reads the exact authorized merge request");
@@ -260,6 +362,9 @@ internal static partial class ChatControlChecks
             }
             var body = phase switch
             {
+                1 when mergeStrategies => """
+                    {"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view","merge_method":"ff","squash_option":"never"}
+                    """,
                 1 => """{"id":8,"path_with_namespace":"demo/view","web_url":"https://gitlab.com/demo/view"}""",
                 2 => """
                     [{"project_id":8,"iid":3,"title":"Issue needs triage","state":"opened","web_url":"https://gitlab.com/demo/view/-/issues/3",

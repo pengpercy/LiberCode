@@ -75,6 +75,8 @@ public sealed partial class SqliteOrchestrationEngine
             SELECT $tracker, $host, $scope, $key, t.thread_id
             FROM threads t LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
             WHERE t.thread_id = $thread
+              AND CASE WHEN json_valid(t.payload_json)
+                THEN json_extract(t.payload_json, '$.localSideChatParentId') IS NULL ELSE 0 END
               AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value)
                 THEN COALESCE(json_extract(p.value, '$.remoteHost'), '') = '' ELSE 0 END
             ON CONFLICT(tracker, host_key, scope_key, issue_key, thread_id) DO NOTHING;
@@ -102,7 +104,9 @@ public sealed partial class SqliteOrchestrationEngine
             FROM local_issue_thread_links l
             JOIN threads t ON t.thread_id = l.thread_id
             LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
-            WHERE l.tracker = $tracker AND l.host_key = $host AND l.scope_key = $scope AND l.issue_key = $key;
+            WHERE l.tracker = $tracker AND l.host_key = $host AND l.scope_key = $scope AND l.issue_key = $key
+              AND CASE WHEN json_valid(t.payload_json)
+                THEN json_extract(t.payload_json, '$.localSideChatParentId') IS NULL ELSE 0 END;
             """;
         issue.Bind(command);
         using var rows = command.ExecuteReader();

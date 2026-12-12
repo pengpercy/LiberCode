@@ -281,6 +281,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         cmd.ExecuteNonQuery();
         cmd.CommandText = UsageLimitRecoverySchema;
         cmd.ExecuteNonQuery();
+        cmd.CommandText = ProviderStartupSchema;
+        cmd.ExecuteNonQuery();
         InitializeComposerQueueReceipts(cmd);
         report(new(DatabaseMigrationStage.Step, 3, total)); // additive columns
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('thread_ui_state') WHERE name = 'settled_at';";
@@ -741,7 +743,20 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         IReadOnlyList<TurnActivityItem>? activities = null,
         IReadOnlyList<InlineFileReference>? files = null,
         IReadOnlyList<MessageAttachment>? attachments = null, TurnExecutionInfo? execution = null, TurnWorkLog? workLog = null,
-        TurnReplyReference? replyTo = null)
+        TurnReplyReference? replyTo = null) =>
+        AppendOwnedTurnCore(threadId, userPrompt, assistantReply, selection, activities, files, attachments, execution,
+            workLog, replyTo, null);
+
+    public ChatTurnRecord AppendProviderStartupTurn(ProviderStartupReceipt startup, string userPrompt, string assistantReply,
+        ModelSelection selection, IReadOnlyList<TurnActivityItem>? activities, IReadOnlyList<MessageAttachment>? attachments,
+        TurnExecutionInfo execution, TurnWorkLog workLog, TurnReplyReference? replyTo) =>
+        AppendOwnedTurnCore(startup.ThreadId, userPrompt, assistantReply, selection, activities, null, attachments,
+            execution, workLog, replyTo, startup);
+
+    private ChatTurnRecord AppendOwnedTurnCore(string threadId, string userPrompt, string assistantReply,
+        ModelSelection selection, IReadOnlyList<TurnActivityItem>? activities, IReadOnlyList<InlineFileReference>? files,
+        IReadOnlyList<MessageAttachment>? attachments, TurnExecutionInfo? execution, TurnWorkLog? workLog,
+        TurnReplyReference? replyTo, ProviderStartupReceipt? startup)
     {
         lock (_sync)
         {
@@ -790,6 +805,13 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 if (receipt is not null || !OwnsClaimedComposerPrompt(conn, tx, threadId, promptId))
                     throw new InvalidOperationException("The queued prompt is no longer available for settlement.");
             }
+
+            execution = ClaudeChecklistLifecycle.ValidateForAppend(existing, execution, activities);
+            if (startup is { } startupReceipt &&
+                (execution is null || execution.ApplicationRunId != startupReceipt.RunId ||
+                 !ThreadMailbox.IsTerminal(execution.Status) ||
+                 startupReceipt.Phase == ProviderStartupPhase.WriteMayHaveStarted || !RetireProviderStartup(conn, tx, startupReceipt)))
+                throw new InvalidOperationException("The exact provider startup owner was no longer available for settlement.");
 
             var turn = new ChatTurnRecord(
                 TurnId: $"turn:{Guid.NewGuid():N}",

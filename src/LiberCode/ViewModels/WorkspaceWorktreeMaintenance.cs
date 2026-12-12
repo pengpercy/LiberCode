@@ -37,7 +37,8 @@ public sealed partial class MainWindowViewModel
         PersistentEngine?.ListManagedWorktrees(project.Id) ?? [];
 
     private IEnumerable<ThreadRecord> WorktreeThreads(string path) =>
-        Threads.Where(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath == path);
+        Threads.Where(thread => _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath == path ||
+            _delegations.FindByChild(thread.ThreadId)?.WorktreePath == path);
 
     private async Task<ThreadWorkspaceTarget> RestoreWorktreeBeforeTurnAsync(ThreadRecord thread, CancellationToken token,
         bool suppressAutomaticRestore = false, Func<ThreadWorkspaceTarget, CancellationToken, Task>? whenReady = null)
@@ -163,7 +164,7 @@ public sealed partial class MainWindowViewModel
                 if (observed is not null && (project.Configuration != observed.Configuration ||
                     !ObserveCleanupThreads(current).SequenceEqual(observed.Threads)))
                     throw new InvalidOperationException(UiText.T("检查期间会话活动或共享工作树已改变，已保留工作树。"));
-                if (!Projects.Contains(project) || _creatingThread ||
+                if (!Projects.Contains(project) || _creatingThread || _delegations.HasActiveWorktree(workspace.ProjectPath) ||
                     current.Any(thread => IsRunning(thread) || _liveRuns.ContainsKey(thread.ThreadId) ||
                         HasRunningAgentChildren(thread.ThreadId) || _queues.GetValueOrDefault(thread.ThreadId)?.Count > 0 ||
                         automatic && (thread.ThreadId == ActiveThread?.ThreadId || thread.ThreadId == SideThread?.ThreadId)))
@@ -183,7 +184,8 @@ public sealed partial class MainWindowViewModel
         foreach (var thread in Threads.ToArray())
         {
             if (_hostLifetime.IsCancellationRequested) return;
-            if (_threadUiStates.GetValueOrDefault(thread.ThreadId) is not { WorktreePath: { } path, Branch: { } branch } ||
+            if (thread.IsBorrowedWorktree ||
+                _threadUiStates.GetValueOrDefault(thread.ThreadId) is not { WorktreePath: { } path, Branch: { } branch } ||
                 Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote) is not { } project ||
                 store.ReadManagedWorktree(path) is not null) continue;
             try

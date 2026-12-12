@@ -174,6 +174,16 @@ public sealed record MessageAttachment(string Name, string MimeType, string File
     public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
 }
 
+public sealed record CodexAsyncQuestion(string NativeThreadId, string NativeTurnId, string NativeItemId,
+    IReadOnlyList<CodexAsyncQuestionItem> Questions);
+public sealed record CodexAsyncQuestionItem(string Title, IReadOnlyList<string> Options);
+
+public sealed record ClaudeChecklistReplacement(string ReplacedTurnId, string ReplacedPlanId, string NewPlanId);
+
+public sealed record ScheduledPromptOrigin(string TaskId, string Title, string ProjectId);
+
+public sealed record ClaudeNativeTitleSyncReceipt(string SessionId, string LocalTitle);
+
 public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection? PreviousSelection, string? Handoff,
     string? SessionScope = null, string? SessionId = null, ThreadStatus Status = ThreadStatus.Completed,
     bool IsAgentWake = false, bool Started = true, IReadOnlyList<string>? DeliveredTaskIds = null,
@@ -194,10 +204,32 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClaudeTurnUsage? ClaudeUsage = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CodexAsyncQuestion>? CodexAsyncQuestions { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
+
+    // Set only for a user-requested Stop acknowledged by this locally owned native turn.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CodexUserStoppedNativeTurnId { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClaudeContextSnapshot? ClaudeContext { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClaudeChecklistReplacement? ClaudeChecklistReplaces { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ClaudeChecklistDetached { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ScheduledPromptOrigin? ScheduledPrompt { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ClaudeUnreadGuideAtStop { get; init; }
 
     public string[] SteerTexts() => NativeSteerMessages?.Select(steer => steer.Text).ToArray() ?? NativeFollowUps?.ToArray() ?? [];
 }
@@ -217,7 +249,7 @@ public sealed record TurnSteerMessage(string Text, int AfterActivityCount, int A
     [JsonIgnore] public bool ShowSessionBadge => !Pending && SessionOnly;
 }
 
-public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed }
+public enum TurnNoticeKind { ContextCompaction, ContextHandoff, Interrupted, Failed, ClaudeUnreadGuide }
 public sealed record TurnNotice(TurnNoticeKind Kind, string? Detail = null);
 
 // A note comes after this many activities in the turn's original order.
@@ -270,6 +302,7 @@ public sealed record ThreadRecord(
     public DateTimeOffset? LastActivityAt { get; init; }
     public ImportedProviderConversation? ImportedConversation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? LocalSideChatParentId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsBorrowedWorktree { get; init; }
 }
 
 public sealed record OrchestrationEvent(

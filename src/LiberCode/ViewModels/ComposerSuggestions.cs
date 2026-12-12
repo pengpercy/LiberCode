@@ -28,6 +28,11 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     internal ClaudeResumeContextOffer? ExplicitClaudeCompactionOffer { get; init; }
     internal bool SuppressAutomaticContinuation { get; init; }
     internal bool SuppressAutomaticWorkspaceRestore { get; init; }
+    internal ScheduledPromptOrigin? ScheduledPrompt { get; init; }
+    internal ParkedQueuedEditRecovery? ParkedQueueEdit { get; init; }
+    internal AcpCompactComposerIntent? AcpCompactIntent { get; init; }
+    internal AcpManualBusyRetryIntent? AcpBusyRetryIntent { get; init; }
+    internal bool AuthorizesClaudeTitleSync { get; init; }
     internal bool IsUnattendedSchedule { get; init; }
     internal bool IsWebhookSchedule { get; init; }
     internal UsageLimitRecoveryCandidate? UsageLimitRecovery { get; init; }

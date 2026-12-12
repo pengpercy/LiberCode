@@ -123,6 +123,44 @@ internal static partial class PreviewDialog
             "Check the remote first. Push only the reviewed commit if needed; do not create another commit."));
     }
 
+    internal static Task ShowLocalPullRequestDraftAsync(Window owner, GitPullRequestDraftInputs draft)
+    {
+        var dialog = Create("预览拉取请求草稿", "关闭", out var body, out var close, out var cancel);
+        dialog.Name = "LocalPullRequestDraftPreview";
+        dialog.Width = 680;
+        cancel.IsVisible = false;
+        close.Classes.Add("localPullRequestDraftClose");
+        close.Click += (_, _) => dialog.Close();
+        dialog.Opened += (_, _) => close.Focus();
+        var preview = new StackPanel { Spacing = 9 };
+        preview.Children.Add(new TextBlock
+        {
+            Text = UiText.T("仅本地预览，未上传内容，也不会更改发布目标。"),
+            TextWrapping = TextWrapping.Wrap
+        });
+        Add("LocalPullRequestDraftBase", "基准引用", draft.BaseReference + "\n" + draft.BaseCommit);
+        Add("LocalPullRequestDraftHead", "当前提交", draft.HeadCommit);
+        Add("LocalPullRequestDraftCommits", "提交摘要", draft.CommitSummary);
+        Add("LocalPullRequestDraftFiles", "改动文件", draft.DiffSummary);
+        Add("LocalPullRequestDraftTemplate", "基准分支中的 PR 模板", draft.ChangeRequestTemplate);
+        Add("LocalPullRequestDraftPatch", "提交差异", draft.DiffPatch);
+        body.Children.Insert(1, new ScrollViewer { Content = preview, MaxHeight = 510 });
+        return dialog.ShowDialog(owner);
+
+        void Add(string name, string label, string source)
+        {
+            const int displayLimit = 48_000;
+            var end = Math.Min(source.Length, displayLimit);
+            if (end < source.Length && char.IsHighSurrogate(source[end - 1]) && char.IsLowSurrogate(source[end])) end--;
+            var shortened = end < source.Length;
+            var safe = string.Join("\n", source[..end]
+                .ReplaceLineEndings("\n").Split('\n').Select(DisplayGitValue));
+            if (shortened) safe += "\n" + UiText.T("内容过长，预览已截断。");
+            preview.Children.Add(new TextBlock { Text = UiText.T(label), FontWeight = FontWeight.SemiBold });
+            preview.Children.Add(new SelectableTextBlock { Name = name, Text = safe, TextWrapping = TextWrapping.Wrap });
+        }
+    }
+
     internal static Task<bool> ConfirmGitPullRequestAsync(Window owner, GitPullRequestReview review)
     {
         static string L(string chinese, string english) => MainWindowViewModel.GitPublicationText(chinese, english);

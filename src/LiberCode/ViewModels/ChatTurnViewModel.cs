@@ -6,6 +6,12 @@ using LiberCode.Contracts;
 
 namespace LiberCode.ViewModels;
 
+public sealed record CodexAsyncQuestionCard(ChatTurnViewModel Turn, CodexAsyncQuestion Source, CodexAsyncQuestionItem Item)
+{
+    public string Title => Item.Title;
+    public IReadOnlyList<string> Options => Item.Options;
+}
+
 public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineFileReference? file) : ViewModelBase
 {
     public TurnActivityItem Item { get; private set; } = item;
@@ -158,6 +164,7 @@ public sealed record TimelineNotice(TurnNotice Notice)
         TurnNoticeKind.ContextCompaction => "上下文已压缩",
         TurnNoticeKind.ContextHandoff => "已交接会话上下文",
         TurnNoticeKind.Interrupted => "本轮已中断",
+        TurnNoticeKind.ClaudeUnreadGuide => "停止前 Claude 未确认已读这条引导，可能未送达。如有需要，请重新发送。",
         _ => "本轮执行失败"
     });
     public string? Detail => Notice.Kind == TurnNoticeKind.Failed
@@ -197,10 +204,17 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         ProviderResumeRefusal.MissingImportedClaudeTranscript => UiText.T("无法确认导入的原 Claude 会话有可恢复的历史。未发送消息；如需继续，请明确开启新上下文。"),
         _ => null
     };
-    public IReadOnlyList<TimelineNotice> TimelineNotices => ResumeRefusalDetail is { } refusal
+    private string? UnreadClaudeGuide => Record.Execution is
+        { Selection.Driver: ProviderDriverKind.Claude, Status: ThreadStatus.Interrupted } execution
+        ? execution.ClaudeUnreadGuideAtStop : null;
+    private IReadOnlyList<TimelineNotice> BaseTimelineNotices => ResumeRefusalDetail is { } refusal
         ? [new TimelineNotice(new(TurnNoticeKind.Failed, refusal))]
         : Record.Notices?.Where(ShowLegacyNotice).Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
-    public bool HasTimelineNotices => ResumeRefusalDetail is not null || Record.Notices?.Any(ShowLegacyNotice) == true;
+    public IReadOnlyList<TimelineNotice> TimelineNotices => UnreadClaudeGuide is { Length: > 0 } guide
+        ? [.. BaseTimelineNotices, new TimelineNotice(new(TurnNoticeKind.ClaudeUnreadGuide, guide))]
+        : BaseTimelineNotices;
+    public bool HasTimelineNotices => UnreadClaudeGuide is { Length: > 0 } ||
+        ResumeRefusalDetail is not null || Record.Notices?.Any(ShowLegacyNotice) == true;
     private bool ShowLegacyNotice(TurnNotice notice) =>
         (!(IsUsageLimitFailure || ShowProviderRetry) || notice.Kind != TurnNoticeKind.Failed) &&
         // The run divider is the sole projection of a stop result, including
@@ -333,10 +347,22 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         }
     }
 
+    public IReadOnlyList<CodexAsyncQuestionCard> CodexAsyncQuestionCards =>
+        !IsLive && !Record.IsInherited && Record.Execution is { Status: ThreadStatus.Completed,
+            Selection.Driver: ProviderDriverKind.Codex, NativeSessionConfirmed: true, SessionId: { } nativeSession,
+            SessionScope: { Length: > 0 }, CodexAsyncQuestions: { } questions }
+            ? questions.Where(source => source.NativeThreadId == nativeSession)
+                .SelectMany(source => source.Questions.Select(item => new CodexAsyncQuestionCard(this, source, item))).ToArray()
+            : [];
+    public bool HasCodexAsyncQuestionCards => CodexAsyncQuestionCards.Count > 0;
+
     internal void SetExecution(TurnExecutionInfo execution)
     {
         var wasProviderTurnEnded = ProviderTurnEnded;
         Record = Record with { Execution = execution };
+        RefreshScheduledPrompt();
+        OnPropertyChanged(nameof(CodexAsyncQuestionCards));
+        OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
         if (wasProviderTurnEnded != ProviderTurnEnded) RefreshLiveActivityLabels();
         RefreshUserDelivery();
         OnPropertyChanged(nameof(HasGitCheckpoint));
@@ -487,6 +513,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     {
         _attachmentSnapshotRoot = attachmentSnapshotRoot;
         Record = record;
+        RefreshScheduledPrompt();
         SetMessageAttachments(record.Attachments);
         SetGeneratedImages(record.Activities);
         Activities = ReconcileActivities([], record.Activities, record.ReferencedFiles);
@@ -678,11 +705,14 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             _visibleActivities = ReconcileActivities(VisibleActivities, record.Activities, record.ReferencedFiles);
         Activities = VisibleActivities;
         Record = record;
+        RefreshScheduledPrompt();
         SetMessageAttachments(record.Attachments);
         SetGeneratedImages(record.Activities);
         // Completed work is folded by default, but an explicitly opened row or
         // output retains its disclosure state when the user returns to the work log.
         IsLive = false;
+        OnPropertyChanged(nameof(CodexAsyncQuestionCards));
+        OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
         RebuildWorkRows(record.WorkLog?.ProgressMessages ?? []);
         _liveProgress.Clear();
         _keyedReply = new();

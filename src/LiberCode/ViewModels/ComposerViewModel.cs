@@ -1002,6 +1002,12 @@ public sealed partial class MainWindowViewModel
             DismissComposerSuggestions();
             return;
         }
+        if (SelectedProvider is { Driver: ProviderDriverKind.AcpRegistry, Configuration.AcpV2Preview: true } &&
+            prompt.AsSpan().Trim().SequenceEqual("/compact".AsSpan()))
+        {
+            await SendNativeAcpCompactAsync(action, originalText);
+            return;
+        }
         if (stoppedOwner is null && TryHandleFreshComposerCommand(prompt)) return;
         if (stoppedOwner is null && Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
         {
@@ -1085,6 +1091,7 @@ public sealed partial class MainWindowViewModel
         }
 
         if (!ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id)) return;
+        using var sidebarPromotion = ActiveThread is null ? new SidebarDraftPromotion(this) : null;
         ProjectComposerDraftSnapshot? starterDraft = null;
         if (ActiveThread is null)
         {
@@ -1094,6 +1101,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             starterDraft = CaptureProjectComposerDraft(project);
+            sidebarPromotion?.Begin(starterDraft);
             if (await CreateProjectThreadFromComposerAsync(project, selection, submission, starterDraft) is not { } result)
                 return;
             var (created, prepared) = result;
@@ -1165,6 +1173,16 @@ public sealed partial class MainWindowViewModel
                 submission = submission with { FreshContextRequested = true };
                 ConsumeFreshComposerContext(thread.ThreadId);
             }
+            if (action is null && selections.Count == 1 && selections[0].Driver == ProviderDriverKind.Claude &&
+                ActiveThread is not null && !submission.FreshContextRequested)
+                submission = submission with { AuthorizesClaudeTitleSync = true };
+            if (action is null && selections.Count == 1 && selections[0].Driver == ProviderDriverKind.AcpRegistry &&
+                originatingThread is not null && ActiveThread?.ThreadId == originatingThread && !originatedDuringRun &&
+                originatingRun is null && !submission.FreshContextRequested && !IsScheduledWorker &&
+                submission.Attachments.Count == 0 && submission.ReplyTo is null && submission.Actions.Count == 0 &&
+                !submission.Text.TrimStart().StartsWith('/') &&
+                SelectedProvider is { Configuration.AcpV2Preview: true, Configuration.RemoteHost.Length: 0 })
+                submission = submission with { AcpBusyRetryIntent = new(originatingThread, originatingVisit, selections[0]) };
             SendPreviewTurn(submission, selections);
         }
         ComposerDispatchAccepted?.Invoke();

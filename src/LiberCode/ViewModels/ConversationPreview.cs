@@ -383,7 +383,8 @@ public sealed partial class MainWindowViewModel
             selection.ModelId, "", DateTime.Now.ToString("HH:mm"), [], [],
             Execution: new(selection, null, null, IsAgentWake: submission.IsAgentWake, Started: false, DeliveryRunId: inbound?.RunId,
                 SenderThreadId: inbound?.SenderThreadId, SenderTitle: inbound?.SenderTitle, UserMessageAt: workStartedAt,
-                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId), ReplyTo: submission.ReplyTo);
+                UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId)
+            { ScheduledPrompt = submission.ScheduledPrompt }, ReplyTo: submission.ReplyTo);
         var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
         {
             IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
@@ -403,14 +404,19 @@ public sealed partial class MainWindowViewModel
         var status = ThreadStatus.Completed;
         var activities = new List<TurnActivityItem>();
         var toolActivities = new ToolActivityProjection();
+        var pendingCodexChoices = new List<CodexAsyncQuestion>();
+        using var checklistPreview = selection.Driver == ProviderDriverKind.Claude
+            ? new ChecklistReplacementPreview(this) : null;
         IReadOnlyList<MessageAttachment> attachments = [];
         string? sessionScope = null;
         string? continuationScope = null;
         string? sessionId = null;
         string? reportedSessionId = null;
         ClaudeContextSnapshot? measuredClaudeContext = null;
+        ClaudeNativeTitleSyncReceipt? observedClaudeTitle = null;
         string? museCredentialProof = null;
         string? reportedNativeTurn = null;
+        string? explicitlyStoppedCodexTurn = null;
         (string Directory, string Binding)? gitCheckpointTarget = null;
         string? requestedNativeSessionId = null;
         var carriesProvenExactAnchor = false;
@@ -423,6 +429,11 @@ public sealed partial class MainWindowViewModel
         var sharedContinuation = false;
         NativeFollowUpOwner? nativeFollowUpOwner = null;
         QueuedCodexStop? queuedCodexStop = null;
+        DirectStartupOwner? startupOwner = null;
+        var startupRefused = false;
+        var startupComposerVisit = _composerDraftVisit;
+        var acpCompactIntent = submission.AcpCompactIntent;
+        var explicitlyRequestedAcpCompact = acpCompactIntent is not null;
         var started = false;
         ProviderResumeRefusal? resumeRefusal = null;
         DelegatedTaskRecord[] restartNoticeTasks = [];
@@ -481,7 +492,7 @@ public sealed partial class MainWindowViewModel
                 !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ProviderId == provider.InstanceId;
             var explicitClaudeCompaction = submission.ExplicitClaudeCompactionOffer;
             var (input, command, arguments, trailingCommandText, claudeSkillAttachmentContext) =
-                explicitClaudeCompaction is not null ? ("/compact", null, null, null, false) :
+                explicitClaudeCompaction is not null || explicitlyRequestedAcpCompact ? ("/compact", null, null, null, false) :
                 inbound is null && !externallyTriggeredSchedule
                     ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills, localClaudeSkills)
                     : (submission.Text, null, null, null, false);
@@ -584,6 +595,22 @@ public sealed partial class MainWindowViewModel
                         !usingMuseNative && !usingManagedPi
                         ? ImportedCheckpoint(committed, contextHistory, provider, launch, directory, scope) : null)
                 : null;
+            bool OwnsAuthorizedAcpCompact()
+            {
+                if (acpCompactIntent is not { } authorized || !OwnsProviderRun(id, run) ||
+                    token.IsCancellationRequested || !CanOwnAcpCompactDraft(id, authorized.Visit, authorized.RawText) ||
+                    CurrentSelection() != authorized.Selection || ActiveThread is not { } foreground ||
+                    foreground.RuntimeMode != RuntimeMode.FullAccess || foreground.InteractionMode != InteractionMode.Default)
+                    return false;
+                try
+                {
+                    RequireExecutionRoute(foreground, selection, currentRoute.Route);
+                    RequireTurnWorkspacePath(foreground, preparedWorkspace);
+                    return string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal);
+                }
+                catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or
+                    System.Data.Common.DbException) { return false; }
+            }
             bool OwnsManualResume()
             {
                 if (manualResume is not { } captured || !OwnsProviderRun(id, run) || token.IsCancellationRequested ||
@@ -620,6 +647,17 @@ public sealed partial class MainWindowViewModel
                  handoff.NativeSessionId != compact.Snapshot.NativeSessionId || handoff.Context is not null ||
                  !OwnsClaudeCompactionIntent(compact, selection)))
                 throw new InvalidOperationException(UiText.T("无法确认原 Claude 会话，未发送压缩命令。"));
+            if (acpCompactIntent is { } compactIntent &&
+                (!usingAcpPreview || launch.Remote is not null || !canResume || !endpointReady || fresh || usageRetry is not null || submission.ReplyTo is not null ||
+                 attachments.Count != 0 || !CanOwnAcpCompactDraft(id, compactIntent.Visit, compactIntent.RawText) ||
+                 compactIntent.ThreadId != id || compactIntent.Selection != selection ||
+                 thread.RuntimeMode != RuntimeMode.FullAccess || thread.InteractionMode != InteractionMode.Default ||
+                 checkpoint is null || checkpoint.ImportedAnchor || handoff.NativeSessionId != checkpoint.SessionId ||
+                 handoff.Context is not null ||
+                 !contextHistory.Any(prior => prior.TurnId == checkpoint.LastTurnId && !prior.IsInherited &&
+                     prior.Execution is { Started: true, NativeSessionConfirmed: true } owned &&
+                     owned.SessionScope == scope && owned.Selection == selection && owned.SessionId == checkpoint.SessionId)))
+                throw new NativeResumeRefusedException(ProviderResumeRefusal.AcpCompactUnsupported);
             if (!fresh && canResume && handoff.NativeSessionId is null &&
                 ProviderHandoffPlanner.HasKnownExactSession(contextHistory, scope))
             {
@@ -639,6 +677,40 @@ public sealed partial class MainWindowViewModel
                 throw new InvalidOperationException(blocked);
             }
             requestedNativeSessionId = handoff.NativeSessionId;
+            var manualBusyRetry = submission.AcpBusyRetryIntent is { } manualAcp &&
+                manualAcp.ThreadId == id && manualAcp.Selection == selection && usingAcpPreview && launch.Remote is null &&
+                !fresh && !externallyTriggeredSchedule && !submission.IsAgentWake && submission.ComposerQueueId is null &&
+                inbound is null && delegatedTask is null && command is null && acpCompactIntent is null &&
+                thread.RuntimeMode == RuntimeMode.FullAccess && thread.InteractionMode == InteractionMode.Default &&
+                handoff.Context is null && checkpoint is { ImportedAnchor: false } manualAcpAnchor &&
+                requestedNativeSessionId == manualAcpAnchor.SessionId && contextHistory.Any(item =>
+                    item.TurnId == manualAcpAnchor.LastTurnId && !item.IsInherited &&
+                    item.Execution is { Started: true, NativeSessionConfirmed: true, Status: ThreadStatus.Completed } execution &&
+                    execution.Selection == selection && execution.SessionScope == scope);
+
+            bool OwnsManualAcpBusyRetry()
+            {
+                // The ordinary Composer owns this pipeline on the dispatcher.
+                // An off-dispatcher worker is not a substitute for that authority.
+                if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess() || !manualBusyRetry ||
+                    submission.AcpBusyRetryIntent is not { } intent || intent.Visit != _composerDraftVisit ||
+                    token.IsCancellationRequested || !OwnsProviderRun(id, run) || IsOrchestrationClosing ||
+                    _archivedThreads.Contains(id) || CurrentSelection() != intent.Selection ||
+                    ActiveThread is not { } current || current.ThreadId != id ||
+                    current.RuntimeMode != RuntimeMode.FullAccess || current.InteractionMode != InteractionMode.Default)
+                    return false;
+                try
+                {
+                    RequireExecutionRoute(current, selection, currentRoute.Route);
+                    RequireTurnWorkspacePath(current, preparedWorkspace);
+                    return string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal) &&
+                        _engine.GetThread(id) is { } latest &&
+                        ProviderHandoffPlanner.FindCheckpoint(latest.Turns, scope, continuationScope) == checkpoint;
+                }
+                catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or
+                    System.Data.Common.DbException) { return false; }
+            }
+
             carriesProvenExactAnchor = requestedNativeSessionId is not null &&
                 (usageRetry is not null || checkpoint is { ImportedAnchor: false } anchor &&
                     contextHistory.Any(item => item.TurnId == anchor.LastTurnId && item.Execution?.SessionScope == scope));
@@ -733,6 +805,56 @@ public sealed partial class MainWindowViewModel
                 queuedCodexStop = new(run);
                 _queuedCodexStops[id] = queuedCodexStop;
             }
+            if (queuedCodexStop is not null && !IsScheduledWorker && !submission.IsUnattendedSchedule &&
+                orchestrator is not null && launch.Arguments.Count == 0 && submission.ComposerQueueId is null &&
+                usageRetry is null && PersistentEngine is { } startupStore)
+            {
+                var receipt = await Task.Run(() => startupStore.TryReserveProviderStartup(id, turn.TurnId, scope), token);
+                if (receipt is null)
+                {
+                    startupRefused = true;
+                    throw new InvalidOperationException("Local Codex startup ownership reservation was refused.");
+                }
+                startupOwner = new(startupStore, receipt);
+                _directStartupOwners[id] = (run, startupOwner);
+                if (!OwnsProviderRun(id, run) || token.IsCancellationRequested)
+                {
+                    await startupOwner.ReleaseUnsentAsync();
+                    return ThreadStatus.Interrupted;
+                }
+            }
+            ClaudeTitleSyncIntent? claudeTitleSync = null;
+            if (selection.Driver == ProviderDriverKind.Claude && submission.AuthorizesClaudeTitleSync &&
+                launch.Remote is null && PersistentEngine is not null && ActiveThread?.ThreadId == id &&
+                !fresh && explicitClaudeCompaction is null && inbound is null && delegatedTask is null &&
+                !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ComposerQueueId is null &&
+                checkpoint?.ImportedAnchor != true && _engine.GetThread(id) is { } titled && titled.ImportedConversation is null &&
+                titled.ForkedFrom is null && titled.LocalSideChatParentId is null)
+            {
+                var titleAtSend = titled.Title;
+                var exactSession = handoff.NativeSessionId;
+                var priorTitle = exactSession is null ? null : contextHistory.LastOrDefault(prior =>
+                    !prior.IsInherited && prior.Execution is { NativeSessionConfirmed: true } execution &&
+                    execution.Selection == selection && execution.SessionScope == scope && execution.SessionId == exactSession &&
+                    execution.ClaudeTitleSync?.SessionId == exactSession)?.Execution?.ClaudeTitleSync?.LocalTitle;
+
+                claudeTitleSync = new(titleAtSend, priorTitle, exactSession, () =>
+                {
+                    if (!OwnsProviderRun(id, run) || ActiveThread is not { } foreground || foreground.ThreadId != id ||
+                        token.IsCancellationRequested || CurrentSelection() != selection || _archivedThreads.Contains(id) ||
+                        foreground.RuntimeMode != thread.RuntimeMode || foreground.InteractionMode != thread.InteractionMode ||
+                        IsProjectProviderDisabled(foreground.ProjectId, selection.InstanceId)) return false;
+                    try
+                    {
+                        RequireExecutionRoute(foreground, selection, currentRoute.Route);
+                        RequireTurnWorkspacePath(foreground, preparedWorkspace);
+                        return _engine.GetThread(id)?.Title == titleAtSend &&
+                            string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal);
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or
+                        System.Data.Common.DbException) { return false; }
+                });
+            }
             var request = new ProviderTurnRequest(launch.Remote?.Directory ?? directory, input, selection,
                 thread.RuntimeMode, thread.InteractionMode, launch, provider.Configuration,
                 usingCursorSdk ? _providerSetup.CursorSessionDirectory(id, scope) :
@@ -748,7 +870,7 @@ public sealed partial class MainWindowViewModel
                     steerOwner.Register(registration);
                     NotifyNativeSteerAvailability(id);
                 },
-                RequireExactResume: explicitClaudeCompaction is not null || manualResume is not null || usageRetry is not null ||
+                RequireExactResume: manualBusyRetry || explicitlyRequestedAcpCompact || explicitClaudeCompaction is not null || manualResume is not null || usageRetry is not null ||
                     (managedAntigravity || usingMuseNative) && handoff.NativeSessionId is not null ||
                     usingManagedPi && command == "compact",
                 CodexOrchestrator: selection.Driver == ProviderDriverKind.Codex ? pipe?.Server : null,
@@ -766,7 +888,12 @@ public sealed partial class MainWindowViewModel
                 ImportedNativeSession = selection.Driver == ProviderDriverKind.Claude &&
                     checkpoint is { ImportedAnchor: true } && checkpoint.SessionId == handoff.NativeSessionId,
                 ManualCodexResume = manualResume?.Anchor,
-                ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume
+                ConfirmManualCodexResume = manualResume is null ? null : OwnsManualResume,
+                StartupBoundary = startupOwner?.Gate,
+                ClaudeTitleSync = claudeTitleSync,
+                ExplicitAcpCompaction = explicitlyRequestedAcpCompact,
+                ConfirmExplicitAcpCompaction = acpCompactIntent is null ? null : OwnsAuthorizedAcpCompact,
+                ConfirmManualAcpBusyRetry = manualBusyRetry ? OwnsManualAcpBusyRetry : null
             };
             if (IsProjectProviderDisabled(thread.ProjectId, selection.InstanceId))
                 throw new InvalidOperationException(ProjectProviderDisabledFeedback(selection.InstanceId));
@@ -791,6 +918,8 @@ public sealed partial class MainWindowViewModel
             _preparingProviderExecutions.Remove(id);
             RefreshProviderRuntimePicker(id);
             providerClock.Start();
+            var parkedEdit = launch.Remote is null && inbound is null && delegatedTask is null ? submission.ParkedQueueEdit : null;
+            var parkedRunAccepted = false;
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
                 var ownsRun = OwnsProviderRun(id, run);
@@ -806,6 +935,10 @@ public sealed partial class MainWindowViewModel
                     if (!ownsRun) return ThreadStatus.Interrupted;
                     continue;
                 }
+                if (parkedEdit is { } recovery && recovery.Original.Id == submission.ComposerQueueId &&
+                    recovery.Original.ThreadId == id && (parkedRunAccepted |= QueueDispatchWasAccepted(selection.Driver, evt)) &&
+                    RecoverParkedQueuedEditAfterAcceptance(recovery))
+                    parkedEdit = null;
                 if (!recoveryPromptAcknowledged && usageRetry?.Anchor is { } pendingReceipt && canResume &&
                     requestedNativeSessionId == pendingReceipt.SessionId &&
                     ProviderPromptDelivery.IsConfirmed(selection.Driver, pendingReceipt.SessionId, evt) &&
@@ -825,6 +958,9 @@ public sealed partial class MainWindowViewModel
                     !externallyTriggeredSchedule && command is null && evt.ClaudeContext is { } measured &&
                     measured.NativeSessionId == reportedSessionId)
                     measuredClaudeContext = measured;
+                if (claudeTitleSync is not null && evt.Kind == ProviderStreamEventKind.Completed &&
+                    evt.ClaudeTitleSync is { } titleReceipt && titleReceipt.SessionId == reportedSessionId)
+                    observedClaudeTitle = titleReceipt;
                 switch (evt.Kind)
                 {
                     case ProviderStreamEventKind.StartupPhase:
@@ -851,10 +987,16 @@ public sealed partial class MainWindowViewModel
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
                     case ProviderStreamEventKind.Error when manualResume is not null && reportedSessionId is null &&
                         evt.ResumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
-                            ProviderResumeRefusal.CodexManualNativeIdentityChanged:
+                            ProviderResumeRefusal.CodexManualNativeIdentityChanged or ProviderResumeRefusal.CodexManualNativeThreadInUse:
                         throw new NativeResumeRefusedException(evt.ResumeRefusal.Value);
+                    case ProviderStreamEventKind.Error when explicitlyRequestedAcpCompact && reportedSessionId is null &&
+                        evt.ResumeRefusal == ProviderResumeRefusal.AcpCompactUnsupported:
+                        throw new NativeResumeRefusedException(ProviderResumeRefusal.AcpCompactUnsupported);
                     case ProviderStreamEventKind.Error when evt.ExplicitCodexStopConfirmed &&
                         selection.Driver == ProviderDriverKind.Codex && queuedCodexStop?.Token.IsCancellationRequested == true:
+                        if (!token.IsCancellationRequested && reportedSessionId is not null && reportedNativeTurn is not null &&
+                            evt.NativeTurnId == reportedNativeTurn)
+                            explicitlyStoppedCodexTurn = reportedNativeTurn;
                         throw new ConfirmedCodexStopException();
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
@@ -902,7 +1044,30 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.PlanUpdated when evt.Plan is { } plan:
                         model.ObserveLiveProviderOutput();
                         if (ProviderTurnPlanProjection.Apply(activities, plan, DateTimeOffset.UtcNow.ToString("O")))
+                        {
+                            if (checklistPreview is { Candidate: null } transition && launch.Remote is null &&
+                                carriesProvenExactAnchor && reportedSessionId is { } exact && exact == requestedNativeSessionId &&
+                                sessionScope is { } checklistScope && inbound is null && delegatedTask is null &&
+                                !submission.IsAgentWake && !submission.IsUnattendedSchedule && !externallyTriggeredSchedule &&
+                                ClaudeChecklistLifecycle.Propose(thread.Turns, selection, checklistScope, exact, plan) is { } replacement)
+                                transition.Show(replacement);
                             model.SetLiveActivities(activities);
+                        }
+                        break;
+                    case ProviderStreamEventKind.CodexAsyncQuestion when evt.CodexAsyncQuestion is { } choice &&
+                        selection.Driver == ProviderDriverKind.Codex && launch.Remote is null &&
+                        inbound is null && delegatedTask is null && !submission.IsAgentWake && !submission.IsUnattendedSchedule &&
+                        reportedSessionId == choice.NativeThreadId && reportedNativeTurn == choice.NativeTurnId &&
+                        pendingCodexChoices.Count < 16 &&
+                        !pendingCodexChoices.Any(previousChoice => previousChoice.NativeItemId == choice.NativeItemId):
+                        pendingCodexChoices.Add(choice);
+                        break;
+                    case ProviderStreamEventKind.PermissionNotice when evt.CodexMcpStartup is { } mcpNotice:
+                        activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool,
+                            TimelineWorkText.Format("MCP 服务 {0} 启动失败", mcpNotice.Server),
+                            mcpNotice.RequiresSignIn ? UiText.T("此 MCP 服务需要登录。") : "",
+                            DateTimeOffset.UtcNow.ToString("O")));
+                        model.SetLiveActivities(activities);
                         break;
                     case ProviderStreamEventKind.PermissionNotice:
                         activities.Add(new(Guid.NewGuid().ToString("N"), ActivityKind.Tool, UiText.T("运行权限"),
@@ -1051,6 +1216,11 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
+            if (startupOwner is not null && _directStartupOwners.TryGetValue(id, out var direct) &&
+                ReferenceEquals(direct.Startup, startupOwner))
+                _directStartupOwners.Remove(id);
+            if (startupOwner is not null && !OwnsProviderRun(id, run))
+                await startupOwner.ReleaseUnsentAsync();
             if (queuedCodexStop is not null)
             {
                 if (ReferenceEquals(_queuedCodexStops.GetValueOrDefault(id), queuedCodexStop))
@@ -1083,18 +1253,57 @@ public sealed partial class MainWindowViewModel
             }
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
-        if (manualResume is not null && resumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
-            ProviderResumeRefusal.CodexManualNativeIdentityChanged)
+        if (explicitlyRequestedAcpCompact && resumeRefusal == ProviderResumeRefusal.AcpCompactUnsupported)
         {
-            // Native authorization was withdrawn before turn/start. Keep the last
+            _turnModels.Remove(turn.TurnId);
+            if (ActiveThread?.ThreadId == id)
+            {
+                ActiveTurns.Remove(model);
+                AttachmentFeedback = UiText.T("目标 ACP 会话当前未确认可压缩。未发送命令。");
+            }
+            if (_engine.GetThread(id) is not { } durable) return ThreadStatus.Interrupted;
+            ReplaceSidebarThread(durable);
+            RefreshSideConversationPresentation(id);
+            return durable.Status;
+        }
+
+        if (startupRefused)
+        {
+            onResumeRefused?.Invoke(); // Suppress queue or another model after a rejected native start.
+            _turnModels.Remove(turn.TurnId);
+            if (ActiveThread?.ThreadId == id)
+            {
+                ActiveTurns.Remove(model);
+                if (ComposerContextId == id && _composerDraftVisit == startupComposerVisit &&
+                    ComposerText.Length == 0 && Attachments.Count == 0 && ReplyDraft is null)
+                {
+                    ComposerText = submission.Text;
+                    foreach (var attachment in submission.Attachments) Attachments.Add(attachment);
+                    ReplyDraft = submission.ReplyTo;
+                }
+                AttachmentFeedback = UiText.T("此会话已有未结算的本机 Codex 启动请求。未发送提示；如不能确认旧请求状态，请使用新会话。");
+            }
+            if (_engine.GetThread(id) is not { } durable) return ThreadStatus.Interrupted;
+            ReplaceSidebarThread(durable);
+            RefreshSideConversationPresentation(id);
+            return durable.Status;
+        }
+        if (manualResume is not null && resumeRefusal is ProviderResumeRefusal.CodexManualAuthorizationChanged or
+            ProviderResumeRefusal.CodexManualNativeIdentityChanged or ProviderResumeRefusal.CodexManualNativeThreadInUse)
+        {
+            // The native load was refused before turn/start. Keep the last
             // confirmed durable turn as the retry anchor, not an unsent placeholder.
             _turnModels.Remove(turn.TurnId);
             if (ActiveThread?.ThreadId == id)
             {
                 ActiveTurns.Remove(model);
-                AttachmentFeedback = UiText.T(resumeRefusal == ProviderResumeRefusal.CodexManualNativeIdentityChanged
-                    ? "Codex 返回了不匹配的会话 ID，未发送消息。"
-                    : "原 Codex 会话的归属或权限已变更，未发送消息。");
+                AttachmentFeedback = UiText.T(resumeRefusal switch
+                {
+                    ProviderResumeRefusal.CodexManualNativeIdentityChanged => "Codex 返回了不匹配的会话 ID，未发送消息。",
+                    ProviderResumeRefusal.CodexManualNativeThreadInUse =>
+                        "此会话正在另一个 Codex 客户端中使用。关闭另一客户端中的会话后可重试；未发送消息。",
+                    _ => "原 Codex 会话的归属或权限已变更，未发送消息。"
+                });
             }
             if (_engine.GetThread(id) is { } durable)
             {
@@ -1155,10 +1364,22 @@ public sealed partial class MainWindowViewModel
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
+            ClaudeUnreadGuideAtStop = status == ThreadStatus.Interrupted && !providerClock.ProviderCompleted &&
+                !_hostLifetime.IsCancellationRequested ? nativeFollowUpOwner?.UnreadClaudeGuideAtStop : null,
+            ClaudeTitleSync = status == ThreadStatus.Completed && observedClaudeTitle?.SessionId == retainedSession
+                ? observedClaudeTitle : null,
+            ScheduledPrompt = submission.ScheduledPrompt,
+            CodexUserStoppedNativeTurnId = status == ThreadStatus.Interrupted && sessionScope is not null &&
+                reportedSessionId is not null && retainedSession == reportedSessionId ? explicitlyStoppedCodexTurn : null,
+            CodexAsyncQuestions = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
+                sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
+                pendingCodexChoices.Count > 0 ? pendingCodexChoices.ToArray() : null,
             ClaudeContext = status == ThreadStatus.Completed && providerClock.ProviderCompleted &&
                 sessionScope is not null && reportedSessionId is not null && retainedSession == reportedSessionId &&
                 measuredClaudeContext?.NativeSessionId == reportedSessionId ? measuredClaudeContext : null
         };
+        if (status == ThreadStatus.Completed && providerClock.ProviderCompleted && checklistPreview?.Candidate is { } pendingReplacement)
+            execution = execution with { ClaudeChecklistReplaces = pendingReplacement };
         var workLog = model.FinishWorkLog(providerClock.StartedAt ?? workStartedAt, providerClock.DurationMilliseconds);
         var finalReply = workLog.FinalMarkdown;
         var transcript = string.Join("\n\n", workLog.ProgressMessages.Select(note => note.Markdown)
@@ -1174,16 +1395,29 @@ public sealed partial class MainWindowViewModel
             var savedActivities = activities.ToArray();
             // Once the provider finishes, user cancellation cannot abandon the
             // reply or separate it from the queue/delivery receipt transaction.
-            settlementWrite = TurnSettlementWrite.PersistAsync(() => _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
-                attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
+            settlementWrite = TurnSettlementWrite.PersistAsync(() =>
+                startupOwner is { } owned ? owned.Settle(prompt, transcript,
+                    selection, savedActivities, attachments, execution, workLog, submission.ReplyTo) :
+                _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
+                    attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
                 providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
             _turnWrites[id] = settlementWrite;
             finished = await settlementWrite;
+            if (acpCompactIntent is { } completedCompact && status == ThreadStatus.Completed &&
+                finished.Execution is { Status: ThreadStatus.Completed, NativeSessionConfirmed: true } settled &&
+                settled.SessionId == requestedNativeSessionId && settled.ApplicationRunId == turn.TurnId)
+                completedCompact.Settled = true;
         }
         catch (Exception ex)
         {
             status = ThreadStatus.Failed;
             model.MarkLocalSaveFailed();
+            if (startupOwner?.IsDeliveryUnknown == true)
+            {
+                onResumeRefused?.Invoke(); // Never auto-chain a queue after ambiguous delivery.
+                if (ActiveThread?.ThreadId == id)
+                    AttachmentFeedback = UiText.T("无法确认 Codex 是否收到提示。未自动重发。");
+            }
             AppDiagnostics.Event("conversation.settlement.failed", ex);
             finished = turn with
             {
@@ -1191,7 +1425,7 @@ public sealed partial class MainWindowViewModel
                 WorkLog = workLog,
                 Activities = activities.ToArray(),
                 Attachments = attachments,
-                Execution = execution with { Status = status, SessionId = null, NativeSessionConfirmed = false, DeliveredTaskIds = null, UsageLimitAnchor = null }
+                Execution = execution with { Status = status, SessionId = null, NativeSessionConfirmed = false, DeliveredTaskIds = null, UsageLimitAnchor = null, CodexAsyncQuestions = null, CodexUserStoppedNativeTurnId = null }
             };
         }
         finally
@@ -1203,6 +1437,8 @@ public sealed partial class MainWindowViewModel
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         model.StopLiveActivity();
+        checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
+            ? persisted.ClaudeChecklistReplaces : null);
         model.Complete(finished);
         model.HistoricalAgents = HistoricalTurnAgents(id, finished);
         _turnModels.Remove(turn.TurnId);
@@ -1346,6 +1582,8 @@ public sealed partial class MainWindowViewModel
             if (deferred) return;
             if (canDispatch && prompt.Submission.ThreadDelivery is { } delivery)
                 canDispatch = _threadMailbox.TryStart(delivery.RunId);
+            var parkedEdit = canDispatch && !claimedByAnotherWindow && prompt.Submission.ThreadDelivery is null
+                ? TakeParkedQueuedEditForDispatch(threadId, prompt) : null;
             queue.RemoveAt(0);
             NotifyQueue();
             // The winning window may already be sending this turn. Do not
@@ -1376,7 +1614,7 @@ public sealed partial class MainWindowViewModel
             if (IsStaticPreview)
                 _ = PlayPreviewTurnAsync(nextThread, prompt.Submission, prompt.Selection);
             else
-                _ = RunProviderTurnsAsync(nextThread, prompt.Submission, [prompt.Selection]);
+                _ = RunProviderTurnsAsync(nextThread, prompt.Submission with { ParkedQueueEdit = parkedEdit }, [prompt.Selection]);
             return;
         }
     }
@@ -1386,6 +1624,10 @@ public sealed partial class MainWindowViewModel
     {
         if (target is null || !TryLatchComposerStop(target, out var run)) return;
         var threadId = target.ThreadId;
+        if (_nativeFollowUps.GetValueOrDefault(threadId) is { } followUp && ReferenceEquals(followUp.Run, run))
+            followUp.UnreadClaudeGuideAtStop = followUp.Registration?.TakeClaudeUnreadGuideOnExplicitStop?.Invoke();
+        if (_directStartupOwners.TryGetValue(threadId, out var startup) && ReferenceEquals(startup.Run, run))
+            startup.Startup.Stop();
         _restartAfterSteer.Remove(threadId);
         // If a provider already finished, cancelling only suppresses subsequent
         // work; the write path retains its authoritative terminal reply.

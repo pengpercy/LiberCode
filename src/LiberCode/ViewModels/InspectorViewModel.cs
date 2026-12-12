@@ -62,6 +62,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     [ObservableProperty]
     private string _output;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInputFeedback))]
+    private string _inputFeedback = "";
+
+    public bool HasInputFeedback => InputFeedback.Length != 0;
+
     public TerminalTab(string id, string title, string initialOutput, string? workingDirectory = null, string? remoteHost = null)
         : this(id, title, initialOutput, workingDirectory, remoteHost, localPty: null) { }
 
@@ -204,7 +210,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     {
         if (_disposed || string.IsNullOrEmpty(text)) return;
         if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
-            _ = WriteInteractiveAsync(ptyTask.Result, System.Text.Encoding.UTF8.GetBytes(text));
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(text);
+            var input = ptyTask.Result.SubmitStartupInputAsync(bytes, out var mayDefer);
+            if (input is null) _ = WriteInteractiveAsync(ptyTask.Result, bytes);
+            else if (mayDefer) _ = ReportStartupInputAsync(input);
+        }
     }
 
     internal Task SendBracketedPasteAsync(string text, CancellationToken attachment) =>
@@ -213,18 +224,39 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
 
     internal Task SendInterruptAsync(CancellationToken attachment) =>
         !_disposed && !attachment.IsCancellationRequested && _ptySession is { IsCompletedSuccessfully: true } pty
-            ? pty.Result.WriteBytesAsync([3], attachment) : Task.CompletedTask;
+            ? pty.Result.InterruptAsync(attachment) : Task.CompletedTask;
 
     public void SendBytes(byte[] bytes)
     {
         if (_disposed || bytes.Length == 0) return;
         if (_ptySession is { IsCompletedSuccessfully: true } ptyTask)
-            _ = WriteInteractiveAsync(ptyTask.Result, bytes);
+            _ = WriteInteractiveAsync(ptyTask.Result, bytes, control: true);
     }
 
-    private static async Task WriteInteractiveAsync(InteractivePtySession terminal, byte[] bytes)
+    private async Task ReportStartupInputAsync(Task<TerminalUserInputResult> input)
     {
-        try { await terminal.WriteBytesAsync(bytes).ConfigureAwait(false); }
+        var result = await input.ConfigureAwait(false);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_disposed) return;
+            InputFeedback = result switch
+            {
+                TerminalUserInputResult.RejectedBeforeWrite =>
+                    UiText.T("长输入未发送。终端未就绪或待发送内容已满，请稍后重试。"),
+                TerminalUserInputResult.DeliveryUncertain =>
+                    UiText.T("无法确认长输入是否完整送达。请检查终端后再试。"),
+                TerminalUserInputResult.Written => "",
+                _ => InputFeedback
+            };
+        });
+    }
+
+    private static async Task WriteInteractiveAsync(InteractivePtySession terminal, byte[] bytes, bool control = false)
+    {
+        try
+        {
+            await (control ? terminal.WriteUserControlAsync(bytes) : terminal.WriteBytesAsync(bytes)).ConfigureAwait(false);
+        }
         catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
     }
 
@@ -490,6 +522,9 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     private string _inspectorWorkspaceStatus = "";
 
+    internal string InspectorViewportCheckout => InspectorWorkingDirectory;
+    internal string? InspectorSourceViewportProjectId => CurrentProject is { IsRemote: false } project ? project.Id : null;
+    internal bool InspectorSourceViewportReady { get; private set; }
     private string InspectorWorkingDirectory => ComposerDirectory(ActiveThread);
 
     private async Task LoadWorkspaceInspectorAsync(string root, string surface, int request, ProjectConfiguration? settings, ManagedProjectWorktree? workspace)
@@ -578,6 +613,7 @@ public sealed partial class MainWindowViewModel
         SetInspectorArchive(null);
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
+        InspectorSourceViewportReady = false;
         ResetInspectorPdf();
         InspectorStyledDocument = null;
         _liveFileText = "";
@@ -613,6 +649,7 @@ public sealed partial class MainWindowViewModel
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
+        var sourceViewportReady = false;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -636,6 +673,7 @@ public sealed partial class MainWindowViewModel
                 else
                 {
                     text = FormatInspectorText(preview);
+                    sourceViewportReady = preview.Failure == InspectorTextFailure.None;
                     canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
                         WorkspaceFilePreviewRoute.Resolve(full, root, [root]).Kind == WorkspaceFilePreviewKind.File;
                 }
@@ -656,6 +694,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            InspectorSourceViewportReady = sourceViewportReady;
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;

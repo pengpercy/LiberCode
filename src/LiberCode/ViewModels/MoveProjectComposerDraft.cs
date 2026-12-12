@@ -57,6 +57,7 @@ public sealed partial class MainWindowViewModel
 
             // OpenProjectDraft normally remembers the departing editor; after
             // a successful durable move it must not cache a second copy.
+            InvalidateComposerVoice();
             SetComposerDraftFields("", null, persist: false, files: []);
             ForgetCachedProjectDraft(source.Id);
             ForgetCachedProjectDraft(destination.Id);

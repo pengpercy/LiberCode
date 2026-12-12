@@ -82,12 +82,9 @@ public sealed partial class MainWindowViewModel
         {
             try
             {
-                await Task.Run(async () =>
-                {
-                    var basis = selected ?? await ReadManagedDiffBaseAsync(directory, registeredPath, load.Token) ??
-                        await _gitWorkspace.GetConfiguredChangesBaseAsync(directory, load.Token);
-                    await LoadStructuredDiffAsync(directory, request, basis, load.Token);
-                });
+                await Task.Run(() => LoadStructuredDiffAsync(directory, request, async token =>
+                    selected ?? await ReadManagedDiffBaseAsync(directory, registeredPath, token) ??
+                    await _gitWorkspace.GetConfiguredChangesBaseAsync(directory, token), load.Token));
             }
             catch (OperationCanceledException) when (load.IsCancellationRequested) { }
             finally

@@ -101,6 +101,11 @@ public sealed partial class CodexCliDriver
                     }
                     if (!unsupported) yield break;
                 }
+                if (request.StartupBoundary is { } startup && !await startup.BeforeCompatibilityFallback(ct))
+                {
+                    yield return new(ProviderStreamEventKind.Error, "启动归属已变更，未开始 Codex 兼容重试。");
+                    yield break;
+                }
             }
             await foreach (var item in ExecuteTurnCoreAsync(request, CreateCodexTurnStartInfo(request, scoped: false), null, null, 0, instanceGeneration, ct))
                 yield return item;
@@ -278,7 +283,8 @@ public sealed partial class CodexCliDriver
                 connection.Initialized ? "ready" : "starting";
             yield return new(ProviderStreamEventKind.StartupPhase, startupPhase);
             var earlyFrames = new Queue<string>();
-            var startup = await StartTurnAsync(policy, earlyFrames);
+            var earlyMcpStartup = new Queue<string>();
+            var startup = await StartTurnAsync(policy, earlyFrames, earlyMcpStartup);
             ct.ThrowIfCancellationRequested();
             if (startup.Failure is { } failure)
             {
@@ -305,7 +311,9 @@ public sealed partial class CodexCliDriver
             yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
             if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode == RuntimeMode.Auto)
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
+            var mcpFailures = new HashSet<string>(StringComparer.Ordinal);
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);
+            var asyncQuestionItems = new HashSet<string>(StringComparer.Ordinal);
             var activeCommandReviews = new Dictionary<string, string?>(StringComparer.Ordinal);
             var runningImages = new HashSet<string>(StringComparer.Ordinal);
             var emittedImages = new HashSet<string>(StringComparer.Ordinal);
@@ -426,7 +434,7 @@ public sealed partial class CodexCliDriver
 
             async Task<string?> ReadNextTurnFrameAsync()
             {
-                if (earlyFrames.TryDequeue(out var queued)) return queued;
+                if (earlyMcpStartup.TryDequeue(out var queued) || earlyFrames.TryDequeue(out queued)) return queued;
                 if (stopGrace is null) return await output.ReadAsync(ct);
                 // Keep the existing pending read if Stop arrives while it is waiting.
                 var read = output.ReadAsync(stopGrace.Token).AsTask();
@@ -452,7 +460,8 @@ public sealed partial class CodexCliDriver
                 ct.ThrowIfCancellationRequested();
                 if (explicitStop.IsCancellationRequested) ArmStop();
                 if (stopping && !HasCurrentAuth()) yield break;
-                if (earlyFrames.Count == 0 && !await TryInterruptAsync()) { stopExpired = true; break; }
+                if (earlyMcpStartup.Count == 0 && earlyFrames.Count == 0 && !await TryInterruptAsync())
+                { stopExpired = true; break; }
                 if (await ReadNextTurnFrameAsync() is not { } line) break;
                 ct.ThrowIfCancellationRequested();
                 if (stopping && !HasCurrentAuth()) yield break;
@@ -467,6 +476,38 @@ public sealed partial class CodexCliDriver
                     continue;
                 }
                 var body = frame.Field("params");
+                if (method == McpStartupStatus && frame.Field("id").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+                {
+                    var startupTurn = body.Field("turnId");
+                    if (hasLocalAuthority && !request.IsDelegated && HasCurrentAuth() &&
+                        body.Text("threadId") == threadId && body.Text("status") == "failed" &&
+                        (startupTurn.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null || body.Text("turnId") == turnId) &&
+                        body.Text("name") is { Length: > 0 and <= 128 } server && server != "libercode" &&
+                        char.IsAsciiLetterOrDigit(server[0]) && server.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-' or '.') &&
+                        mcpFailures.Count < 32 && mcpFailures.Add(server))
+                    {
+                        var signIn = body.Text("failureReason") == "reauthenticationRequired" ||
+                            body.Text("error") == $"The {server} MCP server is not logged in. Run `codex mcp login {server}`.";
+                        // The notice carries only a scoped server name, not vendor error text or a command.
+                        yield return new(ProviderStreamEventKind.PermissionNotice, $"MCP server {server} failed to start")
+                        { CodexMcpStartup = new(server, signIn) };
+                    }
+                    continue;
+                }
+                var asyncItem = body.Field("item");
+                var offered = asyncItem.Field("questions");
+                if (method == "item/completed" && asyncItem.Text("type") == "agentMessage" &&
+                    asyncItem.Text("delivery") == "async" && offered.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
+                    (offered.ValueKind != JsonValueKind.Array || offered.GetArrayLength() != 0))
+                {
+                    if (frame.Field("id").ValueKind == JsonValueKind.Undefined && hasLocalAuthority &&
+                        !request.IsDelegated && HasCurrentAuth() && body.Text("threadId") == threadId &&
+                        body.Text("turnId") == turnId && DecodeAsyncCodexQuestion(asyncItem, threadId, turnId) is { } question &&
+                        asyncQuestionItems.Count < 16 && asyncQuestionItems.Add(question.NativeItemId))
+                        yield return new(ProviderStreamEventKind.CodexAsyncQuestion, "") { CodexAsyncQuestion = question };
+                    // This item is metadata for a later ordinary message, not a second assistant reply or an approval RPC.
+                    continue;
+                }
                 if (frame.RpcId() is { } id)
                 {
                     var matches = body.Text("threadId") == threadId && body.Text("turnId") == turnId;
@@ -520,7 +561,12 @@ public sealed partial class CodexCliDriver
                         await connection.SendSerializedAsync(RpcUnsupported(id), ct);
                         continue;
                     }
-                    var paths = matches && body.Text("itemId") is { } itemId ? fileChanges.GetValueOrDefault(itemId) : null;
+                    // Only this exact file item may describe the native decision. Neither its metadata
+                    // nor a neighboring command changes what the existing consent button authorizes.
+                    var paths = method == FileApproval && matches && HasCurrentAuth() &&
+                        body.Text("threadId") == threadId && body.Text("turnId") == turnId &&
+                        body.Text("itemId") is { Length: > 0 and <= 512 } fileApprovalItem
+                        ? fileChanges.GetValueOrDefault(fileApprovalItem) : null;
                     var approval = approvals.Begin(id, ToolName(method, body), DescribeApproval(method, body, paths));
                     if (approval is null)
                     {
@@ -602,12 +648,20 @@ public sealed partial class CodexCliDriver
                             declinedReviewReason = priorReason;
                     }
                 }
-                if (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange"))
+                if (HasCurrentAuth() && eventTurn == turnId && frame.RpcId() is null &&
+                    (method == "item/fileChange/patchUpdated" || (method == "item/started" && changedItem.Text("type") == "fileChange")))
                 {
-                    var itemId = body.Text("itemId") ?? changedItem.Text("id");
+                    var itemId = method == "item/started" ? changedItem.Text("id") : body.Text("itemId");
                     var changes = method == "item/started" ? changedItem.Field("changes") : body.Field("changes");
-                    if (itemId is not null && changes.ValueKind == JsonValueKind.Array)
-                        fileChanges[itemId] = string.Join('\n', changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>());
+                    if (itemId is { Length: > 0 and <= 512 } && !itemId.Any(char.IsControl))
+                    {
+                        if (DescribeFileApprovalChanges(changes) is { } described)
+                        {
+                            if (fileChanges.Count < 128 || fileChanges.ContainsKey(itemId))
+                                fileChanges[itemId] = described;
+                        }
+                        else fileChanges.Remove(itemId); // Don't show a stale summary after an unusable newer snapshot.
+                    }
                 }
                 if (method == "turn/completed")
                 {
@@ -654,7 +708,7 @@ public sealed partial class CodexCliDriver
                         ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
                         : new ProviderStreamEvent(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ?? eligibleHook ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
-                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage)
+                            UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage, NativeTurnId: eventTurn)
                         {
                             ExplicitCodexStopConfirmed = interruptAccepted && eventTurn == turnId &&
                                 result.Text("status") == "interrupted" && HasCurrentAuth()
@@ -772,7 +826,8 @@ public sealed partial class CodexCliDriver
             throw new EndOfStreamException("Codex 未返回上下文压缩轮次。");
         }
 
-        async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(CodexPolicy policy, Queue<string> earlyFrames)
+        async Task<(string? ThreadId, string? TurnId, string? Failure)> StartTurnAsync(
+            CodexPolicy policy, Queue<string> earlyFrames, Queue<string> earlyMcpStartup)
         {
             using var setup = CancellationTokenSource.CreateLinkedTokenSource(ct);
             setup.CancelAfter(_startupDeadline);
@@ -827,7 +882,12 @@ public sealed partial class CodexCliDriver
                         (resume && reuseCandidate ? ",\"excludeTurns\":true" : "") + scopedMcp + "}";
                     var threadRequestId = connection.RequestId();
                     await SendAsync(writer, Request(threadRequestId, resume ? "thread/resume" : "thread/start", thread), setupToken);
-                    var loaded = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken, redactProviderError: reuseCandidate);
+                    var loaded = await ReadReplyAsync(output, writer, approvals, threadRequestId, setupToken,
+                        redactProviderError: reuseCandidate || request.ManualCodexResume is not null,
+                        earlyMcpStartup: earlyMcpStartup,
+                        exactManualResumeThread: resume && hasLocalAuthority && !request.IsDelegated &&
+                            request.ManualCodexResume is not null && ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId)
+                            ? request.ResumeSessionId : null);
                     var loadedId = loaded.Field("thread").Text("id");
                     if (request.ManualCodexResume is not null && loadedId != request.ResumeSessionId)
                     {
@@ -871,12 +931,26 @@ public sealed partial class CodexCliDriver
                     startupRefusal = ProviderResumeRefusal.CodexManualAuthorizationChanged;
                     return (null, null, "原 Codex 会话的归属或权限已变更，未发送消息。");
                 }
+                if (request.StartupBoundary is { } beforePrompt)
+                {
+                    if (!await beforePrompt.BeforeFirstPromptWrite(setupToken) || setupToken.IsCancellationRequested)
+                    {
+                        // No SendAsync was entered. Only this known pre-write
+                        // path may revoke the durable may-have-written fence.
+                        await beforePrompt.AbandonBeforePhysicalWrite();
+                        setupToken.ThrowIfCancellationRequested();
+                        return (null, null, "启动归属已变更，未发送提示。");
+                    }
+                }
+                else setupToken.ThrowIfCancellationRequested();
                 stage = "启动轮次";
                 var turnRequestId = connection.RequestId();
                 if (useRetainedBridge) Volatile.Write(ref pendingTurnRequest, turnRequestId);
                 await SendAsync(writer, Request(turnRequestId, "turn/start", turn), setupToken);
                 var result = await ReadReplyAsync(output, writer, approvals, turnRequestId, setupToken, earlyFrames, redactProviderError: reuseCandidate);
                 var turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
+                if (request.StartupBoundary is { } accepted && !await accepted.OnProviderAcceptedPrompt(setupToken))
+                    return (null, null, "Codex 已应答，但无法确认本机启动回执。不会自动重发。");
                 nativeStartPending = result.Field("turn").Field("startedAt").ValueKind == JsonValueKind.Null;
                 Volatile.Write(ref activeTurnId, turnId);
                 return (threadId, turnId, null);
@@ -885,6 +959,21 @@ public sealed partial class CodexCliDriver
                 (setup.IsCancellationRequested || (stage == "初始化" && initialize.IsCancellationRequested)))
             {
                 return (null, null, $"Codex App Server 在{stage}阶段响应超时。");
+            }
+            catch (CodexManualLoadRejectedException error)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!HasCurrentAuth() || request.ConfirmManualCodexResume?.Invoke() != true)
+                {
+                    startupRefusal = ProviderResumeRefusal.CodexManualAuthorizationChanged;
+                    return (null, null, "原 Codex 会话的归属或权限已变更，未发送消息。");
+                }
+                if (error.InUse)
+                {
+                    startupRefusal = ProviderResumeRefusal.CodexManualNativeThreadInUse;
+                    return (null, null, "此会话正在另一个 Codex 客户端中使用。关闭另一客户端中的会话后可重试；未发送消息。");
+                }
+                return (null, null, "Codex App Server 拒绝了会话请求。");
             }
             catch (IOException exception) when (exception is EndOfStreamException || process.HasExited)
             {
@@ -942,18 +1031,43 @@ public sealed partial class CodexCliDriver
     private static string Request(int id, string method, string body) =>
         "{\"id\":" + id + ",\"method\":" + Quote(method) + ",\"params\":" + body + "}";
 
+    private sealed class CodexManualLoadRejectedException(bool inUse) : IOException
+    {
+        internal bool InUse { get; } = inUse;
+    }
+
     private static async Task<JsonElement> ReadReplyAsync(ProviderLineReader output, StreamWriter writer, ProviderApprovals approvals,
         int id, CancellationToken ct,
-        Queue<string>? earlyFrames = null, bool redactProviderError = false)
+        Queue<string>? earlyFrames = null, bool redactProviderError = false, Queue<string>? earlyMcpStartup = null,
+        string? exactManualResumeThread = null)
     {
         while (await output.ReadAsync(ct) is { } line)
         {
             var frame = Parse(line);
             if (frame.IsResponse(id))
             {
+                if (exactManualResumeThread is not null)
+                {
+                    var result = frame.Field("result");
+                    var error = frame.Field("error");
+                    if (result.ValueKind != JsonValueKind.Object || error.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+                    {
+                        var code = error.Field("code");
+                        var writerBusy = result.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null &&
+                            code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var numeric) && numeric == -32600 &&
+                            error.Text("message") == $"thread {exactManualResumeThread} already has an active writer";
+                        throw new CodexManualLoadRejectedException(writerBusy);
+                    }
+                }
                 if (frame.Field("result").ValueKind == JsonValueKind.Object) return frame.Field("result");
                 throw new InvalidOperationException(redactProviderError ? "Codex App Server 拒绝了会话请求。" :
                     frame.Field("error").Text("message") ?? "Codex App Server 拒绝了会话请求。");
+            }
+            if (earlyMcpStartup is not null && frame.Text("method") == McpStartupStatus &&
+                frame.Field("id").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+            {
+                if (earlyMcpStartup.Count < 32) earlyMcpStartup.Enqueue(line);
+                continue;
             }
             if (earlyFrames is not null && frame.Text("method") is not null)
             {
@@ -972,6 +1086,37 @@ public sealed partial class CodexCliDriver
         throw new EndOfStreamException("Codex App Server 在握手完成前断开。");
     }
 
+    private static CodexAsyncQuestion? DecodeAsyncCodexQuestion(JsonElement item, string threadId, string turnId)
+    {
+        if (item.Text("id") is not { Length: > 0 and <= 128 } itemId ||
+            !ProviderOrchestrationEvents.IsSessionId(itemId) ||
+            item.Field("questions") is not { ValueKind: JsonValueKind.Array } questions ||
+            questions.GetArrayLength() is < 1 or > 4) return null;
+        var parsed = new List<CodexAsyncQuestionItem>(questions.GetArrayLength());
+        foreach (var entry in questions.EnumerateArray())
+        {
+            if (Clean(entry.Field("title"), 256) is not { } title ||
+                entry.Field("options") is not { ValueKind: JsonValueKind.Array } options ||
+                options.GetArrayLength() is < 1 or > 8) return null;
+            var labels = new List<string>(options.GetArrayLength());
+            var unique = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var option in options.EnumerateArray())
+            {
+                if (Clean(option, 128) is not { } label || !unique.Add(label)) return null;
+                labels.Add(label);
+            }
+            parsed.Add(new(title, labels.AsReadOnly()));
+        }
+        return new(threadId, turnId, itemId, parsed.AsReadOnly());
+
+        static string? Clean(JsonElement value, int limit) =>
+            value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text &&
+            text.Length <= limit && !string.IsNullOrWhiteSpace(text) &&
+            !text.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)
+                ? text : null;
+    }
+
+    private const string McpStartupStatus = "mcpServer/startupStatus/updated";
     private const string UserInputRequest = "item/tool/requestUserInput";
     private static string UserInputError(string id, int code, string message) =>
         "{\"id\":" + id + ",\"error\":{\"code\":" + code + ",\"message\":" + Quote(message) + "}}";
@@ -1073,6 +1218,40 @@ public sealed partial class CodexCliDriver
         CommandApproval => "Codex · Shell", FileApproval => "Codex · File change",
         PermissionApproval => "Codex · Permissions", _ => body.Text("serverName") ?? "Codex · MCP"
     };
+
+    private static string? DescribeFileApprovalChanges(JsonElement changes)
+    {
+        if (changes.ValueKind != JsonValueKind.Array || changes.GetArrayLength() is 0 or > 256)
+            return null;
+
+        var rows = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var totalLength = 0;
+        foreach (var change in changes.EnumerateArray())
+        {
+            if (change.Text("path") is not { } path || !ValidDisplayPath(path)) return null;
+            var kind = change.Field("kind");
+            var operation = kind.Text("type");
+            if (operation is not ("add" or "update" or "delete")) return null;
+            var text = operation + " " + path;
+            if (operation == "update")
+            {
+                var move = kind.Field("move_path");
+                if (move.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+                {
+                    if (move.ValueKind != JsonValueKind.String || !ValidDisplayPath(move.GetString()))
+                        return null;
+                    text += " -> " + move.GetString();
+                }
+            }
+
+            totalLength += text.Length + 1;
+            if (totalLength > 32_768 || !rows.TryAdd(path, text)) return null;
+        }
+        return string.Join("\n", rows.Values);
+
+        static bool ValidDisplayPath(string? path) => path is { Length: > 0 and <= 4096 } &&
+            !string.IsNullOrWhiteSpace(path) && !path.Any(char.IsControl);
+    }
 
     private static string DescribeApproval(string method, JsonElement body, string? paths) => method switch
     {

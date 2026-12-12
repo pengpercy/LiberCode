@@ -1613,6 +1613,7 @@ Webhook 地址	Webhook URL
 未确认续跑消息已发送。为避免重复，请手动继续。	Could not confirm the continuation was sent. Continue manually to avoid sending it twice.
 引导	Steer
 当前不能引导，草稿已保留。可选择排队。	Steering is unavailable. Your draft was kept; you can choose Queue.
+此 Claude 技能需要单独一轮，草稿已保留。可选择排队。	This Claude skill needs a separate turn. Your draft was kept; you can choose Queue.
 运行已中断	Run interrupted
 正在运行	Running
 正在运行 {0}	Running {0}
@@ -2126,3 +2127,97 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 可以编辑标签	Can edit labels
 无标签编辑权限	Cannot edit labels
 标签编辑权限未知	Label permission unknown
+
+项目合并方式 · 合并提交：{0} · 压缩：{1} · 变基式：{2}	Project merge strategies · Merge commit: {0} · Squash: {1} · Rebase-style: {2}
+允许	Allowed
+不允许	Not allowed
+未知	Unknown
+计划已就绪	Plan Ready
+
+{0} 的审阅者	Reviewers for {0}
+读取审阅者名单	Read reviewer roster
+已请求审阅	Review requested
+搜索项目审阅者	Search project reviewers
+名单未完整显示，请缩小搜索范围。	Only part of the roster is shown. Narrow the search.
+MCP 服务 {0} 启动失败	MCP server {0} failed to start
+此 MCP 服务需要登录。	Sign-in required for this MCP server.
+
+问题待答	Question awaiting reply
+回答 Codex 的问题：	Answer to the Codex question:
+请先保存现有草稿，再加入答案。	Keep or save the current draft before adding the answer.
+
+打开本地分支	Open Local Branch
+无法确认此拉取请求的本地分支。	Could not verify the local branch for this pull request.
+此工作区正在进行另一项 Git 操作。	Another Git operation is in progress in this workspace.
+已打开拉取请求的本地分支。	Opened the pull request's local branch.
+已打开本地分支；包含尚未发布的提交。	Opened local branch with unpublished commits.
+本地文件存在冲突，未打开拉取请求分支。	Local file conflicts prevented opening the pull request branch.
+无法确认本地分支打开结果。未执行重置或拉取。	Could not confirm the local branch. No reset or pull was run.
+
+暂存	Stash
+打开暂存提示词	Open stashed prompts
+暂存提示词列表	Stashed prompts
+取回暂存提示词	Restore stashed prompt
+删除暂存提示词	Delete stashed prompt
+含附件或回复的提示词	Prompt with attachments or reply
+
+此会话正在另一个 Codex 客户端中使用。关闭另一客户端中的会话后可重试；未发送消息。	This conversation is in use by another Codex client. Close it there and try again. No message was sent.
+在 SSH 编辑器打开项目路径	Open Project Path in SSH Editor
+项目相对路径	Project-relative path
+无法确认此路径在当前 SSH 项目中，未打开编辑器。	Could not verify this path in the current SSH project. No editor was opened.
+数据表	Table
+只读预览，最多显示每张表的前 32 行。	Read-only preview. At most 32 rows per table are shown.
+无可预览的数据表	No tables can be previewed
+未跟踪文件仍在扫描。	Still scanning untracked files.
+未能完成未跟踪文件扫描。	Untracked file discovery did not finish.
+审查结论	Review verdicts
+要求修改	Changes requested
+已删除的审查者	Deleted reviewer
+仅刷新远端引用	Fetch remote refs only
+清单已被后续轮次替代	Superseded by a later turn
+读取已合并请求	Read merged requests
+此项目没有已合并的合并请求。	This project has no merged merge requests.
+已读取最近的已合并请求，每次最多 20 条。	Loaded up to 20 recent merged requests.
+GitLab 允许删除源分支	GitLab permits deleting the source branch
+GitLab 不允许删除源分支	GitLab does not permit deleting the source branch
+源分支删除权限未知	Source branch deletion permission is unknown
+此会话已有未结算的本机 Codex 启动请求。未发送提示；如不能确认旧请求状态，请使用新会话。	This conversation has an unsettled local Codex start. No prompt was sent. Use a new conversation if you cannot confirm the previous request.
+本机听写语言	Local dictation language
+开始录音时锁定本机转写语言。	The local transcription language is fixed when recording starts.
+转写失败，可重试这段录音或丢弃。	Transcription failed. Retry this recording or discard it.
+重试本机转写	Retry local transcription
+定时任务 · {0}	Automation · {0}
+目标 ACP 会话当前未确认可压缩。未发送命令。	The target ACP session is not confirmed ready for compaction. No command was sent.
+当前无法压缩原 ACP 会话，草稿已保留。	Cannot compact the original ACP session now. Your draft was kept.
+打开现有工作树	Open existing worktree
+已打开现有工作树。	Opened existing worktree.
+已打开现有工作树；保留了不同于拉取请求的提交和本地修改。	Opened existing worktree; its commit differs from the pull request and local changes were kept.
+无法确认此拉取请求的现有工作树。未变更文件。	Could not confirm an existing worktree for this pull request. No files were changed.
+请先保存或关闭当前文件编辑。工作树未修改。	Save or close the current editor first. The worktree was not changed.
+使用这个现有检出？不会拉取、重置或运行工作区设置。	Use this existing checkout? It will not fetch, reset or run workspace setup.
+使用这个工作树	Use this worktree
+工作树或拉取请求已变化，请重新确认。	The worktree or pull request changed. Review it again.
+无法确认现有工作树的会话归属。未变更文件。	Could not confirm a conversation for this worktree. No files were changed.
+长输入未发送。终端未就绪或待发送内容已满，请稍后重试。	Long input was not sent. The terminal is not ready or the input queue is full. Try again shortly.
+无法确认长输入是否完整送达。请检查终端后再试。	Could not confirm that all of the input reached the terminal. Check before trying again.
+预览拉取请求草稿	Preview Pull Request Draft
+无法从已配置的远端基准生成本地草稿。未发送任何内容。	No draft could be built from the configured remote base. Nothing was sent.
+仅本地预览，未上传内容，也不会更改发布目标。	Local preview only. Nothing was uploaded and the publication target was not changed.
+基准引用	Base reference
+提交摘要	Commits
+改动文件	Changed files
+基准分支中的 PR 模板	PR template from the base branch
+提交差异	Commit diff
+内容过长，预览已截断。	The preview was truncated because the content is too long.
+导航入口	Navigation entries
+导航入口：已启用 {0} / 3	Navigation entries: {0} of 3 on
+选择侧栏显示的入口。仅保存在此设备。	Choose which links appear in the sidebar. Saved on this device.
+显示全部导航入口	Show all navigation entries
+助手引用	Assistant quote
+修复检查	Fix checks
+加入当前草稿，不发送	Add to the current draft without sending
+修复失败的检查	Fix failing checks
+当前草稿已变更，未加入拉取请求。	The draft changed. The pull request was not added.
+请检查并修复这个拉取请求中失败的检查：	Inspect and fix the failing checks on this pull request:
+已加入当前草稿，未发送。	Added to the current draft. Nothing was sent.
+停止前 Claude 未确认已读这条引导，可能未送达。如有需要，请重新发送。	Claude did not confirm reading this guide before Stop. It may not have been delivered. Send it again if needed.

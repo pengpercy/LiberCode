@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -168,6 +169,124 @@ internal static partial class ChatControlChecks
                     ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null" })).GetAwaiter().GetResult();
             Require(result.ExitCode == 0, result.StdErr);
             return result.StdOut.TrimEnd('\r', '\n');
+        }
+
+        static void Wait(Func<bool> condition, string description)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(8)) Pump(15);
+            Require(condition(), description);
+        }
+    }
+
+    internal static void NativeRemoteOnlyWorktreeChangesBase()
+    {
+        foreach (var requested in new[] { "release/v2", "origin/release/v2" }) Verify(requested);
+
+        static void Verify(string requested)
+        {
+            const string leaf = "release/v2", branch = "feature/native-review", fixtureFile = "same.txt";
+            const string main = "main version\n", release = "release v2 baseline\n";
+            const string feature = "committed feature version\n", dirty = "dirty feature version\n";
+            var temp = Directory.CreateTempSubdirectory("libercode-remote-only-review-");
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+            try
+            {
+                var repo = temp.CreateSubdirectory("source").FullName;
+                var storage = temp.CreateSubdirectory("managed").FullName;
+                Git(repo, "init", "-qb", "main");
+                Git(repo, "config", "user.name", "Fixture");
+                Git(repo, "config", "user.email", "fixture@example.invalid");
+                Git(repo, "config", "commit.gpgsign", "false");
+                Git(repo, "config", "core.autocrlf", "false");
+                Git(repo, "config", "core.hooksPath", Path.Combine(temp.FullName, "no-hooks"));
+                Git(repo, "remote", "add", "origin", Path.Combine(temp.FullName, "nonexistent-origin.git"));
+                Commit(repo, main, "main fixture");
+                var mainOid = Git(repo, "rev-parse", "HEAD");
+                Git(repo, "update-ref", "refs/remotes/origin/main", mainOid);
+                Git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+                Git(repo, "switch", "--detach", "HEAD");
+                Commit(repo, release, "release fixture");
+                var releaseOid = Git(repo, "rev-parse", "HEAD");
+                Git(repo, "update-ref", "refs/remotes/origin/" + leaf, releaseOid);
+                Git(repo, "switch", "main");
+                Require(Git(repo, "branch", "--list", leaf) == "", "release/v2 really is remote-only in this checkout");
+                var manager = new ManagedProjectWorktrees(storage);
+                var worktree = Task.Run(() => manager.CreateAsync(repo, new ProjectConfiguration(), null,
+                    branch, requested, deadline.Token)).GetAwaiter().GetResult();
+                var checkout = worktree.ProjectPath;
+                Require(Git(checkout, "rev-parse", "HEAD") == releaseOid &&
+                    File.ReadAllText(Path.Combine(checkout, fixtureFile)) == release,
+                    "the actual worktree starts at the remote-only release commit");
+                Commit(checkout, feature, "feature fixture");
+                var featureOid = Git(checkout, "rev-parse", "HEAD");
+                File.WriteAllText(Path.Combine(checkout, fixtureFile), dirty);
+                var before = Git(checkout, "show-ref");
+                var indexPath = Git(checkout, "rev-parse", "--path-format=absolute", "--git-path", "index");
+                var index = File.ReadAllBytes(indexPath);
+                var database = Path.Combine(temp.FullName, "workspace.sqlite");
+                using (var writer = new SqliteOrchestrationEngine(database))
+                {
+                    writer.WriteSetting("project.location:remote-only-review", checkout);
+                    writer.CreateThread("remote-only-review", "Fixture", "Reopen review", Selection);
+                }
+                using var reopened = new SqliteOrchestrationEngine(database);
+                var workspace = new MainWindowViewModel(reopened);
+                var panel = new RightPanelTabs { DataContext = workspace };
+                var window = new Window { Width = 740, Height = 790, Content = panel };
+                try
+                {
+                    window.Show(); Pump(110);
+                    Require(workspace.ActiveThread?.ProjectId == "remote-only-review" &&
+                        workspace.Projects.Single(project => project.Id == "remote-only-review").Location == checkout,
+                        "a newly created local conversation owns the real checkout without managed history");
+                    workspace.SelectInspectorTabCommand.Execute("Diff");
+                    Wait(() => !workspace.IsDiffLoading && workspace.InspectorDiffFiles.Any(row => row.RelativePath == fixtureFile),
+                        "native Changes displays the real modified file");
+                    var file = workspace.InspectorDiffFiles.Single(row => row.RelativePath == fixtureFile);
+                    if (!file.IsExpanded) workspace.ToggleDiffFileExpandedCommand.Execute(file);
+                    Wait(() => VersionButton() is not null, "the actual Versions control is available on this change");
+                    var open = VersionButton()!;
+                    open.BringIntoView(); Pump(70); Click(window, open);
+                    Wait(() => ReadVersion("DiffOldVersionText") is { Length: > 0 } && ReadVersion("DiffNewVersionText") is { Length: > 0 },
+                        "both real Git/disk file versions are loaded and visible");
+                    Require(ReadVersion("DiffOldVersionText") == release && ReadVersion("DiffNewVersionText") == dirty,
+                        $"reopened native Changes uses release old text, not HEAD or main ({requested}, actual {workspace.DiffCompareRef}: {ReadVersion("DiffOldVersionText")})");
+                    Require(Git(repo, "config", "--get", $"branch.{branch}.t3-merge-base") == leaf &&
+                        Git(checkout, "rev-parse", "HEAD") == featureOid && Git(checkout, "show-ref") == before &&
+                        File.ReadAllBytes(indexPath).SequenceEqual(index) && Git(repo, "rev-parse", "HEAD") == mainOid &&
+                        !File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")) && !Directory.Exists(Path.Combine(temp.FullName, "nonexistent-origin.git")),
+                        "review uses the stored normalized leaf and never fetches or modifies refs, index, or the original checkout");
+
+                    Button? VersionButton() => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                        button.Name == "OpenDiffVersionsButton" && ReferenceEquals(button.DataContext, file) &&
+                        button.IsEffectivelyVisible && button.IsEffectivelyEnabled);
+                    string? ReadVersion(string name) => panel.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(box =>
+                        box.Name == name && ReferenceEquals(box.DataContext, file) && box.IsEffectivelyVisible)?.Text;
+                }
+                finally
+                {
+                    window.Close();
+                    typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(workspace, null);
+                }
+            }
+            finally { temp.Delete(recursive: true); }
+
+            void Commit(string directory, string text, string title)
+            {
+                File.WriteAllText(Path.Combine(directory, fixtureFile), text);
+                Git(directory, "add", "--", fixtureFile);
+                Git(directory, "commit", "-qm", title);
+            }
+
+            string Git(string directory, params string[] args)
+            {
+                var result = Task.Run(() => ProjectMachine.Local.RunAsync(directory, "git", args, deadline.Token,
+                    environment: new Dictionary<string, string> { ["GIT_CONFIG_NOSYSTEM"] = "1", ["GIT_ALLOW_PROTOCOL"] = "",
+                        ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null" })).GetAwaiter().GetResult();
+                Require(result.ExitCode == 0, result.StdErr);
+                return result.StdOut.TrimEnd('\r', '\n');
+            }
         }
 
         static void Wait(Func<bool> condition, string description)

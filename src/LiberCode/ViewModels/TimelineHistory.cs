@@ -106,8 +106,13 @@ public sealed partial class MainWindowViewModel
         var end = HasNewerHistory ? Math.Min(oldEnd, start + TimelineHistoryPaging.MaximumDetachedTurns) : oldEnd;
         RememberHistory(thread, start, end);
         for (var i = oldEnd; i > end; i--) ActiveTurns.RemoveAt(ActiveTurns.Count - 1);
+        var superseded = ClaudeChecklistLifecycle.SupersededTurns(thread.Turns);
         for (var i = previous - 1; i >= start; i--)
-            ActiveTurns.Insert(0, GetTurnModel(thread.Turns[i]));
+        {
+            var model = GetTurnModel(thread.Turns[i]);
+            model.SetDurableChecklistReplacement(superseded.Contains(model.Record.TurnId));
+            ActiveTurns.Insert(0, model);
+        }
         UpdateEarlierHistoryButton();
         return previous - start;
     }
@@ -118,7 +123,13 @@ public sealed partial class MainWindowViewModel
         RememberHistory(thread, start, end);
         var turns = thread?.Turns ?? [];
         var models = new ChatTurnViewModel[end - start];
-        for (var i = start; i < end; i++) models[i - start] = GetTurnModel(turns[i]);
+        var superseded = ClaudeChecklistLifecycle.SupersededTurns(turns);
+        for (var i = start; i < end; i++)
+        {
+            var model = GetTurnModel(turns[i]);
+            model.SetDurableChecklistReplacement(superseded.Contains(model.Record.TurnId));
+            models[i - start] = model;
+        }
         if (oldFirst is not null && !ReferenceEquals(oldFirst, models.FirstOrDefault()))
             oldFirst.ShowEarlierHistory = false;
         var common = 0;
