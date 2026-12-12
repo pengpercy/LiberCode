@@ -585,8 +585,8 @@ acc229acf6dde351	apps/web/src/components/chat/ComposerPendingUserInputPanel.brow
 b1fef623761a8969	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	124	partial_verified	native-pending-question-navigation	本机切开再切回保留位置和答案，不验证 React 重挂载或加载。
 d0a8a712b05fcc2a	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	177	partial_verified	native-pending-question-navigation	本机未回答不允许推进，输入后可选下一题，不调用提交。
 31c07cebf36f1bab	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	193	partial_verified	native-pending-question-navigation	本机线程加请求身份独立并精确清理；非远程环境广播。
-8557f64e475d28d0	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	247	gap_confirmed		无图片或自定义答案与普通稿的自动转移。
-62fc21ffb7ec07cb	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	313	gap_confirmed		无撤销返还图片和会话芯片。
+8557f64e475d28d0	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	247	partial_verified	ChatControlChecks.NativeQuestionAnswerRecovery	原生改选预设时将原回答和图片保留在同一请求，不随预设发送；不自动进入普通草稿。
+62fc21ffb7ec07cb	apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx	313	partial_verified	ChatControlChecks.NativeQuestionAnswerRecovery	原生同一问题可恢复原文字和图片，按请求对象隔离；无网页跨草稿会话芯片恢复。
 ab074d9e4a3d4cf1	apps/web/src/components/chat/ComposerPermissionsSection.browser.test.tsx	37	partial_verified	native-permission-preview-focus	原生按键移动焦点和预览，取消保持原模式；未验证网页无障碍描述、开启方式与 Enter 应用。
 7f50eaf5a222d9d7	apps/web/src/components/chat/ComposerPermissionsSection.browser.test.tsx	78	partial_verified	native-permission-preview-focus	原生打开和 Esc 恢复焦点，仍非网页直接上下文条或隐藏不支持项目。
 e8b5572628c7fe1a	apps/web/src/components/chat/ComposerPrimaryActions.browser.test.tsx	38	partial_verified	ComposerRunStopStateTests; native-composer-action-visibility	原生主要动作位置和短期重复停止保护，不实际触发动作或复现所有网页替换路径。

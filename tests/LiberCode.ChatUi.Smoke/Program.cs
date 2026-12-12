@@ -855,6 +855,11 @@ if (only == "native-diff-order")
     ChatControlChecks.T3WorkspaceEntryLabelFilter();
     return 0;
 }
+if (only == "native-question-answer-recovery")
+{
+    ChatControlChecks.NativeQuestionAnswerRecovery();
+    return 0;
+}
 if (only == "native-pending-question-navigation")
 {
     ChatControlChecks.T3NativePendingQuestionNavigation();
