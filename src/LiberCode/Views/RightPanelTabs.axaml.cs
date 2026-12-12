@@ -24,6 +24,7 @@ public partial class RightPanelTabs : UserControl
         InitializeComponent();
         WireDiffBasePicker();
         WireInspectorSourceViewport();
+        WireReadOnlyMarkdown();
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
@@ -132,6 +133,11 @@ public partial class RightPanelTabs : UserControl
             RefreshInspectorMarkdown(reset: true);
         else if (args.PropertyName == nameof(MainWindowViewModel.InspectorTextDraft))
             RefreshInspectorMarkdown(reset: false);
+        else if (_workspace?.IsInspectorTextEditing != true && args.PropertyName is
+            (nameof(MainWindowViewModel.CanPreviewLargeMarkdown) or nameof(MainWindowViewModel.IsFilesTab)
+            or nameof(MainWindowViewModel.IsFileViewerVisible) or nameof(MainWindowViewModel.IsRightPanelOpen)
+            or nameof(MainWindowViewModel.ActiveRightPanelTab)))
+            RefreshInspectorMarkdown(reset: true);
         ObserveInspectorEditUndo(args.PropertyName);
         if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
         ObserveInspectorSourceViewport(args.PropertyName);

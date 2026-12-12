@@ -198,6 +198,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     // Only the local Files editor provides an owner-bound mutation for a complete draft.
     internal Func<int, bool, bool>? EditLocalTask { get; init; }
+    internal bool ReadOnlyLocalTasks { get; init; }
 
     internal int CountFindOccurrences()
     {
@@ -787,20 +788,23 @@ public sealed partial class MarkdownBody : ContentControl
                 ColumnDefinitions = new ColumnDefinitions($"{markersWidth},*"),
                 Margin = new Thickness((levels.Count - 1) * 19, 0, 0, 0)
             };
-            if (InertAttachment && Turn is null && EditLocalTask is { } edit && item.TaskChecked is { } checkedState &&
-                item.Blocks.Count > 0)
+            if (InertAttachment && Turn is null && (ReadOnlyLocalTasks || EditLocalTask is not null) &&
+                item.TaskChecked is { } checkedState && item.Blocks.Count > 0)
             {
                 var box = new CheckBox
                 {
-                    IsChecked = checkedState, MinHeight = 20, MinWidth = 20, Padding = new Thickness(0),
+                    IsEnabled = !ReadOnlyLocalTasks, IsChecked = checkedState, MinHeight = 20, MinWidth = 20, Padding = new Thickness(0),
                     VerticalAlignment = VerticalAlignment.Top
                 };
                 AutomationProperties.SetName(box, item.Blocks[0].Text);
-                box.Click += (_, _) =>
+                if (!ReadOnlyLocalTasks && EditLocalTask is { } edit)
                 {
-                    if (!box.IsEffectivelyVisible || !box.IsEffectivelyEnabled || box.IsChecked is not { } done ||
-                        !edit(sourceRow, done)) box.IsChecked = checkedState;
-                };
+                    box.Click += (_, _) =>
+                    {
+                        if (!box.IsEffectivelyVisible || !box.IsEffectivelyEnabled || box.IsChecked is not { } done ||
+                            !edit(sourceRow, done)) box.IsChecked = checkedState;
+                    };
+                }
                 row.Children.Add(box);
             }
             else

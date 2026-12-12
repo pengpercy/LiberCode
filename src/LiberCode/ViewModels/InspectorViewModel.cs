@@ -620,6 +620,11 @@ public sealed partial class MainWindowViewModel
         SetInspectorArchive(null);
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
+        if (_largeMarkdownSource is not null)
+        {
+            _largeMarkdownSource = null;
+            OnPropertyChanged(nameof(CanPreviewLargeMarkdown));
+        }
         InspectorSourceViewportReady = false;
         InspectorSelectableSource = null;
         ResetInspectorPdf();
@@ -658,6 +663,7 @@ public sealed partial class MainWindowViewModel
         var delimitedSummary = "";
         var canEditText = false;
         var sourceViewportReady = false;
+        InspectorFileVersion? largeMarkdown = null;
         string? selectableSource = null;
         try
         {
@@ -673,6 +679,8 @@ public sealed partial class MainWindowViewModel
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
+                var markdown = IsInspectorMarkdownPath(full);
+                var modified = markdown ? File.GetLastWriteTimeUtc(full) : default;
                 var preview = await ReadInspectorTextAsync(full);
                 // Discard the result if the reviewed file changed during the read.
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
@@ -684,6 +692,10 @@ public sealed partial class MainWindowViewModel
                     text = FormatInspectorText(preview);
                     sourceViewportReady = preview.Failure == InspectorTextFailure.None;
                     if (sourceViewportReady && !preview.Truncated) selectableSource = preview.Text;
+                    if (markdown && sourceViewportReady &&
+                        preview is { Truncated: true, IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
+                        modified == File.GetLastWriteTimeUtc(full))
+                        largeMarkdown = new(full, identity, preview.Bytes, modified);
                     canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
                         WorkspaceFilePreviewRoute.Resolve(full, root, [root]).Kind == WorkspaceFilePreviewKind.File;
                 }
@@ -706,6 +718,8 @@ public sealed partial class MainWindowViewModel
             _liveFileText = text;
             InspectorSelectableSource = selectableSource;
             InspectorSourceViewportReady = sourceViewportReady;
+            _largeMarkdownSource = largeMarkdown;
+            if (largeMarkdown is not null) OnPropertyChanged(nameof(CanPreviewLargeMarkdown));
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;

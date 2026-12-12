@@ -608,6 +608,17 @@
                             </Button>
                         </Grid>
                     </Border>
+                    <Grid x:Name="InspectorReadOnlyMarkdown" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*">
+                        <TextBlock x:Name="InspectorReadOnlyMarkdownStatus" Classes="muted" TextWrapping="Wrap" Margin="12,6" />
+                        <ScrollViewer x:Name="InspectorReadOnlyMarkdownViewport" Grid.Row="1" Padding="12,6"
+                                      VerticalScrollBarVisibility="Auto" Focusable="True">
+                            <ItemsControl x:Name="InspectorReadOnlyMarkdownRows">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.25" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
                     <ScrollViewer x:Name="InspectorFileViewport" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="10,10,10,14" Spacing="8">
                             <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" FontSize="11" TextWrapping="Wrap" />

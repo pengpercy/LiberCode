@@ -28,6 +28,14 @@ public sealed partial class MainWindowViewModel
             ? new(project, context, checkout, selected, full, roots, _fileRequest) : null;
     }
 
+    private bool OwnsInspectorSource(InspectorCopyScope captured) =>
+        CaptureInspectorCopyScope() is { } current &&
+        ReferenceEquals(captured.Project, current.Project) && captured.Context == current.Context &&
+        captured.Revision == current.Revision && ReferenceEquals(captured.File, current.File) &&
+        ProjectWorkspace.PathComparer.Equals(captured.Checkout, current.Checkout) &&
+        ProjectWorkspace.PathComparer.Equals(captured.Path, current.Path) &&
+        captured.Roots.SequenceEqual(current.Roots, ProjectWorkspace.PathComparer);
+
     internal async Task CopyInspectorContentsAsync(Func<bool> viewIsCurrent, Func<string, Task<bool>> writeClipboard,
         string? selectedSource = null)
     {
@@ -39,12 +47,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        bool StillCurrent() => viewIsCurrent() && CaptureInspectorCopyScope() is { } current &&
-            ReferenceEquals(captured.Project, current.Project) && captured.Context == current.Context &&
-            captured.Revision == current.Revision && ReferenceEquals(captured.File, current.File) &&
-            ProjectWorkspace.PathComparer.Equals(captured.Checkout, current.Checkout) &&
-            ProjectWorkspace.PathComparer.Equals(captured.Path, current.Path) &&
-            captured.Roots.SequenceEqual(current.Roots, ProjectWorkspace.PathComparer);
+        bool StillCurrent() => viewIsCurrent() && OwnsInspectorSource(captured);
 
         if (PreviewFileFormat.Classify(captured.Path) is not
             (PreviewFileKind.Text or PreviewFileKind.Markdown or PreviewFileKind.Html or PreviewFileKind.Mermaid))
