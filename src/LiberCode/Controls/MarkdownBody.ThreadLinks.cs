@@ -106,9 +106,8 @@ public sealed partial class MarkdownBody
         button.Click += (_, args) =>
         {
             args.Handled = true;
-            if (button.IsEffectivelyVisible && owner is not null && Workspace() is { } workspace &&
-                workspace.ResolveNativeThreadLink(owner, destination) is { } thread)
-                workspace.SelectThreadCommand.Execute(thread);
+            if (button.IsEffectivelyVisible && owner is not null)
+                Workspace()?.OpenNativeThreadLink(owner, destination);
         };
 
         var copy = new MenuItem { Header = UiText.T("复制会话链接") };

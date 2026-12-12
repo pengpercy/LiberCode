@@ -427,6 +427,11 @@ if (only == "native-closed-drawer-focus-fallback")
     ChatControlChecks.NativeClosedDrawerFocusFallback();
     return 0;
 }
+if (only == "native-side-citation")
+{
+    ChatControlChecks.NativeSideCitation();
+    return 0;
+}
 if (only == "native-side-reply-keys")
 {
     ChatControlChecks.NativeSideReplyKeys();
