@@ -6,6 +6,14 @@ namespace LiberCode.Core.Terminal;
 /// <summary>Source locations in terminal text, without any launch or file authority.</summary>
 public sealed partial record TerminalCompilerLink(string Path, int Line, int? Column, int Start, int End)
 {
+    // The line number belongs to the frame, but only the quoted filename
+    // is a hit target. Do not scan inside a malformed frame for a second link.
+    public bool IsPythonTraceback { get; private init; }
+
+    [GeneratedRegex("""^[ \t]*File "(?<path>(?:[A-Za-z]:[\\/]|[\\/]|\.[\\/])?[\p{L}\p{N}_@.\[\]()-][\p{L}\p{N}_@.\[\]() -]*(?:[\\/][\p{L}\p{N}_@.\[\]()-][\p{L}\p{N}_@.\[\]() -]*)*\.py[wi]?)", line (?<line>[0-9]{1,9})(?:, in [^"\x00-\x1f\x7f]+)?[ \t]*\z""",
+        RegexOptions.CultureInvariant, 50)]
+    private static partial Regex PythonFrame();
+
     // The final field separator in "./main.go:10:5: undefined: x" is
     // not part of the clickable region or the position.
     [GeneratedRegex(@"(?<![^\s(])(?<path>(?:\./)?[\p{L}\p{N}_@.\[\]-]+(?:/[\p{L}\p{N}_@.\[\]-]+)*):(?<line>[0-9]{1,9})(?::(?<column>[0-9]{1,9}))?(?=:(?:\s|$)|\s|\)|$)",
@@ -63,6 +71,15 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         if (text.Length is 0 or > 8192 || (uint)character >= (uint)text.Length) return null;
         try
         {
+            if (text.AsSpan().TrimStart().StartsWith("File \"", StringComparison.Ordinal))
+            {
+                var frame = PythonFrame().Match(text);
+                if (!frame.Success) return null;
+                var path = frame.Groups["path"];
+                if (!windows && (path.ValueSpan.Contains('\\') || path.ValueSpan.Contains(':'))) return null;
+                return ReadMatch(frame, path, character, windows) is { } location
+                    ? location with { IsPythonTraceback = true } : null;
+            }
             if (windows)
             {
                 var row = WindowsDiagnosticRow().Match(text);

@@ -103,7 +103,9 @@ public sealed class TerminalCanvas : Control
             (terminal.InteractiveRoute is not { Host: null } scope ||
              WorkspaceFilePreviewRoute.Resolve(link.Path, scope.Checkout, [scope.Checkout]).Kind != WorkspaceFilePreviewKind.File))
             return null;
-        if (link is not { Start: 0 }) return link;
+        // A traceback's path starts after the File prefix, but the frame itself
+        // must also start on an unambiguous logical boundary.
+        if (link is null || link.Start != 0 && !link.IsPythonTraceback) return link;
 
         // The rendered VT snapshot does not distinguish a soft-wrapped row
         // from a hard break. Never mistake the suffix of a foreign/absolute
