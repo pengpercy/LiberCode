@@ -897,6 +897,8 @@ OpenCode 会显示服务器提交的工具审批。工具和自动许可范围�
 在此项目的检出或工作树中运行命令。	Run commands in this project's checkout or worktree.
 添加操作	Add action
 删除操作	Delete action
+删除操作“{0}”？	Delete action "{0}"?
+无法删除：多个操作使用同一标识。	Cannot delete: several actions share the same identifier.
 从 t3.json 导入操作	Import actions from t3.json
 导入	Import
 操作名称	Action name

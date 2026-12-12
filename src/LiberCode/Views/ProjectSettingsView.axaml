@@ -177,6 +177,7 @@
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                        <ContentControl x:Name="ProjectActionDeleteReviewHost" IsVisible="False" />
                         <StackPanel Spacing="6" IsVisible="{Binding IsProjectActionEditorOpen}" Margin="0,5,0,0">
                             <Grid ColumnDefinitions="*,120" ColumnSpacing="6">
                                 <TextBox Classes="compact" Text="{Binding ActionName}" PlaceholderText="{local:UiString '操作名称'}"
@@ -206,6 +207,9 @@
                             <TextBlock Classes="muted" Text="{local:UiString '此环境仅支持手动运行项目操作。'}"
                                        IsVisible="{Binding ShowUnavailableProjectLifecycle}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                <Button Classes="soft" Content="{local:UiString '删除操作'}"
+                                        IsVisible="{Binding CanDeleteEditedProjectAction}"
+                                        Command="{Binding ReviewEditedProjectActionDeletionCommand}" />
                                 <Button Classes="soft" Content="{local:UiString '取消'}" Command="{Binding CancelProjectActionCommand}" />
                                 <Button Classes="primary" Content="{local:UiString '保存'}" Command="{Binding SaveProjectActionCommand}" />
                             </StackPanel>

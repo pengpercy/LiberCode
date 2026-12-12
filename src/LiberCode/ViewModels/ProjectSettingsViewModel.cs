@@ -47,6 +47,29 @@ public sealed partial class SettingsViewModel
     private ProjectFile? _projectFile;
     private string? _actionId;
     private ProjectActionRoute? _actionEditorRoute;
+    private sealed class ProjectActionDeleteReview(ProjectOption? project, ProjectActionRoute? route, ProjectAction action)
+    {
+        public ProjectOption? Project { get; } = project;
+        public ProjectActionRoute? Route { get; } = route;
+        public ProjectAction Action { get; } = action;
+    }
+
+    private ProjectActionDeleteReview? _projectActionDeleteReview;
+    public object? ProjectActionDeleteClaim => _projectActionDeleteReview;
+    public bool IsProjectActionDeleteReviewOpen => _projectActionDeleteReview is not null;
+    public string ProjectActionDeleteReviewText => _projectActionDeleteReview is { } review
+        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("删除操作“{0}”？"), review.Action.Name)
+        : "";
+
+    private void SetProjectActionDeleteReview(ProjectActionDeleteReview? review)
+    {
+        if (_projectActionDeleteReview == review) return;
+        _projectActionDeleteReview = review;
+        OnPropertyChanged(nameof(ProjectActionDeleteClaim));
+        OnPropertyChanged(nameof(IsProjectActionDeleteReviewOpen));
+        OnPropertyChanged(nameof(ProjectActionDeleteReviewText));
+    }
+
     private ProjectOption[] _projectsPendingRemoval = [];
     private ProjectConfiguration _globalProjectActions = new();
 
@@ -180,7 +203,8 @@ public sealed partial class SettingsViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProjectRemovalDescription))]
     private bool _isProjectRemovalPending;
-    [ObservableProperty] private bool _isProjectActionEditorOpen;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanDeleteEditedProjectAction))]
+    private bool _isProjectActionEditorOpen;
     [ObservableProperty] private string _actionName = "";
     [ObservableProperty] private string _actionCommand = "";
     [ObservableProperty] private string _actionShortcut = "";
@@ -255,6 +279,7 @@ public sealed partial class SettingsViewModel
         ProjectSettingsFeedback = "";
         ProjectFileError = "";
         ProjectFolderInput = "";
+        SetProjectActionDeleteReview(null);
         IsProjectActionEditorOpen = IsProjectRemovalPending = false;
         _projectFile = null;
         WorktreePendingCleanup = null;
@@ -675,6 +700,7 @@ public sealed partial class SettingsViewModel
     [RelayCommand]
     private void EditProjectAction(ProjectAction? action)
     {
+        SetProjectActionDeleteReview(null);
         _actionId = action?.Id;
         _actionEditorRoute = SettingsActionRoute(SelectedProject);
         ActionName = action?.Name ?? "";
@@ -689,10 +715,15 @@ public sealed partial class SettingsViewModel
         ActionRunInBackground = action?.Async ?? true;
         ResetLifecycleApproval();
         IsProjectActionEditorOpen = true;
+        OnPropertyChanged(nameof(CanDeleteEditedProjectAction));
     }
 
     [RelayCommand]
-    private void CancelProjectAction() => IsProjectActionEditorOpen = false;
+    private void CancelProjectAction()
+    {
+        SetProjectActionDeleteReview(null);
+        IsProjectActionEditorOpen = false;
+    }
 
     [RelayCommand]
     private void SaveProjectAction()
@@ -755,8 +786,64 @@ public sealed partial class SettingsViewModel
     }
 
     [RelayCommand]
-    private void DeleteProjectAction(ProjectAction action) =>
-        SaveProjectActions(ProjectActions.Where(item => item.Id != action.Id).ToArray());
+    private void DeleteProjectAction(ProjectAction action)
+    {
+        // Name and scope come from saved state, never the editor's ActionName.
+        // A stale button from a different scope must not start a new review.
+        var actions = ProjectActions;
+        if (!actions.Any(item => ReferenceEquals(item, action))) return;
+        if (!HasUniqueProjectActionIdentity(actions, action.Id))
+        {
+            SetProjectActionDeleteReview(null);
+            ProjectSettingsFeedback = UiText.T("无法删除：多个操作使用同一标识。");
+            return;
+        }
+        SetProjectActionDeleteReview(new(SelectedProject, SettingsActionRoute(SelectedProject), action));
+    }
+
+    [RelayCommand]
+    private void ReviewEditedProjectActionDeletion()
+    {
+        if (!IsProjectActionEditorOpen || _actionId is null || CurrentEditorAction() is not { } saved) return;
+        DeleteProjectAction(saved);
+    }
+
+    public bool CanDeleteEditedProjectAction => IsProjectActionEditorOpen && _actionId is not null;
+
+    private ProjectAction? CurrentEditorAction()
+    {
+        var route = SettingsActionRoute(SelectedProject);
+        if (route is null ? _actionEditorRoute is not null : _actionEditorRoute?.Matches(route) != true) return null;
+        var actions = ProjectActions;
+        if (_actionId is null || !HasUniqueProjectActionIdentity(actions, _actionId)) return null;
+        return actions.Single(item => item.Id == _actionId);
+    }
+
+    private static bool HasUniqueProjectActionIdentity(IReadOnlyList<ProjectAction> actions, string id) =>
+        !string.IsNullOrWhiteSpace(id) && actions.Count(item => item.Id == id) == 1;
+
+    [RelayCommand]
+    private void CancelProjectActionDeletion(object? claim)
+    {
+        if (claim is not null && ReferenceEquals(claim, _projectActionDeleteReview))
+            SetProjectActionDeleteReview(null);
+    }
+
+    [RelayCommand]
+    private void ConfirmProjectActionDeletion(object? claim)
+    {
+        if (_projectActionDeleteReview is not { } review || !ReferenceEquals(review, claim)) return;
+        SetProjectActionDeleteReview(null);
+        if (!ReferenceEquals(SelectedProject, review.Project)) return;
+        var route = SettingsActionRoute(SelectedProject);
+        if (route is null ? review.Route is not null : review.Route?.Matches(route) != true) return;
+        var actions = ProjectActions;
+        if (!HasUniqueProjectActionIdentity(actions, review.Action.Id) ||
+            !actions.Any(item => ReferenceEquals(item, review.Action))) return;
+        if (SaveProjectActions(actions.Where(item => !ReferenceEquals(item, review.Action)).ToArray()) &&
+            IsProjectActionEditorOpen && _actionId == review.Action.Id)
+            IsProjectActionEditorOpen = false;
+    }
 
     [RelayCommand]
     private void ImportProjectAction(ProjectAction action)

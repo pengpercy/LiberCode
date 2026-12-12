@@ -1269,6 +1269,11 @@ if (only == "native-ui-language-choices")
     ChatControlChecks.T3NativeUiLanguageChoices();
     return 0;
 }
+if (only == "native-project-action-delete-review")
+{
+    ChatControlChecks.NativeProjectActionDeleteReview();
+    return 0;
+}
 if (only == "project-action-role-transfer")
 {
     ChatControlChecks.ProjectActionRoleTransfer();
