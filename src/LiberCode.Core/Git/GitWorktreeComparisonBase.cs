@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 
 namespace LiberCode.Core.Git;
 
@@ -48,7 +49,8 @@ public sealed partial class GitWorkspaceService
             var stagingDirectory = Path.Combine(common, "libercode-worktree-config-" + Guid.NewGuid().ToString("N"));
             var scratch = Path.Combine(stagingDirectory, "config");
             // Cooperate with ordinary Git writers. Never delete someone else's config.lock.
-            var guard = new FileStream(lockPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            var guard = await TryAcquireComparisonConfigLockAsync(lockPath, token);
+            if (guard is null) return;
             try
             {
                 if (await ReadConfigSnapshotAsync(config) is not { } originalConfig) return;
@@ -130,6 +132,38 @@ public sealed partial class GitWorkspaceService
         {
             try { File.Delete(path); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
+    private static async Task<FileStream?> TryAcquireComparisonConfigLockAsync(string path, CancellationToken token)
+    {
+        // Config can briefly be locked by another legitimate Git command after the new
+        // worktree is already usable. Wait only for a normal lock entry and only once
+        // within a small budget; each attempt still requires exclusive file creation.
+        var started = Stopwatch.GetTimestamp();
+        var budget = TimeSpan.FromMilliseconds(600);
+        do
+        {
+            token.ThrowIfCancellationRequested();
+            try { return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+            catch (IOException) when (IsRegularConfigLock(path))
+            {
+                var remaining = budget - Stopwatch.GetElapsedTime(started);
+                if (remaining <= TimeSpan.Zero) break;
+                var interval = TimeSpan.FromMilliseconds(40);
+                await Task.Delay(remaining < interval ? remaining : interval, token).ConfigureAwait(false);
+            }
+        } while (Stopwatch.GetElapsedTime(started) < budget);
+        token.ThrowIfCancellationRequested();
+        return null;
+
+        static bool IsRegularConfigLock(string path)
+        {
+            try
+            {
+                return (File.GetAttributes(path) &
+                    (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) == 0;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
         }
     }
 }
