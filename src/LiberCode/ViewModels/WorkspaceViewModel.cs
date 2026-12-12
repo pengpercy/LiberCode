@@ -553,8 +553,22 @@ public sealed partial class MainWindowViewModel
         var scoped = _projectFilter is [var projectId] ? available.FirstOrDefault(project => project.Id == projectId) : null;
         // Preselect the existing visible scope without switching chats or
         // creating a thread. Keep an exact viewed checkout of the same group.
-        NewThreadProject = scoped is null ? current ?? available.FirstOrDefault()
-            : current is not null && current.GroupKey == scoped.GroupKey ? current : scoped;
+        ShowNewThreadDraft(scoped is null ? current ?? available.FirstOrDefault()
+            : current is not null && current.GroupKey == scoped.GroupKey ? current : scoped);
+    }
+
+    internal bool CanOpenPaletteDraft(ProjectOption project) => !IsOverlayOpen && !_creatingThread &&
+        project is { IsRemote: false, IsArchived: false } && Projects.Contains(project) && NewThreadProjectOptions.Contains(project);
+
+    internal void OpenPaletteDraft(ProjectOption project)
+    {
+        // The modal result can arrive after removal or replacement. Never substitute another checkout.
+        if (CanOpenPaletteDraft(project)) ShowNewThreadDraft(project);
+    }
+
+    private void ShowNewThreadDraft(ProjectOption? project)
+    {
+        NewThreadProject = project;
         if (!IsNewThreadOpen) RestoreNewThreadDraft(NewThreadProject);
         Overlay = WorkspaceOverlay.NewThread;
     }
