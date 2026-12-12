@@ -417,6 +417,11 @@ if (only == "native-queued-edit-returns-before-ack")
     ChatControlChecks.NativeQueuedEditReturnsBeforeAck();
     return 0;
 }
+if (only == "native-queued-model-pick")
+{
+    ChatControlChecks.NativeQueuedModelPick();
+    return 0;
+}
 if (only == "native-queued-edit-return")
 {
     ChatControlChecks.NativeQueuedEditReturn();

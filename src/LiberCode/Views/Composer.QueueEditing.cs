@@ -54,6 +54,9 @@ public partial class Composer
             if (editing.TryStashQueuedPromptEdit()) FocusEditorAtEnd();
             return;
         }
+        // Let the native ComboBox dismiss its own popup before Escape can
+        // cancel the containing queue edit.
+        if (QueuedEditRoutePicker.IsDropDownOpen) return;
         if (args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None || QueueImeOwnsKey(args.Key) ||
             DataContext is not MainWindowViewModel { IsEditingQueuedPrompt: true } workspace ||
             !workspace.CancelQueuedPromptEditCommand.CanExecute(null))

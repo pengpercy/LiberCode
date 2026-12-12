@@ -84,6 +84,17 @@ public partial class Composer : UserControl
         if (IsModelSearchComposing || (MessageInput.IsKeyboardFocusWithin && ImeOwnsEditorKey(args.Key))) return false;
 
         var action = workspace.Settings.ResolvePickerShortcut(args, workspace.IsModelPickerOpen);
+        if (action == ModelPickerShortcuts.Toggle && !workspace.IsModelPickerOpen &&
+            workspace.IsEditingQueuedPrompt && QueueEditPanel.IsKeyboardFocusWithin)
+        {
+            // This editor owns a separate, unsaved selection. Never route its
+            // shortcut through the conversation's model persistence path.
+            if (QueuedEditRoutePicker.IsDropDownOpen) QueuedEditRoutePicker.IsDropDownOpen = false;
+            else if (QueuedEditRoutePicker.IsEffectivelyVisible && QueuedEditRoutePicker.IsEffectivelyEnabled &&
+                QueuedEditRoutePicker.Focus())
+                QueuedEditRoutePicker.IsDropDownOpen = true;
+            return true;
+        }
         if (action == ModelPickerShortcuts.Toggle) workspace.ToggleModelPickerCommand.Execute(null);
         else if (action == ModelPickerShortcuts.Effort) FocusModelEffort();
         else if (args.Key == Key.A && args.KeyModifiers == (modifier | KeyModifiers.Shift))
