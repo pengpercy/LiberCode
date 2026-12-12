@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.ViewModels;
 
@@ -88,8 +90,21 @@ public partial class RightPanelTabs
 
         if (index >= 0)
         {
-            if (FileLines.ContainerFromIndex(index) is not Control target || target.Bounds.Height <= 0) return;
-            target.BringIntoView();
+            if (!FileLines.IsArrangeValid || FileLines.ContainerFromIndex(index) is not Control target ||
+                !target.IsArrangeValid || target.DataContext is not InspectorFileLine rendered || rendered != lines[index] || target.Bounds.Height <= 0 ||
+                FileLines.GetVisualAncestors().OfType<ScrollContentPresenter>().FirstOrDefault() is not { IsArrangeValid: true } presenter ||
+                presenter.Bounds.Height <= 0 || target.TranslatePoint(new Point(0, target.Bounds.Height / 2), presenter) is not { } midpoint ||
+                !double.IsFinite(midpoint.Y)) return;
+
+            // The matched row can be arranged before ScrollViewer receives the
+            // new extent. Do not finalize a reveal against the previous file.
+            var extent = InspectorFileViewport.Extent.Height;
+            if (extent + 1 < FileLines.Bounds.Height) return;
+            var maximum = Math.Max(0, extent - InspectorFileViewport.Viewport.Height);
+            if (maximum == 0 && (midpoint.Y < 0 || midpoint.Y > presenter.Bounds.Height)) return;
+            var oldOffset = InspectorFileViewport.Offset;
+            var centered = oldOffset.Y + midpoint.Y - presenter.Bounds.Height / 2;
+            InspectorFileViewport.Offset = new Vector(oldOffset.X, Math.Clamp(centered, 0, maximum));
         }
         else
         {

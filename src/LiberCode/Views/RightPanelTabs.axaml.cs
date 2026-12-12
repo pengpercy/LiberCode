@@ -128,7 +128,10 @@ public partial class RightPanelTabs : UserControl
 
         Dispatcher.UIThread.Post(() =>
         {
-            var lines = _workspace.InspectorFileLines;
+            // Native source has an owned layout-aware reveal. Keep the
+            // nearest-line fallback for static and unrelated previews only.
+            if (_workspace is not { IsFilesTab: true } workspace || workspace.InspectorSourceViewportReady) return;
+            var lines = workspace.InspectorFileLines;
             for (var index = 0; index < lines.Count; index++)
                 if (lines[index].IsTarget && FileLines.ContainerFromIndex(index) is Control line)
                 {
