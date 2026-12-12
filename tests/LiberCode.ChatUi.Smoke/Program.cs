@@ -1039,6 +1039,11 @@ if (only == "native-theme-boot-choice")
     ChatControlChecks.T3NativeThemeBootChoice();
     return 0;
 }
+if (only == "native-attachment-send-edits")
+{
+    ChatControlChecks.NativeAttachmentSendEdits();
+    return 0;
+}
 if (only == "native-image-draft-retention")
 {
     ChatControlChecks.T3NativeImageDraftRetention();

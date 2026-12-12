@@ -773,7 +773,7 @@ b133cb68d7fe58e0	apps/web/src/components/chat/optimisticUserMessages.test.ts	61	
 56c0486572f37abf	apps/web/src/components/chat/pageScrollController.test.ts	23	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.ComposerPageBoundary.cs:ComposerPageBoundary	Actual native key input leaves PageUp/PageDown to the overflowing composer while it can scroll, then moves the conversation at the corresponding edge without changing focus. Browser event helper implementation is not shared.
 2dfb2582371ee58f	apps/web/src/components/chat/preparingComposerImages.browser.test.tsx	49	partial_verified	ComposerAttachmentImport	准备过程中保存草稿和阻止提前送出，但没有完成后续发。
 134de3d09d3ac9e9	apps/web/src/components/chat/preparingComposerImages.test.ts	24	partial_verified	ComposerAttachmentImport.cs; ComposerViewModel.cs	原生有准备和取消，期间拒绝发送；没有网页暂存后自动续发。
-9a21b85cf0e07ed8	apps/web/src/components/chat/preparingComposerImages.test.ts	65	gap_confirmed	-	原生校验所有权与显示进度，不等价网页对编辑和取消的待发监听结果。
+9a21b85cf0e07ed8	apps/web/src/components/chat/preparingComposerImages.test.ts	65	partial_verified	ChatControlChecks.NativeAttachmentSendEdits	用户明确发送后的本机附件校验期间，改文本、模型选项或移除附件取消旧发送意图；同值和纯进度不取消。不新增自动排队或发送。
 113c2b940142b21e	apps/web/src/components/chat/preparingComposerImages.test.ts	127	gap_confirmed	-	原生问题附件独立选择，没有准备中图片按标识从草稿归还回答。
 d811d3201d0cc9b8	apps/web/src/components/chat/queuedMessageEdit.test.ts	80	partial_verified	native-queued-edit-metadata	原生文字修改保留既有附件，未执行也未等价混合上传和图片组装。
 2975d28d0639400b	apps/web/src/components/chat/queuedMessageEdit.test.ts	100	partial_verified	native-queued-edit-metadata	原生保留独立排队回复元数据，无网页引文、环境与恢复提升到主草稿。
