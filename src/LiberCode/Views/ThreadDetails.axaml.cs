@@ -13,13 +13,30 @@ namespace LiberCode.Views;
 public partial class ThreadDetails : UserControl
 {
     private long _remoteEditorPathFlyoutVisit;
+    private MainWindowViewModel.RemoteEditorAuthority? _remoteEditorPathOwner;
     private long _branchCreationFlyoutVisit;
 
     public ThreadDetails()
     {
         InitializeComponent();
-        if (RemoteEditorPathButton.Flyout is { } remotePathFlyout)
-            remotePathFlyout.Opened += (_, _) => _remoteEditorPathFlyoutVisit++;
+        if (RemoteEditorPathButton.Flyout is Flyout remotePathFlyout)
+            remotePathFlyout.Opened += (_, _) =>
+            {
+                _remoteEditorPathFlyoutVisit++;
+                var workspace = DataContext as MainWindowViewModel;
+                if (remotePathFlyout.Content is StackPanel { Children: [TextBox path, ComboBox choices, Button, TextBlock feedback] })
+                {
+                    // The native flyout reuses its controls between visits. Keep
+                    // unfinished input only for the exact same registered owner.
+                    if (workspace?.OwnsRemoteFileEditor(_remoteEditorPathOwner) != true)
+                    {
+                        path.Text = "";
+                        choices.SelectedIndex = 0;
+                    }
+                    feedback.IsVisible = false;
+                }
+                _remoteEditorPathOwner = workspace?.CaptureRemoteFileEditor();
+            };
         if (EditorDropdownButton.Flyout is { } editorFlyout)
             editorFlyout.Opened += (_, _) =>
             {
@@ -79,7 +96,7 @@ public partial class ThreadDetails : UserControl
             path.Text == requested && choices.SelectedItem is ComboBoxItem { Content: string current } && current == editor;
         try
         {
-            var opened = await workspace.TryOpenBoundRemoteEditorPathAsync(editor, requested, StillOwnsView);
+            var opened = await workspace.TryOpenBoundRemoteEditorPathAsync(_remoteEditorPathOwner, editor, requested, StillOwnsView);
             if (!StillOwnsView()) return;
             if (opened) flyout.Hide();
             else feedback.IsVisible = true;

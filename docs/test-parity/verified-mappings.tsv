@@ -677,7 +677,7 @@ f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	325
 d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3561	gap_confirmed		本机子任务逐条显示，无启动批次挂起归组。
 999c8a41ab0cd091	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3570	gap_confirmed		本机略过空思考，没有上游 textOmitted 行。
 4c4953361499f546	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3700	gap_confirmed		无网页 deferredTurn 锚点工具可见性规则。
-1efedc0117446282	apps/web/src/components/chat/OpenInPicker.browser.test.tsx	171	gap_confirmed	-	原生验证选择器静态标签，未实现按环境授权撤销时的 Mod+O 路由。
+1efedc0117446282	apps/web/src/components/chat/OpenInPicker.browser.test.tsx	171	partial_verified	ChatControlChecks.NativeRemoteEditorVisit	旧编辑器表单失去原设备归属后阻止执行准入，新表单重新取得归属。离线原生桩零探测和启动；非浏览器 Mod+O 跨环境合同。
 5800b8e39f5115b5	apps/web/src/components/chat/ProposedPlanCard.browser.test.tsx	20	verified	plan-find	相同仅 CR 换行 21 步计划在本机折叠为首段，展开显示最后一步和原文。
 45d456563dfa72d8	apps/web/src/components/chat/ProviderModelPicker.composition.browser.test.tsx	60	verified	ChatControlChecks.T3UiModelPickerComposition	实际 Avalonia 预输入、Enter、Escape 及模型提交。
 6a5486c9c3d4de06	apps/web/src/components/chat/ProviderStatusBanner.test.ts	40	gap_confirmed	-	原生没有健康但版本不兼容的聊天级提醒和该关闭重置逻辑。

@@ -502,6 +502,11 @@ if (only == "native-provider-instance-retirement")
     ChatControlChecks.NativeProviderInstanceRetirement();
     return 0;
 }
+if (only == "native-remote-editor-visit")
+{
+    ChatControlChecks.NativeRemoteEditorVisit();
+    return 0;
+}
 if (only == "native-bound-ssh-file-editor")
 {
     ChatControlChecks.NativeBoundSshFileEditor();
