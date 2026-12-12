@@ -83,6 +83,8 @@ public partial class MainWindow : Window
     private bool _paneFramePending;
     private bool _paneAnimating;
     private Key? _heldSidebarToggle;
+    private Key? _heldArchiveUndo;
+    private bool _archiveUndoOwnsEditor;
 
     private readonly record struct PaneLayout(double Left, double Right, double InspectorHeader,
         double Details, double Terminal, double TerminalInset)
@@ -111,14 +113,18 @@ public partial class MainWindow : Window
             Grid.SetRowSpan(SidebarDivider, 2);
         }
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
+        // IME commits and text input need not be preceded by a key press.
+        AddHandler(TextInputEvent, (_, _) => _archiveUndoOwnsEditor = false, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, args) =>
         {
+            if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
             if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
             if (args.Key == _heldSidebarToggle || IsSidebarPrimaryKey(args.Key)) _heldSidebarToggle = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
             _heldSidebarToggle = null;
+            _heldArchiveUndo = null;
             Sidebar.SetSidebarShortcutBadges(false);
         };
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
@@ -176,6 +182,8 @@ public partial class MainWindow : Window
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            _archiveUndoOwnsEditor = false;
+            _heldArchiveUndo = null;
             FinishConversationTitleRename(commit: false, focusHeader: false);
             _drawerFocusByThread.Clear();
             _drawerFocusThread = workspace?.ActiveThread?.ThreadId;
@@ -245,6 +253,14 @@ public partial class MainWindow : Window
 
         switch (args.PropertyName)
         {
+            case nameof(MainWindowViewModel.HasSidebarArchiveUndo):
+                // Raised on replacement too, even if the previous notice was still visible.
+                _archiveUndoOwnsEditor = workspace.HasSidebarArchiveUndo;
+                break;
+            case nameof(MainWindowViewModel.ComposerText):
+                // Includes paste from a menu and dropped text, not just keyboard edits.
+                _archiveUndoOwnsEditor = false;
+                break;
             case nameof(MainWindowViewModel.IsProjectDraftOpen):
                 PlaceConversationStart(workspace);
                 UpdatePaneLayout(workspace);
@@ -789,6 +805,33 @@ public partial class MainWindow : Window
         args.Handled = workspace.TryClearSidebarBatchSelection();
     }
 
+    private bool TryUndoVisibleArchive(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (!workspace.HasSidebarArchiveUndo || !workspace.IsSidebarOpen || !Sidebar.IsEffectivelyVisible ||
+            workspace.IsOverlayOpen || workspace.IsSettingsOpen || workspace.IsThreadFindOpen ||
+            workspace.IsComposerMenuOpen || workspace.IsSearchingThreads || Sidebar.IsSearchFocused ||
+            DetailsPopup.IsOpen || _commandPalette is { IsVisible: true } || args.Source is not Visual source ||
+            IsSidebarShortcutOwnedByTerminal(source) || !WorkspaceShortcutKeys.MatchesPrimary(args, "z")) return false;
+        // Never borrow source editors, inline renames, search boxes or other input surfaces.
+        var input = source as TextBox ?? source.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+        if (input is not null)
+        {
+            if (!_archiveUndoOwnsEditor || input.Name != "MessageInput" || !ChatComposer.IsVisualAncestorOf(input) ||
+                !input.IsKeyboardFocusWithin) return false;
+        }
+        else if (!Sidebar.IsVisualAncestorOf(source) && !ChatComposer.IsVisualAncestorOf(source) &&
+            !Timeline.IsVisualAncestorOf(source)) return false;
+        if (Sidebar.FindControl<Button>("SidebarUndoArchive") is not { IsEffectivelyVisible: true,
+            IsEffectivelyEnabled: true } undo || !ReferenceEquals(undo.Command, workspace.UndoSidebarArchiveCommand) ||
+            !workspace.UndoSidebarArchiveCommand.CanExecute(null)) return false;
+
+        // Reuse the original durable claim and selection guards; never synthesize a click.
+        _heldArchiveUndo = args.Key;
+        args.Handled = true;
+        workspace.UndoSidebarArchiveCommand.Execute(null);
+        return true;
+    }
+
     private void HandleWorkspaceKeys(object? sender, KeyEventArgs args)
     {
         if (args.Handled)
@@ -812,6 +855,19 @@ public partial class MainWindow : Window
         if (_workspace is not { } workspace)
             return;
 
+        // A held undo must not undo the draft revealed by its first press.
+        if (_heldArchiveUndo == args.Key)
+        {
+            args.Handled = true;
+            return;
+        }
+        if (args.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LWin or Key.RWin or
+            Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt))
+        {
+            _heldArchiveUndo = null;
+            if (_archiveUndoOwnsEditor && !WorkspaceShortcutKeys.MatchesPrimary(args, "z"))
+                _archiveUndoOwnsEditor = false;
+        }
         if (TryHandleConversationTitleRenameKey(args)) return;
 
         if (!workspace.IsOverlayOpen && !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
@@ -841,6 +897,7 @@ public partial class MainWindow : Window
             return;
         }
         if (workspace.IsModelPickerOpen) return;
+        if (TryUndoVisibleArchive(workspace, args)) return;
 
         if (!workspace.IsOverlayOpen && !workspace.IsThreadFindOpen && workspace.CanWriteMainConversation &&
             workspace.ProviderQuestion is { } question && Timeline.OwnsQuestionTypingFocus &&

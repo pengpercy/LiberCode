@@ -1408,7 +1408,7 @@ b59b4c66ed4c2eb5	apps/web/src/contextMenuFallback.keyboard.browser.test.ts	46	pa
 a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 远程链接的专用菜单和 SSH 链接语义。
 4923732e204e5deb	apps/web/src/fileContextMenu.test.ts	85	partial_verified	native-file-menu-presentation	原生打开、显示、选择编辑器等项目可呈现且不误触动作；非网页按主机分发。
 5f778f7728c5503f	apps/web/src/hooks/showThreadUndoNotice.test.ts	37	gap_confirmed		没有上游可被替换与撤销的会话提示 claim。
-9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	gap_confirmed		无临时占用全局输入 Cmd 或 Ctrl+Z 的会话提示。
+9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	partial_verified	native-archive-undo-shortcut	可见原生归档提示优先捕获一次主输入框 Mod+Z，输入后归还撤销键，新提示重新接管既有本机归档令牌。未覆盖置顶等其它会话操作。
 5fd7bf86b6e4e68c	apps/web/src/hooks/threadUndo.test.ts	6	gap_confirmed	-	本机没有延后置顶/取消置顶撤销令牌，而非已验证失效。
 79f7acebb0f4963a	apps/web/src/hooks/useCopyToClipboard.test.ts	12	partial_verified	T3ComposerContextClipboardTests	本机保留可见文本与已验证片段，不回传任意调用者 HTML。
 7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。

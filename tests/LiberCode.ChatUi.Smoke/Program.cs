@@ -437,6 +437,11 @@ if (only == "native-scheduled-reasoning-effort")
     ChatControlChecks.ScheduledReasoningEffort();
     return 0;
 }
+if (only == "native-archive-undo-shortcut")
+{
+    ChatControlChecks.NativeArchiveUndoShortcut();
+    return 0;
+}
 if (only == "native-sidebar-archive-undo")
 {
     ChatControlChecks.NativeSidebarArchiveUndo();
