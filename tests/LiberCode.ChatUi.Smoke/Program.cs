@@ -159,6 +159,11 @@ if (only == "native-thread-details-shipping")
     ChatControlChecks.ThreadDetailsShipping();
     return 0;
 }
+if (only == "native-branch-label-tail")
+{
+    ChatControlChecks.NativeBranchLabelTail();
+    return 0;
+}
 if (only == "native-thread-details-actual-upstream")
 {
     ChatControlChecks.ThreadDetailsActualUpstream();
