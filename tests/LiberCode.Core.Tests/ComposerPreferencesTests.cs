@@ -49,7 +49,7 @@ public sealed class ComposerPreferencesTests
         {
             var path = Path.Combine(directory.FullName, "workspace.db");
             var prefs = new ComposerPreferences(ComposerSendShortcut.ModifierForMultiline, ComposerFollowUp.Steer,
-                ShowEffort: false, ExpandToolDetails: true, ShowSkillsInSlashMenu: false);
+                ShowEffort: false, ExpandToolDetails: true, ShowSkillsInSlashMenu: false, HideSuccessfulTools: true);
             using (var engine = new SqliteOrchestrationEngine(path))
             {
                 engine.WriteSetting("theme", "深色");
@@ -58,6 +58,7 @@ public sealed class ComposerPreferencesTests
 
             using (var reopened = new SqliteOrchestrationEngine(path))
             {
+                Assert.Equal("true", reopened.ReadSetting("client.composer.hideSuccessfulTools"));
                 Assert.Equal(prefs, ComposerPreferences.Read(reopened.ReadSetting));
                 Assert.Equal("深色", reopened.ReadSetting("theme"));
                 reopened.WriteSettings(new ComposerPreferences().StorageEntries());

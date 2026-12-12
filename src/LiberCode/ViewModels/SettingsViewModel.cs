@@ -335,6 +335,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private const string FollowUpSetting = "跟进消息";
     private const string SlashSkillsSetting = "在斜杠菜单中显示技能";
     private const string EffortSetting = "显示推理强度";
+    private const string HideToolsSetting = "隐藏成功的工具调用";
     private const string DetailsSetting = "工具调用详情";
     private const string VoiceLanguageSetting = "本机听写语言";
     private const string SendWithModifier = "⌘Enter";
@@ -399,7 +400,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         FindDeviceRow(ChatPage, FollowUpSetting).Value == "中途引导" ? ComposerFollowUp.Steer : ComposerFollowUp.Queue,
         ShowEffort,
         ExpandToolDetails,
-        FindDeviceRow(ChatPage, VoiceLanguageSetting).Value, ShowSkillsInSlashMenu);
+        FindDeviceRow(ChatPage, VoiceLanguageSetting).Value, ShowSkillsInSlashMenu, HideSuccessfulTools);
 
     internal void BindComposerPreferences(ComposerPreferences saved, Action<ComposerPreferences> save)
     {
@@ -408,6 +409,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         var effort = FindDeviceRow(ChatPage, EffortSetting);
         var skills = FindDeviceRow(ChatPage, SlashSkillsSetting);
         var details = FindDeviceRow(ChatPage, DetailsSetting);
+        var hideTools = FindDeviceRow(ChatPage, HideToolsSetting);
         var voiceLanguage = FindDeviceRow(ChatPage, VoiceLanguageSetting);
         send.Value = saved.SendShortcut switch
         {
@@ -418,12 +420,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         followUp.Value = saved.FollowUp == ComposerFollowUp.Steer ? "中途引导" : "排队";
         effort.IsEnabled = saved.ShowEffort;
         skills.IsEnabled = saved.ShowSkillsInSlashMenu;
+        hideTools.IsEnabled = saved.HideSuccessfulTools;
         details.Value = saved.ExpandToolDetails ? "展开" : "折叠";
         voiceLanguage.Value = LiberCode.Core.Composer.LocalDictationLanguage.Normalize(saved.VoiceLanguage);
 
         // Initialize every row before subscribing so restoring a saved value
         // cannot replace the remaining settings with their defaults on startup.
-        foreach (var row in new[] { send, followUp, effort, skills, details, voiceLanguage })
+        foreach (var row in new[] { send, followUp, effort, skills, details, hideTools, voiceLanguage })
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == (row.IsToggle ? nameof(SettingRowViewModel.IsEnabled) : nameof(SettingRowViewModel.Value)))
@@ -434,6 +437,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     internal bool RequiresComposerSendModifier(string? prompt) => ReadComposerPreferences().RequiresSendModifier(prompt);
     internal bool ShowSkillsInSlashMenu => FindDeviceRow(ChatPage, SlashSkillsSetting).IsEnabled;
     public bool ShowEffort => FindDeviceRow(ChatPage, EffortSetting).IsEnabled;
+    internal bool HideSuccessfulTools => FindDeviceRow(ChatPage, HideToolsSetting).IsEnabled;
     public bool ExpandToolDetails => FindDeviceRow(ChatPage, DetailsSetting).Value == "展开";
     public ObservableCollection<SettingsProvider> VisibleProviders { get; } = [];
     public IReadOnlyList<SettingsProvider> CatalogProviders { get; }
@@ -525,6 +529,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
         {
             if (args.PropertyName == nameof(SettingRowViewModel.Value))
                 DeviceTheme = FindDeviceRow("Appearance", "主题").Value;
+        };
+        FindDeviceRow(ChatPage, HideToolsSetting).PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingRowViewModel.IsEnabled))
+                OnPropertyChanged(nameof(HideSuccessfulTools));
         };
         FindDeviceRow(ChatPage, EffortSetting).PropertyChanged += (_, args) =>
         {
@@ -836,6 +845,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     new(SlashSkillsSetting, "关闭后仍可用 $ 搜索技能。", true),
                     new(EffortSetting, "在模型按钮上显示推理强度。", true),
                     new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开"),
+                    new(HideToolsSetting, "仅隐藏工作记录中已成功完成的工具调用，不删除历史。", false),
                     new(VoiceLanguageSetting, "开始录音时锁定本机转写语言。", "auto", "auto",
                         "en", "zh", "fr", "de", "es", "it", "ja", "ko", "pt")
                 ])

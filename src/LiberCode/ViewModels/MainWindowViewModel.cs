@@ -144,6 +144,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
+            if (args.PropertyName == nameof(SettingsViewModel.HideSuccessfulTools))
+            {
+                var hide = Settings.HideSuccessfulTools;
+                foreach (var model in _turnModels.Values) model.HideSuccessfulTools = hide;
+            }
         };
         Settings.ThreadWorkspaceDefaultsChanged += RefreshWorkspaceDefaultChoices;
         Settings.VerifyRemoteCheckout = VerifyRemoteCheckoutAsync;
@@ -391,6 +396,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 : ComposerAttachmentRoot)
             {
                 IsWorkExpanded = Settings.ExpandToolDetails,
+                HideSuccessfulTools = Settings.HideSuccessfulTools,
                 ConversationProviders = Providers,
                 IsReadOnlyConversation = !CanWriteMainConversation,
                 HistoricalAgents = ActiveThread is { } thread ? HistoricalTurnAgents(thread.ThreadId, record) : []

@@ -235,6 +235,8 @@ Esc 关闭	Esc to close
 显示推理强度	Show model effort
 在模型按钮上显示推理强度。	Include effort in the model trigger.
 工具调用详情	Tool call details
+隐藏成功的工具调用	Hide successful tool calls
+仅隐藏工作记录中已成功完成的工具调用，不删除历史。	Hide only successful tool calls in the work log. History is preserved.
 选择工作记录的显示方式。	Choose how work activity is displayed.
 排队	Queue
 中途引导	Steer

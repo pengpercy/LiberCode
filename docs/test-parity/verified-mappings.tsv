@@ -656,7 +656,7 @@ d95e3c4aa9f654c5	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	582
 98e01121045da94d	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1167	partial_verified	live-work	原生状态和最新工具不重复，但不是同一上游行对象复用。
 77a21d04de47fdbb	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1245	verified	work	原生默认折叠活动并把已工作时长置顶。
 157ad645af0db4b2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1435	gap_confirmed		无区分收尾 housekeeping 的最后回复选择。
-32a76be69781a813	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1453	gap_confirmed		无网页 hideSuccessful/hideAll/zen 配置投影。
+32a76be69781a813	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1453	partial_verified	ChatControlChecks.NativeHideSuccessfulTools	本机对话偏好可隐藏成功完成的工具项，默认关闭且不隐藏失败、等待或正文；显式引用可临时定位。不等价于 hideAll 或 zen。
 3577357c8a7b8c17	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1576	gap_confirmed		无被取代尝试的独立时间线子图。
 e5ad2dc178710670	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1905	gap_confirmed		无按消息渠道和阶段组合后的网页时间遮罩。
 5b66e4ae0aaa368d	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1931	partial_verified	RuntimeIndicators	中断仍保留旧回复；无随后运行重算旧折叠。

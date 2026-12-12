@@ -471,6 +471,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     partial void OnIsWorkExpandedChanged(bool value)
     {
+        if (!value && _revealedActivityId is not null)
+        {
+            _revealedActivityId = null;
+            RebuildWorkRows(ProgressMessages);
+        }
         if (!value && IsPreparingWorkRows)
             CancelWorkPreparation();
         else if (value && !IsPreparingWorkRows)
@@ -601,6 +606,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             .GroupBy(item => (item.Message.AfterActivityCount, item.Message.Timestamp))
             .ToDictionary(group => group.Key, group => new Queue<TurnProgressViewModel>(group));
         var activities = new List<TurnActivityViewModel>();
+        TurnActivityViewModel? groupAnchor = null;
         var activityIndex = 0;
         var steerIndex = 0;
         var steers = DisplaySteers;
@@ -662,19 +668,25 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
                     }
                     continue;
                 }
-                if (!activity.IsReasoning || !string.IsNullOrWhiteSpace(activity.Item.Detail)) activities.Add(activity);
+                if (activity.IsReasoning && string.IsNullOrWhiteSpace(activity.Item.Detail)) continue;
+                // Keep progress and steer offsets in the original activity space.
+                // Anchor before filtering so an open group keeps its disclosure
+                // even when the first activity is the one that disappears.
+                groupAnchor ??= activity;
+                if (!HideTool(activity.Item)) activities.Add(activity);
             }
             CommitWorkGroup();
         }
 
         void CommitWorkGroup()
         {
-            if (activities.Count == 0) return;
-            var anchor = activities[0];
-            if (activities.Count == 1 && !anchor.IsReasoning && !_workGroups.ContainsKey(anchor))
+            var anchor = groupAnchor;
+            groupAnchor = null;
+            if (anchor is null || activities.Count == 0) return;
+            if (activities.Count == 1 && !activities[0].IsReasoning && !_workGroups.ContainsKey(anchor))
             {
-                anchor.IsStandalone = true;
-                rows.Add(anchor);
+                activities[0].IsStandalone = true;
+                rows.Add(activities[0]);
             }
             else
             {
