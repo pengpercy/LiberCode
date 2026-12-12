@@ -74,6 +74,7 @@ public sealed class TerminalCanvas : Control
     private TerminalTab? _boundSession;
     private readonly TerminalInputAttachment _inputAttachment = new();
     private int _scrollOffset;
+    private double _wheelRowRemainder;
     private int _invalidatePending;
     private double _cellWidth = 7.8;
     private double _cellHeight = 20.0;
@@ -187,7 +188,7 @@ public sealed class TerminalCanvas : Control
     {
         DetachSession();
         _boundSession = Session;
-        _scrollOffset = 0;
+        ResetScrollbackPosition();
         ClearTerminalSelection();
         if (_boundSession is not null)
         {
@@ -195,6 +196,12 @@ public sealed class TerminalCanvas : Control
             SyncViewportSize();
         }
         InvalidateVisual();
+    }
+
+    private void ResetScrollbackPosition()
+    {
+        _scrollOffset = 0;
+        _wheelRowRemainder = 0;
     }
 
     private void DetachSession()
@@ -498,13 +505,32 @@ public sealed class TerminalCanvas : Control
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (_boundSession is null) return;
-        var delta = (int)Math.Round(e.Delta.Y * 3);
-        if (delta == 0) return;
-        var maxScroll = _boundSession.ScreenBuffer.GetSnapshot(0).ScrollbackCount;
-        _scrollOffset = Math.Clamp(_scrollOffset + delta, 0, maxScroll);
-        InvalidateVisual();
-        e.Handled = true;
+        if (_boundSession is not { } terminal || e.Delta.Y is 0 || !double.IsFinite(e.Delta.Y)) return;
+        // Avalonia normalizes a wheel notch to 1. Keep the existing three-row
+        // notch speed, but never round a high-resolution trackpad event alone.
+        var maxScroll = terminal.ScreenBuffer.ScrollbackCount;
+        var current = Math.Min(_scrollOffset, maxScroll);
+        var scaled = Math.Clamp(e.Delta.Y * 3, -maxScroll, maxScroll);
+        // Native integer detents retain the established three-row speed.
+        // High-resolution deltas instead combine with the signed remainder
+        // before truncation, so a small reversal does not scroll prematurely.
+        var isDiscrete = e.Delta.Y == Math.Truncate(e.Delta.Y);
+        var total = isDiscrete ? scaled : scaled + _wheelRowRemainder;
+        var delta = (int)total;
+        var next = Math.Clamp(current + delta, 0, maxScroll);
+        var remainder = isDiscrete ? _wheelRowRemainder : total - delta;
+        // Don't bank motion beyond an edge: reversing direction should start promptly.
+        _wheelRowRemainder = (next == 0 && remainder < 0 || next == maxScroll && remainder > 0)
+            ? 0
+            : remainder;
+        if (next != _scrollOffset)
+        {
+            _scrollOffset = next;
+            InvalidateVisual();
+        }
+        // Keep fractional vertical gestures in a terminal with available history
+        // instead of moving an outer scroller before one terminal row accrues.
+        e.Handled = maxScroll > 0 || Math.Abs(e.Delta.Y) > 1d / 6;
     }
 
     protected override void OnTextInput(TextInputEventArgs e)
@@ -512,7 +538,7 @@ public sealed class TerminalCanvas : Control
         base.OnTextInput(e);
         var text = e.Text;
         if (_boundSession is null || string.IsNullOrEmpty(text)) return;
-        _scrollOffset = 0;
+        ResetScrollbackPosition();
         ClearTerminalSelection();
         QueueTerminalInput(text, static (target, value) => target.SendText(value));
         e.Handled = true;
@@ -543,7 +569,7 @@ public sealed class TerminalCanvas : Control
         if (OperatingSystem.IsMacOS() && mods.HasFlag(KeyModifiers.Meta) && e.Key == Key.K)
         {
             _boundSession.ScreenBuffer.ClearAll();
-            _scrollOffset = 0;
+            ResetScrollbackPosition();
             e.Handled = true;
             return;
         }
@@ -557,7 +583,7 @@ public sealed class TerminalCanvas : Control
         if (ctrlNul || (mods == KeyModifiers.Control && e.Key is >= Key.A and <= Key.Z))
         {
             var ctrlByte = ctrlNul ? (byte)0 : (byte)(e.Key - Key.A + 1);
-            _scrollOffset = 0;
+            ResetScrollbackPosition();
             ClearTerminalSelection();
             if (ctrlByte == 3 && _boundSession is { } target)
             {
@@ -593,7 +619,7 @@ public sealed class TerminalCanvas : Control
 
         if (seq is not null)
         {
-            _scrollOffset = 0;
+            ResetScrollbackPosition();
             ClearTerminalSelection();
             QueueTerminalInput(seq, static (target, value) => target.SendText(value));
             e.Handled = true;
@@ -619,7 +645,7 @@ public sealed class TerminalCanvas : Control
         {
             var text = await pendingText.WaitAsync(cancellation);
             if (!_inputAttachment.IsCurrent(owner) || string.IsNullOrEmpty(text)) return;
-            _scrollOffset = 0;
+            ResetScrollbackPosition();
             var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
             if (target.ScreenBuffer.BracketedPasteMode)
                 await target.SendBracketedPasteAsync(normalized, cancellation);

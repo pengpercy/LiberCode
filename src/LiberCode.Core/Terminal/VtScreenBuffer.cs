@@ -83,6 +83,7 @@ public sealed class VtScreenBuffer
 
     public string Title { get; private set; } = "";
     public bool ApplicationCursorKeys { get { lock (_sync) return _applicationCursorKeys; } }
+    public int ScrollbackCount { get { lock (_sync) return _inAltScreen ? 0 : _scrollback.Count; } }
     public bool BracketedPasteMode { get { lock (_sync) return _bracketedPasteMode; } }
 
     public event Action? Changed;

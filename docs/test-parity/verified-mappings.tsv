@@ -1767,7 +1767,7 @@ ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verif
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed	-	原生终端没有点击前的异步路径查证。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed	-	没有识别并重组成软换行链接。
 3d34ebecf1c9d06c	apps/web/src/terminal/ghostty/surface.test.ts	625	gap_confirmed	-	本机鼠标移动只用于选择，不发终端鼠标报告或去重。
-d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	gap_confirmed	-	原生立即取整滚轮量，没有跨事件累计。
+d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	verified	native-terminal-fractional-wheel	Linux 原生鼠标路由四次 5/16 行亚行增量精确滚动一行并保留余量，后续可见行验证继续累计；方向反转、标准滚轮与会话重绑分别验证。
 4664dcd129611bbb	apps/web/src/terminal/ghostty/surface.test.ts	662	partial_verified	T3TerminalLocalClickSelectionTests	原生根据 Avalonia 点击次数选词或可见行，未实现 Ghostty 的坐标和时间识别。
 261fb1fdc4abfbbc	apps/web/src/terminalUiStateStore.test.ts	26	partial_verified	T3NativeTerminalDisplayClose	无终端的原生显示默认态存在，未按带范围会话持久保存。
 ad17d9d31bf35b89	apps/web/src/terminalUiStateStore.test.ts	42	partial_verified	T3NativeTerminalDisplayClose	关次级后保留有效主视图，非 T3 的多分组选择和活动三分屏。

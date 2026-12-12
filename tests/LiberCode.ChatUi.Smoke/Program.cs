@@ -522,6 +522,11 @@ if (only == "native-drawer-terminal-exit-owner")
     ChatControlChecks.DrawerTerminalExitOwner();
     return 0;
 }
+if (only == "native-terminal-fractional-wheel")
+{
+    ChatControlChecks.TerminalFractionalWheel();
+    return 0;
+}
 if (only == "native-terminal-selection-scroll-drag")
 {
     ChatControlChecks.TerminalSelectionScrollDrag();
