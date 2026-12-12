@@ -4755,7 +4755,7 @@ d649474253952f9d	apps/mobile-nitro/src/features/thread/messageLinks.test.ts	76	p
 ea02d03123cb33dd	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	74	partial_verified	-	Native local title/link and brushes, no complete T3 v1 rewrite or themed model+skill detail links.
 ca2fd76e4f82d4f6	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	96	partial_verified	-	Native local title/link and brushes, no complete T3 v1 rewrite or themed model+skill detail links.
 dce8441006eddbed	apps/mobile-nitro/src/features/thread/threadLinkChips.test.ts	105	gap_confirmed	-	Native local title/link and brushes, no complete T3 v1 rewrite or themed model+skill detail links.
-2a343949601c293c	apps/web/src/components/promptLinks/copyPromptLink.test.ts	12	gap_confirmed	-	Native sent-message link preserves indentation; no draft/context-chip lowering.
+2a343949601c293c	apps/web/src/components/promptLinks/copyPromptLink.test.ts	12	verified	ChatControlChecks.NativeDraftPromptLink	原生编辑器显式复制提示词链接，将已支持的上下文标记转成显示标签，保留前导缩进且不带内部标记或附件数据；不打开或发送。
 e53897b8acbbc1d7	apps/web/src/components/promptLinks/copyPromptLink.test.ts	38	partial_verified	-	Native sent-message link preserves indentation; no draft/context-chip lowering.
 93e61ef26517bb09	apps/web/src/components/files/BrowserDocumentFrame.browser.test.tsx	75	gap_confirmed	-	No active iframe measurement or browser revision reader position in native preview.
 cb96d881306e81c1	apps/web/src/components/files/BrowserDocumentFrame.browser.test.tsx	217	gap_confirmed	-	No active iframe measurement or browser revision reader position in native preview.
