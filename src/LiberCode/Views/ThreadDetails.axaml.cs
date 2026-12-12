@@ -119,10 +119,11 @@ public partial class ThreadDetails : UserControl
 
     private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args)
     {
-        if (DataContext is MainWindowViewModel { DetailsOfferLocalCommit: true })
+        if (DataContext is not MainWindowViewModel workspace) return;
+        if (workspace.DetailsOfferLocalCommit)
             await ReviewSelectedCommitAsync();
         else
-            await PublishGitAsync(includeCommit: true);
+            await PublishGitAsync(includeCommit: !workspace.DetailsOfferPushOnly);
     }
 
     private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args) =>

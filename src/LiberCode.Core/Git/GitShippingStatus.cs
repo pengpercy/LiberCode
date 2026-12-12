@@ -15,6 +15,27 @@ public sealed record GitShippingBranchSnapshot(string Branch, string Tip, string
 
 public sealed partial class GitWorkspaceService
 {
+    // The review diff can omit untracked files and nested worktree changes. Only a
+    // clean status from the same branch and tracking observation may skip commit review.
+    public async Task<bool> IsCleanAheadForPushAsync(string directory, string branch,
+        GitTrackingBranchStatus? tracking, CancellationToken token)
+    {
+        if (tracking is not { Ahead: > 0, Behind: 0 }) return false;
+        // A feature can retain origin/main as its upstream even after opening a PR.
+        // Do not promote a push to that inherited destination as a PR update.
+        var slash = tracking.Label.IndexOf('/');
+        if (slash < 1 || tracking.Label[(slash + 1)..] != branch) return false;
+        var status = await RunReadOnlyComparisonAsync(directory,
+            ["-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "-z",
+                "--untracked-files=normal", "--ignore-submodules=none"], token);
+        if (status.ExitCode != 0) return false;
+        var records = status.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return records.All(record => record.StartsWith("# ", StringComparison.Ordinal)) &&
+            records.Contains("# branch.head " + branch) &&
+            records.Contains("# branch.upstream " + tracking.Label) &&
+            records.Contains(FormattableString.Invariant($"# branch.ab +{tracking.Ahead} -0"));
+    }
+
     // Uses remote-tracking refs already on disk; never fetches or writes Git state.
     public async Task<GitShippingBranchSnapshot?> ObserveShippingBranchAsync(string directory, string branch,
         CancellationToken token)

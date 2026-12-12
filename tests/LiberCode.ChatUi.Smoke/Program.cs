@@ -1474,6 +1474,11 @@ if (only == "diff-oversized-untracked")
     ChatControlChecks.DiffHunks(oversizedUntracked: true);
     return 0;
 }
+if (only == "native-push-ahead")
+{
+    ChatControlChecks.NativePushAhead();
+    return 0;
+}
 if (only == "native-commit-behind")
 {
     ChatControlChecks.NativeCommitBehind();
