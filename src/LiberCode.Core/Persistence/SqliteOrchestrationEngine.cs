@@ -175,6 +175,33 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM composer_terminal_references WHERE thread_id = OLD.thread_id;
             END;
 
+            CREATE TABLE IF NOT EXISTS composer_review_draft_references (
+                thread_id TEXT NOT NULL,
+                reference_id TEXT NOT NULL,
+                scope_key TEXT NOT NULL,
+                marker TEXT NOT NULL,
+                relative_path TEXT NOT NULL,
+                hunk_header TEXT NOT NULL,
+                note TEXT NOT NULL,
+                diff TEXT NOT NULL,
+                added_leading_space INTEGER NOT NULL CHECK(added_leading_space IN (0, 1)),
+                revision INTEGER NOT NULL CHECK(revision > 0),
+                PRIMARY KEY (thread_id, reference_id),
+                UNIQUE (thread_id, scope_key),
+                UNIQUE (thread_id, marker)
+            );
+
+            CREATE TRIGGER IF NOT EXISTS prune_composer_review_refs_on_edit
+            AFTER UPDATE OF body ON composer_drafts BEGIN
+                DELETE FROM composer_review_draft_references
+                  WHERE thread_id = NEW.thread_id AND instr(NEW.body, marker) = 0;
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS prune_composer_review_refs_on_clear
+            AFTER DELETE ON composer_drafts BEGIN
+                DELETE FROM composer_review_draft_references WHERE thread_id = OLD.thread_id;
+            END;
+
             CREATE TABLE IF NOT EXISTS new_thread_drafts (
                 project_id TEXT PRIMARY KEY,
                 body TEXT NOT NULL,

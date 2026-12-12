@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Git;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.ViewModels;
 
@@ -18,6 +19,13 @@ public sealed partial class DiffHunkRow(GitStageHunk hunk) : ObservableObject
 
     [ObservableProperty]
     private string _note = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStoredReview), nameof(SaveReviewLabel))]
+    private ComposerReviewDraftReference? _storedReview;
+
+    public bool HasStoredReview => StoredReview is not null;
+    public string SaveReviewLabel => UiText.T(HasStoredReview ? "保存草稿备注" : "添加到对话草稿");
 }
 
 public sealed record DiffHunkPanel(string Path, IReadOnlyList<DiffHunkRow> Rows);
@@ -83,7 +91,9 @@ public sealed partial class MainWindowViewModel
             }
 
             _diffHunkOffer = offer;
-            InspectorHunks = new(offer.RelativePath, offer.Hunks.Select(hunk => new DiffHunkRow(hunk)).ToArray());
+            var panel = new DiffHunkPanel(offer.RelativePath, offer.Hunks.Select(hunk => new DiffHunkRow(hunk)).ToArray());
+            RefreshScopedReviewNotes(offer, panel);
+            InspectorHunks = panel;
         }
         catch (OperationCanceledException)
         {
@@ -177,10 +187,20 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            var heading = UiText.T("本地差异审查");
-            // Header includes exact old/new ranges and optional provider function context.
-            var addition = $"{heading}: {offer.RelativePath}\n{row.Header}\n{note.Trim()}";
-            ComposerText = string.IsNullOrWhiteSpace(ComposerText) ? addition : $"{ComposerText}\n\n{addition}";
+            if (PersistentEngine is { } store)
+            {
+                if (!TrySaveNoteOnCurrentDraft(store, thread, offer, row, note))
+                {
+                    ReviewEditNotSaved();
+                    return;
+                }
+            }
+            else
+            {
+                var heading = UiText.T("本地差异审查");
+                var addition = $"{heading}: {offer.RelativePath}\n{row.Header}\n{note.Trim()}";
+                ComposerText = string.IsNullOrWhiteSpace(ComposerText) ? addition : $"{ComposerText}\n\n{addition}";
+            }
             row.Note = "";
             row.IsReviewOpen = false;
             DiffHunkFeedback = UiText.T("已添加到主对话输入框。");

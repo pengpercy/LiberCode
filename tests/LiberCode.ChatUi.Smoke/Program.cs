@@ -1284,6 +1284,16 @@ if (only is "native-first-local-commit" or "native-selected-local-commit")
     ChatControlChecks.ThreadFirstLocalCommit(existingCommit: only == "native-selected-local-commit");
     return 0;
 }
+if (only == "native-diff-review-draft-reference")
+{
+    ChatControlChecks.NativeDiffReviewDraftReference();
+    return 0;
+}
+if (only == "native-review-draft-submission")
+{
+    ChatControlChecks.NativeReviewDraftSubmission();
+    return 0;
+}
 if (only == "native-diff-annotation-escape")
 {
     ChatControlChecks.DiffHunks(annotationEscape: true);

@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -11,7 +10,7 @@ namespace LiberCode.Views;
 
 public partial class RightPanelTabs
 {
-    private ToggleButton? _dismissedDiffHunkReview;
+    private Control? _dismissedDiffHunkReview;
 
     internal bool RouteDiffHunkReviewEscape(KeyEventArgs args)
     {
@@ -47,7 +46,8 @@ public partial class RightPanelTabs
             source.DataContext is not DiffHunkRow { IsReviewOpen: true } row ||
             vm.InspectorHunks?.Rows.Contains(row) != true ||
             source.GetVisualAncestors().OfType<Control>().FirstOrDefault(control => control.Name == "DiffHunkReviewRow") is not { } host ||
-            host.GetVisualDescendants().OfType<ToggleButton>().SingleOrDefault(control => control.Name == "DiffHunkReviewToggle") is not { } invoker)
+            host.GetVisualDescendants().OfType<Control>().SingleOrDefault(control => control.Name ==
+                (row.HasStoredReview ? "EditDiffHunkReviewButton" : "DiffHunkReviewToggle")) is not { } invoker)
             return false;
 
         _dismissedDiffHunkReview = invoker.Focus() ? invoker : null;

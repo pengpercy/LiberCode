@@ -1057,7 +1057,7 @@ public sealed partial class MainWindowViewModel
                     validation.ExcessCharacters.ToString("N0", culture), limit);
             return;
         }
-        var submission = SnapshotComposer(prompt, selection);
+        if (SnapshotComposer(prompt, selection) is not { } submission) return;
         if (!ValidateExpandedTerminalDraftSubmission(prompt, submission)) return;
         var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
         if (CurrentProject is { } policyProject &&
@@ -1241,7 +1241,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             var original = ComposerSlashCommands.TextForSubmission(ComposerText);
-            var submission = SnapshotComposer(original, selection);
+            if (SnapshotComposer(original, selection) is not { } submission) return;
             if (!ValidateExpandedTerminalDraftSubmission(original, submission)) return;
             if (await SnapshotQueueSubmissionAsync(thread.ThreadId, submission, operation.Token) is not { } saved) return;
             replacement = new QueuedPrompt(Guid.NewGuid(), selection, saved);

@@ -288,16 +288,27 @@
                                                                         <TextBlock Text="{Binding Header}" Classes="mono" FontSize="11.5" TextWrapping="Wrap"/>
                                                                     </CheckBox>
                                                                     <ToggleButton x:Name="DiffHunkReviewToggle" Grid.Column="1" Classes="ghost"
-                                                                                  LostFocus="ClearDismissedDiffHunkReview" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
+                                                                                  IsVisible="{Binding !HasStoredReview}" LostFocus="ClearDismissedDiffHunkReview" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
                                                                                   Content="{local:UiString '审查片段'}" />
                                                                 </Grid>
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasStoredReview}">
+                                                                    <Button x:Name="EditDiffHunkReviewButton" Classes="ghost"
+                                                                            AutomationProperties.AutomationId="EditDiffHunkReview"
+                                                                            Content="{local:UiString '编辑草稿备注'}" LostFocus="ClearDismissedDiffHunkReview"
+                                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).EditDiffHunkReviewCommand}" CommandParameter="{Binding}" />
+                                                                    <Button x:Name="RemoveDiffHunkReviewButton" Classes="ghost"
+                                                                            AutomationProperties.AutomationId="RemoveDiffHunkReview"
+                                                                            IsEnabled="{Binding !IsReviewOpen}"
+                                                                            Content="{local:UiString '移除草稿备注'}"
+                                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveDiffHunkReviewCommand}" CommandParameter="{Binding}" />
+                                                                </StackPanel>
                                                                 <SelectableTextBlock Classes="mono" Text="{Binding Text}" FontSize="11.5" TextWrapping="Wrap" />
                                                                 <StackPanel x:Name="DiffHunkReviewDraft" Spacing="4" IsVisible="{Binding IsReviewOpen}">
                                                                     <TextBox x:Name="DiffHunkReviewNote" Text="{Binding Note}" AcceptsReturn="True" MaxLength="4000"
                                                                              TextWrapping="Wrap" PlaceholderText="{local:UiString '撰写审查备注'}" />
                                                                     <Button x:Name="CancelDiffHunkReviewButton" Classes="ghost"
                                                                             Content="{local:UiString '取消'}" Click="CancelDiffHunkReview" />
-                                                                    <Button x:Name="AddDiffHunkReviewButton" Classes="ghost" Content="{local:UiString '添加到对话草稿'}"
+                                                                    <Button x:Name="AddDiffHunkReviewButton" Classes="ghost" Content="{Binding SaveReviewLabel}"
                                                                             IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsDiffHunkBusy}"
                                                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddDiffHunkReviewCommand}" CommandParameter="{Binding}" />
                                                                 </StackPanel>

@@ -1382,7 +1382,7 @@ cc0611751b5ae3cf	apps/web/src/composerDraftStore.test.ts	1459	gap_confirmed		无
 405b84c47b5d2eef	apps/web/src/composerDraftStore.test.ts	1515	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	现有本机默认与草稿选项，无网页 sticky activeProvider。
 16318bce112a88fd	apps/web/src/composerDraftStore.test.ts	1568	gap_confirmed		无 web 空草稿 seed 上游升级清除。
 2a2ea3bad430c467	apps/web/src/composerDraftStore.test.ts	1683	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生延迟与显式落盘守卫，非浏览器 serializer 节奏。
-ad3343074c85914d	apps/web/src/composerDraftStore.test.ts	1719	gap_confirmed		无 web 添加或移除 review 评论后更新链接的对应状态。
+ad3343074c85914d	apps/web/src/composerDraftStore.test.ts	1719	verified	native-diff-review-draft-reference; ComposerReviewDraftReferenceTests	原生 Diff 片段的草稿备注新增时精确追加一个 review-comment 标记，编辑保留原标记与正文，删除时只移除对应标记和可安全去除的分隔空格，单条用例还原原正文；同时验证第二片段与其他会话独立、SQLite 重开后的备注与原始回复/附件不变，且不发送或修改 Git。仅覆盖此冻结用例的本地草稿生命周期。
 7e9d00fe2fb485f4	apps/web/src/composerDraftStore.test.ts	1741	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生可移除附件；没有验证网页特定内联链接裁剪。
 1c0c30e268371370	apps/web/src/composerDraftStore.test.ts	1796	gap_confirmed		无 checkout 状态短暂回退时网页记录链接资格。
 53035e8fa2d7c20a	apps/web/src/composerDraftStore.test.ts	1810	gap_confirmed		无网页草稿改分支后的特定 review 链接状态。

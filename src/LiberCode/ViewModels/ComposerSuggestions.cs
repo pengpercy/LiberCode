@@ -367,12 +367,37 @@ public sealed partial class MainWindowViewModel
         return true;
     }
 
-    private ComposerSubmission SnapshotComposer(string prompt, ModelSelection selection) =>
-        new(ResolveTerminalDraftReferences(prompt), Attachments.ToArray(), selection.InstanceId,
+    private ComposerSubmission? SnapshotComposer(string prompt, ModelSelection selection)
+    {
+        var review = ResolveReviewDraftReferences(prompt, out var resolved);
+        if (review == ReviewDraftResolution.Unavailable)
+        {
+            AttachmentFeedback = UiText.T("无法读取本机审查备注；草稿未发送。");
+            return null;
+        }
+
+        if (review == ReviewDraftResolution.Ambiguous)
+        {
+            AttachmentFeedback = UiText.T("审查备注引用重复或已变更。请检查草稿；未发送。");
+            return null;
+        }
+
+        // Resolve review first, so terminal output cannot synthesize a review
+        // marker. Review payloads are quoted and escape all terminal syntax.
+        var text = review == ReviewDraftResolution.Ready ? ResolveTerminalDraftReferences(resolved) : prompt;
+        if (review == ReviewDraftResolution.TooLong || resolved != prompt &&
+            !ComposerSubmissionValidator.ValidateProviderTurn(text, ReplyDraft).CanDispatch)
+        {
+            AttachmentFeedback = UiText.T("审查备注使提示词超出长度限制。请缩短引用；草稿未发送。");
+            return null;
+        }
+
+        return new(text, Attachments.ToArray(), selection.InstanceId,
             _composerSkillPreviewScope is { } scope && scope.Context == ComposerContextId && scope.Visit == _composerDraftVisit &&
                 scope.Provider == selection.InstanceId && scope.Directory == ComposerDirectory(ActiveThread)
                 ? _activeComposerCapabilities.Actions : [], ReplyTo: ReplyDraft,
             RuntimeCeiling: ActiveRuntimeMode, InteractionCeiling: IsPlanMode ? InteractionMode.Plan : InteractionMode.Default);
+    }
 
     private async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentsAsync(ComposerSubmission submission, CancellationToken ct)
     {

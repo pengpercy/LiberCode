@@ -2221,3 +2221,6 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 请检查并修复这个拉取请求中失败的检查：	Inspect and fix the failing checks on this pull request:
 已加入当前草稿，未发送。	Added to the current draft. Nothing was sent.
 停止前 Claude 未确认已读这条引导，可能未送达。如有需要，请重新发送。	Claude did not confirm reading this guide before Stop. It may not have been delivered. Send it again if needed.
+编辑草稿备注	Edit draft note
+移除草稿备注	Remove draft note
+保存草稿备注	Save draft note
