@@ -189,8 +189,9 @@
                             <TextBox Classes="compact" Text="{Binding ActionCommand}" PlaceholderText="{local:UiString 'Shell 命令'}" AcceptsReturn="True"
                                      MinHeight="51" TextWrapping="Wrap" AutomationProperties.Name="{local:UiString 'Shell 命令'}" />
                             <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-                                <TextBox Classes="compact" Text="{Binding ActionShortcut}" PlaceholderText="{local:UiString '快捷键'}"
-                                         AutomationProperties.Name="{local:UiString '快捷键'}" />
+                                <TextBox Name="ProjectShortcutField" Classes="compact" IsReadOnly="True"
+                                         Text="{Binding ActionShortcut, Mode=OneWay}" PlaceholderText="{local:UiString '快捷键'}"
+                                         AutomationProperties.Name="{local:UiString '快捷键'}" AutomationProperties.HelpText="{local:UiString '请按快捷键'}" />
                                 <TextBox Grid.Column="1" Classes="compact" Text="{Binding ActionPreviewUrl}" PlaceholderText="{local:UiString '预览地址'}"
                                          AutomationProperties.Name="{local:UiString '预览地址'}" />
                             </Grid>

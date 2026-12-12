@@ -464,7 +464,8 @@ public partial class SettingsWindow : Window
             }
             return;
         }
-        if (SettingsSearchOwnsComposition(args.Key)) return;
+        // The project recorder owns even reserved chords until Save, including Mod+F.
+        if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key)) return;
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (args.KeyModifiers == modifier && args.Key == Key.F && !HasSettingsOverlay)
         {
@@ -498,7 +499,7 @@ public partial class SettingsWindow : Window
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
-        if (SettingsSearchOwnsComposition(args.Key)) return;
+        if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key)) return;
         if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
         {
             if (_activeSheet == ScheduledEditorOverlay || _scheduledEditor?.EditorOpen == true)

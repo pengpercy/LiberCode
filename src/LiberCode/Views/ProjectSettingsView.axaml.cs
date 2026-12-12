@@ -4,6 +4,9 @@ using Avalonia.Automation;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using LiberCode.ViewModels;
@@ -16,7 +19,39 @@ public partial class ProjectSettingsView : UserControl
     private object? _mountedDeleteClaim;
     private bool _isAttached;
 
-    public ProjectSettingsView() => InitializeComponent();
+    public ProjectSettingsView()
+    {
+        InitializeComponent();
+        ProjectShortcutField.AddHandler(KeyDownEvent, RecordActionShortcut, RoutingStrategies.Tunnel);
+    }
+
+    internal static bool OwnsShortcutKey(KeyEventArgs args) =>
+        args.Source is TextBox { Name: nameof(ProjectShortcutField), IsFocused: true, IsEffectivelyVisible: true,
+            DataContext: SettingsViewModel { IsProjectActionEditorOpen: true, IsProjectActionDeleteReviewOpen: false } };
+
+    private void RecordActionShortcut(object? sender, KeyEventArgs args)
+    {
+        if (!OwnsShortcutKey(args) || DataContext is not SettingsViewModel settings ||
+            args.Key is Key.None or Key.ImeProcessed or Key.DeadCharProcessed or Key.LeftCtrl or Key.RightCtrl or
+                Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin ||
+            WorkspaceShortcutKeys.IsAltGraphText(args) ||
+            ProjectShortcutField.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }))
+            return;
+
+        if (args.KeyModifiers == KeyModifiers.None)
+        {
+            if (args.Key == Key.Escape) settings.CancelProjectActionCommand.Execute(null);
+            else if (args.Key is Key.Back or Key.Delete) settings.ActionShortcut = "";
+            else return; // Preserve normal focus traversal.
+        }
+        else
+        {
+            if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.Shift) return;
+            // Capture only a draft. SaveProjectAction still validates reserved and conflicting chords.
+            settings.ActionShortcut = SettingsViewModel.FormatProjectGesture(new KeyGesture(args.Key, args.KeyModifiers));
+        }
+        args.Handled = true;
+    }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
