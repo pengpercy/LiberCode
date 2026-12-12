@@ -84,6 +84,17 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var text = ComposerSlashCommands.TextForSubmission(QueuedEditText);
+        if (ComposerSlashCommands.TryParseLeading(text.TrimStart(), out var invocation) &&
+            invocation.Name.Equals("feedback", StringComparison.OrdinalIgnoreCase))
+        {
+            AttachmentFeedback = UiText.T("此命令不可用，草稿已保留。");
+            return;
+        }
+        if (ComposerTriggerDetection.TryParseSideChat(text, out _))
+        {
+            AttachmentFeedback = UiText.T("请从主输入框发起侧聊，排队消息未更改。");
+            return;
+        }
         if (string.IsNullOrWhiteSpace(text) && edit.Prompt.Submission.Attachments.Count == 0 ||
             !ComposerSubmissionValidator.ValidateProviderTurn(text, edit.Prompt.Submission.ReplyTo).CanDispatch)
         {

@@ -96,7 +96,7 @@ public sealed record QueuedPrompt(Guid Id, ModelSelection Selection, ComposerSub
             skill => skill.Name, skill => skill.DisplayName))
         : string.Join("、", Submission.Attachments.Select(attachment => attachment.Name));
     public string QueuePreviewText => PreviewText;
-    public string QueueStatusLabel => UiText.T(NeedsReview ? "上次发送结果未知，点此检查" :
+    public string QueueStatusLabel => (Submission.FreshContextRequested ? UiText.T("新会话上下文") + " · " : "") + UiText.T(NeedsReview ? "上次发送结果未知，点此检查" :
         NeedsContentReview ? "发送前需检查内容" : RequiresManualStart ? "等待手动继续" : "已排队");
     public string QueueEditButtonLabel => UiText.T(NeedsReview || NeedsContentReview ? "取回核对" : "编辑排队消息");
     public string DisplayText => NeedsReview ? $"{UiText.T("上次发送结果未知，点此检查")} · {PreviewText}" :
@@ -234,6 +234,12 @@ public sealed partial class MainWindowViewModel
             if (_unavailablePickerModel is { } unavailable)
                 return $"{unavailable.Model.Label} · {UiText.T("不可用")}";
             if (SelectedModel is not { } model) return UiText.T("选择模型");
+            if (model.Driver == ProviderDriverKind.Codex)
+            {
+                var label = model.Label.StartsWith("GPT-", StringComparison.OrdinalIgnoreCase) ? model.Label[4..] : model.Label;
+                return !Settings.ShowEffort || AreSelectedModelOptionsUnknown || SelectedEffort is "" or "default"
+                    ? label : $"{label} {new PickerEffort(SelectedEffort, false).DisplayLabel}";
+            }
             if (!Settings.ShowEffort || AreSelectedModelOptionsUnknown) return model.Label;
 
             var effortLabel = SelectedEffort;
@@ -972,6 +978,12 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var originalText = ComposerText;
+        if (ComposerSlashCommands.TryParseLeading(originalText.TrimStart(), out var excluded) &&
+            excluded.Name.Equals("feedback", StringComparison.OrdinalIgnoreCase))
+        {
+            AttachmentFeedback = UiText.T("此命令不可用，草稿已保留。");
+            return;
+        }
         if (ComposerTriggerDetection.TryParseSideChat(originalText, out var sidePrompt))
         {
             if (stoppedOwner is null)
@@ -1008,12 +1020,13 @@ public sealed partial class MainWindowViewModel
             await SendNativeAcpCompactAsync(action, originalText);
             return;
         }
-        if (stoppedOwner is null && TryHandleFreshComposerCommand(prompt)) return;
-        if (stoppedOwner is null && Attachments.Count == 0 && ReplyDraft is null && RunComposerCommand(prompt.Trim()))
+        if (TryHandleFreshComposerCommand(prompt) || TryHandleUsageLimitsCommand(prompt)) return;
+        if (stoppedOwner is null && Attachments.Count == 0 && ReplyDraft is null && prompt.Trim().Equals("/model", StringComparison.OrdinalIgnoreCase))
         {
             ComposerDispatchAccepted?.Invoke();
             ComposerText = "";
             DismissComposerSuggestions();
+            IsModelPickerOpen = true;
             return;
         }
         if (prompt.Length == 0 && Attachments.Count == 0) return;
@@ -1057,7 +1070,16 @@ public sealed partial class MainWindowViewModel
                     validation.ExcessCharacters.ToString("N0", culture), limit);
             return;
         }
-        var submission = SnapshotComposer(prompt, selection);
+        var goal = selection.Driver == ProviderDriverKind.Codex ? CodexGoalCommand.Parse(prompt) : null;
+        if (goal is not null && !CanUseCodexGoal)
+        {
+            AttachmentFeedback = UiText.T("请在空闲的本机 Codex 会话中单独使用 /goal。");
+            return;
+        }
+        var submission = SnapshotComposer(prompt, selection) with
+        {
+            FreshContextRequested = HasFreshComposerContext, CodexGoal = goal, SuppressAutomaticContinuation = goal is not null
+        };
         if (!ValidateExpandedTerminalDraftSubmission(prompt, submission)) return;
         var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
         if (CurrentProject is { } policyProject &&
@@ -1116,7 +1138,7 @@ public sealed partial class MainWindowViewModel
         }
 
         if (StoppedFollowUp() || !ValidateComposerReplyForSend(ActiveThread?.ThreadId, submission.ReplyTo)) return;
-        if (HasFreshComposerContext && !CanArmFreshComposerContext)
+        if (submission.FreshContextRequested != HasFreshComposerContext || HasFreshComposerContext && !CanArmFreshComposerContext)
         {
             AttachmentFeedback = UiText.T("新上下文等待当前轮次结束，请稍后发送或取消。");
             return;
@@ -1136,7 +1158,8 @@ public sealed partial class MainWindowViewModel
         }
         var piLiveCompact = selection.Driver == ProviderDriverKind.Pi &&
             ProviderSetup.TryParsePiCompact(submission.Text, out _);
-        if (stoppedOwner is null && (originatedDuringRun || originatingRun is not null) && (mode == ComposerFollowUp.Steer || piLiveCompact))
+        if (!submission.FreshContextRequested && stoppedOwner is null && (originatedDuringRun || originatingRun is not null) &&
+            (mode == ComposerFollowUp.Steer && prompt.Trim() != "/compact" || piLiveCompact))
         {
             if (CanSteer && await TryDispatchSteerAsync(submission, selection, DraftStillOwned)) return;
             if (DraftStillOwned())
@@ -1151,13 +1174,14 @@ public sealed partial class MainWindowViewModel
         {
             var threadId = running.ThreadId;
             if (await SnapshotQueueSubmissionAsync(threadId, submission, operation.Token) is not { } saved || StoppedFollowUp()) return;
-            if (!DraftStillOwned() || CurrentSelection() != selection)
+            if (!DraftStillOwned() || CurrentSelection() != selection || saved.FreshContextRequested != HasFreshComposerContext)
             {
                 if (ComposerContextId == originatingContext && _composerDraftVisit == originatingVisit)
                     AttachmentFeedback = UiText.T("准备排队消息时输入有改动，请再发送一次。");
                 return;
             }
             if (!TryEnqueueComposerPrompt(threadId, new QueuedPrompt(Guid.NewGuid(), selection, saved), promote: false)) return;
+            if (saved.FreshContextRequested) ConsumeFreshComposerContext(threadId);
             wasQueued = true;
             if (stoppedOwner is not null && ReferenceEquals(ComposerStopOwner(threadId), stoppedOwner))
                 _resumeQueueAfterStop[threadId] = stoppedOwner;
@@ -1168,11 +1192,8 @@ public sealed partial class MainWindowViewModel
         else
         {
             if (!ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id) || !CommitSelection()) return;
-            if (ActiveThread is { } thread && HasFreshComposerContext && CanArmFreshComposerContext)
-            {
-                submission = submission with { FreshContextRequested = true };
+            if (ActiveThread is { } thread && submission.FreshContextRequested)
                 ConsumeFreshComposerContext(thread.ThreadId);
-            }
             if (action is null && selections.Count == 1 && selections[0].Driver == ProviderDriverKind.Claude &&
                 ActiveThread is not null && !submission.FreshContextRequested)
                 submission = submission with { AuthorizesClaudeTitleSync = true };
@@ -1185,6 +1206,7 @@ public sealed partial class MainWindowViewModel
                 submission = submission with { AcpBusyRetryIntent = new(originatingThread, originatingVisit, selections[0]) };
             SendPreviewTurn(submission, selections);
         }
+        DismissComposerUsage();
         ComposerDispatchAccepted?.Invoke();
         ClearComposer();
         if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
@@ -1241,9 +1263,10 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             var original = ComposerSlashCommands.TextForSubmission(ComposerText);
-            var submission = SnapshotComposer(original, selection);
+            var submission = SnapshotComposer(original, selection) with { FreshContextRequested = HasFreshComposerContext };
             if (!ValidateExpandedTerminalDraftSubmission(original, submission)) return;
-            if (await SnapshotQueueSubmissionAsync(thread.ThreadId, submission, operation.Token) is not { } saved) return;
+            if (await SnapshotQueueSubmissionAsync(thread.ThreadId, submission, operation.Token) is not { } saved ||
+                saved.FreshContextRequested != HasFreshComposerContext) return;
             replacement = new QueuedPrompt(Guid.NewGuid(), selection, saved);
         }
         // The queue can be reordered or drain while copying. Refresh the index, and
@@ -1276,6 +1299,8 @@ public sealed partial class MainWindowViewModel
             SetComposerDraftFields(captured.Text, reply, persist: false, files: files);
         }
         else SetComposerDraftFields(prompt.Text, prompt.Submission.ReplyTo, files: prompt.Submission.Attachments);
+        if (replacement?.Submission.FreshContextRequested == true) ConsumeFreshComposerContext(thread.ThreadId);
+        if (prompt.Submission.FreshContextRequested) ArmFreshComposerContext(thread.ThreadId, ComposerText);
         if (CurrentSelection()?.InstanceId == prompt.Submission.ProviderId)
             _activeComposerCapabilities = _activeComposerCapabilities with { Actions = prompt.Submission.Actions };
         AttachmentFeedback = "";

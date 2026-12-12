@@ -83,10 +83,10 @@ internal static partial class ChatControlChecks
                 Require(Place("/ghfixci") < Place("/github-fix-ci"),
                     "native slash menu ranks the tighter fuzzy subsequence before the spread match");
                 Search("/rank");
-                Require(vm.ComposerSuggestions.Count == 25 && vm.ComposerSuggestions[0].InsertText == "/rank" &&
-                    vm.ComposerSuggestions[^1].InsertText == "/rank-23" &&
+                Require(vm.ComposerSuggestions.Count == 30 && vm.ComposerSuggestions[0].InsertText == "/rank" &&
+                    vm.ComposerSuggestions[^1].InsertText == "/rank-28" &&
                     engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
-                    "native slash menu keeps 25 highest-ranked commands without opening or dispatching one");
+                    "native slash menu keeps all ranked commands without opening or dispatching one");
 
                 int Place(string name)
                 {

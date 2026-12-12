@@ -3,6 +3,18 @@
              xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels" xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.Composer" x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
+        <Style Selector="Border.composerDrawer">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ComposerBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1,1,1,0" />
+            <Setter Property="CornerRadius" Value="16,16,0,0" />
+            <Setter Property="Margin" Value="22,0" />
+            <Setter Property="Padding" Value="9,4,4,5" />
+        </Style>
+        <Style Selector="Button.ghost.suggestion.selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SubtleSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
         <Style Selector="Border#InputCard">
             <Setter Property="BorderBrush" Value="{DynamicResource ComposerBorderBrush}" />
         </Style>
@@ -200,8 +212,58 @@
                 </StackPanel>
             </Grid>
         </Border>
+        <StackPanel>
+        <Border x:Name="ComposerNotices" Classes="composerDrawer">
+            <Border.IsVisible>
+                <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
+                    <Binding Path="HasFreshComposerContext" />
+                    <Binding Path="ShowComposerUsage" />
+                </MultiBinding>
+            </Border.IsVisible>
+            <StackPanel Spacing="4">
+                <Grid x:Name="FreshSessionBanner" IsVisible="{Binding HasFreshComposerContext}"
+                      ColumnDefinitions="12,*,24" ColumnSpacing="10" MinHeight="24">
+                    <local:SymbolIcon Classes="icon" IconKey="EraserIcon" Width="11" Height="11"
+                                      StrokeThickness="1" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite"><Run FontWeight="Medium"
+                               Text="{local:UiString '你的下一条消息将以全新上下文开始'}" /><Run Text="&#160;" /><Run
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Text="{local:UiString '智能体将看不到这个会话里之前的消息。'}" /></TextBlock>
+                    <Button Grid.Column="2" x:Name="KeepCurrentSessionButton" Classes="ghost tool" Width="24" Height="24"
+                            Command="{Binding CancelFreshComposerContextCommand}" Click="FocusAfterDismiss"
+                            ToolTip.Tip="{local:UiString '保留当前会话'}" AutomationProperties.Name="{local:UiString '保留当前会话'}">
+                        <local:SymbolIcon Classes="icon" IconKey="CloseIcon" Width="9" Height="9" StrokeThickness="1.1" />
+                    </Button>
+                </Grid>
+                <StackPanel IsVisible="{Binding ShowComposerUsage}">
+                    <Grid ColumnDefinitions="12,Auto,*,24" ColumnSpacing="9" MinHeight="24">
+                        <local:SymbolIcon Classes="icon" IconKey="GaugeIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Text="{local:UiString '用量限制'}" />
+                        <TextBlock Grid.Column="2" Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Text="{Binding ComposerUsageSummary}" AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="3" Classes="ghost tool" Width="24" Height="24" Click="FocusAfterDismiss"
+                                Command="{Binding DismissComposerUsageCommand}" ToolTip.Tip="{local:UiString '关闭用量限制'}"
+                                AutomationProperties.Name="{local:UiString '关闭用量限制'}">
+                            <local:SymbolIcon Classes="icon" IconKey="CloseIcon" Width="9" Height="9" />
+                        </Button>
+                    </Grid>
+                    <ScrollViewer MaxHeight="132" Margin="21,0,8,0">
+                        <ItemsControl ItemsSource="{Binding ComposerUsageRows}">
+                            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AccountUsageWindowRow">
+                                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="0,3">
+                                    <TextBlock FontSize="12" Text="{Binding Label}" />
+                                    <TextBlock Grid.Column="1" FontSize="12" Text="{Binding Value}" />
+                                    <TextBlock Grid.Column="2" Classes="muted" TextWrapping="Wrap" Text="{Binding Detail}" />
+                                </Grid>
+                            </DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </StackPanel>
+        </Border>
         <Border x:Name="InputCard" Classes="card" Background="{DynamicResource SurfaceCardBrush}"
-                BorderThickness="1" CornerRadius="12">
+                BorderThickness="1" CornerRadius="16" BoxShadow="0 1 3 0 #10000000">
             <StackPanel>
                 <Panel x:Name="ProviderQuestionSurface" IsVisible="False">
                     <views:ComposerProviderQuestionPanel Margin="8,8,8,0" DataContext="{Binding ProviderQuestion}" />
@@ -226,17 +288,6 @@
                         </Border>
                     </StackPanel>
                 </Panel>
-                <Border IsVisible="{Binding HasFreshComposerContext}" Margin="14,8,14,0" Padding="8,4" CornerRadius="6"
-                        Background="{DynamicResource SubtleSurfaceBrush}">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                        <TextBlock Text="{local:UiString '下一条消息使用新上下文'}" Classes="muted" FontSize="11"
-                                   TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Classes="ghost tool" Command="{Binding CancelFreshComposerContextCommand}"
-                                ToolTip.Tip="{local:UiString '取消新上下文'}" AutomationProperties.Name="{local:UiString '取消新上下文'}">
-                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
-                        </Button>
-                    </Grid>
-                </Border>
                 <Border IsVisible="{Binding HasReplyDraft}" Margin="14,8,14,0" Padding="8,4" CornerRadius="6"
                         Background="{DynamicResource SubtleSurfaceBrush}">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
@@ -254,7 +305,7 @@
                         </Button>
                     </Grid>
                 </Border>
-                <StackPanel Margin="14,10,14,10" Spacing="4">
+                <StackPanel Margin="7,11,8,8" Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4"
                                 IsVisible="{Binding IsProjectDraftOpen}" ToolTip.Tip="{Binding DraftProject?.Location}">
                         <local:ProjectBadge Appearance="{Binding DraftProject?.Icon}" Width="14" Height="14" />
@@ -350,13 +401,20 @@
                                FontSize="12" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
                     <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
                              TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="14"
-                             Foreground="{DynamicResource ComposerTextBrush}" Padding="0,3,0,0"
+                             Foreground="{DynamicResource ComposerTextBrush}" Padding="8,5,8,0"
                              VerticalContentAlignment="Top"
-                             PlaceholderText="{local:UiString '输入消息，@ 引用文件，$ 选择技能，/ 使用命令'}"
+                             PlaceholderText="{local:UiString '想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令'}"
                              AutomationProperties.Name="{local:UiString '输入消息'}" />
                     <Grid x:Name="ComposerToolbar" MinHeight="32" ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Classes="ghost tool" Width="32" Height="30" VerticalAlignment="Center" Click="AttachFile"
                                 IsEnabled="{Binding !IsAttachmentImporting}" ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{local:UiString '添加附件'}" Click="AttachFile" />
+                                    <MenuItem Header="{local:UiString '截取屏幕区域'}" Command="{Binding CaptureComposerScreenshotCommand}"
+                                              IsEnabled="{Binding !IsComposerMediaActive}" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
                             <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" />
                         </Button>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" Margin="5,0,0,0" VerticalAlignment="Center">
@@ -365,7 +423,7 @@
                                     ToolTip.Tip="{local:UiString '切换计划模式'}" AutomationProperties.Name="{local:UiString '切换计划模式'}">
                                 <local:SymbolIcon Classes="icon" IconKey="ListIcon" />
                             </Button>
-                            <Button x:Name="ComposerScreenshotButton" Classes="ghost tool" Width="30" Height="30"
+                            <Button x:Name="ComposerScreenshotButton" IsVisible="{Binding !HasFreshComposerContext}" Classes="ghost tool" Width="30" Height="30"
                                     ToolTip.Tip="{Binding ComposerScreenshotToolTip}" AutomationProperties.Name="{local:UiString '截取屏幕区域'}"
                                     IsEnabled="{Binding !IsComposerMediaActive}" Command="{Binding CaptureComposerScreenshotCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="ImageFileIcon" />
@@ -376,15 +434,14 @@
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                                 Command="{Binding ToggleModelPickerCommand}" Classes.modelPickerOpen="{Binding IsModelPickerOpen}"
                                 ToolTip.Tip="{local:UiString '选择模型与推理强度'}" AutomationProperties.Name="{local:UiString '选择模型与推理强度'}">
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                 <local:ProviderLogo Driver="{Binding SelectedProvider?.Driver}" Width="15" Height="15" />
-                                <TextBlock Grid.Column="1" Text="{Binding ActiveModelTriggerLabel}" FontSize="12"
+                                <TextBlock Grid.Column="1" Text="{Binding ActiveModelTriggerLabel}" FontSize="14"
                                            FontWeight="Medium" TextWrapping="Wrap" Classes="modelTriggerLabel" />
                                 <Panel Grid.Column="2" VerticalAlignment="Center">
                                     <local:SymbolIcon Classes="icon xs accent" IconKey="BoltIcon" IsVisible="{Binding IsFastSpeed}" />
                                     <local:SymbolIcon Classes="icon accent" IconKey="UltrafastIcon" Width="13" Height="13" IsVisible="{Binding IsUltrafastSpeed}" />
                                 </Panel>
-                                <local:SymbolIcon Grid.Column="3" Classes="icon" IconKey="DownIcon" Width="8" Height="4" />
                             </Grid>
                         </Button>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
@@ -459,25 +516,37 @@
                 </StackPanel>
             </StackPanel>
         </Border>
+        </StackPanel>
       </StackPanel>
-        <Popup PlacementTarget="{Binding #InputCard}" Placement="TopEdgeAlignedLeft" VerticalOffset="-5"
+        <Popup PlacementTarget="{Binding #InputCard}" Placement="TopEdgeAlignedLeft"
                ShouldUseOverlayLayer="True" IsOpen="{Binding IsComposerMenuOpen, Mode=OneWay}" IsLightDismissEnabled="False">
-          <Border Classes="dropdownSurface dropdownPopup" Width="372" MaxHeight="250" Padding="5"
-                  CornerRadius="{StaticResource CardRadius}">
+          <Panel Width="{Binding #InputCard.Bounds.Width}">
+          <Border Classes="composerDrawer" MaxHeight="267" Padding="5" ClipToBounds="True">
             <Grid>
                 <TextBlock Text="{Binding ComposerSuggestionStatus}" IsVisible="{Binding !ComposerSuggestions.Count}"
-                           FontSize="12" Classes="muted" Margin="7,5" />
+                           FontSize="12" Classes="muted" Margin="14,7" />
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl x:Name="SuggestionRows" ItemsSource="{Binding ComposerSuggestions}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ComposerSuggestion">
-                            <Button Classes="ghost row" Classes.selected="{Binding IsSelected}" Click="ApplySuggestion"
-                                    Focusable="False" MinHeight="35" Padding="8,4" HorizontalContentAlignment="Stretch">
-                                <Grid ColumnDefinitions="15,*" ColumnSpacing="8">
-                                    <local:SymbolIcon Width="13" Height="13" Classes="icon" IconKey="{Binding IconKey}" VerticalAlignment="Center" />
-                                    <StackPanel Grid.Column="1" Spacing="1">
-                                        <TextBlock Text="{Binding Label}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding DisplayDetail}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                            <Button Classes="ghost row suggestion" Classes.selected="{Binding IsSelected}" Click="ApplySuggestion"
+                                    PointerMoved="HighlightSuggestion" Focusable="False" Height="32" Padding="10,0" CornerRadius="9"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                                    <local:SymbolIcon Width="14" Height="14" Classes="icon" IconKey="{Binding IconKey}"
+                                                      IsVisible="{Binding ShowIcon}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock IsVisible="{Binding IsSlashSkill}" Classes="muted" FontSize="12" Text="/skill:" />
+                                        <TextBlock Text="{Binding Label}" MaxWidth="195" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
+                                    <TextBlock Grid.Column="2" Text="{Binding DisplayDetail}" ToolTip.Tip="{Binding DisplayDetail}"
+                                               Classes="muted" FontSize="12" Margin="8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <Border Grid.Column="3" IsVisible="{Binding IsSlashSkill}" Background="{DynamicResource SubtleSurfaceBrush}"
+                                            VerticalAlignment="Center" CornerRadius="5" Padding="5,2">
+                                        <TextBlock Classes="muted" Text="{Binding SourceLabel}" />
+                                    </Border>
                                 </Grid>
                             </Button>
                         </DataTemplate></ItemsControl.ItemTemplate>
@@ -485,6 +554,7 @@
                 </ScrollViewer>
             </Grid>
           </Border>
+          </Panel>
         </Popup>
         <Popup x:Name="ModelPopup" local:DropdownMotion.AnimateOpen="True" local:DropdownMotion.OpenStartOpacity="0.3" ShouldUseOverlayLayer="True"
                PlacementTarget="{Binding #ComposerToolbar}" Placement="Top"

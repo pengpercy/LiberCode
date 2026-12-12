@@ -173,6 +173,16 @@ public sealed partial class CodexCliDriver
         string? scope, string? managedHome, long authEpoch, long instanceGeneration, [EnumeratorCancellation] CancellationToken ct)
     {
         var reuseCandidate = scope is not null;
+        var goal = request.CodexGoal;
+        if (goal is not null && (!reuseCandidate || request.IsDelegated || request.ImportedNativeSession ||
+            request.ManualCodexResume is not null || request.Command is not null || request.InteractionMode == InteractionMode.Plan ||
+            request.Attachments is { Count: > 0 } || CodexGoalCommand.Parse(request.Prompt) != goal))
+        {
+            yield return new(ProviderStreamEventKind.Error, "此 Codex 会话不支持原生目标，未发送消息。");
+            yield break;
+        }
+        string? goalReply = null;
+        var goalActive = false;
         var nativeCompact = reuseCandidate && request.Launch?.Remote is null &&
             !request.IsDelegated && request.Command is null && request.InteractionMode != InteractionMode.Plan &&
             request.Attachments is not { Count: > 0 } &&
@@ -182,7 +192,7 @@ public sealed partial class CodexCliDriver
         // Compact's reply does not carry a turn ID. A clean process ensures
         // an older same-thread turn cannot be mistaken for this admission.
         var connection = await RentLiveAsync(start, scope, request.Selection.InstanceId, instanceGeneration,
-            request.ConversationOwnerId, request.ResumeSessionId, request.Launch?.Remote is null, ct, requireFresh: nativeCompact);
+            request.ConversationOwnerId, request.ResumeSessionId, request.Launch?.Remote is null, ct, requireFresh: nativeCompact || goal is not null);
         var process = connection.Process;
         var output = connection.Output;
         var writer = process.StandardInput;
@@ -292,6 +302,13 @@ public sealed partial class CodexCliDriver
                 yield break;
             }
             var threadId = startup.ThreadId!;
+            if (goalReply is not null)
+            {
+                yield return new(ProviderStreamEventKind.SessionIdentity, threadId);
+                yield return new(ProviderStreamEventKind.TextDelta, goalReply, StartsMessage: true);
+                yield return new(ProviderStreamEventKind.Completed, "");
+                yield break;
+            }
             var turnId = startup.TurnId!;
             if (steering is not null && supportsPlanMode && HasCurrentAuth() && !output.Disconnected.IsCancellationRequested &&
                 ProviderOrchestrationEvents.IsSessionId(turnId) && steering.CanRegister(turnId))
@@ -584,6 +601,12 @@ public sealed partial class CodexCliDriver
                     yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
                     continue;
                 }
+                if (goal is not null && body.Text("threadId") == threadId && frame.RpcId() is null &&
+                    method is "thread/goal/updated" or "thread/goal/cleared")
+                {
+                    goalActive = method == "thread/goal/updated" && body.Field("goal").Text("status") == "active";
+                    continue;
+                }
                 if (method == "thread/tokenUsage/updated")
                 {
                     if (HasCurrentAuth()) tokens.Observe(frame);
@@ -684,6 +707,20 @@ public sealed partial class CodexCliDriver
                                 yield return late;
                         }
                     }
+                    if (goalActive && completed && !stopping && HasCurrentAuth())
+                    {
+                        var next = await ReadGoalContinuationAsync(threadId, turnId, earlyFrames);
+                        if (next is not null)
+                        {
+                            turnId = next;
+                            Volatile.Write(ref activeTurnId, turnId);
+                            Volatile.Write(ref transportTerminal, 0);
+                            fileChanges.Clear();
+                            streamedItems.Clear();
+                            yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
+                            continue;
+                        }
+                    }
                     var turnError = result.Field("error");
                     var failedAt = DateTimeOffset.UtcNow;
                     var usageLimit = eventTurn == turnId && result.Text("status") == "failed" && HasCurrentAuth()
@@ -713,7 +750,7 @@ public sealed partial class CodexCliDriver
                             ExplicitCodexStopConfirmed = interruptAccepted && eventTurn == turnId &&
                                 result.Text("status") == "interrupted" && HasCurrentAuth()
                         };
-                    if (completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
+                    if (goal is null && completed && runningImages.Count == 0 && reuseCandidate && HasCurrentAuth() && steering?.CanReturnToPool != false && questionState.CanReturnToPool)
                     {
                         if (useRetainedBridge)
                         {
@@ -755,6 +792,18 @@ public sealed partial class CodexCliDriver
         {
             RetireSteering();
             RetireQueuedStopOffer();
+            if (goalActive && activeThreadId is { } goalThread && HasCurrentAuth() && !output.Disconnected.IsCancellationRequested)
+            {
+                using var pause = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                try
+                {
+                    await GoalRpcAsync(goalThread, "thread/goal/set", ",\"status\":\"paused\"", new(), pause.Token);
+                }
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or InvalidOperationException)
+                {
+                    Trace.TraceWarning("Could not confirm that Codex paused the goal.");
+                }
+            }
             questionState.RetireActive();
             connection.Observe(null);
             connection.Bridge?.End();
@@ -799,6 +848,42 @@ public sealed partial class CodexCliDriver
 
         bool HasCurrentAuth() => IsCurrentInstanceGeneration(request.Selection.InstanceId, instanceGeneration) &&
             (managedHome is null || ProviderSetup.CodexManagedAuthEpoch(managedHome) == authEpoch);
+
+        async Task<JsonElement> GoalRpcAsync(string thread, string method, string fields, Queue<string> buffered, CancellationToken token)
+        {
+            if (!HasCurrentAuth()) throw new InvalidOperationException("Codex 登录状态已变化。");
+            var rpcId = connection.RequestId();
+            await SendAsync(writer, Request(rpcId, method, "{\"threadId\":" + Quote(thread) + fields + "}"), token);
+            return await ReadReplyAsync(output, writer, approvals, rpcId, token, buffered, redactProviderError: true);
+        }
+
+        async Task<string?> ReadGoalContinuationAsync(string thread, string previousTurn, Queue<string> buffered)
+        {
+            // Only adopt a turn started by this goal on its dedicated connection.
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct, explicitStop);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                while ((buffered.TryDequeue(out var queued) ? queued : await output.ReadAsync(deadline.Token)) is { } line)
+                {
+                    deadline.Token.ThrowIfCancellationRequested();
+                    var frame = Parse(line);
+                    var body = frame.Field("params");
+                    if (!HasCurrentAuth() || body.Text("threadId") != thread || frame.RpcId() is not null) continue;
+                    var method = frame.Text("method");
+                    if (method == "thread/goal/cleared" ||
+                        method == "thread/goal/updated" && body.Field("goal").Text("status") != "active")
+                    {
+                        goalActive = false;
+                        return null;
+                    }
+                    if (method == "turn/started" && body.Field("turn").Text("id") is { } turn &&
+                        turn != previousTurn && ProviderOrchestrationEvents.IsSessionId(turn)) return turn;
+                }
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            return null;
+        }
 
         async Task<string> ReadCompactionTurnAsync(string threadId, Queue<string> buffered, CancellationToken token)
         {
@@ -916,9 +1001,17 @@ public sealed partial class CodexCliDriver
                     return (threadId, compactTurn, null);
                 }
 
+                string? goalPrompt = null;
+                if (goal is not null)
+                {
+                    stage = "设置目标";
+                    (goalReply, goalPrompt) = await goal.PrepareAsync((method, fields) =>
+                        GoalRpcAsync(threadId, method, fields, earlyFrames, setupToken));
+                    if (goalReply is not null) return (threadId, null, null);
+                }
                 var effort = request.Selection.Effort.ToLowerInvariant();
                 var effortField = effort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" ? ",\"effort\":" + Quote(effort) : "";
-                var input = request.ManualCodexResume is not null ? "[]" : BuildInput(request);
+                var input = request.ManualCodexResume is not null ? "[]" : BuildInput(goalPrompt is null ? request : request with { Prompt = goalPrompt });
                 var collaboration = supportsPlanMode && request.InteractionMode == InteractionMode.Plan &&
                     request.Launch?.Remote is null && !request.IsDelegated && model.Length != 0
                     ? ",\"collaborationMode\":{\"mode\":\"plan\",\"settings\":{" + model[1..] + "}}"
@@ -951,6 +1044,11 @@ public sealed partial class CodexCliDriver
                 var turnId = result.Field("turn").Text("id") ?? throw new InvalidOperationException("Codex 未返回轮次 ID。");
                 if (request.StartupBoundary is { } accepted && !await accepted.OnProviderAcceptedPrompt(setupToken))
                     return (null, null, "Codex 已应答，但无法确认本机启动回执。不会自动重发。");
+                if (goal is not null && !explicitStop.IsCancellationRequested)
+                {
+                    var activated = await GoalRpcAsync(threadId, "thread/goal/set", ",\"status\":\"active\"", earlyFrames, setupToken);
+                    goalActive = activated.Field("goal").Text("status") == "active";
+                }
                 nativeStartPending = result.Field("turn").Field("startedAt").ValueKind == JsonValueKind.Null;
                 Volatile.Write(ref activeTurnId, turnId);
                 return (threadId, turnId, null);

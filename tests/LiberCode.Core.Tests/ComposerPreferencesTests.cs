@@ -49,7 +49,7 @@ public sealed class ComposerPreferencesTests
         {
             var path = Path.Combine(directory.FullName, "workspace.db");
             var prefs = new ComposerPreferences(ComposerSendShortcut.ModifierForMultiline, ComposerFollowUp.Steer,
-                ShowEffort: false, ExpandToolDetails: true);
+                ShowEffort: false, ExpandToolDetails: true, ShowSkillsInSlashMenu: false);
             using (var engine = new SqliteOrchestrationEngine(path))
             {
                 engine.WriteSetting("theme", "深色");

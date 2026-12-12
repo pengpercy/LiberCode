@@ -22,6 +22,8 @@
     <StreamGeometry x:Key="DownIcon">M3,6 L8,11 L13,6</StreamGeometry>
     <StreamGeometry x:Key="UpIcon">M3,10 L8,5 L13,10</StreamGeometry>
     <StreamGeometry x:Key="PlusIcon">M2,8 H14 M8,2 V14</StreamGeometry>
+    <StreamGeometry x:Key="EraserIcon">M2,10 L9,3 Q10,2 11,3 L14,6 Q15,7 14,8 L8,14 H5 L2,11 Q1.5,10.5 2,10 Z M5,7 L11,13 M7,14 H15</StreamGeometry>
+    <StreamGeometry x:Key="GaugeIcon">M2,12 A6.5,6.5 0 1 1 14,12 H2 Z M8,10 L11,6</StreamGeometry>
     <StreamGeometry x:Key="CloseIcon">M3,3 L13,13 M13,3 L3,13</StreamGeometry>
     <StreamGeometry x:Key="SettingsIcon">M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915 M9,12 A3,3 0 1 0 15,12 A3,3 0 1 0 9,12 Z</StreamGeometry>
     <StreamGeometry x:Key="BranchIcon">M4,5 V11 M6,11 Q12,10 12,5 M6,3 A2,2 0 1 1 2,3 A2,2 0 1 1 6,3 M14,3 A2,2 0 1 1 10,3 A2,2 0 1 1 14,3 M6,13 A2,2 0 1 1 2,13 A2,2 0 1 1 6,13</StreamGeometry>

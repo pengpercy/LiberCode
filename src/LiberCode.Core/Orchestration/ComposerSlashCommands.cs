@@ -5,7 +5,7 @@ namespace LiberCode.Core.Orchestration;
 public enum ComposerSlashCandidateKind { Local, Provider, Skill }
 
 public readonly record struct ComposerSlashCandidate(string Name, string Description, ComposerSlashCandidateKind Kind,
-    bool LeadingOnly = false);
+    bool LeadingOnly = false, ProviderSkillSearchFields? Skill = null);
 
 public readonly record struct ComposerSlashInvocation(string Name, string RawSuffix)
 {
@@ -56,7 +56,8 @@ public static class ComposerSlashCommands
 
     public static bool IsReservedProviderCommand(string name) =>
         name.Equals("model", StringComparison.OrdinalIgnoreCase) ||
-        name.Equals("plan", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("feedback", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("usage-limits", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("clear", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("compact", StringComparison.OrdinalIgnoreCase) ||
         name.Equals("side", StringComparison.OrdinalIgnoreCase) ||
@@ -112,6 +113,11 @@ public static class ComposerSlashCommands
             if (query == "skill") return 0;
             var skillQuery = query.StartsWith("skill:", StringComparison.Ordinal) ? query[6..] : query;
             if (skillQuery.Length == 0) return 0;
+            if (candidate.Skill is { } fields)
+            {
+                var score = ProviderSkillSearch.Score(fields, skillQuery);
+                return score == int.MaxValue && !"skill".StartsWith(query, StringComparison.Ordinal) ? null : score;
+            }
             var skillScore = Best(
                 ScoreText(name, skillQuery, 0, 2, 4, 6, 100, nameBoundaries),
                 ScoreText(description, skillQuery, 30, 32, 34, 36, null, " -_/"));

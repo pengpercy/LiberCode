@@ -236,6 +236,14 @@ public sealed partial class MainWindowViewModel
                 hasSettledTurn = true;
                 if (result == ThreadStatus.Completed)
                 {
+                    if ((submission.Text.Trim().Equals("/reload-skills", StringComparison.OrdinalIgnoreCase) ||
+                         submission.Text.Trim().Equals("/reload-plugins", StringComparison.OrdinalIgnoreCase)) &&
+                        _composerInventory?.Provider.InstanceId == selection.InstanceId)
+                    {
+                        _composerInventory = null;
+                        if (SelectedProvider?.InstanceId == selection.InstanceId && IsComposerMenuOpen)
+                            RefreshComposerSuggestions(ComposerText, _composerCaret, force: true);
+                    }
                     foreach (var task in pending) _delegations.MarkWakeDelivered(task.TaskId);
                     pending = [];
                 }
@@ -492,6 +500,7 @@ public sealed partial class MainWindowViewModel
                 !submission.IsAgentWake && !externallyTriggeredSchedule && submission.ProviderId == provider.InstanceId;
             var explicitClaudeCompaction = submission.ExplicitClaudeCompactionOffer;
             var (input, command, arguments, trailingCommandText, claudeSkillAttachmentContext) =
+                submission.CodexGoal is not null ? (submission.Text, null, null, null, false) :
                 explicitClaudeCompaction is not null || explicitlyRequestedAcpCompact ? ("/compact", null, null, null, false) :
                 inbound is null && !externallyTriggeredSchedule
                     ? await ResolveComposerDispatchAsync(submission, provider, directory, token, expandPiSkills, localClaudeSkills)
@@ -640,6 +649,13 @@ public sealed partial class MainWindowViewModel
                 : usageRetry is { Anchor: { } retryAnchor }
                 ? new ProviderHandoff(retryAnchor.SessionId, null, null)
                 : ProviderHandoffPlanner.Plan(fresh ? [] : contextHistory, scope, checkpoint);
+            if (submission.CodexGoal is not null &&
+                (selection.Driver != ProviderDriverKind.Codex || launch.Remote is not null || launch.Arguments.Count != 0 ||
+                 fresh || delegatedTask is not null || inbound is not null || submission.IsAgentWake || externallyTriggeredSchedule ||
+                 attachments.Count != 0 || submission.ReplyTo is not null || thread.InteractionMode == InteractionMode.Plan ||
+                 handoff.Context is not null || history.Count != 0 && (checkpoint is null || checkpoint.ImportedAnchor ||
+                    checkpoint.Scope != scope || handoff.NativeSessionId != checkpoint.SessionId)))
+                throw new InvalidOperationException(UiText.T("无法确认 Codex 会话归属，未执行目标命令。"));
             if (explicitClaudeCompaction is { } compact &&
                 (!canResume || !endpointReady || launch.Remote is not null || fresh || inbound is not null ||
                  delegatedTask is not null || externallyTriggeredSchedule || submission.IsAgentWake ||
@@ -877,6 +893,7 @@ public sealed partial class MainWindowViewModel
                 PiSessionScope: usingManagedPi ? scope : null,
                 MuseRecovery: museRecovery)
             {
+                CodexGoal = submission.CodexGoal,
                 ExpandPiSkillReferences = expandPiSkills,
                 ExplicitCodexStop = queuedCodexStop?.Token ?? default,
                 SetCodexQueuedStopAvailable = queuedCodexStop is null ? null : queuedCodexStop.SetAvailable,

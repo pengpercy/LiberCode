@@ -9,10 +9,25 @@ using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
-public sealed record ComposerSuggestion(string Label, string Detail, string InsertText, string IconKey)
+public sealed partial class ComposerSuggestion(string label, string detail, string insertText, string iconKey) : ObservableObject
 {
+    public string Label { get; } = label;
+    public string Detail { get; } = detail;
+    public string InsertText { get; } = insertText;
+    public string IconKey { get; } = iconKey;
+    public bool IsSlashItem { get; init; }
+    public bool ShowIcon => !IsSlashItem;
+    public bool IsSlashSkill => IsSlashItem && SelectedSkill is not null;
+    public string SourceLabel => UiText.T(SelectedSkill?.Scope?.ToLowerInvariant() switch
+    {
+        "user" or "personal" or "global" => "个人技能",
+        "project" or "workspace" or "repo" or "local" => "项目技能",
+        "system" or "builtin" => "内置技能",
+        "plugin" => "插件技能",
+        _ => "技能"
+    });
     public string DisplayDetail => UiText.T(Detail);
-    public bool IsSelected { get; internal set; }
+    [ObservableProperty] private bool _isSelected;
     internal string? SelectedFilePath { get; init; }
     internal ProviderComposerAction? SelectedSkill { get; init; }
 }
@@ -23,6 +38,7 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null, Guid? ComposerQueueId = null)
 {
     internal IReadOnlyList<MessageAttachment>? PreparedAttachments { get; init; }
+    internal CodexGoalCommand? CodexGoal { get; init; }
     internal bool FreshContextRequested { get; init; }
     internal ComposerCodexManualResume? ManualCodexResume { get; init; }
     internal ClaudeResumeContextOffer? ExplicitClaudeCompactionOffer { get; init; }
@@ -52,6 +68,7 @@ public sealed partial class MainWindowViewModel
     private CancellationTokenSource? _suggestionRequest;
     private int _composerCaret;
     private int _highlightedSuggestion;
+    private string? _explicitSuggestion;
     private (ProviderInstanceInfo Provider, string Directory, DateTimeOffset Expires, Task<ProviderComposerCapabilities> Result)? _composerInventory;
     private (string Directory, string Host, DateTimeOffset Expires, Task<IReadOnlyList<string>> Result)? _composerFiles;
     private ProviderComposerCapabilities _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
@@ -80,6 +97,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedProviderChanged(ProviderInstanceInfo? value)
     {
+        DismissComposerUsage();
         OnPropertyChanged(nameof(PermissionDescription));
         OnPropertyChanged(nameof(CanSelectApprovalMode));
         OnPropertyChanged(nameof(CanSelectAutoMode));
@@ -95,6 +113,7 @@ public sealed partial class MainWindowViewModel
         if (!force && text == _suggestionText && detected == _composerTrigger)
             return;
         CancelSuggestionLookup();
+        _explicitSuggestion = null;
         _suggestionText = text;
         _composerTrigger = detected;
         if (_composerTrigger is not { } trigger)
@@ -116,7 +135,7 @@ public sealed partial class MainWindowViewModel
     {
         var ct = lookup.Token;
         var directory = ComposerDirectory(ActiveThread);
-        ChangeSuggestions(trigger.Prefix == '/' ? FilterSlashSuggestions(LocalComposerCommands(), trigger) : []);
+        ChangeSuggestions(trigger.Prefix == '/' ? FilterSlashSuggestions(LocalComposerCommands(trigger), trigger) : []);
         ComposerSuggestionStatus = UiText.T("正在查找…");
         IsComposerMenuOpen = true;
         try
@@ -145,17 +164,19 @@ public sealed partial class MainWindowViewModel
                 var skillNames = capabilities.Actions.Where(action => action.IsSkill).Select(action => action.Name)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var actions = trigger.Prefix == '/'
-                    ? knownSkills.Concat(capabilities.Actions.Where(action => !action.IsSkill &&
-                        (provider?.Driver == ProviderDriverKind.Pi && action.Name == "compact" ||
-                            !ComposerSlashCommands.IsReservedProviderCommand(action.Name) && !skillNames.Contains(action.Name))))
+                    ? capabilities.Actions.Where(action => !action.IsSkill &&
+                        !ComposerSlashCommands.IsReservedProviderCommand(action.Name) &&
+                        !(provider?.Driver == ProviderDriverKind.Codex && action.Name.Equals("goal", StringComparison.OrdinalIgnoreCase)) &&
+                        !skillNames.Contains(action.Name))
+                        .Concat(Settings.ShowSkillsInSlashMenu ? knownSkills : [])
                     : knownSkills;
                 var providerItems = actions.Select(action => new ComposerSuggestion(
                     action.IsSkill ? ComposerInlineSkills.DisplayName(action.Name, action.DisplayName) : "/" + action.Name,
                     action.IsSkill && action.ShortDescription is { Length: > 0 } shortDescription ? shortDescription :
                         action.Description.Length > 0 ? action.Description : action.IsSkill ? "运行技能" : "运行智能体命令",
                     (action.IsSkill ? "$" : "/") + action.Name, action.IsSkill ? "BoltIcon" : "TerminalIcon")
-                    { SelectedSkill = action.IsSkill ? action : null });
-                candidates = trigger.Prefix == '/' ? LocalComposerCommands().Concat(providerItems) : providerItems;
+                    { SelectedSkill = action.IsSkill ? action : null, IsSlashItem = trigger.Prefix == '/' });
+                candidates = trigger.Prefix == '/' ? LocalComposerCommands(trigger).Concat(providerItems) : providerItems;
             }
             ct.ThrowIfCancellationRequested();
             ChangeSuggestions(trigger.Prefix switch
@@ -185,25 +206,64 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private IEnumerable<ComposerSuggestion> LocalComposerCommands()
+    private IEnumerable<ComposerSuggestion> LocalComposerCommands(ComposerTrigger trigger)
     {
-        yield return new("/model", "切换会话模型", "/model", "BotIcon");
-        yield return new("/plan", "计划模式", "/plan", "ListIcon");
-        if (CanArmFreshComposerContext)
-            yield return new("/clear", "下条消息使用新会话上下文", "/clear", "RefreshIcon");
-        if (IsSideReplyAvailable)
+        static ComposerSuggestion Slash(string token, string detail) => new(token, detail, token, "") { IsSlashItem = true };
+        yield return Slash("/model", "切换此会话的回复模型");
+        if (CanStartComposerSideChat)
         {
-            yield return new("/side", "侧聊", "/side", "ChatIcon");
-            yield return new("/btw", "侧聊", "/btw", "ChatIcon");
+            yield return Slash("/side", "在新侧聊中提问");
+            yield return Slash("/btw", "与 /side 相同");
         }
+        if (CanArmFreshComposerContext)
+            yield return Slash("/clear", "以全新上下文开始，保留之前的消息");
+        if (CanSuggestCompact && ComposerText.AsSpan(trigger.End).Trim().IsEmpty)
+            yield return Slash("/compact", "总结对话，减少上下文用量");
+        if (CanUseCodexGoal)
+            yield return Slash("/goal", "设置 Codex 持续推进的目标，或查看、暂停、恢复、清除目标");
+        if (CanReadComposerUsage)
+            yield return Slash("/usage-limits", "查看当前提供方的用量限制");
     }
 
+    private bool CanStartComposerSideChat => PersistentEngine is null ? IsSideReplyAvailable :
+        ConfirmComposerSideChat is not null && CanWriteMainConversation && !IsEditingQueuedPrompt &&
+        ActiveThread is { LocalSideChatParentId: null } thread && !_archivedThreads.Contains(thread.ThreadId) &&
+        CurrentProject is { IsRemote: false, IsArchived: false } && _delegations.FindByChild(thread.ThreadId) is null &&
+        SelectedProvider?.Configuration?.RemoteHost is not { Length: > 0 } && CurrentSelection() is not null;
+
+    private bool CanUseCodexGoal => !IsStaticPreview && !IsScheduledWorker && CanWriteMainConversation &&
+        !IsEditingQueuedPrompt && !HasPendingPreviewAction && !HasProviderQuestion && !IsMultiModel && !IsPlanMode &&
+        !HasFreshComposerContext && !IsActiveThreadRunning && !IsActiveThreadSettling && !IsActiveThreadStopping &&
+        Attachments.Count == 0 && ReplyDraft is null && CurrentProject is { IsRemote: false, IsArchived: false } &&
+        SelectedProvider is { Driver: ProviderDriverKind.Codex } provider &&
+        string.IsNullOrEmpty(provider.Configuration?.RemoteHost) && string.IsNullOrEmpty(provider.Configuration?.LaunchArguments) &&
+        (ActiveThread is not { } owner || !_archivedThreads.Contains(owner.ThreadId) && _delegations.FindByChild(owner.ThreadId) is null);
+
+    private bool CanSuggestCompact => !IsStaticPreview && !HasFreshComposerContext && !HasProviderQuestion &&
+        !HasPendingPreviewAction && !IsEditingQueuedPrompt && !IsMultiModel && Attachments.Count == 0 && ReplyDraft is null &&
+        CurrentProject is { IsRemote: false, IsArchived: false } && ActiveThread is { } thread &&
+        !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null &&
+        SelectedProvider is { } provider && provider.Configuration?.RemoteHost is not { Length: > 0 } &&
+        thread.Turns.LastOrDefault(turn => turn.Execution?.Started == true)?.Execution is
+            { NativeSessionConfirmed: true, SessionId.Length: > 0 } last && last.Selection.InstanceId == provider.InstanceId &&
+        last.Selection.Driver == provider.Driver && provider.Driver switch
+        {
+            ProviderDriverKind.Codex => !IsPlanMode && string.IsNullOrEmpty(provider.Configuration?.LaunchArguments),
+            ProviderDriverKind.Pi or ProviderDriverKind.Claude => true,
+            ProviderDriverKind.AcpRegistry => provider.Configuration?.AcpV2Preview == true && !IsActiveThreadRunning &&
+                ActiveRuntimeMode == RuntimeMode.FullAccess && !IsPlanMode && !HasQueuedPrompts,
+            _ => false
+        };
+
     private static IReadOnlyList<ComposerSuggestion> FilterSlashSuggestions(IEnumerable<ComposerSuggestion> candidates, ComposerTrigger trigger) =>
-        ComposerSlashCommands.Rank(candidates, item => new(item.InsertText[1..], item.Detail,
-            item.InsertText[0] == '$' ? ComposerSlashCandidateKind.Skill
-                : ComposerSlashCommands.IsReservedProviderCommand(item.InsertText[1..])
+        ComposerSlashCommands.Rank(candidates, item => new(item.InsertText[1..], item.DisplayDetail,
+            item.SelectedSkill is not null ? ComposerSlashCandidateKind.Skill
+                : item.InsertText is "/model" or "/side" or "/btw" or "/clear"
                     ? ComposerSlashCandidateKind.Local : ComposerSlashCandidateKind.Provider,
-            LeadingOnly: item.InsertText is "/clear" or "/side" or "/btw"), trigger.Query, atPromptStart: trigger.Start == 0);
+            LeadingOnly: item.InsertText is "/clear" or "/side" or "/btw",
+            Skill: item.SelectedSkill is { } skill
+                ? new(skill.Name, item.Label, skill.ShortDescription, skill.Description, skill.Scope) : null),
+            trigger.Query, atPromptStart: trigger.Start == 0, limit: int.MaxValue);
 
     private static IReadOnlyList<ComposerSuggestion> FilterSkillSuggestions(IEnumerable<ComposerSuggestion> candidates, string query) =>
         ProviderSkillSearch.Rank(candidates.Where(item => item.SelectedSkill is not null), item =>
@@ -297,7 +357,11 @@ public sealed partial class MainWindowViewModel
     private void ChangeSuggestions(IReadOnlyList<ComposerSuggestion> items)
     {
         _highlightedSuggestion = 0;
-        if (items.Count > 0) items[0].IsSelected = true;
+        // A late provider inventory must not undo a user's arrow/pointer selection.
+        if (_explicitSuggestion is { } selected)
+            for (var i = 0; i < items.Count; i++)
+                if (items[i].InsertText == selected) { _highlightedSuggestion = i; break; }
+        if (items.Count > 0) items[_highlightedSuggestion].IsSelected = true;
         ComposerSuggestions = items;
     }
 
@@ -305,11 +369,21 @@ public sealed partial class MainWindowViewModel
     {
         if (ComposerSuggestions.Count == 0) return;
         var next = (_highlightedSuggestion + direction + ComposerSuggestions.Count) % ComposerSuggestions.Count;
-        var items = ComposerSuggestions.ToArray();
-        items[_highlightedSuggestion] = items[_highlightedSuggestion] with { IsSelected = false };
-        items[next] = items[next] with { IsSelected = true };
-        _highlightedSuggestion = next;
-        ComposerSuggestions = items;
+        HighlightComposerSuggestion(ComposerSuggestions[next]);
+    }
+
+    internal void HighlightComposerSuggestion(ComposerSuggestion item)
+    {
+        if (item.IsSelected) return;
+        for (var i = 0; i < ComposerSuggestions.Count; i++)
+        {
+            if (!ReferenceEquals(item, ComposerSuggestions[i])) continue;
+            ComposerSuggestions[_highlightedSuggestion].IsSelected = false;
+            _highlightedSuggestion = i;
+            _explicitSuggestion = item.InsertText;
+            item.IsSelected = true;
+            return;
+        }
     }
 
     internal ComposerSuggestion? ActiveComposerSuggestion => ComposerSuggestions.ElementAtOrDefault(_highlightedSuggestion);
@@ -333,15 +407,29 @@ public sealed partial class MainWindowViewModel
         if (!IsComposerMenuOpen || _composerTrigger is not { } trigger || _suggestionText != ComposerText)
             return _composerCaret;
         if (trigger.Prefix == '#') return ApplyComposerPullRequestSuggestion(item, trigger);
-        if (item.SelectedSkill is not null && !ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item)))
+        if (!ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item)))
             return _composerCaret;
         var before = ComposerText[..trigger.Start];
         var after = ComposerText[trigger.End..];
+        if (item.InsertText == "/clear")
+        {
+            if (!CanArmFreshComposerContext || ActiveThread is not { } thread) return _composerCaret;
+            ArmFreshComposerContext(thread.ThreadId, before + after);
+            return before.Length;
+        }
+        if (item.InsertText == "/usage-limits")
+        {
+            if (!CanReadComposerUsage) return _composerCaret;
+            OpenComposerUsage(before + after);
+            return before.Length;
+        }
+        if (item.InsertText is "/side" or "/btw" && !CanStartComposerSideChat ||
+            item.InsertText == "/compact" && !CanSuggestCompact) return _composerCaret;
         DismissComposerSuggestions();
-        if (item.InsertText is "/model" or "/plan")
+        if (item.InsertText == "/model")
         {
             ComposerText = before + after;
-            RunComposerCommand(item.InsertText);
+            IsModelPickerOpen = true;
             return before.Length;
         }
         if (trigger.Prefix == '@' && item.SelectedFilePath is { } path &&
@@ -354,17 +442,17 @@ public sealed partial class MainWindowViewModel
             return before.Length + fileLink.Length + 1;
         }
 
-        var insertion = item.InsertText + (after.Length == 0 || !char.IsWhiteSpace(after[0]) ? " " : "");
-        ComposerText = before + insertion + after;
-        return before.Length + insertion.Length;
-    }
+        // A literal @path fallback keeps its existing delimiter and caret contract.
+        if (trigger.Prefix == '@')
+        {
+            var literal = item.InsertText + (after.Length == 0 || !char.IsWhiteSpace(after[0]) ? " " : "");
+            ComposerText = before + literal + after;
+            return before.Length + literal.Length;
+        }
 
-    private bool RunComposerCommand(string prompt)
-    {
-        if (prompt == "/model") { IsModelPickerOpen = true; return true; }
-        if (prompt != "/plan") return false;
-        if (!IsPlanMode) ToggleInteractionMode();
-        return true;
+        var insertion = item.InsertText + " ";
+        ComposerText = before + insertion + (after.StartsWith(' ') ? after[1..] : after);
+        return before.Length + insertion.Length;
     }
 
     private ComposerSubmission SnapshotComposer(string prompt, ModelSelection selection) =>

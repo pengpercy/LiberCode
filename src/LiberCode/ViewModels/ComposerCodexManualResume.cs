@@ -9,7 +9,7 @@ internal sealed record ComposerCodexManualResume(CodexManualResumeAnchor Anchor,
 
 public sealed partial class MainWindowViewModel
 {
-    public bool OffersCodexManualResume => !IsStaticPreview && ActiveThread?.Turns.LastOrDefault() is
+    public bool OffersCodexManualResume => !IsStaticPreview && !HasFreshComposerContext && ActiveThread?.Turns.LastOrDefault() is
         { IsInherited: false, Execution: { } execution } && IsOwnedCodexResumeCandidate(execution);
 
     private static bool IsOwnedCodexResumeCandidate(TurnExecutionInfo execution) =>

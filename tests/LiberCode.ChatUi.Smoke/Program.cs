@@ -899,6 +899,11 @@ if (only == "native-visit-projection")
     ChatControlChecks.T3NativeVisitProjection();
     return 0;
 }
+if (only == "composer-slash")
+{
+    ChatControlChecks.ComposerSlashMenu();
+    return 0;
+}
 if (only == "composer-menu-keys")
 {
     ChatControlChecks.T3NativeComposerMenuKeyOwnership();
@@ -1427,6 +1432,7 @@ if (only is null or "attachments") ChatControlChecks.SentAttachmentCards();
 if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
 if (only is null or "composer")
 {
+    ChatControlChecks.ComposerSlashMenu();
     ChatControlChecks.T3NativeComposerTextDirection();
     ChatControlChecks.T3PiThinkingLabels();
     ChatControlChecks.T3NativeComposerPlainPaste();

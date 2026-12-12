@@ -332,6 +332,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private const string DefaultPermissionKey = "client.threads.defaultPermission";
     private const string SendSetting = "发送消息";
     private const string FollowUpSetting = "跟进消息";
+    private const string SlashSkillsSetting = "在斜杠菜单中显示技能";
     private const string EffortSetting = "显示推理强度";
     private const string DetailsSetting = "工具调用详情";
     private const string VoiceLanguageSetting = "本机听写语言";
@@ -397,13 +398,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         FindDeviceRow(ChatPage, FollowUpSetting).Value == "中途引导" ? ComposerFollowUp.Steer : ComposerFollowUp.Queue,
         ShowEffort,
         ExpandToolDetails,
-        FindDeviceRow(ChatPage, VoiceLanguageSetting).Value);
+        FindDeviceRow(ChatPage, VoiceLanguageSetting).Value, ShowSkillsInSlashMenu);
 
     internal void BindComposerPreferences(ComposerPreferences saved, Action<ComposerPreferences> save)
     {
         var send = FindDeviceRow(ChatPage, SendSetting);
         var followUp = FindDeviceRow(ChatPage, FollowUpSetting);
         var effort = FindDeviceRow(ChatPage, EffortSetting);
+        var skills = FindDeviceRow(ChatPage, SlashSkillsSetting);
         var details = FindDeviceRow(ChatPage, DetailsSetting);
         var voiceLanguage = FindDeviceRow(ChatPage, VoiceLanguageSetting);
         send.Value = saved.SendShortcut switch
@@ -414,12 +416,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         };
         followUp.Value = saved.FollowUp == ComposerFollowUp.Steer ? "中途引导" : "排队";
         effort.IsEnabled = saved.ShowEffort;
+        skills.IsEnabled = saved.ShowSkillsInSlashMenu;
         details.Value = saved.ExpandToolDetails ? "展开" : "折叠";
         voiceLanguage.Value = LiberCode.Core.Composer.LocalDictationLanguage.Normalize(saved.VoiceLanguage);
 
         // Initialize every row before subscribing so restoring a saved value
         // cannot replace the remaining settings with their defaults on startup.
-        foreach (var row in new[] { send, followUp, effort, details, voiceLanguage })
+        foreach (var row in new[] { send, followUp, effort, skills, details, voiceLanguage })
             row.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == (row.IsToggle ? nameof(SettingRowViewModel.IsEnabled) : nameof(SettingRowViewModel.Value)))
@@ -428,6 +431,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     internal bool RequiresComposerSendModifier(string? prompt) => ReadComposerPreferences().RequiresSendModifier(prompt);
+    internal bool ShowSkillsInSlashMenu => FindDeviceRow(ChatPage, SlashSkillsSetting).IsEnabled;
     public bool ShowEffort => FindDeviceRow(ChatPage, EffortSetting).IsEnabled;
     public bool ExpandToolDetails => FindDeviceRow(ChatPage, DetailsSetting).Value == "展开";
     public ObservableCollection<SettingsProvider> VisibleProviders { get; } = [];
@@ -828,6 +832,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 new("", [
                     new(SendSetting, "选择发送草稿的按键。", "Enter", "Enter", SendWithModifier, SendMultilineWithModifier),
                     new(FollowUpSetting, "选择运行期间新消息的处理方式。", "中途引导", "中途引导", "排队"),
+                    new(SlashSkillsSetting, "关闭后仍可用 $ 搜索技能。", true),
                     new(EffortSetting, "在模型按钮上显示推理强度。", true),
                     new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开"),
                     new(VoiceLanguageSetting, "开始录音时锁定本机转写语言。", "auto", "auto",

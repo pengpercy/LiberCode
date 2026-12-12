@@ -19,11 +19,13 @@ public sealed record ComposerPreferences(
     ComposerFollowUp FollowUp = ComposerFollowUp.Steer,
     bool ShowEffort = true,
     bool ExpandToolDetails = false,
-    string VoiceLanguage = "auto")
+    string VoiceLanguage = "auto",
+    bool ShowSkillsInSlashMenu = true)
 {
     private const string SendKey = "client.composer.sendShortcut";
     private const string FollowUpKey = "client.composer.followUp";
     private const string EffortKey = "client.composer.showEffort";
+    private const string SlashSkillsKey = "client.composer.showSkillsInSlashMenu";
     private const string DetailsKey = "client.composer.expandToolDetails";
     private const string VoiceLanguageKey = "client.composer.voiceLanguage";
 
@@ -47,7 +49,8 @@ public sealed record ComposerPreferences(
         read(FollowUpKey) == "queue" ? ComposerFollowUp.Queue : ComposerFollowUp.Steer,
         bool.TryParse(read(EffortKey), out var effort) ? effort : true,
         bool.TryParse(read(DetailsKey), out var details) && details,
-        Composer.LocalDictationLanguage.Normalize(read(VoiceLanguageKey)));
+        Composer.LocalDictationLanguage.Normalize(read(VoiceLanguageKey)),
+        !bool.TryParse(read(SlashSkillsKey), out var skills) || skills);
 
     public IReadOnlyList<(string Key, string Value)> StorageEntries() =>
     [
@@ -59,6 +62,7 @@ public sealed record ComposerPreferences(
         }),
         (FollowUpKey, FollowUp == ComposerFollowUp.Steer ? "steer" : "queue"),
         (EffortKey, ShowEffort ? "true" : "false"),
+        (SlashSkillsKey, ShowSkillsInSlashMenu ? "true" : "false"),
         (DetailsKey, ExpandToolDetails ? "true" : "false"),
         (VoiceLanguageKey, Composer.LocalDictationLanguage.Normalize(VoiceLanguage))
     ];

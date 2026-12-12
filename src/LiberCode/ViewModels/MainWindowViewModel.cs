@@ -297,6 +297,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.DevicePairing.ScopeChanged();
             OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
             CloseThreadFind();
+            DismissComposerUsage();
             DismissComposerSuggestions();
             _suggestionText = null;
             _activeComposerCapabilities = ProviderComposerCapabilities.Empty;

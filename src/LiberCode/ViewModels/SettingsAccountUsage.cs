@@ -102,15 +102,7 @@ public sealed partial class SettingsViewModel
                 _accountUsageExpiry.Start();
             }
             else
-                AccountUsageStatus = UiText.T(result.Status switch
-                {
-                    AccountUsageReadStatus.UnsupportedRoute => "暂不支持读取此实例的账户窗口。",
-                    AccountUsageReadStatus.ExecutableUnavailable => "未找到 Codex CLI。请检查所选实例的配置。",
-                    AccountUsageReadStatus.IdentityUnavailable => "无法确认该实例的 ChatGPT 登录。未显示用量。",
-                    AccountUsageReadStatus.IdentityChanged => "读取期间账户或登录状态已变化。请重新读取。",
-                    AccountUsageReadStatus.SnapshotUnavailable => "提供方未返回可验证的 Codex 用量窗口。",
-                    _ => "无法读取所选账户的用量。请重试。"
-                });
+                AccountUsageStatus = AccountUsageError(result.Status);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception)
@@ -130,7 +122,17 @@ public sealed partial class SettingsViewModel
             SelectedPage?.Name == UsagePage && SelectedAccountUsageProvider == choice;
     }
 
-    private static AccountUsageWindowRow FormatAccountWindow(AccountUsageWindow window, DateTimeOffset at)
+    internal static string AccountUsageError(AccountUsageReadStatus status) => UiText.T(status switch
+    {
+        AccountUsageReadStatus.UnsupportedRoute => "暂不支持读取此实例的账户窗口。",
+        AccountUsageReadStatus.ExecutableUnavailable => "未找到 Codex CLI。请检查所选实例的配置。",
+        AccountUsageReadStatus.IdentityUnavailable => "无法确认该实例的 ChatGPT 登录。未显示用量。",
+        AccountUsageReadStatus.IdentityChanged => "读取期间账户或登录状态已变化。请重新读取。",
+        AccountUsageReadStatus.SnapshotUnavailable => "提供方未返回可验证的 Codex 用量窗口。",
+        _ => "无法读取所选账户的用量。请重试。"
+    });
+
+    internal static AccountUsageWindowRow FormatAccountWindow(AccountUsageWindow window, DateTimeOffset at)
     {
         var individual = window.Kind == AccountUsageWindowKind.Individual;
         var label = UiText.T(window.Kind switch

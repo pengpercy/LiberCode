@@ -164,9 +164,8 @@ public partial class Composer : UserControl
                     workspace.MoveComposerSuggestion(args.Key == Key.Up ? -1 : 1);
                     Dispatcher.UIThread.Post(() =>
                     {
-                        var selected = workspace.ActiveComposerSuggestion;
-                        foreach (var container in SuggestionRows.GetRealizedContainers())
-                            if (ReferenceEquals(container.DataContext, selected)) container.BringIntoView();
+                        if (workspace.ActiveComposerSuggestion is { } selected)
+                            SuggestionRows.ScrollIntoView(selected);
                     }, DispatcherPriority.Loaded);
                     args.Handled = true;
                     return;
@@ -260,6 +259,14 @@ public partial class Composer : UserControl
         // Compare visual rows, not newlines: a wrapped paragraph should keep
         // its ordinary vertical caret navigation until it reaches an edge.
         return layout.HitTestTextPosition(MessageInput.CaretIndex).Y == layout.HitTestTextPosition(edge).Y;
+    }
+
+    private void FocusAfterDismiss(object? sender, RoutedEventArgs args) => MessageInput.Focus();
+
+    private void HighlightSuggestion(object? sender, PointerEventArgs args)
+    {
+        if (sender is Button { DataContext: ComposerSuggestion item } && DataContext is MainWindowViewModel workspace)
+            workspace.HighlightComposerSuggestion(item);
     }
 
     private void ApplySuggestion(object? sender, RoutedEventArgs args)

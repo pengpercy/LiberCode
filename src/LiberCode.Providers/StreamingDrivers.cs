@@ -103,6 +103,7 @@ public sealed record ProviderTurnRequest(
     LiberCode.Core.Mcp.OrchestratorMcpServer? CodexOrchestrator = null, string? PiSessionScope = null,
     MuseMissingSessionRecovery? MuseRecovery = null)
 {
+    public CodexGoalCommand? CodexGoal { get; init; }
     public bool ImportedNativeSession { get; init; }
     public CancellationToken ExplicitCodexStop { get; init; }
     public Action<bool>? SetCodexQueuedStopAvailable { get; init; }

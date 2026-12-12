@@ -11,7 +11,6 @@
 语音输入	Dictation
 语音输入预览	Dictation preview
 输入消息	Message
-输入消息，@ 引用文件，$ 选择技能，/ 使用命令	Message, @ for files, $ for skills, / for commands
 选择模型与推理强度	Choose model and reasoning
 选择模型	Choose model
 上一个会话	Previous conversation
@@ -1304,12 +1303,32 @@ ACP v2 预览	ACP v2 Preview
 未能保存本机草稿；当前输入已保留，未覆盖已保存草稿。	Could not save the local draft. Your input was kept and the saved draft was not overwritten.
 提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。	Prompt is {0} characters over the {1}-character limit. Shorten or split it before sending.
 准备排队消息时输入有改动，请再发送一次。	The input changed while preparing a queued message. Send it again.
-请在空闲的已有本机会话中单独输入 /clear，不带附件或引用。	Use /clear alone, without attachments or quotes, in an idle existing local conversation.
+请在已有本机会话中单独输入 /clear，不带附件或引用。	Use /clear alone, without attachments or quotes, in an existing local conversation.
 新上下文等待当前轮次结束，请稍后发送或取消。	The new context is waiting for the current turn to finish. Send later or cancel it.
-下一条消息使用新上下文	The next message starts fresh context
-取消新上下文	Cancel fresh context
+你的下一条消息将以全新上下文开始	Your next message starts a fresh session
+智能体将看不到这个会话里之前的消息。	The agent won't see earlier messages in this thread.
+保留当前会话	Keep the current session
 新会话上下文	New session
-下条消息使用新会话上下文	Use a fresh context for the next message
+切换此会话的回复模型	Switch response model for this thread
+以全新上下文开始，保留之前的消息	Start a fresh session and keep earlier messages visible
+在新侧聊中提问	Ask a side question in a new side chat
+与 /side 相同	Same as /side
+总结对话，减少上下文用量	Summarize the conversation and reduce context usage
+此命令不可用，草稿已保留。	This command is unavailable. Your draft was kept.
+请在空闲的本机 Codex 会话中单独使用 /goal。	Use /goal by itself in an idle local Codex conversation.
+无法确认 Codex 会话归属，未执行目标命令。	Could not verify the Codex session. The goal command was not run.
+设置 Codex 持续推进的目标，或查看、暂停、恢复、清除目标	Set a goal for Codex or check, pause, resume or clear it
+查看当前提供方的用量限制	Show this provider’s usage limits
+关闭用量限制	Dismiss usage limits
+当前无法读取用量限制，草稿已保留。	Usage limits are unavailable. Your draft was kept.
+请从主输入框发起侧聊，排队消息未更改。	Start side chats from the main composer. The queued message was left unchanged.
+在斜杠菜单中显示技能	Show skills in slash menu
+关闭后仍可用 $ 搜索技能。	You can still search for skills with $ when this is off.
+个人技能	Personal
+项目技能	Project
+内置技能	Built-in
+插件技能	Plugin
+技能	Skill
 请单独回答当前问题，不带附件或引用。	Answer the current question without attachments or quotes.
 排队消息（{0}）	Queued messages ({0})
 排队消息已变更，未保存编辑。	The queued message changed. Your edit was not saved.
