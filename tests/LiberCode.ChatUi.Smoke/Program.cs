@@ -812,6 +812,11 @@ if (only == "native-composer-code-indentation")
     ChatControlChecks.NativeComposerCodeIndentation();
     return 0;
 }
+if (only == "native-palette-pull-request")
+{
+    ChatControlChecks.NativePalettePullRequest();
+    return 0;
+}
 if (only == "native-palette-thread-metadata")
 {
     ChatControlChecks.PaletteThreadMetadata();

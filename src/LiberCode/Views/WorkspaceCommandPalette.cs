@@ -23,6 +23,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
 {
     internal string BranchTerm { get; init; } = "";
     internal string? ThreadId { get; init; }
+    internal bool MatchesLinkedPullRequest { get; init; }
     internal bool OpensProjectPicker { get; init; }
     internal bool CanRun => Available?.Invoke() != false;
 }
@@ -235,6 +236,7 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private static int Score(WorkspacePaletteItem item, ThreadSearchQuery query)
     {
+        if (item.Kind == 1 && item.MatchesLinkedPullRequest) return 33;
         var label = query.ScorePaletteTerm(item.Label);
         if (!query.HasPaletteTerms) return label;
         var secondary = Math.Max(query.ScorePaletteTerm(item.Keywords), query.ScorePaletteTerm(item.Category));
@@ -248,15 +250,22 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private IEnumerable<WorkspacePaletteItem> WorkspaceResults()
     {
-        var key = new ThreadSearchQuery(_query.Text ?? "").PalettePickKey;
+        var query = new ThreadSearchQuery(_query.Text ?? "");
+        var key = query.PalettePickKey;
+        var links = _workspace.PalettePullRequestThreads(query.LiteralQuery);
         foreach (var thread in _workspace.PaletteThreads())
         {
             var id = thread.ThreadId;
+            var linked = links?.Contains(id) == true;
             yield return new(thread.Title, UiText.T("会话"), thread.ProjectName, null,
-                () => _ = _workspace.OpenPaletteThreadFromQueryAsync(id, key),
+                () =>
+                {
+                    if (linked && _workspace.PalettePullRequestThreads(query.LiteralQuery)?.Contains(id) != true) return;
+                    _ = _workspace.OpenPaletteThreadFromQueryAsync(id, linked ? "" : key);
+                },
                 () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
-                { BranchTerm = _workspace.PaletteBranchTerm(thread), ThreadId = id };
+                { BranchTerm = _workspace.PaletteBranchTerm(thread), ThreadId = id, MatchesLinkedPullRequest = linked };
         }
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote))
         {

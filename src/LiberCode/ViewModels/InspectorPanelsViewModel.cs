@@ -128,7 +128,9 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public PullRequestDetail Model { get; }
     public bool OffersDetailsChecksDraft { get; init; }
     internal InspectorReviewDraftSource? ReviewDraftSource { get; set; }
-    public bool OffersBodyReviewDraft => ReviewDraftSource is not null;
+    public bool OffersBodyReviewDraft => ReviewDraftSource is not null && Model.BodyReviewFindings is { Count: > 0 };
+    internal bool IsLocallyLinked { get; set; }
+    [ObservableProperty] private string _threadLinkAction = "";
     public int Number => Model.Number;
     public string NumberLabel => $"#{Model.Number}";
     public string Title => Model.Title;
@@ -409,6 +411,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
         RefreshInspectorTabs();

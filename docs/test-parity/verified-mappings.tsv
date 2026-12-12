@@ -445,7 +445,7 @@ d294823f2a966663	apps/web/src/components/CommandPalette.logic.test.ts	140	partia
 c0fe9aa3075d2f6d	apps/web/src/components/CommandPalette.logic.test.ts	225	partial_verified	WorkspaceCommandPalette	排除远程项目与已知子线程；无离开环境的 handoff 重建。
 b3a27c3aec90dd20	apps/web/src/components/CommandPalette.logic.test.ts	258	partial_verified	WorkspaceCommandPalette	原生搜索和描述都用缩略路径，非网页保留绝对路径描述。
 04ce48b87b909ce1	apps/web/src/components/CommandPalette.logic.test.ts	284	partial_verified	WorkspaceCommandPalette	没有授权项目时本机不搜索临时别名，未测试上游 scratch 可见标题。
-ba1a5ece5b1b2d7a	apps/web/src/components/CommandPalette.logic.test.ts	313	gap_confirmed		无已链接 thread 的 PR URL/编号索引。
+ba1a5ece5b1b2d7a	apps/web/src/components/CommandPalette.logic.test.ts	313	verified	native-palette-pull-request	在原生 PR 详情中显式关联会话，随后可用当前项目的 PR 编号或完整规范链接从命令面板找到同一本地会话；解除后消失，重启仍保留有效关联。
 c2e978b702f8b3a9	apps/web/src/components/CommandPalette.logic.test.ts	355	gap_confirmed		无嵌套 palette view 堆栈/查询恢复。
 a6f30c210b5642d0	apps/web/src/components/ComposerPromptEditorTiptap.citationDraft.browser.test.tsx	81	gap_confirmed	-	原生无行内空批注发送后清空并聚焦的对应回调。
 87957570145108d7	apps/web/src/components/ComposerPromptEditorTiptap.citationDraft.browser.test.tsx	105	gap_confirmed	-	原生整回合的独立引用区域没有行内批注标记旁的输入光标。

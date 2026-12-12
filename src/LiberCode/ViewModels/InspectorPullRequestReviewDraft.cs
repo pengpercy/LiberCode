@@ -7,18 +7,18 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
-internal sealed record InspectorReviewDraftSource(string Repository, string Directory, int Request, string Url);
+internal sealed record InspectorReviewDraftSource(string Repository, string Directory, int Request, string Url,
+    string ProjectId, string? ThreadId);
 
 public sealed partial class MainWindowViewModel
 {
     private void BindInspectorReviewDraftSource(PullRequestItemViewModel row, string repository, string directory)
     {
-        if (CurrentProject is not { IsRemote: false, IsArchived: false } ||
+        if (CurrentProject is not { IsRemote: false, IsArchived: false } project ||
             !ProjectWorkspace.PathComparer.Equals(directory, InspectorWorkingDirectory) ||
-            row.Model.BodyReviewFindings is not { Count: > 0 } ||
             PullRequestDraftContext.CanonicalOpenPullRequestUrl(row.Model, repository) is not { } url)
             return;
-        row.ReviewDraftSource = new(repository, directory, _workspaceRequest, url);
+        row.ReviewDraftSource = new(repository, directory, _workspaceRequest, url, project.Id, ActiveThread?.ThreadId);
     }
 
     [RelayCommand]
