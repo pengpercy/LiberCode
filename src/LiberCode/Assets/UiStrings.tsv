@@ -763,6 +763,7 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 已添加可执行权限。	Executable permission added.
 已移除可执行权限。	Executable permission removed.
 对照原版与当前文件	Compare base and current file
+文件在差异加载后已变更。请刷新改动。	The file changed since the diff was loaded. Refresh Changes.
 基准版本	Base version
 当前版本	Current version
 二进制文件已变更，不显示文本差异。	Binary file changed. No text diff is available.

@@ -375,6 +375,9 @@
                                                 Content="{local:UiString '对照原版与当前文件'}"
                                                 Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileVersionsCommand}"
                                                 CommandParameter="{Binding}" />
+                                        <TextBlock x:Name="DiffFullSourceStaleNotice" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding IsFullVersionSourceStale}" AutomationProperties.LiveSetting="Polite"
+                                                   Text="{local:UiString '文件在差异加载后已变更。请刷新改动。'}" />
                                         <Grid IsVisible="{Binding ShowsFullVersions}" ColumnDefinitions="*,*" ColumnSpacing="8">
                                             <StackPanel Spacing="4">
                                                 <TextBlock Classes="muted" Text="{local:UiString '基准版本'}" />

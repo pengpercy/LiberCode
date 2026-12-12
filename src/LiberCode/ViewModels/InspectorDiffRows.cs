@@ -73,6 +73,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        row.IsFullVersionSourceStale = false;
         row.IsReadingFullVersions = true;
         try
         {
@@ -88,8 +89,11 @@ public sealed partial class MainWindowViewModel
                 file, timeout.Token, sides);
             if (StillCurrent())
             {
-                if (versions is not null) row.FullVersions = versions;
-                else ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+                if (versions is null) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+                else if (row.CanVerifyFullVersionSource && !GitDiffFullSourceIdentity.Matches(versions, row.ReviewSourceRows,
+                             row.RemovedLines, row.AddedLines))
+                    row.IsFullVersionSourceStale = true;
+                else row.FullVersions = versions;
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
@@ -102,7 +106,11 @@ public sealed partial class MainWindowViewModel
     private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
     {
         row.IsExpanded = expanded;
-        if (!expanded) row.FullVersions = null;
+        if (!expanded)
+        {
+            row.FullVersions = null;
+            row.IsFullVersionSourceStale = false;
+        }
         if (_diffProjectionScope is not { Conversation: { } conversation } scope ||
             !string.Equals(conversation, ComposerContextId, StringComparison.Ordinal)) return;
 
@@ -151,7 +159,11 @@ public sealed partial class MainWindowViewModel
             var previous = existing.TryGetValue(key, out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : !incomplete && _dormantDiffRows.Remove(key, out var dormant) ? dormant : null;
-            if (previous is not null) previous.FullVersions = null;
+            if (previous is not null)
+            {
+                previous.FullVersions = null;
+                previous.IsFullVersionSourceStale = false;
+            }
             var expanded = previous?.IsExpanded ??
                 (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
