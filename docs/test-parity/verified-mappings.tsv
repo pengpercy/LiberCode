@@ -684,7 +684,7 @@ d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	356
 15114f4020a6d398	apps/web/src/components/chat/ProviderStatusBanner.test.ts	72	gap_confirmed	-	原生没有同一会话不同视图共享该警告关闭状态。
 64cc8f2f3c88376c	apps/web/src/components/chat/ProviderStatusBanner.test.ts	92	gap_confirmed	-	原生缺失或未登录在设置页显示，不按服务能力跳转 Welcome。
 813cd3b239430aac	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	107	partial_verified	Composer.axaml; ComposerViewModel.cs	原生按活动会话绑定队列集合，没有验证流式输入期间的重绘次数。
-bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	167	gap_confirmed	-	原生编辑任一队列行都会锁定运行入口，不等价于 T3 首行专属键盘规则。
+bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	167	verified	native-queue-guide	真实快捷键由队首持有，正在编辑队首时消费但不发送；编辑后续条目时只引导队首一次，确认前不移除，保留后续草稿与焦点。
 82fd0e2a178702c5	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	203	verified	native-inert-queue-skill	原生真实队列行显示冻结用例的首行缩进与换行。
 6a8995649cebea8f	apps/web/src/components/chat/ThreadActivityAnnouncer.browser.test.tsx	64	partial_verified	native-turn-status-and-detail	原生已有回复可与等待状态并存，离开等待后更新详情；没有网页独立区域与延迟朗读。
 9ddf9b93bf2dd695	apps/web/src/components/chat/ThreadAutomationsPanel.permissions.browser.test.tsx	67	partial_verified	ScheduledTasksPageViewModel.cs	原生立即运行检查可用项目、模型和空闲状态，未实现网页会话所在环境的任务权限。

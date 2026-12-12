@@ -12,8 +12,29 @@ namespace LiberCode.Views;
 
 public partial class Composer
 {
-    private void ConfigureQueueEditor() =>
+    private bool _guideChordHeld;
+
+    private void ConfigureQueueEditor()
+    {
         QueueEditPanel.AddHandler(KeyDownEvent, HandleQueueEditorKey, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, HandleQueueGuideKey, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, args) => { if (args.Key == Key.Enter) _guideChordHeld = false; },
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        MessageInput.LostFocus += (_, _) => _guideChordHeld = false;
+        QueuedEditInput.LostFocus += (_, _) => _guideChordHeld = false;
+    }
+
+    private void HandleQueueGuideKey(object? sender, KeyEventArgs args)
+    {
+        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (args.Key != Key.Enter || args.KeyModifiers != (primary | KeyModifiers.Shift) ||
+            DataContext is not MainWindowViewModel { IsOverlayOpen: false, IsModelPickerOpen: false } workspace ||
+            !(QueuedEditInput.IsKeyboardFocusWithin && !QueueImeOwnsKey(args.Key) ||
+                MessageInput.IsKeyboardFocusWithin && !ImeOwnsEditorKey(args.Key))) return;
+        if (!_guideChordHeld && !workspace.TryGuideQueuedHeadShortcut(repeat: false)) return;
+        _guideChordHeld = true;
+        args.Handled = true;
+    }
 
     private bool QueueImeOwnsKey(Key key) =>
         key is Key.ImeProcessed or Key.DeadCharProcessed ||

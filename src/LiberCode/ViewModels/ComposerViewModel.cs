@@ -1245,7 +1245,7 @@ public sealed partial class MainWindowViewModel
     private async Task EditQueuedPrompt(QueuedPrompt prompt)
     {
         var index = QueuedPrompts.IndexOf(prompt);
-        if (IsSavingCurrentComposerQueue || index < 0 || !prompt.CanEdit || ActiveThread is not { } thread || ComposerImportInProgress())
+        if (IsSavingCurrentComposerQueue || index < 0 || IsGuideReserved(prompt) || !prompt.CanEdit || ActiveThread is not { } thread || ComposerImportInProgress())
             return;
         if (!prompt.NeedsReview && !prompt.NeedsContentReview)
         {
@@ -1327,7 +1327,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void CancelQueuedPrompt(QueuedPrompt prompt)
     {
-        if (!QueuedPrompts.Contains(prompt)) return;
+        if (!QueuedPrompts.Contains(prompt) || IsGuideReserved(prompt)) return;
         if (prompt.Submission.ComposerQueueId is { } id && PersistentEngine is { } store && ActiveThread is { } thread)
         {
             var expected = ToStoredPrompt(thread.ThreadId, prompt) with { Id = id };
