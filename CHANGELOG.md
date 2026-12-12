@@ -1,5 +1,93 @@
 # Changelog
 
+## 0.1.44
+
+### 中文
+
+#### Git、分支与工作树
+
+- 「变更」面板在未跟踪文件扫描完成前保留上一轮的未跟踪文件行，避免刷新时短暂消失。
+- 新增「忽略空白」开关，只影响差异展示。展开原版与当前文件的完整对照时会核对内容是否仍对应原差异，文件已变更时提示刷新。
+- 子模块差异直接显示 Git 记录的前后提交 ID，即使子模块检出目录有未提交改动也能查看。
+- 自动比较基准可以使用本地缓存的远端默认分支。会话详情分别显示相对默认分支和上游分支的领先、落后提交数。
+- 新建工作树时可搜索并选择精确基准引用。保存工作树比较基准遇到短暂的 Git 配置锁时会重试。
+- 在会话详情中可创建本地分支并留在当前检出。分支列表会折叠有对应本地分支的重复 `origin` 选项，同时保留不同的远程引用。
+- 分支列表标记当前会话占用的分支。也会指出会话记录的分支与共享检出实际分支不一致的情况。窄栏优先保留分支名末段。
+
+#### 检查器、差异审查与预览
+
+- 单条差异审查备注可以加入当前输入框，保存为可编辑、可恢复的草稿引用。发送时在所属会话内展开为带差异片段的引用内容。
+- 编写差异备注时按 `Escape` 会先取消备注编辑，让检查器继续保持打开。
+- 文件搜索保留命中项的祖先目录和正确层级。点击源码行链接时，只读查看器会尽量将目标行放在视口中央。
+- 手动从磁盘重载文件后开始新的撤销记录，防止撤销操作把重载前的草稿带回编辑器。
+- 检查器会恢复用户设置的宽度，窗口变窄造成的临时限制不会覆盖保存值。
+- TAR 预览支持按目录浏览规范化的条目名称和返回上一级，无需把归档条目解压到磁盘。
+- 输入框中的静态 SVG 附件预览失败后可以重试，预览结果仍绑定到原草稿和附件。
+
+#### 会话、输入框与模型设置
+
+- 向上滚动聊天记录时提前读取更早的轮次。手动离开实时跟随后，需滚离底部再返回，才会重新启用跟随。
+- 侧栏的运行中会话显示实际运行的子智能体数量。恢复归档会话时，用户随后选中的其他会话保持焦点。
+- 输入框可继续 Markdown 无序列表。光标处没有选区时，按 `Cmd/Ctrl+I` 可以开始输入斜体。代码围栏正文首行也可直接退出围栏。
+- 从聊天记录复制 Markdown 表格时，剪贴板会带上经过转义并保留对齐方式的 HTML 表格，便于粘贴到支持富文本的应用。
+- 可按提供方实例隐藏模型。当前选择被隐藏时，选择器会回退到可见模型。录制模型选择器快捷键时，单独按修饰键不会保存。
+- 删除项目操作前会展示当前保存的操作供确认。
+
+#### 终端与智能体
+
+- 触控板和高精度滚轮产生的小幅滚动会累积成整行，终端回看可以响应这些滚动输入。
+- 取消大段纯文本粘贴时会停止发送剩余分块。终端应用请求焦点事件后，内置终端才会报告真实的焦点进入和离开。
+- ACP v1 在同一命令记录上展示逐步到达的类型化输出。ACP v2 将已受理的终端快照放入对应命令的工作记录。
+- 提供方返回不可重试的 HTTP 413 时，聊天记录会提示请求过大，省略网关的原始响应。
+
+#### 更新与测试
+
+- 应用更新卡片可将受支持的 HTML 发布说明显示为纯文本，保留可读内容且不会加载外部资源。
+- 新增无窗口定时任务进程的启动集成测试，覆盖当前桌面应用使用的入口。
+
+### English
+
+#### Git, branches, and worktrees
+
+- Changes keeps the previous untracked rows visible while the next untracked scan completes.
+- The new Ignore Whitespace switch affects the displayed diff. Opening the full before-and-after view verifies that the source still matches the diff and prompts for a refresh when the file has changed.
+- Submodule diffs show the before-and-after commit IDs recorded by Git, including when the submodule checkout has uncommitted changes.
+- Automatic comparison can use the locally cached remote default branch. Conversation details show separate ahead and behind counts for the default and upstream branches.
+- Search for and select the exact base ref when drafting a worktree. Saving the comparison base retries a briefly locked Git config.
+- Create a local branch from conversation details and stay in the current checkout. The branch picker hides redundant `origin` entries with matching local counterparts and keeps distinct remote refs.
+- The branch picker marks checkouts owned by the current conversation. It also indicates when the recorded branch differs from the branch in the shared checkout. Narrow labels prioritize the final component of the name.
+
+#### Inspector, diff review, and previews
+
+- Add an individual diff review comment to the composer as an editable reference that persists with the draft. Sending expands the reference into a quote with the relevant diff in the owning conversation.
+- Pressing `Escape` while writing a diff comment cancels the comment editor and keeps the inspector open.
+- File search keeps ancestor folders and their correct nesting level. Linked source lines are centered in the read-only viewer where possible.
+- Reloading a file from disk starts a new undo history so Undo cannot restore the pre-reload draft.
+- The inspector restores the width you set. Temporary limits in narrow windows do not overwrite the saved width.
+- Browse normalized TAR entries by folder and go back up a level without extracting archive members to disk.
+- Retry a failed static SVG attachment preview in the composer. The preview stays scoped to its original draft and attachment.
+
+#### Conversations, composer, and model settings
+
+- Scrolling up prefetches earlier turns. After manual navigation pauses live following, scroll away from the bottom and return to re-enable it.
+- Working conversations show the number of running subagents in the sidebar. Restoring an archived conversation preserves any later conversation selection.
+- Continue Markdown bullet lists in the composer, press `Cmd/Ctrl+I` at the caret to start typing in italics, and exit a code fence from its first body line.
+- Copying a Markdown table from the conversation includes an escaped HTML table with its alignment preserved for pasting into rich-text apps.
+- Hide models per provider instance. The picker falls back to a visible model if its current selection is hidden. Recording a model-picker shortcut requires a key in addition to any modifiers.
+- Review the currently saved project action before confirming deletion.
+
+#### Terminal and agents
+
+- Small trackpad and high-resolution wheel deltas accumulate into whole rows in terminal scrollback.
+- Canceling a large plain-text paste stops the unsent chunks. The integrated terminal reports real focus changes after the running terminal application requests focus events.
+- ACP v1 shows incremental typed output on the same command. ACP v2 adds accepted terminal snapshots to the corresponding command's work log.
+- When a provider returns a terminal HTTP 413, the conversation explains that the request is too large and omits the raw gateway response.
+
+#### Updates and testing
+
+- The update card presents supported HTML release notes as readable plain text without loading external resources.
+- Added an integration test for the current windowless scheduled-task worker entry point.
+
 ## 0.1.43
 
 ### 中文
