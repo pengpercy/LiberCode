@@ -905,6 +905,11 @@ if (only == "native-update-retry-presentation")
     ChatControlChecks.T3UpdateRetryPresentation();
     return 0;
 }
+if (only == "native-launcher-typing")
+{
+    ChatControlChecks.NativeLauncherTyping();
+    return 0;
+}
 if (only == "native-inspector-add-keys")
 {
     ChatControlChecks.NativeInspectorAddKeys();
