@@ -26,6 +26,32 @@ public sealed partial class ProviderSetup
     public static bool SupportsSessionImport(ProviderDriverKind driver) =>
         driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Pi;
 
+    /// <summary>Keep the first configured source for each local driver and history directory.</summary>
+    public static IEnumerable<ProviderInstanceInfo> DistinctNativeSessionSources(IEnumerable<ProviderInstanceInfo> sources)
+    {
+        var seen = new Dictionary<ProviderDriverKind, HashSet<string>>();
+        foreach (var source in sources)
+        {
+            if (!SupportsSessionImport(source.Driver)) continue;
+            if (source.Configuration?.RemoteHost is not { Length: > 0 })
+            {
+                // Match the scanner's own home and tilde expansion. Do not follow
+                // links or unify different hosts, parsers or native session IDs.
+                string? root;
+                try { root = NativeSessionRoot(source); }
+                catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException)
+                {
+                    // Leave invalid roots to the per-instance scan error path.
+                    root = null;
+                }
+                if (!seen.TryGetValue(source.Driver, out var roots))
+                    seen[source.Driver] = roots = new(ProjectWorkspace.PathComparer);
+                if (root is not null && !roots.Add(root)) continue;
+            }
+            yield return source;
+        }
+    }
+
     public async Task<IReadOnlyList<NativeSessionCandidate>> ScanNativeSessionsAsync(ProviderInstanceInfo provider, CancellationToken token)
     {
         if (!SupportsSessionImport(provider.Driver)) return [];

@@ -12,6 +12,35 @@ public sealed class NativeSessionImportTests
     private static readonly DateTimeOffset Written = new(2026, 8, 24, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void ScanPlanUsesResolvedLocalRootsAndKeepsTheExactFirstOwnerWithoutReadingHistory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "distinct-session-fixture");
+        var first = Source("first", root);
+        var other = Source("work", root + "-work");
+        var pi = first with { InstanceId = "pi", Driver = ProviderDriverKind.Pi };
+        var remote = Source("elsewhere", root, "offline.invalid");
+        var anotherRemote = Source("another", root, "other.invalid");
+        var invalid = Source("invalid", "bad\0home");
+        var plan = ProviderSetup.DistinctNativeSessionSources([
+            first, Source("alias", Path.Combine(root, ".")), pi, other, remote, anotherRemote, invalid
+        ]).ToArray();
+        Assert.Equal([first, pi, other, remote, anotherRemote, invalid], plan);
+        Assert.Same(first, plan[0]);
+
+        static ProviderInstanceInfo Source(string id, string home, string host = "") =>
+            new(id, ProviderDriverKind.Codex, id, "", false, false, [],
+                new ProviderConfiguration(HomePath: home, RemoteHost: host));
+    }
+
+    [Fact]
+    public void DefaultCodexSourceAndExplicitTildeHomeHaveOneScanTargetWithoutReadingHistory()
+    {
+        var first = new ProviderInstanceInfo("codex", ProviderDriverKind.Codex, "Fixture", "", false, false, []);
+        var explicitHome = first with { InstanceId = "personal", Configuration = new ProviderConfiguration(HomePath: "~/.codex/") };
+        Assert.Same(first, Assert.Single(ProviderSetup.DistinctNativeSessionSources([first, explicitHome])));
+    }
+
+    [Fact]
     public void CodexKeepsCanonicalUserEventAndOnlyDropsProvenResponseContextFromItsTurn()
     {
         var history = Parse(

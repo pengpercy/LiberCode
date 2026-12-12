@@ -15,12 +15,12 @@ public sealed partial class MainWindowViewModel
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _hostLifetime.Token);
         var token = lifetime.Token;
-        var providers = Providers.Where(provider => ProviderSetup.SupportsSessionImport(provider.Driver) &&
-            (provider.Configuration?.RemoteHost ?? "") == device.Host).ToArray();
+        var providers = ProviderSetup.DistinctNativeSessionSources(Providers.Where(provider =>
+            (provider.Configuration?.RemoteHost ?? "") == device.Host)).ToArray();
         var results = await Task.WhenAll(providers.Select(provider => Task.Run(async () =>
         {
             try { return (Sessions: await _providerSetup.ScanNativeSessionsAsync(provider, token), Error: (string?)null); }
-            catch (Exception ex) when (!token.IsCancellationRequested && ex is IOException or
+            catch (Exception ex) when (!token.IsCancellationRequested && ex is IOException or ArgumentException or NotSupportedException or
                 UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException)
             {
                 return (Sessions: (IReadOnlyList<NativeSessionCandidate>)[], Error: $"{provider.DisplayName}: {ex.Message}");

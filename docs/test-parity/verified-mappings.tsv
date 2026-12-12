@@ -204,7 +204,7 @@ c77c50532b21cc1b	apps/server/src/preview/ServerBrowserPage.test.ts	364	gap_confi
 ad20230fb9853aa5	apps/server/src/preview/ServerBrowserPage.test.ts	524	gap_confirmed		无滚动查找并重新定位 DOM 节点。
 6b7d76632bbbeef6	apps/server/src/project/AgentSessionScanner.test.ts	320	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	读 Claude cwd；未覆盖同样的跨实例排序。
 273702294bfb4117	apps/server/src/project/AgentSessionScanner.test.ts	369	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	可按 cwd 组队，无 web 已导入项目标记。
-42adb5c41f44d41c	apps/server/src/project/AgentSessionScanner.test.ts	415	gap_confirmed		无多实例物理目录去重。
+42adb5c41f44d41c	apps/server/src/project/AgentSessionScanner.test.ts	415	verified	native-distinct-session-homes	原生导入扫描对共用同一已验证本地目录的 Codex 实例去重，独立目录保持。真实按钮与合成目录在临时 SQLite 验证，没有访问实际用户会话或提供方。
 ec9d18c51e61d64c	apps/server/src/project/AgentSessionScanner.test.ts	458	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	用显式本机 HomePath，无 T3 实例环境变量解析。
 8a6050c5c50c95a1	apps/server/src/project/AgentSessionScanner.test.ts	573	gap_confirmed		无对应候选剔除阶段。
 085e4eddebfc2522	apps/server/src/project/AgentSessionScanner.test.ts	591	gap_confirmed		无完全相同的 home/临时根/上游数据路径排除。

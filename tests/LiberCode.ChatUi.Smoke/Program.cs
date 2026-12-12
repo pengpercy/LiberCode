@@ -1334,6 +1334,11 @@ if (only == "native-provider-readiness-precedence")
     ChatControlChecks.T3ProviderReadinessPrecedence();
     return 0;
 }
+if (only == "native-distinct-session-homes")
+{
+    ChatControlChecks.NativeDistinctSessionHomes();
+    return 0;
+}
 if (only == "native-provider-panel-device-scope")
 {
     ChatControlChecks.T3ProviderPanelDeviceScope();
