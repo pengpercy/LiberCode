@@ -127,6 +127,8 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
 
     public PullRequestDetail Model { get; }
     public bool OffersDetailsChecksDraft { get; init; }
+    internal InspectorReviewDraftSource? ReviewDraftSource { get; set; }
+    public bool OffersBodyReviewDraft => ReviewDraftSource is not null;
     public int Number => Model.Number;
     public string NumberLabel => $"#{Model.Number}";
     public string Title => Model.Title;
@@ -644,7 +646,12 @@ public sealed partial class MainWindowViewModel
                 var previousSelection = SelectedPullRequest;
                 InspectorRecentPullRequests.Clear();
                 foreach (var pr in PullRequestListProjection.Rank(prs))
-                    InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));
+                {
+                    var row = new PullRequestItemViewModel(pr);
+                    if (error is null && !offline && surface == "PR" && verifiedRepository is { } reviewRepository)
+                        BindInspectorReviewDraftSource(row, reviewRepository, root);
+                    InspectorRecentPullRequests.Add(row);
+                }
                 InspectorGitHubStatus = offline
                     ? UiText.T("离线显示上次保存的拉取请求列表。")
                     : error is not null ? UiText.T(error)

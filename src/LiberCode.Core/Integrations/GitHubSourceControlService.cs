@@ -10,6 +10,7 @@ namespace LiberCode.Core.Integrations;
 public sealed record PullRequestSummary(int Number, string Title, string State, string Url, string HeadRefName);
 public sealed record PullRequestCheckItem(string Name, string Status, string Conclusion);
 public sealed record PullRequestReviewVerdict(string Reviewer, bool Approved, DateTimeOffset SubmittedAt);
+public sealed record PullRequestBodyReview(string Id, string Body, DateTimeOffset SubmittedAt);
 public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt);
 public sealed record PullRequestDetail(
     int Number,
@@ -33,6 +34,10 @@ public sealed record PullRequestDetail(
     public string? HeadObject { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PullRequestReviewVerdict>? ReviewVerdicts { get; init; }
+    // This richer content belongs only to the verified live inspector
+    // observation; do not widen the persisted offline list.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<PullRequestBodyReview>? BodyReviewFindings { get; init; }
     public string? HeadRepository { get; init; }
     internal bool HasObservedOpenState { get; init; }
 }
@@ -193,6 +198,33 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             .Select(value => new PullRequestReviewVerdict(value.Reviewer, value.Approved == true, value.At)).ToArray();
     }
 
+    private static IReadOnlyList<PullRequestBodyReview>? ReadBodyReviewFindings(JsonElement reviews)
+    {
+        const int maxFindings = 8;
+        if (reviews.ValueKind != JsonValueKind.Array || reviews.GetArrayLength() > 1000) return null;
+        var findings = new List<PullRequestBodyReview>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in reviews.EnumerateArray())
+        {
+            if (!string.Equals(Value(item, "state"), "CHANGES_REQUESTED", StringComparison.OrdinalIgnoreCase) ||
+                Property(item, "path").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                Property(item, "line").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                Property(item, "originalLine").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                !DateTimeOffset.TryParse(Value(item, "submittedAt"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var submitted) ||
+                Value(item, "id") is not { Length: > 0 and <= 128 } id || id.Any(char.IsControl) ||
+                Value(item, "body") is not { Length: > 0 and <= 4096 } body || string.IsNullOrWhiteSpace(body))
+                continue;
+            if (!seen.Add(id) || findings.Count == maxFindings) return null; // do not silently omit a review
+            var normalized = body.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            normalized = string.Concat(normalized.Select(character =>
+                char.GetUnicodeCategory(character) == UnicodeCategory.Format ||
+                char.IsControl(character) && character is not ('\n' or '\t') ? '\uFFFD' : character));
+            findings.Add(new(id, normalized, submitted));
+        }
+        return findings.Count == 0 ? null : findings;
+    }
+
     internal static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
@@ -282,6 +314,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 {
                     HasObservedOpenState = string.Equals(Value(pr, "state"), "OPEN", StringComparison.OrdinalIgnoreCase),
                     ReviewVerdicts = ReadReviewVerdicts(Property(pr, "reviews")),
+                    BodyReviewFindings = ReadBodyReviewFindings(Property(pr, "reviews")),
                     HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,
                     HeadRepository = sourceRepo is not null && IsRepositoryName(sourceRepo) ? sourceRepo : null
                 });

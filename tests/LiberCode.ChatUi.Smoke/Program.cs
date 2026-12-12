@@ -1139,6 +1139,11 @@ if (only == "native-deferred-draft-owner")
     ChatControlChecks.T3NativeDeferredDraftOwner();
     return 0;
 }
+if (only == "native-pr-review-body-draft")
+{
+    ChatControlChecks.NativePrReviewBodyDraft();
+    return 0;
+}
 if (only == "native-pull-request-markdown")
 {
     ChatControlChecks.T3NativePullRequestMarkdown();

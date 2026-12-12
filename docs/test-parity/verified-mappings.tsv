@@ -1019,7 +1019,7 @@ c8fafd40f5c96b32	apps/web/src/components/pullRequest/pullRequestDetail.logic.tes
 93e890cd0a6fae50	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	309	gap_confirmed		无按组中任意成员匹配的 resolved/dismissed 筛选。
 6376f47e2371f873	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	375	gap_confirmed		无网页版 review 作为 annotation 注入。
 4f210981946a5326	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	395	gap_confirmed		无网页 review handoff body 限长状态机。
-f8dcce359ded4ba0	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	443	gap_confirmed		无仅正文无行号 review 附件。
+f8dcce359ded4ba0	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	443	partial_verified	native-pr-review-body-draft	原生 PR 将仅正文的已提交修改请求连同实际 URL 以不可信引用追加给当前未发送草稿，重复不再附加；未实现独立的结构化 reviewComments 附件。
 7bbd861b24ce23c7	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	483	gap_confirmed		无该 web PR 文案信任状态投影。
 14d38ab8b0ec11e3	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	510	gap_confirmed		无阅读者请求/所选行组合到编辑器。
 f66d503ffbaa0677	apps/web/src/components/pullRequest/pullRequestDetail.logic.test.ts	554	gap_confirmed		无按 remark 作者组的 web 交接投影。

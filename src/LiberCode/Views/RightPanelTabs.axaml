@@ -792,6 +792,11 @@
                             </Grid>
 
                             <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="24" />
+                            <Button x:Name="AddPrReviewBodyToDraftButton" Classes="ghost" HorizontalAlignment="Left"
+                                    Content="{local:UiString '将审阅意见加入草稿'}"
+                                    IsVisible="{Binding OffersBodyReviewDraft}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddPrReviewBodyToDraftCommand}"
+                                    CommandParameter="{Binding}" />
 
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
