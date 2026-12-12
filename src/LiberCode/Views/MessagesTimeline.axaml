@@ -444,7 +444,7 @@
                                                         AutomationProperties.Name="{local:UiString '回复这条消息'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ReplyMessageIcon" Width="14" Height="14" />
                                                 </Button>
-                                                <TextBlock Classes="muted" Text="{Binding AssistantTimestamp}" ToolTip.Tip="{Binding AssistantTimestampTooltip}"
+                                                <TextBlock Classes="muted" Text="{Binding AssistantMetadata}" ToolTip.Tip="{Binding AssistantMetadataTooltip}"
                                                            FontSize="11" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </StackPanel>

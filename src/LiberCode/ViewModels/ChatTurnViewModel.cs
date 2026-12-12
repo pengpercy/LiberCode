@@ -401,6 +401,13 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
     public string AssistantTimestamp => ChatMessageTime.Format(AssistantTimestampSource);
     public string AssistantTimestampTooltip => TimelineWorkText.TimestampTooltip(AssistantTimestampSource);
+    private long? ReplyContextTokens => Record.IsInherited ? null : ContextWindowTokens.Measured(Record.Execution);
+    public string AssistantMetadata => ReplyContextTokens is { } count
+        ? $"{AssistantTimestamp} · {UiText.T("上下文窗口")} {ContextWindowTokens.Format(count, UiText.UsageNumberCulture)} tokens"
+        : AssistantTimestamp;
+    public string AssistantMetadataTooltip => ReplyContextTokens is { } count
+        ? $"{AssistantTimestampTooltip} · {UiText.T("上下文窗口")} {count.ToString("N0", UiText.UsageNumberCulture)} tokens"
+        : AssistantTimestampTooltip;
     public TurnReplyReference? ReplyTo => Record.ReplyTo;
     public string WorkTimestamp => TimelineWorkText.Timestamp(Record.WorkLog?.StartedAt ?? Record.Timestamp);
     public string WorkedDuration
@@ -746,6 +753,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanForkResponse));
         OnPropertyChanged(nameof(AssistantTimestamp));
         OnPropertyChanged(nameof(AssistantTimestampTooltip));
+        OnPropertyChanged(nameof(AssistantMetadata));
+        OnPropertyChanged(nameof(AssistantMetadataTooltip));
         OnPropertyChanged(nameof(ReplyTo));
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
@@ -785,6 +794,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(UserMessageTimestampTooltip));
         OnPropertyChanged(nameof(AssistantTimestamp));
         OnPropertyChanged(nameof(AssistantTimestampTooltip));
+        OnPropertyChanged(nameof(AssistantMetadata));
+        OnPropertyChanged(nameof(AssistantMetadataTooltip));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(AssistantDisplayMarkdown));
         OnPropertyChanged(nameof(HasAssistantText));

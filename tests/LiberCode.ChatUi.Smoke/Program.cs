@@ -607,6 +607,11 @@ if (only == "native-claude-explicit-compact")
     ChatControlChecks.NativeClaudeResumeContextOwner(testCompact: true);
     return 0;
 }
+if (only == "native-context-tokens")
+{
+    ChatControlChecks.NativeContextTokens();
+    return 0;
+}
 if (only == "native-claude-resume-context-owner")
 {
     ChatControlChecks.NativeClaudeResumeContextOwner();
