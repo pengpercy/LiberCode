@@ -2266,3 +2266,9 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 编辑草稿备注	Edit draft note
 移除草稿备注	Remove draft note
 保存草稿备注	Save draft note
+Mermaid 图表	Mermaid diagram
+展开图表	Expand diagram
+关闭图表预览	Close diagram preview
+显示 Mermaid 源码	Show Mermaid source
+显示渲染后的图表	Show rendered diagram
+此图表语法暂不支持，仅显示源码。	This diagram syntax is not supported. Showing source only.

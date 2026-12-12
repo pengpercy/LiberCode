@@ -1,3 +1,4 @@
+using LiberCode.Core.Preview;
 using System.ComponentModel;
 using System.Collections.Specialized;
 using System.Diagnostics;
@@ -215,7 +216,7 @@ public partial class MessagesTimeline : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
-        CancelSqliteAttachmentPreview();
+        CancelOwnedAttachmentPreview();
         CancelConversationOpening();
         _follow.Open(null);
         ClearFindPlanReveal();
@@ -239,7 +240,7 @@ public partial class MessagesTimeline : UserControl
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
-            CancelSqliteAttachmentPreview();
+            CancelOwnedAttachmentPreview();
             CancelConversationOpening();
             ClearFindPlanReveal();
             _follow.Clear();
@@ -317,7 +318,7 @@ public partial class MessagesTimeline : UserControl
     {
         if (!_attachedView || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } root) return;
 
-        CancelSqliteAttachmentPreview();
+        CancelOwnedAttachmentPreview();
         _openingThreadId = threadId;
         _workspace?.DeferTimelineHistoryForOpening(threadId);
         var presentation = ++_conversationPresentation;
@@ -474,7 +475,7 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetThreadScroll(MainWindowViewModel workspace)
     {
-        CancelSqliteAttachmentPreview();
+        CancelOwnedAttachmentPreview();
         ClearFindPlanReveal();
         CancelFindNavigation();
         CancelScroll();
@@ -785,7 +786,8 @@ public partial class MessagesTimeline : UserControl
             return;
         button.Classes.Set("markdownAttachmentPreview", attachment.IsMarkdownPreviewCandidate);
         button.Classes.Set("sqliteAttachmentPreview", attachment.BlocksOriginalSqliteOpen);
-        if (attachment.IsMarkdownPreviewCandidate || attachment.BlocksOriginalSqliteOpen || attachment.Preview is null ||
+        button.Classes.Set("mermaidAttachmentPreview", attachment.BlocksOriginalMermaidOpen);
+        if (attachment.IsMarkdownPreviewCandidate || attachment.BlocksOriginalSqliteOpen || attachment.BlocksOriginalMermaidOpen || attachment.Preview is null ||
             attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null) return;
         ChatImageInteraction.Attach(button,
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
@@ -806,10 +808,16 @@ public partial class MessagesTimeline : UserControl
     private int _ownedAttachmentPreviewRequest;
     private CancellationTokenSource? _sqliteAttachmentRead;
     private SqliteAttachmentPreviewWindow? _sqliteAttachmentWindow;
+    private MermaidAttachmentPreviewWindow? _mermaidAttachmentWindow;
 
-    private void CancelSqliteAttachmentPreview()
+    private void CancelOwnedAttachmentPreview()
     {
         _sqliteAttachmentRead?.Cancel();
+        if (_mermaidAttachmentWindow is { } diagram)
+        {
+            _mermaidAttachmentWindow = null;
+            diagram.Close();
+        }
         if (_sqliteAttachmentWindow is { } preview)
         {
             _sqliteAttachmentWindow = null;
@@ -827,7 +835,7 @@ public partial class MessagesTimeline : UserControl
         {
             if (attachment.BlocksOriginalSqliteOpen)
             {
-                CancelSqliteAttachmentPreview();
+                CancelOwnedAttachmentPreview();
                 var request = ++_ownedAttachmentPreviewRequest;
                 var visit = _follow.Visit;
                 using var cancellation = new CancellationTokenSource();
@@ -858,6 +866,30 @@ public partial class MessagesTimeline : UserControl
                 {
                     if (ReferenceEquals(_sqliteAttachmentRead, cancellation)) _sqliteAttachmentRead = null;
                 }
+                return;
+            }
+            if (attachment.BlocksOriginalMermaidOpen)
+            {
+                if (_mermaidAttachmentWindow is { IsVisible: true }) return;
+                var request = ++_ownedAttachmentPreviewRequest;
+                var visit = _follow.Visit;
+                var payload = await Task.Run(() =>
+                {
+                    var text = attachment.ReadOwnedMermaid();
+                    return (Text: text, Graph: text is null ? null : ManagedMermaidFlowchart.Parse(text));
+                });
+                if (request != _ownedAttachmentPreviewRequest || !OwnsViewport(visit) || !owner.IsVisible ||
+                    !button.IsEffectivelyVisible || !ReferenceEquals(button.DataContext, attachment) || TopLevel.GetTopLevel(button) != owner)
+                    return;
+                if (payload.Text is not { } literal)
+                {
+                    _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
+                    return;
+                }
+                var preview = new MermaidAttachmentPreviewWindow(attachment.Name, literal, payload.Graph);
+                _mermaidAttachmentWindow = preview;
+                try { await preview.ShowDialog(owner); }
+                finally { if (ReferenceEquals(_mermaidAttachmentWindow, preview)) _mermaidAttachmentWindow = null; }
                 return;
             }
             if (attachment.IsMarkdownPreviewCandidate)

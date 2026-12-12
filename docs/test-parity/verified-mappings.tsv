@@ -892,7 +892,7 @@ c109b2bf38cdbc62	apps/web/src/components/files/AttachmentFilePreview.browser.tes
 550fe6fba3a78d0a	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	523	verified	ChatControlChecks.InspectorFileClipboard	实际 10,000 行在本机预览只显示一部分时仍完整复制，保留 CRLF/LF；拒绝同时间第二次复制，作用域换走则不写。
 1a0e5275ae37cdde	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	541	verified	ChatControlChecks.WorkspaceExtendedInspectorPreviews; T3DelimitedPreviewTests.BrowserStatusDimensionsExcludeHeaderAndCountBothColumns	真实按钮打开 T3 同样的两条 CSV 数据；状态显示 2 行 2 列（不含标题）和实际字节数。原生控件不用浏览器 role/worker。
 774c89147cd0b61e	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	555	platform_specific		未引入跨浏览器资产授权恢复；本机文件使用 scoped 路径。
-fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	607	gap_confirmed		发送后的 Mermaid 附件尚无首开加载及图/源切换的实控件。
+fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	607	verified	native-mermaid-attachment-preview	实际已发送的受控流程图附件首次打开可见节点与边；放大、关闭、源码与渲染切回均原生验证。不支持的 Mermaid 语法显示为文本，不运行脚本或连接网络。
 6fe5e3f8c3dfb771	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	638	verified	native-markdown-attachment-find	真实本地 Markdown 附件预览从工具栏焦点响应文件内查找，跨粗体边界匹配 1/2→2/2，Escape 移除渲染高亮并保留预览。
 397bcde0b836fa92	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	672	platform_specific		T3 嵌入 PDF 对象跨签名资产续期且随修订加载；本机只在验证后显式交给外部阅读器。
 30eb8a3a4f43c792	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	739	platform_specific		T3 嵌入活动 HTML 页保留加载及资产续签；本机不会把未信任的附件当活动网页重放。
