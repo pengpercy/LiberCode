@@ -1599,6 +1599,11 @@ if (only == "native-ui-language-choices")
     ChatControlChecks.T3NativeUiLanguageChoices();
     return 0;
 }
+if (only == "native-project-setting-round-trip")
+{
+    ChatControlChecks.NativeProjectSettingRoundTrip();
+    return 0;
+}
 if (only == "native-project-action-shortcut")
 {
     ChatControlChecks.NativeProjectActionShortcut();

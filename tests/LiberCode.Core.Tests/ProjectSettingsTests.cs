@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Xunit;
 using System.Diagnostics;
 using LiberCode.Contracts;
@@ -10,6 +11,40 @@ namespace LiberCode.Core.Tests;
 public sealed class ProjectSettingsTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("libercode-project-settings-").FullName;
+
+    [Fact]
+    public void FutureProjectOptionsRoundTripAsOpaqueTopLevelKeysOnly()
+    {
+        const string saved = """
+            {
+              "workspace":"local",
+              "actionApprovals":{"existing":"local-only"},
+              "addedByNewerServer":{"mode":"kept","disabledProviderInstances":["future"],
+                                    "actionApprovals":{"x":"unused"},"remoteHost":"not-a-host"},
+              "NewFlags":[null,true,9007199254740993],
+              "unset":null
+            }
+            """;
+        var updated = ProjectConfiguration.Read(saved) with { Workspace = "worktree" };
+        var reopened = ProjectConfiguration.Read(updated.Serialize());
+        Assert.Equal("worktree", reopened.Workspace);
+        Assert.Null(reopened.RemoteHost);
+        Assert.False(reopened.IsProviderDisabled("future"));
+        var approval = Assert.Single(reopened.ActionApprovals);
+        Assert.Equal("existing", approval.Key);
+        Assert.Equal("local-only", approval.Value);
+        using var before = JsonDocument.Parse(saved);
+        using var after = JsonDocument.Parse(reopened.Serialize());
+        foreach (var key in new[] { "addedByNewerServer", "NewFlags", "unset" })
+            Assert.True(JsonElement.DeepEquals(before.RootElement.GetProperty(key), after.RootElement.GetProperty(key)));
+        Assert.Single(after.RootElement.EnumerateObject(), pair => pair.Name == "workspace");
+    }
+
+    [Theory]
+    [InlineData("""{"future":true,"pinned":"not a boolean"}""")]
+    [InlineData("""{"pinned":true,"future":[""")]
+    public void MalformedProjectSettingsStillFallBackToDefaults(string malformed) =>
+        Assert.Equal(new ProjectConfiguration().Serialize(), ProjectConfiguration.Read(malformed).Serialize());
 
     [Theory]
     [InlineData("local", "worktree", "worktree", null, "local")]

@@ -54,6 +54,11 @@ public sealed record ProjectConfiguration
     public Dictionary<string, string> ActionApprovals { get; init; } = new(StringComparer.Ordinal);
     public Dictionary<string, string> LayoutApprovals { get; init; } = new(StringComparer.Ordinal);
 
+    // Local settings are replaced as a whole. Carry newer top-level options
+    // through record copies without interpreting them as actions or permissions.
+    [JsonInclude, JsonExtensionData]
+    internal Dictionary<string, JsonElement>? UnknownOptions { get; set; }
+
     public const string GlobalActionsKey = "project.actions";
     public const string DeviceThreadWorkspaceKey = "threads.default-workspace";
 
