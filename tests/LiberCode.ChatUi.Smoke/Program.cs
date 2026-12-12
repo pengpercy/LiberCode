@@ -1139,6 +1139,11 @@ if (only == "native-launcher-letter-case")
     ChatControlChecks.T3NativeLauncherLetterCase();
     return 0;
 }
+if (only == "native-timeline-history-prefetch")
+{
+    ChatControlChecks.T3NativeTimelineHistoryPrefetch();
+    return 0;
+}
 if (only == "native-citation-history-seek")
 {
     ChatControlChecks.T3NativeCitationHistorySeek();

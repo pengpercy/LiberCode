@@ -54,6 +54,7 @@ public partial class MessagesTimeline : UserControl
     private int[] _minimapRows = [];
     private long _rebuildMinimapVisit = -1;
     private long _syncVisit = -1;
+    private (long Visit, object Identity)? _earlierPrefetchRequest;
     private int _jumpRevision;
     private int _findNavigationRevision;
     private IDisposable? _findNavigationTimer;
@@ -569,10 +570,23 @@ public partial class MessagesTimeline : UserControl
             // A virtualization pass can acknowledge our last offset and change
             // the measured end in the same notification. Follow the new layout
             // before treating the notification as a passive offset echo.
-            if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
+            if (hadMeasuredTimeline && !passive && args.OffsetDelta.Y < 0 &&
+                _lastStablePosition is not null && _follow.Mode != TimelineFollowMode.AnchoringNewTurn &&
+                _workspace is { HasEarlierHistory: true, HasNewerHistory: false } && NearEarlierHistoryBoundary())
+            {
+                // Native virtualization reports an offset and new realized extent
+                // together. A measured upward departure inside the prefetch zone
+                // still belongs to this viewport, rather than to live-tail repair.
+                ApplyUserOffset();
+                QueueEarlierHistoryPrefetch();
+            }
+            else if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
                 ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
             else if (hadMeasuredTimeline && !passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
+            {
                 ApplyUserOffset();
+                if (args.OffsetDelta.Y > 0) _earlierPrefetchRequest = null;
+            }
             else if (!passive && layoutChanged && _follow.Mode == TimelineFollowMode.FreeScrolling)
                 RestoreFreeViewportAnchor();
         }
@@ -917,6 +931,64 @@ public partial class MessagesTimeline : UserControl
         args.Handled = true;
     }
 
+    private void QueueEarlierHistoryPrefetch()
+    {
+        var visit = _follow.Visit;
+        if (_earlierPrefetchRequest?.Visit == visit || !MayPrefetchEarlier(visit) ||
+            _workspace is not { } workspace || workspace.ActiveTurns.FirstOrDefault() is not { } leading)
+            return;
+
+        var identity = new object();
+        _earlierPrefetchRequest = (visit, identity);
+        var revision = _scrollRevision;
+        var requestedOffset = MessageScroll.Offset.Y;
+        // ScrollChanged can arrive during arrange. Project at most one page
+        // outside layout, and never apply it to a new thread or a moved boundary.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(_earlierPrefetchRequest?.Identity, identity)) return;
+            _earlierPrefetchRequest = null;
+            if (revision != _scrollRevision || MessageScroll.Offset.Y > requestedOffset + 0.5 || !MayPrefetchEarlier(visit) ||
+                !ReferenceEquals(workspace, _workspace) ||
+                !ReferenceEquals(leading, workspace.ActiveTurns.FirstOrDefault())) return;
+
+            var index = int.MaxValue;
+            var viewportY = 0.0;
+            foreach (var row in TurnList.GetRealizedContainers())
+            {
+                var candidate = TurnList.IndexFromContainer(row);
+                if (candidate < 0 || candidate >= workspace.ActiveTurns.Count || candidate >= index ||
+                    row.TranslatePoint(default, MessageScroll) is not { } location ||
+                    location.Y + row.Bounds.Height <= 0 || location.Y >= MessageScroll.Viewport.Height)
+                    continue;
+                index = candidate;
+                viewportY = location.Y;
+            }
+            if (index == int.MaxValue) return;
+            var anchor = RowKey(workspace.ActiveTurns[index]);
+            if (workspace.LoadEarlierHistory() > 0 && FindRowKey(anchor) is >= 0 and var newIndex)
+                JumpToIndex(newIndex, offset: viewportY, animate: false);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private bool MayPrefetchEarlier(long visit)
+    {
+        if (!OwnsViewport(visit) || _workspace is not { HasEarlierHistory: true, HasNewerHistory: false } || _scrollAnimating ||
+            _jumpIndex is not null || _workDisclosureAnchor is not null || _follow.Mode != TimelineFollowMode.FreeScrolling)
+            return false;
+        return NearEarlierHistoryBoundary();
+    }
+
+    private bool NearEarlierHistoryBoundary()
+    {
+        var maximum = MessageScroll.ScrollBarMaximum.Y;
+        var viewport = MessageScroll.Viewport.Height;
+        // Stay away from the top wall (where the manual button still works) and
+        // avoid prefetching on short timelines while still near the live end.
+        return viewport > 0 && maximum > 0 && MessageScroll.Offset.Y > 0 &&
+            MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
+    }
+
     private void LoadEarlierTurns(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: ChatTurnViewModel oldest } button || _workspace is not { } workspace)
@@ -946,6 +1018,7 @@ public partial class MessagesTimeline : UserControl
             (args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0 ||
             NestedScrollOwnsWheel(args.Source, args.Delta.Y)) return;
 
+        if (args.Delta.Y < 0) _earlierPrefetchRequest = null;
         // Precise trackpads already send a stream of small movements with native inertia.
         if (args.Delta.Y != Math.Truncate(args.Delta.Y) || DesktopWindowChrome.PrefersReducedMotion())
         {
@@ -1016,6 +1089,7 @@ public partial class MessagesTimeline : UserControl
         {
             _inputScrollTarget = null;
             ApplyUserOffset();
+            if (delta < 0) QueueEarlierHistoryPrefetch();
         });
         return true;
     }

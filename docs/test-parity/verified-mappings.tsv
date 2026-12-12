@@ -633,7 +633,7 @@ f2612bdae05d75bb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 f173aeb1a3c2a5c3	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1514	partial_verified	native timeline smoke and projection	原生单图打开与放大，不是同消息画廊。
 6ed732edbb72023f	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1555	gap_confirmed		无 .diff 文件评论选区引用。
 99bb237aa5983a18	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1586	gap_confirmed		无按非顺序时间戳分离投影间隙。
-a415044b8d293acb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1640	gap_confirmed		无网页靠近顶部预取。
+a415044b8d293acb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1640	verified	native-timeline-history-prefetch	原生本地对话首次打开不预取，用户向上滚到近顶而仍有正偏移时只预取一页旧消息并恢复可见锚点；离开最新窗口及向下手势不抢位。不声明远程流验证。
 7b73d5851b2bb836	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1685	gap_confirmed		无网页 detach gap 自动加载。
 40bca472aca67b35	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1760	partial_verified	native timeline smoke and projection	原生查找及展开配合，无跨线程 match 覆盖恢复位置矩阵。
 94e4ee5932f0be0b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1804	gap_confirmed		无网页压缩思考的数学扁平化。
