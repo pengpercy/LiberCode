@@ -34,6 +34,11 @@ if (only == "native-composer-fence-exit")
     ChatControlChecks.NativeComposerFenceExit();
     return 0;
 }
+if (only == "native-markdown-disclosure")
+{
+    ChatControlChecks.NativeMarkdownDisclosure();
+    return 0;
+}
 if (only == "native-markdown-table-html")
 {
     ChatControlChecks.NativeMarkdownTableHtml();

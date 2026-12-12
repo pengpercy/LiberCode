@@ -314,6 +314,9 @@ public sealed partial class MarkdownBody : ContentControl
                     break;
                 }
         }
+        if (_pendingDisclosureLine >= 0)
+            while (keep > 0 && _renderedBlocks[keep - 1].NextLine > _pendingDisclosureLine) keep--;
+        _pendingDisclosureLine = -1;
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
@@ -354,6 +357,12 @@ public sealed partial class MarkdownBody : ContentControl
                     card = quote;
                 }
                 body.Children.Add(card);
+            }
+            else if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
+                     TryReadDisclosure(lines, lineIndex, out var summary, out var disclosure, out var afterDisclosure))
+            {
+                body.Children.Add(BuildDisclosure(summary, disclosure));
+                lineIndex = afterDisclosure;
             }
             else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
             {
@@ -407,10 +416,14 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else
             {
+                if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
+                    lines.Length - lineIndex <= MaxDisclosureLines && _pendingDisclosureLine < 0)
+                    _pendingDisclosureLine = lineIndex;
                 var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
                        !IsFenceBlockStart(lines[lineIndex]) &&
+                       (InsideMarkdownDisclosure || !IsDisclosureStart(lines[lineIndex])) &&
                        !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
                        !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
