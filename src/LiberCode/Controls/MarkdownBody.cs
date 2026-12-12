@@ -196,6 +196,9 @@ public sealed partial class MarkdownBody : ContentControl
     // file chips, commands or images, even when ordinary chat would.
     internal bool InertAttachment { get; init; }
 
+    // Only the local Files editor provides an owner-bound mutation for a complete draft.
+    internal Func<int, bool, bool>? EditLocalTask { get; init; }
+
     internal int CountFindOccurrences()
     {
         EnsureRendered();
@@ -763,8 +766,10 @@ public sealed partial class MarkdownBody : ContentControl
         var levels = new List<(int Indent, int? Number)>();
         var items = new StackPanel { Spacing = 4 };
         var hasPriorBlock = false;
-        while (ReadNativeListItem(lines, ref index) is { } item)
+        while (index < lines.Length)
         {
+            var sourceRow = index;
+            if (ReadNativeListItem(lines, ref index) is not { } item) break;
             while (levels.Count > 0 && levels[^1].Indent > item.Indent)
                 levels.RemoveAt(levels.Count - 1);
             if (levels.Count == 0 || levels[^1].Indent < item.Indent)
@@ -782,17 +787,36 @@ public sealed partial class MarkdownBody : ContentControl
                 ColumnDefinitions = new ColumnDefinitions($"{markersWidth},*"),
                 Margin = new Thickness((levels.Count - 1) * 19, 0, 0, 0)
             };
-            var gutter = new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } };
-            if (item.TaskChecked is { } isChecked)
+            if (InertAttachment && Turn is null && EditLocalTask is { } edit && item.TaskChecked is { } checkedState &&
+                item.Blocks.Count > 0)
             {
-                gutter.Classes.Add("markdownTaskState");
-                gutter.Classes.Add(isChecked ? "markdownTaskChecked" : "markdownTaskUnchecked");
-                gutter[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(isChecked ? "SuccessBrush" : "DetailsBorderBrush");
-                AutomationProperties.SetName(gutter, UiText.IsEnglish
-                    ? isChecked ? "Completed task" : "Incomplete task"
-                    : isChecked ? "已完成任务" : "未完成任务");
+                var box = new CheckBox
+                {
+                    IsChecked = checkedState, MinHeight = 20, MinWidth = 20, Padding = new Thickness(0),
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                AutomationProperties.SetName(box, item.Blocks[0].Text);
+                box.Click += (_, _) =>
+                {
+                    if (!box.IsEffectivelyVisible || !box.IsEffectivelyEnabled || box.IsChecked is not { } done ||
+                        !edit(sourceRow, done)) box.IsChecked = checkedState;
+                };
+                row.Children.Add(box);
             }
-            row.Children.Add(gutter);
+            else
+            {
+                var gutter = new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } };
+                if (item.TaskChecked is { } isChecked)
+                {
+                    gutter.Classes.Add("markdownTaskState");
+                    gutter.Classes.Add(isChecked ? "markdownTaskChecked" : "markdownTaskUnchecked");
+                    gutter[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(isChecked ? "SuccessBrush" : "DetailsBorderBrush");
+                    AutomationProperties.SetName(gutter, UiText.IsEnglish
+                        ? isChecked ? "Completed task" : "Incomplete task"
+                        : isChecked ? "已完成任务" : "未完成任务");
+                }
+                row.Children.Add(gutter);
+            }
             var content = new StackPanel { Spacing = 5 };
             var firstItemBlock = true;
             foreach (var block in item.Blocks)

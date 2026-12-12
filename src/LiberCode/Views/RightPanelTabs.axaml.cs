@@ -34,6 +34,7 @@ public partial class RightPanelTabs : UserControl
                 _workspace.PropertyChanged -= WorkspaceChanged;
             }
             _workspace = DataContext as MainWindowViewModel;
+            RefreshInspectorMarkdown(reset: true);
             ResetInspectorSourceViewport();
             ResetInspectorEditorFind();
             if (_workspace is not null)
@@ -126,6 +127,11 @@ public partial class RightPanelTabs : UserControl
              _workspace?.IsInspectorTextEditing != true))
             ResetInspectorEditorFind();
 
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsInspectorTextEditing)
+            or nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject))
+            RefreshInspectorMarkdown(reset: true);
+        else if (args.PropertyName == nameof(MainWindowViewModel.InspectorTextDraft))
+            RefreshInspectorMarkdown(reset: false);
         ObserveInspectorEditUndo(args.PropertyName);
         if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
         ObserveInspectorSourceViewport(args.PropertyName);

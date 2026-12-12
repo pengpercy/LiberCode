@@ -1681,6 +1681,11 @@ if (only == "inspector-text-autosave")
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
     return 0;
 }
+if (only == "native-markdown-task-save")
+{
+    ChatControlChecks.NativeMarkdownTaskSave();
+    return 0;
+}
 if (only == "native-inspector-reload-undo")
 {
     ChatControlChecks.NativeInspectorReloadUndo();

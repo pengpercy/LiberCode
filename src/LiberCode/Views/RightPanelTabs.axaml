@@ -578,6 +578,11 @@
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
+                                <ToggleButton x:Name="InspectorMarkdownPreviewToggle" Classes="ghost tool" Width="24" Height="24"
+                                              ToolTip.Tip="{local:UiString '预览文件'}" AutomationProperties.Name="{local:UiString '预览文件'}"
+                                              IsVisible="False" Click="ToggleInspectorMarkdownPreview">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="WorkEyeIcon" />
+                                </ToggleButton>
                                 <Button Name="ReloadInspectorText" Classes="ghost tool" Width="24" Height="24"
                                         ToolTip.Tip="{local:UiString '从磁盘重新加载'}" AutomationProperties.Name="{local:UiString '从磁盘重新加载'}"
                                         Command="{Binding ReloadInspectorTextFromDiskCommand}" IsVisible="{Binding IsInspectorTextEditing}"
@@ -625,9 +630,13 @@
                             <TextBox x:Name="InspectorEditorFind" IsVisible="False"
                                      AutomationProperties.Name="{local:UiString '在文件中查找'}"
                                      PlaceholderText="{local:UiString '在文件中查找'}" KeyDown="HandleInspectorEditorFindKey" />
-                            <TextBox x:Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
-                                     MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
-                                     IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
+                            <Panel x:Name="InspectorSourceHost" IsVisible="False">
+                                <TextBox x:Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
+                                         MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
+                                         IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
+                            </Panel>
+                            <Border x:Name="InspectorMarkdownHost" IsVisible="False" Padding="12,10" MinHeight="190"
+                                    IsEnabled="{Binding !IsInspectorTextWriteLocked}" />
 
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"

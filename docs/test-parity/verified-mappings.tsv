@@ -914,7 +914,7 @@ f9209d1166004a97	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx
 ab38da9cf8e37687	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	453	verified	native-readonly-citation-center	真实原生只读源码引用聚焦可变换行高度的第 82 行，在已滑动视口和重建后均精确居中，原文件和权限不变。
 f3064ac13fd4b19f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	504	gap_confirmed		无网页虚拟编辑拖对象。
 e7d2e7b30b79b600	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	650	gap_confirmed		无把截断的 Markdown 异步扩充为全文网页流程。
-510c33ecee7a51e8	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	676	gap_confirmed		被动原生预览不写入 Markdown。
+510c33ecee7a51e8	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	676	partial_verified	native-markdown-task-save	原生本地可编辑完整 Markdown 的渲染预览可勾选并沿用原定时保存与冲突保护；未开放被动预览直接写入。
 3d020560e22dcf9c	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	699	gap_confirmed		无原生被动预览的 DOCX 修改生命周期。
 277bbcc4daeb419e	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	712	gap_confirmed		无网页 DOCX 中修订版本读写合同。
 0b5cfa87115e0977	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	725	gap_confirmed		无该浏览器签名资源内嵌。
