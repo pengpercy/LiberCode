@@ -1244,6 +1244,16 @@ if (only is "native-first-local-commit" or "native-selected-local-commit")
     ChatControlChecks.ThreadFirstLocalCommit(existingCommit: only == "native-selected-local-commit");
     return 0;
 }
+if (only == "native-diff-annotation-escape")
+{
+    ChatControlChecks.DiffHunks(annotationEscape: true);
+    return 0;
+}
+if (only == "native-diff-annotation-escape-from-cancel")
+{
+    ChatControlChecks.DiffHunks(annotationEscape: true, escapeFromCancel: true);
+    return 0;
+}
 if (only == "diff-hunks")
 {
     ChatControlChecks.DiffHunks();

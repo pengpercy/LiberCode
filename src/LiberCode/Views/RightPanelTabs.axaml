@@ -280,20 +280,23 @@
                                             <ItemsControl ItemsSource="{Binding Rows}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:DiffHunkRow">
-                                                        <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
+                                                        <Border x:Name="DiffHunkReviewRow" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
                                                             <StackPanel Spacing="5">
                                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                                                                     <CheckBox x:Name="DiffHunkCheckbox" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                               AutomationProperties.Name="{Binding Header}">
                                                                         <TextBlock Text="{Binding Header}" Classes="mono" FontSize="11.5" TextWrapping="Wrap"/>
                                                                     </CheckBox>
-                                                                    <ToggleButton Grid.Column="1" Classes="ghost" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
+                                                                    <ToggleButton x:Name="DiffHunkReviewToggle" Grid.Column="1" Classes="ghost"
+                                                                                  LostFocus="ClearDismissedDiffHunkReview" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
                                                                                   Content="{local:UiString '审查片段'}" />
                                                                 </Grid>
                                                                 <SelectableTextBlock Classes="mono" Text="{Binding Text}" FontSize="11.5" TextWrapping="Wrap" />
-                                                                <StackPanel Spacing="4" IsVisible="{Binding IsReviewOpen}">
+                                                                <StackPanel x:Name="DiffHunkReviewDraft" Spacing="4" IsVisible="{Binding IsReviewOpen}">
                                                                     <TextBox x:Name="DiffHunkReviewNote" Text="{Binding Note}" AcceptsReturn="True" MaxLength="4000"
                                                                              TextWrapping="Wrap" PlaceholderText="{local:UiString '撰写审查备注'}" />
+                                                                    <Button x:Name="CancelDiffHunkReviewButton" Classes="ghost"
+                                                                            Content="{local:UiString '取消'}" Click="CancelDiffHunkReview" />
                                                                     <Button x:Name="AddDiffHunkReviewButton" Classes="ghost" Content="{local:UiString '添加到对话草稿'}"
                                                                             IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsDiffHunkBusy}"
                                                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddDiffHunkReviewCommand}" CommandParameter="{Binding}" />

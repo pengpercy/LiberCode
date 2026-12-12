@@ -5100,7 +5100,7 @@ da02bf456493edb9	apps/mobile/src/features/pull-requests/pullRequestDiffComments.
 c5867c40db8470c5	apps/web/src/components/diffs/codeViewContextExpansion.browser.test.ts	29	gap_confirmed	-	Native unfolds loaded content only, no partial patch remote context reload.
 610d10fe206a9f1a	apps/web/src/components/diffs/useReviewFilePatches.browser.test.tsx	74	partial_verified	-	Native stable checkout scope/rows and error, no lazy patch open/retry rules.
 bac30ad92ba471b9	apps/web/src/components/diffs/AnnotatableCodeView.browser.test.tsx	142	partial_verified	-	Native exact patch fingerprint anchors, no selected-line provisional fetch honoring.
-3bf16b69c9cab3b2	apps/web/src/components/diffs/DiffCommentAnnotation.browser.test.tsx	8	gap_confirmed	-	No matching annotation Escape focus lifecycle.
+3bf16b69c9cab3b2	apps/web/src/components/diffs/DiffCommentAnnotation.browser.test.tsx	8	verified	native-diff-annotation-escape	实际原生窗口中从备注编辑或取消焦点按 Esc 仅取消备注并恢复原片段焦点；下一次才关闭，原草稿和 Git 不变。
 9ace0a4ff73acc66	apps/mobile/src/features/pull-requests/pullRequestDiffPages.test.ts	32	partial_verified	-	Native loaded snapshot refresh, no withheld-page merge/invalidation/explicit file replacement.
 83fbc4a162b9ed8a	apps/mobile/src/features/pull-requests/pullRequestDiffPages.test.ts	65	gap_confirmed	-	Native loaded snapshot refresh, no withheld-page merge/invalidation/explicit file replacement.
 93f8496fc38a1de5	apps/mobile/src/features/pull-requests/pullRequestDiffPages.test.ts	79	gap_confirmed	-	Native loaded snapshot refresh, no withheld-page merge/invalidation/explicit file replacement.

@@ -752,6 +752,9 @@ public partial class MainWindow : Window
 
         if (TryHandleConversationTitleRenameKey(args)) return;
 
+        if (!workspace.IsOverlayOpen && !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+            Inspector.RouteDiffHunkReviewEscape(args)) return;
+
         if (workspace.IsAddProjectOpen)
             return;
 
