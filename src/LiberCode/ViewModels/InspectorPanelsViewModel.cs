@@ -51,8 +51,9 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public bool OffersUnstagedHunks => !IsBinary && Status == "M" &&
         (IsNowExecutable is null || AddedLines > 0 || RemovedLines > 0) &&
         (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
-    public string AddedLabel => $"+{DisplayAddedLines}";
-    public string RemovedLabel => $"-{DisplayRemovedLines}";
+    internal bool LineCountsUnavailable { get; }
+    public string AddedLabel => LineCountsUnavailable ? "—" : $"+{DisplayAddedLines}";
+    public string RemovedLabel => LineCountsUnavailable ? "" : $"-{DisplayRemovedLines}";
     public string StatusIconKey => Status switch
     {
         "A" => "PlusIcon",
@@ -95,6 +96,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
+        LineCountsUnavailable = entry.LineCountsUnavailable;
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
         ReviewSourceRows = entry.Lines;
@@ -584,8 +586,13 @@ public sealed partial class MainWindowViewModel
                 }
                 IsDiffLoading = scanPending;
                 DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
-                DiffTotalAddedLabel = FormatDiffCount("+", frame.Entries.Sum(e => e.AddedLines));
-                DiffTotalRemovedLabel = FormatDiffCount("-", frame.Entries.Sum(e => e.RemovedLines));
+                // Non-empty totals are projected from the reconciled rows, including
+                // their known/unknown state and the current whitespace setting.
+                if (frame.Entries.Count == 0)
+                {
+                    DiffTotalAddedLabel = "+0";
+                    DiffTotalRemovedLabel = "-0";
+                }
                 // Tracked rows are readable, but only a completed scan releases
                 // file operations tied to the current full review snapshot.
                 if (!frame.IsIncomplete)
@@ -602,6 +609,8 @@ public sealed partial class MainWindowViewModel
                     status.Add(UiText.T("已达到未跟踪文件的显示上限，部分文件未显示。"));
                 if (frame.OmitsOversizedUntracked)
                     status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
+                if (frame.Entries.Any(entry => entry.LineCountsUnavailable))
+                    status.Add(UiText.T("部分未跟踪文件未读取，无法统计全部改动行数。"));
                 if (frame.OmitsDisplayedLines)
                     status.Add(UiText.T("差异预览已达到行数上限，显示的改动不完整。"));
                 if (status.Count == 0 && frame.Entries.Count == 0)

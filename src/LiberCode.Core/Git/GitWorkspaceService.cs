@@ -39,6 +39,7 @@ public sealed record GitFileDiffEntry(
     public bool? IsNowExecutable { get; init; }
     public bool IsBinary { get; init; }
     public bool OmitsDisplayedLines { get; init; }
+    public bool LineCountsUnavailable { get; init; }
 }
 
 public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry> Entries, bool OmitsOversizedUntracked)
@@ -675,6 +676,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                 }
                 var lines = new List<GitFileDiffLine>();
                 var added = 0;
+                // A path discovered by ls-files is not evidence of an empty file.
+                var unread = true;
                 try
                 {
                     var fi = new FileInfo(full);
@@ -686,6 +689,7 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                     if (fi.Exists && fi.Length <= 256 * 1024)
                     {
                         var text = await File.ReadAllTextAsync(full, ct);
+                        unread = false;
                         if (!text.Contains('\0'))
                         {
                             var split = text.ReplaceLineEndings("\n").Split('\n');
@@ -700,7 +704,7 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                 }
                 catch { }
                 entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines)
-                    { PathIsWorkingDirectoryRelative = true, OmitsDisplayedLines = added > 200 });
+                    { PathIsWorkingDirectoryRelative = true, OmitsDisplayedLines = added > 200, LineCountsUnavailable = unread });
             }
         }
 

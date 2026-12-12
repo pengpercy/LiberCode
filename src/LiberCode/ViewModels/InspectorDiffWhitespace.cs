@@ -16,6 +16,12 @@ public sealed partial class MainWindowViewModel
     {
         foreach (var row in InspectorDiffFiles) row.IgnoreWhitespaceInPreview = IgnoreDiffWhitespace;
         if (InspectorDiffFiles.Count == 0 && DiffTotalAddedLabel.Length == 0) return;
+        if (InspectorDiffFiles.Any(row => row.LineCountsUnavailable))
+        {
+            DiffTotalAddedLabel = "—";
+            DiffTotalRemovedLabel = "";
+            return;
+        }
         DiffTotalAddedLabel = FormatDiffCount("+", InspectorDiffFiles.Sum(row => row.DisplayAddedLines));
         DiffTotalRemovedLabel = FormatDiffCount("-", InspectorDiffFiles.Sum(row => row.DisplayRemovedLines));
     }

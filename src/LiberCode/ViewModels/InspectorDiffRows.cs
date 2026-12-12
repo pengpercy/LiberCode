@@ -215,6 +215,7 @@ public sealed partial class MainWindowViewModel
         string? checkoutRoot, string? baselineObject, string? versionPath)
     {
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
+            row.LineCountsUnavailable != entry.LineCountsUnavailable ||
             row.IsNowExecutable != entry.IsNowExecutable || row.BaselineObject != baselineObject ||
             !ProjectWorkspace.PathComparer.Equals(row.FullVersionPath, versionPath) ||
             !ProjectWorkspace.PathComparer.Equals(row.CheckoutRoot, checkoutRoot) ||

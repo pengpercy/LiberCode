@@ -4,12 +4,19 @@ namespace LiberCode.Core.Git;
 
 /// <summary>A pre-order display row. Only leaves carry the source identity; paths are never lookup keys.</summary>
 public sealed record ChangedFileNode<T>(string Name, string Path, int Depth, long Added, long Removed, T? File)
-    where T : class;
+    where T : class
+{
+    public bool LineCountsUnavailable { get; init; }
+}
 
 public static class ChangedFileTree
 {
     public static IReadOnlyList<ChangedFileNode<T>> Build<T>(
-        IEnumerable<(string Path, int Added, int Removed, T File)> files) where T : class
+        IEnumerable<(string Path, int Added, int Removed, T File)> files) where T : class =>
+        Build(files, null);
+
+    public static IReadOnlyList<ChangedFileNode<T>> Build<T>(
+        IEnumerable<(string Path, int Added, int Removed, T File)> files, Func<T, bool>? countsUnavailable) where T : class
     {
         var root = new Node<T>("");
         foreach (var (path, added, removed, file) in files)
@@ -17,16 +24,18 @@ public static class ChangedFileTree
             var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0) continue;
             var parent = root;
+            var unread = countsUnavailable?.Invoke(file) == true;
             for (var i = 0; i < parts.Length - 1; i++)
             {
                 if (!parent.Folders.TryGetValue(parts[i], out var folder))
                     parent.Folders.Add(parts[i], folder = new(parts[i]));
+                folder.LineCountsUnavailable |= unread;
                 folder.Added += added;
                 folder.Removed += removed;
                 parent = folder;
             }
             // Keep duplicates and case variants distinct, even under identical display captions.
-            parent.Leaves.Add(new(parts[^1], file) { Added = added, Removed = removed });
+            parent.Leaves.Add(new(parts[^1], file) { Added = added, Removed = removed, LineCountsUnavailable = unread });
         }
 
         var result = new List<ChangedFileNode<T>>();
@@ -47,7 +56,8 @@ public static class ChangedFileTree
                 name = string.Join('/', parts);
             }
             var path = item.Parent.Length == 0 ? name : item.Parent + "/" + name;
-            result.Add(new(name, path, item.Depth, node.Added, node.Removed, node.File));
+            result.Add(new(name, path, item.Depth, node.Added, node.Removed, node.File)
+                { LineCountsUnavailable = node.LineCountsUnavailable });
             if (node.File is null) PushChildren(node, path, item.Depth + 1);
         }
         return result;
@@ -67,6 +77,7 @@ public static class ChangedFileTree
         internal readonly string Name = name;
         internal readonly T? File = file;
         internal long Added, Removed;
+        internal bool LineCountsUnavailable;
         internal readonly Dictionary<string, Node<T>> Folders = new(StringComparer.Ordinal);
         internal readonly List<Node<T>> Leaves = [];
     }

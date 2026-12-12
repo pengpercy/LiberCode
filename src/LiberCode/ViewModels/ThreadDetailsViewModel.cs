@@ -328,6 +328,7 @@ public sealed partial class MainWindowViewModel
                 ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var cleanAhead = diffs.Count == 0 &&
                 await _gitWorkspace.IsCleanAheadForPushAsync(root, branch, trackingBranch, timeout.Token);
+            var missingCounts = diffs.Any(d => d.LineCountsUnavailable);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
             var canUpdateWorktree = !detached && await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
@@ -343,8 +344,8 @@ public sealed partial class MainWindowViewModel
                     ApplyDetailsPublicationActions(trackingBranch, diffs.Count > 0, cleanAhead);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
                 }
-                DetailsAddedLabel = $"+{added:N0}";
-                DetailsRemovedLabel = $"-{removed:N0}";
+                DetailsAddedLabel = missingCounts ? UiText.T("统计不全") : $"+{added:N0}";
+                DetailsRemovedLabel = missingCounts ? "" : $"-{removed:N0}";
             });
 
             if (detached) return;

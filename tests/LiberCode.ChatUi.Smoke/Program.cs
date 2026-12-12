@@ -1684,6 +1684,11 @@ if (only == "project-action-role-transfer")
     ChatControlChecks.ProjectActionRoleTransfer();
     return 0;
 }
+if (only == "native-unread-diff-stats")
+{
+    ChatControlChecks.NativeUnreadDiffStats();
+    return 0;
+}
 if (only == "native-diff-unavailable-not-clean")
 {
     ChatControlChecks.DiffUnavailableNotClean();
