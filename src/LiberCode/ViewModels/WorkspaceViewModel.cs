@@ -795,7 +795,15 @@ public sealed partial class MainWindowViewModel
         finally { _selectingSidebarRow = wasSelectingSidebarRow; }
         CloseOverlay();
         if (!fromSidebar && !sameThread && ActiveThread?.ThreadId == thread.ThreadId)
+        {
+            // Only a committed route can widen the project scope. A mount, a
+            // repeated selection or a filtered search must not erase a preference.
+            // Rebuild before requesting the scroll: the row does not exist yet.
+            if (current is not null && !IsSearchingThreads && !HasSidebarTagScope &&
+                !IsProjectInSidebarScope(current.ProjectId) && IsAvailableLocalThread(current))
+                ClearProjectFilter();
             SidebarRouteRevealRequested?.Invoke(thread.ThreadId);
+        }
     }
 
     [RelayCommand]

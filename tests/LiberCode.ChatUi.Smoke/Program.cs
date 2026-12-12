@@ -1304,6 +1304,11 @@ if (only == "native-update-no-offer")
     ChatControlChecks.T3NativeUpdateNoOffer();
     return 0;
 }
+if (only == "native-scoped-route-reveal")
+{
+    ChatControlChecks.NativeScopedRouteReveal();
+    return 0;
+}
 if (only == "native-sidebar-in-place-reveal")
 {
     ChatControlChecks.T3NativeSidebarInPlaceReveal();

@@ -529,7 +529,7 @@ a36e541f6a040167	apps/web/src/components/Sidebar.logic.test.ts	454	partial_verif
 81bce5d86fd15ff5	apps/web/src/components/Sidebar.logic.test.ts	750	gap_confirmed		无上游 section marker 的拖放边界。
 acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed		无离线分数排序键协调。
 30ce1917e9636fc8	apps/web/src/components/Sidebar.logic.test.ts	874	gap_confirmed		无跨机器匹配分数键的离线保留。
-27264ad4a3d371a4	apps/web/src/components/Sidebar.logic.test.ts	897	gap_confirmed		选择他项不会自动放宽用户已设范围。
+27264ad4a3d371a4	apps/web/src/components/Sidebar.logic.test.ts	897	verified	native-scoped-route-reveal	点击实际会话链接时，若目标仅被当前项目范围隐藏，放宽该范围并显示、选中确切行；已有草稿和其它筛选保持，不误选同名项目。
 9fc622c387d0e025	apps/web/src/components/Sidebar.logic.test.ts	913	partial_verified	sidebar-tag-goal; WorkspaceViewModel	按项目和 checkout 精确显示；不是 keep-empty 文件夹规则。
 909b5b14906d96d4	apps/web/src/components/Sidebar.logic.test.ts	969	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机一直走选择器，多个可选、排除归档。
 8054a19a128e6c7c	apps/web/src/components/Sidebar.logic.test.ts	984	verified	sidebar-tag-goal	单项目显示范围决定选择器默认，不切换当前会话也不创建线程。
