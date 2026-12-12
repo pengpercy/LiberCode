@@ -32,8 +32,20 @@ public sealed partial class MainWindowViewModel
 
     private IReadOnlyList<GitRemoteBranchChoice> _detailsRemoteBranches = [];
     private string? _detailsRemoteBranchesCheckout;
-    public IReadOnlyList<GitRemoteBranchChoice> VisibleDetailsRemoteBranches => _detailsRemoteBranches
-        .Where(choice => choice.Label.Contains(DetailsBranchSearch.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+    public IReadOnlyList<GitRemoteBranchChoice> VisibleDetailsRemoteBranches
+    {
+        get
+        {
+            if (_detailsRemoteBranches.Count == 0) return [];
+            var localNames = DetailsBranches.ToHashSet(StringComparer.Ordinal);
+            var query = DetailsBranchSearch.Trim();
+            return _detailsRemoteBranches.Where(choice =>
+                // Only the exact origin counterpart is redundant. Git refs are
+                // case-sensitive and another remote remains a different choice.
+                (choice.Remote != "origin" || !localNames.Contains(choice.Branch)) &&
+                choice.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
     public bool HasVisibleDetailsRemoteBranches => VisibleDetailsRemoteBranches.Count != 0;
 
     private void SetDetailsRemoteBranches(string? checkout, IReadOnlyList<GitRemoteBranchChoice> choices)
@@ -417,6 +429,8 @@ public sealed partial class MainWindowViewModel
         DetailsBranches.Clear();
         foreach (var candidate in branches) DetailsBranches.Add(candidate);
         OnPropertyChanged(nameof(VisibleDetailsBranches));
+        OnPropertyChanged(nameof(VisibleDetailsRemoteBranches));
+        OnPropertyChanged(nameof(HasVisibleDetailsRemoteBranches));
     }
 
     private static string? DescribeShipping(GitShippingBranchSnapshot snapshot, bool exactMergedTip)

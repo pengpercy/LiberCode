@@ -12,7 +12,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeRemoteBranchSwitch()
+    internal static void NativeRemoteBranchSwitch(bool duplicatePickerOnly = false)
     {
         var root = Directory.CreateTempSubdirectory("libercode-remote-branch-switch-");
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -60,6 +60,55 @@ internal static partial class ChatControlChecks
             var flyout = (Flyout)picker.Flyout!;
             var content = (StackPanel)flyout.Content!;
 
+            if (duplicatePickerOnly)
+            {
+                typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(vm.Settings, null);
+                Git("branch", "review/demo", head);
+                Git("update-ref", "refs/remotes/origin/review/demo", head);
+                Git("update-ref", "refs/remotes/upstream/review/demo", head);
+                Git("update-ref", "refs/remotes/origin/review/remote-only", head);
+                // Case-only differences live in distinct refs/heads and refs/remotes directories.
+                Git("branch", "review/Casing", head);
+                Git("update-ref", "refs/remotes/origin/review/casing", head);
+                var refs = Git("for-each-ref", "--format=%(refname):%(objectname)");
+                var initialIndex = File.ReadAllBytes(index);
+
+                flyout.ShowAt(picker);
+                Wait(() => HasVisibleChoice("review/demo") && HasVisibleChoice("upstream/review/demo") &&
+                    HasVisibleChoice("origin/review/remote-only") && HasVisibleChoice("review/Casing") &&
+                    HasVisibleChoice("origin/review/casing"),
+                    "the native menu renders the actual local, other-remote, case-variant and remote-only choices together");
+                Require(!HasVisibleChoice("origin/review/demo"),
+                    "the native menu hides only the exact origin counterpart of an existing local branch");
+
+                var search = content.GetVisualDescendants().OfType<TextBox>().Single();
+                search.Text = "origin/review/demo";
+                Wait(() => vm.DetailsBranchSearch == "origin/review/demo" &&
+                    !HasVisibleChoice("upstream/review/demo") && !HasVisibleChoice("origin/review/remote-only"),
+                    "the actual search text filters the visible picker rows");
+                Require(!HasVisibleChoice("origin/review/demo"),
+                    "search does not resurrect the deduplicated origin choice");
+                search.Text = "origin/review/casing";
+                Wait(() => HasVisibleChoice("origin/review/casing"),
+                    "search still finds the independent remote ref whose local counterpart differs by case");
+
+                flyout.Hide();
+                Wait(() => !flyout.IsOpen, "the previous branch picker closes");
+                Git("branch", "-D", "review/demo");
+                flyout.ShowAt(picker);
+                Wait(() => HasVisibleChoice("origin/review/demo") && !HasVisibleChoice("review/demo"),
+                    "the same origin branch reappears as a remote-only option after an independent local ref deletion");
+                var after = Git("for-each-ref", "--format=%(refname):%(objectname)");
+                Require(refs.Split('\n').Where(line => !line.StartsWith("refs/heads/review/demo:", StringComparison.Ordinal))
+                        .SequenceEqual(after.Split('\n')) && Git("symbolic-ref", "HEAD") == "refs/heads/main" &&
+                        Git("rev-parse", "HEAD") == head && File.ReadAllText(readme) == "Uncommitted work\n" &&
+                        initialIndex.SequenceEqual(File.ReadAllBytes(index)) && !File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")),
+                    "picker presentation never rewrites checkout, refs, uncommitted bytes, or index");
+                return;
+            }
+
+
             foreach (var existingTracking in new[] { "", "refs/remotes/origin/feature" })
             {
                 if (existingTracking.Length != 0)
@@ -105,6 +154,9 @@ internal static partial class ChatControlChecks
             OpenChoice("upstream/new-topic", remote: true);
             Wait(() => vm.DetailsBranchName == "new-topic", "the previously created same-tracking branch can be selected again");
             Require(Git("rev-parse", "HEAD") == ahead, "same-tracking selection preserves legitimate local-only commits");
+
+            bool HasVisibleChoice(string label) => content.GetVisualDescendants().OfType<Button>()
+                .Any(button => button.IsEffectivelyVisible && button.Content is string text && text == label);
 
             void OpenChoice(string label, bool remote)
             {

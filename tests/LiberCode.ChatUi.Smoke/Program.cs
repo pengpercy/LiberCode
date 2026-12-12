@@ -412,6 +412,11 @@ if (only == "native-inspector-find-routing")
     ChatControlChecks.NativeInspectorFindRouting();
     return 0;
 }
+if (only == "native-origin-branch-deduplication")
+{
+    ChatControlChecks.NativeRemoteBranchSwitch(duplicatePickerOnly: true);
+    return 0;
+}
 if (only == "native-remote-branch-switch")
 {
     ChatControlChecks.NativeRemoteBranchSwitch();
