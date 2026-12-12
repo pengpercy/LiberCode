@@ -650,6 +650,7 @@ public sealed partial class MarkdownBody : ContentControl
                 visibleCells[column] = text;
                 text.CopyTableCsv = () => CopyTable(false);
                 text.CopyTableForChat = () => CopyTable(true);
+                text.CopyTableHtml = CopyHtml;
                 text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
                 else if (row > 0) text.SelectionSeparator = "\n";
@@ -667,6 +668,23 @@ public sealed partial class MarkdownBody : ContentControl
                 Grid.SetRow(cell, row);
                 table.Children.Add(cell);
             }
+        }
+
+        async Task CopyHtml()
+        {
+            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard) return;
+            copying = true;
+            try
+            {
+                var (html, plain) = MarkdownTableHtml.Serialize(tableRows.Select(row =>
+                    row.Select(cell => cell.IsVisible ? cell.VisibleMarkdownCellText() : "")), separators);
+                await WriteHtmlTableClipboardAsync(clipboard, html, plain);
+            }
+            catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or NotSupportedException or IOException)
+            {
+                // Clipboard access is best effort; do not log table content.
+            }
+            finally { copying = false; }
         }
 
         async Task CopyTable(bool forChat)
