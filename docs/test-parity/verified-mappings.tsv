@@ -1254,7 +1254,7 @@ a9c2a2bb776be4f1	apps/web/src/components/ui/toast.browser.test.tsx	16	partial_ve
 841cbffcdc2e5ce1	apps/web/src/components/ui/tooltip.browser.test.tsx	27	gap_confirmed	-	原生文件提示的路径为不可选择文本；独立复制菜单不是提示内三击全选。
 412fa1bc03440ffb	apps/web/src/components/ui/tooltip.browser.test.tsx	50	gap_confirmed	-	原生控件提示不区分鼠标与键盘滚动，也没有共享 ScrollDismissArea。
 69e2e21203395586	apps/web/src/components/ui/tooltip.browser.test.tsx	90	partial_verified	WorkspaceSidebar.axaml.cs; ThreadHoverCard.cs	原生已有父级会话悬停卡和嵌套动作提示；不具备网页共享提供器所有权或跳过退出的事件验证。
-ef7ad80f78ef9342	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	6	gap_confirmed	-	首次打开加载，不跟踪外部定义变更和草稿冲突。
+ef7ad80f78ef9342	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	6	verified	native-workflow-conflict	两真实原生窗口间的定义变更：干净编辑器跟随，脏稿留存并阻止覆盖，自己的保存不报冲突。真实 SQLite 原子比较拒绝旧写入；不执行工作流。
 d9919cafc1dfe1a8	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	29	gap_confirmed	-	以保存按钮为入口，缺少对应工作流编辑器快捷键。
 9e6df343442fd6af	apps/web/src/composer-block-shortcuts.test.ts	94	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 7e45172b6e3baddb	apps/web/src/composer-block-shortcuts.test.ts	102	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。

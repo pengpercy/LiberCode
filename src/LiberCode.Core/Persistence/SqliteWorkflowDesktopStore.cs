@@ -54,6 +54,18 @@ public sealed class SqliteWorkflowDesktopStore
             """, ("$text", definition));
     }
 
+    // A missing definition and an existing definition need distinct guards:
+    // neither a concurrent first save nor a deleted row may be overwritten.
+    public bool TrySaveDefinition(string? baseline, string definition)
+    {
+        RequirePlan(definition);
+        return baseline is null
+            ? Write("INSERT INTO workflow_editor(id,definition) VALUES(1,$text) ON CONFLICT(id) DO NOTHING",
+                ("$text", definition)) == 1
+            : Write("UPDATE workflow_editor SET definition=$text WHERE id=1 AND definition=$baseline",
+                ("$text", definition), ("$baseline", baseline)) == 1;
+    }
+
     public Guid BeginRun(string definition)
     {
         RequirePlan(definition);

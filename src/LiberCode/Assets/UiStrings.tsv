@@ -1892,6 +1892,8 @@ SSH PTY 不可用：需要已登记的设备、有效工作目录及本机 PTY �
 请先取消运行，或等待运行结束。	Cancel the run first or wait for it to finish.
 最近运行	Recent runs
 工作流已保存。	Workflow saved.
+放弃草稿并重新加载	Discard draft and reload
+工作流已在其他窗口更改。已保留当前草稿，请先复制需要保留的内容。	The workflow changed in another window. Your draft is intact. Copy any edits you want to keep before reloading.
 检查以下顺序，再确认本地运行。预览不会执行步骤。	Review the order, then confirm the local run. Preview never executes steps.
 正在运行本地工作流…	Running local workflow…
 无法保存本地工作流或运行记录。请检查数据库后重试。	Could not save the local workflow or its run log. Check the database and try again.
