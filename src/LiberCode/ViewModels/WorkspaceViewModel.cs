@@ -576,11 +576,19 @@ public sealed partial class MainWindowViewModel
         // workspace. Preserve its history without naming it as a new target.
         var current = CurrentProject is { IsArchived: false, Id: not "default-workspace" } viewed ? viewed : null;
         var available = AvailableProjects.Where(project => project.Id != "default-workspace");
-        var scoped = _projectFilter is [var projectId] ? available.FirstOrDefault(project => project.Id == projectId) : null;
-        // Preselect the existing visible scope without switching chats or
-        // creating a thread. Keep an exact viewed checkout of the same group.
-        return scoped is null ? current ?? available.FirstOrDefault()
-            : current is not null && current.GroupKey == scoped.GroupKey ? current : scoped;
+        if (IsScratchDraft) return current;
+        // On a cold start the sidebar may not have built its rows yet.
+        var scope = SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable);
+        if (scope is [var projectId] && available.FirstOrDefault(project => project.Id == projectId) is { } scoped)
+            return current is not null && current.GroupKey == scoped.GroupKey ? current : scoped;
+        if (current is not null) return current;
+        var visible = scope.Length == 0 ? available : available.Where(project => scope.Contains(project.Id, StringComparer.Ordinal));
+        if (LastLocalStartProject(visible, includeScratch: scope.Length == 0) is { } remembered) return remembered;
+        // Retain the normal first choice when eligible. Narrowing a multi-project
+        // scope must not silently promote a different remote target.
+        var fallback = available.FirstOrDefault();
+        return scope.Length == 0 || fallback is not null && scope.Contains(fallback.Id, StringComparer.Ordinal)
+            ? fallback : visible.FirstOrDefault(project => !project.IsRemote);
     }
 
     internal bool CanOpenPaletteDraft(ProjectOption project) => !IsOverlayOpen && !_creatingThread &&
@@ -737,6 +745,12 @@ public sealed partial class MainWindowViewModel
 
     private void OpenProjectDraft(ProjectOption project)
     {
+        DisplayProjectDraft(project);
+        RememberLocalStartProject(project);
+    }
+
+    private void DisplayProjectDraft(ProjectOption project)
+    {
         var previous = ComposerContextId;
         DraftProject = project;
         if (ActiveThread is not null)
@@ -780,6 +794,7 @@ public sealed partial class MainWindowViewModel
         return SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == thread.ThreadId, () =>
         {
             SelectThread(thread, fromSidebar);
+            RememberLocalStartProject(CurrentProject);
             return true;
         });
     }
@@ -1333,7 +1348,7 @@ public sealed partial class MainWindowViewModel
             // A fresh desktop has no checkout and no thread yet. Never create
             // a session or give the provider the process working directory.
             var project = PreferredNewThreadProject();
-            if (project?.IsRemote != true) _ = OpenConversationStartForAsync(project);
+            if (project?.IsRemote != true) _ = OpenConversationStartForAsync(project, remember: false);
         }
         Settings.SelectedProject = AvailableProjects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId)
             ?? AvailableProjects.FirstOrDefault();

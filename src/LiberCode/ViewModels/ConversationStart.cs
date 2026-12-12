@@ -13,6 +13,53 @@ public sealed partial class MainWindowViewModel
     private const string ScratchLocationKey = "project.location:" + ScratchProjectId;
     private const string ScratchTokenKey = "desktop.scratch-directory-id";
 
+    // A local hint, not authority to create a project or open a directory.
+    // The project registration and scratch ownership remain the source of truth.
+    private const string LastLocalStartProjectKey = "desktop.new-conversation.local-project";
+
+    private bool IsRegisteredStartProject(SqliteOrchestrationEngine store, ProjectOption project)
+    {
+        // Another window may have removed, moved or archived this checkout
+        // since its project picker was built. Never displace a valid hint with it.
+        if (project.IsArchived || project.IsRemote || project.Id == "default-workspace" ||
+            string.IsNullOrEmpty(project.Location) || !Projects.Contains(project)) return false;
+        var settings = ProjectConfiguration.Read(store.ReadSetting(ProjectConfiguration.SettingKey(project.Id)));
+        if (settings.Archived || !string.IsNullOrEmpty(settings.RemoteHost)) return false;
+        return project.Id == ScratchProjectId ? IsOwnedScratchProject(project) :
+            ProjectWorkspace.PathComparer.Equals(store.ReadSetting("project.location:" + project.Id), project.Location);
+    }
+
+    private void RememberLocalStartProject(ProjectOption? project)
+    {
+        if (PersistentEngine is not { } store || project is null) return;
+        try
+        {
+            if (store.ReadSetting(LastLocalStartProjectKey) != project.Id && IsRegisteredStartProject(store, project))
+                store.WriteSetting(LastLocalStartProjectKey, project.Id);
+        }
+        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+        {
+            // Navigation has committed. A failed preference write must not roll it back.
+            System.Diagnostics.Trace.TraceWarning("Could not remember the local project: {0}", ex.GetType().Name);
+        }
+    }
+
+    private ProjectOption? LastLocalStartProject(IEnumerable<ProjectOption> visible, bool includeScratch)
+    {
+        if (PersistentEngine is not { } store) return null;
+        try
+        {
+            if (store.ReadSetting(LastLocalStartProjectKey) is not { Length: > 0 } id) return null;
+            if (id == ScratchProjectId && !includeScratch) return null;
+            var match = (id == ScratchProjectId ? Projects : visible).FirstOrDefault(project => project.Id == id);
+            return match is not null && IsRegisteredStartProject(store, match) ? match : null;
+        }
+        catch (Exception ex) when (ex is DbException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public bool IsScratchDraft => IsProjectDraftOpen && DraftProject?.Id == ScratchProjectId;
     public bool IsNamedProjectDraft => IsProjectDraftOpen && !IsScratchDraft;
     public bool CanStartScratch => IsNamedProjectDraft && PersistentEngine is not null && DraftProject?.IsRemote == false;
@@ -33,7 +80,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task OpenConversationStartAsync() => OpenConversationStartForAsync(PreferredNewThreadProject());
 
-    internal Task<bool> OpenConversationStartForAsync(ProjectOption? project)
+    internal Task<bool> OpenConversationStartForAsync(ProjectOption? project, bool remember = true)
     {
         if (_creatingThread || IsRecordingVoice || ComposerImportInProgress() || IsSavingCurrentComposerQueue)
             return Task.FromResult(false);
@@ -66,7 +113,8 @@ public sealed partial class MainWindowViewModel
                         MoveProjectComposerDraft(target);
                         if (DraftProject != target) return false;
                     }
-                    else OpenProjectDraft(target);
+                    else if (remember) OpenProjectDraft(target);
+                    else DisplayProjectDraft(target);
                     RefreshSidebarProjectDraftRows();
                     if (IsRightPanelMaximized) IsRightPanelMaximized = false;
                     return true;
