@@ -566,7 +566,7 @@ f6a48551e7c6ad66	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	4
 73034996a78a1bcd	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	565	gap_confirmed	-	没有绑定原进程的分块粘贴。
 40cf95a7fb74bf18	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	587	partial_verified	T3NativeTerminalHiddenProjection	隐藏保留同一个终端视图和内存输出，不覆盖可写进程及分块粘贴。
 25af6699fb668092	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	662	partial_verified	T3NativeTerminalHiddenProjection	保留原生网格和历史，未同等处理重连错误去重。
-a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	719	gap_confirmed	-	没有 Ctrl+C 用于取消分块粘贴且抑制过时错误。
+a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	719	partial_verified	native-cancel-large-plain-paste; NativeStartupInputGateTests	真实 Linux raw PTY 的大段普通粘贴可取消剩余和旧 Enter，保持启动期输入保护。未覆盖上游服务器的立即中止和发送元数据。
 462901b2672c6676	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	772	gap_confirmed	-	没有重新连接代数丢弃旧分块与重新接受中断。
 1fdf8403fe3a58f2	apps/web/src/components/backgroundThreadAnnouncement.test.ts	52	gap_confirmed	-	当前的无障碍活动区不监听后台会话。
 17eee9c66f89a996	apps/web/src/components/backgroundThreadAnnouncement.test.ts	72	gap_confirmed	-	原生没有按后台运行去重的播报。

@@ -277,6 +277,11 @@ if (only == "native-sidebar-layout")
     ChatControlChecks.T3NativeSidebarLayout();
     return 0;
 }
+if (only == "native-cancel-large-plain-paste")
+{
+    ChatControlChecks.NativeCancelLargePlainPaste();
+    return 0;
+}
 if (only == "native-cancel-writing-bracketed-paste")
 {
     ChatControlChecks.NativeCancelWritingBracketedPaste();

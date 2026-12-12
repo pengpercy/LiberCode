@@ -623,7 +623,8 @@ public sealed class TerminalCanvas : Control
             var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
             if (target.ScreenBuffer.BracketedPasteMode)
                 await target.SendBracketedPasteAsync(normalized, cancellation);
-            else
+            else if (!await target.TrySendLargePlainPasteAsync(normalized, cancellation) &&
+                _inputAttachment.IsCurrent(owner) && !cancellation.IsCancellationRequested)
                 target.SendText(normalized);
         });
     }
