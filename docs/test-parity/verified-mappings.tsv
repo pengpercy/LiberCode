@@ -1462,7 +1462,7 @@ bc0a1d7cc86b1d1d	apps/web/src/keybindings.test.ts	346	gap_confirmed		没有按 w
 3c007432dba66c90	apps/web/src/keybindings.test.ts	444	verified	T3WebShortcutNativeTests	Option 下物理字母的合成输入与上游一致。
 3a04efd3e3e72f4a	apps/web/src/keybindings.test.ts	455	verified	T3WebShortcutNativeTests	合成非拉丁输入按物理字母匹配。
 f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNativeTests	不同的实际拉丁字母优先于物理键。
-4599c42ba7408289	apps/web/src/keybindings.test.ts	484	gap_confirmed		没有富文本选择与侧栏 Mod+B 仲裁。
+4599c42ba7408289	apps/web/src/keybindings.test.ts	484	verified	native-sidebar-toggle-shortcut	真实原生窗口中，输入框光标无选区时可用 Mod+B 折叠和恢复侧栏，保留焦点、宽度和草稿；有选区或额外修饰键不劫持。
 2a65ba3150cb8813	apps/web/src/keybindings.test.ts	492	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+B 传控制字符，不包含无焦点侧栏。
 975732b2f7c7ab9e	apps/web/src/keybindings.test.ts	508	gap_confirmed		没有 macOS 聚焦终端 Cmd+B 保留侧栏动作。
 19ce0922a5c93e95	apps/web/src/keybindings.test.ts	519	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生 Composer 输入法和发送守卫，不含网页矩阵。

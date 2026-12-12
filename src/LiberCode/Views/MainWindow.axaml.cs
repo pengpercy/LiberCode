@@ -82,6 +82,7 @@ public partial class MainWindow : Window
     private long _paneAnimationStart;
     private bool _paneFramePending;
     private bool _paneAnimating;
+    private Key? _heldSidebarToggle;
 
     private readonly record struct PaneLayout(double Left, double Right, double InspectorHeader,
         double Details, double Terminal, double TerminalInset)
@@ -113,8 +114,13 @@ public partial class MainWindow : Window
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
+            if (args.Key == _heldSidebarToggle || IsSidebarPrimaryKey(args.Key)) _heldSidebarToggle = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        Deactivated += (_, _) => Sidebar.SetSidebarShortcutBadges(false);
+        Deactivated += (_, _) =>
+        {
+            _heldSidebarToggle = null;
+            Sidebar.SetSidebarShortcutBadges(false);
+        };
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, CancelTerminalFocusForComposerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -880,8 +886,26 @@ public partial class MainWindow : Window
             var composingText = args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
                 input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true;
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
-            if (args.Handled || terminalFocused || composingText || !Sidebar.IsEffectivelyVisible ||
+            if (args.Handled || terminalFocused || composingText ||
                 Sidebar.IsSearchFocused || workspace.IsSettingsOpen || workspace.IsThreadFindOpen) return;
+
+            // Configured picker and project chords already had first refusal.
+            // A text selection belongs to the editor; do not hide its host.
+            // Check before visibility so the same chord can reopen the sidebar.
+            if (WorkspaceShortcutKeys.MatchesPrimary(args, "b"))
+            {
+                if (workspace.IsOverlayOpen || workspace.IsComposerMenuOpen || workspace.IsSearchingThreads ||
+                    DetailsPopup.IsOpen || _commandPalette is { IsVisible: true } || _sidebarResizeActive ||
+                    input is not null && !ChatComposer.HasCollapsedMessageCaret ||
+                    origin is SelectableTextBlock selected && selected.SelectionStart != selected.SelectionEnd)
+                    return;
+                args.Handled = true;
+                if (_heldSidebarToggle is not null) return;
+                _heldSidebarToggle = args.Key;
+                workspace.ToggleSidebarCommand.Execute(null);
+                return;
+            }
+            if (!Sidebar.IsEffectivelyVisible) return;
             var rows = workspace.VisibleSidebarNavigation();
             int index;
             if (args.KeyModifiers == modifier && (int)args.Key >= (int)Key.D1 && (int)args.Key <= (int)Key.D9)

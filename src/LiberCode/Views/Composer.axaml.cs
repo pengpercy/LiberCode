@@ -42,6 +42,9 @@ public partial class Composer : UserControl
 
     internal void FocusEditor() => MessageInput.Focus();
 
+    internal bool HasCollapsedMessageCaret =>
+        MessageInput.IsKeyboardFocusWithin && MessageInput.SelectionStart == MessageInput.SelectionEnd;
+
     internal bool TryFocusEditorPreservingSelection() =>
         MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled && MessageInput.Focus();
     internal void FocusModelEffort()

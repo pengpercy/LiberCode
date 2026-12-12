@@ -337,6 +337,11 @@ if (only == "native-diff-disclosure")
     ChatControlChecks.T3NativeDiffDisclosure();
     return 0;
 }
+if (only == "native-sidebar-toggle-shortcut")
+{
+    ChatControlChecks.NativeSidebarShortcut();
+    return 0;
+}
 if (only == "native-sidebar-layout")
 {
     ChatControlChecks.T3NativeSidebarLayout();
