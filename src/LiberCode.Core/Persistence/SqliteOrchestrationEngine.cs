@@ -326,6 +326,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         }
         cmd.CommandText = LocalIssueLinkSchema;
         cmd.ExecuteNonQuery();
+        cmd.CommandText = SidebarArchiveIdentitySchema;
+        cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_drafts') WHERE name = 'reply_turn_id';";
         if (Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture) == 0)
         {
@@ -524,32 +526,35 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             using var conn = OpenConnection();
             using var tx = conn.BeginTransaction();
             foreach (var (id, state) in states)
-            {
-                using var cmd = conn.CreateCommand();
-                cmd.Transaction = tx;
-                cmd.CommandText = """
-                    INSERT INTO thread_ui_state (thread_id, is_pinned, is_settled, is_archived, snoozed_until,
-                        auto_settle, sort_index, branch, worktree_path, settled_at)
-                    VALUES ($id, $pinned, $settled, $archived, $snoozed, $auto, $sort, $branch, $worktree, $settledAt)
-                    ON CONFLICT(thread_id) DO UPDATE SET is_pinned = excluded.is_pinned,
-                        is_settled = excluded.is_settled, is_archived = excluded.is_archived,
-                        snoozed_until = excluded.snoozed_until, auto_settle = excluded.auto_settle,
-                        sort_index = excluded.sort_index, branch = excluded.branch, worktree_path = excluded.worktree_path, settled_at = excluded.settled_at;
-                    """;
-                cmd.Parameters.AddWithValue("$id", id);
-                cmd.Parameters.AddWithValue("$pinned", state.IsPinned);
-                cmd.Parameters.AddWithValue("$settled", state.IsSettled);
-                cmd.Parameters.AddWithValue("$archived", state.IsArchived);
-                cmd.Parameters.AddWithValue("$snoozed", (object?)state.SnoozedUntil?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$auto", state.AutoSettleEnabled);
-                cmd.Parameters.AddWithValue("$sort", (object?)state.SortIndex ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$branch", (object?)state.Branch ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$worktree", (object?)state.WorktreePath ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("$settledAt", (object?)state.PersistableSettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
-                cmd.ExecuteNonQuery();
-            }
+                WriteThreadUiState(conn, tx, id, state);
             tx.Commit();
         }
+    }
+
+    private static void WriteThreadUiState(SqliteConnection conn, SqliteTransaction tx, string id, ThreadUiState state)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO thread_ui_state (thread_id, is_pinned, is_settled, is_archived, snoozed_until,
+                auto_settle, sort_index, branch, worktree_path, settled_at)
+            VALUES ($id, $pinned, $settled, $archived, $snoozed, $auto, $sort, $branch, $worktree, $settledAt)
+            ON CONFLICT(thread_id) DO UPDATE SET is_pinned = excluded.is_pinned,
+                is_settled = excluded.is_settled, is_archived = excluded.is_archived,
+                snoozed_until = excluded.snoozed_until, auto_settle = excluded.auto_settle,
+                sort_index = excluded.sort_index, branch = excluded.branch, worktree_path = excluded.worktree_path, settled_at = excluded.settled_at;
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$pinned", state.IsPinned);
+        cmd.Parameters.AddWithValue("$settled", state.IsSettled);
+        cmd.Parameters.AddWithValue("$archived", state.IsArchived);
+        cmd.Parameters.AddWithValue("$snoozed", (object?)state.SnoozedUntil?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$auto", state.AutoSettleEnabled);
+        cmd.Parameters.AddWithValue("$sort", (object?)state.SortIndex ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$branch", (object?)state.Branch ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$worktree", (object?)state.WorktreePath ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$settledAt", (object?)state.PersistableSettledAt?.ToString("O", CultureInfo.InvariantCulture) ?? DBNull.Value);
+        cmd.ExecuteNonQuery();
     }
 
     public void RenameThread(string threadId, string title)

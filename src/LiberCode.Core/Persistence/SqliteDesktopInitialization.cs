@@ -8,7 +8,7 @@ public sealed partial class SqliteOrchestrationEngine
     private const string InitializationReceiptKey = "storage.desktop-initialization";
     // Bump this revision when adding a startup repair or a derived-index refresh
     // without changing the public database schema version.
-    private const int InitializationRevision = 9;
+    private const int InitializationRevision = 10;
 
     private static string ReadInitializationStamp(SqliteCommand command)
     {
@@ -37,6 +37,15 @@ public sealed partial class SqliteOrchestrationEngine
 
     private static bool HasCompleteDesktopInitialization(SqliteCommand command)
     {
+        // An initialization with a matching receipt from another additive
+        // upgrade need not yet have the archive transition triggers.
+        command.CommandText = """
+            SELECT COUNT(*) FROM sqlite_schema
+            WHERE (type = 'table' AND name = 'sidebar_thread_archive_tokens')
+               OR (type = 'trigger' AND name IN (
+                    'sidebar_archive_token_insert', 'sidebar_archive_token_transition', 'sidebar_archive_token_delete'));
+            """;
+        if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 4) return false;
         // A crash after the schema transaction but before WAL setup must still
         // take the existing repair path.
         command.CommandText = "PRAGMA journal_mode;";

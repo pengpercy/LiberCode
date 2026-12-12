@@ -217,7 +217,7 @@ public sealed class ComposerReviewDraftReferenceTests : IDisposable
         using var reopened = new SqliteOrchestrationEngine(Database);
         Assert.Equal(version, Scalar("PRAGMA user_version;"));
         Assert.Equal(1L, Scalar("SELECT count(*) FROM sqlite_schema WHERE name='composer_review_draft_references';"));
-        Assert.StartsWith("9:", Assert.IsType<string>(Scalar(
+        Assert.StartsWith("10:", Assert.IsType<string>(Scalar(
             "SELECT value FROM app_settings WHERE key='storage.desktop-initialization';")));
         Assert.Equal("keep this draft", Scalar("SELECT body FROM composer_drafts;"));
     }

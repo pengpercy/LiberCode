@@ -265,6 +265,10 @@ Esc 关闭	Esc to close
 项目设置	Project settings
 删除	Delete
 归档所选会话？	Archive selected conversations?
+会话已归档	Conversation archived
+无法撤销归档，请重试。	Could not undo the archive. Try again.
+撤销归档	Undo archive
+关闭归档提示	Dismiss archive notice
 删除会话？	Delete conversation?
 删除 {0} 个会话？	Delete {0} conversations?
 会话及其消息将被永久删除，无法撤销。	The conversation history will be permanently deleted. This cannot be undone.

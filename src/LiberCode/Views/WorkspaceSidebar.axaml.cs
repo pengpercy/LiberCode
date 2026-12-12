@@ -786,9 +786,9 @@ public partial class WorkspaceSidebar : UserControl
 
     private async void ConfirmArchive(IReadOnlyList<ThreadRecord> threads)
     {
-        if (TopLevel.GetTopLevel(this) is Window owner &&
-            await PreviewDialog.ConfirmAsync(owner, "归档所选会话？", "归档"))
-            Workspace?.RemoveThreads(threads, archive: true);
+        if (TopLevel.GetTopLevel(this) is Window owner && Workspace is { } workspace &&
+            await PreviewDialog.ConfirmAsync(owner, "归档所选会话？", "归档") && ReferenceEquals(Workspace, workspace))
+            workspace.ArchiveSidebarThreads(threads);
     }
 
     private async void ConfirmDeletion(MainWindowViewModel workspace, Button invoker, IReadOnlyList<ThreadRecord> threads)

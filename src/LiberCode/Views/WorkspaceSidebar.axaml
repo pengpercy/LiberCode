@@ -456,19 +456,37 @@
                 </local:AnimatedDisclosure>
             </StackPanel>
 
-            <Button x:Name="HostPressureButton" Grid.Row="3" IsVisible="False"
-                    Classes="ghost hostPressure" HorizontalAlignment="Stretch"
-                    Margin="10,4,10,7" Padding="7,4" Click="OpenHostPressure"
-                    BorderThickness="1" BorderBrush="{DynamicResource WarningBrush}"
-                    Background="{DynamicResource WarningSurfaceBrush}">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                    <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.4"
-                          Stroke="{DynamicResource WarningBrush}"
-                          Data="M7,1.5 L13,12 H1 Z M7,5 V8 M7,9.5 V10.5" />
-                    <TextBlock x:Name="HostPressureLabel" Grid.Column="1" FontSize="12"
-                               Foreground="{DynamicResource WarningBrush}" TextTrimming="CharacterEllipsis" />
-                </Grid>
-            </Button>
+            <StackPanel Grid.Row="3">
+                <Border HorizontalAlignment="Stretch" Margin="10,3,10,7" Padding="8,4"
+                        Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="5"
+                        IsVisible="{Binding HasSidebarArchiveUndo}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                        <TextBlock Text="{Binding SidebarArchiveNotice}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" x:Name="SidebarUndoArchive" Classes="soft tool"
+                                Content="{local:UiString '撤销归档'}" AutomationProperties.Name="{local:UiString '撤销归档'}"
+                                Command="{Binding UndoSidebarArchiveCommand}"/>
+                        <Button Grid.Column="2" Classes="ghost tool" Command="{Binding DismissSidebarArchiveUndoCommand}"
+                                AutomationProperties.Name="{local:UiString '关闭归档提示'}">
+                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <Button x:Name="HostPressureButton" IsVisible="False"
+                        Classes="ghost hostPressure" HorizontalAlignment="Stretch"
+                        Margin="10,4,10,7" Padding="7,4" Click="OpenHostPressure"
+                        BorderThickness="1" BorderBrush="{DynamicResource WarningBrush}"
+                        Background="{DynamicResource WarningSurfaceBrush}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                        <Path Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.4"
+                              Stroke="{DynamicResource WarningBrush}"
+                              Data="M7,1.5 L13,12 H1 Z M7,5 V8 M7,9.5 V10.5" />
+                        <TextBlock x:Name="HostPressureLabel" Grid.Column="1" FontSize="12"
+                                   Foreground="{DynamicResource WarningBrush}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Button>
+            </StackPanel>
 
             <Border Grid.Row="4" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="8,0,7,0">
                 <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">

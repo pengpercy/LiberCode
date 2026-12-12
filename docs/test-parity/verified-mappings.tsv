@@ -1437,7 +1437,7 @@ b24b62ef821b98b5	apps/web/src/hooks/useThreadActions.permissions.test.ts	339	par
 ecec464654a07d3f	apps/web/src/hooks/useThreadActions.permissions.test.ts	480	gap_confirmed	-	原生无远程遗漏子代理族谱加载成功或失败后的共享回收确认。
 16cdc21c4c845b8a	apps/web/src/hooks/useThreadActions.permissions.test.ts	504	gap_confirmed	-	原生无共享普通分叉导致保留对应工作树的删除决策分支。
 7e5d7d0a31c2ce2a	apps/web/src/hooks/useThreadActions.undo.test.ts	141	gap_confirmed	-	置顶会清取消稍后提醒，没有先后反向次序。
-16af3f3b2109bf71	apps/web/src/hooks/useThreadActions.undo.test.ts	163	gap_confirmed	-	无归档撤销通知和按需返回路由。
+16af3f3b2109bf71	apps/web/src/hooks/useThreadActions.undo.test.ts	163	verified	native-sidebar-archive-undo; SidebarArchiveIdentityTests	实际原生侧栏归档后一次撤销，持久化还原同一会话和草稿；等目标重新列出才返回，其他选择不被抢回。归档身份令牌防止跨窗撤销较新的归档。此行不声明浏览器 shell 流或远程运行验证。
 b0c5d9e17f4e1b1c	apps/web/src/hooks/useThreadActions.undo.test.ts	207	gap_confirmed	-	没有归档时监听替换草稿路由。
 d3c99a4ee07f0ebb	apps/web/src/hooks/useThreadActions.undo.test.ts	233	gap_confirmed	-	本地删除选择不是缺失路由监听和清理。
 3003c794f895bd6a	apps/web/src/hooks/useThreadActions.undo.test.ts	252	gap_confirmed	-	没有动作完成后回退原置顶和稍后提醒。
