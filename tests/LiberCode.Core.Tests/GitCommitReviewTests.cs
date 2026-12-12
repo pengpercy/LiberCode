@@ -140,6 +140,100 @@ public sealed class GitCommitReviewTests : IDisposable
         Assert.Null(await service.ReadCommitReviewAsync(_repo.FullName, root, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task OwnsImmutableGitlinkRevisionsWithoutOpeningTheDirtySubmodule()
+    {
+        await InitializeAsync();
+        var root = _repo.FullName;
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var token = cancellation.Token;
+        var childOrigin = Directory.CreateTempSubdirectory("libercode-commit-gitlink-origin-");
+        const string relative = "module with space";
+        var child = Path.Combine(root, relative);
+        try
+        {
+            await InChild(childOrigin.FullName, "init", "-qb", "main");
+            await File.WriteAllTextAsync(Path.Combine(childOrigin.FullName, "sub.txt"), "first sibling\n", token);
+            await InChild(childOrigin.FullName, "add", "sub.txt");
+            await InChild(childOrigin.FullName, "commit", "-qm", "first child");
+            var oldOid = await InChild(childOrigin.FullName, "rev-parse", "HEAD");
+            await File.WriteAllTextAsync(Path.Combine(root, "readme.txt"), "root\n", token);
+            await CommitAsync("root");
+            await RunGit("file", "submodule", "add", "--", new Uri(childOrigin.FullName).AbsoluteUri, relative);
+            await CommitAsync("base link");
+            var parent = await Git("rev-parse", "HEAD");
+
+            var childText = Path.Combine(child, "sub.txt");
+            await File.WriteAllTextAsync(childText, "second sibling\n", token);
+            await InChild(child, "add", "sub.txt");
+            await InChild(child, "commit", "-qm", "second child");
+            var newOid = await InChild(child, "rev-parse", "HEAD");
+            await Git("add", "--", relative);
+            await File.WriteAllTextAsync(childText, "private dirty child\n", token);
+            var service = new GitWorkspaceService();
+            var worktree = await service.GetWorkspaceFileDiffSnapshotAsync(root, token);
+            Assert.True(worktree.IsAvailable);
+            var mutableLink = Assert.Single(worktree.Entries, entry => entry.RelativePath == relative);
+            // Reflect this property only in the mutable witness, so the exact old source can compile;
+            // immutable kind and both concrete Gitlink OIDs below are the actual intended red.
+            Assert.Null(typeof(GitFileDiffEntry).GetProperty("GitLinkRevisions")?.GetValue(mutableLink));
+            await Git("commit", "-qm", "advance pin");
+            var selected = await Git("rev-parse", "HEAD");
+            await File.WriteAllTextAsync(Path.Combine(root, "readme.txt"), "different working HEAD\n", token);
+            await Git("add", "readme.txt");
+            await Git("commit", "-qm", "different HEAD");
+            var currentHead = await Git("rev-parse", "HEAD");
+            var index = Path.Combine(root, ".git", "index");
+            var indexBytes = await File.ReadAllBytesAsync(index, token);
+
+            var immutable = Assert.IsType<GitCommitReview>(await service.ReadCommitReviewAsync(root, selected, token));
+            Assert.Equal((parent, selected), (immutable.Base, immutable.Head));
+            var link = Assert.Single(immutable.Files, entry => entry.RelativePath == relative);
+            Assert.True(link.IsGitLink);
+            AssertGitLinkOid(link, "OldObject", oldOid);
+            AssertGitLinkOid(link, "NewObject", newOid);
+            // Immutable review uses the exact same OIDs even if a repository
+            // normally prefers showing child history rather than short metadata.
+            await Git("config", "diff.submodule", "log");
+            var configured = Assert.IsType<GitCommitReview>(await service.ReadCommitReviewAsync(root, selected, token));
+            var configuredLink = Assert.Single(configured.Files, entry => entry.RelativePath == relative);
+            Assert.True(configuredLink.IsGitLink);
+            AssertGitLinkOid(configuredLink, "OldObject", oldOid);
+            AssertGitLinkOid(configuredLink, "NewObject", newOid);
+            var picked = Assert.IsType<GitCommitFileReview>(await service.ReadCommitReviewFileAsync(root, immutable, link, token));
+            Assert.Null(picked.Versions);
+            Assert.Contains("-Subproject commit " + oldOid, picked.Patch, StringComparison.Ordinal);
+            Assert.Contains("+Subproject commit " + newOid, picked.Patch, StringComparison.Ordinal);
+            Assert.DoesNotContain("private dirty child", picked.Patch, StringComparison.Ordinal);
+            Assert.DoesNotContain("second sibling", picked.Patch, StringComparison.Ordinal);
+            Assert.Equal("private dirty child\n", await File.ReadAllTextAsync(childText, token));
+            Assert.Equal(currentHead, await Git("rev-parse", "HEAD"));
+            Assert.Equal(indexBytes, await File.ReadAllBytesAsync(index, token));
+        }
+        finally { childOrigin.Delete(recursive: true); }
+
+        async Task<string> InChild(string workingDirectory, params string[] args)
+        {
+            var result = await ProjectMachine.Local.RunAsync(workingDirectory, "git",
+                ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "commit.gpgsign=false", "-c", "core.hooksPath=fixture-no-hooks", .. args], token,
+                environment: new Dictionary<string, string>
+                {
+                    ["GIT_CONFIG_NOSYSTEM"] = "1", ["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null",
+                    ["GIT_ALLOW_PROTOCOL"] = ""
+                });
+            Assert.True(result.ExitCode == 0, result.StdErr);
+            return result.StdOut.TrimEnd('\r', '\n');
+        }
+
+        static void AssertGitLinkOid(GitFileDiffEntry entry, string property, string expected)
+        {
+            var revisions = typeof(GitFileDiffEntry).GetProperty("GitLinkRevisions")?.GetValue(entry);
+            Assert.NotNull(revisions);
+            Assert.Equal(expected, revisions.GetType().GetProperty(property)?.GetValue(revisions));
+        }
+    }
+
     private static Task<GitCommitReview?> ReadDeferred(GitWorkspaceService service, string cwd, string head)
     {
         var method = typeof(GitWorkspaceService).GetMethod("ReadCommitReviewMetadataAsync", [typeof(string), typeof(string), typeof(CancellationToken)]);

@@ -21,6 +21,9 @@ public sealed record GitChangedFile(string Status, string RelativePath, int Adde
 
 public sealed record GitFileDiffLine(string LineNumber, string Marker, string Content);
 
+/// <summary>Immutable Gitlink object IDs from two pinned trees, never from a working tree probe.</summary>
+public sealed record GitDiffGitLinkRevisions(string? OldObject, string? NewObject);
+
 public sealed record GitFileDiffEntry(
     string Status,
     string RelativePath,
@@ -30,6 +33,7 @@ public sealed record GitFileDiffEntry(
 {
     public bool PathIsWorkingDirectoryRelative { get; init; }
     public bool IsGitLink { get; init; }
+    public GitDiffGitLinkRevisions? GitLinkRevisions { get; init; }
     // The source of a rename is display metadata only, never a preview route.
     public string? PreviousPath { get; init; }
     public bool? IsNowExecutable { get; init; }
