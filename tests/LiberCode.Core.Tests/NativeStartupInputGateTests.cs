@@ -73,6 +73,46 @@ public sealed class NativeStartupInputGateTests
     }
 
     [Fact]
+    public async Task ARevokedPasteCannotPublishReadinessFromALateRawReply()
+    {
+        using var lifetime = new CancellationTokenSource();
+        using var owner = new CancellationTokenSource();
+        var fixture = new InputFixture(lifetime.Token);
+        var retired = fixture.Gate.CanStartOwnedChunkPasteAsync(owner.Token).AsTask();
+        var staleReply = await fixture.NextProbeAsync();
+        owner.Cancel();
+        fixture.Gate.DiscardPending();
+        staleReply.TrySetResult(NativePtyInputMode.Noncanonical);
+        Assert.False(await retired.WaitAsync(TimeSpan.FromSeconds(3)));
+
+        var fresh = fixture.Gate.CanStartOwnedChunkPasteAsync(CancellationToken.None).AsTask();
+        (await fixture.NextProbeAsync()).SetResult(NativePtyInputMode.Noncanonical);
+        Assert.True(await fresh.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.True(await fixture.Gate.CanStartOwnedChunkPasteAsync(CancellationToken.None));
+        Assert.False(fixture.Probes.Reader.TryRead(out _));
+        Assert.Empty(fixture.Written);
+    }
+
+    [Fact]
+    public async Task OwnedPasteCannotJumpAheadOfAnIndependentlyHeldStartupWrite()
+    {
+        using var lifetime = new CancellationTokenSource();
+        var fixture = new InputFixture(lifetime.Token);
+        var readiness = fixture.Gate.CanStartOwnedChunkPasteAsync(CancellationToken.None).AsTask();
+        var readyProbe = await fixture.NextProbeAsync();
+        var firstLine = new string('x', 5000) + "\r";
+        var held = fixture.Send(firstLine);
+        var startupProbe = await fixture.NextProbeAsync();
+        readyProbe.SetResult(NativePtyInputMode.Noncanonical);
+        Assert.False(await readiness.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.False(await fixture.Gate.CanStartOwnedChunkPasteAsync(CancellationToken.None));
+        Assert.False(fixture.Probes.Reader.TryRead(out _));
+        startupProbe.SetResult(NativePtyInputMode.Noncanonical);
+        Assert.Equal(TerminalUserInputResult.Written, await held.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal([firstLine], fixture.Written.ToArray());
+    }
+
+    [Fact]
     public void CanonicalThresholdIsPerLineAndMeasuredInUtf8Bytes()
     {
         var line = new string('x', 4095);

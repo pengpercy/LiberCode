@@ -73,6 +73,32 @@ internal sealed class NativeStartupInputGate(
         }
     }
 
+    // Chunked clipboard input may use the established native writer, but
+    // must not bypass an earlier startup submission or revive a retired owner.
+    internal async ValueTask<bool> CanStartOwnedChunkPasteAsync(CancellationToken attachment)
+    {
+        bool Unavailable() => attachment.IsCancellationRequested || lifetime.IsCancellationRequested ||
+            _worker || _held.Count != 0;
+        int generation;
+        lock (_gate)
+        {
+            if (Unavailable()) return false;
+            if (_sawRaw) return true;
+            generation = _generation;
+        }
+
+        using var probeLifetime = CancellationTokenSource.CreateLinkedTokenSource(attachment, lifetime);
+        if (await ReadModeAsync(probeLifetime.Token).ConfigureAwait(false) != NativePtyInputMode.Noncanonical)
+            return false;
+
+        lock (_gate)
+        {
+            if (Unavailable() || generation != _generation) return false;
+            Volatile.Write(ref _sawRaw, true);
+            return true;
+        }
+    }
+
     internal void DiscardPending()
     {
         lock (_gate)

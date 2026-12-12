@@ -62,7 +62,9 @@ public partial class MainWindow : Window
     private const double TerminalHeaderExtent = 0;
     private const double PaneAnimationMilliseconds = 220;
     private double _sidebarWidth = 256;
-    private double _inspectorWidth = 540;
+    private const double DefaultInspectorWidth = 540;
+    private double _inspectorWidth = DefaultInspectorWidth;
+    private bool _inspectorWidthIsCustom;
     private double _dragWidth;
     private double _terminalHeight = 220;
     private double _resizeStartX;
@@ -171,6 +173,9 @@ public partial class MainWindow : Window
             _drawerFocusByThread.Clear();
             _drawerFocusThread = workspace?.ActiveThread?.ThreadId;
             ++_drawerFocusRevision;
+            var savedInspectorWidth = workspace?.ReadInspectorWidthPreference();
+            _inspectorWidth = savedInspectorWidth ?? DefaultInspectorWidth;
+            _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
         _workspace = workspace;
         if (workspace is null)
@@ -486,9 +491,10 @@ public partial class MainWindow : Window
             _dragWidth = _resizeStartWidth - delta;
             var collapses = _inspectorResizeStartedOpen && _dragWidth < RightMinimum / 4;
             var recovers = _inspectorResizeStartedOpen && _inspectorDragExtent == 0;
-            if (_dragWidth >= RightMinimum / 4)
-                _inspectorWidth = ClampInspectorWidth(_paneLayout.Left, _dragWidth);
-            _inspectorDragExtent = collapses ? 0 : _dragWidth >= RightMinimum / 4 ? _inspectorWidth : Math.Max(0, _dragWidth);
+            // Preview the drag, not a preference change. Capture can be lost,
+            // or the final gesture can turn out to be a collapse.
+            _inspectorDragExtent = collapses ? 0 : _dragWidth >= RightMinimum / 4
+                ? ClampInspectorWidth(_paneLayout.Left, _dragWidth) : Math.Max(0, _dragWidth);
             UpdatePaneLayout(workspace, animate: collapses || recovers);
         }
         args.Handled = true;
@@ -528,15 +534,29 @@ public partial class MainWindow : Window
 
         if (!_inspectorResizeStartedOpen)
         {
-            _inspectorWidth = ClampInspectorWidth(_paneLayout.Left, _resizeMoved ? _dragWidth : 450);
+            if (_resizeMoved && _dragWidth >= RightMinimum / 4)
+                CommitInspectorWidth(workspace);
+            else if (!_inspectorWidthIsCustom)
+                _inspectorWidth = 450;
             workspace.IsRightPanelOpen = true;
         }
         else if (_resizeMoved && _dragWidth < RightMinimum / 4)
         {
             workspace.IsRightPanelOpen = false;
         }
+        else if (_resizeMoved)
+        {
+            CommitInspectorWidth(workspace);
+        }
         UpdatePaneLayout(workspace, animate: true);
         args.Handled = true;
+    }
+
+    private void CommitInspectorWidth(MainWindowViewModel workspace)
+    {
+        _inspectorWidth = ClampInspectorWidth(_paneLayout.Left, _dragWidth);
+        _inspectorWidthIsCustom = true;
+        workspace.WriteInspectorWidthPreference(_inspectorWidth);
     }
 
     private void CancelSidebarResize(object? sender, PointerCaptureLostEventArgs args)
@@ -751,6 +771,9 @@ public partial class MainWindow : Window
             return;
 
         if (TryHandleConversationTitleRenameKey(args)) return;
+
+        if (!workspace.IsOverlayOpen && !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+            Inspector.RouteDiffHunkReviewEscape(args)) return;
 
         if (workspace.IsAddProjectOpen)
             return;

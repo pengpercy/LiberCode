@@ -15,6 +15,11 @@ internal static class LocalTarFixture
             ("empty.txt", [], null), ("large-link.txt", [], "large.txt"), ("after.txt", "after"u8.ToArray(), null));
     }
 
+    internal static byte[] NormalizedPaths() => Tar(false,
+        ("/a//hello.txt", "nested hello"u8.ToArray(), null),
+        ("a/hello.txt", "plain hello"u8.ToArray(), null),
+        ("./a/./dot.txt", "dot hello"u8.ToArray(), null), (".", [], null));
+
     internal static byte[] GzipTar() => Gzip(Tar(true, ("notes.txt", "hi\n"u8.ToArray(), null)));
 
     internal static byte[] GzipNonTar()
@@ -35,7 +40,7 @@ internal static class LocalTarFixture
             Encoding.ASCII.GetBytes(Convert.ToString(payload.Length, 8)!.PadLeft(11, '0') + "\0", header[124..]);
             "00000000000\0"u8.CopyTo(header[136..]);
             header.Slice(148, 8).Fill(32);
-            header[156] = link is null ? (byte)'0' : (byte)'1';
+            header[156] = name == "." ? (byte)'5' : link is null ? (byte)'0' : (byte)'1';
             if (link is not null) Encoding.ASCII.GetBytes(link, header[157..]);
             if (magic) WriteMagic(header);
             var sum = 0;

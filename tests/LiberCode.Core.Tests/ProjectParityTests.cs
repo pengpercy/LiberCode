@@ -988,10 +988,13 @@ public sealed class ProjectParityTests : IDisposable
     }
 
     [Theory]
-    [InlineData("release/v2", false)]
-    [InlineData("origin/release/v2", false)]
-    [InlineData("release/v2", true)]
-    public async Task RemoteOnlyWorktreeBaseBecomesTheReopenedComparisonRef(string requested, bool hasExplicitBase)
+    [InlineData("release/v2", false, null)]
+    [InlineData("origin/release/v2", false, null)]
+    [InlineData("release/v2", true, null)]
+    [InlineData("release/v2", false, "transient")]
+    [InlineData("release/v2", false, "foreign")]
+    [InlineData("release/v2", true, "transient")]
+    public async Task RemoteOnlyWorktreeBaseBecomesTheReopenedComparisonRef(string requested, bool hasExplicitBase, string? lockMode)
     {
         var repo = await RepositoryAsync(Path.Combine(_root, "remote-only-base"));
         await GitAsync(repo, "remote", "add", "origin", Path.Combine(_root, "no-fixture-origin"));
@@ -1005,11 +1008,46 @@ public sealed class ProjectParityTests : IDisposable
         await GitAsync(repo, "commit", "-qam", "main fixture");
         var original = (await Run("rev-parse", "HEAD")).StdOut.Trim();
         await GitAsync(repo, "update-ref", "refs/remotes/origin/main", original);
-        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "remote-only-storage"));
+        await GitAsync(repo, "config", "--local", "fixture.marker", "preserve the repository config");
+        var lockPath = Path.Combine(repo, ".git", "config.lock");
+        const string foreignLock = "owned by another Git writer";
+        Task? releaseLock = null;
+        var locked = false;
+        var machine = new ProjectMachine(command: async (directory, executable, args, input, env, token) =>
+        {
+            var result = await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, env);
+            // Wait until the real linked checkout exists and the read-only ownership
+            // check samples its HEAD, immediately before metadata lock acquisition.
+            if (!locked && lockMode is not null && result.ExitCode == 0 && directory != repo &&
+                args.SequenceEqual(["rev-parse", "--verify", "HEAD^{commit}"]) &&
+                File.Exists(Path.Combine(directory, ".git")))
+            {
+                locked = true;
+                await File.WriteAllTextAsync(lockPath, foreignLock, token);
+                var competing = await ProjectMachine.Local.RunAsync(repo, "git",
+                    ["config", "--local", "fixture.marker", "must not write"], token);
+                Assert.NotEqual(0, competing.ExitCode);
+                if (lockMode == "transient")
+                    releaseLock = Task.Run(async () =>
+                    {
+                        await Task.Delay(160);
+                        Assert.Equal(foreignLock, await File.ReadAllTextAsync(lockPath));
+                        File.Delete(lockPath);
+                    });
+            }
+            return result;
+        });
+        var manager = new ManagedProjectWorktrees(Path.Combine(_root, "remote-only-storage"), machine);
         const string branch = "feature/remote-base";
         if (hasExplicitBase)
             await GitAsync(repo, "config", "--local", $"branch.{branch}.gh-merge-base", "origin/main");
         var opened = await manager.CreateAsync(repo, new(), null, branch, requested, default);
+        if (lockMode is not null) Assert.True(locked, "exclusive config lock was installed after actual worktree creation");
+        if (releaseLock is not null) await releaseLock;
+        if (lockMode == "foreign") Assert.Equal(foreignLock, await File.ReadAllTextAsync(lockPath));
+        else Assert.False(File.Exists(lockPath));
+        Assert.Equal("preserve the repository config", (await Run("config", "--local", "--get", "fixture.marker")).StdOut.Trim());
+        Assert.Empty(Directory.EnumerateDirectories(Path.Combine(repo, ".git"), "libercode-worktree-config-*"));
         var actual = await ProjectMachine.Local.RunAsync(opened.ProjectPath, "git", ["rev-parse", "HEAD"], default);
         Assert.Equal(release, actual.StdOut.Trim());
         Assert.Equal(original, (await Run("rev-parse", "HEAD")).StdOut.Trim());
@@ -1020,6 +1058,11 @@ public sealed class ProjectParityTests : IDisposable
             Assert.Equal(1, (await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base-ref")).ExitCode);
             Assert.Equal("origin/main", (await Run("config", "--local", "--get", $"branch.{branch}.gh-merge-base")).StdOut.Trim());
         }
+        else if (lockMode == "foreign")
+        {
+            Assert.Equal(1, config.ExitCode);
+            Assert.Equal(1, (await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base-ref")).ExitCode);
+        }
         else
         {
             Assert.True(config.ExitCode == 0 && config.StdOut.Trim() == "release/v2",
@@ -1028,7 +1071,8 @@ public sealed class ProjectParityTests : IDisposable
                 (await Run("config", "--local", "--get", $"branch.{branch}.t3-merge-base-ref")).StdOut.Trim());
         }
         var comparison = await new GitWorkspaceService().GetConfiguredChangesBaseAsync(opened.ProjectPath);
-        Assert.Equal(hasExplicitBase ? "refs/remotes/origin/main" : "refs/remotes/origin/release/v2", comparison?.FullName);
+        if (lockMode == "foreign") Assert.NotEqual("refs/remotes/origin/release/v2", comparison?.FullName);
+        else Assert.Equal(hasExplicitBase ? "refs/remotes/origin/main" : "refs/remotes/origin/release/v2", comparison?.FullName);
         Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
 
         Task<(int ExitCode, string StdOut, string StdErr)> Run(params string[] args) =>

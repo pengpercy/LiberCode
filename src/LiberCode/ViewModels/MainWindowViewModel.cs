@@ -136,6 +136,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.ProviderModelOrderReader = ReadProviderModelOrder;
         Settings.ProviderModelOrderWriter = WriteProviderModelOrder;
         Settings.ProviderModelOrderIsFavorite = IsFavorite;
+        Settings.HiddenProviderModelsReader = ReadHiddenProviderModels;
+        Settings.HiddenProviderModelsWriter = WriteHiddenProviderModels;
         Settings.InitializeGlobalProjectActions(ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.GlobalActionsKey)));
         Settings.GlobalProjectActionsChanged += configuration =>
             PersistentEngine?.WriteSetting(ProjectConfiguration.GlobalActionsKey, configuration.Serialize());
@@ -291,6 +293,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasNativeThreadStash));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            ++_sidebarArchiveSelectionVersion;
             NotifyDetailsEditorScopeChanged();
             CloseWorkspaceTextCreation();
             OnPropertyChanged(nameof(CanCreateWorkspaceText));
@@ -329,6 +332,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (oldValue?.ThreadId == newValue?.ThreadId && oldValue?.Turns != newValue?.Turns && IsThreadFindOpen)
             QueueThreadFind(preserveSelection: true);
         RefreshDetailsGitFeedbackScope();
+        if (oldValue?.ThreadId != newValue?.ThreadId || oldValue?.IsBorrowedWorktree != newValue?.IsBorrowedWorktree ||
+            oldValue?.LocalSideChatParentId != newValue?.LocalSideChatParentId ||
+            (oldValue?.ImportedConversation is null) != (newValue?.ImportedConversation is null))
+            NotifyDetailsLocalBranchMismatch();
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
         RefreshPendingAction();
         RefreshSideConversationPresentation();
@@ -443,7 +450,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             {
                 _unavailablePickerModel = null;
                 if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } available)
-                    SetModel(available, available.Models[0], available.Models[0].DefaultEffort);
+                    SetModel(available, OrderedPickerModels(available)[0], OrderedPickerModels(available)[0].DefaultEffort);
                 else RefreshPicker();
             }
             return;
@@ -456,12 +463,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             var provider = ProvidersForProject(CurrentProject).FirstOrDefault(item => item.InstanceId == selection.InstanceId &&
                 IsPickerProviderAllowed(item));
             var model = FindPickerModel(provider, selection.ModelId);
-            if (provider is not null && HasUsablePickerModels(provider) && model is not null)
-                SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
+            if (provider is not null && ApplyVisibleThreadModel(provider, selection)) { }
             else if (selection.InstanceId.Length > 0 && selection.ModelId.Length > 0)
                 PreserveUnavailablePickerSelection(selection, provider, model);
             else if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } first)
-                SetModel(first, first.Models[0], first.Models[0].DefaultEffort);
+                SetModel(first, OrderedPickerModels(first)[0], OrderedPickerModels(first)[0].DefaultEffort);
             else
             {
                 _unavailablePickerModel = null;

@@ -222,6 +222,10 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
             ? pty.Result.WriteBracketedPasteAsync(text, attachment) : Task.CompletedTask;
 
+    internal Task<bool> TrySendLargePlainPasteAsync(string text, CancellationToken attachment) =>
+        !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
+            ? pty.Result.TryWriteLargePlainPasteAsync(text, attachment) : Task.FromResult(false);
+
     internal Task SendInterruptAsync(CancellationToken attachment) =>
         !_disposed && !attachment.IsCancellationRequested && _ptySession is { IsCompletedSuccessfully: true } pty
             ? pty.Result.InterruptAsync(attachment) : Task.CompletedTask;

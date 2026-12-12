@@ -41,7 +41,7 @@ public sealed partial class GitWorkspaceService
             var files = await ReadRootCommitMetadataAsync(selection.Checkout, selection.Base, selection.Head, paths, token);
             if (files is null) return null;
             var rootPatch = metadataOnly ? string.Empty :
-                await ReadCommitPatchAsync(selection.Checkout, selection.Base, selection.Head, paths, token, root: true);
+                await ReadCommitPatchAsync(selection.Checkout, selection.Base, selection.Head, paths, token);
             if (rootPatch is null) return null;
             return new(selection.Checkout, selection.Base, selection.Head, rootPatch,
                 files.Where(file => IsInCommitReviewScope(file.RelativePath, selection.Checkout, directory)).ToArray())
@@ -54,8 +54,12 @@ public sealed partial class GitWorkspaceService
         if (patch is null) return null;
         var entries = new List<GitFileDiffEntry>();
         ParseMultiFileUnifiedDiff(patch, entries);
-        return new(selection.Checkout, selection.Base, selection.Head, patch,
-            entries.Where(entry => IsInCommitReviewScope(entry.RelativePath, selection.Checkout, directory)).ToArray());
+        var links = await ReadCommitGitLinksAsync(selection.Checkout, selection.Base, selection.Head, paths, token);
+        return new(selection.Checkout, selection.Base, selection.Head, patch, entries
+            .Where(entry => IsInCommitReviewScope(entry.RelativePath, selection.Checkout, directory))
+            .Select(entry => links is not null && links.TryGetValue(entry.RelativePath, out var link)
+                ? entry with { IsGitLink = true, GitLinkRevisions = link } : entry)
+            .ToArray());
     }
 
     public async Task<GitCommitFileReview?> ReadCommitReviewFileAsync(string directory, GitCommitReview review,
@@ -69,7 +73,7 @@ public sealed partial class GitWorkspaceService
         var previous = file.PreviousPath ?? file.RelativePath;
         if (!IsInCommitReviewScope(previous, selection.Checkout, directory)) return null;
         var patch = await ReadCommitPatchAsync(selection.Checkout, selection.Base, selection.Head,
-            previous == file.RelativePath ? [file.RelativePath] : [previous, file.RelativePath], token, selection.IsRoot);
+            previous == file.RelativePath ? [file.RelativePath] : [previous, file.RelativePath], token);
         if (patch is null) return null;
         if (file.IsBinary || file.IsGitLink) return new(patch, null);
 
@@ -123,6 +127,46 @@ public sealed partial class GitWorkspaceService
         catch (InvalidDataException) { return null; }
     }
 
+    private async Task<Dictionary<string, GitDiffGitLinkRevisions>?> ReadCommitGitLinksAsync(
+        string checkout, string parent, string head, string[] paths, CancellationToken token)
+    {
+        try
+        {
+            var result = await _machine.RunLosslessLocalOutputAsync(checkout, "git",
+                ["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative",
+                 "--find-renames", "--submodule=short", "--ignore-submodules=none", "--raw", "--no-abbrev", "-z",
+                 parent, head, "--", .. paths], token, CommitReviewEnvironment, MaximumCommitPatchBytes);
+            if (result.ExitCode != 0) return null;
+            var links = new Dictionary<string, GitDiffGitLinkRevisions>(StringComparer.Ordinal);
+            if (result.StdOut.Length == 0) return links;
+            var fields = new UTF8Encoding(false, true).GetString(Encoding.Latin1.GetBytes(result.StdOut)).Split('\0');
+            if (fields[^1].Length != 0) return null;
+            for (var i = 0; i < fields.Length - 1;)
+            {
+                token.ThrowIfCancellationRequested();
+                var header = fields[i++].Split(' ');
+                if (header is not [var oldMode, var newMode, var oldOid, var newOid, var status] ||
+                    oldMode.Length != 7 || oldMode[0] != ':' || newMode.Length != 6 ||
+                    status.Length == 0 || i >= fields.Length - 1) return null;
+                var path = fields[i++];
+                if (status[0] is 'R' or 'C')
+                {
+                    if (i >= fields.Length - 1) return null;
+                    path = fields[i++]; // The patch row is keyed by the destination.
+                }
+                var oldLink = oldMode == ":160000";
+                var newLink = newMode == "160000";
+                if (!oldLink && !newLink) continue;
+                if (path.Length == 0 || oldLink && !IsImmutableLink(oldOid) || newLink && !IsImmutableLink(newOid) ||
+                    !links.TryAdd(path, new(oldLink ? oldOid : null, newLink ? newOid : null))) return null;
+            }
+            return links;
+        }
+        catch (Exception error) when (error is InvalidDataException or DecoderFallbackException) { return null; }
+
+        bool IsImmutableLink(string oid) => oid.Length == head.Length && IsFullObjectId(oid) && oid.Any(c => c != '0');
+    }
+
     private async Task<IReadOnlyList<GitFileDiffEntry>?> ReadRootCommitMetadataAsync(string checkout,
         string empty, string head, string[] paths, CancellationToken token)
     {
@@ -166,15 +210,15 @@ public sealed partial class GitWorkspaceService
     }
 
     private async Task<string?> ReadCommitPatchAsync(string checkout, string firstParent, string head,
-        string[] paths, CancellationToken token, bool root = false)
+        string[] paths, CancellationToken token)
     {
         try
         {
-            string[] submoduleOptions = root ? ["--submodule=short", "--ignore-submodules=none"] : [];
             var patch = await _machine.RunLosslessLocalOutputAsync(checkout, "git",
                 ["--literal-pathspecs", "-c", "core.quotepath=false", "-c", "diff.suppressBlankEmpty=false",
                  "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--no-relative",
-                 "--src-prefix=a/", "--dst-prefix=b/", .. submoduleOptions, firstParent, head, "--", .. paths], token,
+                 "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none",
+                 firstParent, head, "--", .. paths], token,
                 CommitReviewEnvironment, MaximumCommitPatchBytes);
             return patch.ExitCode == 0 ? DecodePatch(patch.StdOut, token) : null;
         }

@@ -342,26 +342,45 @@ public sealed class InteractivePtySession : IDisposable
 
     private static readonly byte[] BracketedPasteStart = "\u001b[200~"u8.ToArray();
     private static readonly byte[] BracketedPasteEnd = "\u001b[201~"u8.ToArray();
-    private const int BracketedPasteChunkBytes = 64 * 1024;
+    private const int PasteChunkBytes = 64 * 1024;
 
-    public async Task WriteBracketedPasteAsync(string text, CancellationToken attachment)
+    public Task WriteBracketedPasteAsync(string text, CancellationToken attachment) =>
+        string.IsNullOrEmpty(text) || attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0
+            ? Task.CompletedTask : WriteOwnedPasteAsync(Encoding.UTF8.GetBytes(text), bracketed: true, attachment);
+
+    // True means this paste belongs to the bounded writer, including when
+    // its attachment was revoked mid-write. Never retry those bytes.
+    public async Task<bool> TryWriteLargePlainPasteAsync(string text, CancellationToken attachment)
     {
-        if (string.IsNullOrEmpty(text) || attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0) return;
+        if (text.Length <= PasteChunkBytes / 3 || _native is null || attachment.IsCancellationRequested ||
+            Volatile.Read(ref _disposed) != 0 || Encoding.UTF8.GetByteCount(text) <= PasteChunkBytes)
+            return false;
+        if (_startupInput is not null &&
+            !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false)) return false;
+        if (!attachment.IsCancellationRequested && Volatile.Read(ref _disposed) == 0)
+            await WriteOwnedPasteAsync(Encoding.UTF8.GetBytes(text), bracketed: false, attachment).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task WriteOwnedPasteAsync(byte[] bytes, bool bracketed, CancellationToken attachment)
+    {
         var acquired = false;
         var opened = false;
         try
         {
             var lifetime = _cts.Token;
-            var bytes = Encoding.UTF8.GetBytes(text);
             await _writeGate.WaitAsync(attachment).ConfigureAwait(false);
             acquired = true;
             if (attachment.IsCancellationRequested || !CanWritePasteFrame(lifetime)) return;
-            opened = await WritePasteFrameAsync(BracketedPasteStart, lifetime).ConfigureAwait(false);
-            if (!opened) return;
+            if (bracketed)
+            {
+                opened = await WritePasteFrameAsync(BracketedPasteStart, lifetime).ConfigureAwait(false);
+                if (!opened) return;
+            }
             for (var offset = 0; offset < bytes.Length;)
             {
                 if (attachment.IsCancellationRequested || !CanWritePasteFrame(lifetime)) break;
-                var end = offset + Math.Min(BracketedPasteChunkBytes, bytes.Length - offset);
+                var end = offset + Math.Min(PasteChunkBytes, bytes.Length - offset);
                 // Keep an entire UTF-8 scalar on one side of a cancellation boundary.
                 while (end < bytes.Length && (bytes[end] & 0xc0) == 0x80) --end;
                 if (!await WritePasteFrameAsync(bytes.AsMemory(offset, end - offset), lifetime).ConfigureAwait(false)) break;

@@ -21,6 +21,9 @@ public sealed record GitChangedFile(string Status, string RelativePath, int Adde
 
 public sealed record GitFileDiffLine(string LineNumber, string Marker, string Content);
 
+/// <summary>Immutable Gitlink object IDs from two pinned trees, never from a working tree probe.</summary>
+public sealed record GitDiffGitLinkRevisions(string? OldObject, string? NewObject);
+
 public sealed record GitFileDiffEntry(
     string Status,
     string RelativePath,
@@ -30,6 +33,7 @@ public sealed record GitFileDiffEntry(
 {
     public bool PathIsWorkingDirectoryRelative { get; init; }
     public bool IsGitLink { get; init; }
+    public GitDiffGitLinkRevisions? GitLinkRevisions { get; init; }
     // The source of a rename is display metadata only, never a preview route.
     public string? PreviousPath { get; init; }
     public bool? IsNowExecutable { get; init; }
@@ -244,6 +248,45 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         var refs = await ReadComparisonRefsAsync(directory, token);
         var selected = await ResolveConfiguredBaseAsync(directory, config, refs.Choices, refs.PrimaryRemote, token);
         return selected ?? FindDefaultComparisonBase(refs.Choices, refs.PrimaryRemote, refs.DefaultRemote, branch);
+    }
+
+    public async Task<GitDiffBaseReference?> GetAutomaticChangesBaseAsync(string directory, CancellationToken token = default)
+    {
+        if (await GetCurrentBranchAsync(directory, token) is not { Length: > 0 } branch || branch.Any(char.IsControl))
+            return null;
+        var config = await ReadChangesBaseConfigAsync(directory, branch, token);
+        if (config.Count > 0)
+        {
+            var refs = await ReadComparisonRefsAsync(directory, token);
+            return await ResolveConfiguredBaseAsync(directory, config, refs.Choices, refs.PrimaryRemote, token) ??
+                FindDefaultComparisonBase(refs.Choices, refs.PrimaryRemote, refs.DefaultRemote, branch);
+        }
+
+        // A default checkout compares with its saved remote copy, if one exists.
+        // An ordinary topic branch still uses HEAD unless manually configured.
+        // Do not build a branch inventory or contact any remote.
+        var names = await RunReadOnlyComparisonAsync(directory, ["remote"], token);
+        var remotes = names.ExitCode == 0 ? names.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(name => name.TrimEnd('\r')).Where(name => name.Length > 0 && !name.Any(char.IsControl)).ToArray() : [];
+        var primary = remotes.Contains("origin", StringComparer.Ordinal) ? "origin" : remotes.FirstOrDefault();
+        if (primary is null) return null;
+        var prefix = $"refs/remotes/{primary}/";
+        var candidate = prefix + branch;
+        var configuredDefault = await RunReadOnlyComparisonAsync(directory,
+            ["symbolic-ref", "--quiet", prefix + "HEAD"], token);
+        if (configuredDefault.ExitCode == 0)
+        {
+            if (!string.Equals(configuredDefault.StdOut.TrimEnd('\r', '\n'), candidate, StringComparison.Ordinal))
+                return null;
+        }
+        else
+        {
+            if (branch != "main" && (branch != "master" || await HasRefAsync("refs/heads/main"))) return null;
+        }
+        return await HasRefAsync(candidate) ? new GitDiffBaseReference(candidate, primary + "/" + branch) { IsDefault = true } : null;
+
+        async Task<bool> HasRefAsync(string reference) => (await RunReadOnlyComparisonAsync(directory,
+            ["show-ref", "--verify", "--quiet", "--", reference], token)).ExitCode == 0;
     }
 
     private async Task<List<(string Key, string Value)>> ReadChangesBaseConfigAsync(string directory, string branch, CancellationToken token)

@@ -73,7 +73,8 @@ public sealed partial class MainWindowViewModel
             keepPrior ? prior!.Selection : selection,
             keepPrior ? prior!.ProviderHost : provider?.Configuration?.RemoteHost,
             NewThreadWorktreeOptions?.WorkspaceOverride, string.IsNullOrWhiteSpace(branch) ? null : branch.Trim(),
-            NewThreadBranch is not null, NewThreadWorktreeOptions?.RepositoryOverride);
+            NewThreadBranch is not null, NewThreadWorktreeOptions?.RepositoryOverride,
+            NewThreadBranch is null ? NewThreadWorktreeOptions?.SelectedBaseReference : null);
         _pendingNewThreadDraft = (project.Id, NewThreadPrompt, _shownNewThreadDraftRevision, _shownNewThreadPreferences);
         if (NewThreadPrompt.Length == 0 && !_shownNewThreadPreferences.HasChoice)
         {
@@ -173,7 +174,8 @@ public sealed partial class MainWindowViewModel
             {
                 options.WorkspaceMode = options.WorkspaceModes.First(mode =>
                     mode.Value == (preferences.WorkspaceOverride is { } worktree ? worktree ? "worktree" : "local" : null));
-                options.BaseBranch = preferences.SidebarBranch ? "" : branch ?? "";
+                options.RestoreBaseBranch(preferences.SidebarBranch ? "" : branch,
+                    preferences.SidebarBranch ? null : preferences.SelectedBaseReference);
             }
             NewThreadWorktreeOptions = options;
             SelectNewThreadProvider();

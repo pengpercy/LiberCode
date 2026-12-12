@@ -12,6 +12,10 @@ public sealed partial class MainWindowViewModel
     private readonly record struct DiffDisclosureKey(DiffDisclosureScope Scope, string Path, bool ProjectRelative);
 
     private DiffDisclosureScope? _diffProjectionScope;
+
+    // Only projected untracked rows can sleep here; they cannot be acted on
+    // until a definitive same-scope scan puts them back in the visible list.
+    private readonly Dictionary<(string Path, bool ProjectRelative), DiffFileGroupViewModel> _dormantDiffRows = new();
     private readonly Dictionary<DiffDisclosureKey, bool> _diffDisclosures = new();
 
     [RelayCommand]
@@ -69,6 +73,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        row.IsFullVersionSourceStale = false;
         row.IsReadingFullVersions = true;
         try
         {
@@ -84,8 +89,11 @@ public sealed partial class MainWindowViewModel
                 file, timeout.Token, sides);
             if (StillCurrent())
             {
-                if (versions is not null) row.FullVersions = versions;
-                else ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+                if (versions is null) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+                else if (row.CanVerifyFullVersionSource && !GitDiffFullSourceIdentity.Matches(versions, row.ReviewSourceRows,
+                             row.RemovedLines, row.AddedLines))
+                    row.IsFullVersionSourceStale = true;
+                else row.FullVersions = versions;
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
@@ -98,7 +106,11 @@ public sealed partial class MainWindowViewModel
     private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
     {
         row.IsExpanded = expanded;
-        if (!expanded) row.FullVersions = null;
+        if (!expanded)
+        {
+            row.FullVersions = null;
+            row.IsFullVersionSourceStale = false;
+        }
         if (_diffProjectionScope is not { Conversation: { } conversation } scope ||
             !string.Equals(conversation, ComposerContextId, StringComparison.Ordinal)) return;
 
@@ -110,14 +122,19 @@ public sealed partial class MainWindowViewModel
         _diffDisclosures[key] = expanded;
     }
 
+    private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries,
+        string? checkoutRoot, string? baselineObject = null) =>
+        ReconcileInspectorDiffRows(directory, compareRef, entries, checkoutRoot, baselineObject, incomplete: false);
+
     // Reconcile only the loaded, finite snapshot. Do not reuse a view model from
     // another conversation/checkout/ref, even if it shows the same relative path.
-    private void ApplyInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries,
-        string? checkoutRoot, string? baselineObject = null)
+    private void ReconcileInspectorDiffRows(string directory, string compareRef, IReadOnlyList<GitFileDiffEntry> entries,
+        string? checkoutRoot, string? baselineObject, bool incomplete)
     {
         var scope = new DiffDisclosureScope(ComposerContextId, directory, compareRef);
         if (_diffProjectionScope != scope)
         {
+            _dormantDiffRows.Clear();
             _diffProjectionScope = scope;
             InspectorDiffFiles.Clear();
         }
@@ -138,10 +155,15 @@ public sealed partial class MainWindowViewModel
             var previewPath = entry.Status == "D" ? null : scopedPath;
             var versionPath = scopedPath is not null && checkoutRoot is not null
                 ? Path.GetRelativePath(checkoutRoot, scopedPath).Replace(Path.DirectorySeparatorChar, '/') : null;
-            var previous = existing.TryGetValue((entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var matching) && matching.TryDequeue(out var row)
+            var key = (entry.RelativePath, entry.PathIsWorkingDirectoryRelative);
+            var previous = existing.TryGetValue(key, out var matching) && matching.TryDequeue(out var row)
                 ? row
-                : null;
-            if (previous is not null) previous.FullVersions = null;
+                : !incomplete && _dormantDiffRows.Remove(key, out var dormant) ? dormant : null;
+            if (previous is not null)
+            {
+                previous.FullVersions = null;
+                previous.IsFullVersionSourceStale = false;
+            }
             var expanded = previous?.IsExpanded ??
                 (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
@@ -153,6 +175,25 @@ public sealed partial class MainWindowViewModel
         }
 
         var keep = desired.ToHashSet();
+        if (incomplete)
+        {
+            const int maximumDormantRows = 120; // Native untracked preview limit.
+            foreach (var row in InspectorDiffFiles)
+            {
+                if (_dormantDiffRows.Count >= maximumDormantRows) break;
+                if (row.PathIsWorkingDirectoryRelative && !keep.Contains(row))
+                {
+                    row.FullVersions = null;
+                    _dormantDiffRows.TryAdd((row.RelativePath, true), row);
+                }
+            }
+        }
+        else
+        {
+            // A definitive absence is a deletion, not another provisional gap.
+            _dormantDiffRows.Clear();
+        }
+
         for (var i = InspectorDiffFiles.Count - 1; i >= 0; i--)
             if (!keep.Contains(InspectorDiffFiles[i]))
                 InspectorDiffFiles.RemoveAt(i);
@@ -166,6 +207,7 @@ public sealed partial class MainWindowViewModel
             else if (index != i)
                 InspectorDiffFiles.Move(index, i);
         }
+        ApplyDiffWhitespacePresentation();
         UpdateDiffTestFileVisibility();
     }
 

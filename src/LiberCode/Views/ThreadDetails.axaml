@@ -3,6 +3,7 @@
              xmlns:local="using:LiberCode.Controls" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
              x:DataType="vm:MainWindowViewModel">
     <UserControl.Resources>
+        <local:DetailsBranchOccupancyConverter x:Key="DetailsBranchOccupancy" />
         <DataTemplate x:Key="AgentHoverTemplate" x:DataType="vm:AgentHoverDetails">
             <StackPanel Spacing="6">
                 <StackPanel.Styles>
@@ -169,10 +170,11 @@
                 <StackPanel Margin="6,0" Spacing="0">
                     <!-- Branch switcher -->
                     <Button x:Name="BranchDropdownButton" Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
-                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            AutomationProperties.Name="{Binding DetailsBranchDisplay}" ToolTip.Tip="{Binding DetailsBranchDisplay}">
                         <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
                             <local:SymbolIcon Classes="icon" IconKey="BranchIcon" Width="14" Height="14" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding DetailsBranchDisplay}" FontSize="13" FontWeight="Medium"
+                            <local:BranchPathLabel Grid.Column="1" FullText="{Binding DetailsBranchDisplay}" FontSize="13" FontWeight="Medium"
                                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                             <local:SymbolIcon Grid.Column="2" Classes="icon" IconKey="DownIcon" Width="9" Height="5" VerticalAlignment="Center" />
                         </Grid>
@@ -183,12 +185,37 @@
                                              PlaceholderText="{local:UiString '搜索分支'}"
                                              AutomationProperties.Name="{local:UiString '搜索分支'}"
                                              Text="{Binding DetailsBranchSearch, Mode=TwoWay}" />
+                                    <Button x:Name="CreateDetailsLocalBranchButton" Classes="ghost row"
+                                            IsVisible="{Binding CanCreateDetailsLocalBranch}" Click="CreateLocalBranchClick"
+                                            Content="{Binding DetailsNewBranchLabel}"
+                                            AutomationProperties.Name="{Binding DetailsNewBranchLabel}"
+                                            ToolTip.Tip="{Binding DetailsNewBranchLabel}" HorizontalAlignment="Stretch" />
+                                    <TextBlock Classes="muted" Margin="8,2" TextWrapping="Wrap"
+                                               Text="{Binding DetailsGitFeedback}" IsVisible="{Binding !!DetailsGitFeedback}"/>
                                     <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding VisibleDetailsBranches}">
                                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
-                                                <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
-                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                        Content="{Binding}" Click="SelectBranchClick" />
+                                                <StackPanel Margin="0,1">
+                                                    <Button Classes="ghost row" Height="25" Padding="8,0" CornerRadius="6"
+                                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                            Content="{Binding}" Click="SelectBranchClick">
+                                                        <Button.IsEnabled>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}" ConverterParameter="CanSwitch">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </Button.IsEnabled>
+                                                    </Button>
+                                                    <TextBlock Name="DetailsLocalBranchOccupancyLabel" Classes="muted" FontSize="11"
+                                                               TextTrimming="CharacterEllipsis" Margin="8,0,8,2">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </StackPanel>
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </ScrollViewer>
@@ -211,8 +238,17 @@
                         </Button.Flyout>
                     </Button>
 
+                    <TextBlock x:Name="ThreadDetailsLocalBranchMismatch"
+                               Text="{Binding DetailsLocalBranchMismatch}" IsVisible="{Binding HasDetailsLocalBranchMismatch}"
+                               ToolTip.Tip="{Binding DetailsLocalBranchMismatch}" TextWrapping="Wrap"
+                               Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
+
                     <TextBlock x:Name="ThreadDetailsTrackingStatus" Text="{Binding DetailsTrackingStatusLabel}"
                                IsVisible="{Binding HasDetailsTrackingStatus}" TextTrimming="CharacterEllipsis"
+                               Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
+
+                    <TextBlock x:Name="ThreadDetailsRepositoryDefaultStatus" Text="{Binding DetailsRepositoryDefaultStatusLabel}"
+                               IsVisible="{Binding HasDetailsRepositoryDefaultStatus}" TextTrimming="CharacterEllipsis"
                                Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
 
                     <Button x:Name="ThreadDetailsCurrentBranchPullRequest" x:DataType="vm:PullRequestItemViewModel"

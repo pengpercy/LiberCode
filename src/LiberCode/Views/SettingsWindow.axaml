@@ -441,9 +441,16 @@
                                                                                   HorizontalAlignment="Right" OnContent="" OffContent=""
                                                                                   IsVisible="{Binding IsToggle}" IsChecked="{Binding IsEnabled, Mode=TwoWay}"
                                                                                   AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
-                                                                    <TextBox Classes="compact" Height="28" MinHeight="0" FontSize="12"
-                                                                             Padding="10,0" IsVisible="{Binding IsText}" Text="{Binding Value, Mode=TwoWay}"
-                                                                             AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
+                                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" IsVisible="{Binding IsText}">
+                                                                        <TextBox Classes="compact" Height="28" MinHeight="0" FontSize="12"
+                                                                                 Padding="10,0" Text="{Binding Value, Mode=TwoWay}"
+                                                                                 AutomationProperties.Name="{Binding Heading}" AutomationProperties.HelpText="{Binding Help}" />
+                                                                        <Button Grid.Column="1" Name="RecordPickerShortcut" Classes="ghost" Height="28" Padding="5,0"
+                                                                                IsVisible="{Binding CanRecordPickerShortcut}" Click="BeginPickerShortcutRecording"
+                                                                                LostFocus="PickerShortcutRecorderLostFocus" Content="{local:UiString '录制'}"
+                                                                                AutomationProperties.Name="{local:UiString '录制快捷键'}"
+                                                                                AutomationProperties.HelpText="{local:UiString '按下快捷键组合，或按 Esc 取消。'}" />
+                                                                    </Grid>
                                                                     <Button Classes="soft" HorizontalAlignment="Right" Height="29" Padding="9,0"
                                                                             IsVisible="{Binding HasLocalDiagnosticLogDirectory}"
                                                                             Content="{local:UiString '复制路径'}"
@@ -736,7 +743,7 @@
                                         <ScrollViewer MaxHeight="190" HorizontalScrollBarVisibility="Disabled">
                                             <ItemsControl ItemsSource="{Binding ProviderModelOrderRows}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ModelOrderSettingRow">
-                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="0,2">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4" Margin="0,2">
                                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
                                                             <local:SymbolIcon Classes="icon xs accent" IconKey="FavoriteIcon" IsVisible="{Binding IsFavorite}" />
                                                             <TextBlock Grid.Column="1" Text="{Binding Label}" AutomationProperties.Name="{Binding ModelId}"
@@ -752,6 +759,9 @@
                                                                 AutomationProperties.Name="{local:UiString '向下移动模型'}"
                                                                 IsEnabled="{Binding CanMoveDown}"
                                                                 Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).MoveProviderModelDownCommand}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Grid.Column="3" Classes="ghost" Content="{Binding VisibilityLabel}"
+                                                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ToggleProviderModelVisibilityCommand}"
                                                                 CommandParameter="{Binding}" />
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>

@@ -7,6 +7,7 @@ public sealed partial class FindTextBlock
 {
     internal Func<Task>? CopyTableCsv { get; set; }
     internal Func<Task>? CopyTableForChat { get; set; }
+    internal Func<Task>? CopyTableHtml { get; set; }
 
     // Read the current rendered inlines without modifying the selection or
     // copying replacement characters, non-text icons, or a link destination.

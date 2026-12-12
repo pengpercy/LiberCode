@@ -1,0 +1,64 @@
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Core.Preview;
+
+namespace LiberCode.ViewModels;
+
+public sealed partial class MainWindowViewModel
+{
+    private object? _inspectorTextReloadRequest;
+    private long _inspectorTextInputRevision;
+    public long InspectorTextReloadVersion { get; private set; }
+
+    public bool CanReloadInspectorText => _inspectorTextReloadRequest is null && IsInspectorTextEditing &&
+        !IsSavingInspectorText && _inspectorEditSnapshot is { } snapshot && InspectorTextDraft == snapshot.Text;
+
+    [RelayCommand]
+    private async Task ReloadInspectorTextFromDiskAsync()
+    {
+        if (!CanReloadInspectorText || _inspectorEditKey is not { } key || CaptureInspectorEditKey() != key ||
+            _inspectorEditSnapshot is not { } saved || _inspectorEditCancellation is not { } visit)
+            return;
+        var revision = _inspectorTextInputRevision;
+        var request = new object();
+        _inspectorTextReloadRequest = request;
+        OnPropertyChanged(nameof(CanReloadInspectorText));
+        var token = visit.Token;
+        try
+        {
+            var current = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, token);
+            if (!ReferenceEquals(_inspectorTextReloadRequest, request) || !ReferenceEquals(_inspectorEditCancellation, visit) ||
+                token.IsCancellationRequested || CaptureInspectorEditKey() != key || !IsInspectorTextEditing ||
+                IsSavingInspectorText || _inspectorTextInputRevision != revision || InspectorTextDraft != saved.Text ||
+                !ReferenceEquals(_inspectorEditSnapshot, saved)) return;
+            if (current is null)
+            {
+                InspectorTextSaveStatus = GitPublicationText("无法重新读取此文件。", "Could not reload this file.");
+                return;
+            }
+
+            StopInspectorTextAutosave();
+            StopInspectorWriteAccessWatch();
+            _inspectorEditSnapshot = current;
+            _inspectorEditDrafts.Remove(key);
+            HasInspectorTextSaveFailure = false;
+            if (current.Text != saved.Text)
+            {
+                // Alert the view before assigning the externally loaded text:
+                // this is a new disk baseline, not an Undo-able user edit.
+                InspectorTextReloadVersion++;
+                OnPropertyChanged(nameof(InspectorTextReloadVersion));
+                InspectorTextDraft = current.Text;
+            }
+            InspectorTextSaveStatus = GitPublicationText("已从磁盘重新加载。", "Reloaded from disk.");
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(_inspectorTextReloadRequest, request))
+            {
+                _inspectorTextReloadRequest = null;
+                OnPropertyChanged(nameof(CanReloadInspectorText));
+            }
+        }
+    }
+}

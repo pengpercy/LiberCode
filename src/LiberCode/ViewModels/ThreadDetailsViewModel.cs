@@ -32,8 +32,20 @@ public sealed partial class MainWindowViewModel
 
     private IReadOnlyList<GitRemoteBranchChoice> _detailsRemoteBranches = [];
     private string? _detailsRemoteBranchesCheckout;
-    public IReadOnlyList<GitRemoteBranchChoice> VisibleDetailsRemoteBranches => _detailsRemoteBranches
-        .Where(choice => choice.Label.Contains(DetailsBranchSearch.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+    public IReadOnlyList<GitRemoteBranchChoice> VisibleDetailsRemoteBranches
+    {
+        get
+        {
+            if (_detailsRemoteBranches.Count == 0) return [];
+            var localNames = DetailsBranches.ToHashSet(StringComparer.Ordinal);
+            var query = DetailsBranchSearch.Trim();
+            return _detailsRemoteBranches.Where(choice =>
+                // Only the exact origin counterpart is redundant. Git refs are
+                // case-sensitive and another remote remains a different choice.
+                (choice.Remote != "origin" || !localNames.Contains(choice.Branch)) &&
+                choice.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
+    }
     public bool HasVisibleDetailsRemoteBranches => VisibleDetailsRemoteBranches.Count != 0;
 
     private void SetDetailsRemoteBranches(string? checkout, IReadOnlyList<GitRemoteBranchChoice> choices)
@@ -47,6 +59,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches), nameof(VisibleDetailsRemoteBranches), nameof(HasVisibleDetailsRemoteBranches))]
     private string _detailsBranchSearch = "";
+    partial void OnDetailsBranchSearchChanged(string value) => NotifyDetailsBranchCreation();
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest))]
     private PullRequestItemViewModel? _currentDetailsBranchPullRequest;
     public bool HasCurrentDetailsBranchPullRequest => CurrentDetailsBranchPullRequest is not null;
@@ -61,8 +74,9 @@ public sealed partial class MainWindowViewModel
             : Environment.MachineName;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay))]
+    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
     private string _detailsBranchName = "main";
+    partial void OnDetailsBranchNameChanged(string value) => NotifyDetailsBranchCreation();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay))]
@@ -74,7 +88,9 @@ public sealed partial class MainWindowViewModel
         : DetailsBranchName;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
     private bool _isDetailsGitAvailable;
+    partial void OnIsDetailsGitAvailableChanged(bool value) => NotifyDetailsBranchCreation();
 
     [ObservableProperty]
     private string _detailsCompareRefLabel = "";
@@ -84,6 +100,12 @@ public sealed partial class MainWindowViewModel
     private string _detailsTrackingStatusLabel = "";
 
     public bool HasDetailsTrackingStatus => DetailsTrackingStatusLabel.Length != 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDetailsRepositoryDefaultStatus))]
+    private string _detailsRepositoryDefaultStatusLabel = "";
+
+    public bool HasDetailsRepositoryDefaultStatus => DetailsRepositoryDefaultStatusLabel.Length != 0;
 
     [ObservableProperty]
     private string _detailsAddedLabel = "+0";
@@ -149,6 +171,7 @@ public sealed partial class MainWindowViewModel
     {
         RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
         var version = ++_detailsRefreshVersion;
+        ClearDetailsOccupancyOnCheckoutChange();
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
         {
@@ -185,6 +208,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisibleDetailsBranches));
         SetDetailsRemoteBranches(null, []);
         DetailsTrackingStatusLabel = "";
+        DetailsRepositoryDefaultStatusLabel = "";
         DetailsCompareRefLabel = "";
         DetailsAddedLabel = "+0";
         DetailsRemovedLabel = "-0";
@@ -219,6 +243,8 @@ public sealed partial class MainWindowViewModel
             var trackingBranch = detached ? null : await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             var defaultDelta = !detached && trackingBranch is null
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
+            var repositoryDefault = trackingBranch is { Ahead: not null, Behind: not null }
+                ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
             var canUpdateWorktree = !detached && await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
@@ -230,7 +256,7 @@ public sealed partial class MainWindowViewModel
                 {
                     CurrentDetailsBranchPullRequest = null;
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
-                    ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta);
+                    ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta, repositoryDefault);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
                 }
                 DetailsAddedLabel = $"+{added:N0}";
@@ -251,6 +277,7 @@ public sealed partial class MainWindowViewModel
             var (prs, repository) = await _inspectorGitHub.GetCurrentBranchPullRequestsAsync(root, shipping.Remote,
                 branch, branch == shipping.DefaultBranch, timeout.Token);
             string? shippingLabel = null;
+            var isExactMergedTip = false;
             if (shipping is not null && repository is not null &&
                 await _inspectorGitHub.FindMergedShippingTipAsync(root, shipping.Remote, repository, branch,
                     shipping.DefaultBranch, prs, timeout.Token) is { } mergedTip)
@@ -261,7 +288,10 @@ public sealed partial class MainWindowViewModel
                     // The provider response was asynchronous. Never use it for another
                     // branch, default, or upstream snapshot after the observed refs changed.
                     if (shipping == await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token))
+                    {
                         shippingLabel = DescribeShipping(shipping, exactTip);
+                        isExactMergedTip = exactTip;
+                    }
                 }
             }
             if (shipping != await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token)) return;
@@ -269,7 +299,13 @@ public sealed partial class MainWindowViewModel
             {
                 if (version != _detailsRefreshVersion || pickerVersion != _detailsBranchPickerVersion || DetailsBranchName != branch)
                     return;
-                if (shippingLabel is not null) DetailsTrackingStatusLabel = shippingLabel;
+                if (shippingLabel is not null)
+                {
+                    // Where both numeric comparisons are available, keep each
+                    // on its own row. A proven merged exact tip is a separate state.
+                    if (isExactMergedTip || !HasDetailsRepositoryDefaultStatus) DetailsTrackingStatusLabel = shippingLabel;
+                    if (isExactMergedTip) DetailsRepositoryDefaultStatusLabel = "";
+                }
                 CurrentDetailsBranchPullRequest = prs.FirstOrDefault() is { } item ? new PullRequestItemViewModel(item) : null;
             });
         }
@@ -282,6 +318,7 @@ public sealed partial class MainWindowViewModel
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
         var version = ++_detailsBranchPickerVersion;
+        ShowDetailsLocalBranchOccupancy();
         SetDetailsRemoteBranches(null, []);
         var detailsVersion = _detailsRefreshVersion;
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
@@ -293,16 +330,20 @@ public sealed partial class MainWindowViewModel
             if (string.IsNullOrWhiteSpace(branch)) return;
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var remoteBranches = await _gitWorkspace.ListRemoteSwitchBranchesAsync(root, timeout.Token);
+            var occupancy = await ReadDetailsLocalBranchOccupancyAsync(root, branch, timeout.Token);
             var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             var defaultDelta = upstream is null
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
+            var repositoryDefault = upstream is { Ahead: not null, Behind: not null }
+                ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
             {
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
-                ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta);
+                ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta, repositoryDefault);
                 SetDetailsRemoteBranches(root, remoteBranches);
+                ShowDetailsLocalBranchOccupancy(root, occupancy);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
@@ -368,7 +409,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private void ApplyDetailsBranchSnapshot(string branch, IReadOnlyList<string> branches, GitTrackingBranchStatus? tracking,
-        GitDefaultBranchDelta? defaultDelta)
+        GitDefaultBranchDelta? defaultDelta, GitRepositoryDefaultDelta? repositoryDefault)
     {
         if (!string.Equals(DetailsBranchName, branch, StringComparison.Ordinal))
             CurrentDetailsBranchPullRequest = null;
@@ -377,7 +418,13 @@ public sealed partial class MainWindowViewModel
         // Worktree line changes and tracking commit counts are different comparisons.
         DetailsCompareRefLabel = tracking is null ? UiText.T("仅工作树") :
             string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("工作树 · 上游 {0}"), tracking.Label);
-        DetailsTrackingStatusLabel = tracking is { Ahead: int ahead, Behind: int behind } && (ahead != 0 || behind != 0)
+        DetailsRepositoryDefaultStatusLabel = repositoryDefault is { Ahead: > 0 } distinct &&
+            distinct.Label != tracking?.Label
+            ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                GitPublicationText("比 {0} 多 {1:N0} 个提交", "{1:N0} ahead of {0}"), distinct.Label, distinct.Ahead)
+            : "";
+        DetailsTrackingStatusLabel = tracking is { Ahead: int ahead, Behind: int behind } &&
+            (ahead != 0 || behind != 0 || HasDetailsRepositoryDefaultStatus)
             ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 GitPublicationText("本地上游记录：↑{0:N0} ↓{1:N0}", "Local tracking info: ↑{0:N0} ↓{1:N0}"), ahead, behind)
             : defaultDelta is { AheadOfDefaultCount: > 0 } comparison
@@ -389,6 +436,9 @@ public sealed partial class MainWindowViewModel
         DetailsBranches.Clear();
         foreach (var candidate in branches) DetailsBranches.Add(candidate);
         OnPropertyChanged(nameof(VisibleDetailsBranches));
+        OnPropertyChanged(nameof(VisibleDetailsRemoteBranches));
+        OnPropertyChanged(nameof(HasVisibleDetailsRemoteBranches));
+        NotifyDetailsBranchCreation();
     }
 
     private static string? DescribeShipping(GitShippingBranchSnapshot snapshot, bool exactMergedTip)

@@ -25,7 +25,8 @@ public sealed partial class SettingsViewModel
 
     private static SettingsCard BuildPickerShortcutCard() => new("模型选择器",
         ModelPickerShortcuts.Defaults.Select((binding, index) =>
-            new SettingRowViewModel(PickerShortcutRows[index], PickerShortcutHelp, binding.Default)).ToArray());
+            new SettingRowViewModel(PickerShortcutRows[index], PickerShortcutHelp, binding.Default)
+            { CanRecordPickerShortcut = true }).ToArray());
 
     private Func<string, string?>? _readPickerShortcut;
     private bool _reloadingPickerShortcuts;
@@ -121,12 +122,32 @@ public sealed partial class SettingsViewModel
     internal string? ResolvePickerShortcut(KeyEventArgs args, bool pickerOpen, bool terminalFocus = false, bool composing = false)
     {
         if (LiberCode.Views.WorkspaceShortcutKeys.IsAltGraphText(args)) return null;
+        return PickerShortcuts.Resolve(ReadPickerShortcutEvent(args), pickerOpen, terminalFocus, composing);
+    }
+
+    private static PickerShortcut ReadPickerShortcutEvent(KeyEventArgs args)
+    {
         var flags = PickerShortcutModifiers.None;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Control)) flags |= PickerShortcutModifiers.Control;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Meta)) flags |= PickerShortcutModifiers.Meta;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Shift)) flags |= PickerShortcutModifiers.Shift;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Alt)) flags |= PickerShortcutModifiers.Alt;
-        var chord = PickerShortcut.FromKeyboardEvent(args.Key.ToString(), args.PhysicalKey.ToString(), args.KeySymbol, flags);
-        return PickerShortcuts.Resolve(chord, pickerOpen, terminalFocus, composing);
+        return PickerShortcut.FromKeyboardEvent(args.Key.ToString(), args.PhysicalKey.ToString(), args.KeySymbol, flags);
+    }
+
+    internal static string? ReadRecordedPickerShortcut(KeyEventArgs args)
+    {
+        if (args.Key is Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or
+            Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin ||
+            LiberCode.Views.WorkspaceShortcutKeys.IsAltGraphText(args)) return null;
+        var chord = ReadPickerShortcutEvent(args);
+        var localMod = OperatingSystem.IsMacOS() ? PickerShortcutModifiers.Meta : PickerShortcutModifiers.Control;
+        var flags = chord.Modifiers;
+        var text = ((flags & localMod) != 0 ? "mod+" : "") +
+            (OperatingSystem.IsMacOS() && flags.HasFlag(PickerShortcutModifiers.Control) ? "ctrl+" : "") +
+            (!OperatingSystem.IsMacOS() && flags.HasFlag(PickerShortcutModifiers.Meta) ? "meta+" : "") +
+            (flags.HasFlag(PickerShortcutModifiers.Alt) ? "alt+" : "") +
+            (flags.HasFlag(PickerShortcutModifiers.Shift) ? "shift+" : "") + chord.Key;
+        return PickerShortcut.TryParse(text, OperatingSystem.IsMacOS(), out var parsed) && parsed == chord ? text : null;
     }
 }

@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Core.Git;
 using LiberCode.Core.Orchestration;
@@ -84,10 +85,13 @@ internal static partial class ChatControlChecks
         }
     }
 
-    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false, bool binaryNotice = false, bool hiddenRefresh = false)
+    internal static void DiffHunks(bool oversizedUntracked = false, bool truncatedTracked = false, bool binaryNotice = false, bool hiddenRefresh = false, bool annotationEscape = false, bool escapeFromCancel = false)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return;
         if (oversizedUntracked) DiffUntrackedFileCountLimit();
+        const string noUpdates = "LIBERCODE_DISABLE_BACKGROUND_APP_UPDATES";
+        var previousUpdates = Environment.GetEnvironmentVariable(noUpdates);
+        if (annotationEscape) Environment.SetEnvironmentVariable(noUpdates, "1");
         var sandbox = Directory.CreateTempSubdirectory("libercode-diff-hunks-ui-");
         MainWindowViewModel? workspace = null;
         Window? window = null;
@@ -128,8 +132,12 @@ internal static partial class ChatControlChecks
             var project = workspace.DraftProject!;
             workspace.ActiveThread = engine.CreateThread(project.Id, project.Name, "Diff smoke", Selection);
             workspace.ComposerText = "Keep this draft unchanged";
-            var inspector = new RightPanelTabs { DataContext = workspace };
-            window = new Window { Width = 640, Height = 690, Content = inspector };
+            var host = annotationEscape ? new MainWindow { Width = 1240, Height = 780, DataContext = workspace } : null;
+            if (annotationEscape)
+                typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(workspace.Settings, null);
+            var inspector = host is null ? new RightPanelTabs { DataContext = workspace } : host.FindControl<RightPanelTabs>("Inspector")!;
+            window = host is not null ? host : new Window { Width = 640, Height = 690, Content = inspector };
             window.Show();
             workspace.SelectInspectorTabCommand.Execute("Diff");
             if (oversizedUntracked)
@@ -207,6 +215,44 @@ internal static partial class ChatControlChecks
             var rows = workspace.InspectorHunks!.Rows;
             var toggles = inspector.GetVisualDescendants().OfType<ToggleButton>()
                 .Where(x => x is not CheckBox && x.DataContext is DiffHunkRow).ToArray();
+            if (annotationEscape)
+            {
+                var invoker = toggles.Single(x => x.DataContext == rows[1]);
+                ClickVisible(invoker);
+                Wait(() => rows[1].IsReviewOpen, "the native invoker opens the exact hunk annotation editor");
+                var note = Control<TextBox>("DiffHunkReviewNote", rows[1]);
+                note.Text = "Discard only this note";
+                Pump(100);
+                var cancel = inspector.GetVisualDescendants().OfType<Button>().SingleOrDefault(
+                    b => b.Name == "CancelDiffHunkReviewButton" && b.DataContext == rows[1]);
+                var escapeOwner = escapeFromCancel ? (Control?)cancel ?? note : note;
+                Require(escapeOwner.Focus(), "headless keyboard is focused in the annotation editor");
+                Stroke(RawInputModifiers.Shift);
+                Require(rows[1].IsReviewOpen && rows[1].Note == "Discard only this note" &&
+                    workspace.IsRightPanelOpen, "modified Escape does not cancel a hunk annotation");
+                Stroke();
+                Wait(() => !rows[1].IsReviewOpen && invoker.IsFocused,
+                    "plain Escape dismisses only the annotation and restores the same hunk invoker focus");
+                if (escapeFromCancel) Require(cancel is not null, "the button variant used the real Cancel control");
+                Require(rows[1].Note.Length == 0 && workspace.IsRightPanelOpen &&
+                    workspace.ComposerText == "Keep this draft unchanged" && workspace.ActiveThread?.Turns.Count == 0,
+                    "first Escape preserves the outer panel and unsent conversation draft");
+                Stroke(RawInputModifiers.Shift);
+                Require(workspace.IsRightPanelOpen, "modified Escape does not close the inspector");
+                Stroke();
+                Wait(() => !workspace.IsRightPanelOpen, "the next plain Escape closes the focused inspector");
+                Require(File.ReadAllBytes(Path.Combine(root, ".git/index")).SequenceEqual(originalIndex) &&
+                    Git("rev-parse", "HEAD") == before && File.ReadAllText(file) == string.Join('\n', edit) + "\n",
+                    "cancellation does not change the index, head or working file");
+                return;
+
+                void Stroke(RawInputModifiers modifiers = RawInputModifiers.None)
+                {
+                    window.KeyPress(Key.Escape, modifiers, PhysicalKey.Escape, null);
+                    window.KeyRelease(Key.Escape, modifiers, PhysicalKey.Escape, null);
+                }
+            }
+
             ClickVisible(toggles.Single(x => x.DataContext == rows[1]));
             Wait(() => rows[1].IsReviewOpen, "actual review control opens the per-hunk editor");
             var review = Control<TextBox>("DiffHunkReviewNote", rows[1]);
@@ -333,6 +379,7 @@ internal static partial class ChatControlChecks
             window?.Close();
             if (workspace is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration",
                 BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, null);
+            Environment.SetEnvironmentVariable(noUpdates, previousUpdates);
             sandbox.Delete(recursive: true);
         }
 

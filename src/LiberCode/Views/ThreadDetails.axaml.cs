@@ -13,6 +13,7 @@ namespace LiberCode.Views;
 public partial class ThreadDetails : UserControl
 {
     private long _remoteEditorPathFlyoutVisit;
+    private long _branchCreationFlyoutVisit;
 
     public ThreadDetails()
     {
@@ -26,14 +27,18 @@ public partial class ThreadDetails : UserControl
                     _ = workspace.RefreshExternalEditorChoicesAsync();
             };
         if (BranchDropdownButton.Flyout is { } branchFlyout)
+        {
+            branchFlyout.Closed += (_, _) => _branchCreationFlyoutVisit++;
             branchFlyout.Opened += (_, _) =>
             {
+                _branchCreationFlyoutVisit++;
                 if (DataContext is MainWindowViewModel workspace)
                 {
                     workspace.DetailsBranchSearch = "";
                     _ = workspace.RefreshDetailsBranchPickerAsync();
                 }
             };
+        }
         AttachedToVisualTree += (_, _) =>
         {
             if (DataContext is MainWindowViewModel workspace)
@@ -82,10 +87,26 @@ public partial class ThreadDetails : UserControl
         finally { button.IsEnabled = path.IsEnabled = choices.IsEnabled = true; }
     }
 
+    private async void CreateLocalBranchClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } button ||
+            DataContext is not MainWindowViewModel { DetailsNewBranchName: { } name } workspace ||
+            BranchDropdownButton.Flyout is not Flyout { IsOpen: true } flyout) return;
+        var visit = _branchCreationFlyoutVisit;
+        button.IsEnabled = false;
+        try
+        {
+            await workspace.CreateDetailsLocalBranchAsync(name, () => visit == _branchCreationFlyoutVisit &&
+                flyout.IsOpen && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace));
+        }
+        finally { button.IsEnabled = true; }
+    }
+
     private void SelectBranchClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { Content: string branch } && DataContext is MainWindowViewModel workspace)
-            workspace.SwitchDetailsBranchCommand.Execute(branch);
+        if (sender is not Button { Content: string branch, IsEffectivelyEnabled: true } ||
+            DataContext is not MainWindowViewModel workspace || !workspace.DetailsLocalBranchCanSwitch(branch)) return;
+        workspace.SwitchDetailsBranchCommand.Execute(branch);
         BranchDropdownButton.Flyout?.Hide();
     }
 

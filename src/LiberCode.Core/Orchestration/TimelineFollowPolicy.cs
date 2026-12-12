@@ -13,6 +13,7 @@ public sealed class TimelineFollowPolicy
     private readonly LinkedList<string> _recent = new();
     private readonly Dictionary<string, LinkedListNode<string>> _recentNodes = new(StringComparer.Ordinal);
     private long _visit;
+    private bool _leftEndAfterNavigation;
 
     public string? ThreadId { get; private set; }
     public long Visit => _visit;
@@ -42,9 +43,24 @@ public sealed class TimelineFollowPolicy
         return true;
     }
 
-    public void Navigate() => SetMode(TimelineFollowMode.FreeScrolling);
+    public void Navigate(bool atEnd = false)
+    {
+        if (Mode != TimelineFollowMode.FreeScrolling)
+        {
+            SetMode(TimelineFollowMode.FreeScrolling);
+            _leftEndAfterNavigation = !atEnd;
+        }
+        else if (!atEnd)
+            _leftEndAfterNavigation = true;
+    }
 
-    public void UserOffsetChanged(bool atEnd) => SetMode(atEnd ? TimelineFollowMode.FollowingEnd : TimelineFollowMode.FreeScrolling);
+    public void UserOffsetChanged(bool atEnd)
+    {
+        if (!atEnd)
+            Navigate(atEnd: false);
+        else if (Mode != TimelineFollowMode.FreeScrolling || _leftEndAfterNavigation)
+            FollowEnd();
+    }
 
     public void FollowEnd() => SetMode(TimelineFollowMode.FollowingEnd);
 
@@ -82,5 +98,8 @@ public sealed class TimelineFollowPolicy
     {
         Mode = mode;
         AnchorKey = null;
+        // A restored away viewport (or one leaving an anchor) has already
+        // left the end. Explicit navigation supplies its actual end state.
+        _leftEndAfterNavigation = mode == TimelineFollowMode.FreeScrolling;
     }
 }

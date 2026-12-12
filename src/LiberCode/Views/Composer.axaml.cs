@@ -128,6 +128,18 @@ public partial class Composer : UserControl
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
 
+        if (!workspace.IsComposerMenuOpen && args.Key == Key.Back && args.KeyModifiers == KeyModifiers.None &&
+            TryExitCodeFence())
+        {
+            args.Handled = true;
+            return;
+        }
+        if (TryToggleItalicTyping(workspace, args))
+        {
+            args.Handled = true;
+            return;
+        }
+
         if (!workspace.IsComposerMenuOpen && args.KeyModifiers == KeyModifiers.None &&
             args.Key is Key.PageUp or Key.PageDown && NavigateTimelinePage is { } navigate)
         {
@@ -227,7 +239,7 @@ public partial class Composer : UserControl
         switch (action)
         {
             case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.None &&
-                !workspace.IsComposerMenuOpen && TryIndentCodeNewline():
+                !workspace.IsComposerMenuOpen && (TryIndentCodeNewline() || TryContinueMarkdownBulletNewline()):
                 args.Handled = true;
                 break;
             case ComposerEnterAction.AcceptSuggestion when suggestion is not null:

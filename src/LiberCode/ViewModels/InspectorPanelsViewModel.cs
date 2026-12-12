@@ -34,6 +34,9 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     private GitDiffFileVersions? _fullVersions;
     public bool ShowsFullVersions => FullVersions is not null;
     [ObservableProperty] private bool _isReadingFullVersions;
+    [ObservableProperty] private bool _isFullVersionSourceStale;
+    internal IReadOnlyList<GitFileDiffLine> ReviewSourceRows { get; }
+    internal bool CanVerifyFullVersionSource { get; }
 
     internal bool PathIsWorkingDirectoryRelative { get; }
     public bool OffersFilePreview => PreviewPath is not null;
@@ -48,8 +51,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public bool OffersUnstagedHunks => !IsBinary && Status == "M" &&
         (IsNowExecutable is null || AddedLines > 0 || RemovedLines > 0) &&
         (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
-    public string AddedLabel => $"+{AddedLines}";
-    public string RemovedLabel => $"-{RemovedLines}";
+    public string AddedLabel => $"+{DisplayAddedLines}";
+    public string RemovedLabel => $"-{DisplayRemovedLines}";
     public string StatusIconKey => Status switch
     {
         "A" => "PlusIcon",
@@ -94,6 +97,11 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         AddedLines = entry.AddedLines;
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
+        ReviewSourceRows = entry.Lines;
+        CanVerifyFullVersionSource = entry.Status == "M" && !entry.IsBinary &&
+            entry.AddedLines + entry.RemovedLines > 0 &&
+            entry.Lines.Count(line => line.Marker == "+") == entry.AddedLines &&
+            entry.Lines.Count(line => line.Marker == "-") == entry.RemovedLines;
         _isExpanded = expanded;
     }
 }
@@ -568,7 +576,7 @@ public sealed partial class MainWindowViewModel
                     SetBranchHistoryScope(root, request, branch, basis?.FullName, frame.BaselineObject);
                 }
                 var rowIdentity = frame.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
-                ApplyInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject);
+                ReconcileInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject, frame.IsIncomplete);
                 var status = new List<string>(4);
                 if (frame.IsIncomplete)
                     status.Add(UiText.T(scanPending ? "未跟踪文件仍在扫描。" : "未能完成未跟踪文件扫描。"));

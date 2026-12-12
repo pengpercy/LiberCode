@@ -42,7 +42,8 @@ public sealed partial class MainWindowViewModel
         using var operation = TryBeginComposerQueueOperation();
         if (operation is null) return;
         var visit = _composerDraftVisit;
-        var submission = SnapshotComposer(prompt, selection) with
+        if (SnapshotComposer(prompt, selection) is not { } snapshot) return;
+        var submission = snapshot with
         {
             FreshContextRequested = true,
             SuppressAutomaticContinuation = true,

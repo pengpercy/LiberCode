@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -56,6 +57,12 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
     public bool IsUnread { get; init; }
     public bool HasPlanReady { get; init; }
+    public int RunningSubagentCount { get; init; }
+    public bool HasRunningSubagents => RunningSubagentCount > 0;
+    public string RunningSubagentLabel => string.Format(System.Globalization.CultureInfo.CurrentCulture,
+        UiText.IsEnglish ? (RunningSubagentCount == 1 ? "{0} subagent running" : "{0} subagents running") : "{0} 个子代理正在运行",
+        RunningSubagentCount);
+
     public bool HasStatusCaption => HasPlanReady || IsRunning || IsUnread && Thread.Status is (ThreadStatus.Completed or ThreadStatus.Failed);
     public bool IsBatchSelected { get; init; }
     public bool HasPendingTitleInput { get; init; }
@@ -327,7 +334,10 @@ public sealed partial class MainWindowViewModel
             _ => false,
         });
 
-    public void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive)
+    public void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive) =>
+        RemoveThreads(threads, archive, onSidebarArchive: null);
+
+    private void RemoveThreads(IEnumerable<ThreadRecord> threads, bool archive, Action<string>? onSidebarArchive)
     {
         // The confirmation can outlive a renamed row or an arriving turn.
         // Resolve the latest record by ID, never remove a stale record instance.
@@ -338,13 +348,28 @@ public sealed partial class MainWindowViewModel
                 (archive && (_archivedThreads.Contains(id) || HasArchiveBlockingRun(current))))
                 continue;
 
+            string? archiveToken = null;
+            if (archive && onSidebarArchive is not null && PersistentEngine is { } sqlite)
+            {
+                var state = CaptureThreadUiState(current) with
+                {
+                    IsArchived = true,
+                    SettledAt = _threadUiStates.GetValueOrDefault(id)?.SettledAt ?? DateTimeOffset.UtcNow
+                };
+                try { archiveToken = sqlite.TryArchiveSidebarThreadUiState(id, current.ProjectId, state); }
+                catch (DbException) { continue; }
+                if (archiveToken is null) continue;
+                _threadUiStates[id] = state;
+            }
+
             _batchSelection.Remove(id);
             CancelThreadDeliveries(id);
             CancelOwnedProjectActionTerminals(current.ProjectId, id);
             if (archive)
             {
                 _archivedThreads.Add(id);
-                PersistThreadUiState(current);
+                if (archiveToken is null) PersistThreadUiState(current);
+                else onSidebarArchive?.Invoke(archiveToken);
             }
             else
             {
@@ -941,10 +966,15 @@ public sealed partial class MainWindowViewModel
         var question = owned && _providerQuestions.GetValueOrDefault(thread.ThreadId)?.Request.IsPending == true ||
             pending is { IsQuestion: true, HasAnswer: false };
         var approval = pending is { IsApproval: true, DecisionSubmitted: false };
-        var childApproval = _pendingActions.Count > 0 && _delegations.ListByParent(thread.ThreadId).Any(task =>
+        // Use one owner snapshot for both the phase and the badge: a child can
+        // finish between reads, and an inactive row does not need a second pass.
+        var agentChildren = _pendingActions.Count > 0 ||
+            thread.Status is ThreadStatus.Running or ThreadStatus.Waiting or ThreadStatus.Completed
+            ? _delegations.ListByParent(thread.ThreadId) : [];
+        var childApproval = _pendingActions.Count > 0 && agentChildren.Any(task =>
             ProjectChildApproval(task) is { DecisionSubmitted: false });
         var phase = LocalThreadActivity.Resolve(thread.Status, question, approval,
-            thread.Status == ThreadStatus.Completed && HasRunningAgentChildren(thread.ThreadId), childApproval);
+            thread.Status == ThreadStatus.Completed && agentChildren.Any(task => !task.IsNative && task.IsActive), childApproval);
         var unread = _unreadThreads.Contains(thread.ThreadId);
         var planReady = phase == LocalThreadActivityPhase.Inactive && thread.Status == ThreadStatus.Completed &&
             thread.InteractionMode == InteractionMode.Plan && thread.ImportedConversation is null &&
@@ -975,6 +1005,15 @@ public sealed partial class MainWindowViewModel
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
             IsUnread = unread,
             HasPlanReady = planReady,
+            RunningSubagentCount = phase == LocalThreadActivityPhase.Running
+                ? agentChildren.Where(task => task.IsActive)
+                    // Local attempts may reference the same child conversation.
+                    // Native children already carry a scoped-attempt identity.
+                    .Select(task => task.IsNative || task.ChildThreadId is null
+                        ? (IsConversation: false, Identity: task.TaskId)
+                        : (IsConversation: true, Identity: task.ChildThreadId))
+                    .Distinct().Count()
+                : 0,
             IsBatchSelected = _batchSelection.Contains(thread.ThreadId),
             HasPendingTitleInput = phase is LocalThreadActivityPhase.WaitingForInput or LocalThreadActivityPhase.WaitingForApproval
         };

@@ -6,6 +6,26 @@ namespace LiberCode.Core.Tests;
 public sealed class TimelineFollowPolicyTests
 {
     [Fact]
+    public void ReleasedAtEndDoesNotFollowUntilActuallyLeavingAndReturning()
+    {
+        var policy = new TimelineFollowPolicy();
+        policy.Open("A");
+        policy.Navigate(atEnd: true);
+        policy.UserOffsetChanged(atEnd: true);
+        policy.Navigate(atEnd: true);
+        policy.UserOffsetChanged(atEnd: true);
+        Assert.Equal(TimelineFollowMode.FreeScrolling, policy.Mode);
+        Assert.False(policy.TryAnchor("too early"));
+        policy.UserOffsetChanged(atEnd: false);
+        policy.UserOffsetChanged(atEnd: true);
+        Assert.True(policy.TryAnchor("after return"));
+
+        policy.Navigate(atEnd: true);
+        policy.FollowEnd(); // Deliberate "jump to latest" remains immediate.
+        Assert.Equal(TimelineFollowMode.FollowingEnd, policy.Mode);
+    }
+
+    [Fact]
     public void BrowsingCannotBePulledByANewTurnUntilTheUserReachesEnd()
     {
         var policy = new TimelineFollowPolicy();

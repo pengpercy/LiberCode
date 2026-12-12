@@ -6,7 +6,8 @@ using LiberCode.Core.Orchestration;
 namespace LiberCode.Core.Persistence;
 
 public sealed record NewThreadDraftPreferences(string Location, string? ProjectHost, ModelSelection? Selection,
-    string? ProviderHost, bool? WorkspaceOverride, string? BaseBranch, bool SidebarBranch, string[]? SelectedRepositories = null)
+    string? ProviderHost, bool? WorkspaceOverride, string? BaseBranch, bool SidebarBranch, string[]? SelectedRepositories = null,
+    string? SelectedBaseReference = null)
 {
     public bool MatchesProject(string location, string? host) =>
         string.Equals(Location, location, StringComparison.Ordinal) &&

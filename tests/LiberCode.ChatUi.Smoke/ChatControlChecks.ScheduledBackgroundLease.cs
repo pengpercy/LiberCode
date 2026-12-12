@@ -349,9 +349,12 @@ internal static partial class ChatControlChecks
             var bootstrap = assembly.GetType("LiberCode.Helpers.ScheduledWorkerBootstrap", throwOnError: true)!;
             using var worker = (IDisposable)Activator.CreateInstance(bootstrap, BindingFlags.Instance | BindingFlags.NonPublic,
                 null, [args[1]], null)!;
-            var builder = (AppBuilder)assembly.GetType("LiberCode.Program", throwOnError: true)!
+            var activation = assembly.GetType("LiberCode.Helpers.DesktopInstanceActivation", throwOnError: true)!;
+            var build = assembly.GetType("LiberCode.Program", throwOnError: true)!
                 .GetMethod("BuildAvaloniaApp", BindingFlags.Static | BindingFlags.NonPublic,
-                    null, [typeof(bool), bootstrap], null)!.Invoke(null, [false, worker])!;
+                    null, [typeof(bool), bootstrap, activation], null)
+                ?? throw new InvalidOperationException("Missing scheduled-worker application builder.");
+            var builder = (AppBuilder)build.Invoke(null, [false, worker, null])!;
             var status = builder.StartWithClassicDesktopLifetime([], ShutdownMode.OnExplicitShutdown);
             Console.WriteLine("windowless");
             return status;

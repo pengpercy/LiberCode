@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Core.Git;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
 using LiberCode.Providers;
 
@@ -29,6 +30,10 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     internal void SetRestoredRepositories(IEnumerable<string> paths) =>
         _pendingRepositorySelection = paths.ToHashSet(_project.IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer);
     private int _loadRevision;
+    private GitWorkspaceService _baseRefGit = new(ProjectMachine.Local);
+    private string? _selectedBaseReference;
+    private bool _applyingBaseReference;
+
 
     public WorktreeDraftOptions(ProjectOption project, Func<string?> deviceWorkspace, Func<string?> environmentWorkspace,
         Func<string?, string?> checkoutWorkspace)
@@ -51,6 +56,44 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
     [ObservableProperty] private string _status = "";
     [ObservableProperty] private string _baseBranch = "";
 
+    public bool CanBrowseBaseReferences => !_project.IsRemote && Path.IsPathFullyQualified(_project.Location);
+    public string? SelectedBaseReference => CanBrowseBaseReferences ? _selectedBaseReference : null;
+
+    internal Task<IReadOnlyList<GitDiffBaseReference>> ReadBaseReferencesAsync(CancellationToken token) =>
+        CanBrowseBaseReferences ? _baseRefGit.ListDiffBaseReferencesAsync(_project.Location, token) :
+            Task.FromResult<IReadOnlyList<GitDiffBaseReference>>([]);
+
+    partial void OnBaseBranchChanged(string value)
+    {
+        if (!_applyingBaseReference) _selectedBaseReference = null;
+        OnPropertyChanged(nameof(SelectedBaseReference));
+    }
+
+    internal void RestoreBaseBranch(string? label, string? fullRef)
+    {
+        var display = label ?? "";
+        var prefix = fullRef?.StartsWith("refs/heads/", StringComparison.Ordinal) == true ? "refs/heads/" :
+            fullRef?.StartsWith("refs/remotes/", StringComparison.Ordinal) == true ? "refs/remotes/" : null;
+        var nextRef = CanBrowseBaseReferences && fullRef is not null && prefix is not null && display.Length > 0 &&
+            fullRef[prefix.Length..] == display && NewThreadDraftPreferences.IsSafeBaseBranch(fullRef) ? fullRef : null;
+        if (BaseBranch == display && _selectedBaseReference == nextRef) return;
+
+        _applyingBaseReference = true;
+        try
+        {
+            _selectedBaseReference = nextRef;
+            // Keep the exact ref available when the BaseBranch notification
+            // persists the draft. Editing the display field revokes it.
+            if (BaseBranch != display) BaseBranch = display;
+            else
+            {
+                OnPropertyChanged(nameof(SelectedBaseReference));
+                OnPropertyChanged(nameof(BaseBranch));
+            }
+        }
+        finally { _applyingBaseReference = false; }
+    }
+
     public bool UsesWorktree => (WorkspaceMode?.Value ?? ResolveDefaultWorkspace()) == "worktree";
 
     private string ResolveDefaultWorkspace()
@@ -65,7 +108,8 @@ public sealed partial class WorktreeDraftOptions : ObservableObject
 
     internal void RefreshWorkspaceDefault() => OnPropertyChanged(nameof(UsesWorktree));
     internal bool? WorkspaceOverride => WorkspaceMode?.Value is { } mode ? mode == "worktree" : null;
-    internal string? BaseBranchOverride => UsesWorktree && BaseBranch.Trim() is { Length: > 0 } branch ? branch : null;
+    internal string? BaseBranchOverride => UsesWorktree && BaseBranch.Trim() is { Length: > 0 } branch
+        ? SelectedBaseReference ?? branch : null;
     internal IReadOnlySet<string>? SelectedRepositories => !UsesWorktree ? null : _pendingRepositorySelection ??
         (_repositoriesEdited ? Repositories.Where(repository => repository.Included).Select(repository => repository.Path)
             .ToHashSet(_project.IsRemote ? StringComparer.Ordinal : ProjectWorkspace.PathComparer) : null);

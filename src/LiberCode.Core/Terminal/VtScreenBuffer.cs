@@ -72,6 +72,7 @@ public sealed class VtScreenBuffer
     private bool _cursorVisible = true;
     private bool _applicationCursorKeys;
     private bool _bracketedPasteMode;
+    private bool _focusReportingMode;
 
     private uint _currentFg;
     private uint _currentBg;
@@ -83,6 +84,8 @@ public sealed class VtScreenBuffer
 
     public string Title { get; private set; } = "";
     public bool ApplicationCursorKeys { get { lock (_sync) return _applicationCursorKeys; } }
+    public int ScrollbackCount { get { lock (_sync) return _inAltScreen ? 0 : _scrollback.Count; } }
+    public bool FocusReportingMode { get { lock (_sync) return _focusReportingMode; } }
     public bool BracketedPasteMode { get { lock (_sync) return _bracketedPasteMode; } }
 
     public event Action? Changed;
@@ -513,6 +516,7 @@ public sealed class VtScreenBuffer
                 _state = ParseState.Ground;
                 return;
             case 'c':
+                _focusReportingMode = false;
                 _dragSurface++;
                 _screen = AllocateScreen(_rows, _cols);
                 _cursorCol = 0;
@@ -563,6 +567,7 @@ public sealed class VtScreenBuffer
                     {
                         case 1: _applicationCursorKeys = enable; break;
                         case 25: _cursorVisible = enable; break;
+                        case 1004: _focusReportingMode = enable; break;
                         case 47:
                         case 1047:
                         case 1049:

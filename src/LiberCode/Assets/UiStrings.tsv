@@ -264,6 +264,10 @@ Esc 关闭	Esc to close
 项目设置	Project settings
 删除	Delete
 归档所选会话？	Archive selected conversations?
+会话已归档	Conversation archived
+无法撤销归档，请重试。	Could not undo the archive. Try again.
+撤销归档	Undo archive
+关闭归档提示	Dismiss archive notice
 删除会话？	Delete conversation?
 删除 {0} 个会话？	Delete {0} conversations?
 会话及其消息将被永久删除，无法撤销。	The conversation history will be permanently deleted. This cannot be undone.
@@ -758,6 +762,7 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 已添加可执行权限。	Executable permission added.
 已移除可执行权限。	Executable permission removed.
 对照原版与当前文件	Compare base and current file
+文件在差异加载后已变更。请刷新改动。	The file changed since the diff was loaded. Refresh Changes.
 基准版本	Base version
 当前版本	Current version
 二进制文件已变更，不显示文本差异。	Binary file changed. No text diff is available.
@@ -892,6 +897,8 @@ OpenCode 会显示服务器提交的工具审批。工具和自动许可范围�
 在此项目的检出或工作树中运行命令。	Run commands in this project's checkout or worktree.
 添加操作	Add action
 删除操作	Delete action
+删除操作“{0}”？	Delete action "{0}"?
+无法删除：多个操作使用同一标识。	Cannot delete: several actions share the same identifier.
 从 t3.json 导入操作	Import actions from t3.json
 导入	Import
 操作名称	Action name
@@ -1300,6 +1307,11 @@ ACP v2 预览	ACP v2 Preview
 附件文件已丢失	Attachment file is missing
 附件不在此设备	Attachment is not on this device
 附件不可用	Attachment unavailable
+从磁盘重新加载	Reload from disk
+无法重新读取此文件。	Could not reload this file.
+已从磁盘重新加载。	Reloaded from disk.
+预览 SVG	Preview SVG
+重新读取附件	Try again
 未能保存本机草稿；当前输入已保留，未覆盖已保存草稿。	Could not save the local draft. Your input was kept and the saved draft was not overwritten.
 提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。	Prompt is {0} characters over the {1}-character limit. Shorten or split it before sending.
 准备排队消息时输入有改动，请再发送一次。	The input changed while preparing a queued message. Send it again.
@@ -1755,6 +1767,10 @@ Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新
 无法刷新快捷键，请重新打开应用。	Could not reload shortcuts. Reopen the app.
 无法保存快捷键配置。	Could not save the shortcut configuration.
 选择包含 command 和 key 的 JSON 快捷键文件。	Choose a JSON shortcut file containing command and key.
+录制	Record
+录制快捷键	Record shortcut
+请按快捷键	Press a shortcut
+按下快捷键组合，或按 Esc 取消。	Press a key combination, or Escape to cancel.
 快捷键动作	Shortcut Action
 当前快捷键	Current Shortcut
 导入后	After Import
@@ -2026,6 +2042,8 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 无法读取此目录的 Git 差异。	Git diff is unavailable for this folder.
 Codex 钩子停止了操作	A Codex hook stopped an operation
 搜索分支	Search branches
+创建分支“{0}”	Create branch "{0}"
+未能创建本地分支；未切换当前检出。	Could not create the local branch. The checkout was not changed.
 此工作区正在拉取，完成后再切换分支。	This checkout is pulling changes. Wait before switching branches.
 此工作区正在切换分支，完成后再拉取。	This checkout is switching branches. Wait before pulling changes.
 展开 {0}	Expand {0}
@@ -2041,6 +2059,7 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 GitLab 请求过于频繁。请至少等 {0} 秒后重试。	GitLab is receiving too many requests. Wait at least {0} seconds before retrying.
 GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab did not accept authentication. Retry with a valid read-only token.
 归档条目	Archive entries
+返回归档	Back to archive
 归档条目过大，无法预览。	Archive entry is too large to preview.
 归档条目无法预览。	Archive entry cannot be previewed.
 空归档条目。	Empty archive entry.
@@ -2106,6 +2125,9 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 无法读取当前分支的提交。	Could not read commits for this branch.
 此分支没有独有提交。	This branch has no unique commits.
 远端跟踪分支	Remote-tracking branches
+本地分支	Local branch
+已在此会话检出	Checked out in this thread
+已在其他工作树检出	Checked out in another worktree
 已有同名本地分支，且未跟踪所选远端分支。请选择本地分支。	A local branch with this name does not track the selected remote branch. Select the local branch instead.
 克隆 Git 仓库	Clone Git repository
 本地仓库路径或 HTTPS 地址	Local repository path or HTTPS URL
@@ -2240,3 +2262,6 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 请检查并修复这个拉取请求中失败的检查：	Inspect and fix the failing checks on this pull request:
 已加入当前草稿，未发送。	Added to the current draft. Nothing was sent.
 停止前 Claude 未确认已读这条引导，可能未送达。如有需要，请重新发送。	Claude did not confirm reading this guide before Stop. It may not have been delivered. Send it again if needed.
+编辑草稿备注	Edit draft note
+移除草稿备注	Remove draft note
+保存草稿备注	Save draft note

@@ -27,6 +27,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, HandleSettingsKeyboard, RoutingStrategies.Tunnel);
+        Deactivated += (_, _) => CancelPickerShortcutRecording();
         MainWindow.ApplyDesktopChrome(this, titleBarHeight: 46);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
         DesktopWindowChrome.AttachCaptionSpace(this, LeftCaptionSpace, RightCaptionSpace);
@@ -397,8 +398,56 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private Button? _recordingPickerShortcut;
+    private object? _recordingPickerIdleContent;
+
+    private void BeginPickerShortcutRecording(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SettingRowViewModel { CanRecordPickerShortcut: true } } button)
+            return;
+        if (ReferenceEquals(button, _recordingPickerShortcut))
+        {
+            CancelPickerShortcutRecording();
+            return;
+        }
+        CancelPickerShortcutRecording();
+        button.Focus();
+        if (!button.IsFocused) return;
+        _recordingPickerShortcut = button;
+        _recordingPickerIdleContent = button.Content;
+        button.SetCurrentValue(ContentControl.ContentProperty, UiText.T("请按快捷键"));
+    }
+
+    private void PickerShortcutRecorderLostFocus(object? sender, RoutedEventArgs args)
+    {
+        if (ReferenceEquals(sender, _recordingPickerShortcut)) CancelPickerShortcutRecording();
+    }
+
+    private void CancelPickerShortcutRecording()
+    {
+        if (_recordingPickerShortcut is not { } button) return;
+        _recordingPickerShortcut = null;
+        button.SetCurrentValue(ContentControl.ContentProperty, _recordingPickerIdleContent);
+        _recordingPickerIdleContent = null;
+    }
+
+    private bool HandlePickerShortcutRecording(KeyEventArgs args)
+    {
+        if (_recordingPickerShortcut is not { IsFocused: true, DataContext: SettingRowViewModel row }) return false;
+        args.Handled = true;
+        if (args.Key == Key.Escape)
+            CancelPickerShortcutRecording();
+        else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
+        {
+            CancelPickerShortcutRecording();
+            row.Value = chord; // Existing settings path validates conflicts/reserved chords before SQLite.
+        }
+        return true;
+    }
+
     private void HandleSettingsKeyboard(object? sender, KeyEventArgs args)
     {
+        if (HandlePickerShortcutRecording(args)) return;
         if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None &&
             _sidebarNavigationMenu is { IsOpen: true } navigation)
         {

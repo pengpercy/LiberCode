@@ -84,7 +84,9 @@ internal static partial class ChatControlChecks
             if (!insideNotes.IsExpanded) workspace.ToggleDiffFileExpandedCommand.Execute(insideNotes);
             File.WriteAllText(Path.Combine(root, "notes.txt"), "unchanged\n");
             workspace.RefreshDiffFilesCommand.Execute(null);
-            Wait(() => !workspace.InspectorDiffFiles.Any(row => row.RelativePath == "notes.txt" && !row.OffersFilePreview),
+            Wait(() => !workspace.IsDiffLoading &&
+                !workspace.InspectorDiffFiles.Any(row => row.RelativePath == "notes.txt" && !row.OffersFilePreview) &&
+                workspace.InspectorDiffFiles.Any(row => row.RelativePath == "notes.txt" && row.OffersFilePreview),
                 "the changed repository-only row disappeared from the real Git refresh");
             var remaining = workspace.InspectorDiffFiles.Single(row => row.RelativePath == "notes.txt" && row.OffersFilePreview);
             Require(ReferenceEquals(insideNotes, remaining) && remaining.IsExpanded,

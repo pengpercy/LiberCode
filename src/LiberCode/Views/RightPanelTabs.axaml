@@ -180,6 +180,11 @@
                                     Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
+                            <ToggleButton x:Name="IgnoreDiffWhitespaceToggle" Classes="ghost tool" MinWidth="26" Height="26"
+                                          IsChecked="{Binding IgnoreDiffWhitespace, Mode=TwoWay}"
+                                          ToolTip.Tip="{local:UiString '忽略空白'}" AutomationProperties.Name="{local:UiString '忽略空白'}">
+                                <TextBlock Text="↦" FontSize="13" />
+                            </ToggleButton>
                             <ToggleButton x:Name="HideDiffTestFilesToggle" Classes="ghost tool" Width="26" Height="26"
                                           IsVisible="{Binding HasDiffTestFiles}" IsChecked="{Binding HideDiffTestFiles, Mode=TwoWay}"
                                           ToolTip.Tip="{Binding DiffTestFilesTooltip}"
@@ -280,21 +285,35 @@
                                             <ItemsControl ItemsSource="{Binding Rows}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:DiffHunkRow">
-                                                        <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
+                                                        <Border x:Name="DiffHunkReviewRow" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
                                                             <StackPanel Spacing="5">
                                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                                                                     <CheckBox x:Name="DiffHunkCheckbox" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                               AutomationProperties.Name="{Binding Header}">
                                                                         <TextBlock Text="{Binding Header}" Classes="mono" FontSize="11.5" TextWrapping="Wrap"/>
                                                                     </CheckBox>
-                                                                    <ToggleButton Grid.Column="1" Classes="ghost" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
+                                                                    <ToggleButton x:Name="DiffHunkReviewToggle" Grid.Column="1" Classes="ghost"
+                                                                                  IsVisible="{Binding !HasStoredReview}" LostFocus="ClearDismissedDiffHunkReview" IsChecked="{Binding IsReviewOpen, Mode=TwoWay}"
                                                                                   Content="{local:UiString '审查片段'}" />
                                                                 </Grid>
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasStoredReview}">
+                                                                    <Button x:Name="EditDiffHunkReviewButton" Classes="ghost"
+                                                                            AutomationProperties.AutomationId="EditDiffHunkReview"
+                                                                            Content="{local:UiString '编辑草稿备注'}" LostFocus="ClearDismissedDiffHunkReview"
+                                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).EditDiffHunkReviewCommand}" CommandParameter="{Binding}" />
+                                                                    <Button x:Name="RemoveDiffHunkReviewButton" Classes="ghost"
+                                                                            AutomationProperties.AutomationId="RemoveDiffHunkReview"
+                                                                            IsEnabled="{Binding !IsReviewOpen}"
+                                                                            Content="{local:UiString '移除草稿备注'}"
+                                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveDiffHunkReviewCommand}" CommandParameter="{Binding}" />
+                                                                </StackPanel>
                                                                 <SelectableTextBlock Classes="mono" Text="{Binding Text}" FontSize="11.5" TextWrapping="Wrap" />
-                                                                <StackPanel Spacing="4" IsVisible="{Binding IsReviewOpen}">
+                                                                <StackPanel x:Name="DiffHunkReviewDraft" Spacing="4" IsVisible="{Binding IsReviewOpen}">
                                                                     <TextBox x:Name="DiffHunkReviewNote" Text="{Binding Note}" AcceptsReturn="True" MaxLength="4000"
                                                                              TextWrapping="Wrap" PlaceholderText="{local:UiString '撰写审查备注'}" />
-                                                                    <Button x:Name="AddDiffHunkReviewButton" Classes="ghost" Content="{local:UiString '添加到对话草稿'}"
+                                                                    <Button x:Name="CancelDiffHunkReviewButton" Classes="ghost"
+                                                                            Content="{local:UiString '取消'}" Click="CancelDiffHunkReview" />
+                                                                    <Button x:Name="AddDiffHunkReviewButton" Classes="ghost" Content="{Binding SaveReviewLabel}"
                                                                             IsEnabled="{Binding !$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsDiffHunkBusy}"
                                                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddDiffHunkReviewCommand}" CommandParameter="{Binding}" />
                                                                 </StackPanel>
@@ -356,6 +375,9 @@
                                                 Content="{local:UiString '对照原版与当前文件'}"
                                                 Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ToggleDiffFileVersionsCommand}"
                                                 CommandParameter="{Binding}" />
+                                        <TextBlock x:Name="DiffFullSourceStaleNotice" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding IsFullVersionSourceStale}" AutomationProperties.LiveSetting="Polite"
+                                                   Text="{local:UiString '文件在差异加载后已变更。请刷新改动。'}" />
                                         <Grid IsVisible="{Binding ShowsFullVersions}" ColumnDefinitions="*,*" ColumnSpacing="8">
                                             <StackPanel Spacing="4">
                                                 <TextBlock Classes="muted" Text="{local:UiString '基准版本'}" />
@@ -375,7 +397,7 @@
                                                Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">
+                                    <ItemsControl ItemsSource="{Binding DisplayLines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
                                             <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21">
                                                 <Border Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
@@ -508,6 +530,12 @@
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
+                                <Button Name="ReloadInspectorText" Classes="ghost tool" Width="24" Height="24"
+                                        ToolTip.Tip="{local:UiString '从磁盘重新加载'}" AutomationProperties.Name="{local:UiString '从磁盘重新加载'}"
+                                        Command="{Binding ReloadInspectorTextFromDiskCommand}" IsVisible="{Binding IsInspectorTextEditing}"
+                                        IsEnabled="{Binding CanReloadInspectorText}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="RefreshIcon" />
+                                </Button>
                                 <Button Name="SaveInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '保存'}" Command="{Binding SaveInspectorTextCommand}"
                                         IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />
@@ -568,16 +596,28 @@
                                     <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
                                         <Panel IsVisible="{Binding !IsInspectorTextEditing}">
                                         <StackPanel IsVisible="{Binding HasInspectorArchive}" Margin="10,8" Spacing="8">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button x:Name="InspectorArchiveParent" Classes="ghost tool" Height="24"
+                                                        Content="{local:UiString '上一级目录'}" AutomationProperties.Name="{local:UiString '上一级目录'}"
+                                                        Command="{Binding BrowseInspectorArchiveParentCommand}" IsEnabled="{Binding CanBrowseInspectorArchiveParent}" />
+                                                <Button x:Name="InspectorArchiveBack" Classes="ghost tool" Height="24"
+                                                        Content="{local:UiString '返回归档'}" AutomationProperties.Name="{local:UiString '返回归档'}"
+                                                        Command="{Binding BackToInspectorArchiveCommand}" IsVisible="{Binding !!SelectedInspectorArchiveEntry}" />
+                                            </StackPanel>
                                             <ListBox x:Name="InspectorArchiveMembers" MaxHeight="296"
-                                                     ItemsSource="{Binding InspectorArchive.Entries}"
-                                                     SelectedItem="{Binding SelectedInspectorArchiveEntry, Mode=TwoWay}"
+                                                     ItemsSource="{Binding InspectorArchiveRows}"
+                                                     SelectedItem="{Binding SelectedInspectorArchiveRow, Mode=TwoWay}"
                                                      AutomationProperties.Name="{local:UiString '归档条目'}">
-                                                <ListBox.ItemTemplate><DataTemplate x:DataType="preview:LocalArchiveEntry">
-                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                                        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Size}" />
-                                                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Modified}" />
-                                                    </Grid>
+                                                <ListBox.ItemTemplate><DataTemplate x:DataType="preview:LocalArchiveBrowserRow">
+                                                    <Button Classes="ghost archive-member-open" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenInspectorArchiveRowCommand}"
+                                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Path}">
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                            <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Size}" />
+                                                            <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Modified}" />
+                                                        </Grid>
+                                                    </Button>
                                                 </DataTemplate></ListBox.ItemTemplate>
                                             </ListBox>
                                             <TextBlock x:Name="InspectorArchiveEntryStatus" Text="{Binding InspectorArchiveEntryStatus}" TextWrapping="Wrap" />
