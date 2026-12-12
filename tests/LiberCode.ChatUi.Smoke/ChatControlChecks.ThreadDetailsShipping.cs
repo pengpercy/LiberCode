@@ -92,9 +92,11 @@ internal static partial class ChatControlChecks
             Git("update-ref", "refs/remotes/origin/topic", topic);
             Git("commit", "--allow-empty", "-qm", "follow-up");
             Refresh();
-            Require(Badge() is "Local tracking info: ↑1 ↓0 · 2 ahead of origin/main" or
-                "本地上游记录：↑1 ↓0 · 比 origin/main 多 2 个提交",
-                "a new commit preserves one upstream-ahead and two default-ahead commits");
+            var repositoryDefault = Avalonia.Controls.ControlExtensions.FindControl<Avalonia.Controls.TextBlock>(
+                view, "ThreadDetailsRepositoryDefaultStatus");
+            Require((Badge() is "Local tracking info: ↑1 ↓0" or "本地上游记录：↑1 ↓0") &&
+                repositoryDefault is { IsVisible: true, Text: "2 ahead of origin/main" or "比 origin/main 多 2 个提交" },
+                "a new commit preserves one upstream-ahead and two default-ahead commits on independent rows");
             Require(vm.CurrentDetailsBranchPullRequest is { IsMerged: true, Number: 217 } &&
                 !File.Exists(Path.Combine(repo.FullName, ".git", "FETCH_HEAD")),
                 "passive status keeps the merged PR and never fetches");
