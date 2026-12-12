@@ -1149,6 +1149,11 @@ if (only == "native-side-pane-destination")
     ChatControlChecks.T3NativeSidePaneDestination();
     return 0;
 }
+if (only == "native-background-visit")
+{
+    ChatControlChecks.NativeBackgroundVisit();
+    return 0;
+}
 if (only == "native-visit-projection")
 {
     ChatControlChecks.T3NativeVisitProjection();

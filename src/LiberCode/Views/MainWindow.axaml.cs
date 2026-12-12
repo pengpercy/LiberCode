@@ -133,6 +133,13 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, CancelTerminalFocusForComposerInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, CancelTerminalFocusForComposerInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
+        Activated += (_, _) => RefreshConversationVisit();
+        Deactivated += (_, _) => _workspace?.SetConversationWindowActive(false);
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == WindowStateProperty || change.Property == IsVisibleProperty)
+                RefreshConversationVisit();
+        };
         SizeChanged += (_, _) =>
         {
             if (_workspace is not null)
@@ -140,6 +147,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
             _paneAnimating = false;
             _commandPalette?.Close();
@@ -175,6 +183,7 @@ public partial class MainWindow : Window
     {
         if (_workspace is not null)
         {
+            _workspace.SetConversationWindowActive(null);
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
@@ -205,7 +214,11 @@ public partial class MainWindow : Window
             : Task.FromResult(false);
         UpdatePaneLayout(workspace);
         PlaceConversationStart(workspace);
+        RefreshConversationVisit();
     }
+
+    private void RefreshConversationVisit() =>
+        _workspace?.SetConversationWindowActive(IsVisible && IsActive && WindowState != WindowState.Minimized);
 
     private void PlaceConversationStart(MainWindowViewModel workspace)
     {
@@ -269,13 +282,19 @@ public partial class MainWindow : Window
                 CancelConversationTitleRenameIfOwnerChanged(workspace);
                 RestoreDrawerFocus(workspace);
                 break;
+            case nameof(MainWindowViewModel.IsOverlayOpen):
+                RefreshConversationVisit();
+                break;
             case nameof(MainWindowViewModel.IsSettingsOpen):
                 ShowSettings(workspace);
+                RefreshConversationVisit();
                 break;
             case nameof(MainWindowViewModel.IsRightPanelOpen):
                 MoveDetailsButton(workspace.IsRightPanelOpen);
                 goto case nameof(MainWindowViewModel.IsSidebarOpen);
             case nameof(MainWindowViewModel.IsRightPanelMaximized):
+                RefreshConversationVisit();
+                goto case nameof(MainWindowViewModel.IsSidebarOpen);
             case nameof(MainWindowViewModel.IsSidebarOpen):
             case nameof(MainWindowViewModel.IsThreadDetailsOpen):
             case nameof(MainWindowViewModel.IsTerminalOpen):

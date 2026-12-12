@@ -239,8 +239,30 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
+    // A background completion and an explicit "mark unread" have different
+    // owners. Only the former may be consumed by returning to the main window.
+    private bool? _conversationWindowActive;
+    private string? _pendingBackgroundVisit;
+
+    internal void SetConversationWindowActive(bool? active)
+    {
+        _conversationWindowActive = active;
+        if (active != true || _pendingBackgroundVisit is not { } id || ActiveThread?.ThreadId != id ||
+            IsRightPanelMaximized || IsOverlayOpen || IsSettingsOpen || _archivedThreads.Contains(id)) return;
+        _pendingBackgroundVisit = null;
+        if (_unreadThreads.Remove(id)) UpdateThreadRows();
+    }
+
+    private void NoteBackgroundCompletion(string id)
+    {
+        if (_conversationWindowActive == false && ActiveThread?.ThreadId == id &&
+            !_archivedThreads.Contains(id) && _unreadThreads.Add(id))
+            _pendingBackgroundVisit = id;
+    }
+
     public void MarkUnread(ThreadRecord thread)
     {
+        if (_pendingBackgroundVisit == thread.ThreadId) _pendingBackgroundVisit = null;
         _unreadThreads.Add(thread.ThreadId);
         UpdateThreadRows();
     }
@@ -800,6 +822,7 @@ public sealed partial class MainWindowViewModel
 
     private void SelectThread(ThreadRecord thread, bool fromSidebar = false)
     {
+        if (_pendingBackgroundVisit == thread.ThreadId) _pendingBackgroundVisit = null;
         _unreadThreads.Remove(thread.ThreadId);
         _batchSelection.Clear();
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);

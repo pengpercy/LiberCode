@@ -1477,6 +1477,8 @@ public sealed partial class MainWindowViewModel
         model.HistoricalAgents = HistoricalTurnAgents(id, finished);
         _turnModels.Remove(turn.TurnId);
         _turnModels[finished.TurnId] = model;
+        if (finished.Execution is { Status: ThreadStatus.Completed } && providerClock.ProviderCompleted)
+            NoteBackgroundCompletion(id);
         if (Threads.FirstOrDefault(item => item.ThreadId == id) is { } latest)
             ReplaceSidebarThread(latest with
             {
