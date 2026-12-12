@@ -48,8 +48,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public bool OffersUnstagedHunks => !IsBinary && Status == "M" &&
         (IsNowExecutable is null || AddedLines > 0 || RemovedLines > 0) &&
         (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
-    public string AddedLabel => $"+{AddedLines}";
-    public string RemovedLabel => $"-{RemovedLines}";
+    public string AddedLabel => $"+{DisplayAddedLines}";
+    public string RemovedLabel => $"-{DisplayRemovedLines}";
     public string StatusIconKey => Status switch
     {
         "A" => "PlusIcon",

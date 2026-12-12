@@ -1520,7 +1520,7 @@ ffa6204b0d6fa093	apps/web/src/lib/contextWindow.test.ts	192	gap_confirmed	-	原�
 1f1d6449adc0aea8	apps/web/src/lib/cycleThreadTerminal.test.ts	20	partial_verified	T3NativeTerminalFocusTraversal	现有聚焦动作找可见分屏并验证焦点顺序；未实现上游全部标签、快捷键和跨环境范围。
 83b2ab52e2276be6	apps/web/src/lib/cycleThreadTerminal.test.ts	63	gap_confirmed	-	检查器与抽屉共用状态，无相互独立的终端面板循环。
 720e6bcf4dcce08e	apps/web/src/lib/diffRendering.test.ts	15	gap_confirmed		本机无忽略缩进的 Diff 呈现。
-b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	gap_confirmed		无上游忽略空白归并。
+b797bce9e8e47625	apps/web/src/lib/diffRendering.test.ts	103	verified	native-diff-whitespace	实际原生 Changes 显示纯空白配对替换为零新增与零删除，语义替换仍各一；关闭恢复原始显示，Git 工作区及索引不变。不声明不等长块语义匹配。
 9dee6a6a44a8ba3c	apps/web/src/lib/diffRendering.test.ts	122	gap_confirmed		无同模式下纯插入重排。
 69d23cb0c7fefb42	apps/web/src/lib/diffRendering.test.ts	143	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	本机保持重命名元数据路径；无上游路径 DTO。
 49836573bd5f3889	apps/web/src/lib/diffRendering.test.ts	170	partial_verified	T3NativeDiffRenderingTests; T3SharedGitPatchPathTests	保留分段真实行号，无虚拟化页面压缩坐标。

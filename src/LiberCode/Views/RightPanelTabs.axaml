@@ -180,6 +180,11 @@
                                     Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
+                            <ToggleButton x:Name="IgnoreDiffWhitespaceToggle" Classes="ghost tool" MinWidth="26" Height="26"
+                                          IsChecked="{Binding IgnoreDiffWhitespace, Mode=TwoWay}"
+                                          ToolTip.Tip="{local:UiString '忽略空白'}" AutomationProperties.Name="{local:UiString '忽略空白'}">
+                                <TextBlock Text="↦" FontSize="13" />
+                            </ToggleButton>
                             <ToggleButton x:Name="HideDiffTestFilesToggle" Classes="ghost tool" Width="26" Height="26"
                                           IsVisible="{Binding HasDiffTestFiles}" IsChecked="{Binding HideDiffTestFiles, Mode=TwoWay}"
                                           ToolTip.Tip="{Binding DiffTestFilesTooltip}"
@@ -389,7 +394,7 @@
                                                Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding IsExpanded}">
+                                    <ItemsControl ItemsSource="{Binding DisplayLines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
                                             <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21">
                                                 <Border Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />

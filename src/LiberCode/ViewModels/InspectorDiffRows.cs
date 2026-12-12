@@ -195,6 +195,7 @@ public sealed partial class MainWindowViewModel
             else if (index != i)
                 InspectorDiffFiles.Move(index, i);
         }
+        ApplyDiffWhitespacePresentation();
         UpdateDiffTestFileVisibility();
     }
 

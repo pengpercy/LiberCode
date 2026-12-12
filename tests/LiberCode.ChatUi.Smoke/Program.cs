@@ -1289,6 +1289,11 @@ if (only == "native-diff-unavailable-not-clean")
     ChatControlChecks.DiffUnavailableNotClean();
     return 0;
 }
+if (only == "native-diff-whitespace")
+{
+    ChatControlChecks.NativeDiffWhitespace();
+    return 0;
+}
 if (only == "diff-file-preview")
 {
     ChatControlChecks.DiffFilePreview();
