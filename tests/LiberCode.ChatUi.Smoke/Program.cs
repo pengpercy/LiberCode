@@ -39,6 +39,11 @@ if (only == "native-mermaid-attachment-preview")
     ChatControlChecks.NativeMermaidAttachmentPreview();
     return 0;
 }
+if (only == "native-custom-model-label")
+{
+    ChatControlChecks.NativeCustomModelLabel();
+    return 0;
+}
 if (only == "native-provider-model-visibility")
 {
     ChatControlChecks.NativeProviderModelVisibility();

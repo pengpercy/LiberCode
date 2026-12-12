@@ -577,6 +577,9 @@ Registry 智能体 ID（可选）	Registry agent ID (optional)
 这会移除该实例的配置和此应用保存的凭据。	This removes the instance configuration and credentials saved by this app.
 继续	Continue
 自定义模型 ID	Custom model IDs
+自定义模型显示名	Custom model display name
+本机显示名，留空恢复原名	Local name (leave blank to reset)
+无法保存自定义模型显示名。	Could not save the custom model display name.
 设置范围	Settings scope
 返回选择提供方	Back to providers
 重新检测	Check again

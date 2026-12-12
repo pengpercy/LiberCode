@@ -37,6 +37,7 @@ public sealed class PickerModel : ObservableObject
     {
         Provider = provider;
         Model = model;
+        DisplayName = model.Label;
         Shortcut = shortcut;
         _isSelected = selected;
         IsFavorite = favorite;
@@ -56,7 +57,8 @@ public sealed class PickerModel : ObservableObject
 
     public string FavoriteIcon => IsFavorite ? "FavoriteIcon" : "StarIcon";
     public bool IsUnavailable => !IsSelectable;
-    public string Tooltip => $"{Model.Label}\n{Provider.DisplayName} · {Model.Id}";
+    public string DisplayName { get; init; }
+    public string Tooltip => $"{DisplayName}\n{Provider.DisplayName} · {Model.Id}";
     public bool ShowProviderBadge { get; init; }
     public bool ShowNewBadge => IsSelectable && Provider.NewModelIds?.Contains(Model.Id, StringComparer.Ordinal) == true;
     public string ProviderBadge => string.Concat(Provider.DisplayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -234,13 +236,15 @@ public sealed partial class MainWindowViewModel
             if (_unavailablePickerModel is { } unavailable)
                 return $"{unavailable.Model.Label} · {UiText.T("不可用")}";
             if (SelectedModel is not { } model) return UiText.T("选择模型");
+            var displayName = PickerDisplayName(SelectedProvider, model);
             if (model.Driver == ProviderDriverKind.Codex)
             {
-                var label = model.Label.StartsWith("GPT-", StringComparison.OrdinalIgnoreCase) ? model.Label[4..] : model.Label;
+                var label = displayName == model.Label && displayName.StartsWith("GPT-", StringComparison.OrdinalIgnoreCase)
+                    ? displayName[4..] : displayName;
                 return !Settings.ShowEffort || AreSelectedModelOptionsUnknown || SelectedEffort is "" or "default"
                     ? label : $"{label} {new PickerEffort(SelectedEffort, false).DisplayLabel}";
             }
-            if (!Settings.ShowEffort || AreSelectedModelOptionsUnknown) return model.Label;
+            if (!Settings.ShowEffort || AreSelectedModelOptionsUnknown) return displayName;
 
             var effortLabel = SelectedEffort;
             if (model.Driver == ProviderDriverKind.Pi && model.EffortLevels.Any(level => !string.IsNullOrWhiteSpace(level)))
@@ -253,13 +257,14 @@ public sealed partial class MainWindowViewModel
                             ? label : null).DisplayLabel
                     : "Thinking";
             }
-            return effortLabel.Length == 0 ? model.Label : $"{model.Label} · {effortLabel}";
+            return effortLabel.Length == 0 ? displayName : $"{displayName} · {effortLabel}";
         }
     }
     public bool HasEffortLevels => !AreSelectedModelOptionsUnknown &&
         SelectedModel is { EffortLevels.Count: > 0 } or { SupportsThinkingToggle: true };
     public bool HasNoPickerEffort => !HasEffortLevels;
-    public string PickerEffortModelLabel => SelectedModel?.Label ?? _unavailablePickerModel?.Model.Label ?? "";
+    public string PickerEffortModelLabel => SelectedModel is { } model
+        ? PickerDisplayName(SelectedProvider, model) : _unavailablePickerModel?.Model.Label ?? "";
     public string PickerEffortHeading => UiText.T(SelectedModel is { EffortLevels.Count: 0, SupportsThinkingToggle: true }
         ? "思考开关" : "推理强度");
     internal event Action<bool>? PickerModelCommitted;
@@ -514,7 +519,7 @@ public sealed partial class MainWindowViewModel
                 item.Model.Id != currentUnavailable.Model.Id)
                 .Append((currentUnavailable.Provider, currentUnavailable.Model, false));
         var candidates = term.Length > 0
-            ? ModelPickerSearch.Rank(allModels, term, item => new ModelPickerSearch.Fields(item.Model.Label,
+            ? ModelPickerSearch.Rank(allModels, term, item => new ModelPickerSearch.Fields(PickerDisplayName(item.Provider, item.Model),
                 ModelPickerSearch.DriverId(item.Provider.Driver), item.Provider.DisplayName, item.Model.Id,
                 item.Model.ShortName, item.Model.SubProvider, item.Selectable && IsFavorite(item.Provider, item.Model)))
             : browsing is null ? ProviderModelOrdering.SortByProviderOrder(
@@ -559,11 +564,12 @@ public sealed partial class MainWindowViewModel
             var shortcut = Settings.PickerJumpShortcutHint(modelRows.Count);
             var favorite = IsFavorite(provider, model);
             var showBadge = availableProviders.Count(instance => instance.Driver == provider.Driver) > 1;
+            var displayName = PickerDisplayName(provider, model);
             var previous = modelRows.Count < PickerModels.Count ? PickerModels[modelRows.Count] : null;
             var row = previous is { IsSelectable: true } && previous.Provider == provider && previous.Model == model &&
-                previous.Shortcut == shortcut && previous.IsFavorite == favorite && previous.ShowProviderBadge == showBadge
+                previous.DisplayName == displayName && previous.Shortcut == shortcut && previous.IsFavorite == favorite && previous.ShowProviderBadge == showBadge
                 ? previous
-                : new PickerModel(provider, model, shortcut, selected, favorite) { ShowProviderBadge = showBadge };
+                : new PickerModel(provider, model, shortcut, selected, favorite) { ShowProviderBadge = showBadge, DisplayName = displayName };
             // Update the checkmark and selected style without replacing a clickable row.
             row.IsSelected = selected;
             modelRows.Add(row);
