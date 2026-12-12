@@ -1,0 +1,109 @@
+using System.Reflection;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
+using LiberCode.Core.Persistence;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void NativeFileTreeSearchProjection()
+    {
+        // Frozen T3 15a3ce8 apps/mobile/src/features/files/fileTree.test.ts:5.
+        var fixture = Directory.CreateTempSubdirectory("libercode-file-tree-projection-");
+        MainWindow? window = null;
+        MainWindowViewModel? vm = null;
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        try
+        {
+            var workspace = fixture.CreateSubdirectory("workspace").FullName;
+            foreach (var relative in new[] { "root/a/hidden.txt", "root/b/match-findme.txt", "root/b/other.txt", "root/c/hidden.txt", "tail-findme.txt" })
+            {
+                var path = Path.Combine(workspace, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "actual local contents " + relative);
+            }
+            using var engine = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "workspace.db"));
+            engine.WriteSetting("project.location:tree-fixture", workspace);
+            var thread = engine.CreateThread("tree-fixture", "Fixture", "Find project paths", Selection);
+            vm = new MainWindowViewModel(engine) { ActiveThread = thread, IsRightPanelOpen = true };
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            window = new MainWindow { Width = 1320, Height = 780, DataContext = vm };
+            window.Show();
+            vm.SelectInspectorTabCommand.Execute("Files");
+            Pump(150);
+            var inspector = window.FindControl<RightPanelTabs>("Inspector")!;
+            var search = inspector.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "FileTreeSearchField");
+            string[] Rows() => vm.VisibleFileTreeNodes.Select(row => $"{row.Depth}:{row.RelativePath.Replace(Path.DirectorySeparatorChar, '/')}").ToArray();
+            Button Row(string relative) => inspector.GetVisualDescendants().OfType<Button>().Single(btn =>
+                btn.IsEffectivelyVisible && btn.DataContext is FileTreeNode item &&
+                item.RelativePath.Replace(Path.DirectorySeparatorChar, '/') == relative &&
+                ReferenceEquals(btn.Command, vm.ActivateFileTreeNodeCommand));
+            Require(Rows().SequenceEqual(["0:root", "0:tail-findme.txt"]), "normal collapsed Files view only shows its root rows");
+            Click(window, Row("root"));
+            Click(window, Row("root/a"));
+            Click(window, Row("root/b"));
+            Click(window, Row("root/c"));
+            var expanded = Rows();
+            Require(expanded.SequenceEqual(["0:root", "1:root/a", "2:root/a/hidden.txt", "1:root/b",
+                "2:root/b/match-findme.txt", "2:root/b/other.txt", "1:root/c", "2:root/c/hidden.txt", "0:tail-findme.txt"]),
+                "native disclosure controls preserve folder ordering and show the real depths before filtering");
+
+            Query("findme");
+            for (var tick = 0; tick < 60 && !Rows().Contains("2:root/b/match-findme.txt"); tick++)
+            {
+                if (vm.VisibleFileTreeNodes.Any(row => row.RelativePath.EndsWith("match-findme.txt", StringComparison.Ordinal)))
+                    break;
+                Pump(15);
+            }
+            Require(Rows().SequenceEqual(["0:root", "1:root/b", "2:root/b/match-findme.txt", "0:tail-findme.txt"]),
+                "native path filter preserves both matching files and the true ancestor/depth chain while pruning unmatched siblings");
+
+            Click(window, Row("root/b"));
+            Require(Rows().SequenceEqual(["0:root", "1:root/b", "2:root/b/match-findme.txt", "0:tail-findme.txt"]),
+                "clicking a search-forced ancestor does not reveal pruned rows or alter saved disclosure");
+            Query("root/b");
+            for (var tick = 0; tick < 60 && !Rows().SequenceEqual(["0:root", "1:root/b"]); tick++) Pump(15);
+            Require(Rows().SequenceEqual(["0:root", "1:root/b"]), "a matched directory does not implicitly admit its descendants");
+            Query("this-does-not-exist");
+            for (var tick = 0; tick < 60 && Rows().Length > 0; tick++) Pump(15);
+            Require(Rows().Length == 0, "an empty result shows no ancestors");
+            Query("");
+            Require(Rows().SequenceEqual(expanded), "clearing native search restores all user disclosure exactly");
+            vm.CollapseAllFileTreeFoldersCommand.Execute(null);
+            Query("findme");
+            for (var tick = 0; tick < 60 && Rows().Length < 4; tick++) Pump(15);
+            Require(Rows().SequenceEqual(["0:root", "1:root/b", "2:root/b/match-findme.txt", "0:tail-findme.txt"]),
+                "even previously collapsed ancestors expand in the filtered projection");
+            Click(window, Row("root/b/match-findme.txt"));
+            for (var tick = 0; tick < 60 && !vm.IsFileViewerVisible; tick++) Pump(15);
+            Require(vm.IsFileViewerVisible && vm.ActiveInspectorFile?.FullPath == Path.Combine(workspace, "root/b/match-findme.txt"),
+                "the actual nested file row still opens the exact authorized file");
+
+            void Query(string text)
+            {
+                Require(search.Focus(), "the actual Files search accepts keyboard input");
+                search.SelectAll();
+                if (text.Length > 0) window.KeyTextInput(text);
+                else
+                {
+                    window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                    window.KeyRelease(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+                }
+                Pump(60);
+                Require(vm.FileTreeSearchQuery == text, "keyboard text reached the real project path filter");
+            }
+        }
+        finally
+        {
+            window?.Close();
+            if (vm is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, []);
+            fixture.Delete(recursive: true);
+        }
+    }
+}

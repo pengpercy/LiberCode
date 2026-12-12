@@ -417,6 +417,11 @@ if (only == "native-readonly-citation-center")
     ChatControlChecks.NativeReadOnlyCitationCenter();
     return 0;
 }
+if (only == "native-file-tree-search-projection")
+{
+    ChatControlChecks.NativeFileTreeSearchProjection();
+    return 0;
+}
 if (only == "native-inspector-find-routing")
 {
     ChatControlChecks.NativeInspectorFindRouting();

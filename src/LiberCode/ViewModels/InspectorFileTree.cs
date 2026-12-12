@@ -113,8 +113,10 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        VisibleFileTreeNodes.Clear();
         if (!Directory.Exists(root)) return;
-        _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, version));
+        var ignoredNames = _gitignoreNames;
+        _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version));
     }
 
     private void EnsureFileTreeLoaded(bool forceRefresh = false)
@@ -207,51 +209,95 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private async Task SearchWorkspaceFilesAsync(string root, ProjectFileNameSearch query, long version)
+    private async Task SearchWorkspaceFilesAsync(string root, ProjectFileNameSearch query,
+        HashSet<string> ignoredNames, long version)
     {
-        var results = new List<FileTreeNode>(64);
-        var pending = new Queue<string>();
-        pending.Enqueue(root);
+        const int maximumMatches = 80;
+        const int maximumDepth = 64;
+        var count = 0;
+        var roots = new List<FileTreeNode>();
+        var admittedDirectories = new Dictionary<string, FileTreeNode>(StringComparer.Ordinal);
+        var pending = new Queue<(string Directory, string Relative, int Depth)>();
+        pending.Enqueue((root, "", 0));
 
-        while (pending.Count > 0 && results.Count < 80)
+        while (pending.Count > 0 && count < maximumMatches)
         {
             if (!_fileSearchOwner.IsCurrent(version)) return;
-            var dir = pending.Dequeue();
-            IEnumerable<string> entries;
-            try { entries = Directory.EnumerateFileSystemEntries(dir); }
-            catch { continue; }
-
-            foreach (var entry in entries)
+            var (directory, prefix, depth) = pending.Dequeue();
+            var parentMatches = prefix.Length != 0 && query.Matches(prefix);
+            try
             {
-                if (!_fileSearchOwner.IsCurrent(version)) return;
-                var name = Path.GetFileName(entry);
-                if (string.IsNullOrEmpty(name)) continue;
-                var isDir = Directory.Exists(entry);
-                if (isDir)
+                // Skip reparse points for traversal so a project path query
+                // cannot follow directory aliases outside the active checkout.
+                foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
                 {
-                    if (DefaultDimmedNames.Contains(name)) continue;
-                    pending.Enqueue(entry);
-                }
-                else
-                {
-                    var rel = Path.GetRelativePath(root, entry);
-                    if (query.Matches(rel))
+                    if (!_fileSearchOwner.IsCurrent(version)) return;
+                    var name = Path.GetFileName(entry);
+                    if (name.Length == 0 || name == ".git") continue;
+                    FileAttributes attributes;
+                    try { attributes = File.GetAttributes(entry); }
+                    catch (IOException) { continue; }
+                    catch (UnauthorizedAccessException) { continue; }
+                    var isDirectory = (attributes & FileAttributes.Directory) != 0;
+                    if (isDirectory && DefaultDimmedNames.Contains(name)) continue;
+                    var relative = prefix.Length == 0 ? name : prefix + "/" + name;
+                    // An inherited path-prefix hit does not admit every child
+                    // of a matching directory. A filename hit is independent.
+                    if (query.Matches(name) || !parentMatches && query.Matches(relative))
                     {
-                        results.Add(new FileTreeNode(rel, entry, rel, false, 0, false));
-                        if (results.Count >= 80) break;
+                        if (isDirectory) AdmitDirectory(relative, depth);
+                        else
+                        {
+                            var siblings = depth == 0 ? roots : AdmitDirectory(prefix, depth - 1).Children;
+                            siblings.Add(new FileTreeNode(name, entry, Path.GetRelativePath(root, entry),
+                                false, depth, IsDimmed(name)));
+                        }
+                        if (++count >= maximumMatches) break;
                     }
+                    if (isDirectory && depth < maximumDepth && (attributes & FileAttributes.ReparsePoint) == 0)
+                        pending.Enqueue((entry, relative, depth + 1));
                 }
             }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
+        var projection = new List<FileTreeNode>();
+        Flatten(roots);
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             if (!_fileSearchOwner.IsCurrent(version) ||
                 !string.Equals(root, InspectorWorkingDirectory, StringComparison.Ordinal)) return;
             VisibleFileTreeNodes.Clear();
-            foreach (var item in results)
-                VisibleFileTreeNodes.Add(item);
+            foreach (var item in projection) VisibleFileTreeNodes.Add(item);
         });
+
+        bool IsDimmed(string name) => DefaultDimmedNames.Contains(name) || ignoredNames.Contains(name);
+
+        FileTreeNode AdmitDirectory(string relative, int depth)
+        {
+            if (admittedDirectories.TryGetValue(relative, out var existing)) return existing;
+            var at = relative.LastIndexOf('/');
+            var name = relative[(at + 1)..];
+            var nativeRelative = relative.Replace('/', Path.DirectorySeparatorChar);
+            var node = new FileTreeNode(name, Path.Combine(root, nativeRelative), nativeRelative, true, depth,
+                IsDimmed(name));
+            admittedDirectories.Add(relative, node);
+            (at < 0 ? roots : AdmitDirectory(relative[..at], depth - 1).Children).Add(node);
+            return node;
+        }
+
+        void Flatten(List<FileTreeNode> siblings)
+        {
+            siblings.Sort((a, b) => FileTreeDisplayOrder.Compare(a.Name, a.IsDirectory, b.Name, b.IsDirectory));
+            foreach (var node in siblings)
+            {
+                projection.Add(node);
+                if (node.Children.Count == 0) continue;
+                node.IsExpanded = true; // never alter the normal tree's disclosure
+                Flatten(node.Children);
+            }
+        }
     }
 
     public void SelectFileTreeNode(FileTreeNode? node)
@@ -266,10 +312,13 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task ActivateFileTreeNodeAsync(FileTreeNode? node)
     {
-        if (node is null) return;
+        if (node is null || !VisibleFileTreeNodes.Contains(node)) return;
         SelectFileTreeNode(node);
         if (node.IsDirectory)
         {
+            // Search ancestors are revealed by matching descendants, not by
+            // the unfiltered expansion state controlled by the user.
+            if (!string.IsNullOrWhiteSpace(FileTreeSearchQuery)) return;
             node.IsExpanded = !node.IsExpanded;
             if (node.IsExpanded && !node.ChildrenLoaded)
             {
