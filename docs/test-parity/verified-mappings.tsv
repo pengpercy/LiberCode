@@ -513,7 +513,7 @@ a5f77a02a1dabe48	apps/web/src/components/Sidebar.logic.test.ts	150	partial_verif
 f1ba614d8000594a	apps/web/src/components/Sidebar.logic.test.ts	188	verified	sidebar-tag-goal	真实侧栏未读成功按原生显示已完成，活跃阻塞仍优先。
 cfb8ce69e6cc6536	apps/web/src/components/Sidebar.logic.test.ts	206	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生已失败不会显示已完成，无 PR 观察和失败状态矩阵。
 2ba45a2bb9eaaca5	apps/web/src/components/Sidebar.logic.test.ts	278	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本地批量用去重 ID 后回退，非 scoped nearest。
-544b6f0e59eb7ef4	apps/web/src/components/Sidebar.logic.test.ts	310	gap_confirmed		原生旧回退不采用相同的子会话与 settled 排除。
+544b6f0e59eb7ef4	apps/web/src/components/Sidebar.logic.test.ts	310	verified	native-sidebar-delete-fallback	实际确认删除当前会话后只选同项目其它可见会话；完成区和仅在父会话下显示的子会话不会成为回退目标。无候选保持未选中，归档和撤销不变。
 27b08f5ecc88e44b	apps/web/src/components/Sidebar.logic.test.ts	358	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生数值槽保持顺序，非分数 pin key。
 ee8a735824ac9ce6	apps/web/src/components/Sidebar.logic.test.ts	371	partial_verified	sidebar-tag-goal; WorkspaceViewModel	按数值槽做中间排序，不用 web 分数键。
 e621403d2d9f0b20	apps/web/src/components/Sidebar.logic.test.ts	390	partial_verified	sidebar-tag-goal; WorkspaceViewModel	显式排序索引优先，无同样的 keyless 创建顺序。

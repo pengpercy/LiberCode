@@ -342,6 +342,7 @@ public sealed partial class MainWindowViewModel
         // The confirmation can outlive a renamed row or an arriving turn.
         // Resolve the latest record by ID, never remove a stale record instance.
         var changed = false;
+        string? deletedActiveProject = null;
         foreach (var id in threads.Select(thread => thread.ThreadId).Distinct(StringComparer.Ordinal).ToArray())
         {
             if (Threads.FirstOrDefault(thread => thread.ThreadId == id) is not { } current ||
@@ -380,7 +381,10 @@ public sealed partial class MainWindowViewModel
                 Threads.Remove(current);
             }
             if (ActiveThread?.ThreadId == id)
+            {
+                if (!archive) deletedActiveProject = current.ProjectId;
                 ActiveThread = null;
+            }
             if (SideThread?.ThreadId == id)
                 SideThread = null;
             if (!archive)
@@ -398,8 +402,13 @@ public sealed partial class MainWindowViewModel
         {
             // Removing a parent can change a still-loaded child's visibility.
             if (_sidebarHiddenTags.Length > 0) RefreshSidebarTagMembership();
-            ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
-                !IsHiddenBySidebarTags(thread.ThreadId));
+            ActiveThread = deletedActiveProject is { } project
+                ? Threads.Where(thread => thread.ProjectId == project && IsSidebarRootThread(thread) &&
+                        !thread.IsSettled && !IsSnoozed(thread))
+                    .OrderByDescending(thread => thread.IsPinned).FirstOrDefault()
+                // Archive/Undo retains its previous selection semantics.
+                : Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+                    !IsHiddenBySidebarTags(thread.ThreadId));
         }
         UpdateThreadRows();
         if (!archive && Settings.ScheduledTasks is { } scheduled && PersistentEngine is { } engine &&
@@ -462,9 +471,12 @@ public sealed partial class MainWindowViewModel
 
     private int OrderingGroup(ThreadRecord thread) => thread.IsPinned ? 0 : IsSnoozed(thread) ? 1 : 2;
 
-    private bool IsOrderableInCurrentShelf(ThreadRecord thread) => !thread.IsSettled && !IsRunning(thread) &&
+    private bool IsSidebarRootThread(ThreadRecord thread) =>
         _delegations.FindByChild(thread.ThreadId) is null &&
         IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId);
+
+    private bool IsOrderableInCurrentShelf(ThreadRecord thread) => !thread.IsSettled && !IsRunning(thread) &&
+        IsSidebarRootThread(thread);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateThread))]
@@ -1119,9 +1131,7 @@ public sealed partial class MainWindowViewModel
         var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();
         // Delegated conversations stay available through the parent, including after they settle.
-        foreach (var thread in Threads.Where(thread => _delegations.FindByChild(thread.ThreadId) is null &&
-                     IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId))
-                     .OrderByDescending(item => item.IsPinned))
+        foreach (var thread in Threads.Where(IsSidebarRootThread).OrderByDescending(item => item.IsPinned))
         {
             var row = ToThreadRow(thread);
             // An owned question or approval requires the user's attention.

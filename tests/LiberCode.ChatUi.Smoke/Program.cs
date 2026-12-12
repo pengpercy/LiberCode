@@ -342,6 +342,11 @@ if (only == "native-missing-git-diff-sides")
     ChatControlChecks.MissingGitDiffSides();
     return 0;
 }
+if (only == "native-sidebar-delete-fallback")
+{
+    ChatControlChecks.NativeSidebarDeleteFallback();
+    return 0;
+}
 if (only == "native-thread-schedule-deletion")
 {
     ChatControlChecks.ScheduleConversationDeletion();
