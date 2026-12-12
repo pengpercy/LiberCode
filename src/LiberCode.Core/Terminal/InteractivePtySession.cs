@@ -345,39 +345,49 @@ public sealed class InteractivePtySession : IDisposable
     private const int PasteChunkBytes = 64 * 1024;
 
     public Task WriteBracketedPasteAsync(string text, CancellationToken attachment) =>
-        string.IsNullOrEmpty(text) || attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0
-            ? Task.CompletedTask : WriteOwnedPasteAsync(Encoding.UTF8.GetBytes(text), bracketed: true, attachment);
+        TryWritePasteWithResultAsync(text, bracketed: true, attachment);
 
     // True means this paste belongs to the bounded writer, including when
     // its attachment was revoked mid-write. Never retry those bytes.
-    public async Task<bool> TryWriteLargePlainPasteAsync(string text, CancellationToken attachment)
+    public async Task<bool> TryWriteLargePlainPasteAsync(string text, CancellationToken attachment) =>
+        await TryWritePasteWithResultAsync(text, bracketed: false, attachment).ConfigureAwait(false) is not null;
+
+    // Only null permits the ordinary input route, before any frame was attempted.
+    public async Task<TerminalUserInputResult?> TryWritePasteWithResultAsync(string text, bool bracketed,
+        CancellationToken attachment)
     {
-        if (text.Length <= PasteChunkBytes / 3 || _native is null || attachment.IsCancellationRequested ||
-            Volatile.Read(ref _disposed) != 0 || Encoding.UTF8.GetByteCount(text) <= PasteChunkBytes)
-            return false;
-        if (_startupInput is not null &&
-            !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false)) return false;
-        if (!attachment.IsCancellationRequested && Volatile.Read(ref _disposed) == 0)
-            await WriteOwnedPasteAsync(Encoding.UTF8.GetBytes(text), bracketed: false, attachment).ConfigureAwait(false);
-        return true;
+        if (string.IsNullOrEmpty(text) || attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+            return bracketed ? TerminalUserInputResult.ClosedBeforeWrite : null;
+        if (!bracketed)
+        {
+            if (text.Length <= PasteChunkBytes / 3 || _native is null || Encoding.UTF8.GetByteCount(text) <= PasteChunkBytes)
+                return null;
+            if (_startupInput is not null &&
+                !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false)) return null;
+            if (attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+                return TerminalUserInputResult.ClosedBeforeWrite;
+        }
+        return await WriteOwnedPasteAsync(Encoding.UTF8.GetBytes(text), bracketed, attachment).ConfigureAwait(false);
     }
 
-    private async Task WriteOwnedPasteAsync(byte[] bytes, bool bracketed, CancellationToken attachment)
+    private async Task<TerminalUserInputResult> WriteOwnedPasteAsync(byte[] bytes, bool bracketed, CancellationToken attachment)
     {
         var acquired = false;
         var opened = false;
+        var closed = false;
+        var offset = 0;
         try
         {
             var lifetime = _cts.Token;
             await _writeGate.WaitAsync(attachment).ConfigureAwait(false);
             acquired = true;
-            if (attachment.IsCancellationRequested || !CanWritePasteFrame(lifetime)) return;
+            if (attachment.IsCancellationRequested || !CanWritePasteFrame(lifetime)) return TerminalUserInputResult.ClosedBeforeWrite;
             if (bracketed)
             {
                 opened = await WritePasteFrameAsync(BracketedPasteStart, lifetime).ConfigureAwait(false);
-                if (!opened) return;
+                if (!opened) return TerminalUserInputResult.ClosedBeforeWrite;
             }
-            for (var offset = 0; offset < bytes.Length;)
+            while (offset < bytes.Length)
             {
                 if (attachment.IsCancellationRequested || !CanWritePasteFrame(lifetime)) break;
                 var end = offset + Math.Min(PasteChunkBytes, bytes.Length - offset);
@@ -396,12 +406,17 @@ public sealed class InteractivePtySession : IDisposable
                 {
                     // Balance only the same endpoint that saw the opener, before another key can enter.
                     if (opened && Volatile.Read(ref _disposed) == 0)
-                        _ = await WritePasteFrameAsync(BracketedPasteEnd, _cts.Token).ConfigureAwait(false);
+                        closed = await WritePasteFrameAsync(BracketedPasteEnd, _cts.Token).ConfigureAwait(false);
                 }
                 catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
                 finally { _writeGate.Release(); }
             }
         }
+        // A frame prefix is not a payload. Count only fully accepted chunks,
+        // never infer delivery from a write attempt or replay a rejected tail.
+        if (offset == 0) return TerminalUserInputResult.ClosedBeforeWrite;
+        return offset == bytes.Length && (!bracketed || closed)
+            ? TerminalUserInputResult.Written : TerminalUserInputResult.DeliveryUncertain;
     }
 
     private bool CanWritePasteFrame(CancellationToken lifetime) =>

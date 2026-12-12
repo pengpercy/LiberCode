@@ -1244,7 +1244,7 @@ c8231e778f2f831a	apps/web/src/components/sidebar/updateEverything.logic.test.ts	
 502dbf060d3b6a98	apps/web/src/components/terminal/terminalInputWriter.test.ts	81	gap_confirmed	-	没有多个小输入并发与后续屏障。
 60841ba136669fe1	apps/web/src/components/terminal/terminalInputWriter.test.ts	109	partial_verified	native-cancel-writing-bracketed-paste; native-terminal-paste-order	真实原生画布接内存传输：中断已经开始的括号粘贴只等在途受限分块，随后闭合，再发 Ctrl+C 和普通键；被撤销按键不串入，换终端不泄漏。未实现冻版浏览器 plainWrite:abort RPC。
 05ebeae4db346d84	apps/web/src/components/terminal/terminalInputWriter.test.ts	132	gap_confirmed	T3TerminalInputAttachmentTests	防止旧剪贴板结果落入错误窗口，不等同于保留排队后续输入。
-019cfaf9a6a17169	apps/web/src/components/terminal/terminalInputWriter.test.ts	152	gap_confirmed	-	没有已开始粘贴分块触发一次中断提示。
+019cfaf9a6a17169	apps/web/src/components/terminal/terminalInputWriter.test.ts	152	partial_verified	ChatControlChecks.NativeInterruptedPaste	本机终端分块粘贴有实际载荷写入后传输中断提示一次，主动取消或未开始不报，不自动重放；无网页 recover RPC 合同。
 3a19a61d5b0d68ed	apps/web/src/components/threadActionMenu.logic.test.ts	30	gap_confirmed	-	原生会话菜单没有网页统一授权门控与批量反向操作。
 4ed6c1152d48af4c	apps/web/src/components/threadActionMenu.logic.test.ts	69	partial_verified	WorkspaceSidebar.axaml.cs	原生运行时禁用归档，未实现网页转成项目或异地继续的限制。
 f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_verified	ConfirmationDialog	原生破坏性对话框默认聚焦取消，Esc 取消并回焦；不实现通用 initialFocus 属性。

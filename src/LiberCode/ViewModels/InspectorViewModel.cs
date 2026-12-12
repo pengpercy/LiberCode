@@ -219,12 +219,21 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     }
 
     internal Task SendBracketedPasteAsync(string text, CancellationToken attachment) =>
-        !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
-            ? pty.Result.WriteBracketedPasteAsync(text, attachment) : Task.CompletedTask;
+        TrySendOwnedPasteAsync(text, bracketed: true, attachment);
 
     internal Task<bool> TrySendLargePlainPasteAsync(string text, CancellationToken attachment) =>
-        !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
-            ? pty.Result.TryWriteLargePlainPasteAsync(text, attachment) : Task.FromResult(false);
+        TrySendOwnedPasteAsync(text, bracketed: false, attachment);
+
+    private async Task<bool> TrySendOwnedPasteAsync(string text, bool bracketed, CancellationToken attachment)
+    {
+        if (_disposed || _ptySession is not { IsCompletedSuccessfully: true } pty) return false;
+        var result = await pty.Result.TryWritePasteWithResultAsync(text, bracketed, attachment);
+        if (result is null) return false;
+        // Canvas detachment or Ctrl+C cancels this visit, not a replacement pane with the same ID.
+        if (!_disposed && !attachment.IsCancellationRequested && ReferenceEquals(_ptySession, pty))
+            ApplyInputResult(result.Value);
+        return true;
+    }
 
     internal Task SendInterruptAsync(CancellationToken attachment) =>
         !_disposed && !attachment.IsCancellationRequested && _ptySession is { IsCompletedSuccessfully: true } pty
@@ -242,17 +251,21 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         var result = await input.ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
-            if (_disposed) return;
-            InputFeedback = result switch
-            {
-                TerminalUserInputResult.RejectedBeforeWrite =>
-                    UiText.T("长输入未发送。终端未就绪或待发送内容已满，请稍后重试。"),
-                TerminalUserInputResult.DeliveryUncertain =>
-                    UiText.T("无法确认长输入是否完整送达。请检查终端后再试。"),
-                TerminalUserInputResult.Written => "",
-                _ => InputFeedback
-            };
+            if (!_disposed) ApplyInputResult(result);
         });
+    }
+
+    private void ApplyInputResult(TerminalUserInputResult result)
+    {
+        InputFeedback = result switch
+        {
+            TerminalUserInputResult.RejectedBeforeWrite =>
+                UiText.T("长输入未发送。终端未就绪或待发送内容已满，请稍后重试。"),
+            TerminalUserInputResult.DeliveryUncertain =>
+                UiText.T("无法确认长输入是否完整送达。请检查终端后再试。"),
+            TerminalUserInputResult.Written => "",
+            _ => InputFeedback
+        };
     }
 
     private static async Task WriteInteractiveAsync(InteractivePtySession terminal, byte[] bytes, bool control = false)
