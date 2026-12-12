@@ -1,0 +1,21 @@
+using System.Globalization;
+using Avalonia.Data.Converters;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Controls;
+
+public sealed class DetailsBranchOccupancyConverter : IMultiValueConverter
+{
+    public object Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var state = values is [string branch, IReadOnlyDictionary<string, DetailsBranchOccupancy> occupancy]
+            ? occupancy.GetValueOrDefault(branch) : DetailsBranchOccupancy.Local;
+        if (parameter is "CanSwitch") return state != DetailsBranchOccupancy.OtherCheckout;
+        return UiText.T(state switch
+        {
+            DetailsBranchOccupancy.ThisCheckout => "已在此会话检出",
+            DetailsBranchOccupancy.OtherCheckout => "已在其他工作树检出",
+            _ => "本地分支"
+        });
+    }
+}

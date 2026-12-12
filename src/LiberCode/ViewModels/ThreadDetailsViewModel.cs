@@ -171,6 +171,7 @@ public sealed partial class MainWindowViewModel
     {
         RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
         var version = ++_detailsRefreshVersion;
+        ClearDetailsOccupancyOnCheckoutChange();
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
         {
@@ -317,6 +318,7 @@ public sealed partial class MainWindowViewModel
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
         var version = ++_detailsBranchPickerVersion;
+        ShowDetailsLocalBranchOccupancy();
         SetDetailsRemoteBranches(null, []);
         var detailsVersion = _detailsRefreshVersion;
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
@@ -328,6 +330,7 @@ public sealed partial class MainWindowViewModel
             if (string.IsNullOrWhiteSpace(branch)) return;
             var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
             var remoteBranches = await _gitWorkspace.ListRemoteSwitchBranchesAsync(root, timeout.Token);
+            var occupancy = await ReadDetailsLocalBranchOccupancyAsync(root, branch, timeout.Token);
             var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
             var defaultDelta = upstream is null
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
@@ -340,6 +343,7 @@ public sealed partial class MainWindowViewModel
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta, repositoryDefault);
                 SetDetailsRemoteBranches(root, remoteBranches);
+                ShowDetailsLocalBranchOccupancy(root, occupancy);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)

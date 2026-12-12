@@ -3,6 +3,7 @@
              xmlns:local="using:LiberCode.Controls" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" x:Class="LiberCode.Views.ThreadDetails"
              x:DataType="vm:MainWindowViewModel">
     <UserControl.Resources>
+        <local:DetailsBranchOccupancyConverter x:Key="DetailsBranchOccupancy" />
         <DataTemplate x:Key="AgentHoverTemplate" x:DataType="vm:AgentHoverDetails">
             <StackPanel Spacing="6">
                 <StackPanel.Styles>
@@ -193,9 +194,27 @@
                                     <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
                                         <ItemsControl ItemsSource="{Binding VisibleDetailsBranches}">
                                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
-                                                <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
-                                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                        Content="{Binding}" Click="SelectBranchClick" />
+                                                <StackPanel Margin="0,1">
+                                                    <Button Classes="ghost row" Height="25" Padding="8,0" CornerRadius="6"
+                                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                            Content="{Binding}" Click="SelectBranchClick">
+                                                        <Button.IsEnabled>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}" ConverterParameter="CanSwitch">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </Button.IsEnabled>
+                                                    </Button>
+                                                    <TextBlock Name="DetailsLocalBranchOccupancyLabel" Classes="muted" FontSize="11"
+                                                               TextTrimming="CharacterEllipsis" Margin="8,0,8,2">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </StackPanel>
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </ScrollViewer>

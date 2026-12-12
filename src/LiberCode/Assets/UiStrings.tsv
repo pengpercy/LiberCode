@@ -2104,6 +2104,9 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 无法读取当前分支的提交。	Could not read commits for this branch.
 此分支没有独有提交。	This branch has no unique commits.
 远端跟踪分支	Remote-tracking branches
+本地分支	Local branch
+已在此会话检出	Checked out in this thread
+已在其他工作树检出	Checked out in another worktree
 已有同名本地分支，且未跟踪所选远端分支。请选择本地分支。	A local branch with this name does not track the selected remote branch. Select the local branch instead.
 克隆 Git 仓库	Clone Git repository
 本地仓库路径或 HTTPS 地址	Local repository path or HTTPS URL

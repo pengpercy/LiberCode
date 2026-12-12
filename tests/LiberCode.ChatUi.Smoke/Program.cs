@@ -462,6 +462,11 @@ if (only == "native-origin-branch-deduplication")
     ChatControlChecks.NativeRemoteBranchSwitch(duplicatePickerOnly: true);
     return 0;
 }
+if (only == "native-local-branch-occupancy")
+{
+    ChatControlChecks.NativeBranchOccupancy();
+    return 0;
+}
 if (only == "native-remote-branch-switch")
 {
     ChatControlChecks.NativeRemoteBranchSwitch();

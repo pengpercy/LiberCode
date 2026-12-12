@@ -104,8 +104,9 @@ public partial class ThreadDetails : UserControl
 
     private void SelectBranchClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { Content: string branch } && DataContext is MainWindowViewModel workspace)
-            workspace.SwitchDetailsBranchCommand.Execute(branch);
+        if (sender is not Button { Content: string branch, IsEffectivelyEnabled: true } ||
+            DataContext is not MainWindowViewModel workspace || !workspace.DetailsLocalBranchCanSwitch(branch)) return;
+        workspace.SwitchDetailsBranchCommand.Execute(branch);
         BranchDropdownButton.Flyout?.Hide();
     }
 
