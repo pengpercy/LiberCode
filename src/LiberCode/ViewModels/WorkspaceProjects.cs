@@ -7,6 +7,8 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
+internal sealed class UnreadableProjectSettingsException() : IOException(UiText.T("无法读取项目设置，未保存更改。")) { }
+
 public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<(string Project, string? Thread, string Action, string? ProjectRun), (TerminalTab Terminal, bool StopOnSettle)>
@@ -64,7 +66,8 @@ public sealed partial class MainWindowViewModel
                     Pinned = before.Pinned != configuration.Pinned ? configuration.Pinned : member.Configuration.Pinned,
                     Archived = before.Archived != configuration.Archived ? configuration.Archived : member.Configuration.Archived
                 };
-        PersistentEngine?.WriteSettings(updates.Select(entry => (ProjectConfiguration.SettingKey(entry.Key.Id), entry.Value.Serialize())));
+        if (PersistentEngine?.TryWriteProjectConfigurations(updates.Select(entry => (entry.Key.Id, entry.Value))) == false)
+            throw new UnreadableProjectSettingsException();
         foreach (var (member, settings) in updates)
         {
             member.ApplyConfiguration(settings);

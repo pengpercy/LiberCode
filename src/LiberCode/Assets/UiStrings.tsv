@@ -269,6 +269,7 @@ Esc 关闭	Esc to close
 分支	Branch
 会话 ID	Conversation ID
 项目设置	Project settings
+无法读取项目设置，未保存更改。	Could not read the project settings. Changes were not saved.
 删除	Delete
 归档所选会话？	Archive selected conversations?
 会话已归档	Conversation archived

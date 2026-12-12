@@ -274,8 +274,11 @@ public sealed partial class SettingsViewModel
     partial void OnProjectLayoutCommandsChanged(IReadOnlyList<ProjectLayoutCommand> value) => OnPropertyChanged(nameof(HasProjectLayoutCommands));
     partial void OnImportableProjectActionsChanged(IReadOnlyList<ProjectAction> value) => OnPropertyChanged(nameof(HasImportableProjectActions));
 
+    private object? _pendingProjectRestore;
+
     private void LoadProjectSettings()
     {
+        _pendingProjectRestore = null;
         ProjectSettingsFeedback = "";
         ProjectFileError = "";
         ProjectFolderInput = "";
@@ -293,13 +296,13 @@ public sealed partial class SettingsViewModel
         _ = ReadProjectFilesAsync(project, ++_projectLoad);
     }
 
-    private void ReadProjectFields(ProjectOption? project)
+    private void ReadProjectFields(ProjectOption? project, bool preserveNameEdit = false)
     {
         _loadingProject = true;
         try
         {
             var settings = project?.Configuration;
-            ProjectNameInput = project?.Name ?? "";
+            if (!preserveNameEdit) ProjectNameInput = project?.Name ?? "";
             ProjectPinned = settings?.Pinned == true;
             CleanupDeletedWorktrees = settings?.CleanupDeletedWorktrees == true;
             CleanupIntegratedWorktrees = settings?.CleanupIntegratedWorktrees == true;
@@ -416,6 +419,7 @@ public sealed partial class SettingsViewModel
     {
         if (_loadingProject || SelectedProject is not { } project || ProjectConfigurationChanged is not { } save)
             return false;
+        _pendingProjectRestore = null;
         ProjectSettingsFeedback = "";
         try
         {
@@ -425,6 +429,19 @@ public sealed partial class SettingsViewModel
         }
         catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or UnauthorizedAccessException)
         {
+            if (ex is UnreadableProjectSettingsException && ReferenceEquals(SelectedProject, project))
+            {
+                // Restore only after the two-way binding has published the user's
+                // edit. A later save or a newly loaded settings page supersedes it.
+                var restore = _pendingProjectRestore = new object();
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (_pendingProjectRestore != restore) return;
+                    _pendingProjectRestore = null;
+                    if (ReferenceEquals(SelectedProject, project))
+                        ReadProjectFields(project, preserveNameEdit: true);
+                });
+            }
             ProjectSettingsFeedback = ex.Message;
             return false;
         }
@@ -484,7 +501,8 @@ public sealed partial class SettingsViewModel
 
     partial void OnProjectPinnedChanged(bool value)
     {
-        if (!_loadingProject && !SaveProject(settings => settings with { Pinned = value }) && SelectedProject is { } project && value != project.Configuration.Pinned)
+        if (!_loadingProject && !SaveProject(settings => settings with { Pinned = value }) &&
+            _pendingProjectRestore is null && SelectedProject is { } project && value != project.Configuration.Pinned)
         {
             _loadingProject = true;
             ProjectPinned = project.Configuration.Pinned;
@@ -520,7 +538,7 @@ public sealed partial class SettingsViewModel
                 if (value) denied.Add(id);
                 else denied.Remove(id);
                 return settings with { DisabledProviderInstances = denied.OrderBy(item => item, StringComparer.Ordinal).ToArray() };
-            }))
+            }) && _pendingProjectRestore is null)
             LoadProjectProviderOverride();
     }
 

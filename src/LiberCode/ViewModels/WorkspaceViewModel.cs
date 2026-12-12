@@ -719,7 +719,10 @@ public sealed partial class MainWindowViewModel
             project = AddProjectOption(id, ProjectNameFromLocation(location), "local", location);
         }
         if (project.IsArchived)
-            SaveProjectConfiguration(project, project.Configuration with { Archived = false });
+        {
+            try { SaveProjectConfiguration(project, project.Configuration with { Archived = false }); }
+            catch (UnreadableProjectSettingsException error) { return error.Message; }
+        }
         if (_preferredProjectFilter.Length == 1 && _projectFilter is [var only] && only != project.Id)
             ClearProjectFilter();
 
