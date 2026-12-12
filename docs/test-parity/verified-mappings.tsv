@@ -1575,7 +1575,7 @@ ce58f7e424b143bb	apps/web/src/lib/toolCallDiff.test.ts	167	gap_confirmed		无 Op
 f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirmed	-	缺少全工作区双向焦点循环。
 e7fced53ce8c3cb7	apps/web/src/lib/workspaceFocus.browser.test.ts	64	partial_verified	native-inspector-focus	原生 Files/Diff 隐藏控件不可聚焦，非上游 F6 和最大化窗口所有区域。
 2ee042d8ba45bda4	apps/web/src/lib/workspaceFocus.browser.test.ts	80	partial_verified	-	局部弹窗绑定焦点，不是统一工作区顺序。
-4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	gap_confirmed		无区域消失时主动退回主输入的确定规则；只保留已有焦点。
+4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	verified	native-details-focus-recovery	原生详情关闭或因缩窗隐藏且此前持焦时，实际键盘焦点回到同一主输入框；草稿与选区保持，侧栏搜索等其它接管不被抢焦。
 550127c464d3d5ce	apps/web/src/lib/workspaceFocus.browser.test.ts	134	gap_confirmed	-	侧聊入口没有 T3 对应焦点恢复。
 a2defcaf41c870e9	apps/web/src/lib/workspaceFocus.browser.test.ts	157	gap_confirmed	-	无等待工作区焦点区域挂载的机制。
 c38147fccd21dc71	apps/web/src/markdown-clipboard.browser.test.ts	5	partial_verified	Composer.AttachmentImport.cs; Composer.ContextClipboard.cs	原生纯文本保留代码及裸链接，未从富文本还原同名不同目标和嵌套链接。

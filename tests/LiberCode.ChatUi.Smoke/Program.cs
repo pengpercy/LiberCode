@@ -1134,6 +1134,11 @@ if (only == "native-thread-details-refresh-ownership")
     ChatControlChecks.T3NativeThreadDetailsRefreshOwnership();
     return 0;
 }
+if (only == "native-details-focus-recovery")
+{
+    ChatControlChecks.NativeDetailsFocusRecovery();
+    return 0;
+}
 if (only == "native-thread-details-reopen")
 {
     ChatControlChecks.T3NativeThreadDetailsReopen();

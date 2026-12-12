@@ -387,9 +387,19 @@ public partial class MainWindow : Window
             layout.Left > 0 && DesktopWindowChrome.LinuxButtonSide == CaptionButtonSide.Left;
         Inspector.IsVisible = layout.Right > 0;
         InspectorDivider.IsVisible = layout.InspectorHeader > 0;
+        var showConversation = Bounds.Width - layout.Left - layout.Right > 0.5;
+        // Check the owner at the last frame, before hiding the child clears keyboard
+        // focus. A different control may have taken over since the close was requested.
+        if (layout.Details == 0 && DetailsPane.IsVisible && DetailsPane.IsKeyboardFocusWithin &&
+            showConversation && IsActive && _workspace is { CanWriteMainConversation: true,
+                IsOverlayOpen: false, IsModelPickerOpen: false, IsAddProjectOpen: false, IsSettingsOpen: false } &&
+            !DeleteConversationOverlay.IsVisible && _commandPalette is not { IsVisible: true } &&
+            !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) &&
+            FocusManager?.GetFocusedElement() is Visual focused && DetailsPane.IsVisualAncestorOf(focused))
+            ChatComposer.TryFocusEditorPreservingSelection();
         DetailsPane.IsVisible = layout.Details > 0;
         TerminalPane.IsVisible = layout.Terminal > 0;
-        ConversationPane.IsVisible = Bounds.Width - layout.Left - layout.Right > 0.5;
+        ConversationPane.IsVisible = showConversation;
 
         // Toolbar targets keep their intrinsic width when the body columns collapse.
         LeadingToolbar.MinWidth = layout.Left;
