@@ -794,6 +794,11 @@ if (only == "native-acp-running-command-output")
     ChatControlChecks.NativeAcpRunningCommandOutput();
     return 0;
 }
+if (only == "native-acp-preview-owned-terminal-output")
+{
+    ChatControlChecks.NativeAcpPreviewOwnedTerminalOutput();
+    return 0;
+}
 if (only == "native-acp-manual-busy-retry")
 {
     ChatControlChecks.NativeAcpManualBusyRetry();

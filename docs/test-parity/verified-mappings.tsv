@@ -2305,7 +2305,7 @@ b624692212fb007e	packages/provider-acp/src/server/runtimeModel.test.ts	558	verif
 dfa316313c95530f	packages/provider-acp/src/server/runtimeModel.test.ts	617	partial_verified	T3AcpMessageIdentityProjectionTests	离线验证文本消息标识与交错，不读取文件或资源，其他元数据仍缺。
 4e37189302068ebb	packages/provider-acp/src/server/runtimeModel.test.ts	672	verified	T3AcpPreviewChecklistProjectionTests	ACP v2 用原生计划标识替换条目，匹配的移除事件隐藏清单，错 ID 不影响当前条目。
 05416d673b45eaa4	packages/provider-acp/src/server/runtimeModel.test.ts	709	partial_verified	T3AcpPreviewCompactionProjectionTests	合成压缩进度与终态可显示，仍无摘要替换或提示用量，未触发压缩。
-9afd6c609fd53db5	packages/provider-acp/src/server/runtimeModel.test.ts	816	gap_confirmed	-	未投影代理自有终端快照和输出增量。
+9afd6c609fd53db5	packages/provider-acp/src/server/runtimeModel.test.ts	816	partial_verified	native-acp-preview-owned-terminal-output; AcpPreviewOwnedTerminalOutputTests.ShowsOnlyConfirmedNativeTerminalBytesAndExitOnOnePassiveRow	真实本地惰性 ACP v2 已确认的终端在同一行展示快照、跨帧增量和退出码；不访问声明目录，不覆盖目录元数据、字节计数或长尾合同。
 e42bca5831274ec0	packages/provider-acp/src/server/runtimeModel.test.ts	844	gap_confirmed	-	被动预览字符限额不等价于原生终端尾部保留。
 3553e2373b52aa69	packages/provider-acp/src/server/runtimeModel.test.ts	862	partial_verified	T3AcpBinaryPreviewProjectionTests	ACP v2 回复显示固定二进制类型标签，不解码或保存 URI；未涵盖工具二进制流。
 5e407bc0c31bbba0	packages/provider-acp/src/server/stderr.test.ts	6	verified	T3AcpStderrExcerptTests	ACP 启动错误先对合成主页路径、配对链接和令牌脱敏后摘要。

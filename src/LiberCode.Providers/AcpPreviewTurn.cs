@@ -413,6 +413,17 @@ public sealed partial class AcpClientDriver
                             // After observed work, idle is definitive; stopReason is optional.
                             stopReason = update.Text("stopReason") ?? "end_turn";
                     }
+                    // Buffer neither ownership nor data from a terminal before
+                    // acknowledgement, even when the session and echo match.
+                    else if (updateKind is "terminal_update" or "terminal_output_chunk")
+                    {
+                        if (IsAcceptedEcho() && active && stopReason is null &&
+                            messages.Terminals.Observe(update, updateKind) is { } terminal)
+                        {
+                            inactivity.ObserveProgress();
+                            yield return terminal;
+                        }
+                    }
                     // Dropping uncorrelated snapshots is safer than leaking old turns. In
                     // particular a resumed session may announce its prior running state.
                     else if (echoedMessage is not null && active && stopReason is null)
@@ -875,6 +886,7 @@ public sealed partial class AcpClientDriver
     {
         private readonly Dictionary<(ProviderStreamEventKind Kind, string Id), StringBuilder> _messages = [];
         private readonly AcpPreviewCompactionProjection _compaction = new();
+        internal AcpPreviewTerminalProjection Terminals { get; } = new();
         private int _characters;
         private string? _checklistId;
 
