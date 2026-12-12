@@ -382,6 +382,11 @@ if (only == "native-thread-schedule-deletion")
     ChatControlChecks.ScheduleConversationDeletion();
     return 0;
 }
+if (only == "native-terminal-inline-reference")
+{
+    ChatControlChecks.NativeTerminalInlineReference();
+    return 0;
+}
 if (only == "native-terminal-draft-reference")
 {
     ChatControlChecks.TerminalDraftReference();

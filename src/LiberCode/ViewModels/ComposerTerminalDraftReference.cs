@@ -8,8 +8,9 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     internal bool InsertCapturedTerminalDraftReference(TerminalTab terminal, int selectionStart, int selectionEnd,
-        (int LineStart, int LineEnd, string Text) captured)
+        (int LineStart, int LineEnd, string Text) captured, out int caret)
     {
+        caret = 0;
         if (PersistentEngine is not { } store || ActiveThread is not { } thread ||
             CurrentProject is not { IsRemote: false, IsArchived: false } ||
             _archivedThreads.Contains(thread.ThreadId) || !Terminals.Contains(terminal) ||
@@ -22,7 +23,12 @@ public sealed partial class MainWindowViewModel
         var id = Guid.NewGuid().ToString("N");
         var name = ComposerContextPresentation.SanitizeLabel(terminal.Title, "Terminal");
         var marker = $"[{name}](t3-context://v1/terminal/{id})";
-        var body = original[..selectionStart] + marker + original[selectionEnd..];
+        // Match inline context editing: keep existing boundaries, supply the
+        // missing one and reuse exactly one following plain space if present.
+        var leading = selectionStart > 0 && original[selectionStart - 1] is not (' ' or '\r' or '\n' or '\t') ? " " : "";
+        var tail = selectionEnd < original.Length && original[selectionEnd] == ' ' ? selectionEnd + 1 : selectionEnd;
+        var replacement = leading + marker + " ";
+        var body = string.Concat(original.AsSpan(0, selectionStart), replacement, original.AsSpan(tail));
         try
         {
             var pendingHere = _pendingComposerTextDraft is { IsProject: false } pending && pending.Id == thread.ThreadId;
@@ -35,6 +41,7 @@ public sealed partial class MainWindowViewModel
             ClearPendingStashEdit(thread.ThreadId);
             _composerTextDraftRetries.Remove(thread.ThreadId);
             SetComposerDraftFields(body, ReplyDraft, persist: false);
+            caret = selectionStart + replacement.Length;
             return true;
         }
         catch (DbException) { return false; }

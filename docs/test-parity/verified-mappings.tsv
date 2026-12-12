@@ -1353,8 +1353,8 @@ cdd140010e4dad77	apps/web/src/composerDraftStore.test.ts	281	verified	T3NativeCo
 ad7429a0af5a097f	apps/web/src/composerDraftStore.test.ts	329	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	损坏或缺失提示重附，不保留网页上传中状态。
 5b134511cabd0d80	apps/web/src/composerDraftStore.test.ts	371	gap_confirmed		没有上游跨两种附件更新的联合限额证据。
 7fac4ebb68f967b5	apps/web/src/composerDraftStore.test.ts	397	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生损坏附件可重附，无网页替换身份验证。
-7cba7919b6659403	apps/web/src/composerDraftStore.test.ts	427	gap_confirmed		无捕获两份同终端行的浏览器内联草稿模型。
-5177590bb61ac09a	apps/web/src/composerDraftStore.test.ts	452	gap_confirmed		无相同网页光标位置的终端上下文持久化。
+7cba7919b6659403	apps/web/src/composerDraftStore.test.ts	427	verified	ChatControlChecks.NativeTerminalInlineReference	真实主窗两次捕获同一终端行的不同文本，分别保留及恢复；Core 另测标记排序。
+5177590bb61ac09a	apps/web/src/composerDraftStore.test.ts	452	verified	ChatControlChecks.NativeTerminalInlineReference	原生终端捕获可在草稿中间及开头按正文位置插入，保存并重开恢复。
 dc1f157a954907ff	apps/web/src/composerDraftStore.test.ts	489	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	实际损坏 SQLite 描述符仍保留原正文和完好项，数据库字节不被读取自动改写，非网页 merge。
 944a3d3dfd1cd7bd	apps/web/src/composerDraftStore.test.ts	538	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机保留文字及附件快照，无网页终端内联位置。
 4e1b9c144e3e42ba	apps/web/src/composerDraftStore.test.ts	565	verified	T3NativeComposerDraftStoreTests	独立真实 SQLite 句柄在不同线程保存，不覆盖后来写入的其他线程草稿。

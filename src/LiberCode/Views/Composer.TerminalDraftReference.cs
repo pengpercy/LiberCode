@@ -13,13 +13,10 @@ public partial class Composer
     {
         if (DataContext is not MainWindowViewModel workspace || !IsEffectivelyEnabled ||
             !string.Equals(MessageInput.Text, workspace.ComposerText, StringComparison.Ordinal)) return false;
-        var oldLength = workspace.ComposerText.Length;
         var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
         var end = Math.Max(MessageInput.SelectionStart, MessageInput.SelectionEnd);
-        if (!workspace.InsertCapturedTerminalDraftReference(terminal, start, end, selection)) return false;
-        var caret = workspace.ComposerText.Length - oldLength + end;
-        caret = Math.Clamp(caret, 0, workspace.ComposerText.Length);
-        MessageInput.CaretIndex = caret;
+        if (!workspace.InsertCapturedTerminalDraftReference(terminal, start, end, selection, out var caret)) return false;
+        MessageInput.CaretIndex = MessageInput.SelectionStart = MessageInput.SelectionEnd = caret;
         return true;
     }
 }
