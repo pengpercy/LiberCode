@@ -1744,6 +1744,10 @@ Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新
 无法刷新快捷键，请重新打开应用。	Could not reload shortcuts. Reopen the app.
 无法保存快捷键配置。	Could not save the shortcut configuration.
 选择包含 command 和 key 的 JSON 快捷键文件。	Choose a JSON shortcut file containing command and key.
+录制	Record
+录制快捷键	Record shortcut
+请按快捷键	Press a shortcut
+按下快捷键组合，或按 Esc 取消。	Press a key combination, or Escape to cancel.
 快捷键动作	Shortcut Action
 当前快捷键	Current Shortcut
 导入后	After Import

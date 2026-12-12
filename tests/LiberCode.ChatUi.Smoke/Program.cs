@@ -24,6 +24,11 @@ if (only == "native-provider-model-visibility")
     ChatControlChecks.NativeProviderModelVisibility();
     return 0;
 }
+if (only == "native-model-shortcut-recording")
+{
+    ChatControlChecks.NativeModelShortcutRecording();
+    return 0;
+}
 if (only == "native-gitlab-project-merge-strategies")
 {
     ChatControlChecks.GitLabInspectorReadOnly(mergeStrategies: true);

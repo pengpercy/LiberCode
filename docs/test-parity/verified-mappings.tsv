@@ -1092,7 +1092,7 @@ ce2ec6f541f79a06	apps/web/src/components/settings/ConnectionsSettings.logic.test
 c55d2f6820f3ce32	apps/web/src/components/settings/KeybindingsSettings.browser.test.tsx	92	gap_confirmed	-	原生无条件表达式编辑器和关闭解析失败编辑器后的保存重启用。
 3ab6cc9a76050aaa	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	22	partial_verified	native-settings-keybinding-search	原生快捷键文字与平台等价形式可被设置搜索命中，未复刻网页所有命令行表格。
 1513938eac41fb1b	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	40	partial_verified	T3KeybindingSettingsRepresentationTests	原生解析平台修饰符，不验证录制、展示再导出。
-63c13559be721655	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	55	gap_confirmed	-	原生设置使用自由文本，无仅按修饰键的录制状态。
+63c13559be721655	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	55	verified	native-model-shortcut-recording	在实际原生快捷键设置录制时仅按修饰键等待，不改已有设置；完整有效组合才保存，Esc 或失焦取消，真实 SQLite 重开验证。不声明其他物理键布局。
 b743d544eb880ae2	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	71	partial_verified	T3KeybindingSettingsRepresentationTests	原生规范化合成符号和物理键，非网页录制流程。
 4734176edf24a90b	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	90	partial_verified	T3KeybindingSettingsRepresentationTests	原生纯匹配验证六种字面／物理输入，不承诺可配置标点的全部往返。
 cbc915fa5acf3bee	apps/web/src/components/settings/KeybindingsSettings.logic.test.ts	156	gap_confirmed	-	原生无空格和弦序列化或 when 表达式语法树。

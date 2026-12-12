@@ -165,6 +165,7 @@ public sealed partial class SettingRowViewModel : ViewModelBase
     public string Description { get; }
     public IReadOnlyList<string> Options { get; }
     public bool IsChoice => Options.Count > 0;
+    public bool CanRecordPickerShortcut { get; init; }
     public bool IsComboBox => IsChoice && !IsMenu;
     public bool IsToggle { get; }
     public bool IsText => !IsChoice && !IsToggle && !IsInformational;
