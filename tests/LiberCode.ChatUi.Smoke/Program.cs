@@ -272,6 +272,11 @@ if (only == "native-legacy-git-diff")
     ChatControlChecks.LegacyGitDiff();
     return 0;
 }
+if (only == "native-default-branch-changes")
+{
+    ChatControlChecks.NativeDefaultBranchChanges();
+    return 0;
+}
 if (only == "native-diff-base-search")
 {
     ChatControlChecks.DiffBaseSearch();
