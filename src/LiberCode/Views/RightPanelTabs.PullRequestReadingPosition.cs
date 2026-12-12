@@ -1,5 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.ViewModels;
 
 namespace LiberCode.Views;
@@ -9,6 +12,21 @@ public partial class RightPanelTabs
     private MainWindowViewModel? _pullRequestReadingOwner;
     private MainWindowViewModel.PullRequestReadingScope? _visiblePullRequestReadingScope;
     private bool _pullRequestReadingRestored;
+
+    internal bool TryRevealLoadedIssueComment(MarkdownBody origin, Uri uri)
+    {
+        var scroll = InspectorPullRequestScroll;
+        if (!scroll.IsEffectivelyVisible || !scroll.IsVisualAncestorOf(origin) ||
+            _workspace?.LoadedIssueComment(uri) is not { } comment) return false;
+
+        // Summary and Activity can both be mounted. Never focus the hidden copy
+        // or expand a collapsed section just because its URL was encountered.
+        var target = scroll.GetVisualDescendants().OfType<MarkdownBody>().FirstOrDefault(body =>
+            body.IsEffectivelyVisible && ReferenceEquals(body.DataContext, comment));
+        if (target is null || !target.Focus(NavigationMethod.Tab)) return false;
+        target.BringIntoView(new Rect(0, 0, target.Bounds.Width, Math.Min(target.Bounds.Height, scroll.Viewport.Height)));
+        return true;
+    }
 
     private void RestorePullRequestReadingOffset(object? sender, EventArgs args)
     {

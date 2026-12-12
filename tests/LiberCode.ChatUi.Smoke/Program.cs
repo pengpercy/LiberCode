@@ -1494,6 +1494,11 @@ if (only == "native-terminal-hidden-projection")
     ChatControlChecks.T3NativeTerminalHiddenProjection();
     return 0;
 }
+if (only == "native-pr-issue-comment")
+{
+    ChatControlChecks.NativePrIssueComment();
+    return 0;
+}
 if (only == "native-pr-reading-position")
 {
     ChatControlChecks.T3NativePullRequestReadingPosition();

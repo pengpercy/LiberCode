@@ -1042,7 +1042,7 @@
                                         <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                             <StackPanel Spacing="6">
                                                 <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                                <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                                <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate></ItemsControl.ItemTemplate>
@@ -1059,7 +1059,7 @@
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                            <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                            <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate></ItemsControl.ItemTemplate>

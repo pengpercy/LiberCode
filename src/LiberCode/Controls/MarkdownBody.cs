@@ -1011,10 +1011,15 @@ public sealed partial class MarkdownBody : ContentControl
         return block;
     }
 
-    private Task<bool> RoutePlainChatLinkAsync(Uri uri) =>
-        RouteConversationIssueLinks && this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
+    private Task<bool> RoutePlainChatLinkAsync(Uri uri)
+    {
+        if (uri.Fragment.StartsWith("#issuecomment-", StringComparison.Ordinal) &&
+            this.FindAncestorOfType<RightPanelTabs>()?.TryRevealLoadedIssueComment(this, uri) == true)
+            return Task.FromResult(true);
+        return RouteConversationIssueLinks && this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
             ? workspace.TryOpenConversationIssueAsync(uri, Turn)
             : Task.FromResult(false);
+    }
 
     private void OpenInPreview(Uri uri)
     {

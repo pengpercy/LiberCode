@@ -16,6 +16,17 @@ public sealed partial class MainWindowViewModel
         ProjectWorkspace.PathComparer.Equals(source.Directory, InspectorWorkingDirectory) &&
         PullRequestDraftContext.CanonicalOpenPullRequestUrl(row.Model, source.Repository) == source.Url;
 
+    internal PullRequestCommentItem? LoadedIssueComment(Uri uri)
+    {
+        if (SelectedPullRequest is not { ReviewDraftSource: { } source } row ||
+            !OwnsInspectorPullRequest(row, source) ||
+            !uri.OriginalString.StartsWith(source.Url + "#issuecomment-", StringComparison.Ordinal)) return null;
+
+        // The same text may appear in different replies. A repeated provider URL is ambiguous.
+        return row.Comments.Where(comment => comment.IssueCommentUrl == uri.OriginalString)
+            .Take(2).ToArray() is [var only] ? only : null;
+    }
+
     private void RefreshSelectedPullRequestLink(PullRequestItemViewModel? row)
     {
         if (row is null) return;

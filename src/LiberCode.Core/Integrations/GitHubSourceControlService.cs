@@ -11,7 +11,12 @@ public sealed record PullRequestSummary(int Number, string Title, string State, 
 public sealed record PullRequestCheckItem(string Name, string Status, string Conclusion);
 public sealed record PullRequestReviewVerdict(string Reviewer, bool Approved, DateTimeOffset SubmittedAt);
 public sealed record PullRequestBodyReview(string Id, string Body, DateTimeOffset SubmittedAt);
-public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt);
+public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt)
+{
+    // A local navigation hint on a live observation, not extra offline history.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? IssueCommentUrl { get; internal init; }
+}
 public sealed record PullRequestDetail(
     int Number,
     string Title,
@@ -289,6 +294,9 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var comments = new List<PullRequestCommentItem>();
                 if (Property(pr, "comments") is { ValueKind: JsonValueKind.Array } cmtArr)
                 {
+                    var anchorPrefix = number > 0 && IsRepositoryName(repo) &&
+                        url == $"https://github.com/{repo}/pull/{number.ToString(CultureInfo.InvariantCulture)}"
+                        ? url + "#issuecomment-" : null;
                     var seenCommentIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var cmt in cmtArr.EnumerateArray())
                     {
@@ -300,7 +308,18 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                         var cAuthor = Value(Property(cmt, "author"), "login") ?? "GitHub";
                         var cBody = Value(cmt, "body") ?? "";
                         DateTimeOffset? cTime = Value(cmt, "createdAt") is { } cts && DateTimeOffset.TryParse(cts, out var cp) ? cp : null;
-                        comments.Add(new PullRequestCommentItem(cAuthor, cBody, cTime));
+                        // Match the original spelling, without URI normalization turning dot
+                        // segments, escaped digits or a different authority into this PR.
+                        var address = Value(cmt, "url");
+                        var anchored = anchorPrefix is not null && address is not null &&
+                            address.StartsWith(anchorPrefix, StringComparison.Ordinal) &&
+                            address.Length > anchorPrefix.Length && address[anchorPrefix.Length] != '0' &&
+                            ulong.TryParse(address.AsSpan(anchorPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out _) &&
+                            address.AsSpan(anchorPrefix.Length).IndexOfAnyExceptInRange('0', '9') < 0;
+                        comments.Add(new PullRequestCommentItem(cAuthor, cBody, cTime)
+                        {
+                            IssueCommentUrl = anchored ? address : null
+                        });
                     }
                 }
 

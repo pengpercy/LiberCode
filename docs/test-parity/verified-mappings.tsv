@@ -1005,7 +1005,7 @@ cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser
 811dd935b3479ae6	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	102	gap_confirmed	-	原生 PR 描述及评论为只读，没有权限撤销期间的编辑草稿保留。
 2284a10944053f13	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	119	gap_confirmed	-	原生 PR 无编辑器的范围提及与引用补全。
 b09ffc0e4dcabaab	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	82	gap_confirmed	-	原生平面评论列表不是带提交的虚拟化混合时间线。
-e3b0298eeafebfc9	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	102	gap_confirmed	-	无评审/议题/已解决会话锚点与滚动定位。
+e3b0298eeafebfc9	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	102	partial_verified	ChatControlChecks.NativePrIssueComment	同一已加载 PR 的评论链接滚动并聚焦对应问题评论；未知或重复链接不内部定位。未实现 review、resolved reply 或网页虚拟时间轴。
 8df49631b8785df3	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	192	gap_confirmed	-	PR 评论只读，没有刷新中保留编辑草稿。
 81c01507673ef2ee	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	240	verified	T3NativePullRequestReadingPosition	合成活动注释验证同一 PR 与子页重挂时恢复滚动，跨仓库或子页保留独立位置。
 6e9f1c7fa079ec31	apps/web/src/components/pullRequest/PullRequestTimelineTab.browser.test.tsx	270	partial_verified	-	保留全局评论展开状态，未按 PR 恢复分组展开和滚动。
