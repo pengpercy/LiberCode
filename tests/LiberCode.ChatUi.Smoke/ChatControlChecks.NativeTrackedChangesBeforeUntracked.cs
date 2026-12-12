@@ -81,6 +81,46 @@ internal static partial class ChatControlChecks
             Require(VisiblePatch("README.md", "changed") && File.ReadAllBytes(index).SequenceEqual(staged) &&
                 File.ReadAllLines(entered).Length == 1, "finishing preserves the expanded README and the actual Git index");
 
+            var original = (DiffFileGroupViewModel)VisibleRow("new.txt")!.DataContext!;
+            var expandUntracked = VisibleRow("new.txt")!.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Command == workspace.ToggleDiffFileExpandedCommand);
+            if (!original.IsExpanded) Click(window, expandUntracked);
+            Wait(() => VisiblePatch("new.txt", "untracked"), "the actual untracked patch is expanded before refreshing");
+
+            StartHeldRefresh();
+            workspace.ToggleDiffFileExpandedCommand.Execute(original);
+            Require(original.IsExpanded && !workspace.InspectorDiffFiles.Contains(original),
+                "a dormant row is not interactive during incomplete discovery");
+            File.WriteAllText(release, "complete the second owned scan");
+            Wait(() => VisiblePatch("new.txt", "untracked") && !Scanning(),
+                "the final refresh restores the expanded untracked row");
+            Require(ReferenceEquals(VisibleRow("new.txt")!.DataContext, original),
+                "the same untracked row identity survives a tracked-only provisional frame");
+
+            StartHeldRefresh();
+            var untracked = Path.Combine(repo.FullName, "new.txt");
+            File.Delete(untracked);
+            File.WriteAllText(release, "complete a definitive deletion");
+            Wait(() => !workspace.IsDiffLoading && !Scanning() && VisibleRow("new.txt") is null,
+                "the completed scan confirms the file was removed");
+            File.WriteAllText(untracked, "untracked\n");
+            workspace.RefreshDiffFilesCommand.Execute(null);
+            Wait(() => !workspace.IsDiffLoading && !Scanning() && VisibleRow("new.txt") is not null,
+                "a later scan finds the newly created file");
+            Require(!ReferenceEquals(VisibleRow("new.txt")!.DataContext, original) &&
+                File.ReadAllBytes(index).SequenceEqual(staged),
+                "a definitive absence drops the old row identity and does not alter the Git index");
+
+            void StartHeldRefresh()
+            {
+                File.Delete(release);
+                File.Delete(entered);
+                workspace.RefreshDiffFilesCommand.Execute(null);
+                Wait(() => File.Exists(entered) && int.TryParse(File.ReadLines(entered).FirstOrDefault(), out pid) &&
+                    Alive(pid) && Scanning() && VisibleRow("README.md") is not null && VisibleRow("new.txt") is null,
+                    "a new real untracked scan is held while only tracked rows are visible");
+            }
+
             StackPanel? VisibleRow(string name) => view.GetVisualDescendants().OfType<StackPanel>().SingleOrDefault(row =>
                 row.Name == "DiffChangeFileRow" && row.IsEffectivelyVisible &&
                 row.DataContext is DiffFileGroupViewModel item && item.RelativePath == name);

@@ -70,6 +70,10 @@ public sealed partial class MainWindowViewModel
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
+        if (_diffProjectionScope is { } diffScope &&
+            (ComposerContextId != diffScope.Conversation || !ProjectWorkspace.PathComparer.Equals(root, diffScope.Directory) ||
+                CurrentProject?.IsRemote == true))
+            _dormantDiffRows.Clear();
         RefreshRichPullRequestScope(root);
         RefreshConversationIssueScope();
         if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;

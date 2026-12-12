@@ -568,7 +568,7 @@ public sealed partial class MainWindowViewModel
                     SetBranchHistoryScope(root, request, branch, basis?.FullName, frame.BaselineObject);
                 }
                 var rowIdentity = frame.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
-                ApplyInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject);
+                ReconcileInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject, frame.IsIncomplete);
                 var status = new List<string>(4);
                 if (frame.IsIncomplete)
                     status.Add(UiText.T(scanPending ? "未跟踪文件仍在扫描。" : "未能完成未跟踪文件扫描。"));
