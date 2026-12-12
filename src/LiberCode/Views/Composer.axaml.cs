@@ -240,7 +240,7 @@ public partial class Composer : UserControl
         switch (action)
         {
             case ComposerEnterAction.NativeEditor when !imeOwnsKey && args.KeyModifiers == KeyModifiers.None &&
-                !workspace.IsComposerMenuOpen && TryIndentCodeNewline():
+                !workspace.IsComposerMenuOpen && (TryIndentCodeNewline() || TryContinueMarkdownBulletNewline()):
                 args.Handled = true;
                 break;
             case ComposerEnterAction.AcceptSuggestion when suggestion is not null:

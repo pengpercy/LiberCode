@@ -1282,7 +1282,7 @@ d2d2e7c992bc817a	apps/web/src/composer-editor-mentions.test.ts	40	partial_verifi
 7ce8f9e739ecb950	apps/web/src/composer-editor-mentions.test.ts	91	partial_verified	T3ComposerEditorMentionsBoundaryTests	本机技能标记保留文字边界，非芯片。
 d99a023c165fa0d3	apps/web/src/composer-editor-mentions.test.ts	101	gap_confirmed		无富文本提及空白边界的选区规则。
 1ebceb2196c36a58	apps/web/src/composer-editor-mentions.test.ts	111	gap_confirmed		无从芯片位置区分选区空白的富文本节点。
-380774453d7c6341	apps/web/src/composer-list-continuation.test.ts	15	gap_confirmed		无按普通或嵌套项目符号自动续行。
+380774453d7c6341	apps/web/src/composer-list-continuation.test.ts	15	verified	native-composer-bullet-newline	原生 Markdown 非空列表中按 Enter 保留原项目符号和缩进。实测普通和缩进项、撤销、草稿持久化及不发送；原有代码围栏和输入优先级不变。
 aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirmed		无继续未选 task 项。
 8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	gap_confirmed		无中间拆分并按原编号续行。
 47aef190a7dfc242	apps/web/src/composer-list-continuation.test.ts	32	partial_verified	Composer native editor source	原生保留十位数字前缀的字面文字，但不识别其他列表模式。
