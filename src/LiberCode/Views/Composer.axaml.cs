@@ -44,7 +44,11 @@ public partial class Composer : UserControl
         DragDrop.SetAllowDrop(InputCard, true);
         InputCard.AddHandler(DragDrop.DragEnterEvent, DragOverComposer, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DragOverEvent, DragOverComposer, handledEventsToo: true);
-        InputCard.AddHandler(DragDrop.DragLeaveEvent, (_, _) => InputCard.Classes.Set("attachmentDrop", false), handledEventsToo: true);
+        InputCard.AddHandler(DragDrop.DragLeaveEvent, (_, _) =>
+        {
+            _textDragVisit = null;
+            InputCard.Classes.Set("attachmentDrop", false);
+        }, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DropEvent, DropIntoComposer, handledEventsToo: true);
     }
 

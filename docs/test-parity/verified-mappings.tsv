@@ -459,7 +459,7 @@ d3033827bc24f2b1	apps/web/src/components/ComposerPromptEditorTiptap.input.browse
 8e1b1942a01f54d0	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	329	partial_verified	composer; Composer source	原生编辑字面货币符号和选择技能可显示文字，无整套网页 token 状态。
 145d3260105fccec	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	351	verified	composer	真实 Headless 合成粘贴的两个输入均逐字保持。
 6aaf0993eb05e818	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	366	verified	composer	原生多行粘贴保留前后文和下一次字面键入的 caret 位置。
-8534789260398863	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	389	gap_confirmed		无拖放文本的富内容 DOM 解析。
+8534789260398863	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	389	partial_verified	ChatControlChecks.NativeComposerTextDrop	原生编辑器接受合规纯文本 Copy 拖放，按落点插入字面 Markdown、获得焦点且一次撤销；既有私有文件入口不变。不覆盖网页富编辑。
 99fe80df37012778	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	414	gap_confirmed		无在已同步富芯片旁的网页链接粘贴建模。
 9f7b046ebec7087a	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	453	partial_verified	composer; Composer source	原生可编辑字面内容并分行，无 T3 富标记结构转换。
 f0f6b36d9fca4902	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	560	gap_confirmed		无按富文本嵌套视觉标记映射编辑光标。

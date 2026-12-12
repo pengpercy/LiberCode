@@ -317,6 +317,11 @@ if (only == "native-file-tree-drag-selection")
     ChatControlChecks.NativeFileTreeMentionDrag(inspectSource: true);
     return 0;
 }
+if (only == "native-composer-text-drop")
+{
+    ChatControlChecks.NativeComposerTextDrop();
+    return 0;
+}
 if (only == "native-file-tree-mention-drag")
 {
     ChatControlChecks.NativeFileTreeMentionDrag();
