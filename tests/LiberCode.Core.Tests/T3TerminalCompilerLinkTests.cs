@@ -5,6 +5,53 @@ namespace LiberCode.Core.Tests;
 
 public sealed class T3TerminalCompilerLinkTests
 {
+    // Frozen terminal-links.test.ts:237. The end offset excludes the colon, not the closing parenthesis.
+    [Theory]
+    [InlineData("src/main.ts(42,7): error TS2322: Type mismatch", "src/main.ts", 42, 7)]
+    [InlineData("src/Program.cs(12,7): warning CS0219", "src/Program.cs", 12, 7)]
+    [InlineData("./src/Program.cs(12, 7): warning CS0219: Unused variable", "./src/Program.cs", 12, 7)]
+    [InlineData("src/main.ts(42,7): error TS18046: Unknown value", "src/main.ts", 42, 7)]
+    public void UnixParenthesizedLocationsUseExactPhysicalCells(string text, string path, int line, int column)
+    {
+        const int width = 80;
+        var vt = new VtScreenBuffer(cols: width, rows: 4);
+        vt.FeedText("/" + new string('x', width - 2) + "/" + text + "\r\n" + text);
+        var screen = vt.GetSnapshot(0);
+        var end = text.IndexOf(')') + 1;
+        var expected = new TerminalCompilerLink(path, line, column, 0, end);
+        for (var index = 0; index < width; index++)
+        {
+            Assert.Null(TerminalCompilerLink.AtCell(screen, (1, index), windows: false));
+            Assert.Equal(index < end ? expected : null, TerminalCompilerLink.AtCell(screen, (2, index), windows: false));
+        }
+    }
+
+    [Theory]
+    [InlineData("https://example.invalid/src/main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData("file:///src/main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData("/repo/src/main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData("../src/main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData("src/../main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData("C:/src/main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData(@"src\main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData("other project/src/main.ts(42,7): error TS2322: Type mismatch")]
+    [InlineData("src/main.ts(42,0): error TS2322: Type mismatch")]
+    [InlineData("src/main.ts(0,7): error TS2322: Type mismatch")]
+    [InlineData("src/main.ts(42,1234567890): error TS2322: Type mismatch")]
+    [InlineData("src/main.ts(42,7)other: error TS2322: Type mismatch")]
+    [InlineData("src/main.ts(42,7,1): error TS2322: Type mismatch")]
+    [InlineData("src/main.ts(42,7)")]
+    [InlineData("src/main.ts(42,7): ")]
+    [InlineData("src/main.ts(42,7): unrelated output")]
+    [InlineData("src/main.ts(42,7): error")]
+    [InlineData("src/main.ts(42,7): warning CS")]
+    [InlineData("src/main.ts(42,7): error TS2322Extra: unrelated")]
+    [InlineData("src/main.ts(42,7): error AB2322: unrelated")]
+    [InlineData("src/main.ts(42,7): info TS2322: unrelated")]
+    [InlineData("src/main.ts(42,7): warning CS02194: unrelated")]
+    public void UnixParenthesizedDiagnosticsNeverRetargetMalformedLocations(string text) =>
+        Assert.All(Enumerable.Range(0, text.Length), at => Assert.Null(TerminalCompilerLink.At(text, at, windows: false)));
+
     [Fact]
     public void TheGoDiagnosticExcludesItsFinalColonAndMessage()
     {

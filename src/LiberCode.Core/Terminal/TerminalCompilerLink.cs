@@ -20,6 +20,13 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         RegexOptions.CultureInvariant, 50)]
     private static partial Regex DiagnosticLocations();
 
+    // Require a compiler severity and code, not just path(line,column):. Anchor
+    // at the physical row so a suffix of an absolute path or URL cannot
+    // become a local link; AtCell also checks for a previous wrapped row.
+    [GeneratedRegex(@"^(?<path>(?:\./)?(?:[\p{L}\p{N}_@.\[\]-]+/)*[\p{L}\p{N}_@.\[\]-]+\.[\p{L}\p{N}]+)\((?<line>[0-9]{1,9}),[ \t]*(?<column>[0-9]{1,9})\)(?=:[ \t]+(?:error|warning)[ \t]+(?:TS[0-9]{4,5}|CS[0-9]{4})(?::[ \t]|:?[ \t]*$))",
+        RegexOptions.CultureInvariant, 50)]
+    private static partial Regex UnixParenthesizedLocation();
+
     // A Windows diagnostic with spaces is only recognized as a complete
     // MSBuild row (including its optional numeric build-node prefix). Never
     // re-interpret a whitespace-delimited suffix of a foreign path.
@@ -145,6 +152,8 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
                 if (text.Contains('\\') || text.Contains("//", StringComparison.Ordinal) || WindowsAbsolutePrefix().IsMatch(text))
                     return null;
             }
+            else if (text.Contains('(') && UnixParenthesizedLocation().Match(text) is { Success: true } locationMatch)
+                return ReadMatch(locationMatch, locationMatch, character, windows: false);
 
             foreach (Match match in DiagnosticLocations().Matches(text))
             {
