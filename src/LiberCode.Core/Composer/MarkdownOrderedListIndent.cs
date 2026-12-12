@@ -5,7 +5,7 @@ namespace LiberCode.Core.Composer;
 
 public sealed record MarkdownOrderedIndentEdit(int Start, int End, string Replacement, int Caret);
 
-/// <summary>Edits ordinary numbered list items in the native Markdown composer.</summary>
+/// <summary>Edits Markdown list indentation and numbering in the native composer.</summary>
 public static class MarkdownOrderedListIndent
 {
     public static MarkdownOrderedIndentEdit? NestFirstChild(string text, int caret)
@@ -45,10 +45,58 @@ public static class MarkdownOrderedListIndent
         return new(start, replacedEnd, replacement, caret - (replacedEnd - start) + replacement.Length);
     }
 
+    /// <summary>Remove a bare marker, or replace it with the next item of its enclosing list.</summary>
+    public static MarkdownOrderedIndentEdit? ExitEmptyAtCaret(string text, int caret)
+    {
+        if (caret <= 0 || caret > text.Length || text[caret - 1] is not (' ' or '\t') ||
+            caret < text.Length && text[caret] is not ('\r' or '\n')) return null;
+        var start = LineStart(text, caret);
+        var line = text.AsSpan(start, caret - start);
+        if (Parse(line, forExit: true) is not { } item) return null;
+        var body = line[item.Content..];
+        if (!body.IsEmpty && !(IsTask(body) && body[3..].Trim().IsEmpty) ||
+            MarkdownCodeIndentation.IsLiteralCodeLine(text, caret)) return null;
+
+        // Walk adjacent list lines only. Subsequent presses may cross earlier
+        // siblings or deeper descendants, but never skip prose or blank lines.
+        var at = start;
+        while (item.Indent > 0 && at > 0)
+        {
+            var end = at - 1;
+            if (end > 0 && text[end] == '\n' && text[end - 1] == '\r') end--;
+            at = LineStart(text, end);
+            var above = text.AsSpan(at, end - at);
+            if (Parse(above, forExit: true) is not { } parent) break;
+            if (parent.Indent >= item.Indent) continue;
+            var indent = above[..parent.IndentLength].ToString();
+            var suffix = IsTask(above[parent.Content..]) ? " [ ] " : " ";
+            if (parent.NumberLength == 0)
+            {
+                var marker = indent + parent.Delimiter + suffix;
+                return new(start, caret, marker, start + marker.Length);
+            }
+
+            var number = int.Parse(above.Slice(parent.IndentLength, parent.NumberLength), CultureInfo.InvariantCulture);
+            var next = indent + NextNumber(number, parent.NumberLength) + parent.Delimiter + suffix;
+            return RenumberSiblings(text, parent, number, start, caret, caret, next);
+        }
+
+        // An indented line with no visible parent may be literal code.
+        return item.Indent > 3 ? null : new(start, caret, "", start);
+    }
+
+    private static bool IsTask(ReadOnlySpan<char> body) =>
+        body.Length >= 3 && body[0] == '[' && body[1] is 'x' or 'X' or ' ' && body[2] == ']' &&
+        (body.Length == 3 || body[3] is ' ' or '\t');
+
+    private const int MaxNumber = 999_999_999;
+
+    private static string NextNumber(int number, int width) =>
+        Math.Min(number + 1, MaxNumber).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
+
     /// <summary>Split the current item, updating only subsequent siblings in this list.</summary>
     public static MarkdownOrderedIndentEdit? ContinueAtCaret(string text, int caret, string defaultNewLine)
     {
-        const int maxNumber = 999_999_999;
         if (caret <= 0 || caret > text.Length) return null;
         var start = LineStart(text, caret);
         var end = LineEnd(text, caret);
@@ -58,8 +106,7 @@ public static class MarkdownOrderedListIndent
             return null;
 
         var body = line[item.Content..];
-        var task = body.Length >= 3 && body[0] == '[' && body[1] is 'x' or 'X' or ' ' && body[2] == ']' &&
-            (body.Length == 3 || body[3] is ' ' or '\t');
+        var task = IsTask(body);
         if (task)
         {
             var content = body[3..].TrimStart();
@@ -69,15 +116,20 @@ public static class MarkdownOrderedListIndent
         var range = MarkdownEditorRange.Create(text, caret, caret, defaultNewLine);
         if (range.Start != caret || range.End != caret) return null;
         var number = int.Parse(line.Slice(item.IndentLength, item.NumberLength), CultureInfo.InvariantCulture);
-        var next = Math.Min(number + 1, maxNumber).ToString(CultureInfo.InvariantCulture).PadLeft(item.NumberLength, '0');
+        var next = NextNumber(number, item.NumberLength);
         var insertion = range.NewLine + line[..item.IndentLength].ToString() + next + item.Delimiter + (task ? " [ ] " : " ");
 
+        return RenumberSiblings(text, item, number, caret, caret, end, insertion);
+    }
+
+    private static MarkdownOrderedIndentEdit RenumberSiblings(
+        string text, Marker item, int number, int start, int copied, int end, string insertion)
+    {
         // Build one replacement up to the last changed digit. Unmodified text,
         // including the split suffix and the original line endings, is verbatim.
         var replacement = new StringBuilder(insertion);
-        var copied = caret;
         var expected = number + 2;
-        while (end < text.Length && expected <= maxNumber)
+        while (end < text.Length && expected <= MaxNumber)
         {
             var at = end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
             end = LineEnd(text, at);
@@ -100,7 +152,7 @@ public static class MarkdownOrderedListIndent
             replacement.Append(text, copied, at + indent - copied).Append(corrected);
             copied = at + indent + digits.Length;
         }
-        return new(caret, copied, replacement.ToString(), caret + insertion.Length);
+        return new(start, copied, replacement.ToString(), start + insertion.Length);
     }
 
     private static int LineStart(string value, int at)
@@ -117,18 +169,22 @@ public static class MarkdownOrderedListIndent
 
     private sealed record Marker(int IndentLength, int Indent, int NumberLength, char Delimiter, int Content, int ContentColumn);
 
-    private static Marker? Parse(ReadOnlySpan<char> line)
+    private static Marker? Parse(ReadOnlySpan<char> line, bool forExit = false)
     {
         var start = IndentLength(line);
         var at = start;
         while (at < line.Length && char.IsAsciiDigit(line[at])) at++;
         var digits = at - start;
-        if (digits is < 1 or > 9 || at + 1 >= line.Length || line[at] is not ('.' or ')') ||
-            line[at + 1] is not (' ' or '\t')) return null;
+        if (at + 1 >= line.Length || line[at + 1] is not (' ' or '\t')) return null;
+        if (digits == 0)
+        {
+            if (!forExit || line[at] is not ('-' or '*' or '+')) return null;
+        }
+        else if (digits > 9 || line[at] is not ('.' or ')')) return null;
         var delimiter = line[at++];
         var padding = at;
         while (at < line.Length && line[at] is ' ' or '\t') at++;
-        if (at >= line.Length || line[at..].Trim().IsEmpty) return null;
+        if (!forExit && line[at..].Trim().IsEmpty) return null;
         var indent = Columns(line[..start], 0);
         var markerEnd = indent + digits + 1;
         var pad = Columns(line[padding..at], markerEnd) - markerEnd;

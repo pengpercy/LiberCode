@@ -762,6 +762,11 @@ if (only == "native-composer-italic-typing")
     ChatControlChecks.NativeComposerItalicTyping();
     return 0;
 }
+if (only == "native-composer-list-exit")
+{
+    ChatControlChecks.NativeComposerListExit();
+    return 0;
+}
 if (only == "native-composer-ordered-newline")
 {
     ChatControlChecks.NativeComposerOrderedNewline();

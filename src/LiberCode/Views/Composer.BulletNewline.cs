@@ -12,7 +12,8 @@ public partial class Composer
             return false;
         var caret = MessageInput.CaretIndex;
         if (text.Length <= ComposerSubmissionValidator.ProviderTurnLimit &&
-            MarkdownOrderedListIndent.ContinueAtCaret(text, caret, MessageInput.NewLine) is { } edit)
+            (MarkdownOrderedListIndent.ExitEmptyAtCaret(text, caret) ??
+             MarkdownOrderedListIndent.ContinueAtCaret(text, caret, MessageInput.NewLine)) is { } edit)
         {
             if ((long)text.Length - (edit.End - edit.Start) + edit.Replacement.Length > ComposerSubmissionValidator.ProviderTurnLimit)
                 return false;

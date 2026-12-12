@@ -1286,8 +1286,8 @@ d99a023c165fa0d3	apps/web/src/composer-editor-mentions.test.ts	101	gap_confirmed
 aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirmed		无继续未选 task 项。
 8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	verified	native-composer-ordered-newline	实际原生编号项中间按 Enter 可拆开当前项，续号且修正同级，草稿持久保留和一次撤销，不发送。
 47aef190a7dfc242	apps/web/src/composer-list-continuation.test.ts	32	partial_verified	Composer native editor source	原生保留十位数字前缀的字面文字，但不识别其他列表模式。
-cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	gap_confirmed		无空项回车退出或重写文字。
-cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	gap_confirmed		无空嵌套项逐层退出。
+cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	verified	native-composer-list-exit	启用 Enter 换行时，实际原生输入框在六种空列表标记上退出列表；原草稿保留且不发送。
+cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	verified	native-composer-list-exit	实际连续按 Enter 将空嵌套项逐层退回，单次撤销，已保存的本地草稿不发送。
 7a9cc1dfa58794f9	apps/web/src/composer-list-continuation.test.ts	62	verified	native-composer-ordered-tab	原生编号列表按 Tab 移入上一项，按正文列对齐，重新从 1 编号并保留光标。两种实际父项宽度、撤销、保留草稿且不发送均已覆盖。
 b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	gap_confirmed		无 Shift+Tab 列表原文/光标复原。
 18a2cc0797e70a2d	apps/web/src/composer-list-continuation.test.ts	86	verified	native-composer-ordered-newline	实际原生 Enter 对点和右括号两类有序分隔符按各自格式续编号。
