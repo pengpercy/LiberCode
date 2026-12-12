@@ -11,11 +11,14 @@ public partial class RightPanelTabs
     // without substituting the user interaction or the file/scope checks.
     public Func<string, Task<bool>>? InspectorClipboardWriter { get; set; }
 
-    private async void CopyInspectorFile(object? sender, RoutedEventArgs args)
+    private async void CopyInspectorFile(object? sender, RoutedEventArgs args) => await CopyInspectorFileAsync(null);
+
+    private async Task CopyInspectorFileAsync(SourceSelection? selection)
     {
         if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this) is not Window owner) return;
         bool ViewIsCurrent() => IsEffectivelyVisible && owner.IsVisible && ReferenceEquals(DataContext, workspace) &&
-            ReferenceEquals(TopLevel.GetTopLevel(this), owner);
+            ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
+            (selection is null || OwnsSourceSelection(selection));
 
         await workspace.CopyInspectorContentsAsync(ViewIsCurrent, async text =>
         {
@@ -24,6 +27,6 @@ public partial class RightPanelTabs
             if (owner.Clipboard is not { } clipboard) return false;
             await clipboard.SetTextAsync(text);
             return true;
-        });
+        }, selection?.Text);
     }
 }

@@ -529,6 +529,9 @@ public sealed partial class MainWindowViewModel
     internal string InspectorViewportCheckout => InspectorWorkingDirectory;
     internal string? InspectorSourceViewportProjectId => CurrentProject is { IsRemote: false } project ? project.Id : null;
     internal bool InspectorSourceViewportReady { get; private set; }
+    // Keep only the bounded, fully decoded snapshot. Numbered presentation
+    // rows omit the tail of long files and cannot reproduce original newlines.
+    internal string? InspectorSelectableSource { get; private set; }
     private string InspectorWorkingDirectory => ComposerDirectory(ActiveThread);
 
     private async Task LoadWorkspaceInspectorAsync(string root, string surface, int request, ProjectConfiguration? settings, ManagedProjectWorktree? workspace)
@@ -618,6 +621,7 @@ public sealed partial class MainWindowViewModel
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
         InspectorSourceViewportReady = false;
+        InspectorSelectableSource = null;
         ResetInspectorPdf();
         InspectorStyledDocument = null;
         _liveFileText = "";
@@ -654,6 +658,7 @@ public sealed partial class MainWindowViewModel
         var delimitedSummary = "";
         var canEditText = false;
         var sourceViewportReady = false;
+        string? selectableSource = null;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -678,6 +683,7 @@ public sealed partial class MainWindowViewModel
                 {
                     text = FormatInspectorText(preview);
                     sourceViewportReady = preview.Failure == InspectorTextFailure.None;
+                    if (sourceViewportReady && !preview.Truncated) selectableSource = preview.Text;
                     canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
                         WorkspaceFilePreviewRoute.Resolve(full, root, [root]).Kind == WorkspaceFilePreviewKind.File;
                 }
@@ -698,6 +704,7 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            InspectorSelectableSource = selectableSource;
             InspectorSourceViewportReady = sourceViewportReady;
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;

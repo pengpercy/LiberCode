@@ -28,7 +28,8 @@ public sealed partial class MainWindowViewModel
             ? new(project, context, checkout, selected, full, roots, _fileRequest) : null;
     }
 
-    internal async Task CopyInspectorContentsAsync(Func<bool> viewIsCurrent, Func<string, Task<bool>> writeClipboard)
+    internal async Task CopyInspectorContentsAsync(Func<bool> viewIsCurrent, Func<string, Task<bool>> writeClipboard,
+        string? selectedSource = null)
     {
         if (CopyingInspectorContents || !viewIsCurrent()) return;
         InspectorCopyFeedback = "";
@@ -89,6 +90,12 @@ public sealed partial class MainWindowViewModel
             if (decoded.Failure != InspectorTextFailure.None || decoded.Truncated)
             {
                 InspectorCopyFeedback = FormatInspectorText(decoded);
+                return;
+            }
+
+            if (selectedSource is not null && !string.Equals(selectedSource, decoded.Text, StringComparison.Ordinal))
+            {
+                InspectorCopyFeedback = UiText.T("文件已更改，请重新打开后再复制。");
                 return;
             }
 

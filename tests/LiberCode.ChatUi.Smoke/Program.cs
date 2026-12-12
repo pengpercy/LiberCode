@@ -482,6 +482,16 @@ if (only == "native-claude-guide-stop")
     ChatControlChecks.NativeClaudeGuideStop();
     return 0;
 }
+if (only == "native-inspector-source-selection")
+{
+    ChatControlChecks.NativeInspectorSourceSelection();
+    return 0;
+}
+if (only == "native-inspector-selection-copy-regression")
+{
+    ChatControlChecks.NativeInspectorCopyRegression();
+    return 0;
+}
 if (only == "native-inspector-source-viewport")
 {
     ChatControlChecks.NativeInspectorSourceViewport();

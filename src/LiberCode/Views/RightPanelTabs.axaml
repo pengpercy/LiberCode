@@ -5,6 +5,9 @@
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
              Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
     <UserControl.Styles>
+        <Style Selector="SelectableTextBlock.selectedSourceRow">
+            <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
+        </Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
         <!-- Surface tabs: icon-only chips, 53 px wide; the active chip shrinks to 34 px and gains the selected tint. -->
@@ -657,7 +660,7 @@
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
                                                           IsVisible="{Binding !HasInspectorStyledDocument}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
-                                                    <Grid ColumnDefinitions="37,*" MinHeight="20">
+                                                    <Grid ColumnDefinitions="37,*" MinHeight="20" Background="Transparent">
                                                         <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
                                                         <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
                                                         <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />

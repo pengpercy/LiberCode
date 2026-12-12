@@ -4384,7 +4384,7 @@ e9b367b5f7f6b69c	apps/mobile/src/components/ui/FilePreviewSession.test.tsx	225	p
 a7b07328ff3c53a6	apps/mobile/src/lib/filePreview.test.ts	596	partial_verified	-	Native pure preview type and badge classification differ from mobile signed gallery and playback contracts.
 867c32c75ba3d216	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	30	gap_confirmed	-	Native rerenders document styled text; no mounted virtual full-file selection or inspector find context.
 9046c463b9c87c4f	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	88	partial_verified	-	Native rerenders document styled text; no mounted virtual full-file selection or inspector find context.
-378bd44243bedf8c	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	120	gap_confirmed	-	Native rerenders document styled text; no mounted virtual full-file selection or inspector find context.
+378bd44243bedf8c	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	120	verified	native-inspector-source-selection	在真实只读源码行或行号区域全选并复制完整已校验文本，覆盖 301 行及尾换行，超出已显示行仍完整。旧快照变化拒绝，局部选择与可编辑控件不受影响。
 34880d04f0d5ac6e	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	33	gap_confirmed	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
 25c875ea29845bd7	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	42	gap_confirmed	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
 ec515e9f1be13db8	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	53	partial_verified	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.

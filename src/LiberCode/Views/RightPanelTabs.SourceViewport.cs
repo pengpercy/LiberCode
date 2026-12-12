@@ -16,6 +16,7 @@ public partial class RightPanelTabs
 
     private void WireInspectorSourceViewport()
     {
+        WireSourceSelection();
         InspectorFileViewport.ScrollChanged += (_, change) =>
         {
             // Layout changes while switching files are not a user's saved scroll position.
@@ -40,6 +41,7 @@ public partial class RightPanelTabs
 
     private void ClearActiveSourceViewport()
     {
+        ClearSourceSelection();
         _sourceViewportFile = null;
         _sourceViewportOwner = null;
         _sourceViewportPending = false;
