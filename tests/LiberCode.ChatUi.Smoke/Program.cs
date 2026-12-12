@@ -487,6 +487,11 @@ if (only == "native-sidebar-numbered-draft")
     ChatControlChecks.NativeSidebarNumberedDraft();
     return 0;
 }
+if (only == "native-thread-branch-mismatch")
+{
+    ChatControlChecks.NativeThreadBranchMismatch();
+    return 0;
+}
 if (only == "native-selected-commit-review")
 {
     ChatControlChecks.NativeSelectedCommitReview();

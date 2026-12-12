@@ -358,7 +358,7 @@ efca61ec3806870d	apps/web/src/browser/browserViewportLayout.test.ts	40	gap_confi
 999e33e790dd3c56	apps/web/src/components/BranchToolbar.logic.test.ts	17	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 511fb2258b60ad6e	apps/web/src/components/BranchToolbar.logic.test.ts	27	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 35b5295d5f8fbc70	apps/web/src/components/BranchToolbar.logic.test.ts	39	partial_verified	-	本机展示当前检出，缺少完整三路回退与目标规划。
-80e0b2fdd1be17f9	apps/web/src/components/BranchToolbar.logic.test.ts	56	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
+80e0b2fdd1be17f9	apps/web/src/components/BranchToolbar.logic.test.ts	56	verified	native-thread-branch-mismatch	真实本地共享检出与 SQLite 已保存的普通会话分支不同时，详情显示两者；未知、相同、分离 HEAD 不提示，不写来源资料。
 514275c44c3ad512	apps/web/src/components/BranchToolbar.logic.test.ts	72	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 d314e8e42eadf829	apps/web/src/components/BranchToolbar.logic.test.ts	111	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 4ef5e2668a7a44fc	apps/web/src/components/BranchToolbar.logic.test.ts	142	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。

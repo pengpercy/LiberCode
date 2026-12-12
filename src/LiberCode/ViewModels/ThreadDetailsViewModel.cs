@@ -61,7 +61,7 @@ public sealed partial class MainWindowViewModel
             : Environment.MachineName;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay))]
+    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
     private string _detailsBranchName = "main";
 
     [ObservableProperty]
@@ -74,6 +74,7 @@ public sealed partial class MainWindowViewModel
         : DetailsBranchName;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
     private bool _isDetailsGitAvailable;
 
     [ObservableProperty]

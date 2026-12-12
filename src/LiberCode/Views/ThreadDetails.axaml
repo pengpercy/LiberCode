@@ -211,6 +211,11 @@
                         </Button.Flyout>
                     </Button>
 
+                    <TextBlock x:Name="ThreadDetailsLocalBranchMismatch"
+                               Text="{Binding DetailsLocalBranchMismatch}" IsVisible="{Binding HasDetailsLocalBranchMismatch}"
+                               ToolTip.Tip="{Binding DetailsLocalBranchMismatch}" TextWrapping="Wrap"
+                               Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
+
                     <TextBlock x:Name="ThreadDetailsTrackingStatus" Text="{Binding DetailsTrackingStatusLabel}"
                                IsVisible="{Binding HasDetailsTrackingStatus}" TextTrimming="CharacterEllipsis"
                                Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
