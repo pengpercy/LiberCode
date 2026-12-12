@@ -32,6 +32,12 @@ public sealed class T3TerminalCompilerLinkTests
     [InlineData(@"  2>  src\Program.cs(18, 6): warning", @"src\Program.cs(18, 6)", @"src\Program.cs", 18, 6)]
     [InlineData(@"src\Program.cs:21:4: error", @"src\Program.cs:21:4", @"src\Program.cs", 21, 4)]
     [InlineData(@"./src/Program.cs(8): warning", @"./src/Program.cs(8)", @"./src/Program.cs", 8, null)]
+    [InlineData(@"My Project\src\index.ts:12: failed", @"My Project\src\index.ts:12", @"My Project\src\index.ts", 12, null)]
+    [InlineData(@"Program.cs(12,7): error at src\foo.ts:3", "Program.cs(12,7)", "Program.cs", 12, 7)]
+    [InlineData(@"  2>My Project\Program.cs(18, 6): see C:/repo/extra.ts:7", @"My Project\Program.cs(18, 6)", @"My Project\Program.cs", 18, 6)]
+    [InlineData(@"error at src\My Folder\foo.ts:12: failed", @"src\My Folder\foo.ts:12", @"src\My Folder\foo.ts", 12, null)]
+    [InlineData(@"error at My Project\src\foo.ts:12: failed", @"My Project\src\foo.ts:12", @"My Project\src\foo.ts", 12, null)]
+    [InlineData(@"warning in C:\My Project\foo.ts:5:7: bad input", @"C:\My Project\foo.ts:5:7", @"C:\My Project\foo.ts", 5, 7)]
     public void WindowsCompilerDiagnosticsKeepOnlyTheExactLocationClickable(string text, string clickable,
         string path, int line, int? column)
     {
@@ -56,6 +62,88 @@ public sealed class T3TerminalCompilerLinkTests
     public void WindowsCompilerLocationsNeverReinterpretForeignPathsOrDeviceNames(string text)
     {
         Assert.All(Enumerable.Range(0, text.Length), index => Assert.Null(AtWindows(text, index)));
+    }
+
+    // Frozen terminal-links.test.ts:19 and :149. Exercise the hit test on
+    // every displayed cell, not selection, host Path APIs or file navigation.
+    [Theory]
+    [InlineData(@"error at src\index.ts:12: failed", @"src\index.ts", 12, null, 9, 24)]
+    [InlineData(@"error at C:\Users\Jane\project\index.ts:12: failed", @"C:\Users\Jane\project\index.ts", 12, null, 9, 42)]
+    [InlineData("see C:/Users/someone/project/src/file.ts:42 for details", "C:/Users/someone/project/src/file.ts", 42, null, 4, 43)]
+    [InlineData(@"warning in d:/repo\lib\alpha.ts:5:7: bad input", @"d:/repo\lib\alpha.ts", 5, 7, 11, 35)]
+    public void EmbeddedWindowsDiagnosticHitsOnlyTheCompletePathAndLocation(string text, string path,
+        int line, int? column, int start, int end)
+    {
+        var screen = new VtScreenBuffer(cols: 88, rows: 2);
+        screen.FeedText(text);
+        var visible = screen.ExtractText(0, 0, 0, text.Length - 1, 0);
+        Assert.Equal(text, visible);
+        var expected = new TerminalCompilerLink(path, line, column, start, end);
+        for (var index = 0; index < visible.Length; index++)
+        {
+            Assert.Equal(index >= start && index < end ? expected : null,
+                TerminalCompilerLink.At(visible, index, windows: true));
+            Assert.Null(TerminalCompilerLink.At(visible, index, windows: false));
+        }
+    }
+
+    [Theory]
+    [InlineData(@"error at \\server\Share Dir\src\index.ts:12: failed")]
+    [InlineData(@"error at \\?\C:\project\index.ts:12: failed")]
+    [InlineData(@"error at \\.\NUL\src\index.ts:12: failed")]
+    [InlineData(@"error at C:relative\src\index.ts:12: failed")]
+    [InlineData(@"error at src\..\index.ts:12: failed")]
+    [InlineData(@"error at NUL\index.ts:12: failed")]
+    [InlineData(@"see D:/repo/COM1.ts:12 for details")]
+    [InlineData(@"see C:/project/../index.ts:12 for details")]
+    [InlineData(@"see file:///C:/repo/index.ts:12 for details")]
+    [InlineData(@"error at src\index.ts:0: failed")]
+    [InlineData(@"error at src\index.ts:12:0: failed")]
+    [InlineData(@"error at src\index.ts:12abc: failed")]
+    [InlineData(@"error at src\index.ts:1234567890: failed")]
+    [InlineData(@"error at C:relative folder\index.ts:12")]
+    [InlineData(@"error at D:relative folder/index.ts:12")]
+    [InlineData(@"warning in D:folder with spaces\index.ts:12")]
+    [InlineData(@"error at C:..\foo.ts:12: failed")]
+    [InlineData(@"error at ..\src\foo.ts:12: failed")]
+    [InlineData(@"error at \\?\UNC\share name\foo.ts:12")]
+    [InlineData(@"see https://example.invalid/a b/C:/repo/file.ts:9")]
+    [InlineData(@"error at 2>src\foo.ts:5: failed")]
+    [InlineData(@"error at ""My Folder\foo.ts:12""")]
+    [InlineData(@"log: context at src\index.ts:12: failed")]
+    public void EmbeddedInvalidWindowsLocationsNeverFallBackToAShorterSuffix(string text) =>
+        Assert.All(Enumerable.Range(0, text.Length), index => Assert.Null(TerminalCompilerLink.At(text, index, windows: true)));
+
+    [Theory]
+    [InlineData(@"See Also\src\index.ts:12: failed", @"See Also\src\index.ts:12")]
+    [InlineData(@"My Project\src\index.ts:12: failed", @"My Project\src\index.ts:12")]
+    [InlineData(@"error at src\index.ts:12: failed", @"src\index.ts:12")]
+    [InlineData(@"see C:/Users/someone/project/src/file.ts:42 for details", "C:/Users/someone/project/src/file.ts:42")]
+    [InlineData("  File \"C:\\local app\\x.py\", line 12, in f", @"C:\local app\x.py")]
+    public void WindowsLinksRequireAnUnambiguousPhysicalRow(string text, string clickable)
+    {
+        const int width = 72;
+        var start = text.IndexOf(clickable, StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var vt = new VtScreenBuffer(cols: width, rows: 5);
+        // The two displayed rows are identical. Only the first is a physical
+        // continuation of an unrelated path ending at the previous right edge.
+        vt.FeedText(@"C:\" + new string('x', width - 4) + @"\" + text + "\r\n" + text);
+        var screen = vt.GetSnapshot(0);
+        Assert.Equal('\\', screen.Lines[0][width - 1].Char);
+        Assert.Equal(text, vt.ExtractText(1, 0, 1, text.Length - 1, 0));
+        Assert.Equal(text, vt.ExtractText(2, 0, 2, text.Length - 1, 0));
+        for (var index = 0; index < width; index++)
+        {
+            Assert.Null(TerminalCompilerLink.AtCell(screen, (1, index), windows: true));
+            var hard = TerminalCompilerLink.AtCell(screen, (2, index), windows: true);
+            if (index < start || index >= start + clickable.Length) Assert.Null(hard);
+            else
+            {
+                Assert.NotNull(hard);
+                Assert.Equal((start, start + clickable.Length), (hard.Start, hard.End));
+            }
+        }
     }
 
     private static TerminalCompilerLink? AtWindows(string text, int index)

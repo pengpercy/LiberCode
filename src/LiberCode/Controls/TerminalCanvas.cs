@@ -89,35 +89,12 @@ public sealed class TerminalCanvas : Control
     private TerminalCompilerLink? CompilerLinkAt(TerminalTab terminal, (int Row, int Col) cell)
     {
         var screen = terminal.ScreenBuffer.GetSnapshot(_scrollOffset);
-        if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
-        var row = screen.Lines[cell.Row];
-        // Preserve physical columns, including continuations of wide glyphs.
-        var content = string.Create(row.Length, row, (span, cells) =>
-        {
-            for (var i = 0; i < cells.Length; i++)
-                span[i] = (cells[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '�' :
-                    char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
-        });
-        var link = TerminalCompilerLink.At(content, cell.Col);
+        var link = TerminalCompilerLink.AtCell(screen, cell);
         if (link is not null && Path.IsPathRooted(link.Path) &&
             (terminal.InteractiveRoute is not { Host: null } scope ||
              WorkspaceFilePreviewRoute.Resolve(link.Path, scope.Checkout, [scope.Checkout]).Kind != WorkspaceFilePreviewKind.File))
             return null;
-        // A traceback's path starts after the File prefix, but the frame itself
-        // must also start on an unambiguous logical boundary.
-        if (link is null || link.Start != 0 && !link.IsPythonTraceback) return link;
-
-        // The rendered VT snapshot does not distinguish a soft-wrapped row
-        // from a hard break. Never mistake the suffix of a foreign/absolute
-        // token for a new relative filename at an ambiguous row boundary.
-        if (cell.Row == 0) return screen.ScrollbackCount == 0 ? link : null;
-        var previous = screen.Lines[cell.Row - 1];
-        if (previous.Length == 0) return link;
-        var boundary = row.Length > 1 && (row[1].Flags & TerminalCellFlags.WideContinuation) != 0
-            ? Math.Max(0, previous.Length - 2) : previous.Length - 1;
-        return previous.Skip(boundary).Any(last =>
-            (last.Flags & TerminalCellFlags.WideContinuation) != 0 ||
-            !char.IsWhiteSpace(last.Char) && !char.IsControl(last.Char)) ? null : link;
+        return link;
     }
 
     private (int Row, int Col)? _clickSpanAnchor;

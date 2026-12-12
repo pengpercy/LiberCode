@@ -30,6 +30,21 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
     [GeneratedRegex(@"[A-Za-z]:[\\/]", RegexOptions.CultureInvariant, 50)]
     private static partial Regex WindowsAbsolutePrefix();
 
+    // Only explicit, row-leading prose can introduce an embedded diagnostic.
+    // An arbitrary space could be part of the first directory name instead.
+    [GeneratedRegex(@"^[ \t]*(?:(?:error at|warning in)[ \t]+|see[ \t]+(?=[A-Za-z]:))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 50)]
+    private static partial Regex WindowsDiagnosticLeadIn();
+
+    private static int? EmbeddedWindowsStart(string text)
+    {
+        var lead = WindowsDiagnosticLeadIn().Match(text);
+        if (!lead.Success) return null;
+        var rest = text.AsSpan(lead.Length);
+        var drive = rest.Length >= 2 && char.IsAsciiLetter(rest[0]) && rest[1] == ':';
+        var colon = rest.IndexOf(':');
+        return drive || colon > 0 && rest[..colon].Contains('\\') ? lead.Length : null;
+    }
+
     private static bool InvalidWindowsPath(string path)
     {
         var body = path.Length > 1 && path[1] == ':' ? path[3..]
@@ -63,6 +78,38 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         return new(path, line, column, region.Index, region.Index + region.Length);
     }
 
+    public static TerminalCompilerLink? AtCell(TerminalRenderSnapshot screen, (int Row, int Col) cell) =>
+        AtCell(screen, cell, OperatingSystem.IsWindows());
+
+    internal static TerminalCompilerLink? AtCell(TerminalRenderSnapshot screen, (int Row, int Col) cell, bool windows)
+    {
+        if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
+        var row = screen.Lines[cell.Row];
+        // Preserve physical columns, including continuations of wide glyphs.
+        var content = string.Create(row.Length, row, (span, cells) =>
+        {
+            for (var i = 0; i < cells.Length; i++)
+                span[i] = (cells[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '�' :
+                    char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
+        });
+        var link = At(content, cell.Col, windows);
+        // A traceback or Windows diagnostic may start after a lead-in, but
+        // that lead-in itself could be a continuation of an unrelated path.
+        if (link is null || link.Start != 0 && !link.IsPythonTraceback && !windows) return link;
+
+        // The rendered VT snapshot does not distinguish a soft-wrapped row
+        // from a hard break. Never mistake the suffix of a foreign/absolute
+        // token for a new relative filename at an ambiguous row boundary.
+        if (cell.Row == 0) return screen.ScrollbackCount == 0 ? link : null;
+        var previous = screen.Lines[cell.Row - 1];
+        if (previous.Length == 0) return link;
+        var boundary = row.Length > 1 && (row[1].Flags & TerminalCellFlags.WideContinuation) != 0
+            ? Math.Max(0, previous.Length - 2) : previous.Length - 1;
+        return previous.Skip(boundary).Any(last =>
+            (last.Flags & TerminalCellFlags.WideContinuation) != 0 ||
+            !char.IsWhiteSpace(last.Char) && !char.IsControl(last.Char)) ? null : link;
+    }
+
     public static TerminalCompilerLink? At(string text, int character) =>
         At(text, character, OperatingSystem.IsWindows());
 
@@ -83,6 +130,17 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
             if (windows)
             {
                 var row = WindowsDiagnosticRow().Match(text);
+                // A complete MSBuild location wins even when its explanation
+                // contains another filename. Only colon diagnostics use a lead-in.
+                var msBuild = row.Success && text[row.Groups["line"].Index - 1] == '(';
+                if (!msBuild && EmbeddedWindowsStart(text) is { } start)
+                {
+                    // Keep cell indices in the original row. Never retry a
+                    // shorter suffix of an invalid drive, share or device.
+                    row = WindowsDiagnosticRow().Match(text, start, text.Length - start);
+                    if (!row.Success || row.Groups["path"].Index != start ||
+                        text[row.Groups["line"].Index - 1] != ':') return null;
+                }
                 if (row.Success) return ReadMatch(row, row.Groups["link"], character, windows: true);
                 if (text.Contains('\\') || text.Contains("//", StringComparison.Ordinal) || WindowsAbsolutePrefix().IsMatch(text))
                     return null;
