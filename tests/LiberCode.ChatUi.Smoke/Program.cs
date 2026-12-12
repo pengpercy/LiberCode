@@ -139,6 +139,11 @@ if (only == "native-thread-details-actual-upstream")
     ChatControlChecks.ThreadDetailsActualUpstream();
     return 0;
 }
+if (only == "native-worktree-base-search")
+{
+    ChatControlChecks.NativeWorktreeBasePicker();
+    return 0;
+}
 if (only == "native-worktree-cleanup-activity")
 {
     ChatControlChecks.WorktreeCleanupActivity();

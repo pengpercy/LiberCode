@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls"
+             xmlns:vm="using:LiberCode.ViewModels" xmlns:local="using:LiberCode.Controls" xmlns:git="using:LiberCode.Core.Git"
              x:Class="LiberCode.Views.WorktreeDraftPanel" x:DataType="vm:WorktreeDraftOptions">
     <StackPanel Spacing="5">
         <ComboBox Classes="compact" SelectedItem="{Binding WorkspaceMode, Mode=TwoWay}" ItemsSource="{Binding WorkspaceModes}"
@@ -8,8 +8,26 @@
         </ComboBox>
         <Expander Header="{local:UiString '本次工作树'}" IsVisible="{Binding UsesWorktree}" HorizontalAlignment="Stretch">
             <StackPanel Spacing="5">
-                <TextBox Classes="compact" Text="{Binding BaseBranch}" PlaceholderText="{local:UiString '基准分支（可选）'}"
-                         AutomationProperties.Name="{local:UiString '基准分支'}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                    <TextBox x:Name="WorktreeBaseManual" Classes="compact" Text="{Binding BaseBranch, Mode=TwoWay}"
+                             PlaceholderText="{local:UiString '基准分支（可选）'}" AutomationProperties.Name="{local:UiString '基准分支'}" />
+                    <Button x:Name="OpenWorktreeBasePicker" Grid.Column="1" Classes="ghost" IsVisible="{Binding CanBrowseBaseReferences}"
+                            Click="OpenBasePicker" Content="{local:UiString '搜索分支'}" />
+                </Grid>
+                <StackPanel x:Name="WorktreeBasePicker" Spacing="4" IsVisible="False">
+                    <TextBox x:Name="WorktreeBaseSearch" Classes="compact" MaxLength="255" TextChanged="FilterBaseReferences"
+                             PlaceholderText="{local:UiString '搜索分支'}" AutomationProperties.Name="{local:UiString '搜索分支'}" />
+                    <ListBox x:Name="WorktreeBaseChoices" MaxHeight="136"
+                             AutomationProperties.Name="{local:UiString '基准分支'}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="git:GitDiffBaseReference">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Button Classes="ghost" HorizontalAlignment="Left" Click="ChooseBaseReference"
+                            Content="{local:UiString '确认'}" />
+                </StackPanel>
                 <ScrollViewer MaxHeight="142" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !!Repositories.Count}">
                     <ItemsControl ItemsSource="{Binding Repositories}">
                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DraftRepositoryChoice">
