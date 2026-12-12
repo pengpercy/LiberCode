@@ -1399,6 +1399,11 @@ if (only == "native-host-pressure")
     ChatControlChecks.HostPressureWarning();
     return 0;
 }
+if (only == "native-sidebar-shelf-focus")
+{
+    ChatControlChecks.NativeSidebarShelfFocus();
+    return 0;
+}
 if (only == "native-sidebar-row-focus")
 {
     ChatControlChecks.NativeSidebarRowFocus();

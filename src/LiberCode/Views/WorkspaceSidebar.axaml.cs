@@ -196,14 +196,38 @@ public partial class WorkspaceSidebar : UserControl
     private void MoveSidebarRowFocus(object? sender, KeyEventArgs args)
     {
         // Own only plain keys on a row itself, never its nested actions, rename editor or search box.
-        if (args.Handled || args.KeyModifiers != KeyModifiers.None || args.Key is not (Key.Up or Key.Down or Key.Home or Key.End) ||
-            args.Source is not Button { IsFocused: true } current || !IsRow(current) || _dragging is not null ||
-            Workspace is not { IsSearchingThreads: false, IsOverlayOpen: false, IsModelPickerOpen: false }) return;
+        if (args.Handled || args.KeyModifiers != KeyModifiers.None ||
+            args.Source is not Button { IsFocused: true } current || _dragging is not null ||
+            Workspace is not { IsSearchingThreads: false, IsOverlayOpen: false, IsModelPickerOpen: false } workspace) return;
 
-        // A collapsing disclosure can still be drawn while its rows are no longer navigable.
-        var rows = this.GetVisualDescendants().OfType<Button>().Where(button => IsRow(button) &&
-            button.IsEffectivelyVisible && button.IsEffectivelyEnabled && button.Focusable && button.IsTabStop &&
-            button.FindAncestorOfType<AnimatedDisclosure>() is not { IsExpanded: false }).ToArray();
+        if (args.Key is Key.Left or Key.Right)
+        {
+            // Pair by actual container, not thread state: a running row may be pinned outside its shelf.
+            var running = current == RunningShelfHeader || IsRow(current) && RunningShelfRows.IsVisualAncestorOf(current);
+            if (!running && current != SettledShelfHeader && !(IsRow(current) && SettledShelfRows.IsVisualAncestorOf(current))) return;
+            var header = running ? RunningShelfHeader : SettledShelfHeader;
+            var items = running ? RunningShelfRows : SettledShelfRows;
+            var expand = args.Key == Key.Right;
+            if (current != header && expand) return;
+            args.Handled = true;
+            CancelRouteReveal();
+            if (current != header)
+                header.Focus(NavigationMethod.Directional);
+            else if (header.IsChecked != expand)
+            {
+                if (running) workspace.IsRunningSectionOpen = expand;
+                else workspace.IsSettledSectionOpen = expand;
+            }
+            else if (expand && items.GetVisualDescendants().OfType<Button>().FirstOrDefault(CanFocusRow) is { } first)
+            {
+                first.BringIntoView();
+                first.Focus(NavigationMethod.Directional);
+            }
+            return;
+        }
+
+        if (args.Key is not (Key.Up or Key.Down or Key.Home or Key.End) || !IsRow(current)) return;
+        var rows = this.GetVisualDescendants().OfType<Button>().Where(CanFocusRow).ToArray();
         var index = Array.IndexOf(rows, current);
         if (index < 0) return;
         var target = args.Key switch
@@ -217,6 +241,11 @@ public partial class WorkspaceSidebar : UserControl
         CancelRouteReveal();
         target.BringIntoView();
         target.Focus(NavigationMethod.Directional);
+
+        // A collapsing disclosure can still be drawn while its rows are no longer navigable.
+        static bool CanFocusRow(Button button) => IsRow(button) && button.IsEffectivelyVisible &&
+            button.IsEffectivelyEnabled && button.Focusable && button.IsTabStop &&
+            button.FindAncestorOfType<AnimatedDisclosure>() is not { IsExpanded: false };
 
         static bool IsRow(Button button) =>
             button.DataContext is ThreadRow && button.Classes.Contains("threadRow") ||
