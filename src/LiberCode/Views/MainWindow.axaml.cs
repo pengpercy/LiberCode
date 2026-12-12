@@ -255,8 +255,12 @@ public partial class MainWindow : Window
         try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
         finally { _commandPalette = null; }
         if (!IsVisible || !ReferenceEquals(_workspace, workspace)) return;
-        if (selected?.CanRun == true) selected.Execute();
-        else if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
+        if (selected?.CanRun == true)
+        {
+            selected.Execute();
+            if (!selected.RestorePreviousFocus) return;
+        }
+        if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)

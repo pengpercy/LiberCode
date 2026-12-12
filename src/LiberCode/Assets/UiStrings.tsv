@@ -13,6 +13,8 @@
 输入消息	Message
 选择模型与推理强度	Choose model and reasoning
 选择模型	Choose model
+上一档推理强度	Previous reasoning effort
+下一档推理强度	Next reasoning effort
 上一个会话	Previous conversation
 下一个会话	Next conversation
 会话	Conversation

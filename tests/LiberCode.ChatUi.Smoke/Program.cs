@@ -787,6 +787,11 @@ if (only == "native-inspector-focus")
     ChatControlChecks.T3NativeInspectorFocusBoundaries();
     return 0;
 }
+if (only == "native-step-effort")
+{
+    ChatControlChecks.NativeStepEffort();
+    return 0;
+}
 if (only == "native-picker-reasoning-bars")
 {
     ChatControlChecks.T3PickerReasoningBars();

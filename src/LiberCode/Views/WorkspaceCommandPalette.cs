@@ -26,6 +26,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
     internal bool OpensProjectPicker { get; init; }
+    internal bool RestorePreviousFocus { get; init; }
     internal bool CanRun => Available?.Invoke() != false;
 }
 
@@ -402,6 +403,8 @@ internal sealed class WorkspaceCommandPalette : Window
             () => ws.ActiveThread is not null);
         Add("会话详情", "显示", ws.ToggleThreadDetailsCommand, "inspect thread details", available: () => ws.ActiveThread is not null);
         Add("选择模型", "对话", ws.ToggleModelPickerCommand, "models provider");
+        AddEffortStep(-1, "上一档推理强度", "decrease effort previous reasoning level");
+        AddEffortStep(1, "下一档推理强度", "increase effort next reasoning level");
         Add("添加项目", "项目", ws.OpenAddProjectCommand, "add project workspace");
         Add("侧边栏", "显示", ws.ToggleSidebarCommand, "toggle sidebar");
         Add("右侧检查器", "显示", ws.ToggleRightPanelCommand, "inspector toggle panel");
@@ -421,5 +424,12 @@ internal sealed class WorkspaceCommandPalette : Window
             }));
         }
         return commands;
+
+        void AddEffortStep(int direction, string label, string keywords)
+        {
+            if (ws.CreateEffortStep(direction) is not { } command) return;
+            commands.Add(new(UiText.T(label), UiText.T("对话"), label + " " + keywords, null,
+                () => command.Execute(null), () => command.CanExecute(null)) { RestorePreviousFocus = true });
+        }
     }
 }

@@ -744,7 +744,7 @@ d172047813421943	apps/web/src/components/chat/composerProviderState.test.tsx	79	
 4db5ef55300eda83	apps/web/src/components/chat/composerProviderState.test.tsx	95	verified	T3ComposerProviderStateBoundaryTests	无效推理级别被去掉，受支持的显式关闭保持；未调用提供方。
 0e794c4130361ae3	apps/web/src/components/chat/composerProviderState.test.tsx	110	gap_confirmed	-	原生缺失模型只显示身份且不可选，无网页继续派发显式选项行为。
 a758cb226e75f2f2	apps/web/src/components/chat/composerProviderState.test.tsx	131	gap_confirmed	-	原生服务档位不是 Cursor fastMode 布尔状态。
-34ecc3c94d5276ed	apps/web/src/components/chat/composerProviderState.test.tsx	165	gap_confirmed	-	原生直接选择模型，不支持 T3 的双向循环动作。
+34ecc3c94d5276ed	apps/web/src/components/chat/composerProviderState.test.tsx	165	partial_verified	ChatControlChecks.NativeStepEffort	本机命令面板对空闲单模型的已有推理档位双向循环，保持原选择、上下文、提示、光标；不覆盖所有提供方或全局快捷键。
 26ec235103ffe7ef	apps/web/src/components/chat/composerSend.logic.test.ts	11	partial_verified	T3ComposerPreparedDraftOwnershipTests	原生按草稿、归属、回复与附件身份区分编辑和非草稿元数据，不等价网页上传与上下文元数据表。
 1831aca67c5cea5a	apps/web/src/components/chat/composerSend.logic.test.ts	76	gap_confirmed	-	原生无网页新 Git 会话启动的完整分支和模型组合门控。
 76de43554de04597	apps/web/src/components/chat/composerSend.logic.test.ts	80	gap_confirmed	-	原生无先阻止并要求服务器升级、再检查草稿的网页优先级契约。
