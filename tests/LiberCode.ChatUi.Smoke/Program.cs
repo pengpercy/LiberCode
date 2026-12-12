@@ -1154,6 +1154,11 @@ if (only == "native-timeline-viewport-input")
     ChatControlChecks.T3NativeTimelineViewportInput();
     return 0;
 }
+if (only == "native-code-highlight-cache")
+{
+    await ChatControlChecks.NativeCodeHighlightCache();
+    return 0;
+}
 if (only == "native-markdown-stream-blocks")
 {
     ChatControlChecks.T3NativeMarkdownStreamBlocks();
