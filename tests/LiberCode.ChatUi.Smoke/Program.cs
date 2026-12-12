@@ -502,6 +502,11 @@ if (only == "native-inspector-source-viewport")
     ChatControlChecks.NativeInspectorSourceViewport();
     return 0;
 }
+if (only == "native-package-links")
+{
+    ChatControlChecks.NativePackageLinks();
+    return 0;
+}
 if (only == "native-readonly-citation-center")
 {
     ChatControlChecks.NativeReadOnlyCitationCenter();

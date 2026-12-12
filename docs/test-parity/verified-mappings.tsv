@@ -1805,8 +1805,8 @@ a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	gap_confirmed		无�
 8a9c6dfdc08c2e04	apps/web/src/vscodeThemeImport.test.ts	156	gap_confirmed		无按导入主题家族配对深浅两色。
 924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	gap_confirmed		无导入命名碰撞和 CSS 保留。
 b434736b000f08ad	apps/web/src/workspaceBasenameLookup.test.ts	17	partial_verified	T3WorkspaceBasenameReferenceTests	原生引用表精确匹配文件名，不用 T3 整库索引和重复名称首选。
-39aefa315e89d81b	apps/web/src/workspaceBasenameLookup.test.ts	34	gap_confirmed	-	无相对包内路径的后缀/根目录匹配。
-d957b40535f07bf4	apps/web/src/workspaceBasenameLookup.test.ts	43	partial_verified	T3WorkspaceBasenameReferenceTests	原生拒绝不精确分段路径与歧义，未实现分段后缀。
+39aefa315e89d81b	apps/web/src/workspaceBasenameLookup.test.ts	34	verified	native-package-links	原生聊天链接以完整路径分段匹配同一回复的已知本地文件，唯一短后缀打开正确行列，歧义或未登记拒绝。
+d957b40535f07bf4	apps/web/src/workspaceBasenameLookup.test.ts	43	verified	native-package-links	实际短链重复项目名前缀的具体形态可解析到唯一已登记目标；保留行列并拒绝无授权或歧义路径。
 bb0da6d3200c971a	apps/web/src/workspaceBasenameLookup.test.ts	56	gap_confirmed	-	原生不在所有登记项目间查找。
 088f6595607b1720	apps/web/src/workspaceBasenameLookup.test.ts	78	gap_confirmed	-	不从此前执行历史推断代理工作目录。
 24527fbf7d08cfda	apps/web/src/workspaceBasenameLookup.test.ts	99	gap_confirmed	-	不在未登记的代理目录查找。

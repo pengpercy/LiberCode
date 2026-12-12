@@ -236,7 +236,7 @@ public static class ThreadFind
             }
             else if (!inert && TryReadInlineLink(line, i, out var link))
             {
-                var reference = ResolveFileReference(link.Destination, files);
+                var reference = ResolveChatFileReference(link.Destination, files, out _);
                 if (reference is not null) text.Append(FileReferenceLabel(reference));
                 else text.Append(link.Label);
                 i = link.End;

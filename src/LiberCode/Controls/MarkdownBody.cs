@@ -888,8 +888,9 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var label = link.Label;
                 var href = link.Destination;
-                var file = ResolveFileReference(href, files);
-                inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
+                var file = ResolveChatFileReference(href, files, out var shortened);
+                // Shortened references get the owner-bound, inspector-only citation route, not external actions.
+                inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
                     : ChatWebUrls.TryCreate(href, out var uri)
                         ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
                         : TryBuildLocalImageLink(block, label, href) is { } imageLink
