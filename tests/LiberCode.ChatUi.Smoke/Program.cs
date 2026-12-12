@@ -1639,6 +1639,11 @@ if (only == "server-settings-favorites")
     ChatControlChecks.ServerSettingsFavorites();
     return 0;
 }
+if (only == "native-model-mentions")
+{
+    ChatControlChecks.NativeModelMentions();
+    return 0;
+}
 if (only == "native-markdown-thread-label")
 {
     ChatControlChecks.T3MarkdownThreadLabel();

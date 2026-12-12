@@ -383,7 +383,7 @@ c7be5594e7920df0	apps/web/src/components/ChatMarkdown.browser.test.tsx	298	gap_c
 68b553f376320422	apps/web/src/components/ChatMarkdown.browser.test.tsx	558	gap_confirmed		渲染中没有运行 shell 操作。
 e4db5c7821321c05	apps/web/src/components/ChatMarkdown.browser.test.tsx	606	gap_confirmed		没有持久编辑任务 checkbox 的网页回调。
 4b1ed455c23d5702	apps/web/src/components/ChatMarkdown.browser.test.tsx	643	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生精确工作区内本地引用，没有同行程关联浏览器 cwd。
-c7a3c53bfe1f4db1	apps/web/src/components/ChatMarkdown.browser.test.tsx	666	gap_confirmed		无模型 mention 渲染芯片。
+c7a3c53bfe1f4db1	apps/web/src/components/ChatMarkdown.browser.test.tsx	666	verified	native-model-mentions	实际会话段落和表格中本地已知模型各显示一个可访问详情控件，不泄漏原始标记到可见正文；复制和查找保留原文，不切换模型。
 e4b208d2466ebe1f	apps/web/src/components/ChatMarkdown.browser.test.tsx	682	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	选取保留原生标签，但不模拟 DOM 三击。
 db17663f6d6ef6c1	apps/web/src/components/ChatMarkdown.browser.test.tsx	718	gap_confirmed		无原生文件芯片拖动与 DOM 三击。
 1a72a5f273ecabaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	757	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	内联代码 pill 可整体复制，无 pill 文本内局部鼠标选择。

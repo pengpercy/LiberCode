@@ -69,6 +69,7 @@ public sealed partial class MarkdownBody : ContentControl
     private bool _renderedOpenExternally;
     private bool _renderedPreviewMarkdownFences;
     private ChatTurnViewModel? _renderedTurn;
+    private IEnumerable<ProviderInstanceInfo>? _renderedModelProviders;
     private bool _renderDirty;
     private bool _canReusePrefix = true;
 
@@ -228,7 +229,14 @@ public sealed partial class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+        if (change.Property == ModelProvidersProperty && SourceText?.Contains("model:", StringComparison.Ordinal) == true)
+        {
+            // A catalogue can arrive after the text or change with the active project.
+            _canReusePrefix = false;
+            _renderDirty = true;
+            if (IsVisible) EnsureRendered();
+        }
+        else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
@@ -265,6 +273,7 @@ public sealed partial class MarkdownBody : ContentControl
         var openExternally = OpenChatLinksExternally;
         var turn = Turn;
         if (_renderedBody is not null &&
+            (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
             ReferenceEquals(_renderedFiles, files) &&
             _renderedOpenExternally == openExternally &&
@@ -284,6 +293,7 @@ public sealed partial class MarkdownBody : ContentControl
             return;
         }
         var reuse = _canReusePrefix;
+        _renderedModelProviders = ModelProviders;
         _canReusePrefix = true;
         _renderedOpenExternally = openExternally;
         _renderedTurn = turn;
@@ -819,6 +829,11 @@ public sealed partial class MarkdownBody : ContentControl
                 };
                 inlineLabel = codeText;
                 end = codeEnd;
+            }
+            else if (!inert && text[index] == 'm' &&
+                     TryBuildModelMention(block, text, index, out inline, out inlineLabel, out end))
+            {
+                // Preserve the original spelling for transcript search and selection copy.
             }
             else if (text.AsSpan(index).StartsWith("**", StringComparison.Ordinal) &&
                      text.IndexOf("**", index + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > index + 2)
