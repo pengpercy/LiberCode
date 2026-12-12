@@ -1288,7 +1288,7 @@ aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirme
 47aef190a7dfc242	apps/web/src/composer-list-continuation.test.ts	32	partial_verified	Composer native editor source	原生保留十位数字前缀的字面文字，但不识别其他列表模式。
 cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	gap_confirmed		无空项回车退出或重写文字。
 cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	gap_confirmed		无空嵌套项逐层退出。
-7a9cc1dfa58794f9	apps/web/src/composer-list-continuation.test.ts	62	gap_confirmed		无对齐的 Tab 列表缩进和恢复光标。
+7a9cc1dfa58794f9	apps/web/src/composer-list-continuation.test.ts	62	verified	native-composer-ordered-tab	原生编号列表按 Tab 移入上一项，按正文列对齐，重新从 1 编号并保留光标。两种实际父项宽度、撤销、保留草稿且不发送均已覆盖。
 b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	gap_confirmed		无 Shift+Tab 列表原文/光标复原。
 18a2cc0797e70a2d	apps/web/src/composer-list-continuation.test.ts	86	gap_confirmed		无按两种编号分隔符续编号。
 ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	gap_confirmed		无按空行或分隔符停止续编号。

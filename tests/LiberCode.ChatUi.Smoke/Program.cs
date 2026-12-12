@@ -692,6 +692,11 @@ if (only == "native-composer-bullet-newline")
     ChatControlChecks.NativeComposerBulletNewline();
     return 0;
 }
+if (only == "native-composer-ordered-tab")
+{
+    ChatControlChecks.NativeComposerOrderedTab();
+    return 0;
+}
 if (only == "native-composer-inline-emphasis")
 {
     ChatControlChecks.NativeComposerInlineEmphasis();

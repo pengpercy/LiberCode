@@ -191,6 +191,12 @@ public partial class Composer : UserControl
                 }
             }
         }
+        if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.None && !workspace.IsComposerMenuOpen &&
+            !workspace.IsBrowsingComposerHistory && TryNestComposerOrderedChild())
+        {
+            args.Handled = true;
+            return;
+        }
         if (args.Key is Key.Up or Key.Down && args.KeyModifiers == KeyModifiers.None &&
             workspace.CanBrowseComposerHistory)
         {
