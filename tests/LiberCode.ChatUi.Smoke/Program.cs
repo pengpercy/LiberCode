@@ -938,6 +938,11 @@ if (only == "native-chat-canvas-layout")
     ChatControlChecks.T3NativeChatCanvasRepeatedMeasure();
     return 0;
 }
+if (only == "native-review-group")
+{
+    ChatControlChecks.NativeReviewGroup();
+    return 0;
+}
 if (only == "native-diff-order")
 {
     ChatControlChecks.T3NativeDiffOrder();

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Git;
@@ -194,21 +195,54 @@ public sealed partial class MainWindowViewModel
             _dormantDiffRows.Clear();
         }
 
-        for (var i = InspectorDiffFiles.Count - 1; i >= 0; i--)
-            if (!keep.Contains(InspectorDiffFiles[i]))
-                InspectorDiffFiles.RemoveAt(i);
-
-        // Existing rows can move to match the snapshot, but are not rebuilt.
-        for (var i = 0; i < desired.Length; i++)
-        {
-            var index = InspectorDiffFiles.IndexOf(desired[i]);
-            if (index < 0)
-                InspectorDiffFiles.Insert(i, desired[i]);
-            else if (index != i)
-                InspectorDiffFiles.Move(index, i);
-        }
+        _publishingDiffRows = true;
+        try { MoveDiffRows(InspectorDiffFiles, desired, keep); }
+        finally { _publishingDiffRows = false; }
         ApplyDiffWhitespacePresentation();
         UpdateDiffTestFileVisibility();
+        RefreshReviewOrder(keep);
+    }
+
+    private bool _publishingDiffRows;
+    private ObservableCollection<DiffFileGroupViewModel>? _reviewDiffFiles;
+
+    // Preserve the source snapshot order and its exact row objects for commands,
+    // comparisons and disclosure. Only the native review list groups by directory.
+    public IReadOnlyList<DiffFileGroupViewModel> ReviewDiffFiles
+    {
+        get
+        {
+            if (_reviewDiffFiles is not null) return _reviewDiffFiles;
+            _reviewDiffFiles = [];
+            InspectorDiffFiles.CollectionChanged += (_, _) =>
+            {
+                if (!_publishingDiffRows) RefreshReviewOrder();
+            };
+            RefreshReviewOrder();
+            return _reviewDiffFiles;
+        }
+    }
+
+    private void RefreshReviewOrder(HashSet<DiffFileGroupViewModel>? keep = null)
+    {
+        if (_reviewDiffFiles is null) return;
+        var ordered = DiffReviewOrder.GroupByDirectory(InspectorDiffFiles, static row => row.RelativePath);
+        MoveDiffRows(_reviewDiffFiles, ordered, keep ?? InspectorDiffFiles.ToHashSet());
+    }
+
+    private static void MoveDiffRows(ObservableCollection<DiffFileGroupViewModel> target,
+        IReadOnlyList<DiffFileGroupViewModel> desired, HashSet<DiffFileGroupViewModel> keep)
+    {
+        for (var i = target.Count - 1; i >= 0; i--)
+            if (!keep.Contains(target[i])) target.RemoveAt(i);
+
+        for (var i = 0; i < desired.Count; i++)
+        {
+            if (i < target.Count && ReferenceEquals(target[i], desired[i])) continue;
+            var index = i == target.Count ? -1 : target.IndexOf(desired[i]);
+            if (index < 0) target.Insert(i, desired[i]);
+            else target.Move(index, i);
+        }
     }
 
     private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath,

@@ -1835,7 +1835,7 @@ a5cdb41cc6661b7e	packages/client-runtime/src/connection/supervisor.test.ts	493	g
 906865c480dfa314	packages/client-runtime/src/device/model.test.ts	24	gap_confirmed		无 3D 设备资产请求取消与释放机制；非设备名标签。
 f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	gap_confirmed		无上游源文件优先测试和产物的排序分层。
 1a31966c4c6c092c	packages/client-runtime/src/diffFileOrder.test.ts	53	partial_verified	native-diff-order	原生相同路径添加和删除保留不同身份与显示，不验证上游树权重。
-0849a00cee862840	packages/client-runtime/src/diffFileOrder.test.ts	61	gap_confirmed		无按归属目录与首见事件移动测试文件。
+0849a00cee862840	packages/client-runtime/src/diffFileOrder.test.ts	61	verified	ChatControlChecks.NativeReviewGroup	原生 Changes 审查顺序按首见目录聚拢，较晚出现的同目录测试文件回到源文件旁，保留原始快照顺序和行展开/定位身份。
 4b9b2add060e39fb	packages/client-runtime/src/diffFileOrder.test.ts	79	gap_confirmed		无导入图拓扑排序。
 8f0fa1a98d13d39a	packages/client-runtime/src/diffFileOrder.test.ts	132	gap_confirmed		原生使用给定顺序，非上游层级及测试覆盖关联。
 54b345d7cc55fe10	packages/client-runtime/src/filePreview.test.ts	6	partial_verified	T3NativeFilePreviewReadTests	原生本机解码不需要外部信号；未测试浏览器 AbortSignal 兼容。
