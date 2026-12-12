@@ -890,6 +890,11 @@ if (only == "native-inspector-add-keys")
     ChatControlChecks.NativeInspectorAddKeys();
     return 0;
 }
+if (only == "native-closed-panel-history")
+{
+    ChatControlChecks.NativePanelHistory();
+    return 0;
+}
 if (only == "native-inspector-explicit-reopen")
 {
     ChatControlChecks.T3NativeInspectorExplicitReopen();

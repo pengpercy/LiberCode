@@ -261,10 +261,10 @@ public sealed partial class MainWindowViewModel
             ResetInspectorTextEdit(keepDraft: false);
         }
         if (!_panelOrder.Contains(tab.Id)) return;
-        var owner = ActiveThread?.ThreadId;
+        var owner = LocalPanelOwner;
         CloseInspectorTab(tab);
-        if (owner is not null && ValidClosedInspectorThreadId(owner) && IsReopenableInspectorTab(tab.Id))
-            SetClosedInspectorTab((owner, tab.Id));
+        if (owner is not null && tab.Id is "Files" or "Diff")
+            UpdateClosedPanels(owner, tab.Id);
     }
 
     private void CloseInspectorTab(InspectorTab tab)
