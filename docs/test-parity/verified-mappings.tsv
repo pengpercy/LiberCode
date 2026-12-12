@@ -468,7 +468,7 @@ f60eddce7934cee8	apps/web/src/components/ComposerPromptEditorTiptap.input.browse
 796d50c61bc17b18	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	725	gap_confirmed		无浏览器下一行 RTL 视觉坐标光标推断。
 15e074bda5ec6ec8	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	738	gap_confirmed		无网页录音解除后恢复精确 caret/focus 的机制。
 ebf07d099e1b54bc	apps/web/src/components/GitActionsControl.logic.test.ts	40	verified	native-push-ahead	真实本地领先且干净的同分支开放 PR 进入仅推送确认，不创建提交；取消保持 HEAD、上游和工作区不变。脏、暂存、错误分支与关闭 PR 不触发。
-60ffa96a67387a73	apps/web/src/components/GitActionsControl.logic.test.ts	60	gap_confirmed		无同一 PR 状态动态主操作展示。
+60ffa96a67387a73	apps/web/src/components/GitActionsControl.logic.test.ts	60	partial_verified	ChatControlChecks.NativeSyncedDraft	已知没有 PR 且同步的功能分支领先已配置默认基准时展示本地草稿预览；保留未提交改动，已确认空推时禁用。不自动创建 PR。
 a090adef388bf035	apps/web/src/components/GitActionsControl.logic.test.ts	89	gap_confirmed		原生有固定提交和推送字符串，不等价于 T3 可用性推导。
 a2d78a681b5363d1	apps/web/src/components/GitActionsControl.logic.test.ts	105	verified	native-commit-behind	真实 Git 本地缓存上游落后且有未提交改动时，原生首选本地提交审查；有无已打开的 PR 均覆盖。直接推送禁用并解释，取消审查不改仓库。
 518b3e67d1c73471	apps/web/src/components/GitActionsControl.logic.test.ts	139	gap_confirmed		无该网页发布按钮交互。

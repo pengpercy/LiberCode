@@ -613,13 +613,39 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (routeError is not null || !string.Equals(confirmed, expectedRepo, StringComparison.OrdinalIgnoreCase))
             return ([], null);
         var items = ParsePullRequestDetailsJson(json, fetch.Name);
-        return (items.Where(pr => pr.Number > 0 && pr.HeadRefName == branch && (!defaultBranch || pr.State == "OPEN") &&
+        var matches = items.Where(pr => pr.Number > 0 && pr.HeadRefName == branch && (!defaultBranch || pr.State == "OPEN") &&
                 string.Equals(pr.HeadRepository, fetch.Name, StringComparison.OrdinalIgnoreCase) &&
                 Uri.TryCreate(pr.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
                 url.IsDefaultPort && url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0 &&
                 string.Equals(url.Host, host, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(url.AbsolutePath, $"/{fetch.Name}/pull/{pr.Number}", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(pr => pr.State == "OPEN").ThenByDescending(pr => pr.Number).ToArray(), expectedRepo);
+            .OrderByDescending(pr => pr.State == "OPEN").ThenByDescending(pr => pr.Number).ToArray();
+        // An empty projection is not necessarily an empty answer: the parser
+        // tolerates malformed output, and rows for another repository are filtered.
+        return (matches, matches.Length > 0 || ConfirmedEmptyBranchResponse(json) ? expectedRepo : null);
+    }
+
+    internal static bool ConfirmedEmptyBranchResponse(string json)
+    {
+        if (json.Length > 1024) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() == 0;
+        }
+        catch (JsonException) { return false; }
+    }
+
+    // Local Git metadata only. Never rerun the hosting query on a draft click.
+    public async Task<bool> MatchesBranchFetchRepositoryAsync(string directory, string remote,
+        string expected, CancellationToken token)
+    {
+        if (_machine.IsRemote || await RemoteRepositoryAsync(directory, remote, false, token) is not { } fetch)
+            return false;
+        var host = fetch.Host.Equals("ssh.github.com", StringComparison.OrdinalIgnoreCase) ? "github.com" : fetch.Host;
+        if (!string.Equals($"{host}/{fetch.Name}", expected, StringComparison.OrdinalIgnoreCase)) return false;
+        var (current, error) = await ResolveReadOnlyRepositoryAsync(directory, token, bindFetchIdentity: true);
+        return error is null && string.Equals(current, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Returns only evidence from the actual fetch repository for the observed default.</summary>

@@ -120,7 +120,9 @@ public partial class ThreadDetails : UserControl
     private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not MainWindowViewModel workspace) return;
-        if (workspace.DetailsOfferLocalCommit)
+        if (workspace.DetailsOfferDraftPreview)
+            await PreviewPullRequestDraftAsync(workspace, requireSyncedOffer: true);
+        else if (workspace.DetailsOfferLocalCommit)
             await ReviewSelectedCommitAsync();
         else
             await PublishGitAsync(includeCommit: !workspace.DetailsOfferPushOnly);
@@ -153,7 +155,8 @@ public partial class ThreadDetails : UserControl
 
     private async Task PublishGitAsync(bool includeCommit)
     {
-        if (DataContext is not MainWindowViewModel { DetailsCanPush: true } workspace || PublicationOwner() is not { } owner) return;
+        if (DataContext is not MainWindowViewModel workspace || workspace.DetailsBranchBehindUpstream ||
+            !includeCommit && !workspace.DetailsCanPush || PublicationOwner() is not { } owner) return;
         var reviewOpened = false;
         await workspace.PublishDetailsAsync(includeCommit, plan =>
             {
@@ -167,18 +170,24 @@ public partial class ThreadDetails : UserControl
     private async void RunGitResumeClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(false);
     private async void RunGitPullRequestDraftPreviewClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { IsEnabled: true } button || DataContext is not MainWindowViewModel workspace ||
-            PublicationOwner() is not { } owner) return;
+        if (sender is Button { IsEnabled: true } && DataContext is MainWindowViewModel workspace)
+            await PreviewPullRequestDraftAsync(workspace, requireSyncedOffer: false);
+    }
+
+    private bool _previewingDraft;
+    private async Task PreviewPullRequestDraftAsync(MainWindowViewModel workspace, bool requireSyncedOffer)
+    {
+        if (_previewingDraft || PublicationOwner() is not { } owner) return;
         GitActionsDropdownButton.Flyout?.Hide();
-        button.IsEnabled = false;
+        _previewingDraft = true;
         try
         {
             bool ViewMatches() => owner.IsVisible && ReferenceEquals(PublicationOwner(), owner) &&
                 ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible;
-            var draft = await workspace.ReadDetailsPullRequestDraftPreviewAsync(ViewMatches);
+            var draft = await workspace.ReadDetailsPullRequestDraftPreviewAsync(ViewMatches, requireSyncedOffer);
             if (draft is not null && ViewMatches()) await PreviewDialog.ShowLocalPullRequestDraftAsync(owner, draft);
         }
-        finally { button.IsEnabled = true; }
+        finally { _previewingDraft = false; }
     }
 
     private async void RunGitPullRequestClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(true);

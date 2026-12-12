@@ -292,6 +292,11 @@ if (only == "native-detached-git-snapshot")
     ChatControlChecks.NativeDetachedGitSnapshot();
     return 0;
 }
+if (only == "native-synced-draft")
+{
+    ChatControlChecks.NativeSyncedDraft();
+    return 0;
+}
 if (only == "native-local-pr-draft-preview")
 {
     ChatControlChecks.NativeLocalPullRequestDraftPreview();
