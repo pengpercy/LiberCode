@@ -602,6 +602,11 @@ if (only == "native-drawer-thread-focus-return")
     ChatControlChecks.NativeDrawerThreadFocusReturn();
     return 0;
 }
+if (only == "native-terminal-focus-reporting")
+{
+    ChatControlChecks.NativeTerminalFocusReporting();
+    return 0;
+}
 if (only == "native-terminal-focus")
 {
     ChatControlChecks.T3NativeTerminalFocus();

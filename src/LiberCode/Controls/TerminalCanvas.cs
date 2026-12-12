@@ -72,6 +72,7 @@ public sealed class TerminalCanvas : Control
     ];
 
     private TerminalTab? _boundSession;
+    private bool _ownsKeyboardFocus;
     private readonly TerminalInputAttachment _inputAttachment = new();
     private int _scrollOffset;
     private double _wheelRowRemainder;
@@ -188,6 +189,7 @@ public sealed class TerminalCanvas : Control
     {
         DetachSession();
         _boundSession = Session;
+        _ownsKeyboardFocus = IsFocused;
         ResetScrollbackPosition();
         ClearTerminalSelection();
         if (_boundSession is not null)
@@ -406,6 +408,32 @@ public sealed class TerminalCanvas : Control
         var gray = (byte)(8 + (idx - 232) * 10);
         if (!isDark && gray > 195) gray = 135;
         return Color.FromRgb(gray, gray, gray);
+    }
+
+    protected override void OnGotFocus(FocusChangedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (ReferenceEquals(e.Source, this)) ReportTerminalFocus(focused: true);
+    }
+
+    protected override void OnLostFocus(FocusChangedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        if (ReferenceEquals(e.Source, this)) ReportTerminalFocus(focused: false);
+    }
+
+    private void ReportTerminalFocus(bool focused)
+    {
+        if (_ownsKeyboardFocus == focused) return;
+        _ownsKeyboardFocus = focused;
+        if (_boundSession?.ScreenBuffer.FocusReportingMode != true) return;
+        // These are opt-in PTY control frames, queued on the same attachment
+        // as keys so they cannot be written into a bracketed paste or a new tab.
+        QueueTerminalInput(focused, static (target, focus) =>
+        {
+            if (target.ScreenBuffer.FocusReportingMode)
+                target.SendBytes([0x1b, (byte)'[', focus ? (byte)'I' : (byte)'O']);
+        });
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
