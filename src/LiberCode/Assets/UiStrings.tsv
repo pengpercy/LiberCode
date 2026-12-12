@@ -1307,6 +1307,8 @@ ACP v2 预览	ACP v2 Preview
 附件文件已丢失	Attachment file is missing
 附件不在此设备	Attachment is not on this device
 附件不可用	Attachment unavailable
+预览 SVG	Preview SVG
+重新读取附件	Try again
 未能保存本机草稿；当前输入已保留，未覆盖已保存草稿。	Could not save the local draft. Your input was kept and the saved draft was not overwritten.
 提示词超出 {0} 个字符（上限 {1}）。请缩短或分开发送。	Prompt is {0} characters over the {1}-character limit. Shorten or split it before sending.
 准备排队消息时输入有改动，请再发送一次。	The input changed while preparing a queued message. Send it again.

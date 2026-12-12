@@ -542,6 +542,11 @@ if (only == "native-terminal-compiler-location")
     ChatControlChecks.TerminalCompilerLocation();
     return 0;
 }
+if (only == "native-draft-svg-retry")
+{
+    ChatControlChecks.NativeDraftSvgRetry();
+    return 0;
+}
 if (only == "native-sqlite-attachment-preview")
 {
     ChatControlChecks.NativeSqliteAttachmentPreview();

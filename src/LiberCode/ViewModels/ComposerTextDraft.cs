@@ -17,6 +17,7 @@ public sealed partial class MainWindowViewModel
     private (string Id, bool IsProject, string Text, string? ReplyTurnId, ComposerQueueAttachment[] Files)? _pendingComposerTextDraft;
     private ComposerDraftWriteGuard? _pendingComposerDraftGuard;
     private long _composerDraftVisit;
+    internal long ComposerDraftVisit => _composerDraftVisit;
     private readonly ComposerDraftOperations _composerDraftOperations = new();
     private readonly Dictionary<string, string> _projectComposerDraftRevisions = new(StringComparer.Ordinal);
     private sealed record ProjectComposerDraftSnapshot(string ProjectId, string Context, string Text, string? Revision);
@@ -240,6 +241,7 @@ public sealed partial class MainWindowViewModel
         // after a switch away and back to an identical, restored draft.
         InvalidateComposerVoice();
         _composerDraftVisit++;
+        OnPropertyChanged(nameof(ComposerDraftVisit));
         if (context is null)
         {
             SetComposerDraftFields("", null, persist: false, files: []);

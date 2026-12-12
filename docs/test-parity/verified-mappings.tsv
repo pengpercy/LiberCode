@@ -881,7 +881,7 @@ efb6d996c7aeb108	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	
 e40e9136bbb60a48	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	92	gap_confirmed	-	仅识别 TAR 类型，没有树与标签规范化。
 65c7c498124c7d67	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	150	verified	OwnedSqliteAttachmentPreviewTests; native-sqlite-attachment-preview	真实发送附件只读显示 SQLite 存储和虚拟生成列，表菜单可键盘切换并归还焦点，保持原文件，离开会话关闭旧预览。
 d8269f42e6908797	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	210	partial_verified	T3SvgAttachmentPolicyTests	已发送的静态 SVG 可预览，非草稿 data URL 处理。
-913447d70d3c91b4	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	229	gap_confirmed	-	缺少同一草稿 SVG 读失败后重试。
+913447d70d3c91b4	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	229	verified	native-draft-svg-retry	原生未发送 SVG 附件可在同一只读窗口重试读取，核对相同快照后静态显示。离开当前草稿关闭旧预览；不取外部资源、不发送、不修改草稿。
 d49dda1f89f08212	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	263	gap_confirmed	-	本地预览地址重查不等于远端续期保留阅读位置。
 c109b2bf38cdbc62	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	368	gap_confirmed	-	没有对应图表呈现与资源预检。
 5bee21d7cf397440	apps/web/src/components/files/AttachmentFilePreview.browser.test.tsx	390	gap_confirmed		安全本机文字没有 T3 浏览器渲染的 HTML 表格和嵌入栅格；不能以不执行脚本冒充完整渲染。

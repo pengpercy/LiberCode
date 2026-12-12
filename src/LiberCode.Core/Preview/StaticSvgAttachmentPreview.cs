@@ -1,4 +1,5 @@
 using System.Xml;
+using System.Security.Cryptography;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 
@@ -23,6 +24,27 @@ public static class StaticSvgAttachmentPreview
             var bytes = new byte[(int)stream.Length];
             stream.ReadExactly(bytes);
             if (stream.ReadByte() != -1) return null;
+            return HasOnlyPassiveShapes(bytes) ? bytes : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+                                     NotSupportedException or XmlException)
+        {
+            return null;
+        }
+    }
+
+    // The caller owns this immutable draft stream. Recheck the exact counted
+    // and hashed snapshot before any SVG parser sees it, including after Retry.
+    public static byte[]? ReadOwnedDraft(Stream stream, long expectedBytes, string expectedSha256)
+    {
+        if (expectedBytes is <= 0 or > MaximumBytes) return null;
+        try
+        {
+            if (stream.Length != expectedBytes) return null;
+            var bytes = new byte[(int)expectedBytes];
+            stream.ReadExactly(bytes);
+            if (stream.ReadByte() != -1 || !string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),
+                    expectedSha256, StringComparison.OrdinalIgnoreCase)) return null;
             return HasOnlyPassiveShapes(bytes) ? bytes : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or

@@ -17,6 +17,26 @@ public sealed class T3SvgAttachmentPolicyTests : IDisposable
         </svg>
         """;
 
+    [Fact]
+    public void DraftSvgRetryRevalidatesExactOwnedBytesAndRejectsActiveVectorData()
+    {
+        var bytes = Encoding.UTF8.GetBytes(Passive);
+        var checksum = Convert.ToHexString(SHA256.HashData(bytes));
+        using var truncated = new MemoryStream(bytes[..^1]);
+        Assert.Null(StaticSvgAttachmentPreview.ReadOwnedDraft(truncated, bytes.LongLength, checksum));
+        using var complete = new MemoryStream(bytes);
+        Assert.Equal(bytes, StaticSvgAttachmentPreview.ReadOwnedDraft(complete, bytes.LongLength, checksum));
+        var replaced = bytes.ToArray();
+        replaced[^1] ^= 1;
+        using var changed = new MemoryStream(replaced);
+        Assert.Null(StaticSvgAttachmentPreview.ReadOwnedDraft(changed, bytes.LongLength, checksum));
+        var nonPassive = Encoding.UTF8.GetBytes("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="6" height="4"><image href="https://example.invalid/image"/></svg>
+            """);
+        using var remote = new MemoryStream(nonPassive);
+        Assert.Null(StaticSvgAttachmentPreview.ReadOwnedDraft(remote, nonPassive.LongLength, Convert.ToHexString(SHA256.HashData(nonPassive))));
+    }
+
     // Frozen T3 packages/shared/src/image.test.ts:6–16, all four actual loop entries.
     [Theory]
     [InlineData("image/svg+xml")]

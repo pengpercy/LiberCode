@@ -45,6 +45,23 @@ public sealed class ComposerAttachment
     public string MimeType { get; }
     public long SizeBytes { get; }
     public bool IsImage => !AttachmentImagePolicy.HasSvgExtension(Name) && AttachmentImagePolicy.IsProviderRaster(MimeType);
+    public bool CanPreviewDraftSvg => SizeBytes is > 0 and <= StaticSvgAttachmentPreview.MaximumBytes &&
+        AttachmentImagePolicy.IsSvgPreviewHint(Name, MimeType);
+
+    internal Bitmap? ReadDraftSvgPreview()
+    {
+        if (!CanPreviewDraftSvg || string.IsNullOrEmpty(_draftPath) || !SnapshotIsAvailable) return null;
+        try
+        {
+            using var input = File.OpenRead(_draftPath);
+            return NativeStaticSvgAttachmentPreview.Render(StaticSvgAttachmentPreview.ReadOwnedDraft(input, SizeBytes, _fingerprint), 960);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     public Bitmap? Preview => _preview.Value;
     internal ComposerQueueAttachment? QueueSnapshot => _queueFiles is null ? null : Descriptor;
     private ComposerQueueAttachment Descriptor => new(_fingerprint, Name, MimeType, SizeBytes);

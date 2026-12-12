@@ -10,7 +10,11 @@ internal static class NativeStaticSvgAttachmentPreview
 {
     internal static Bitmap? Decode(MessageAttachment attachment, string snapshotRoot, int maxDimension)
     {
-        var bytes = StaticSvgAttachmentPreview.ReadOwnedSnapshot(attachment, snapshotRoot);
+        return Render(StaticSvgAttachmentPreview.ReadOwnedSnapshot(attachment, snapshotRoot), maxDimension);
+    }
+
+    internal static Bitmap? Render(byte[]? bytes, int maxDimension)
+    {
         if (bytes is null) return null;
         try
         {
