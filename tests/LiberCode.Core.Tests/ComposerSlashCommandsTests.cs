@@ -74,8 +74,9 @@ public sealed class ComposerSlashCommandsTests
     [Fact]
     public void LocalCommandNamesDoNotBecomeProviderAliases()
     {
-        Assert.All(new[] { "model", "plan", "CLEAR", "compact", "side", "btw", "skill:test" },
+        Assert.All(new[] { "model", "feedback", "usage-limits", "CLEAR", "compact", "side", "btw", "skill:test" },
             name => Assert.True(ComposerSlashCommands.IsReservedProviderCommand(name)));
+        Assert.False(ComposerSlashCommands.IsReservedProviderCommand("plan"));
         Assert.False(ComposerSlashCommands.IsReservedProviderCommand("check"));
     }
 }

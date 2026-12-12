@@ -31,7 +31,7 @@ public static class ProviderSkillSearch
             .Take(limit).Select(entry => entry.Item).ToArray();
     }
 
-    private static int Score(ProviderSkillSearchFields fields, string query)
+    internal static int Score(ProviderSkillSearchFields fields, string query)
     {
         var score = Match(fields.Name, 0, 2, 4, 6, 100, "-_/");
         score = Math.Min(score, Match(fields.Label, 1, 3, 5, 7, 110));

@@ -11,26 +11,32 @@ public sealed partial class MainWindowViewModel
     public bool HasFreshComposerContext => ActiveThread is { } thread && _freshComposerContext.Contains(thread.ThreadId);
 
     private bool CanArmFreshComposerContext =>
-        !IsStaticPreview && ActiveThread is { } thread && !_archivedThreads.Contains(thread.ThreadId) &&
-        thread.Turns.Any(turn => turn.Execution is { Started: true } || !string.IsNullOrWhiteSpace(turn.AssistantMarkdown)) &&
+        !IsStaticPreview && CanWriteMainConversation && !IsEditingQueuedPrompt && !HasProviderQuestion &&
+        !HasPendingPreviewAction && ActiveThread is { } thread && !_archivedThreads.Contains(thread.ThreadId) &&
+        thread.Turns.Count > 0 &&
         SelectedProvider?.Configuration?.RemoteHost is not { Length: > 0 } &&
         Projects.FirstOrDefault(project => project.Id == thread.ProjectId)?.Configuration.RemoteHost is not { Length: > 0 } &&
-        CurrentSelection() is not null && !IsRunning(thread) && !IsActiveThreadSettling && !IsMultiModel;
+        CurrentSelection() is not null && !IsActiveThreadSettling && !IsMultiModel;
 
     private bool TryHandleFreshComposerCommand(string prompt)
     {
-        if (prompt.Trim() != "/clear") return false;
+        if (!prompt.Trim().Equals("/clear", StringComparison.OrdinalIgnoreCase)) return false;
         if (!CanArmFreshComposerContext || ActiveThread is not { } thread || Attachments.Count != 0 || ReplyDraft is not null)
         {
-            AttachmentFeedback = UiText.T("请在空闲的已有本机会话中单独输入 /clear，不带附件或引用。");
+            AttachmentFeedback = UiText.T("请在已有本机会话中单独输入 /clear，不带附件或引用。");
             return true;
         }
-        _freshComposerContext.Add(thread.ThreadId);
-        ComposerText = "";
+        ArmFreshComposerContext(thread.ThreadId, "");
+        return true;
+    }
+
+    private void ArmFreshComposerContext(string threadId, string remainingDraft)
+    {
+        _freshComposerContext.Add(threadId);
+        ComposerText = remainingDraft;
         AttachmentFeedback = "";
         DismissComposerSuggestions();
         NotifyFreshComposerContext();
-        return true;
     }
 
     [RelayCommand]
@@ -47,6 +53,7 @@ public sealed partial class MainWindowViewModel
     private void NotifyFreshComposerContext()
     {
         OnPropertyChanged(nameof(HasFreshComposerContext));
+        OnPropertyChanged(nameof(OffersCodexManualResume));
         RefreshPendingHandoffPresentation();
     }
 }

@@ -83,7 +83,7 @@ internal static partial class ChatControlChecks
             }
             void KeyPress(Key key, PhysicalKey physical)
             {
-                var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                var modifier = ClipboardModifier(key);
                 window.KeyPress(key, modifier, physical, null);
                 window.KeyRelease(key, modifier, physical, null);
                 Pump(170);

@@ -19,7 +19,8 @@ public sealed partial class MainWindowViewModel
             var files = (row.Attachments ?? []).Select(file => ComposerAttachment.FromQueue(store.QueuedFiles, file)).ToArray();
             var reply = RestoreComposerReplyReference(thread, row.ReplyTurnId);
             var submission = new ComposerSubmission(row.Text, files, row.Selection.InstanceId, [], ReplyTo: reply,
-                RuntimeCeiling: row.RuntimeCeiling, InteractionCeiling: row.InteractionCeiling, ComposerQueueId: row.Id);
+                RuntimeCeiling: row.RuntimeCeiling, InteractionCeiling: row.InteractionCeiling, ComposerQueueId: row.Id)
+            { FreshContextRequested = row.FreshContext };
             queue.Add(new QueuedPrompt(row.Id, row.Selection, submission)
             {
                 RequiresManualStart = true,
@@ -57,7 +58,7 @@ public sealed partial class MainWindowViewModel
             prompt.Submission.InteractionCeiling, DateTime.UtcNow.Ticks, prompt.NeedsReview,
             prompt.Submission.ReplyTo is { } reply && reply.ThreadId == threadId ? ToolStepCitation.StorageKey(reply) : null,
             prompt.Submission.Attachments.Select(item => item.QueueSnapshot).OfType<ComposerQueueAttachment>().ToArray(),
-            StoredComposerPrompt.RequiresCommandReview(prompt.Text));
+            StoredComposerPrompt.RequiresCommandReview(prompt.Text), FreshContext: prompt.Submission.FreshContextRequested);
 
     private static QueuedPrompt MarkPersisted(QueuedPrompt prompt) =>
         prompt with { Submission = prompt.Submission with { ComposerQueueId = prompt.Id } };

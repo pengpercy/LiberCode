@@ -10,7 +10,7 @@ namespace LiberCode.Core.Persistence;
 public sealed record StoredComposerPrompt(Guid Id, string ThreadId, string Text, ModelSelection Selection,
     RuntimeMode? RuntimeCeiling, InteractionMode? InteractionCeiling, long QueueOrder, bool Claimed = false,
     string? ReplyTurnId = null, ComposerQueueAttachment[]? Attachments = null, bool ReviewCommandOnRestart = false,
-    bool SuppressStagedComposerModel = false)
+    bool SuppressStagedComposerModel = false, bool FreshContext = false)
 {
     public static bool RequiresCommandReview(string text) => text.StartsWith('/') ||
         text.Any(character => char.GetUnicodeCategory(character) == System.Globalization.UnicodeCategory.CurrencySymbol);
@@ -357,7 +357,7 @@ public sealed partial class SqliteOrchestrationEngine
     private static bool SameComposerPromptContent(StoredComposerPrompt stored, StoredComposerPrompt expected) =>
         stored.Text == expected.Text && stored.Selection == expected.Selection &&
         stored.RuntimeCeiling == expected.RuntimeCeiling && stored.InteractionCeiling == expected.InteractionCeiling &&
-        stored.ReplyTurnId == expected.ReplyTurnId &&
+        stored.FreshContext == expected.FreshContext && stored.ReplyTurnId == expected.ReplyTurnId &&
         (stored.Attachments ?? []).SequenceEqual(expected.Attachments ?? []);
 
     /// <summary>Recovers a parked edit only for a still-claimed exact queue submission, never over another draft.</summary>

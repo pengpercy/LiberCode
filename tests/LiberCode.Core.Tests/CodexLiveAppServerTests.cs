@@ -334,6 +334,34 @@ public sealed class CodexLiveAppServerTests
     }
 
     [Theory]
+    [InlineData("/goal", "thread/goal/get", false)]
+    [InlineData("/goal pause", "thread/goal/set", false)]
+    [InlineData("/goal clear", "thread/goal/clear", false)]
+    [InlineData("/goal resume", "thread/goal/set", true)]
+    [InlineData("/goal Finish the report", "thread/goal/set", true)]
+    public async Task CodexGoalUsesDedicatedNativeRequests(string prompt, string method, bool startsTurn)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var fixture = await Fixture.CreateAsync();
+        using var driver = new CodexCliDriver();
+        var request = fixture.Request("owner-a", "pipe-a", "native-fixture") with
+        {
+            Prompt = prompt, CodexGoal = CodexGoalCommand.Parse(prompt)
+        };
+        var events = await fixture.RunAsync(driver, request);
+        Assert.Equal(ProviderStreamEventKind.Completed, events[^1].Kind);
+        var frames = fixture.Frames();
+        Assert.Contains(frames, frame => Method(frame) == method &&
+            frame.GetProperty("params").GetProperty("threadId").GetString() == "native-fixture");
+        Assert.Equal(startsTurn, frames.Any(frame => Method(frame) == "turn/start"));
+        if (startsTurn)
+        {
+            Assert.Equal(2, events.Count(item => item.Kind == ProviderStreamEventKind.SessionIdentity));
+            Assert.DoesNotContain(frames, frame => Method(frame) == "turn/start" && frame.ToString().Contains("/goal"));
+        }
+    }
+
+    [Theory]
     [InlineData(" /compact ", false, true)]
     [InlineData("/compact", true, false)]
     [InlineData("Continue the work", false, false)]
@@ -1057,6 +1085,17 @@ public sealed class CodexLiveAppServerTests
                           if [ -f "$CODEX_HOME/native-id" ]; then native=$(cat "$CODEX_HOME/native-id"); fi
                           [ "$mcp_timing" != before ] || emit_mcp_startup
                           printf '{"id":%s,"result":{"thread":{"id":"%s"}}}\n' "$id" "$native" ;;
+                        *'"method":"thread/goal/get"'*)
+                          printf '{"id":%s,"result":{"goal":{"status":"paused","objective":"Fixture goal"}}}\n' "$id" ;;
+                        *'"method":"thread/goal/clear"'*)
+                          printf '{"id":%s,"result":{"cleared":true}}\n' "$id" ;;
+                        *'"method":"thread/goal/set"'*'"status":"active"'*)
+                          printf '{"id":%s,"result":{"goal":{"status":"active"}}}\n' "$id"
+                          printf '{"method":"turn/started","params":{"threadId":"%s","turn":{"id":"goal-next"}}}\n' "$native"
+                          printf '{"method":"thread/goal/updated","params":{"threadId":"%s","goal":{"status":"complete"}}}\n' "$native"
+                          printf '{"method":"turn/completed","params":{"threadId":"%s","turn":{"id":"goal-next","status":"completed"}}}\n' "$native" ;;
+                        *'"method":"thread/goal/set"'*)
+                          printf '{"id":%s,"result":{"goal":{"status":"paused"}}}\n' "$id" ;;
                         *'"method":"thread/compact/start"'*)
                           printf '%s\n' '{"method":"turn/started","params":{"threadId":"foreign-fixture","turn":{"id":"foreign-turn"}}}'
                           printf '{"id":%s,"result":{}}\n' "$id"

@@ -28,7 +28,7 @@
             <SolidColorBrush x:Key="WindowDividerBrush" Color="#D5D5DA" />
             <SolidColorBrush x:Key="ToolbarDividerBrush" Color="#17000000" />
             <SolidColorBrush x:Key="ContentDividerBrush" Color="#15000000" />
-            <SolidColorBrush x:Key="ComposerBorderBrush" Color="#CCCCD3" />
+            <SolidColorBrush x:Key="ComposerBorderBrush" Color="#EAEAEA" />
             <SolidColorBrush x:Key="ComposerControlBrush" Color="#EDEDF1" />
             <SolidColorBrush x:Key="DetailsBorderBrush" Color="#D4D4DB" />
             <SolidColorBrush x:Key="ActiveSessionRowBrush" Color="#DCDDE2" />

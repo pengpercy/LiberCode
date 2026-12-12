@@ -11,6 +11,14 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    // The headless platform can use Ctrl even on a macOS host.
+    private static RawInputModifiers ClipboardModifier(Key key)
+    {
+        var keys = Avalonia.Application.Current!.PlatformSettings!.HotkeyConfiguration;
+        var gesture = (key == Key.V ? keys.Paste : keys.Copy).First(item => item.Key == key);
+        return gesture.KeyModifiers == KeyModifiers.Meta ? RawInputModifiers.Meta : RawInputModifiers.Control;
+    }
+
     internal static void T3NativeComposerPlainPaste()
     {
         var engine = new InMemoryOrchestrationEngine();
@@ -49,7 +57,7 @@ internal static partial class ChatControlChecks
                 editor.SelectionStart = 0;
                 editor.SelectionEnd = editor.Text?.Length ?? 0;
                 clipboard.SetTextAsync(text).GetAwaiter().GetResult();
-                var modifier = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                var modifier = ClipboardModifier(Key.V);
                 window.KeyPress(Key.V, modifier, PhysicalKey.V, null);
                 window.KeyRelease(Key.V, modifier, PhysicalKey.V, null);
                 Pump(170);
