@@ -470,7 +470,7 @@ f60eddce7934cee8	apps/web/src/components/ComposerPromptEditorTiptap.input.browse
 ebf07d099e1b54bc	apps/web/src/components/GitActionsControl.logic.test.ts	40	gap_confirmed		无相同网页 push 状态主按钮。
 60ffa96a67387a73	apps/web/src/components/GitActionsControl.logic.test.ts	60	gap_confirmed		无同一 PR 状态动态主操作展示。
 a090adef388bf035	apps/web/src/components/GitActionsControl.logic.test.ts	89	gap_confirmed		原生有固定提交和推送字符串，不等价于 T3 可用性推导。
-a2d78a681b5363d1	apps/web/src/components/GitActionsControl.logic.test.ts	105	gap_confirmed		无该 commit-only 因状态切换规则。
+a2d78a681b5363d1	apps/web/src/components/GitActionsControl.logic.test.ts	105	verified	native-commit-behind	真实 Git 本地缓存上游落后且有未提交改动时，原生首选本地提交审查；有无已打开的 PR 均覆盖。直接推送禁用并解释，取消审查不改仓库。
 518b3e67d1c73471	apps/web/src/components/GitActionsControl.logic.test.ts	139	gap_confirmed		无该网页发布按钮交互。
 2310ac5cddde498e	apps/web/src/components/GitActionsControl.logic.test.ts	156	gap_confirmed		无同样 Git 派生禁用状态。
 0f0ecbdc6b172330	apps/web/src/components/GitActionsControl.logic.test.ts	176	gap_confirmed		原生准备发布范围一律需要相应确认，不是网页默认 ref 特殊决定。

@@ -117,10 +117,18 @@ public partial class ThreadDetails : UserControl
         BranchDropdownButton.Flyout?.Hide();
     }
 
-    private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args) =>
-        await PublishGitAsync(includeCommit: true);
+    private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is MainWindowViewModel { DetailsOfferLocalCommit: true })
+            await ReviewSelectedCommitAsync();
+        else
+            await PublishGitAsync(includeCommit: true);
+    }
 
-    private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args)
+    private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args) =>
+        await ReviewSelectedCommitAsync();
+
+    private async Task ReviewSelectedCommitAsync()
     {
         if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
         GitActionsDropdownButton.Flyout?.Hide();
@@ -144,7 +152,7 @@ public partial class ThreadDetails : UserControl
 
     private async Task PublishGitAsync(bool includeCommit)
     {
-        if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
+        if (DataContext is not MainWindowViewModel { DetailsCanPush: true } workspace || PublicationOwner() is not { } owner) return;
         var reviewOpened = false;
         await workspace.PublishDetailsAsync(includeCommit, plan =>
             {

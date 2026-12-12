@@ -1429,6 +1429,11 @@ if (only == "diff-oversized-untracked")
     ChatControlChecks.DiffHunks(oversizedUntracked: true);
     return 0;
 }
+if (only == "native-commit-behind")
+{
+    ChatControlChecks.NativeCommitBehind();
+    return 0;
+}
 if (only is "native-first-local-commit" or "native-selected-local-commit")
 {
     ChatControlChecks.ThreadFirstLocalCommit(existingCommit: only == "native-selected-local-commit");

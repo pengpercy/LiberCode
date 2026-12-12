@@ -102,6 +102,27 @@ public sealed partial class MainWindowViewModel
     public bool HasDetailsTrackingStatus => DetailsTrackingStatusLabel.Length != 0;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsCanPush), nameof(DetailsPushDisabledReason), nameof(DetailsCanInvokePrimaryPublication))]
+    private bool _detailsBranchBehindUpstream;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsPrimaryPublicationLabel), nameof(DetailsCanInvokePrimaryPublication))]
+    private bool _detailsOfferLocalCommit;
+
+    public bool DetailsCanPush => !DetailsBranchBehindUpstream;
+    public bool DetailsCanInvokePrimaryPublication => DetailsOfferLocalCommit || DetailsCanPush;
+    public string? DetailsPushDisabledReason => DetailsCanPush ? null : GitPublicationText(
+        "分支落后于上游。推送前请先拉取或变基。", "Branch is behind upstream. Pull or rebase before pushing.");
+    public string DetailsPrimaryPublicationLabel => DetailsOfferLocalCommit
+        ? GitPublicationText("提交", "Commit") : UiText.T("提交并推送");
+
+    private void ApplyDetailsPublicationActions(GitTrackingBranchStatus? tracking, bool hasLocalChanges)
+    {
+        DetailsBranchBehindUpstream = tracking?.Behind > 0;
+        DetailsOfferLocalCommit = DetailsBranchBehindUpstream && hasLocalChanges;
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetailsRepositoryDefaultStatus))]
     private string _detailsRepositoryDefaultStatusLabel = "";
 
@@ -208,6 +229,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisibleDetailsBranches));
         SetDetailsRemoteBranches(null, []);
         DetailsTrackingStatusLabel = "";
+        ApplyDetailsPublicationActions(null, false);
         DetailsRepositoryDefaultStatusLabel = "";
         DetailsCompareRefLabel = "";
         DetailsAddedLabel = "+0";
@@ -257,6 +279,7 @@ public sealed partial class MainWindowViewModel
                     CurrentDetailsBranchPullRequest = null;
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta, repositoryDefault);
+                    ApplyDetailsPublicationActions(trackingBranch, diffs.Count > 0);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
                 }
                 DetailsAddedLabel = $"+{added:N0}";
@@ -336,12 +359,15 @@ public sealed partial class MainWindowViewModel
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var repositoryDefault = upstream is { Ahead: not null, Behind: not null }
                 ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
+            var behindWithLocalChanges = upstream?.Behind > 0 &&
+                (await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token)).Count > 0;
             var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
             {
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta, repositoryDefault);
+                ApplyDetailsPublicationActions(upstream, behindWithLocalChanges);
                 SetDetailsRemoteBranches(root, remoteBranches);
                 ShowDetailsLocalBranchOccupancy(root, occupancy);
             }
