@@ -175,6 +175,29 @@
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DiffTotalRemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
+                            <Button x:Name="DiffJumpToFile" Classes="ghost tool" Width="26" Height="26"
+                                    ToolTip.Tip="{local:UiString '跳转到改动文件'}" AutomationProperties.Name="{local:UiString '跳转到改动文件'}">
+                                <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <ScrollViewer Width="270" MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                                                      x:DataType="vm:MainWindowViewModel">
+                                            <ItemsControl ItemsSource="{Binding InspectorDiffFiles}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:DiffFileGroupViewModel">
+                                                        <Button Classes="ghost row" IsVisible="{Binding IsShown}"
+                                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                ToolTip.Tip="{Binding DisplayPath}" AutomationProperties.Name="{Binding DisplayPath}"
+                                                                Click="JumpToDiffFileClick">
+                                                            <TextBlock Text="{Binding DisplayPath}" TextTrimming="CharacterEllipsis" />
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '刷新改动'}" AutomationProperties.Name="{local:UiString '刷新改动'}"
                                     Command="{Binding RefreshDiffFilesCommand}">

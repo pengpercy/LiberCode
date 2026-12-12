@@ -5056,7 +5056,7 @@ bd1d4fc21465ef43	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts
 1d73a32b3c70dc08	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts	163	partial_verified	-	Native invalidates exact patch on changed bytes; no retained mobile partial line draft.
 6494dbddaf7cc786	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts	221	gap_confirmed	-	No large-file-preserving eager word diff budget.
 7376893988d63c59	apps/web/src/components/diffs/DiffFileLoadingBoundary.browser.test.tsx	32	gap_confirmed	-	No per-file intersection-triggered loading once across parent redraw.
-89e7bea46697ccd6	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	21	gap_confirmed	-	Native line scroll helper not file-ID immediate reveal.
+89e7bea46697ccd6	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	21	partial_verified	native-diff-file-jump	原生 Changes 按完整路径定位已加载的目标文件，不改变折叠状态、不写 Git。未覆盖浏览器展开后跨侧精确范围定位。
 916e8aafc1aeba9a	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	38	gap_confirmed	-	No deferred file-ID reveal registration.
 d0d32898962e2379	apps/web/src/components/files/officeArchive.test.ts	55	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
 3924040d8d3ef748	apps/web/src/components/files/officeArchive.test.ts	85	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.

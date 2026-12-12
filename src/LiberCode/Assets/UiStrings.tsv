@@ -1585,6 +1585,7 @@ Webhook 地址	Webhook URL
 返回文件树	Back to Files
 对比	vs
 刷新改动	Refresh Changes
+跳转到改动文件	Jump to changed file
 折叠或展开全部	Toggle Expand All
 复制路径	Copy Path
 返回 PR 列表	Back to PRs

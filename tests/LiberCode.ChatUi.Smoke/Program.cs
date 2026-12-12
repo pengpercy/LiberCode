@@ -227,6 +227,11 @@ if (only == "native-timeline-wheel-routing")
     ChatControlChecks.T3TimelineWheelRouting();
     return 0;
 }
+if (only == "native-diff-file-jump")
+{
+    ChatControlChecks.NativeDiffFileJump();
+    return 0;
+}
 if (only == "native-diff-reading-position")
 {
     ChatControlChecks.T3NativeDiffReadingPosition();
