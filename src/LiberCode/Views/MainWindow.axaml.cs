@@ -196,6 +196,24 @@ public partial class MainWindow : Window
                 "将创建新的侧聊，不会向当前主会话发送。", defaultAccept: false)
             : Task.FromResult(false);
         UpdatePaneLayout(workspace);
+        PlaceConversationStart(workspace);
+    }
+
+    private void PlaceConversationStart(MainWindowViewModel workspace)
+    {
+        var draft = workspace.IsProjectDraftOpen;
+        ConversationContent.RowDefinitions[0].Height = draft ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        ConversationContent.VerticalAlignment = draft ? Avalonia.Layout.VerticalAlignment.Center : Avalonia.Layout.VerticalAlignment.Stretch;
+        if (draft)
+        {
+            var project = workspace.DraftProject;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(workspace, _workspace) && workspace.IsNamedProjectDraft &&
+                    ReferenceEquals(project, workspace.DraftProject) && !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen)
+                    ChatComposer.TryFocusEditorPreservingSelection();
+            }, DispatcherPriority.Loaded);
+        }
     }
 
     private async void OpenWorkspaceCommandPalette()
@@ -227,6 +245,10 @@ public partial class MainWindow : Window
 
         switch (args.PropertyName)
         {
+            case nameof(MainWindowViewModel.IsProjectDraftOpen):
+                PlaceConversationStart(workspace);
+                UpdatePaneLayout(workspace);
+                break;
             case nameof(MainWindowViewModel.ActiveThread):
                 CancelConversationTitleRenameIfOwnerChanged(workspace);
                 RestoreDrawerFocus(workspace);
@@ -381,6 +403,9 @@ public partial class MainWindow : Window
         PaneGrid.ColumnDefinitions[0].Width = new GridLength(layout.Left);
         PaneGrid.ColumnDefinitions[2].Width = new GridLength(layout.Right);
         ConversationPane.ColumnDefinitions[1].Width = new GridLength(layout.Details);
+        // Center across the whole lane only when the detail card has its own clearance.
+        Grid.SetColumnSpan(ConversationContent, _workspace?.IsProjectDraftOpen == true &&
+            Bounds.Width - layout.Left - layout.Right >= 784 + 2 * (layout.Details + 24) ? 2 : 1);
         PaneGrid.RowDefinitions[2].Height = new GridLength(layout.Terminal);
         Sidebar.IsVisible = SidebarDivider.IsVisible = layout.Left > 0;
         LeadingToolbarSurface.IsVisible = LeadingToolbarDivider.IsVisible =
@@ -627,7 +652,7 @@ public partial class MainWindow : Window
             released.Pointer.Capture(null);
     }
 
-    private void ToggleDetails(object? sender, RoutedEventArgs args)
+    internal void ToggleDetails(object? sender, RoutedEventArgs args)
     {
         if (_workspace is not { } workspace || sender is not Button button)
             return;
@@ -865,7 +890,7 @@ public partial class MainWindow : Window
             switch (args.Key)
             {
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
-                case Key.N: workspace.OpenNewThreadCommand.Execute(null); break;
+                case Key.N: workspace.OpenConversationStartCommand.Execute(null); break;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:
                     TryProjectActionShortcut();

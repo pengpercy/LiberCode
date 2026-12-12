@@ -337,7 +337,7 @@ internal sealed class WorkspaceCommandPalette : Window
                 () => command.CanExecute(null) && (available?.Invoke() != false)));
 
         Add("搜索会话", "会话", ws.OpenSearchCommand, "search find threads conversations", ws.SearchShortcut);
-        Add("新建会话", "会话", ws.OpenNewThreadCommand, "new conversation thread", ws.ShortcutModifier + "N");
+        Add("新建会话", "会话", ws.OpenConversationStartCommand, "new conversation thread", ws.ShortcutModifier + "N");
         commands.Add(new(UiText.T("在项目中新建会话…"), UiText.T("会话"), "在项目中新建会话 new thread in project new conversation in",
             null, static () => { }, () => ws.NewThreadProjectOptions.Any(ws.CanOpenPaletteDraft)) { OpensProjectPicker = true });
         Add("在会话中查找", "会话", ws.OpenThreadFindCommand, "find current message", ws.ShortcutModifier + "F",

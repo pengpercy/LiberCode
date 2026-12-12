@@ -546,15 +546,19 @@ public sealed partial class MainWindowViewModel
     private void OpenAddProject() => Overlay = WorkspaceOverlay.AddProject;
 
     [RelayCommand]
-    private void OpenNewThread()
+    private void OpenNewThread() => ShowNewThreadDraft(PreferredNewThreadProject());
+
+    private ProjectOption? PreferredNewThreadProject()
     {
-        var current = CurrentProject is { IsArchived: false } viewed ? viewed : null;
-        var available = AvailableProjects;
+        // Older desktop versions seeded the launch directory as a default
+        // workspace. Preserve its history without naming it as a new target.
+        var current = CurrentProject is { IsArchived: false, Id: not "default-workspace" } viewed ? viewed : null;
+        var available = AvailableProjects.Where(project => project.Id != "default-workspace");
         var scoped = _projectFilter is [var projectId] ? available.FirstOrDefault(project => project.Id == projectId) : null;
         // Preselect the existing visible scope without switching chats or
         // creating a thread. Keep an exact viewed checkout of the same group.
-        ShowNewThreadDraft(scoped is null ? current ?? available.FirstOrDefault()
-            : current is not null && current.GroupKey == scoped.GroupKey ? current : scoped);
+        return scoped is null ? current ?? available.FirstOrDefault()
+            : current is not null && current.GroupKey == scoped.GroupKey ? current : scoped;
     }
 
     internal bool CanOpenPaletteDraft(ProjectOption project) => !IsOverlayOpen && !_creatingThread &&
@@ -563,7 +567,15 @@ public sealed partial class MainWindowViewModel
     internal void OpenPaletteDraft(ProjectOption project)
     {
         // The modal result can arrive after removal or replacement. Never substitute another checkout.
-        if (CanOpenPaletteDraft(project)) ShowNewThreadDraft(project);
+        if (!CanOpenPaletteDraft(project)) return;
+        // A previously saved advanced form has separate provider/worktree
+        // preferences. Restore it rather than overwrite it with a fresh draft.
+        try
+        {
+            if (PersistentEngine?.ReadNewThreadDraft(project.Id) is not null) ShowNewThreadDraft(project);
+            else _ = OpenConversationStartForAsync(project);
+        }
+        catch (DbException) { ShowNewThreadDraft(project); }
     }
 
     private void ShowNewThreadDraft(ProjectOption? project)
@@ -680,6 +692,15 @@ public sealed partial class MainWindowViewModel
             SaveProjectConfiguration(project, project.Configuration with { Archived = false });
         if (_preferredProjectFilter.Length == 1 && _projectFilter is [var only] && only != project.Id)
             ClearProjectFilter();
+
+        if (IsProjectDraftOpen)
+        {
+            // The folder chooser is also the start page's Add project action.
+            // A failed guarded move keeps both drafts and the originating page.
+            if (!await OpenConversationStartForAsync(project) && isCurrent())
+                return AttachmentFeedback.Length > 0 ? AttachmentFeedback : UiText.T("无法打开本地工作区，原草稿已保留。");
+            return null;
+        }
 
         if (!HasProjectComposerDraft(project) &&
             Threads.Where(thread => thread.ProjectId == project.Id && !thread.IsSettled &&
@@ -1066,7 +1087,7 @@ public sealed partial class MainWindowViewModel
         var preferences = ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(id)));
         var icon = ProjectIconAppearance.Read(PersistentEngine?.ReadSetting(ProjectIconAppearance.SettingKey(id)),
             preferences.RemoteHost is { Length: > 0 } ? "" : location);
-        var project = new ProjectOption(id, name, device, location, icon, preferences);
+        var project = new ProjectOption(id, id == ScratchProjectId ? UiText.T("无项目") : name, device, location, icon, preferences);
         Projects.Add(project);
         OnPropertyChanged(nameof(AvailableProjects));
         _ = ReadProjectIdentityAsync(project);
@@ -1247,12 +1268,11 @@ public sealed partial class MainWindowViewModel
             ScheduleThreadSnoozeExpiry();
         }
 
-        if (threads.Count == 0 && !IsStaticPreview)
+        if (threads.Count == 0 && !IsStaticPreview && sqlite is null)
         {
             var selection = CurrentSelection() ?? new ModelSelection("", ProviderDriverKind.Codex, "", "");
             var directory = new DirectoryInfo(Environment.CurrentDirectory);
             var name = directory.Name;
-            sqlite?.WriteSetting("project.location:default-workspace", directory.FullName);
             threads = [_engine.CreateThread("default-workspace", name, "新会话", selection, DefaultRuntimeMode)];
         }
 
@@ -1271,7 +1291,7 @@ public sealed partial class MainWindowViewModel
                 if (!Projects.Any(project => project.Id == id))
                     AddProjectOption(id, ProjectNameFromLocation(location), "local", location);
         }
-        if (Projects.Count == 0 && !IsStaticPreview)
+        if (Projects.Count == 0 && !IsStaticPreview && sqlite is null)
             Projects.Add(new ProjectOption("libercode", "LiberCode", "local", Environment.CurrentDirectory));
         RefreshSidebarTagMembership();
         var startupThreads = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
@@ -1285,13 +1305,22 @@ public sealed partial class MainWindowViewModel
             ?? (startupScope.Length == 0 ? null : startupThreads.FirstOrDefault(thread =>
                 startupScope.Contains(thread.ProjectId, StringComparer.Ordinal) && _delegations.FindByChild(thread.ThreadId) is null))
             ?? startupThreads.FirstOrDefault();
-        Settings.SelectedProject = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
+        if (sqlite is not null && !IsStaticPreview && threads.Count == 0)
+        {
+            // A fresh desktop has no checkout and no thread yet. Never create
+            // a session or give the provider the process working directory.
+            var project = PreferredNewThreadProject();
+            if (project?.IsRemote != true) _ = OpenConversationStartForAsync(project);
+        }
+        Settings.SelectedProject = AvailableProjects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId)
+            ?? AvailableProjects.FirstOrDefault();
         Settings.LanguageChanged += RefreshLanguage;
         UpdateThreadRows();
     }
 
     private void RefreshLanguage()
     {
+        RefreshConversationStart();
         RefreshTimelineWorkspaceForThread();
         UpdateThreadRows(refreshLabels: true);
         RefreshPicker();

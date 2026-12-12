@@ -1118,7 +1118,7 @@ public sealed partial class MainWindowViewModel
         ProjectComposerDraftSnapshot? starterDraft = null;
         if (ActiveThread is null)
         {
-            if ((DraftProject is { IsArchived: false } draftProject ? draftProject : AvailableProjects.FirstOrDefault()) is not { } project)
+            if (DraftProject is not { IsArchived: false } project || !Projects.Contains(project))
             {
                 OpenAddProject();
                 return;

@@ -3,6 +3,34 @@
              xmlns:local="using:LiberCode.Controls" xmlns:vm="using:LiberCode.ViewModels" xmlns:views="using:LiberCode.Views"
              x:Class="LiberCode.Views.Composer" x:DataType="vm:MainWindowViewModel">
     <UserControl.Styles>
+        <Style Selector="Grid.composerFrame">
+            <Setter Property="Margin" Value="40,0,26,20" />
+            <Setter Property="MaxWidth" Value="736" />
+        </Style>
+        <Style Selector="Grid.composerFrame.startPage">
+            <Setter Property="Margin" Value="20,0,20,28" />
+            <Setter Property="MaxWidth" Value="784" />
+        </Style>
+        <Style Selector="Button.draftHero">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Padding" Value="4,1" />
+            <Setter Property="FontSize" Value="30" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.draftHero ContentPresenter TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Button.draftSubheading">
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
         <Style Selector="Border.composerDrawer">
             <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ComposerBorderBrush}" />
@@ -71,8 +99,18 @@
             <Setter Property="Opacity" Value="0.85" />
         </Style>
     </UserControl.Styles>
-    <Grid Margin="40,0,26,20" MaxWidth="736">
+    <Grid Classes="composerFrame" Classes.startPage="{Binding IsProjectDraftOpen}">
       <StackPanel Spacing="6">
+        <StackPanel x:Name="DraftHero" IsVisible="{Binding IsProjectDraftOpen}" Spacing="6" Margin="0,0,0,11">
+            <Button x:Name="DraftProjectTrigger" Classes="ghost draftHero" IsVisible="{Binding IsNamedProjectDraft}"
+                    Content="{Binding DraftHeading}" Click="OpenDraftProjectPicker" ToolTip.Tip="{Binding DraftProject?.Location}" />
+            <TextBlock x:Name="ScratchHeading" IsVisible="{Binding IsScratchDraft}" HorizontalAlignment="Center"
+                       Text="{local:UiString '要做些什么？'}" FontSize="30" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+            <Button x:Name="StartScratchButton" Classes="ghost draftSubheading" IsVisible="{Binding CanStartScratch}"
+                    Content="{local:UiString '或不使用项目开始'}" Click="StartScratch" />
+            <Button x:Name="ScratchProjectTrigger" Classes="ghost draftSubheading" IsVisible="{Binding IsScratchDraft}"
+                    Content="{local:UiString '无项目'}" Click="OpenDraftProjectPicker" />
+        </StackPanel>
         <Border IsVisible="{Binding HasQueuedPrompts}" MinHeight="44" CornerRadius="9"
                 Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1">
             <StackPanel Margin="0,0,0,0" Spacing="0">
@@ -306,28 +344,6 @@
                     </Grid>
                 </Border>
                 <StackPanel Margin="7,11,8,8" Spacing="4">
-                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4"
-                                IsVisible="{Binding IsProjectDraftOpen}" ToolTip.Tip="{Binding DraftProject?.Location}">
-                        <local:ProjectBadge Appearance="{Binding DraftProject?.Icon}" Width="14" Height="14" />
-                        <TextBlock Text="{Binding DraftProject?.Name}" Classes="muted" FontSize="12"
-                                   TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                    <Panel IsVisible="{Binding IsProjectDraftOpen}">
-                        <views:WorktreeDraftPanel DataContext="{Binding ComposerWorktreeOptions}" />
-                    </Panel>
-                    <StackPanel Orientation="Horizontal" Spacing="5" IsVisible="{Binding IsProjectDraftOpen}">
-                        <ComboBox Classes="compact" ItemsSource="{Binding AvailableProjects}"
-                                  SelectedItem="{Binding DraftMoveDestination, Mode=TwoWay}"
-                                  PlaceholderText="{local:UiString '选择目标项目'}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ProjectOption">
-                                    <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding Location}" />
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
-                        <Button Classes="ghost" Content="{local:UiString '移动草稿'}"
-                                Command="{Binding MoveProjectComposerDraftCommand}" CommandParameter="{Binding DraftMoveDestination}" />
-                    </StackPanel>
                     <ScrollViewer MaxHeight="162" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Attachments}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -521,6 +537,45 @@
                 </StackPanel>
             </StackPanel>
         </Border>
+        <Grid IsVisible="{Binding IsProjectDraftOpen}" Margin="8,6,8,0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+            <Button x:Name="DraftWorkspaceButton" Classes="ghost" HorizontalAlignment="Left" Padding="7,3"
+                    IsVisible="{Binding !!ComposerWorktreeOptions}" AutomationProperties.Name="{local:UiString '会话工作区'}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <local:SymbolIcon Classes="icon xs" IconKey="FolderIcon" />
+                    <TextBlock FontSize="12" Classes="muted" IsVisible="{Binding !ComposerWorktreeOptions.UsesWorktree}"
+                               Text="{local:UiString '当前工作副本'}" />
+                    <TextBlock FontSize="12" Classes="muted" IsVisible="{Binding ComposerWorktreeOptions.UsesWorktree}"
+                               Text="{local:UiString '独立工作树'}" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft">
+                        <ScrollViewer MaxHeight="340" Width="330">
+                            <views:WorktreeDraftPanel DataContext="{Binding ComposerWorktreeOptions}" />
+                        </ScrollViewer>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <Button Grid.Column="1" x:Name="DraftBranchButton" Classes="ghost" Padding="7,3" MaxWidth="148"
+                    Click="OpenDraftBranchDetails">
+                <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                        <Binding Path="IsNamedProjectDraft" />
+                        <Binding Path="IsDetailsGitAvailable" />
+                    </MultiBinding>
+                </Button.IsVisible>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                    <local:SymbolIcon Classes="icon xs" IconKey="BranchIcon" />
+                    <TextBlock Grid.Column="1" Text="{Binding DetailsBranchDisplay}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                </Grid>
+            </Button>
+            <Button Grid.Column="2" x:Name="DraftPermissionButton" Classes="ghost" Padding="7,3"
+                    Click="OpenDraftPermissions" AutomationProperties.Name="{local:UiString '权限模式'}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <local:SymbolIcon Classes="icon xs" IconKey="{Binding ActiveRuntimeModeIcon}" />
+                    <TextBlock Text="{Binding ActiveRuntimeModeLabel}" Classes="muted" FontSize="12" />
+                </StackPanel>
+            </Button>
+        </Grid>
         </StackPanel>
       </StackPanel>
         <Popup PlacementTarget="{Binding #InputCard}" Placement="TopEdgeAlignedLeft"

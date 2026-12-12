@@ -2279,3 +2279,10 @@ Mermaid 图表	Mermaid diagram
 显示 Mermaid 源码	Show Mermaid source
 显示渲染后的图表	Show rendered diagram
 此图表语法暂不支持，仅显示源码。	This diagram syntax is not supported. Showing source only.
+要在 {0} 中构建什么？	What should we build in {0}?
+要做些什么？	What should we work on?
+或不使用项目开始	or start without a project
+无项目	No project
+当前工作副本	Current checkout
+更多新建选项…	More conversation options…
+无法打开本地工作区，原草稿已保留。	Could not open the local workspace. Your draft was preserved.

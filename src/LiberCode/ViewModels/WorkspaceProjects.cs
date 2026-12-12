@@ -12,7 +12,7 @@ public sealed partial class MainWindowViewModel
     private readonly Dictionary<(string Project, string? Thread, string Action, string? ProjectRun), (TerminalTab Terminal, bool StopOnSettle)>
         _projectActionTerminals = [];
     private readonly Dictionary<TerminalTab, (ProjectActionRoute Route, ProjectAction Action)> _activeLifecycleActions = [];
-    public IReadOnlyList<ProjectOption> AvailableProjects => Projects.Where(project => !project.IsArchived)
+    public IReadOnlyList<ProjectOption> AvailableProjects => Projects.Where(project => !project.IsArchived && project.Id != ScratchProjectId)
         .OrderByDescending(project => project.Configuration.Pinned).ToArray();
 
     private ProjectConfiguration? LocalCheckoutSettings(string directory) =>
@@ -93,7 +93,11 @@ public sealed partial class MainWindowViewModel
         if (before.Archived != configuration.Archived) Settings.RefreshCheckoutScopeTargets();
         if (configuration.Archived && CurrentProject is { IsArchived: true })
         {
-            if (DraftProject?.IsArchived == true) DraftProject = null;
+            if (DraftProject?.IsArchived == true)
+            {
+                if (ActiveThread is null) RestoreComposerDraft(ProjectDraftId, null);
+                DraftProject = null;
+            }
             if (ActiveThread is not null)
                 ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
                     Projects.Any(candidate => candidate.Id == thread.ProjectId && !candidate.IsArchived));
@@ -558,7 +562,12 @@ public sealed partial class MainWindowViewModel
                 chosenBranch == options?.BaseBranchOverride &&
                 ((chosenRepositories is null && options?.SelectedRepositories is null) ||
                  (chosenRepositories is not null && options?.SelectedRepositories?.SetEquals(chosenRepositories) == true));
-            if (moved)
+            if (project.Id == ScratchProjectId)
+            {
+                if (!IsOwnedScratchProject(project) || !MovedDraftStillOwned()) return null;
+                worktree = null;
+            }
+            else if (moved)
             {
                 var useWorktree = options!.WorkspaceOverride ?? await ResolveMovedDraftWorkspaceAsync(project);
                 if (!MovedDraftStillOwned()) return null;
@@ -588,6 +597,7 @@ public sealed partial class MainWindowViewModel
                 if (_hostLifetime.IsCancellationRequested || !Projects.Contains(project) || project.IsArchived) return null;
             }
             if (moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
+            if (project.Id == ScratchProjectId && (!IsOwnedScratchProject(project) || !MovedDraftStillOwned())) return null;
             var created = _engine.CreateThread(project.Id, project.Name, TitleFromPrompt(prompt), selection, mode);
             if (interaction == InteractionMode.Plan)
                 created = _engine.SetInteractionMode(created.ThreadId, interaction);

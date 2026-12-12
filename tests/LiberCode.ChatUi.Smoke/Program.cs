@@ -737,6 +737,16 @@ if (only == "native-file-menu-presentation")
     ChatControlChecks.T3NativeFileMenuPresentation();
     return 0;
 }
+if (only == "native-conversation-start-cold")
+{
+    ChatControlChecks.NativeConversationStartCold();
+    return 0;
+}
+if (only == "native-conversation-start")
+{
+    ChatControlChecks.NativeConversationStart();
+    return 0;
+}
 if (only == "native-palette-new-thread")
 {
     ChatControlChecks.NativePaletteNewThread();

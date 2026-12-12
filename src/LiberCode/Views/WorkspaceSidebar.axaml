@@ -301,7 +301,7 @@
                 <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="{local:UiString '添加项目'}" AutomationProperties.Name="{local:UiString '添加项目'}" Command="{Binding OpenAddProjectCommand}">
                     <local:SymbolIcon Classes="icon" IconKey="FolderIcon" />
                 </Button>
-                <Button Grid.Column="3" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" Command="{Binding OpenNewThreadCommand}">
+                <Button Grid.Column="3" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" x:Name="NewConversationButton" Command="{Binding OpenConversationStartCommand}">
                     <local:SymbolIcon Classes="icon" IconKey="ComposeIcon" />
                 </Button>
             </Grid>

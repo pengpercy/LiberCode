@@ -69,7 +69,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isPreviousAgentsOpen;
 
-    public string ConversationTitle => UiText.T(ActiveThread?.Title ?? "新会话");
+    public string ConversationTitle => UiText.T(ActiveThread?.Title ?? (IsProjectDraftOpen ? "新建会话" : "新会话"));
 
     public bool CanSteer => ActiveThread is { Status: ThreadStatus.Running } thread && !IsActiveThreadSettling &&
         (IsStaticPreview || IsConfirmedNativeSteerAvailable(thread.ThreadId));
@@ -296,6 +296,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
+        RefreshConversationStart();
         OnPropertyChanged(nameof(HasNativeThreadStash));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
