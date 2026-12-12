@@ -1364,6 +1364,11 @@ if (only == "native-terminal-paste-order")
     ChatControlChecks.TerminalPasteOrder();
     return 0;
 }
+if (only == "native-terminal-word-navigation")
+{
+    ChatControlChecks.NativeTerminalWordNavigation();
+    return 0;
+}
 if (only == "native-terminal-control-nul")
 {
     ChatControlChecks.TerminalControlNul();
