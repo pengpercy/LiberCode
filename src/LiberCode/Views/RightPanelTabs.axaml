@@ -527,6 +527,12 @@
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
+                                <Button Name="ReloadInspectorText" Classes="ghost tool" Width="24" Height="24"
+                                        ToolTip.Tip="{local:UiString '从磁盘重新加载'}" AutomationProperties.Name="{local:UiString '从磁盘重新加载'}"
+                                        Command="{Binding ReloadInspectorTextFromDiskCommand}" IsVisible="{Binding IsInspectorTextEditing}"
+                                        IsEnabled="{Binding CanReloadInspectorText}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="RefreshIcon" />
+                                </Button>
                                 <Button Name="SaveInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '保存'}" Command="{Binding SaveInspectorTextCommand}"
                                         IsVisible="{Binding IsInspectorTextEditing}" IsEnabled="{Binding !IsSavingInspectorText}" />

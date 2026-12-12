@@ -26,11 +26,13 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
     private bool _canEditInspectorText;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit), nameof(CanReloadInspectorText))]
     private bool _isInspectorTextEditing;
-    [ObservableProperty] private bool _isSavingInspectorText;
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanReloadInspectorText))]
+    private bool _isSavingInspectorText;
     [ObservableProperty] private bool _isInspectorTextWriteLocked;
-    [ObservableProperty] private string _inspectorTextDraft = "";
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanReloadInspectorText))]
+    private string _inspectorTextDraft = "";
     [ObservableProperty] private string _inspectorTextSaveStatus = "";
     [ObservableProperty] private bool _hasInspectorTextSaveFailure;
 
@@ -89,7 +91,11 @@ public sealed partial class MainWindowViewModel
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
     }
 
-    partial void OnInspectorTextDraftChanged(string value) => ScheduleInspectorTextAutosave();
+    partial void OnInspectorTextDraftChanged(string value)
+    {
+        _inspectorTextInputRevision++;
+        ScheduleInspectorTextAutosave();
+    }
 
     private void ScheduleInspectorTextAutosave()
     {
@@ -357,6 +363,7 @@ public sealed partial class MainWindowViewModel
         }
         _inspectorEditKey = null;
         _inspectorEditSnapshot = null;
+        _inspectorTextReloadRequest = null;
         _inspectorTextWriteReceipt = null;
         HasInspectorTextSaveFailure = false;
         var cancellation = _inspectorEditCancellation;

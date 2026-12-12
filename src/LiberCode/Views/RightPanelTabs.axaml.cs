@@ -120,6 +120,7 @@ public partial class RightPanelTabs : UserControl
             DiffCompareTargetButton.Flyout is { IsOpen: true } stale)
             stale.Hide();
 
+        ObserveInspectorEditUndo(args.PropertyName);
         if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
         ObserveInspectorSourceViewport(args.PropertyName);
         if (args.PropertyName is not (nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsFilesTab)) ||

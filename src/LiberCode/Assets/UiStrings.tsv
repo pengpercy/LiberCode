@@ -1307,6 +1307,9 @@ ACP v2 预览	ACP v2 Preview
 附件文件已丢失	Attachment file is missing
 附件不在此设备	Attachment is not on this device
 附件不可用	Attachment unavailable
+从磁盘重新加载	Reload from disk
+无法重新读取此文件。	Could not reload this file.
+已从磁盘重新加载。	Reloaded from disk.
 预览 SVG	Preview SVG
 重新读取附件	Try again
 未能保存本机草稿；当前输入已保留，未覆盖已保存草稿。	Could not save the local draft. Your input was kept and the saved draft was not overwritten.
