@@ -815,7 +815,7 @@ d54fc28e3592cef5	apps/web/src/components/chat/timelineViewport.test.ts	15	partia
 efc63a0d69a75e9f	apps/web/src/components/chat/timelineViewport.test.ts	21	partial_verified	T3TimelineViewportStateBoundaryTests	原生刷新访问令牌并丢弃旧位置，非网页 mounted 身份。
 6eb14017b6eea9fa	apps/web/src/components/chat/timelineViewport.test.ts	32	partial_verified	T3TimelineViewportStateBoundaryTests	重复导航维持原生自由滚动和同一访问，本机没有浏览器 atEnd 身份。
 ff7c1ea5ac7e0568	apps/web/src/components/chat/timelineViewport.test.ts	37	partial_verified	MessagesTimeline.axaml.cs	原生跟随末尾模式在布局增长时保持末尾，但并非同一浏览器 end-band 事件。
-d8ce479f8be4ba6e	apps/web/src/components/chat/timelineViewport.test.ts	41	gap_confirmed	-	原生用户到达末尾即恢复跟随，不要求先离开尾部状态两阶段。
+d8ce479f8be4ba6e	apps/web/src/components/chat/timelineViewport.test.ts	41	verified	native-timeline-follow-rearm	原生时间线在底部主动退出自动跟随后，仍留在底部的滚动不立即恢复；真实离开并返回才重新跟随，显式跳到最新不受影响。
 1c98899db9134b7b	apps/web/src/components/chat/timelineViewport.test.ts	55	partial_verified	native-timeline-wheel-routing	原生仅在该方向有余量时交给滚动容器，不实现网页输入类别分类。
 bf41fc9cbd65e892	apps/web/src/components/chat/timelineViewport.test.ts	64	partial_verified	native-timeline-viewport-input	原生区分空白和滚动条；未覆盖网页 PageDown、触摸与点击矩阵。
 8fc9cb8987fcb790	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	57	partial_verified	LiveWorkDisclosure; native-turn-detail-caption	原生有合成阶段标题和礼貌播报标记，未实现 T3 对各步骤的语音命名。

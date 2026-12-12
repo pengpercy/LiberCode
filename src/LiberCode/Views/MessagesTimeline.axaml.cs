@@ -1023,7 +1023,7 @@ public partial class MessagesTimeline : UserControl
         if (args.Delta.Y != Math.Truncate(args.Delta.Y) || DesktopWindowChrome.PrefersReducedMotion())
         {
             if (args.Delta.Y < 0 && _follow.Mode != TimelineFollowMode.AnchoringNewTurn && IsAtLogicalEnd())
-                _follow.FollowEnd();
+                _follow.UserOffsetChanged(atEnd: true);
             else
                 ReleaseForNavigation();
             return;
@@ -1080,7 +1080,8 @@ public partial class MessagesTimeline : UserControl
         var target = Math.Clamp((_inputScrollTarget ?? MessageScroll.Offset.Y) + delta, 0, MessageScroll.ScrollBarMaximum.Y);
         if (target == MessageScroll.Offset.Y && !_scrollAnimating && _jumpIndex is null)
         {
-            if (delta > 0 && _follow.Mode != TimelineFollowMode.AnchoringNewTurn && IsAtLogicalEnd()) _follow.FollowEnd();
+            if (delta > 0 && _follow.Mode != TimelineFollowMode.AnchoringNewTurn && IsAtLogicalEnd())
+                _follow.UserOffsetChanged(atEnd: true);
             return false;
         }
         ReleaseForNavigation();
@@ -1242,7 +1243,7 @@ public partial class MessagesTimeline : UserControl
     {
         CancelFindNavigation();
         CancelScroll();
-        _follow.Navigate();
+        _follow.Navigate(atEnd: IsAtLogicalEnd());
         _lastUserNavigation = Stopwatch.GetTimestamp();
         ResetAnchor();
     }

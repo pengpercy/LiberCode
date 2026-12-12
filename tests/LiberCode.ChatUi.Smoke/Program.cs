@@ -959,6 +959,11 @@ if (only == "composer-page-boundary")
     ChatControlChecks.ComposerPageBoundary();
     return 0;
 }
+if (only == "native-timeline-follow-rearm")
+{
+    ChatControlChecks.T3NativeTimelineFollowRearm();
+    return 0;
+}
 if (only == "native-timeline-viewport-input")
 {
     ChatControlChecks.T3NativeTimelineViewportInput();
