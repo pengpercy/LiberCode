@@ -3093,7 +3093,7 @@ ec58059898004463	packages/shared/src/projectSettings.test.ts	24	gap_confirmed		�
 8fd42b06f8aa4213	packages/shared/src/projectSettings.test.ts	37	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	本机按字段保存和项目隔离，没有 T3 source schema 或自动 pull 聚合。
 9fcc2b28d3d2a949	packages/shared/src/projectSettings.test.ts	55	gap_confirmed		没有 T3 服务端聚合迁移。
 4d632efed3f4ef61	packages/shared/src/projectSettings.test.ts	88	gap_confirmed		不可用原生模型优先选仍可用实例，本机不使用 T3 环境默认模型契约。
-661bb4c5ac721cc6	packages/shared/src/projectSettings.test.ts	105	gap_confirmed		未验证 T3 显隐模型跨实例默认矩阵。
+661bb4c5ac721cc6	packages/shared/src/projectSettings.test.ts	105	partial_verified	ChatControlChecks.NativeHiddenProjectModel	原生新建同一本机项目草稿时不挑已隐藏的隐式项目默认模型，保留仍可用的当前选择，可见项目默认仍生效。非跨环境矩阵。
 af8d88fc6761fa84	packages/shared/src/projectSettings.test.ts	129	gap_confirmed		原生标题从用户提示提取，不走 T3 文本生成实例重选。
 d5267fe140946d01	packages/shared/src/projectSettings.test.ts	148	partial_verified	ProjectSettingsTests; ChatControlChecks.ProjectWorkspaceDefaults	本机项目覆盖、显式设备设置、文件、内建默认依次；原生额外工作区覆盖，未返回来源枚举。
 a5d2ab5e25738f7d	packages/shared/src/projectSettings.test.ts	210	gap_confirmed		没有 T3 newProjectsRoot 与第一条会话例外。

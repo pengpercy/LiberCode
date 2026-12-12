@@ -180,12 +180,17 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
-    private void ApplyProjectDefaultModel(ModelSelection? selection)
+    private void ApplyProjectDefaultModel(ModelSelection? projectDefault, ModelSelection? movedDraft = null)
     {
+        var selection = movedDraft ?? projectDefault;
         if (selection is not null &&
             ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == selection.InstanceId) is { } provider &&
             HasUsablePickerModels(provider) && FindPickerModel(provider, selection.ModelId) is { } model)
         {
+            // An implicit local default must not replace the current choice with
+            // a hidden model. A moved draft owns its explicit selection.
+            if (movedDraft is null && CurrentProject is { IsRemote: false } &&
+                IsProviderModelHidden(provider.InstanceId, model.Id)) return;
             SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
         }
         else if (CurrentProject is { IsRemote: true } project && SelectedProvider?.Configuration?.RemoteHost != project.Configuration.RemoteHost)

@@ -975,6 +975,11 @@ if (only == "native-thread-pr-indicator")
     ChatControlChecks.T3ThreadPullRequestIndicator();
     return 0;
 }
+if (only == "native-hidden-project-model")
+{
+    ChatControlChecks.NativeHiddenProjectModel();
+    return 0;
+}
 if (only == "native-catalog-selection-boundary")
 {
     ChatControlChecks.T3NativeCatalogSelectionBoundary();
