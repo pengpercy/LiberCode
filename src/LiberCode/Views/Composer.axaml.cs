@@ -127,6 +127,13 @@ public partial class Composer : UserControl
         // Avalonia's native IME forwards processed keys to the platform only
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
+
+        if (!workspace.IsComposerMenuOpen && args.Key == Key.Back && args.KeyModifiers == KeyModifiers.None &&
+            TryExitCodeFence())
+        {
+            args.Handled = true;
+            return;
+        }
         if (TryToggleItalicTyping(workspace, args))
         {
             args.Handled = true;
