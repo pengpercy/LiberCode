@@ -593,16 +593,28 @@
                                     <Panel IsVisible="{Binding !IsInspectorPdfSelected}">
                                         <Panel IsVisible="{Binding !IsInspectorTextEditing}">
                                         <StackPanel IsVisible="{Binding HasInspectorArchive}" Margin="10,8" Spacing="8">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button x:Name="InspectorArchiveParent" Classes="ghost tool" Height="24"
+                                                        Content="{local:UiString '上一级目录'}" AutomationProperties.Name="{local:UiString '上一级目录'}"
+                                                        Command="{Binding BrowseInspectorArchiveParentCommand}" IsEnabled="{Binding CanBrowseInspectorArchiveParent}" />
+                                                <Button x:Name="InspectorArchiveBack" Classes="ghost tool" Height="24"
+                                                        Content="{local:UiString '返回归档'}" AutomationProperties.Name="{local:UiString '返回归档'}"
+                                                        Command="{Binding BackToInspectorArchiveCommand}" IsVisible="{Binding !!SelectedInspectorArchiveEntry}" />
+                                            </StackPanel>
                                             <ListBox x:Name="InspectorArchiveMembers" MaxHeight="296"
-                                                     ItemsSource="{Binding InspectorArchive.Entries}"
-                                                     SelectedItem="{Binding SelectedInspectorArchiveEntry, Mode=TwoWay}"
+                                                     ItemsSource="{Binding InspectorArchiveRows}"
+                                                     SelectedItem="{Binding SelectedInspectorArchiveRow, Mode=TwoWay}"
                                                      AutomationProperties.Name="{local:UiString '归档条目'}">
-                                                <ListBox.ItemTemplate><DataTemplate x:DataType="preview:LocalArchiveEntry">
-                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                                        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Size}" />
-                                                        <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Modified}" />
-                                                    </Grid>
+                                                <ListBox.ItemTemplate><DataTemplate x:DataType="preview:LocalArchiveBrowserRow">
+                                                    <Button Classes="ghost archive-member-open" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenInspectorArchiveRowCommand}"
+                                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Path}">
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                            <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Size}" />
+                                                            <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Modified}" />
+                                                        </Grid>
+                                                    </Button>
                                                 </DataTemplate></ListBox.ItemTemplate>
                                             </ListBox>
                                             <TextBlock x:Name="InspectorArchiveEntryStatus" Text="{Binding InspectorArchiveEntryStatus}" TextWrapping="Wrap" />

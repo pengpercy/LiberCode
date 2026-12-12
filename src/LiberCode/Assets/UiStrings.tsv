@@ -2039,6 +2039,7 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 GitLab 请求过于频繁。请至少等 {0} 秒后重试。	GitLab is receiving too many requests. Wait at least {0} seconds before retrying.
 GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab did not accept authentication. Retry with a valid read-only token.
 归档条目	Archive entries
+返回归档	Back to archive
 归档条目过大，无法预览。	Archive entry is too large to preview.
 归档条目无法预览。	Archive entry cannot be previewed.
 空归档条目。	Empty archive entry.

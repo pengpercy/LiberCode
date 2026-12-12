@@ -1,3 +1,4 @@
+using System.Text;
 using System.Runtime.InteropServices;
 using LiberCode.Core.Preview;
 using LiberCode.TestFixtures;
@@ -7,6 +8,23 @@ namespace LiberCode.Core.Tests;
 
 public sealed class LocalArchivePreviewTests
 {
+    [Fact]
+    public void BrowserGroupsDisplayAliasesWithoutRebindingExactMemberBytes()
+    {
+        var archive = LocalArchivePreview.Open("paths.tar", LocalTarFixture.NormalizedPaths());
+        var folder = Assert.Single(LocalArchiveNavigation.ReadChildren(archive, ""));
+        Assert.True(folder.IsDirectory);
+        Assert.Equal("a", folder.Path);
+        var members = LocalArchiveNavigation.ReadChildren(archive, folder.FolderKey!);
+        Assert.Equal(new[] { "dot.txt", "hello.txt", "hello.txt" }, members.Select(row => row.Path));
+        Assert.Equal(new[] { "./a/./dot.txt", "/a//hello.txt", "a/hello.txt" }, members.Select(row => row.Entry!.Path));
+        for (var index = 0; index < members.Count; index++)
+        {
+            Assert.Equal(LocalArchiveEntryResult.Available, archive.ReadEntry(members[index].Entry!.Path, out var bytes));
+            Assert.Equal(new[] { "dot hello", "nested hello", "plain hello" }[index], Encoding.UTF8.GetString(bytes.Span));
+        }
+    }
+
     [Fact]
     public void OnlyPreviewableTarMembersExposeBytesWithoutCopyingTheSnapshot()
     {

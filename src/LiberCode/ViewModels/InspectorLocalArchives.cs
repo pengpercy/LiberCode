@@ -1,5 +1,6 @@
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Preview;
 
 namespace LiberCode.ViewModels;
@@ -13,12 +14,52 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _inspectorArchiveEntryText = "";
     [ObservableProperty] private string _inspectorArchiveEntryStatus = "";
     public bool HasInspectorArchive => InspectorArchive is not null;
+    private string _inspectorArchiveFolder = "";
+    [ObservableProperty] private IReadOnlyList<LocalArchiveBrowserRow> _inspectorArchiveRows = [];
+    [ObservableProperty] private LocalArchiveBrowserRow? _selectedInspectorArchiveRow;
+    public bool CanBrowseInspectorArchiveParent => _inspectorArchiveFolder.Length > 0;
+
+    partial void OnSelectedInspectorArchiveRowChanged(LocalArchiveBrowserRow? value)
+    {
+        if (value is null || InspectorArchiveRows.Any(row => ReferenceEquals(row, value)))
+            SelectedInspectorArchiveEntry = value?.Entry;
+    }
+
+    [RelayCommand]
+    private void OpenInspectorArchiveRow(LocalArchiveBrowserRow? row)
+    {
+        if (row is null || !InspectorArchiveRows.Any(candidate => ReferenceEquals(candidate, row))) return;
+        if (row.FolderKey is { } key) SetInspectorArchiveFolder(key);
+        else SelectedInspectorArchiveRow = row;
+    }
+
+    [RelayCommand]
+    private void BrowseInspectorArchiveParent()
+    {
+        if (!CanBrowseInspectorArchiveParent) return;
+        var slash = _inspectorArchiveFolder.LastIndexOf('/');
+        SetInspectorArchiveFolder(slash < 0 ? "" : _inspectorArchiveFolder[..slash]);
+    }
+
+    [RelayCommand]
+    private void BackToInspectorArchive() => SelectedInspectorArchiveRow = null;
+
+    private void SetInspectorArchiveFolder(string key)
+    {
+        SelectedInspectorArchiveRow = null;
+        SelectedInspectorArchiveEntry = null;
+        _inspectorArchiveFolder = key;
+        InspectorArchiveRows = InspectorArchive is { } archive ? LocalArchiveNavigation.ReadChildren(archive, key) : [];
+        OnPropertyChanged(nameof(CanBrowseInspectorArchiveParent));
+    }
+
 
     private void SetInspectorArchive(LocalArchivePreview? value)
     {
         SelectedInspectorArchiveEntry = null;
         InspectorArchiveEntryText = InspectorArchiveEntryStatus = "";
         InspectorArchive = value;
+        SetInspectorArchiveFolder("");
     }
 
     partial void OnSelectedInspectorArchiveEntryChanged(LocalArchiveEntry? value)

@@ -577,6 +577,11 @@ if (only == "native-draft-svg-retry")
     ChatControlChecks.NativeDraftSvgRetry();
     return 0;
 }
+if (only == "native-archive-normalized-paths")
+{
+    ChatControlChecks.NativeArchiveNormalizedPaths();
+    return 0;
+}
 if (only == "native-sqlite-attachment-preview")
 {
     ChatControlChecks.NativeSqliteAttachmentPreview();
