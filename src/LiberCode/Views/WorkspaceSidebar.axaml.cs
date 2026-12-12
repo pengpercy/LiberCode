@@ -32,6 +32,7 @@ public partial class WorkspaceSidebar : UserControl
     private MainWindowViewModel? _routeWorkspace;
     private string? _routeActiveThreadId;
     private int _routeRevealRevision;
+    private string? _waitingForRouteRow;
     private int _selectionAnimation;
     private Rect? _selectionPosition;
     private readonly TranslateTransform _selectionOffset = new();
@@ -41,6 +42,8 @@ public partial class WorkspaceSidebar : UserControl
         InitializeComponent();
         InitializeHostPressure();
         InitializePassiveSidebarShift();
+        RecentThreadScroll.AddHandler(PointerWheelChangedEvent, (_, _) => CancelRouteReveal(), RoutingStrategies.Tunnel);
+        RecentThreadScroll.AddHandler(PointerPressedEvent, (_, _) => CancelRouteReveal(), RoutingStrategies.Tunnel);
         SelectionHighlight.RenderTransform = _selectionOffset;
         DataContextChanged += (_, _) =>
         {
@@ -119,7 +122,7 @@ public partial class WorkspaceSidebar : UserControl
     private void BindRouteReveal(MainWindowViewModel? workspace)
     {
         if (ReferenceEquals(_routeWorkspace, workspace)) return;
-        ++_routeRevealRevision;
+        CancelRouteReveal();
         if (_routeWorkspace is not null)
         {
             _routeWorkspace.PropertyChanged -= InvalidateRouteReveal;
@@ -140,26 +143,39 @@ public partial class WorkspaceSidebar : UserControl
             nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
             QueueSidebarShortcutBadgeRefresh();
         if (args.PropertyName == nameof(MainWindowViewModel.IsSearchingThreads))
-            ++_routeRevealRevision;
+            CancelRouteReveal();
         else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
             _routeWorkspace?.ActiveThread?.ThreadId != _routeActiveThreadId)
         {
             _routeActiveThreadId = _routeWorkspace?.ActiveThread?.ThreadId;
-            ++_routeRevealRevision;
+            CancelRouteReveal();
         }
+    }
+
+    private void CancelRouteReveal()
+    {
+        ++_routeRevealRevision;
+        _waitingForRouteRow = null;
     }
 
     private void QueueRouteReveal(string threadId)
     {
         if (_routeWorkspace is not { } workspace || workspace.IsSearchingThreads) return;
-        var revision = ++_routeRevealRevision;
+        CancelRouteReveal();
+        var revision = _routeRevealRevision;
         Dispatcher.UIThread.Post(() =>
         {
             if (revision != _routeRevealRevision || !ReferenceEquals(workspace, _routeWorkspace) ||
                 workspace.ActiveThread?.ThreadId != threadId || !RecentThreadScroll.IsEffectivelyVisible ||
-                RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport ||
-                FindSessionRow(viewport, threadId) is not { } row || row.Bounds.Height <= 0 ||
-                row.TranslatePoint(default, viewport) is not { } top || viewport.Bounds.Height <= 0) return;
+                RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport) return;
+            if (FindSessionRow(viewport, threadId) is not { } row)
+            {
+                // A committed route can precede its sidebar projection. Wait for
+                // that row's mount, not a timer or the next unrelated layout.
+                _waitingForRouteRow = threadId;
+                return;
+            }
+            if (row.Bounds.Height <= 0 || row.TranslatePoint(default, viewport) is not { } top || viewport.Bounds.Height <= 0) return;
             var delta = top.Y < 0 ? top.Y : Math.Max(0, top.Y + row.Bounds.Height - viewport.Bounds.Height);
             if (Math.Abs(delta) <= 0.5) return;
             var offset = RecentThreadScroll.Offset;
@@ -210,8 +226,10 @@ public partial class WorkspaceSidebar : UserControl
     {
         QueueSidebarShortcutBadgeRefresh();
 
-        if (sender is not Button { DataContext: ThreadRow row } button || button.Tag is true)
-            return;
+        if (sender is not Button { DataContext: ThreadRow row } button) return;
+        if (_waitingForRouteRow == row.Thread.ThreadId && row.IsSelected && RecentThreadScroll.IsVisualAncestorOf(button))
+            QueueRouteReveal(row.Thread.ThreadId);
+        if (button.Tag is true) return;
         button.Tag = true;
         SetupHover(button, row);
         button.ContextRequested += RequestMenu;

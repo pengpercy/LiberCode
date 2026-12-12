@@ -1369,6 +1369,11 @@ if (only == "native-update-no-offer")
     ChatControlChecks.T3NativeUpdateNoOffer();
     return 0;
 }
+if (only == "native-delayed-route-reveal")
+{
+    ChatControlChecks.NativeDelayedRouteReveal();
+    return 0;
+}
 if (only == "native-scoped-route-reveal")
 {
     ChatControlChecks.NativeScopedRouteReveal();
