@@ -1191,6 +1191,8 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.ToolCallCompleted:
                         model.ObserveLiveProviderOutput("正在执行工具…");
                         CaptureActivity(evt);
+                        if (selection.Driver == ProviderDriverKind.Muse && preparedWorkspace.Host is null)
+                            model.ObserveRecordedEdit(toolActivities, evt, directory);
                         break;
                 }
                 RefreshSideConversationPresentation(id);

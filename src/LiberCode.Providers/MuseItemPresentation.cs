@@ -36,7 +36,8 @@ public sealed partial class ProviderSetup
                 Arg(args, "new_string", "new_str", "newStr", "newText", "content"),
                 Arg(args, "diff", "patch", "diffStr"));
             return new(ProviderStreamEventKind.ToolCallCompleted, file, tool, detail ?? change.Patch, ActivityId: itemId,
-                Activity: ActivityKind.FileEdit, ToolFailed: failed, ChangedFiles: [file], NativeFileChange: change);
+                Activity: ActivityKind.FileEdit, ToolFailed: failed, ChangedFiles: [file],
+                NativeFileChange: nativeStatus == "completed" ? change : null);
         }
 
         return new(ProviderStreamEventKind.ToolCallCompleted, explanation is null ? tool : tool + ": " + explanation,

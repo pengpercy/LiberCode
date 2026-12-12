@@ -24,6 +24,11 @@ if (only == "native-sidebar-passive-shift")
     ChatControlChecks.NativeSidebarPassiveShift();
     return 0;
 }
+if (only == "native-recorded-edit-diff")
+{
+    ChatControlChecks.NativeRecordedEditDiff();
+    return 0;
+}
 if (only == "native-mermaid-attachment-preview")
 {
     ChatControlChecks.NativeMermaidAttachmentPreview();

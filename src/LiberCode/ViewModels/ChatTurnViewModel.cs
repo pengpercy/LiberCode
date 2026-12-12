@@ -29,6 +29,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         Revision++;
         if (itemChanged)
         {
+            ShowRecordedEdit(null);
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
                          nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
@@ -100,9 +101,9 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
         : IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
     public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
-    public bool HasDiff => Item.AddedLines is not null || Item.RemovedLines is not null;
-    public string Added => $"+{Item.AddedLines ?? 0}";
-    public string Removed => $"-{Item.RemovedLines ?? 0}";
+    public bool HasDiff => HasRecordedEdit || Item.AddedLines is not null || Item.RemovedLines is not null;
+    public string Added => $"+{_recordedEdit?.Added ?? Item.AddedLines ?? 0}";
+    public string Removed => $"-{_recordedEdit?.Removed ?? Item.RemovedLines ?? 0}";
     public bool IsCommand => Item.Kind == ActivityKind.Command;
     public bool IsReasoning => Item.Kind == ActivityKind.Reasoning;
     public bool IsProviderPlan => Item.Kind == ActivityKind.Plan;
@@ -151,6 +152,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(RowLabel));
         OnPropertyChanged(nameof(Detail));
+        OnPropertyChanged(nameof(RecordedEditLabel));
     }
 
     [RelayCommand]
