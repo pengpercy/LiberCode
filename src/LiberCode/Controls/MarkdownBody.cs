@@ -198,6 +198,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     // Only the local Files editor provides an owner-bound mutation for a complete draft.
     internal Func<int, bool, bool>? EditLocalTask { get; init; }
+    internal Func<string, Image?>? LocalImageSlot { get; init; }
     internal bool ReadOnlyLocalTasks { get; init; }
 
     internal int CountFindOccurrences()
@@ -430,7 +431,14 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
             {
-                body.Children.Add(InertAttachment ? InlineText(imageAlt, [], inert: true) : BuildImageCard(imageAlt, imageTarget));
+                if (!InertAttachment) body.Children.Add(BuildImageCard(imageAlt, imageTarget));
+                else
+                {
+                    // Keep the selectable/searchable caption even when the Files preview can show a raster.
+                    var caption = InlineText(imageAlt, [], inert: true);
+                    body.Children.Add(LocalImageSlot?.Invoke(imageTarget) is { } thumbnail
+                        ? new StackPanel { Children = { thumbnail, caption } } : caption);
+                }
                 lineIndex++;
             }
             else

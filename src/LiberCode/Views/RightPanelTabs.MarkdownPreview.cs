@@ -32,12 +32,73 @@ public partial class RightPanelTabs
             CloseReadOnlyMarkdown();
         InspectorMarkdownHost.IsVisible = preview && !large;
         InspectorMarkdownHost.Child = preview && !large && workspace is not null
-            ? new MarkdownBody
+            ? CreateLocalMarkdownBody(workspace) : null;
+    }
+
+    private static MarkdownBody CreateLocalMarkdownBody(MainWindowViewModel workspace)
+    {
+        var read = workspace.CaptureMarkdownImageReader();
+        var slots = new List<(string Target, Image View)>();
+        Image? Reserve(string target)
+        {
+            if (read is null || slots.Count >= 8) return null;
+            var view = new Image
             {
-                InertAttachment = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
-                SourceText = workspace.InspectorTextDraft
+                IsVisible = false, IsHitTestVisible = false, Stretch = Stretch.Uniform,
+                MaxWidth = 420, MaxHeight = 350, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left
+            };
+            slots.Add((target, view));
+            return view;
+        }
+
+        var body = new MarkdownBody
+        {
+            InertAttachment = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
+            LocalImageSlot = Reserve, SourceText = workspace.InspectorTextDraft
+        };
+        if (read is null || slots.Count == 0) return body;
+
+        // Serial reads bound the amount being decoded at once. No chat cache, file actions or links.
+        CancellationTokenSource? pending = null;
+        body.AttachedToVisualTree += async (_, _) =>
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            pending = deadline;
+            try
+            {
+                foreach (var (target, view) in slots)
+                {
+                    deadline.Token.ThrowIfCancellationRequested();
+                    if (await read(target, deadline.Token) is not { } image) continue;
+                    if (deadline.IsCancellationRequested || !ReferenceEquals(pending, deadline))
+                    {
+                        image.Dispose();
+                        return;
+                    }
+                    view.Source = image;
+                    view.IsVisible = true;
+                }
             }
-            : null;
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException
+                or ArgumentException or InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+            {
+                // Captions remain visible if this visit ends or a preview is unavailable.
+            }
+            finally { if (ReferenceEquals(pending, deadline)) pending = null; }
+        };
+        body.DetachedFromVisualTree += (_, _) =>
+        {
+            pending?.Cancel();
+            pending = null;
+            foreach (var (_, view) in slots)
+            {
+                var old = view.Source as IDisposable;
+                view.Source = null;
+                view.IsVisible = false;
+                old?.Dispose();
+            }
+        };
+        return body;
     }
 
     private CancellationTokenSource? _readingLargeMarkdown;

@@ -1,3 +1,4 @@
+using Avalonia.Media.Imaging;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Preview;
 using LiberCode.Core.Projects;
@@ -35,6 +36,43 @@ public sealed partial class MainWindowViewModel
         IsInspectorMarkdownPath(key.Path) &&
         InspectorTextDraft.Length <= 64 * 1024 && InspectorTextDraft.AsSpan().Count('\n') < 512 &&
         InspectorTextDraft.AsSpan().Count('\r') < 512;
+
+    internal Func<string, CancellationToken, Task<Bitmap?>>? CaptureMarkdownImageReader()
+    {
+        if (!CanPreviewInspectorMarkdown || _inspectorEditSnapshot is not { } source ||
+            _inspectorEditCancellation is not { } visit || CaptureInspectorCopyScope() is not { } scope ||
+            _inspectorEditKey is not { } key || key != CaptureInspectorEditKey() ||
+            Path.GetDirectoryName(source.FilePath) is not { } directory) return null;
+        var revision = _inspectorTextInputRevision;
+
+        bool Current() => visit == _inspectorEditCancellation && !visit.IsCancellationRequested &&
+            revision == _inspectorTextInputRevision && ReferenceEquals(source, _inspectorEditSnapshot) &&
+            key == CaptureInspectorEditKey() && CanPreviewInspectorMarkdown && OwnsInspectorSource(scope);
+
+        return async (target, cancellation) =>
+        {
+            // A plain relative child only. Do not resolve URIs, expand home paths or probe a checkout fallback.
+            if (target.Length is 0 or > 1024 || target.IndexOfAny([':', '\\', '%', '?', '#']) >= 0 ||
+                Path.IsPathRooted(target) || target.Split('/').Any(part => part is "" or ".." or "~" ||
+                    part.Equals(".git", StringComparison.OrdinalIgnoreCase)) ||
+                WorkspaceFilePreviewRoute.Resolve(target, directory, [directory]) is not
+                    { Kind: WorkspaceFilePreviewKind.File, Path: { } path } ||
+                !LocalMediaPreviewSource.IsRasterCandidate(path) || !Current()) return null;
+
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(visit.Token, cancellation);
+            var token = deadline.Token;
+            var image = await Task.Run(async () =>
+            {
+                if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(source.FilePath, source.Root, [source.Root], token)
+                    != source.Identity) return null;
+                var raster = await LocalMediaPreviewSource.ReadAsync(path, [source.Root], token);
+                return !token.IsCancellationRequested && raster.Bytes is { } bytes ? DecodeInspectorRaster(bytes) : null;
+            }, token);
+            if (!token.IsCancellationRequested && Current()) return image;
+            image?.Dispose();
+            return null;
+        };
+    }
 
     internal Func<int, bool, bool> CaptureInspectorTaskEdit()
     {
