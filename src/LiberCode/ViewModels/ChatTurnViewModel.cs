@@ -207,14 +207,19 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private string? UnreadClaudeGuide => Record.Execution is
         { Selection.Driver: ProviderDriverKind.Claude, Status: ThreadStatus.Interrupted } execution
         ? execution.ClaudeUnreadGuideAtStop : null;
+    private bool IsOversizedProviderRequest => Record.Execution is { Status: ThreadStatus.Failed, ProviderRequestTooLarge: true };
+    private static string ProviderSizeGuidance => UiText.IsEnglish
+        ? "This request is too large for the provider (HTTP 413). Retrying unchanged will fail. Use /clear when available, or continue in a new thread."
+        : "本次请求超出提供方大小限制（HTTP 413）。原样重试仍会失败；在支持的本机会话中可用 /clear 开启新上下文，或在新会话继续。";
     private IReadOnlyList<TimelineNotice> BaseTimelineNotices => ResumeRefusalDetail is { } refusal
         ? [new TimelineNotice(new(TurnNoticeKind.Failed, refusal))]
+        : IsOversizedProviderRequest ? [new TimelineNotice(new(TurnNoticeKind.Failed, ProviderSizeGuidance))]
         : Record.Notices?.Where(ShowLegacyNotice).Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
     public IReadOnlyList<TimelineNotice> TimelineNotices => UnreadClaudeGuide is { Length: > 0 } guide
         ? [.. BaseTimelineNotices, new TimelineNotice(new(TurnNoticeKind.ClaudeUnreadGuide, guide))]
         : BaseTimelineNotices;
     public bool HasTimelineNotices => UnreadClaudeGuide is { Length: > 0 } ||
-        ResumeRefusalDetail is not null || Record.Notices?.Any(ShowLegacyNotice) == true;
+        ResumeRefusalDetail is not null || IsOversizedProviderRequest || Record.Notices?.Any(ShowLegacyNotice) == true;
     private bool ShowLegacyNotice(TurnNotice notice) =>
         (!(IsUsageLimitFailure || ShowProviderRetry) || notice.Kind != TurnNoticeKind.Failed) &&
         // The run divider is the sole projection of a stop result, including

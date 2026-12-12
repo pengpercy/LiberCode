@@ -209,6 +209,10 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
 
+    // A terminal, permanent size refusal; never persist the gateway body.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ProviderRequestTooLarge { get; init; }
+
     // Set only for a user-requested Stop acknowledged by this locally owned native turn.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CodexUserStoppedNativeTurnId { get; init; }

@@ -337,6 +337,8 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private sealed class OversizedProviderRequestException : Exception;
+
     private sealed class NativeResumeRefusedException(ProviderResumeRefusal refusal) : Exception
     {
         public ProviderResumeRefusal Refusal { get; } = refusal;
@@ -436,6 +438,7 @@ public sealed partial class MainWindowViewModel
         var explicitlyRequestedAcpCompact = acpCompactIntent is not null;
         var started = false;
         ProviderResumeRefusal? resumeRefusal = null;
+        var providerRequestTooLarge = false;
         DelegatedTaskRecord[] restartNoticeTasks = [];
         try
         {
@@ -998,6 +1001,10 @@ public sealed partial class MainWindowViewModel
                             evt.NativeTurnId == reportedNativeTurn)
                             explicitlyStoppedCodexTurn = reportedNativeTurn;
                         throw new ConfirmedCodexStopException();
+                    case ProviderStreamEventKind.Error when ProviderRequestSizeFailure.IsOversized(evt.Text):
+                        // The retry would resend the same oversized history. Do not
+                        // echo or log the untrusted HTML response.
+                        throw new OversizedProviderRequestException();
                     case ProviderStreamEventKind.Error:
                         throw new InvalidOperationException(UiText.T(evt.Text));
                     case ProviderStreamEventKind.ApprovalRequired when evt.Approval is { } approval:
@@ -1196,6 +1203,12 @@ public sealed partial class MainWindowViewModel
             status = ThreadStatus.Failed;
             AppDiagnostics.Event("conversation.provider.usage_limit");
         }
+        catch (OversizedProviderRequestException)
+        {
+            status = ThreadStatus.Failed;
+            providerRequestTooLarge = true;
+            AppDiagnostics.Event("conversation.provider.request_too_large");
+        }
         catch (NativeResumeRefusedException error)
         {
             status = ThreadStatus.Failed;
@@ -1359,11 +1372,13 @@ public sealed partial class MainWindowViewModel
             UsageLimit: status == ThreadStatus.Failed ? usageLimit : null,
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
-            ProviderRetry: model.Record.Execution?.ProviderRetry, NativeSessionConfirmed: retainedSession is not null,
+            ProviderRetry: providerRequestTooLarge ? null : model.Record.Execution?.ProviderRetry,
+            NativeSessionConfirmed: retainedSession is not null,
             CodexUsage: model.Record.Execution?.CodexUsage, ClaudeUsage: model.Record.Execution?.ClaudeUsage, GitCheckpoint: gitCheckpoint,
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
+            ProviderRequestTooLarge = providerRequestTooLarge,
             ClaudeUnreadGuideAtStop = status == ThreadStatus.Interrupted && !providerClock.ProviderCompleted &&
                 !_hostLifetime.IsCancellationRequested ? nativeFollowUpOwner?.UnreadClaudeGuideAtStop : null,
             ClaudeTitleSync = status == ThreadStatus.Completed && observedClaudeTitle?.SessionId == retainedSession

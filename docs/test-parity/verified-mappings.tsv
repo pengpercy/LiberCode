@@ -2330,7 +2330,7 @@ e98d7f427c5716bc	packages/provider-core/src/server/ProviderLatestVersions.test.t
 2b7e16b8318bf516	packages/provider-core/src/server/collectStreamText.test.ts	10	partial_verified	T3NativeStreamCaptureBoundaryTests	原生每行保留 UTF-16 尾部且只加一条截断标记；非 T3 跨块按 UTF-8 字节保留前缀。
 7d9fabadec2ebb53	packages/provider-core/src/server/failure.test.ts	28	partial_verified	T3ProviderFailureDisplayTests	验证合成 Codex 重试错误的凭据脱敏及长度限制，不证明其他提供方统一归一。
 cb9e25042dc385ee	packages/provider-core/src/server/failure.test.ts	48	gap_confirmed	-	无 T3 通用凭据后缀遮蔽。
-7173278abb35d8f1	packages/provider-core/src/server/failure.test.ts	62	gap_confirmed	-	无 HTTP 413 专属且不可重试的分类。
+7173278abb35d8f1	packages/provider-core/src/server/failure.test.ts	62	partial_verified	ProviderRequestSizeFailureTests; native-provider-oversized-request	真实原生 ACP 终态 413 拒绝保留固定提示且不重送或显示网关内容，覆盖三种冻结消息和不匹配样例；其他传输在终态前的重试决策及通用 failure DTO 未覆盖。
 834680057ce033a7	packages/provider-core/src/server/failure.test.ts	88	gap_confirmed	-	无同样的通用嵌套原因与显式提示区分。
 d86ad532d04c7ea7	packages/provider-core/src/server/failure.test.ts	106	gap_confirmed	-	无同样的启动包装错误解包策略。
 ef35d011ca91d6ef	packages/provider-core/src/server/failure.test.ts	137	partial_verified	-	ACP 启动检查处理认证错误码和文本提示，非相同原生会话开启错误契约。
