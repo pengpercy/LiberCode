@@ -218,6 +218,11 @@ public sealed partial class MarkdownBody : ContentControl
         return null;
     }
 
+    internal IReadOnlyList<FindTextBlock> FindRows
+    {
+        get { EnsureRendered(); return _findBlocks; }
+    }
+
     public string SourceText
     {
         get => GetValue(SourceTextProperty);

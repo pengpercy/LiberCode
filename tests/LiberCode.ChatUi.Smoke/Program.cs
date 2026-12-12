@@ -547,6 +547,11 @@ if (only == "native-create-local-branch")
     ChatControlChecks.NativeCreateBranch();
     return 0;
 }
+if (only == "native-rendered-markdown-find")
+{
+    ChatControlChecks.NativeRenderedMarkdownFind();
+    return 0;
+}
 if (only == "native-inspector-editor-find")
 {
     ChatControlChecks.NativeInspectorEditorFind();

@@ -553,7 +553,15 @@
                 <!-- File viewer mode -->
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                            <Grid x:Name="InspectorMarkdownFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
+                                  ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0">
+                                <TextBox x:Name="InspectorMarkdownFind" MaxLength="160"
+                                         AutomationProperties.Name="{local:UiString '在文件中查找'}"
+                                         PlaceholderText="{local:UiString '在文件中查找'}" />
+                                <TextBlock x:Name="InspectorMarkdownFindCount" Grid.Column="1" VerticalAlignment="Center"
+                                           Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                            </Grid>
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
                                     Command="{Binding BackToInspectorFileTreeCommand}">

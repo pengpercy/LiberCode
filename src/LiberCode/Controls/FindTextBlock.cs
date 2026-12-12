@@ -75,6 +75,16 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         };
     }
 
+    // The Files preview marks one active hit without changing the native text selection.
+    internal int? ActiveFindOffset { get; private set; }
+
+    internal void MarkActiveFindOffset(int? offset)
+    {
+        if (ActiveFindOffset == offset) return;
+        ActiveFindOffset = offset;
+        InvalidateVisual();
+    }
+
     internal Rect BoundsForOffset(int offset) => TextLayout.HitTestTextPosition(offset);
 
     internal int OffsetAt(Point position)
@@ -312,7 +322,12 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         {
             foreach (var (offset, matchLength) in FindSpans())
                 foreach (var rect in TextLayout.HitTestTextRange(offset, matchLength))
-                    context.FillRectangle(brush, new Rect(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height));
+                {
+                    var bounds = new Rect(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height);
+                    context.FillRectangle(brush, bounds);
+                    if (ActiveFindOffset == offset && this.TryFindResource("AccentBrush", out var accent) && accent is IBrush underline)
+                        context.FillRectangle(underline, new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2));
+                }
         }
         // Draw the selection behind the text with rounded corners while retaining Avalonia's text layout.
         var start = Math.Min(SelectionStart, SelectionEnd);

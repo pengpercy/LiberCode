@@ -936,9 +936,9 @@ e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_
 1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
 a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
 dbfebba60276b4f4	apps/web/src/components/files/ProjectFilePicker.logic.test.ts	10	partial_verified	T3ProjectFileNameSearchTests	本机原有文件树支持有序跳字匹配，冻结路径及名称的索引可验证，未做视觉高亮和上游预筛结果回退。
-9dc1f5ca71b73d3f	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	13	partial_verified	T3RenderedMarkdownFindBoundaryTests	公开原生聊天正文投影中，稀疏多块可沿两方向查找循环；文件预览暂无 Markdown 命中。
+9dc1f5ca71b73d3f	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	13	verified	ChatControlChecks.NativeRenderedMarkdownFind	真实渲染预览中 Enter/Shift+Enter 双向跳过空块并在首尾回绕，支持同块多处命中。
 fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	28	gap_confirmed		没有原生文件渲染单元重新计数时保留远处命中。
-71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	gap_confirmed		没有原生已渲染文件在行消失时迁移当前命中的规则。
+71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	verified	ChatControlChecks.NativeRenderedMarkdownFind	本机可编辑 Markdown 渲染预览内查找，在已挂载面板刷新使当前行失配时挪到下一处，文件缩短时回到首个命中。
 725293bf5da53f72	apps/web/src/components/files/binaryPreview.worker.test.ts	26	partial_verified	LocalArchivePreviewTests.OnlyPreviewableTarMembersExposeBytesWithoutCopyingTheSnapshot; chat-browser-links	Linux 深浅主题真实原生条目列表、超限/空与硬链接、继续预览与缺少条目；零拷贝持有快照切片，不复用上游 Worker 的精确复制字节计数。
 2fedeb0e4c5469ef	apps/web/src/components/files/binaryPreview.worker.test.ts	113	verified	LocalArchivePreviewTests.PlainGzipOnlyBecomesTarWhenFirstHeaderChecksOut; chat-browser-links	两种冻结 GZIP 首部数据，真 TAR 列 notes.txt / 3 字节并读出正文，伪首部保持普通 GZIP notes / 2048 字节；用原生点击深浅主题验证。
 378209a03d3160f6	apps/web/src/components/files/largeText.worker.test.ts	46	partial_verified	T3LargeTextWorkerContentBoundaryTests	保留原生有界 TSV 行和内部 BOM，不涵盖 worker 页面索引。
