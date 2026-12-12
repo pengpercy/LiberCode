@@ -186,15 +186,35 @@
                                     <Flyout Placement="BottomEdgeAlignedRight">
                                         <ScrollViewer Width="270" MaxHeight="260" VerticalScrollBarVisibility="Auto"
                                                       x:DataType="vm:MainWindowViewModel">
-                                            <ItemsControl ItemsSource="{Binding InspectorDiffFiles}">
+                                            <ItemsControl ItemsSource="{Binding DiffJumpRows}">
                                                 <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:DiffFileGroupViewModel">
-                                                        <Button Classes="ghost row" IsVisible="{Binding IsShown}"
-                                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                                ToolTip.Tip="{Binding DisplayPath}" AutomationProperties.Name="{Binding DisplayPath}"
-                                                                Click="JumpToDiffFileClick">
-                                                            <TextBlock Text="{Binding DisplayPath}" TextTrimming="CharacterEllipsis" />
-                                                        </Button>
+                                                    <DataTemplate x:DataType="vm:DiffJumpRow">
+                                                        <Grid Name="DiffJumpRow" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
+                                                              MinHeight="26" Margin="{Binding Indent}" AutomationProperties.Name="{Binding Node.Path}">
+                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding IsDirectory}"
+                                                                  ToolTip.Tip="{Binding Node.Path}">
+                                                                <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Node.Name}" FontWeight="SemiBold"
+                                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            </Grid>
+                                                            <ContentControl Content="{Binding File}" IsVisible="{Binding !IsDirectory}"
+                                                                            HorizontalContentAlignment="Stretch">
+                                                                <ContentControl.ContentTemplate>
+                                                                    <DataTemplate x:DataType="vm:DiffFileGroupViewModel">
+                                                                        <Button Classes="ghost row" IsVisible="{Binding IsShown}"
+                                                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                                ToolTip.Tip="{Binding DisplayPath}" AutomationProperties.Name="{Binding DisplayPath}"
+                                                                                Click="JumpToDiffFileClick">
+                                                                            <TextBlock Text="{Binding JumpFileName}" TextTrimming="CharacterEllipsis" />
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ContentControl.ContentTemplate>
+                                                            </ContentControl>
+                                                            <TextBlock Grid.Column="1" Text="{Binding AddedLabel}" Classes="mono" FontSize="11"
+                                                                       Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding RemovedLabel}" Classes="mono" FontSize="11"
+                                                                       Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
+                                                        </Grid>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>

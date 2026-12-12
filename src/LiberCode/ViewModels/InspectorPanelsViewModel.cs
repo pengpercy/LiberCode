@@ -355,6 +355,7 @@ public sealed partial class MainWindowViewModel
                 string.Equals(row.RelativePath, InspectorHunks?.Path, StringComparison.Ordinal);
         OnPropertyChanged(nameof(HasDiffTestFiles));
         OnPropertyChanged(nameof(DiffTestFilesTooltip));
+        OnPropertyChanged(nameof(DiffJumpRows));
     }
 
     [ObservableProperty]

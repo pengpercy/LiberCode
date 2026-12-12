@@ -6,7 +6,11 @@ public sealed partial class MainWindowViewModel
 {
     [ObservableProperty] private bool _ignoreDiffWhitespace;
 
-    partial void OnIgnoreDiffWhitespaceChanged(bool value) => ApplyDiffWhitespacePresentation();
+    partial void OnIgnoreDiffWhitespaceChanged(bool value)
+    {
+        ApplyDiffWhitespacePresentation();
+        OnPropertyChanged(nameof(DiffJumpRows));
+    }
 
     private void ApplyDiffWhitespacePresentation()
     {
