@@ -95,6 +95,18 @@ public partial class Composer
         return true;
     }
 
+    private bool TryShiftCodeIndent(bool outdent)
+    {
+        if (!CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
+            text.Length > ComposerSubmissionValidator.ProviderTurnLimit ||
+            MarkdownCodeIndentation.Tab(text, MessageInput.SelectionStart, MessageInput.SelectionEnd, outdent) is not { } edit)
+            return false;
+        if ((edit.Start != edit.End || edit.Replacement.Length != 0) &&
+            text.Length - (edit.End - edit.Start) + edit.Replacement.Length <= ComposerSubmissionValidator.ProviderTurnLimit)
+            ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.Anchor, edit.Head);
+        return true;
+    }
+
     private bool TryIndentCodeNewline()
     {
         if (!CanApplyStructuredEdit() || MessageInput.Text is not { } text ||

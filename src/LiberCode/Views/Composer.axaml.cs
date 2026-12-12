@@ -203,8 +203,10 @@ public partial class Composer : UserControl
                 }
             }
         }
-        if (args.Key == Key.Tab && args.KeyModifiers == KeyModifiers.None && !workspace.IsComposerMenuOpen &&
-            !workspace.IsBrowsingComposerHistory && TryNestComposerOrderedChild())
+        if (args.Key == Key.Tab && args.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift &&
+            !workspace.IsComposerMenuOpen && !workspace.IsBrowsingComposerHistory &&
+            (TryShiftCodeIndent(args.KeyModifiers == KeyModifiers.Shift) ||
+             args.KeyModifiers == KeyModifiers.None && TryNestComposerOrderedChild()))
         {
             args.Handled = true;
             return;

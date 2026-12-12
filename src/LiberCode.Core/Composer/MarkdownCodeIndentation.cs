@@ -1,7 +1,7 @@
 namespace LiberCode.Core.Composer;
 
 /// <summary>Preserves the current literal code indentation without treating prose as code.</summary>
-public static class MarkdownCodeIndentation
+public static partial class MarkdownCodeIndentation
 {
     public static string? NewLine(string text, int caret, string fallbackNewLine)
     {

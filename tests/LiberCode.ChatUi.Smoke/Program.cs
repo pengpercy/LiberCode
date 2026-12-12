@@ -787,6 +787,11 @@ if (only == "native-composer-bullet-newline")
     ChatControlChecks.NativeComposerBulletNewline();
     return 0;
 }
+if (only == "native-composer-code-tab")
+{
+    ChatControlChecks.NativeComposerCodeTab();
+    return 0;
+}
 if (only == "native-composer-ordered-tab")
 {
     ChatControlChecks.NativeComposerOrderedTab();

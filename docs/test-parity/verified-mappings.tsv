@@ -1267,11 +1267,11 @@ d9919cafc1dfe1a8	apps/web/src/components/workflows/WorkflowDefinitionEditor.logi
 fbd4da6b00bf1e8d	apps/web/src/composer-code-block.test.ts	55	verified	MarkdownCodeIndentationTests; native-composer-code-indentation	在真实 fenced Composer 代码行行尾回车时延续当前行缩进并落下准确光标；重开 SQLite 精确保留空格与换行，没有发送，普通段落不自动缩进。
 572401ad73d1f62a	apps/web/src/composer-code-block.test.ts	73	gap_confirmed		本机无富代码块第三次 Enter 退出。
 03ec325407d7c013	apps/web/src/composer-code-block.test.ts	88	gap_confirmed		现有解析和复制不证明编辑器处理输入围栏并退出节点。
-c2a7cf961a502665	apps/web/src/composer-code-block.test.ts	100	gap_confirmed		无多行代码 Tab 缩进。
-8cd555b8920f9b31	apps/web/src/composer-code-block.test.ts	106	gap_confirmed		无多行代码 Shift+Tab 减缩进。
-118f79a88bae130d	apps/web/src/composer-code-block.test.ts	112	partial_verified	MarkdownCodeFenceEditTests; composer	本机菜单和既有夹具保留字面及本地换行，不新增空行的继承缩进。
-36c4a0508e31dcb6	apps/web/src/composer-code-block.test.ts	128	gap_confirmed		本机无到最小缩进时消费 Shift+Tab 而保持节点聚焦的规则。
-8bfbe174643edcf5	apps/web/src/composer-code-block.test.ts	134	gap_confirmed		本机无结构多行缩进使选区锚、端精确重映射。
+c2a7cf961a502665	apps/web/src/composer-code-block.test.ts	100	verified	native-composer-code-tab	本机代码块内选中多行后实际 Tab 对每个触及的代码行增加一层缩进。
+8cd555b8920f9b31	apps/web/src/composer-code-block.test.ts	106	verified	native-composer-code-tab	Shift+Tab 将代码块触及的行去掉一层缩进。
+118f79a88bae130d	apps/web/src/composer-code-block.test.ts	112	verified	native-composer-code-tab	LF 和 CRLF 导入代码中原为空的行在缩进后仍空白。
+36c4a0508e31dcb6	apps/web/src/composer-code-block.test.ts	128	verified	native-composer-code-tab	已经无法再去除缩进时仍消费 Shift+Tab，焦点不离开代码块。
+8bfbe174643edcf5	apps/web/src/composer-code-block.test.ts	134	verified	native-composer-code-tab	正向与反向选区在代码行缩进变化后均保留正确原文锚点。
 237afe6e260ce362	apps/web/src/composer-code-block.test.ts	161	partial_verified	composer	本机菜单可显式插入字面围栏，非键入语言后转换结构节点和鼠标光标。
 1aa033f4d851f6f8	apps/web/src/composer-code-languages.test.ts	5	partial_verified	T3NativeCodeLanguageAliasesTests	共享原生高亮验证语言缩写映射，非网页语言编辑选择器排序。
 156af3e11886db4e	apps/web/src/composer-editor-mentions.test.ts	24	partial_verified	T3ComposerEditorMentionsBoundaryTests	原生文件提及边界，不是 Lexical 芯片。
