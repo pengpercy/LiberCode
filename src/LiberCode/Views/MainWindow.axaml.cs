@@ -98,6 +98,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         WireConversationTitleRename();
+        WireInspectorAddMenuKeys();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
@@ -784,6 +785,7 @@ public partial class MainWindow : Window
             Sidebar.SetSidebarShortcutBadges(true);
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
+        if (TryHandleInspectorAddShortcut(workspace, args)) return;
         if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
         {

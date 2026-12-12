@@ -5129,7 +5129,7 @@ e136f3022773eebb	apps/mobile-nitro/src/navigation/navigationTabs.test.ts	37	plat
 319afa341f5008b3	apps/mobile-nitro/src/navigation/splitView.test.ts	27	platform_specific	-	Mobile detail compact navigation and iOS split exceptions.
 f66adbe80a35c107	apps/mobile-nitro/src/navigation/splitView.test.ts	51	platform_specific	-	Mobile detail compact navigation and iOS split exceptions.
 5c4a8a7b6430dd59	apps/web/src/components/RightPanelTabs.browser.test.tsx	105	gap_confirmed	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
-37047335135131ff	apps/web/src/components/RightPanelTabs.browser.test.tsx	138	partial_verified	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
+37047335135131ff	apps/web/src/components/RightPanelTabs.browser.test.tsx	138	verified	native-inspector-add-keys	实际 Mod+T 打开项目面板菜单，再按一次保持相同菜单及焦点。F 只打开一次 Files 并关闭菜单，未发送草稿不变；仅此冻结交互。
 a8b43261ba06e6ce	apps/web/src/components/RightPanelTabs.browser.test.tsx	176	gap_confirmed	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
 36ea339922cfb276	apps/web/src/components/RightPanelTabs.test.tsx	28	gap_confirmed	-	No physical-key fallback on native panel shortcut layer.
 f18ece005695462f	apps/web/src/lib/assistantCitationNavigation.test.ts	70	gap_confirmed	-	No side-thread citation parent plus child panel selection.

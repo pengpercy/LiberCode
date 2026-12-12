@@ -785,6 +785,11 @@ if (only == "native-update-retry-presentation")
     ChatControlChecks.T3UpdateRetryPresentation();
     return 0;
 }
+if (only == "native-inspector-add-keys")
+{
+    ChatControlChecks.NativeInspectorAddKeys();
+    return 0;
+}
 if (only == "native-inspector-explicit-reopen")
 {
     ChatControlChecks.T3NativeInspectorExplicitReopen();
