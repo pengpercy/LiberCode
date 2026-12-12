@@ -777,6 +777,11 @@ if (only == "native-conversation-start")
     ChatControlChecks.NativeConversationStart();
     return 0;
 }
+if (only == "native-palette-messages")
+{
+    ChatControlChecks.NativePaletteMessages();
+    return 0;
+}
 if (only == "native-palette-new-thread")
 {
     ChatControlChecks.NativePaletteNewThread();

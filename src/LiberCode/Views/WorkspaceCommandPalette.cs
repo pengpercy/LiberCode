@@ -14,6 +14,7 @@ using LiberCode.ViewModels;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using System.Windows.Input;
+using System.Collections.ObjectModel;
 
 namespace LiberCode.Views;
 
@@ -36,6 +37,7 @@ internal sealed class WorkspaceCommandPalette : Window
     private readonly IReadOnlyList<PaletteThreadPick> _threadPicks;
     private ThreadSearchQuery _displayQuery = new("");
     private string? _parentQuery;
+    private CancellationTokenSource? _messageSearch;
     private string _renderedQuery = "";
     private readonly Button _back = new() { Content = UiText.T("返回"), Classes = { "ghost" }, IsVisible = false };
     private readonly TextBlock _heading = new() { FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
@@ -96,6 +98,7 @@ internal sealed class WorkspaceCommandPalette : Window
         KeyboardNavigation.SetTabNavigation(layout, KeyboardNavigationMode.Cycle);
         Content = layout;
         _query.TextChanged += (_, _) => Refresh();
+        Closed += (_, _) => _messageSearch?.Cancel();
         Opened += (_, _) => Dispatcher.UIThread.Post(() => { if (IsVisible) _query.Focus(); }, DispatcherPriority.Input);
         AddHandler(KeyDownEvent, HandlePaletteKeys, RoutingStrategies.Tunnel);
         Refresh();
@@ -137,17 +140,63 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private void Refresh()
     {
+        _messageSearch?.Cancel();
+        _messageSearch = null;
         var selected = _items.SelectedItem as WorkspacePaletteItem;
         _renderedQuery = _query.Text ?? "";
         var list = _parentQuery is null
             ? RankQueryCore(_catalog, WorkspaceResults(), _renderedQuery, out _displayQuery, _threadPicks)
             : ProjectChoices();
-        _items.ItemsSource = list;
+        var searchBodies = _parentQuery is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
+        var rows = searchBodies ? new ObservableCollection<WorkspacePaletteItem>(list) : null;
+        _items.ItemsSource = rows is null ? list : rows;
         var index = Array.IndexOf(list, selected);
         _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
         var help = UiText.T(_parentQuery is null ? "使用方向键浏览，Enter 执行，Esc 关闭。" : "按数字快捷键或 Enter 选择项目，Esc 返回。");
         AutomationProperties.SetHelpText(_query, help);
-        _status.Text = list.Length == 0 ? UiText.T("未找到匹配的命令。") : help;
+        _status.Text = list.Length != 0 ? help :
+            UiText.T(rows is null ? "未找到匹配的命令。" : "正在搜索会话消息…");
+        if (rows is not null)
+        {
+            _messageSearch = new CancellationTokenSource();
+            _ = AppendMessagesAsync(rows, _renderedQuery, _displayQuery, help, _messageSearch);
+        }
+    }
+
+    private async Task AppendMessagesAsync(ObservableCollection<WorkspacePaletteItem> rows, string text,
+        ThreadSearchQuery query, string help, CancellationTokenSource source)
+    {
+        using (source)
+        {
+            var token = source.Token;
+            try
+            {
+                await Task.Delay(120, token);
+                var listed = rows.Select(item => item.ThreadId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+                var candidates = _workspace.PaletteThreads().Where(thread => !listed.Contains(thread.ThreadId)).ToArray();
+                var matches = await Task.Run(() => query.RankPaletteMessages(candidates, token), token);
+                if (token.IsCancellationRequested || _messageSearch != source || !IsVisible ||
+                    _parentQuery is not null || _query.Text != text) return;
+
+                // Append rather than replacing the list under a keyboard selection.
+                var current = _workspace.PaletteThreads().ToDictionary(thread => thread.ThreadId, StringComparer.Ordinal);
+                foreach (var (thread, hit) in matches)
+                {
+                    if (!ReferenceEquals(current.GetValueOrDefault(thread.ThreadId), thread)) continue;
+                    rows.Add(new WorkspacePaletteItem(thread.Title, UiText.T(hit.IsUser ? "你" : "智能体"), "", null,
+                        () => _ = _workspace.OpenPaletteMessageAsync(thread, hit, text),
+                        () => ReferenceEquals(_workspace.FindPaletteThread(thread.ThreadId), thread),
+                        Detail: hit.Snippet, Kind: 1) { ThreadId = thread.ThreadId });
+                }
+                if (rows.Count > 0 && _items.SelectedIndex < 0) _items.SelectedIndex = 0;
+                _status.Text = rows.Count == 0 ? UiText.T("未找到匹配的命令。") : help;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            finally
+            {
+                if (_messageSearch == source) _messageSearch = null;
+            }
+        }
     }
 
     private WorkspacePaletteItem[] ProjectChoices()

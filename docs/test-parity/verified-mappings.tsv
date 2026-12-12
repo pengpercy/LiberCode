@@ -3052,7 +3052,7 @@ c6d4ba8a8194d163	packages/shared/src/paletteSearch.test.ts	378	partial_verified	
 e063222234127acd	packages/shared/src/paletteSearch.test.ts	422	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	原生无关查询不显示结果；不重放跨源字段矩阵。
 8b6be6f0aa278d16	packages/shared/src/paletteSearch.test.ts	438	gap_confirmed		不索引外部环境标识和带编号引用。
 eccf912b466c6954	packages/shared/src/paletteSearch.test.ts	467	gap_confirmed		没有跨环境正文或使用信息合并。
-fa36214becb642ea	packages/shared/src/paletteSearch.test.ts	506	gap_confirmed		命令面板没有正文排序；不把侧栏当等价。
+fa36214becb642ea	packages/shared/src/paletteSearch.test.ts	506	verified	ChatControlChecks.NativePaletteMessages	在原生命令面板搜可见本机会话的消息，等质量时用户提问优先于重复的智能体提及；Enter 定位原轮。
 46672b81a6a2a610	packages/shared/src/paletteSearch.test.ts	524	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机有置顶和会话完成顺序；无自动后台会话使用降权。
 27592e356e459a90	packages/shared/src/paletteSearch.test.ts	535	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	对应 8 个路径样例保留中间目录并消除 Home 用户名；UNC、URI 不入展示。
 2a1c4596ef75e004	packages/shared/src/paletteSearch.test.ts	548	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机以最佳命中排序分组，同分保原顺序；未重放完整跨来源结果。
