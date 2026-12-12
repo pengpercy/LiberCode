@@ -630,7 +630,9 @@ public sealed partial class MainWindowViewModel
                     CurrentSelection() != selection || ActiveThread is not { } foreground ||
                     foreground.RuntimeMode != captured.Anchor.RuntimeMode ||
                     foreground.InteractionMode != captured.Anchor.InteractionMode ||
-                    _engine.GetThread(id) is not { } latest || ReadManualResumeAnchor(latest, selection) != captured.Anchor ||
+                    captured.RequiredStop is not null && !IsEmptyResumeEditor() ||
+                    _engine.GetThread(id) is not { } latest ||
+                    ReadManualResumeAnchor(latest, selection, captured.RequiredStop) != captured.Anchor ||
                     captured.Anchor.SessionScope != scope || !string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
                     return false;
                 try

@@ -5,7 +5,7 @@ using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
-internal sealed record ComposerCodexManualResume(CodexManualResumeAnchor Anchor, long DraftVisit);
+internal sealed record ComposerCodexManualResume(CodexManualResumeAnchor Anchor, long DraftVisit, string? RequiredStop);
 
 public sealed partial class MainWindowViewModel
 {
@@ -18,14 +18,33 @@ public sealed partial class MainWindowViewModel
             execution.Status == ThreadStatus.Interrupted &&
             ProviderSessionCheckpoint.IsNativeSessionId(execution.CodexUserStoppedNativeTurnId));
 
+    internal bool TryResumeInterruptedCodexFromEditor()
+    {
+        // Continue also supports completed turns. The keyboard shortcut must
+        // instead bind to the particular user Stop visible when Enter was pressed.
+        if (!OffersCodexManualResume || ActiveThread is not { } thread ||
+            thread.Turns.LastOrDefault()?.Execution is not
+                { Status: ThreadStatus.Interrupted, CodexUserStoppedNativeTurnId: { } stop } ||
+            !IsEmptyResumeEditor() || !ManualResumeComposerIsClear(thread.ThreadId) ||
+            !ContinueNativeCodexConversationCommand.CanExecute(stop))
+            return false;
+        ContinueNativeCodexConversationCommand.Execute(stop);
+        return true;
+    }
+
+    private bool IsEmptyResumeEditor() =>
+        string.IsNullOrEmpty(ComposerText) && !IsComposerMenuOpen && !IsModelPickerOpen && !IsOverlayOpen &&
+        !IsComposerMediaStatusVisible && !IsBrowsingComposerHistory;
+
     [RelayCommand]
-    private async Task ContinueNativeCodexConversation()
+    private async Task ContinueNativeCodexConversation(string? requiredStop)
     {
         if (!OffersCodexManualResume || ActiveThread is not { } thread || IsRunning(thread) ||
             _liveRuns.ContainsKey(thread.ThreadId) || _simulatedRuns.ContainsKey(thread.ThreadId) ||
             CurrentSelection() is not { } selection || !ManualResumeComposerIsClear(thread.ThreadId) ||
             _engine.GetThread(thread.ThreadId) is not { } committed ||
-            ReadManualResumeAnchor(committed, selection) is not { } anchor)
+            ReadManualResumeAnchor(committed, selection, requiredStop) is not { } anchor ||
+            requiredStop is not null && (!IsEmptyResumeEditor() || ReadManualResumeAnchor(thread, selection, requiredStop) != anchor))
         {
             AttachmentFeedback = UiText.T("无法继续原 Codex 会话。请确认会话可续接，且没有未发送的草稿、附件或排队消息。");
             return;
@@ -35,7 +54,7 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = ProjectProviderDisabledFeedback(selection.InstanceId);
             return;
         }
-        var intent = new ComposerCodexManualResume(anchor, _composerDraftVisit);
+        var intent = new ComposerCodexManualResume(anchor, _composerDraftVisit, requiredStop);
         var submission = new ComposerSubmission("", [], selection.InstanceId, [],
             RuntimeCeiling: anchor.RuntimeMode, InteractionCeiling: anchor.InteractionMode)
         {
@@ -54,7 +73,7 @@ public sealed partial class MainWindowViewModel
         !HasRunningAgentChildren(threadId) && (!_queues.TryGetValue(threadId, out var queue) || queue.Count == 0) &&
         string.IsNullOrWhiteSpace(ComposerText) && Attachments.Count == 0 && ReplyDraft is null;
 
-    private static CodexManualResumeAnchor? ReadManualResumeAnchor(ThreadRecord thread, ModelSelection selection)
+    private static CodexManualResumeAnchor? ReadManualResumeAnchor(ThreadRecord thread, ModelSelection selection, string? requiredStop)
     {
         // A transcript import, a preparation record, or an interrupted attempt
         // alone cannot prove that this application owned a native Codex turn.
@@ -63,6 +82,7 @@ public sealed partial class MainWindowViewModel
             {
                 IsInherited: false, Execution: { } execution
             } || !IsOwnedCodexResumeCandidate(execution) || execution.Selection != selection || execution.SessionScope is not { Length: > 0 } scope ||
+            requiredStop is not null && (execution.Status != ThreadStatus.Interrupted || execution.CodexUserStoppedNativeTurnId != requiredStop) ||
             execution.SessionId is not { } session || !ProviderSessionCheckpoint.IsNativeSessionId(session) ||
             execution.ApplicationRunId is not { } applicationRun ||
             !Guid.TryParseExact(applicationRun, "N", out var runId) || runId == Guid.Empty)

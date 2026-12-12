@@ -403,7 +403,7 @@ b25ef45c38652b06	apps/web/src/components/ChatView.browser.test.tsx	144	partial_v
 21700b5d859d66a5	apps/web/src/components/ChatView.browser.test.tsx	324	gap_confirmed		无移动网页折叠输入控件。
 3844328d9edc5cf8	apps/web/src/components/ChatView.browser.test.tsx	361	partial_verified	原生草稿与聊天视图源码	项目暂存恢复本机附件和草稿；不等同网页内联 chip 或光标。
 27af5a40683ef56a	apps/web/src/components/ChatView.browser.test.tsx	395	partial_verified	原生草稿与聊天视图源码	本机失败保留本地输入；不是撤回首条后再建草稿。
-7a9ba92ae518935f	apps/web/src/components/ChatView.browser.test.tsx	431	gap_confirmed		无上游空输入 Enter 恢复路径。
+7a9ba92ae518935f	apps/web/src/components/ChatView.browser.test.tsx	431	partial_verified	native-empty-enter-resume	用户在空的原生输入框按 Enter 时，仅对已确认、可精确关联的原 Codex 中断轮触发既有继续入口，不重放草稿或未知轮。未覆盖通用提供方中断。
 926c3ff3cf3b7e1b	apps/web/src/components/ChatView.browser.test.tsx	460	gap_confirmed		无上游 JavaScript WeakRef/GC 行为。
 08ba3ae48410e18e	apps/web/src/components/ChatView.browser.test.tsx	516	partial_verified	原生草稿与聊天视图源码	本机会话旁的附件草稿须显式处理；不等价于上游切换时转发。
 10ad77ce1122c746	apps/web/src/components/ChatView.browser.test.tsx	612	partial_verified	原生草稿与聊天视图源码	本机桌面有提示候选；不等于触屏折叠 portal。

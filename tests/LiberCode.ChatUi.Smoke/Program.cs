@@ -924,6 +924,11 @@ if (only == "native-codex-manual-resume-busy")
     ChatControlChecks.NativeCodexManualResume(writerBusy: true);
     return 0;
 }
+if (only == "native-empty-enter-resume")
+{
+    ChatControlChecks.NativeCodexResumeAfterConfirmedStop(viaEnter: true);
+    return 0;
+}
 if (only == "native-codex-resume-after-confirmed-stop")
 {
     ChatControlChecks.NativeCodexResumeAfterConfirmedStop();

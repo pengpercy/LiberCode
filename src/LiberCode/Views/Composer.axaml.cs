@@ -16,6 +16,8 @@ namespace LiberCode.Views;
 public partial class Composer : UserControl
 {
     private bool _editorSyncPosted;
+    private bool _enterHeld;
+    private bool _resumeEnterHeld;
     private bool _focusEffortOnOpen;
 
     public Composer()
@@ -28,7 +30,15 @@ public partial class Composer : UserControl
         ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
-        MessageInput.LostFocus += (_, _) => (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
+        MessageInput.AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (args.Key == Key.Enter) _enterHeld = _resumeEnterHeld = false;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        MessageInput.LostFocus += (_, _) =>
+        {
+            _enterHeld = _resumeEnterHeld = false;
+            (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
+        };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
         MessageInput.CopyingToClipboard += CopyComposerContext;
         DragDrop.SetAllowDrop(InputCard, true);
@@ -229,9 +239,25 @@ public partial class Composer : UserControl
 
     private void HandleEditorEnter(MainWindowViewModel workspace, KeyEventArgs args, bool imeOwnsKey)
     {
+        var repeated = _enterHeld;
+        _enterHeld = true;
+        if (!imeOwnsKey && _resumeEnterHeld)
+        {
+            args.Handled = true;
+            return;
+        }
         var sendModifiers = workspace.Settings.RequiresComposerSendModifier(MessageInput.Text)
             ? (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)
             : KeyModifiers.None;
+        if (!repeated && !imeOwnsKey && args.KeyModifiers == KeyModifiers.None && sendModifiers == KeyModifiers.None &&
+            MessageInput.IsFocused && string.IsNullOrEmpty(MessageInput.Text) &&
+            ContinueNativeCodexButton.IsEffectivelyVisible && ContinueNativeCodexButton.IsEffectivelyEnabled &&
+            workspace.TryResumeInterruptedCodexFromEditor())
+        {
+            _resumeEnterHeld = true;
+            args.Handled = true;
+            return;
+        }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (!imeOwnsKey && sendModifiers == KeyModifiers.None && args.KeyModifiers == modifier &&
             workspace.CanSendActiveFollowUp && !workspace.IsComposerMenuOpen &&
