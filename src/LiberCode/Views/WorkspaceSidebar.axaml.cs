@@ -42,6 +42,7 @@ public partial class WorkspaceSidebar : UserControl
         InitializeComponent();
         InitializeHostPressure();
         InitializePassiveSidebarShift();
+        AddHandler(KeyDownEvent, MoveSidebarRowFocus, RoutingStrategies.Tunnel);
         RecentThreadScroll.AddHandler(PointerWheelChangedEvent, (_, _) => CancelRouteReveal(), RoutingStrategies.Tunnel);
         RecentThreadScroll.AddHandler(PointerPressedEvent, (_, _) => CancelRouteReveal(), RoutingStrategies.Tunnel);
         SelectionHighlight.RenderTransform = _selectionOffset;
@@ -190,6 +191,36 @@ public partial class WorkspaceSidebar : UserControl
     {
         Workspace?.ClearSearchCommand.Execute(null);
         ThreadSearchField.Focus();
+    }
+
+    private void MoveSidebarRowFocus(object? sender, KeyEventArgs args)
+    {
+        // Own only plain keys on a row itself, never its nested actions, rename editor or search box.
+        if (args.Handled || args.KeyModifiers != KeyModifiers.None || args.Key is not (Key.Up or Key.Down or Key.Home or Key.End) ||
+            args.Source is not Button { IsFocused: true } current || !IsRow(current) || _dragging is not null ||
+            Workspace is not { IsSearchingThreads: false, IsOverlayOpen: false, IsModelPickerOpen: false }) return;
+
+        // A collapsing disclosure can still be drawn while its rows are no longer navigable.
+        var rows = this.GetVisualDescendants().OfType<Button>().Where(button => IsRow(button) &&
+            button.IsEffectivelyVisible && button.IsEffectivelyEnabled && button.Focusable && button.IsTabStop &&
+            button.FindAncestorOfType<AnimatedDisclosure>() is not { IsExpanded: false }).ToArray();
+        var index = Array.IndexOf(rows, current);
+        if (index < 0) return;
+        var target = args.Key switch
+        {
+            Key.Home => rows[0],
+            Key.End => rows[^1],
+            Key.Up => rows[Math.Max(index - 1, 0)],
+            _ => rows[Math.Min(index + 1, rows.Length - 1)]
+        };
+        args.Handled = true;
+        CancelRouteReveal();
+        target.BringIntoView();
+        target.Focus(NavigationMethod.Directional);
+
+        static bool IsRow(Button button) =>
+            button.DataContext is ThreadRow && button.Classes.Contains("threadRow") ||
+            button.DataContext is SidebarProjectDraftRow && button.Classes.Contains("draftNavigationRow");
     }
 
     private void HandleThreadSearchKey(object? sender, KeyEventArgs args)
