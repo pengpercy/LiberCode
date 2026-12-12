@@ -407,6 +407,11 @@ if (only == "native-closed-drawer-focus-fallback")
     ChatControlChecks.NativeClosedDrawerFocusFallback();
     return 0;
 }
+if (only == "native-side-reply-keys")
+{
+    ChatControlChecks.NativeSideReplyKeys();
+    return 0;
+}
 if (only == "native-side-chat-inheritance")
 {
     ChatControlChecks.SideChatInheritance();

@@ -827,7 +827,7 @@ e411ab2bfa921782	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	
 00fc299fa24d0206	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	123	verified	native-launcher-typing	从原生主输入框打开添加面板后，普通未认领字母把焦点交还原草稿末尾并追加一次；修饰键、撤销、切换后持久化和无发送均验证。
 8f892cdeb23be72b	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	208	gap_confirmed	-	侧聊没有独立模型键盘命令的来源判断及 thread.stop 排除行为。
 e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	222	gap_confirmed	-	原生侧聊没有侧聊专属排队编辑及 steering 快捷键。
-6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	gap_confirmed	-	原生侧栏没有按主会话或面板作用域分流的快捷键白名单。
+6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	partial_verified	ChatControlChecks.NativeSideReplyKeys	原生侧聊输入聚焦时 Mod+Enter 不会提交普通主稿，合成双稿验证原有两种发送入口及输入法；未覆盖全部快捷键。
 bff645312cc88a21	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	80	gap_confirmed	-	原生过期提问附件停止导入，不实现网页待发请求及截图回迁。
 0f42166ce6899f67	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	212	partial_verified	ComposerAttachment.cs; ComposerViewModel.cs	原生按快照内容去重，未等价并行压缩时的预览和状态队列。
 f7090f94c93d9da1	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	292	gap_confirmed	-	原生超限显示错误，无网页路径回退及特定 WebP 压缩。

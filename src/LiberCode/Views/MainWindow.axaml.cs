@@ -967,6 +967,12 @@ public partial class MainWindow : Window
             {
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
                 case Key.N: workspace.OpenConversationStartCommand.Execute(null); break;
+                case Key.Enter when Inspector.FocusedSideReply is { } reply:
+                    // This chord belongs to neither send action here. Let an ongoing IME
+                    // composition handle Enter; otherwise don't insert a stray newline.
+                    args.Handled = !reply.GetVisualDescendants().OfType<TextPresenter>()
+                        .Any(presenter => presenter.PreeditText is { Length: > 0 });
+                    return;
                 case Key.Enter when !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && !Sidebar.IsSearchFocused && !Timeline.IsFindFocused: workspace.SendPromptCommand.Execute(null); break;
                 default:
                     TryProjectActionShortcut();

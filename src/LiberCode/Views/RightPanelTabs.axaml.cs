@@ -111,6 +111,8 @@ public partial class RightPanelTabs : UserControl
             DiffCompareTargetButton.Flyout?.Hide();
     }
 
+    internal TextBox? FocusedSideReply => SideReplyInput.IsKeyboardFocusWithin ? SideReplyInput : null;
+
     internal bool TryFocusFileTreeSearch() =>
         FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
         FileTreeSearchField.Focus();
