@@ -41,6 +41,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     internal MarkdownBody? SelectionOwner { get; init; }
     internal string SelectionSeparator { get; set; } = "\n\n";
     internal string? SelectionListMarker { get; set; }
+    internal int ListCodeLeadIndex { get; set; } = -1;
     internal int TextLength => Text?.Length ?? Inlines?.Text?.Length ?? 0;
 
     public string? FindQuery

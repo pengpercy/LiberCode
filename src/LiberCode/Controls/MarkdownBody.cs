@@ -181,7 +181,22 @@ public sealed partial class MarkdownBody : ContentControl
             var block = _findBlocks[index];
             var text = block.CopyText();
             if (copied.Length > 0 && (text.Length > 0 || index < range.Last)) copied.Append(block.SelectionSeparator);
-            copied.Append(text);
+            // Only a complete fence selected together with its own list marker
+            // is a continuation. A code-only drag must still yield literal text.
+            var lead = block.ListCodeLeadIndex;
+            if (lead >= range.First && lead < index && block.SelectionEnd == block.TextLength &&
+                _findBlocks[lead] is { SelectionStart: 0, SelectionEnd: > 0, SelectionListMarker: { } marker })
+            {
+                // Align after the bullet, not a task checkbox. Never pad blank lines.
+                var indent = marker.IndexOf(' ') + 1;
+                foreach (var line in text.AsSpan().Split('\n'))
+                {
+                    if (line.Start.Value != 0) copied.Append('\n');
+                    var literal = text.AsSpan()[line];
+                    if (!literal.IsEmpty) copied.Append(' ', indent).Append(literal);
+                }
+            }
+            else copied.Append(text);
         }
         return copied.ToString();
     }
@@ -835,6 +850,7 @@ public sealed partial class MarkdownBody : ContentControl
                 row.Children.Add(gutter);
             }
             var content = new StackPanel { Spacing = 5 };
+            var itemLead = _findBlocks.Count;
             var firstItemBlock = true;
             foreach (var block in item.Blocks)
             {
@@ -846,6 +862,7 @@ public sealed partial class MarkdownBody : ContentControl
                 {
                     if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
                     if (firstItemBlock && block.FenceLanguage is null) _findBlocks[before].SelectionListMarker = copyMarker;
+                    else if (!firstItemBlock && block.FenceLanguage is not null) _findBlocks[before].ListCodeLeadIndex = itemLead;
                 }
                 firstItemBlock = false;
                 hasPriorBlock = true;

@@ -1586,7 +1586,7 @@ e7afabc3212f7f42	apps/web/src/markdown-clipboard.test.ts	207	partial_verified	T3
 4bcfb9a7714be94a	apps/web/src/markdown-clipboard.test.ts	279	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	保留已写入的 Unicode 链接文本，不生成浏览器规范目标。
 5f7891a69f269e37	apps/web/src/markdown-clipboard.test.ts	290	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	保留作者原来的链接及转义，不做 DOM anchor roundtrip。
 997ad32813e1b03c	apps/web/src/markdown-clipboard.test.ts	308	gap_confirmed		无截取代码同时拼接网页选区周边的 HTML 序列器。
-8d9f8e3cc603d260	apps/web/src/markdown-clipboard.test.ts	317	partial_verified	T3MarkdownClipboardProjectionTests; MarkdownBody	较长原生代码围栏的内外空白及 CRLF 在源文复制保持，不做网页列表引用序列。
+8d9f8e3cc603d260	apps/web/src/markdown-clipboard.test.ts	317	partial_verified	ChatControlChecks.NativeListCodeSelection	原生选择同一列表项正文并完整跨入代码块，复制保留列表悬挂缩进、已有空格及空行；独立或部分代码复制保持原样。未覆盖网页引用样式。
 152ffd23c28e11a2	apps/web/src/markdown-clipboard.test.ts	390	partial_verified	native-markdown-table-html	实际原生表格菜单复制转义的可见内容及纯文本备用格式，保留 Markdown 左中右对齐。未覆盖网页各单元格的 style/align、justify/end 或其他系统的原生剪贴板。
 35a88c55388dd04e	apps/web/src/markdown-clipboard.test.ts	433	partial_verified	markdown-table-csv; T3MarkdownCsvTests	真实原生菜单复制可见单元格 CSV，包含换行/隐藏项和引号，普通选区 TSV 不变；不计浏览器 DOM/HTML 和所有 CSS 规则。
 1a51a4dca6c11e5e	apps/web/src/markdown-clipboard.test.ts	467	partial_verified	markdown-table-csv; T3MarkdownTableChatTextTests	对齐的等宽纯文本、宽字符、字面围栏和可见单元格经验证；未提供 HTML 或 DOM rowspan。
