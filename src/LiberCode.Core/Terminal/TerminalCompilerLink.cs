@@ -52,6 +52,28 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         return drive || colon > 0 && rest[..colon].Contains('\\') ? lead.Length : null;
     }
 
+    private const string QuotedLead = "see \"";
+
+    private static TerminalCompilerLink? QuotedDiagnostic(string text, int start, int character, bool windows)
+    {
+        // Bound the existing space-aware grammar to the entire quotation.
+        // Do not retry an inner word as an independent path on any failure.
+        var body = text.AsSpan(start).TrimEnd();
+        if (body.EndsWith(".", StringComparison.Ordinal)) body = body[..^1];
+        if (body.Length < 2 || body[^1] != '"') return null;
+        var match = WindowsDiagnosticRow().Match(text, start, body.Length - 1);
+        var link = match.Groups["link"];
+        if (!match.Success || link.Index != start || link.Length != body.Length - 1 ||
+            !match.Groups["column"].Success || text[match.Groups["line"].Index - 1] != ':') return null;
+        var path = match.Groups["path"].ValueSpan;
+        if (!path.Contains(' ') || !windows && (path.Contains('\\') || path.Contains(':') ||
+            InvalidWindowsPath(match.Groups["path"].Value))) return null;
+        var file = path[(path.LastIndexOfAny('/', '\\') + 1)..];
+        var dot = file.LastIndexOf('.');
+        if (dot <= 0 || dot == file.Length - 1 || file[(dot + 1)..].Contains(' ')) return null;
+        return ReadMatch(match, link, character, windows);
+    }
+
     private static bool InvalidWindowsPath(string path)
     {
         var body = path.Length > 1 && path[1] == ':' ? path[3..]
@@ -100,9 +122,10 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
                     char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
         });
         var link = At(content, cell.Col, windows);
-        // A traceback or Windows diagnostic may start after a lead-in, but
-        // that lead-in itself could be a continuation of an unrelated path.
-        if (link is null || link.Start != 0 && !link.IsPythonTraceback && !windows) return link;
+        // A traceback, quoted location or Windows diagnostic may start after a
+        // lead-in that is itself a continuation of an unrelated path.
+        if (link is null || link.Start != 0 && content[link.Start - 1] != '"' && !link.IsPythonTraceback && !windows)
+            return link;
 
         // The rendered VT snapshot does not distinguish a soft-wrapped row
         // from a hard break. Never mistake the suffix of a foreign/absolute
@@ -125,7 +148,10 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         if (text.Length is 0 or > 8192 || (uint)character >= (uint)text.Length) return null;
         try
         {
-            if (text.AsSpan().TrimStart().StartsWith("File \"", StringComparison.Ordinal))
+            var rowText = text.AsSpan().TrimStart();
+            if (rowText.StartsWith(QuotedLead, StringComparison.Ordinal))
+                return QuotedDiagnostic(text, text.Length - rowText.Length + QuotedLead.Length, character, windows);
+            if (rowText.StartsWith("File \"", StringComparison.Ordinal))
             {
                 var frame = PythonFrame().Match(text);
                 if (!frame.Success) return null;

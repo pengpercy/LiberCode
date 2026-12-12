@@ -193,6 +193,64 @@ public sealed class T3TerminalCompilerLinkTests
         }
     }
 
+    // Frozen terminal-links.test.ts:29. Include the spaces and the last
+    // column digit, but never either quote or the trailing full stop.
+    [Theory]
+    [InlineData(@"C:\Users\Jane Doe\project\index.ts", 7, true)]
+    [InlineData("src/my contact@support.vue", 3, false)]
+    [InlineData("src/my contact@support.vue", 3, true)]
+    public void QuotedSourceLocationsCoverOnlyTheirPhysicalSpan(string path, int column, bool windows)
+    {
+        var location = $"{path}:12:{column}";
+        var text = $"see \"{location}\".";
+        var end = 5 + location.Length;
+        var expected = new TerminalCompilerLink(path, 12, column, 5, end);
+        const int width = 72;
+        var buffer = new VtScreenBuffer(cols: width, rows: 4);
+        buffer.FeedText("/" + new string('x', width - 2) + "/" + text + "\r\n" + text);
+        var screen = buffer.GetSnapshot(0);
+        Assert.Equal(text, buffer.ExtractText(1, 0, 1, text.Length - 1, 0));
+        Assert.Equal(text, buffer.ExtractText(2, 0, 2, text.Length - 1, 0));
+        for (var index = 0; index < width; index++)
+        {
+            var hit = index >= 5 && index < end ? expected : null;
+            Assert.Equal(hit, TerminalCompilerLink.At(text, index, windows));
+            Assert.Null(TerminalCompilerLink.AtCell(screen, (1, index), windows));
+            Assert.Equal(hit, TerminalCompilerLink.AtCell(screen, (2, index), windows));
+            if (path.Contains('\\')) Assert.Null(TerminalCompilerLink.At(text, index, windows: false));
+        }
+    }
+
+    [Theory]
+    [InlineData("see \"src/my file.vue:12:3")]
+    [InlineData("see \"src/my file.vue:12:3\".extra")]
+    [InlineData("see \"src/my file.vue:12:3 and more\".")]
+    [InlineData("see \"src/my file.vue:12\".")]
+    [InlineData("see \"src/my file.vue:0:3\".")]
+    [InlineData("see \"src/my file.vue:12:0\".")]
+    [InlineData("see \"src/my file.vue:1234567890:3\".")]
+    [InlineData("see \"src/my file.vue(12,3)\".")]
+    [InlineData("see \"src/../my file.vue:12:3\".")]
+    [InlineData("see \"/outside/my file.vue:12:3\".")]
+    [InlineData("see \"https://example.invalid/src/my file.vue:12:3\".")]
+    [InlineData("see \"file:///my file.vue:12:3\".")]
+    [InlineData("see \"src//my file.vue:12:3\".")]
+    [InlineData("see \"../foreign path/my file.vue:12:3 extra\".")]
+    [InlineData("see \"2>src/my file.vue:12:3\".")]
+    [InlineData(@"see ""C:dir with spaces\x.cs:12:3"".")]
+    [InlineData(@"see ""\\share\my dir\x.cs:12:3"".")]
+    [InlineData(@"see ""\\?\C:\my dir\x.cs:12:3"".")]
+    [InlineData(@"see ""src\my dir\NUL.cs:12:3"".")]
+    [InlineData(@"see ""src\my dir\..\foo.cs:12:3"".")]
+    public void MalformedQuotedSourceLocationsNeverRestartAtAnInnerWord(string text)
+    {
+        for (var index = 0; index < text.Length; index++)
+        {
+            Assert.Null(TerminalCompilerLink.At(text, index, windows: false));
+            Assert.Null(TerminalCompilerLink.At(text, index, windows: true));
+        }
+    }
+
     private static TerminalCompilerLink? AtWindows(string text, int index)
     {
         var overload = typeof(TerminalCompilerLink).GetMethod(nameof(TerminalCompilerLink.At),

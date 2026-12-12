@@ -120,6 +120,39 @@ internal static partial class ChatControlChecks
                         "a dotnet warning uses the same location grammar and opens the exact CSharp line");
                     Require(canvas.IsFocused && engine.GetThread(conversation.ThreadId)!.Turns.Count == 0,
                         "compiler navigation neither sends a turn nor transfers terminal focus");
+
+                    // Frozen terminal-links.test.ts:29. The only input is synthetic VT text.
+                    const string location = "src/my contact@support.vue:12:3";
+                    const string quoted = "see \"" + location + "\".";
+                    var vue = Path.Combine(folder, "my contact@support.vue");
+                    File.WriteAllLines(vue, Enumerable.Range(1, 16).Select(i => $"// Vue line {i}"));
+                    File.CreateSymbolicLink(Path.Combine(folder, "foreign link.vue"), outside);
+                    tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + quoted +
+                        "\r\nsee \"src/foreign link.vue:1:1\".\r\nsee \"../outside.go:1:1\".");
+                    Pump(100);
+                    var frame = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(frame.Columns > quoted.Length && ReferenceEquals(canvas.Session, tab) &&
+                        new string(frame.Lines[0].Take(quoted.Length).Select(cell => cell.Char).ToArray()) == quoted,
+                        "the quoted source with its spaces, column and punctuation is rendered in one VT row");
+                    var previousCount = workspace.OpenFiles.Count;
+                    ClickCell(0, 5, RawInputModifiers.None);
+                    ClickCell(0, 4, mod);
+                    ClickCell(0, 5 + location.Length, mod);
+                    ClickCell(0, quoted.Length - 1, mod);
+                    ClickCell(1, 11, mod);
+                    ClickCell(2, 10, mod);
+                    Pump(150);
+                    Require(workspace.ActiveInspectorFile?.FullPath == cs && workspace.OpenFiles.Count == previousCount,
+                        "selection, quotes, period, symlink and traversal leave the current source unchanged");
+                    ClickCell(0, quoted.IndexOf(" contact", StringComparison.Ordinal), mod);
+                    for (var i = 0; i < 100 && workspace.ActiveInspectorFile?.FullPath != vue; i++) Pump(20);
+                    var stayedOnCSharp = workspace.ActiveInspectorFile?.FullPath == cs;
+                    Require(workspace.ActiveInspectorFile is { LineRange: "12", Column: 3 } target && target.FullPath == vue,
+                        $"Quoted diagnostic: space click did not open the entire path at 12:3, stayedOnCSharp={stayedOnCSharp}.");
+                    WaitFor(() => workspace.InspectorFileLines.Any(row => row.IsTarget && row.Number == 12 && row.Text == "// Vue line 12"),
+                        "the actual source preview marks the requested line of the filename with a space and at-sign");
+                    Require(canvas.IsFocused && workspace.OpenFiles.Count == previousCount + 1 &&
+                        engine.GetThread(conversation.ThreadId)!.Turns.Count == 0, "one local preview, no send or focus transfer");
                 }
 
                 if (OperatingSystem.IsWindows())
