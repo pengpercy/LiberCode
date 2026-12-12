@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.1.42
+
+### 中文
+
+#### Git、PR / MR 审查与工作树协作
+- **拉取请求草稿与失败检查联动**：支持在本地基于上游分支预览拉取请求草稿而无需立即发布，支持一键将失败的 PR 检查结果加入当前未发送的输入框草稿；普通推送未重配上游时仍能正确关联并展示对应特性分支的 PR。
+- **PR 审查与 GitLab 增强**：在拉取请求摘要中展示每位审阅者的最新裁决结论；支持读取并搜索选中 GitLab 项目的审阅人名单、分别展示项目合并策略与查看者权限，以及对显式选中的已合并 GitLab 请求正确展示作用域权限。
+- **无损打开已有 PR 分支与脏工作树**：支持直接打开已有本地 PR 分支而不丢弃未发布提交，支持借用/打开已存在的脏 PR 工作树而不切换或重写其分支（且不接管管理），重启后持久保留仅远程存在的工作树审查基准。
+- **更快、更稳的变更面板与远端引用刷新**：支持独立刷新远程追踪引用而不触发本地拉取；在 Git 扫描未跟踪文件期间优先展示已跟踪的工作区变更；延迟加载变更并先检查检出目录是否存在；通过受限 Git 引用快照安全观测游离提交与共享祖先。
+- **委托工作树分支继承**：在显式注册的委托检出与受管多仓库目录中，为隔离委托自动继承父会话分支。
+
+#### 输入框、暂存、搜索与侧栏体验
+- **输入框 Markdown 快捷编辑与文件拖拽**：支持将文件树中的文件行直接拖拽到输入框生成 Markdown 引用、对选中文本一键包裹 Markdown 强调格式，并在代码块内换行时自动延续缩进；支持显式重试本地语音听写时保留所选语言与单次私有录音。
+- **暂存区键盘流与排队编辑恢复**：支持全键盘恢复和删除暂存提示词（含 `Ctrl/Cmd + Backspace` 删除高亮项）；重新回到会话时自动恢复未保存的排队消息编辑，若原排队项已被提供方接受则将挂起编辑保留为未发送草稿。
+- **侧栏、命令面板与计划状态**：支持自定义并重置可选侧栏导航快捷键、在侧栏展示受限长度的项目草稿预览并隐藏待提升占位；命令面板记住按查询词选中的会话偏好；为已收尾的原生计划提案展示「Plan Ready」标记；本地关联 Issue 会话检索自动排除私有侧聊；定时任务提示词支持折叠展示并定位原任务。
+
+#### 右侧检查器与附件预览
+- **记住每个文件的源码阅读位置**：在检查器中切换不同文件时，按文件记忆并恢复源码预览滚动位置。
+- **只读 SQLite 与 Markdown 围栏预览**：支持在原生会话中安全预览受限只读 SQLite 附件；支持直接预览已稳定的 Markdown 代码围栏而不改动原始内容。
+
+#### 内置终端与远程编辑器
+- **Windows / MSBuild 编译路径识别与远程跳转**：终端编译诊断链接新增对 Windows 反斜杠路径及 MSBuild/dotnet `path(line,col)` 格式的识别；支持在绑定的 SSH 远程编辑器中按已校验源码坐标精准打开项目文件。
+- **终端选区拖拽与启动稳定性**：终端文本选区拖拽滚动时牢牢锚定原始起始行；在 Linux 规范 shell 启动阶段保护超长输入不被截断，并在探测 Linux 终端代理能力前清理 AppImage 环境变量。
+
+#### Claude、Codex 与 ACP 编排增强
+- **Claude 生命周期与标题同步**：会话标题修改后自动同步至对应的原生 Claude 会话；在所属会话多轮次间自动迭代替换 Claude 任务清单；停止前若 Claude 未确认读取 Guide 则明确提示；在实时引导中过滤 Claude 技能展开同时保留字面文本。
+- **Codex 审批、续接与 MCP 诊断**：在重排后的 Codex 审批卡片中逐项展示精确文件操作；支持在确认用户停止后继续同一精确 Codex 会话、保留已收尾的 Codex 选择题以供显式回复草稿、在另一客户端持有写入者时保留原续接信息、在预写兼容重试期间保持本地轮次启动状态，并单独暴露作用域内的 Codex MCP 启动失败而不误触发重新登录。
+- **ACP 压缩与休眠容错**：仅允许从精确恢复的会话授权 ACP 压缩；在确认预受理繁忙拒绝后对单次手动跟进自动重试一次；ACP 提示词空闲计时绑定系统唤醒时间，避免主机休眠导致误超时。
+
+### English
+
+#### Git, PR / MR Review & Worktree Collaboration
+- **Local PR draft preview & failed-check follow-up**: Preview an upstream-based pull request draft locally without publishing, add failed PR checks directly into the current unsent composer draft, and still match feature PRs when a plain push did not reconfigure upstream.
+- **PR verdicts & GitLab parity**: Show each reviewer's latest verdict in the pull request summary, read and search the selected GitLab reviewer roster, display GitLab project merge strategies separately from viewer permissions, and show scoped permissions for explicitly selected merged requests.
+- **Safe opening of existing PR branches & dirty worktrees**: Open an existing local PR branch without discarding unpublished commits, borrow/open an existing dirty PR worktree without switching, rewriting, or taking management ownership of its branch, and persist remote-only worktree review bases across reopens.
+- **Faster Changes panel & remote-tracking refresh**: Refresh remote-tracking refs independently of pulling, show tracked workspace changes immediately while Git scans untracked files, defer Changes loading with missing-checkout checks before reading refs, and observe detached commits and shared ancestry via bounded ref snapshots.
+- **Delegation branch inheritance**: Carry the parent branch into explicitly registered delegation checkouts and isolated delegates in managed multi-repository folders.
+
+#### Composer, Stash, Search & Sidebar Ergonomics
+- **Composer Markdown editing & drag-to-mention**: Drag owned file-tree rows into the Composer as Markdown mentions, wrap selected prose in Markdown emphasis, carry code indentation across newline insertions, and retain dictation language and one private capture across explicit retries.
+- **Keyboard stash management & queued edit recovery**: Restore and delete saved prompts from the stash via keyboard (including `Ctrl/Cmd+Backspace` on the highlighted item); restore unsaved queued edits when revisiting a conversation and keep a parked queued edit as an unsent draft if the provider already accepted the turn.
+- **Sidebar, palette & plan readiness**: Customize and reset optional native sidebar shortcuts, show bounded project draft previews while hiding pending promotions, remember query-specific conversation picks in the command palette, show `Plan Ready` for owned settled native proposals, exclude private side chats from linked issue searches, and fold scheduled prompts while revealing their originating task.
+
+#### Inspector & Attachment Previews
+- **Per-file source viewport memory**: Remember and restore each file's source preview scroll position when switching files in the inspector.
+- **Read-only SQLite & Markdown fence previews**: Preview bounded read-only SQLite attachments in native conversations, and preview settled Markdown fences without altering original source text.
+
+#### Integrated Terminal & Remote Editors
+- **Windows / MSBuild links & verified SSH jumps**: Recognize Windows backslash paths and MSBuild `path(line,col)` coordinates in terminal compiler links, and open project files at verified source locations in bound SSH remote editors.
+- **Selection drag anchoring & Linux startup hardening**: Anchor in-progress terminal selection drags to the original scrolling row, keep overlong Linux terminal input intact during canonical shell startup, and sanitize AppImage variables before probing Linux terminal broker capabilities.
+
+#### Claude, Codex & ACP Orchestration
+- **Claude lifecycle & title sync**: Sync renamed titles to the exact native Claude session, supersede Claude task checklists across owned turns, show when Claude did not confirm reading a Guide before Stop, and keep Claude skills out of live guides while preserving literal text.
+- **Codex approvals, continuation & MCP diagnostics**: Show exact per-item file operations in reordered Codex approval cards, continue the exact Codex session after an acknowledged user Stop, keep settled Codex choice questions available for explicit reply drafts, preserve continuation when another client owns its writer, keep turns starting across pre-write compatibility retries, and surface scoped Codex MCP startup failures without triggering sign-in.
+- **ACP compaction & sleep-aware inactivity**: Authorize ACP compaction only from the exact resumed session, retry one manual follow-up after confirmed pre-accept busy refusal, and tie ACP prompt inactivity to awake time across host sleep.
+
 ## 0.1.41
 
 ### 中文
