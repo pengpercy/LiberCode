@@ -1037,7 +1037,11 @@
                     <StackPanel Margin="8,6,8,16" Spacing="2">
                         <TextBlock Text="{Binding InspectorGitHubStatus}" Classes="muted" FontSize="12.5"
                                    Margin="8,8" IsVisible="{Binding !!InspectorGitHubStatus}" />
-                        <ItemsControl ItemsSource="{Binding InspectorRecentPullRequests}">
+                        <CheckBox x:Name="PassingPrChecksFilter" Margin="8,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
+                                  Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
+                        <TextBlock Classes="muted" Margin="8,4" TextWrapping="Wrap" IsVisible="{Binding NoMatchingCheckRows}"
+                                   Text="{local:UiString '没有符合当前检查筛选条件的 PR。'}" />
+                        <ItemsControl ItemsSource="{Binding VisibleInspectorPullRequests}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
                                 <Button Classes="ghost row" Height="44" Padding="8,4" CornerRadius="6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

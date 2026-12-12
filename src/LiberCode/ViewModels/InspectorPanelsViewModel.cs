@@ -276,6 +276,17 @@ public sealed partial class MainWindowViewModel
 {
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingCheckRows))]
+    private bool _onlyPassingOrUnknownChecks;
+
+    public IReadOnlyList<PullRequestItemViewModel> VisibleInspectorPullRequests => OnlyPassingOrUnknownChecks
+        ? InspectorRecentPullRequests.Where(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model)).ToArray()
+        : InspectorRecentPullRequests;
+
+    public bool NoMatchingCheckRows => OnlyPassingOrUnknownChecks && InspectorRecentPullRequests.Count > 0 &&
+        !InspectorRecentPullRequests.Any(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model));
+
     private bool _showingOfflinePullRequestList;
     private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
 
@@ -291,6 +302,7 @@ public sealed partial class MainWindowViewModel
 
         InvalidateOpenPullRequestLocalBranch();
         _richPullRequestScope = scope;
+        OnlyPassingOrUnknownChecks = false;
         _showingOfflinePullRequestList = false;
         SelectedPullRequest = null;
         InspectorRecentPullRequests.Clear();
@@ -665,7 +677,7 @@ public sealed partial class MainWindowViewModel
                     : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (error is null && surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && !OnlyPassingOrUnknownChecks && SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??

@@ -18,6 +18,15 @@ public static class PullRequestListProjection
             .ToArray();
     }
 
+    // Presentation filter only. Unlike ranking or merge eligibility, a missing
+    // rollup stays visible: absence of evidence is not a successful check.
+    public static bool MatchesPassingOrUnknownChecks(PullRequestDetail item) =>
+        item.Checks?.All(check => !BlocksPassingFilter(check.Status) && !BlocksPassingFilter(check.Conclusion)) != false;
+
+    private static bool BlocksPassingFilter(string value) => value.Trim().ToUpperInvariant() is
+        "ACTION_REQUIRED" or "CANCELLED" or "FAILURE" or "ERROR" or "STARTUP_FAILURE" or "TIMED_OUT" or
+        "EXPECTED" or "PENDING" or "IN_PROGRESS" or "QUEUED" or "REQUESTED" or "WAITING";
+
     private static int Tier(PullRequestDetail item)
     {
         if (!string.Equals(item.State, "OPEN", StringComparison.OrdinalIgnoreCase)) return 2;

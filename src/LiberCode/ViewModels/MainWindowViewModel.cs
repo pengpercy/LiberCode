@@ -217,6 +217,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 };
             }
         }
+        InspectorRecentPullRequests.CollectionChanged += (_, _) =>
+        {
+            if (!OnlyPassingOrUnknownChecks) return;
+            OnPropertyChanged(nameof(VisibleInspectorPullRequests));
+            OnPropertyChanged(nameof(NoMatchingCheckRows));
+        };
         Attachments.CollectionChanged += (_, _) => AdoptComposerDraftMetadataChange();
         InitializePicker();
         LoadWorkspace();

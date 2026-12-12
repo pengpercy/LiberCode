@@ -1594,6 +1594,8 @@ Webhook 地址	Webhook URL
 动态	Activity
 代码	Code
 未报告任何检查	No checks reported
+仅显示检查通过或状态未知的 PR	Only PRs with passing or unknown checks
+没有符合当前检查筛选条件的 PR。	No pull requests match this checks filter.
 描述	Description
 添加到对话	Add to conversation
 清空草稿	Clear draft
