@@ -911,20 +911,26 @@ public sealed partial class MainWindowViewModel
         SelectInspectorTab("Diff");
     }
 
+    // Only explicit drawer commands request focus. Passive tab changes and
+    // background project actions must not move the user's insertion point.
+    internal event Action<TerminalTab>? DrawerFocusRequested;
+
     [RelayCommand]
     private void ToggleTerminal()
     {
         IsTerminalOpen = !IsTerminalOpen;
-        if (IsTerminalOpen)
-            EnsureTerminal();
+        if (!IsTerminalOpen) return;
+        EnsureTerminal();
+        if (ActiveTerminal is { } target) DrawerFocusRequested?.Invoke(target);
     }
 
     [RelayCommand]
     private void AddTerminal()
     {
         CreateTerminal();
-        if (!IsInspectorTerminal)
-            IsTerminalOpen = true;
+        if (IsInspectorTerminal) return;
+        IsTerminalOpen = true;
+        if (ActiveTerminal is { } target) DrawerFocusRequested?.Invoke(target);
     }
 
     [RelayCommand]

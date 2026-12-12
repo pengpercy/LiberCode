@@ -10,8 +10,11 @@ public partial class MainWindow
     private void CancelTerminalFocusForComposerFocus(object? sender, FocusChangedEventArgs args) =>
         CancelTerminalFocusFromComposer(args.NewFocusedElement);
 
-    private void CancelTerminalFocusForComposerInput(object? sender, RoutedEventArgs args) =>
+    private void CancelPendingTerminalFocusForInput(object? sender, RoutedEventArgs args)
+    {
+        CancelManualDrawerFocus();
         CancelTerminalFocusFromComposer(args.Source);
+    }
 
     private void CancelTerminalFocusFromComposer(object? source)
     {

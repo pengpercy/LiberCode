@@ -1559,8 +1559,8 @@ ecb75131bc66ea1a	apps/web/src/lib/softwareKeyboard.test.ts	81	platform_specific	
 0335b1781bd7ab8e	apps/web/src/lib/terminalFocus.browser.test.ts	160	partial_verified	native-terminal-focus	切换原生右区到终端目标从输入区域转移焦点；未验证网页记忆与导航优先级。
 c19dcae3080e1d3e	apps/web/src/lib/terminalFocus.browser.test.ts	175	verified	native-closed-drawer-focus-fallback; native-drawer-thread-focus-return	真实抽屉关闭按钮销毁记住的原终端，真实侧栏回到原会话时自动聚焦输入框，草稿和选区不变；搜索等新焦点优先，不重开抽屉或启动终端。
 470145019663e669	apps/web/src/lib/terminalFocus.browser.test.ts	188	verified	native-terminal-pending-focus	原生窗口等待终端挂载时，编辑器聚焦、打字或点击均取消迟来的终端焦点；无交互时仅向精确终端交接一次。
-9a69e8d0545a8581	apps/web/src/lib/terminalFocus.test.ts	27	gap_confirmed	-	可见终端焦点不支持精确待挂载的延迟标识。
-e55f10074a34a22b	apps/web/src/lib/terminalFocus.test.ts	58	gap_confirmed	-	无基于最新请求的延迟焦点登记。
+9a69e8d0545a8581	apps/web/src/lib/terminalFocus.test.ts	27	verified	ChatControlChecks.NativeDrawerTarget	手动打开本机终端抽屉时，等待已确认的目标终端画布挂载后聚焦一次；错对象或重挂不能再次消费。
+e55f10074a34a22b	apps/web/src/lib/terminalFocus.test.ts	58	verified	ChatControlChecks.NativeDrawerTarget	同一会话连续手动打开两个终端时只消费最新请求；原目标、用户主动改焦或切换会话都不能抢焦。
 d5e0d89bbfcc944a	apps/web/src/lib/terminalFocus.test.ts	82	gap_confirmed	-	切换会话不恢复其已活动终端焦点。
 36234d2e67eadc57	apps/web/src/lib/terminalFocus.test.ts	95	partial_verified	T3PanelTerminalFocusOnClose	关闭非活动标签不抢焦点；关闭活动标签回到剩余终端时聚焦，缺少持久跨会话范围。
 88d710ed59051391	apps/web/src/lib/threadContextAttachment.test.ts	9	gap_confirmed	-	没有保持结构化继承行及排除提供方会话的 NDJSON 附件。

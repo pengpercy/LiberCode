@@ -123,6 +123,7 @@ public partial class MainWindow : Window
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
+            CancelManualDrawerFocus();
             _heldSidebarToggle = null;
             _heldArchiveUndo = null;
             Sidebar.SetSidebarShortcutBadges(false);
@@ -130,8 +131,8 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, CancelTerminalFocusForComposerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
-        AddHandler(KeyDownEvent, CancelTerminalFocusForComposerInput, RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerPressedEvent, CancelTerminalFocusForComposerInput, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyDownEvent, CancelPendingTerminalFocusForInput, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, CancelPendingTerminalFocusForInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
         Activated += (_, _) => RefreshConversationVisit();
         Deactivated += (_, _) => _workspace?.SetConversationWindowActive(false);
@@ -147,6 +148,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            CancelManualDrawerFocus();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
             _paneAnimating = false;
@@ -186,6 +188,8 @@ public partial class MainWindow : Window
             _workspace.SetConversationWindowActive(null);
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
+            CancelManualDrawerFocus();
+            _workspace.DrawerFocusRequested -= RequestManualDrawerFocus;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
             _workspace.ConfirmComposerSideChat = null;
         }
@@ -207,6 +211,7 @@ public partial class MainWindow : Window
 
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
+        workspace.DrawerFocusRequested += RequestManualDrawerFocus;
         workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
         workspace.ConfirmComposerSideChat = _ => IsVisible && ReferenceEquals(_workspace, workspace)
             ? PreviewDialog.ConfirmAsync(this, "新建侧聊？", "发送至侧聊",
@@ -267,6 +272,10 @@ public partial class MainWindow : Window
     {
         if (sender is not MainWindowViewModel workspace)
             return;
+
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveTerminal) or nameof(MainWindowViewModel.IsTerminalOpen)
+            or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
+            CancelManualDrawerFocus();
 
         switch (args.PropertyName)
         {
