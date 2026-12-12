@@ -313,6 +313,8 @@ public sealed partial class MainWindowViewModel
     private async Task ActivateFileTreeNodeAsync(FileTreeNode? node)
     {
         if (node is null || !VisibleFileTreeNodes.Contains(node)) return;
+        // Some platforms deliver a source click before dragend. Keep the tree mounted.
+        if (_fileMentionDrag is { } drag && ReferenceEquals(node, drag.Source) && OwnsFileMentionDrag(drag)) return;
         SelectFileTreeNode(node);
         if (node.IsDirectory)
         {

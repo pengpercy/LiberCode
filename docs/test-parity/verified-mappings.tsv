@@ -5067,7 +5067,7 @@ efc14369687b0c5b	apps/web/src/components/files/officeArchive.test.ts	183	gap_con
 d0795d28a60639ca	apps/web/src/components/files/officeArchive.test.ts	198	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
 f1094d1d54feaa3f	apps/web/src/components/files/officeEncryptedStreams.test.ts	62	gap_confirmed	-	Native OLE MIME classifier, not structured stream presentation.
 5ebb4ff0dfb6b3b1	apps/web/src/components/files/epubMedia.test.ts	4	gap_confirmed	-	Native EPUB text, no temporal media fragments.
-8fad4b1a924c6cba	apps/web/src/components/files/FileBrowserPanel.browser.test.tsx	69	gap_confirmed	-	No same drag-without-open row lifetime.
+8fad4b1a924c6cba	apps/web/src/components/files/FileBrowserPanel.browser.test.tsx	69	verified	native-file-tree-drag-selection	原生文件树拖动保持源行选中，不误打开预览，取消后恢复已有选中，结束后同一行可正常打开。Linux 原生控件，运输层受控。
 435eb75b0160e78c	apps/web/src/components/files/fileTreeDragMention.test.ts	20	verified	native-file-tree-mention-drag	实际 Files 行拖动创建私有 Markdown 文件提及格式，标记活动拖动；应用拖放链路只追加一次，拒绝普通文本、重复和旧会话，不创建附件。
 23095071abcf5aff	apps/web/src/components/files/projectFilesQueryState.picker.browser.test.tsx	70	partial_verified	-	Native stale search guard, not highlight/Enter chooser contract.
 610768ead73370d9	apps/server/src/provider/acp/AntigravityProtocol.test.ts	771	gap_confirmed	-	Native typed local filtered text; no complete Antigravity ordered question/tool-path/blob/lifetime projection.

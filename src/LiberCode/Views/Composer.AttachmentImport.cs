@@ -102,7 +102,7 @@ public partial class Composer
     private async Task InsertFileMentionDropAsync(MainWindowViewModel workspace, MainWindowViewModel.FileMentionDrag drag)
     {
         // Receipt is consumed even if this draft changes before file verification completes.
-        workspace.EndFileMentionDrag(drag);
+        if (!workspace.TryReceiveFileMentionDrop(drag)) return;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         try
         {

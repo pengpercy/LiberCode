@@ -297,6 +297,11 @@ if (only == "native-remote-tracking-fetch")
     ChatControlChecks.NativeRemoteTrackingFetch();
     return 0;
 }
+if (only == "native-file-tree-drag-selection")
+{
+    ChatControlChecks.NativeFileTreeMentionDrag(inspectSource: true);
+    return 0;
+}
 if (only == "native-file-tree-mention-drag")
 {
     ChatControlChecks.NativeFileTreeMentionDrag();
