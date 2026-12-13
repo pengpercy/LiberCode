@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel
     private readonly HashSet<string> _detailsPullCheckouts = new(ProjectWorkspace.PathComparer);
     private readonly HashSet<string> _detailsSwitchCheckouts = new(ProjectWorkspace.PathComparer);
     private int _detailsBranchPickerVersion;
+    [ObservableProperty] private string _detailsRecordedBranchTotals = "";
 
     public ObservableCollection<string> DetailsBranches { get; } = [];
     public IReadOnlyList<string> VisibleDetailsBranches
@@ -260,6 +261,7 @@ public sealed partial class MainWindowViewModel
         SetSyncedDraft(null);
         RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
         var version = ++_detailsRefreshVersion;
+        DetailsRecordedBranchTotals = "";
         ClearDetailsOccupancyOnCheckoutChange();
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
@@ -298,6 +300,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisibleDetailsBranches));
         SetDetailsRemoteBranches(null, []);
         DetailsTrackingStatusLabel = "";
+        DetailsRecordedBranchTotals = "";
         ApplyDetailsPublicationActions(null, false, false);
         DetailsRepositoryDefaultStatusLabel = "";
         DetailsCompareRefLabel = "";
@@ -418,8 +421,12 @@ public sealed partial class MainWindowViewModel
         catch { }
     }
 
-    internal async Task RefreshDetailsBranchPickerAsync()
+    internal Task RefreshDetailsBranchPickerAsync() => LoadDetailsBranchPickerAsync(null, default);
+
+    internal async Task LoadDetailsBranchPickerAsync(Func<bool>? stillOpen, CancellationToken dismissed)
     {
+        DetailsRecordedBranchTotals = "";
+        var visit = ComposerDraftVisit;
         if (IsStaticPreview || CurrentProject is not { IsRemote: false } project) return;
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
@@ -458,6 +465,20 @@ public sealed partial class MainWindowViewModel
                 ApplyDetailsPublicationActions(upstream, behindWithLocalChanges, cleanAhead, defaultPublication);
                 SetDetailsRemoteBranches(root, remoteBranches);
                 ShowDetailsLocalBranchOccupancy(root, occupancy);
+
+                // Do not delay the existing choices or run this comparison on
+                // passive refreshes, after fetch, or after branch creation.
+                bool OwnsPicker() => stillOpen?.Invoke() == true && visit == ComposerDraftVisit &&
+                    version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
+                    DetailsBranchName == branch && ReferenceEquals(CurrentProject, project) &&
+                    ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
+                if (defaultDelta is not { AheadOfDefaultCount: > 0 } || !OwnsPicker()) return;
+                using var read = CancellationTokenSource.CreateLinkedTokenSource(dismissed, _hostLifetime.Token);
+                if (await _gitWorkspace.GetRecordedBranchTotalsAsync(root, branch, defaultDelta, read.Token) is { } totals &&
+                    !read.IsCancellationRequested && OwnsPicker())
+                    DetailsRecordedBranchTotals = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                        GitPublicationText("已提交 · 对比 {0} · +{1:N0} -{2:N0}", "Committed vs {0} · +{1:N0} -{2:N0}"),
+                        totals.BaseLabel, totals.Insertions, totals.Deletions);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)

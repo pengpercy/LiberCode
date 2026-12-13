@@ -82,6 +82,95 @@ public sealed class GitDefaultBranchComparisonTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_root.FullName, ".git", "FETCH_HEAD")));
     }
 
+    [Fact]
+    public async Task RecordedBranchTotalsUsePinnedCommitsAndRefuseRetargetedOrMovedObservations()
+    {
+        const string branch = "feature/recorded";
+        await SetupAsync("main");
+        await GitAsync("remote", "add", "upstream", Path.Combine(_root.FullName, ".other-remote"));
+        await GitAsync("update-ref", "refs/remotes/upstream/main", "HEAD");
+        await GitAsync("branch", "--set-upstream-to=upstream/main", "main");
+        await GitAsync("switch", "--no-track", "-c", branch);
+        await GitAsync("config", $"branch.{branch}.t3-merge-base", "main");
+        var file = Path.Combine(_root.FullName, "fixture.txt");
+        await File.WriteAllTextAsync(file, "changed line\nextra line\n");
+        await GitAsync("commit", "-qam", "branch update");
+        await File.WriteAllTextAsync(file, "dirty\n");
+        var service = new GitWorkspaceService();
+        var delta = Assert.IsType<GitDefaultBranchDelta>(await service.GetNoUpstreamDefaultDeltaAsync(_root.FullName, branch));
+        Assert.Equal(1, delta.AheadCount);
+        Assert.Equal(new GitRecordedBranchTotals("upstream/main", 2, 1),
+            await service.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+        // Both tracking refs have the same tip: object IDs and ahead count alone are not a sufficient owner.
+        await GitAsync("branch", "--set-upstream-to=origin/main", "main");
+        Assert.Null(await service.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+        await GitAsync("branch", "--set-upstream-to=upstream/main", "main");
+        await GitAsync("config", $"branch.{branch}.t3-merge-base-ref", "refs/remotes/origin/main");
+        Assert.Null(await service.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+        await GitAsync("config", "--unset", $"branch.{branch}.t3-merge-base-ref");
+        await GitAsync("commit", "--allow-empty", "-qm", "moved tip");
+        Assert.Null(await service.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+        Assert.Equal("dirty\n", await File.ReadAllTextAsync(file));
+    }
+
+    [Fact]
+    public async Task FinalRecordedObservationRejectsSwitchEvenWhenAllRefTipsRemainIdentical()
+    {
+        const string branch = "feature/recorded";
+        await SetupAsync("main");
+        await GitAsync("branch", "--set-upstream-to=origin/main", "main");
+        await GitAsync("switch", "--no-track", "-c", branch);
+        await GitAsync("config", $"branch.{branch}.t3-merge-base", "main");
+        await File.WriteAllTextAsync(Path.Combine(_root.FullName, "fixture.txt"), "changed\n");
+        await GitAsync("commit", "-qam", "branch update");
+        await GitAsync("branch", "--no-track", "sibling");
+        var refs = await GitAsync("show-ref", "--head");
+        var service = new GitWorkspaceService();
+        var delta = Assert.IsType<GitDefaultBranchDelta>(await service.GetNoUpstreamDefaultDeltaAsync(_root.FullName, branch));
+        Assert.Equal(new GitRecordedBranchTotals("origin/main", 1, 1),
+            await service.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+
+        var reads = 0;
+        var switchAtLastRead = false;
+        var switching = new GitWorkspaceService(new ProjectMachine(command: async (directory, executable, args, input, env, token) =>
+        {
+            if (args[0] == "for-each-ref" && ++reads == 2 && switchAtLastRead) await GitAsync("switch", "-q", "sibling");
+            return await ProjectMachine.Local.RunAsync(directory, executable, args, token, input, env);
+        }));
+        Assert.Equal(new GitRecordedBranchTotals("origin/main", 1, 1),
+            await switching.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+        Assert.Equal(2, reads);
+        reads = 0;
+        switchAtLastRead = true;
+        Assert.Null(await switching.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+        Assert.Equal(2, reads);
+        Assert.Equal("sibling", await GitAsync("branch", "--show-current"));
+        Assert.Equal(refs, await GitAsync("show-ref", "--head"));
+    }
+
+    [Fact]
+    public async Task RecordedBranchTotalsOmitUnknownOrExcessiveRangesInsteadOfShowingZero()
+    {
+        const string branch = "feature/large";
+        await SetupAsync("main");
+        await GitAsync("branch", "--set-upstream-to=origin/main", "main");
+        await GitAsync("switch", "--no-track", "-c", branch);
+        await GitAsync("config", $"branch.{branch}.t3-merge-base", "main");
+        var service = new GitWorkspaceService();
+        var file = Path.Combine(_root.FullName, "fixture.txt");
+        await File.WriteAllBytesAsync(file, [0, 1, 2]);
+        await GitAsync("commit", "-qam", "binary");
+        var delta = Assert.IsType<GitDefaultBranchDelta>(await service.GetNoUpstreamDefaultDeltaAsync(_root.FullName, branch));
+        Assert.Null(await service.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+        await File.WriteAllTextAsync(file, "initial\n");
+        for (var i = 0; i < 121; i++)
+            await File.WriteAllTextAsync(Path.Combine(_root.FullName, $"extra-{i}.txt"), "one\n");
+        await GitAsync("add", "--", ".");
+        await GitAsync("commit", "-qm", "many files");
+        delta = Assert.IsType<GitDefaultBranchDelta>(await service.GetNoUpstreamDefaultDeltaAsync(_root.FullName, branch));
+        Assert.Null(await service.GetRecordedBranchTotalsAsync(_root.FullName, branch, delta));
+    }
+
     private async Task SetupAsync(string defaultBranch = "trunk", bool hasRemoteHead = true)
     {
         await GitAsync("init", "-qb", defaultBranch);

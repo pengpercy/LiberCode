@@ -13,6 +13,10 @@ public sealed record GitDefaultBranchDelta(string BaseLabel, bool IsDefaultBranc
     public bool HasUpstream => false;
     public int BehindCount => 0;
     public int AheadOfDefaultCount => IsDefaultBranch ? 0 : AheadCount;
+
+    // Retain the actual ref chosen by ResolveConfiguredBaseAsync, never reconstruct
+    // it from a display label or substitute a guessed default for a recorded base.
+    internal (string Local, string Reference)? RecordedTrackingBase { get; init; }
 }
 
 public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyList<GitChangedFile> Files);
@@ -235,7 +239,12 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             ["rev-list", "--count", "--end-of-options", baseRef + ".." + current, "--"], ct);
         if (count.ExitCode != 0 || !int.TryParse(count.StdOut.Trim(), System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var ahead)) return null;
-        return new(basis.Label, false, ahead);
+        return new(basis.Label, false, ahead)
+        {
+            RecordedTrackingBase = config is [("t3-merge-base", var local)] && !local.Contains('/') &&
+                recorded?.FullName is { } exact && exact.StartsWith("refs/remotes/", StringComparison.Ordinal)
+                ? (local, exact) : null
+        };
     }
 
     public async Task<GitDiffBaseReference?> GetConfiguredChangesBaseAsync(string directory, CancellationToken token = default)

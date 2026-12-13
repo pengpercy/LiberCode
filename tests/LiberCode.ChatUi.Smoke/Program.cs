@@ -587,6 +587,11 @@ if (only == "native-remote-only-worktree-changes-base")
     ChatControlChecks.NativeRemoteOnlyWorktreeChangesBase();
     return 0;
 }
+if (only == "native-recorded-branch-changes")
+{
+    ChatControlChecks.NativeRecordedBranchChanges();
+    return 0;
+}
 if (only == "native-configured-changes-base")
 {
     ChatControlChecks.ConfiguredChangesBase();

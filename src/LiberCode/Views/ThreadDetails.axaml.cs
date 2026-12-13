@@ -45,15 +45,27 @@ public partial class ThreadDetails : UserControl
             };
         if (BranchDropdownButton.Flyout is { } branchFlyout)
         {
-            branchFlyout.Closed += (_, _) => _branchCreationFlyoutVisit++;
-            branchFlyout.Opened += (_, _) =>
+            CancellationTokenSource? totals = null;
+            branchFlyout.Closed += (_, _) =>
             {
                 _branchCreationFlyoutVisit++;
-                if (DataContext is MainWindowViewModel workspace)
+                totals?.Cancel();
+                if (DataContext is MainWindowViewModel workspace) workspace.DetailsRecordedBranchTotals = "";
+            };
+            branchFlyout.Opened += async (_, _) =>
+            {
+                var visit = ++_branchCreationFlyoutVisit;
+                totals?.Cancel();
+                if (DataContext is not MainWindowViewModel workspace) return;
+                workspace.DetailsBranchSearch = "";
+                using var load = new CancellationTokenSource();
+                totals = load;
+                try
                 {
-                    workspace.DetailsBranchSearch = "";
-                    _ = workspace.RefreshDetailsBranchPickerAsync();
+                    await workspace.LoadDetailsBranchPickerAsync(() => visit == _branchCreationFlyoutVisit &&
+                        branchFlyout.IsOpen && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace), load.Token);
                 }
+                finally { if (ReferenceEquals(totals, load)) totals = null; }
             };
         }
         AttachedToVisualTree += (_, _) =>

@@ -233,6 +233,9 @@
                                             </ItemsControl>
                                         </ScrollViewer>
                                     </StackPanel>
+                                    <TextBlock x:Name="RecordedBranchTotals" Classes="muted" Margin="8,2" FontSize="11.5"
+                                               TextWrapping="Wrap" IsVisible="{Binding !!DetailsRecordedBranchTotals}"
+                                               Text="{Binding DetailsRecordedBranchTotals}" />
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
