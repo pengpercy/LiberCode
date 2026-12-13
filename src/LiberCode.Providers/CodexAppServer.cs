@@ -1507,7 +1507,7 @@ public sealed partial class CodexCliDriver
                 var exit = item.Field("exitCode");
                 var exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;
                 var output = item.Text("aggregatedOutput");
-                return new(kind, item.Text("command") ?? "", "shell", TimelineToolOutput.RetainTail(output), ActivityId: itemId,
+                return new(kind, item.Text("command") ?? "", "shell", TimelineToolOutput.RetainCommandTail(output), ActivityId: itemId,
                     Activity: ActivityKind.Command, ToolFailed: complete && (item.Text("status") is "failed" or "declined" ||
                         TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
             case "fileChange" when item.Field("changes") is { ValueKind: JsonValueKind.Array } changes:

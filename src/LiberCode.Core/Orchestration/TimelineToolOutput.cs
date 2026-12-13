@@ -47,6 +47,43 @@ public static partial class TimelineToolOutput
         return string.Concat(TruncationMarker, output.AsSpan(minIndex));
     }
 
+    // Only recorded plain-text commands use the quarter-budget rule. An escape
+    // sequence in another payload must never become a new cut point here.
+    public static string? RetainCommandTail(string? output)
+    {
+        if (output is null || output.Length <= MaximumCharacters || output.Contains('\u001b') ||
+            output.AsSpan().IndexOfAnyInRange('\u0080', '\u009f') >= 0)
+            return RetainTail(output);
+
+        var tail = CommandTail(output, MaximumCharacters - TruncationMarker.Length);
+        return string.Concat(TruncationMarker, tail.Text);
+    }
+
+    // The caller budgets the native truncation marker separately from the payload.
+    internal static (string Text, bool Truncated) CommandTail(string output, int budget)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(budget, 1);
+        var start = Math.Max(output.Length - budget, LineStart(output, MaximumLines - 1));
+        if (start == 0) return (output, false);
+        if (start == output.Length || output[start - 1] == '\n' ||
+            output[start - 1] == '\r' && output[start] != '\n') return (output[start..], true);
+
+        var distance = output.AsSpan(start).IndexOfAny('\r', '\n');
+        if (distance >= 0 && distance * 4L < budget)
+        {
+            var end = start + distance;
+            var next = end + (output[end] == '\r' && end + 1 < output.Length && output[end + 1] == '\n' ? 2 : 1);
+            return (output[next..], true);
+        }
+
+        // Keep the useful end of a long diagnostic instead of only the short
+        // final status line. Never retain half a grapheme at the cut.
+        var boundary = output.AsSpan(0, start).LastIndexOfAny('\r', '\n') + 1;
+        while (boundary < start)
+            boundary += StringInfo.GetNextTextElementLength(output.AsSpan(boundary));
+        return (output[boundary..], true);
+    }
+
     private static int LineStart(string text, int keep)
     {
         for (var i = text.Length - 1; i >= 0; i--)
