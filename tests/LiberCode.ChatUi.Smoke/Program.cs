@@ -144,6 +144,11 @@ if (only == "native-gitlab-fork-indicator")
     ChatControlChecks.GitLabInspectorReadOnly();
     return 0;
 }
+if (only == "native-mac-webstorm")
+{
+    ChatControlChecks.NativeMacWebStorm();
+    return 0;
+}
 if (only == "native-inspector-editor-position")
 {
     ChatControlChecks.InspectorEditorPosition();

@@ -5,21 +5,28 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private string? _linuxZedExecutable;
-    private int _linuxZedScan;
+    private int _externalEditorScan;
 
     public bool CanChooseLinuxZed => _linuxZedExecutable is not null;
 
     internal async Task RefreshExternalEditorChoicesAsync()
     {
         if (IsDetailsRemoteEditor) return;
-        var scan = ++_linuxZedScan;
+        var scan = ++_externalEditorScan;
         _linuxZedExecutable = null;
         OnPropertyChanged(nameof(CanChooseLinuxZed));
         OnPropertyChanged(nameof(CanChooseDetailsZed));
+        if (OperatingSystem.IsMacOS() || WebStormHostForFixture is not null)
+        {
+            _webStorm = null;
+            OnPropertyChanged(nameof(CanChooseWebStorm));
+            await RefreshWebStormAsync(scan);
+            return;
+        }
         if (!OperatingSystem.IsLinux()) return;
 
         var result = await LinuxZedEditor.FindAsync(_hostLifetime.Token);
-        if (scan != _linuxZedScan || _hostLifetime.IsCancellationRequested) return;
+        if (scan != _externalEditorScan || _hostLifetime.IsCancellationRequested) return;
         _linuxZedExecutable = result;
         OnPropertyChanged(nameof(CanChooseLinuxZed));
         OnPropertyChanged(nameof(CanChooseDetailsZed));

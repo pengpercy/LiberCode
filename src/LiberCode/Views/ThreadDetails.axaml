@@ -105,6 +105,9 @@
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                             Content="IntelliJ IDEA" IsVisible="{Binding IsDetailsRemoteEditor}" Click="SelectEditor" />
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Rider" IsVisible="{Binding !IsDetailsRemoteEditor}" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Content="WebStorm" IsVisible="{Binding CanChooseWebStorm}" Click="SelectEditor" />
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Finder" IsVisible="{Binding !IsDetailsRemoteEditor}" Click="SelectEditor" />
                                 </StackPanel>
                             </Flyout>

@@ -728,7 +728,7 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void OpenActiveInspectorFileInEditor()
+    private async Task OpenActiveInspectorFileInEditorAsync()
     {
         if (!IsFileViewerVisible || IsInspectorTextEditing || CurrentProject?.IsRemote == true ||
             ActiveInspectorFile is not { } file || !CanOpenChatCitation(file)) return;
@@ -737,12 +737,23 @@ public sealed partial class MainWindowViewModel
         if (end >= 0) range = range[..end];
         var line = int.TryParse(range, System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0 ? number : (int?)null;
+        if (DetailsEditor == "WebStorm")
+        {
+            if (CaptureInspectorCopyScope() is not { } source || !string.IsNullOrEmpty(file.LineRange) && line is null) return;
+            await OpenWebStormAsync(file.FullPath, line, file.Column, source);
+            return;
+        }
         OpenPathInConfiguredEditor(file.FullPath, line, file.Column);
     }
 
     public void OpenPathInConfiguredEditor(string fullPath, int? line = null, int? column = null)
     {
         if (string.IsNullOrWhiteSpace(fullPath)) return;
+        if (DetailsEditor == "WebStorm")
+        {
+            _ = OpenWebStormAsync(fullPath, line, column, null);
+            return;
+        }
         try
         {
             if (OperatingSystem.IsMacOS())
