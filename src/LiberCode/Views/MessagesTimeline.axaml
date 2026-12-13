@@ -268,6 +268,17 @@
                                                             Click="OpenScheduledPromptTask" Content="{local:UiString '打开定时任务'}"
                                                             AutomationProperties.Name="{local:UiString '打开定时任务'}" />
                                                 </Grid>
+                                                <ItemsControl ItemsSource="{Binding SentReviews}" IsVisible="{Binding HasSentReviews}">
+                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentReviewChip">
+                                                        <Button Name="SentReviewChip" Classes="ghost row" Padding="4,2" Click="OpenSentReview"
+                                                                HorizontalAlignment="Left" AutomationProperties.Name="{Binding Description}">
+                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                                <local:SymbolIcon Classes="icon xs" IconKey="ReplyMessageIcon" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                                </ItemsControl>
                                                 <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding ShowUserTextBody}"
                                                                        IsExpanded="{Binding IsUserMessageDisclosureOpen}">
                                                     <local:FindTextBlock Classes="sentMessageProse" ChatPlainText="{Binding UserMessageDisplayText}"

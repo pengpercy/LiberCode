@@ -38,6 +38,7 @@ public sealed record ComposerSubmission(string Text, IReadOnlyList<ComposerAttac
     RuntimeMode? RuntimeCeiling = null, InteractionMode? InteractionCeiling = null, Guid? ComposerQueueId = null)
 {
     internal IReadOnlyList<MessageAttachment>? PreparedAttachments { get; init; }
+    internal ReviewSubmissionSnapshot? ReviewSnapshot { get; init; }
     internal CodexGoalCommand? CodexGoal { get; init; }
     internal bool FreshContextRequested { get; init; }
     internal ComposerCodexManualResume? ManualCodexResume { get; init; }
@@ -457,7 +458,7 @@ public sealed partial class MainWindowViewModel
 
     private ComposerSubmission? SnapshotComposer(string prompt, ModelSelection selection)
     {
-        var review = ResolveReviewDraftReferences(prompt, out var resolved);
+        var review = ResolveReviewDraftReferences(prompt, out var resolved, out var reviews);
         if (review == ReviewDraftResolution.Unavailable)
         {
             AttachmentFeedback = UiText.T("无法读取本机审查备注；草稿未发送。");
@@ -484,7 +485,11 @@ public sealed partial class MainWindowViewModel
             _composerSkillPreviewScope is { } scope && scope.Context == ComposerContextId && scope.Visit == _composerDraftVisit &&
                 scope.Provider == selection.InstanceId && scope.Directory == ComposerDirectory(ActiveThread)
                 ? _activeComposerCapabilities.Actions : [], ReplyTo: ReplyDraft,
-            RuntimeCeiling: ActiveRuntimeMode, InteractionCeiling: IsPlanMode ? InteractionMode.Plan : InteractionMode.Default);
+            RuntimeCeiling: ActiveRuntimeMode, InteractionCeiling: IsPlanMode ? InteractionMode.Plan : InteractionMode.Default)
+        {
+            ReviewSnapshot = reviews.Count > 0 && ActiveThread is { } owner
+                ? new(owner.ThreadId, owner.ProjectId, text, reviews) : null
+        };
     }
 
     private async Task<IReadOnlyList<MessageAttachment>> PersistComposerAttachmentsAsync(ComposerSubmission submission, CancellationToken ct)

@@ -1799,6 +1799,11 @@ if (only == "native-diff-review-draft-reference")
     ChatControlChecks.NativeDiffReviewDraftReference();
     return 0;
 }
+if (only == "native-sent-review")
+{
+    ChatControlChecks.NativeSentReview();
+    return 0;
+}
 if (only == "native-review-draft-submission")
 {
     ChatControlChecks.NativeReviewDraftSubmission();

@@ -385,9 +385,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         if (_turnModels.TryGetValue(record.TurnId, out var model))
         {
-            if (!model.IsLive && model.Record != record)
+            if (!model.IsLive && (model.Record != record || model.SentReviews.Any(chip => chip.Owner != ActiveThread?.ThreadId)))
             {
                 model.Complete(record);
+                LoadSentReviews(ActiveThread?.ThreadId, record, model);
                 model.HistoricalAgents = ActiveThread is { } current ? HistoricalTurnAgents(current.ThreadId, record) : [];
             }
             return model;
@@ -403,6 +404,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 IsReadOnlyConversation = !CanWriteMainConversation,
                 HistoricalAgents = ActiveThread is { } thread ? HistoricalTurnAgents(thread.ThreadId, record) : []
             };
+        LoadSentReviews(ActiveThread?.ThreadId, record, model);
         return model;
     }
 

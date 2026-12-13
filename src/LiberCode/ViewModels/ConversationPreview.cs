@@ -1433,7 +1433,10 @@ public sealed partial class MainWindowViewModel
             // reply or separate it from the queue/delivery receipt transaction.
             settlementWrite = TurnSettlementWrite.PersistAsync(() =>
                 startupOwner is { } owned ? owned.Settle(prompt, transcript,
-                    selection, savedActivities, attachments, execution, workLog, submission.ReplyTo) :
+                    selection, savedActivities, attachments, execution, workLog, submission.ReplyTo, submission.ReviewSnapshot) :
+                submission.ReviewSnapshot is { } reviews && PersistentEngine is { } local
+                    ? local.AppendReviewedTurn(id, prompt, transcript, selection, savedActivities,
+                        attachments, execution, workLog, submission.ReplyTo, reviews) :
                 _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
                     attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
                 providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
@@ -1476,6 +1479,7 @@ public sealed partial class MainWindowViewModel
         checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
             ? persisted.ClaudeChecklistReplaces : null);
         model.Complete(finished);
+        LoadSentReviews(id, finished, model);
         model.HistoricalAgents = HistoricalTurnAgents(id, finished);
         _turnModels.Remove(turn.TurnId);
         _turnModels[finished.TurnId] = model;
