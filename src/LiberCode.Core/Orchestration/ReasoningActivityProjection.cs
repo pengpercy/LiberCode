@@ -66,6 +66,63 @@ public static partial class ReasoningActivityProjection
         return text.Length == 0 ? fallback : Prefix(text, MaximumPreviewCharacters);
     }
 
+    public readonly record struct Caption(string Text, IReadOnlyList<Range>? Formulas = null);
+
+    // Decorate only the already-visible, sentence/length-limited label. The original
+    // summary can veto a match (e.g. backticks removed by Preview), never supply text.
+    public static Caption Decorate(string markdown, string visible)
+    {
+        if (visible.Length > MaximumPreviewCharacters || !visible.AsSpan().ContainsAny('$', '\\'))
+            return new(visible);
+        var source = Prefix(markdown, MaximumPreviewSourceCharacters);
+        // Destinations are omitted by Preview. Never let their delimiters
+        // displace a subsequent code span or masquerade as visible math.
+        if (source.Contains("](", StringComparison.Ordinal)) source = Link().Replace(source, "$1");
+        var code = source.Contains('`') ? CodeSpan().Matches(source) : null;
+        if (source.Contains("~~~", StringComparison.Ordinal) ||
+            code is not null && CodeSpan().Replace(source, "").Contains('`')) return new(visible);
+        int codeIndex = 0, cursor = 0, copied = 0;
+        StringBuilder? text = null;
+        List<Range>? formulas = null;
+        for (var i = 0; i < visible.Length; i++)
+        {
+            if (visible[i] is not ('$' or '\\')) continue;
+            // Match delimiters in source order. If flattening removed a marker
+            // or changed the formula's bytes, don't guess which token survived.
+            var offset = source.AsSpan(cursor).IndexOfAny('$', '\\');
+            if (offset < 0) break;
+            var at = cursor + offset;
+            if (source[at] != visible[i]) break;
+            cursor = at + 1;
+            if (visible[i] == '\\' && (i + 1 == visible.Length || visible[i + 1] is not ('(' or '['))) continue;
+            if (!TranscriptMarkdown.TryReadNativeMath(visible, i, out var math)) continue;
+            if (!TranscriptMarkdown.TryReadNativeMath(source, at, out var original) ||
+                !source.AsSpan(at, original.End - at).SequenceEqual(visible.AsSpan(i, math.End - i))) break;
+
+            if (code is not null)
+            {
+                while (codeIndex < code.Count && at >= code[codeIndex].Index + code[codeIndex].Length) codeIndex++;
+                if (codeIndex < code.Count && at >= code[codeIndex].Index)
+                {
+                    cursor = original.End;
+                    i = math.End - 1;
+                    continue;
+                }
+            }
+
+            text ??= new StringBuilder(visible.Length);
+            text.Append(visible, copied, i - copied);
+            var start = text.Length;
+            text.Append(math.Tex);
+            (formulas ??= []).Add(start..text.Length);
+            copied = math.End;
+            cursor = original.End;
+            i = math.End - 1;
+            if (formulas.Count == 32) break; // Bound per-row native inline allocations.
+        }
+        return text is null ? new(visible) : new(text.Append(visible.AsSpan(copied)).ToString(), formulas);
+    }
+
     private readonly record struct Marker(int Start, int End, bool Certain, bool Path, bool Unclosed);
 
     // Strip recognized Markdown emphasis, not every asterisk. Inline code,

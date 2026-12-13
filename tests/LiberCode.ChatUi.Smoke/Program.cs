@@ -1909,6 +1909,11 @@ if (only == "native-feed-failure-group")
     ChatControlChecks.T3NativeFeedFailureGroup();
     return 0;
 }
+if (only == "native-compact-reasoning-math")
+{
+    ChatControlChecks.NativeCompactReasoningMath();
+    return 0;
+}
 if (only == "native-feed-thought-cap")
 {
     ChatControlChecks.T3NativeFeedThoughtCap();
