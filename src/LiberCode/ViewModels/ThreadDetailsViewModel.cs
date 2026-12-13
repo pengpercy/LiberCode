@@ -748,12 +748,18 @@ public sealed partial class MainWindowViewModel
     private async Task SwitchDetailsBranchCoreAsync(string? branch, GitRemoteBranchChoice? remote)
     {
         if (string.IsNullOrWhiteSpace(branch) || remote is null && branch == DetailsBranchName || IsStaticPreview ||
-            CurrentProject is not { IsRemote: false }) return;
+            CurrentProject is not { IsRemote: false } project) return;
         var root = InspectorWorkingDirectory;
         if (!Directory.Exists(root)) return;
+        var threadId = ActiveThread?.ThreadId;
+        var visit = _composerDraftVisit;
         DetailsGitFeedback = "";
 
+        // Two conversations can share a checkout. Returning to the same conversation
+        // after a visit elsewhere must not authorize its previous local switch.
         bool MatchesView() => CurrentProject is { IsRemote: false } &&
+            (remote is not null || !IsOrchestrationClosing && ReferenceEquals(CurrentProject, project) &&
+                ActiveThread?.ThreadId == threadId && _composerDraftVisit == visit) &&
             LiberCode.Core.Projects.ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
 
         string? checkout = null;
@@ -761,6 +767,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             checkout = await _gitWorkspace.GetRepositoryRootAsync(root, _hostLifetime.Token);
+            if (remote is null && !MatchesView()) return;
             bool PullInProgress() => checkout is not null && _detailsPullCheckouts.Contains(checkout);
             bool CanSwitch() => MatchesView() && !PullInProgress();
             if (checkout is not null && !PullInProgress())
@@ -786,7 +793,11 @@ public sealed partial class MainWindowViewModel
             }
             else if (result.BlockingThreadTitle is { } title)
             {
-                DetailsGitFeedback = string.Format(UiText.T("线程“{0}”仍在此工作区运行，未切换分支。"), title);
+                DetailsGitFeedback = result.SecondBlockingThreadTitle is { } second
+                    ? string.Format(GitPublicationText("线程“{0}”和“{1}”仍在此工作区运行，未切换分支。请等待任务结束，或使用独立工作树。",
+                        "'{0}' and '{1}' are still working in this checkout. Wait for them to finish, or use a worktree for a separate branch."),
+                        title, second)
+                    : string.Format(UiText.T("线程“{0}”仍在此工作区运行，未切换分支。"), title);
             }
             else if (result.WorkspaceChanged)
             {
@@ -828,19 +839,19 @@ public sealed partial class MainWindowViewModel
             if (Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote)
                 is not { } project) continue;
             var directory = ComposerDirectory(thread);
-            busy.Add(new(directory, thread.Title));
+            busy.Add(new(directory, thread.Title) { ThreadId = thread.ThreadId });
             // Tracked folders belong to the base checkout, not to a
             // thread working in its own isolated worktree.
             if (LiberCode.Core.Projects.ProjectMachine.Local.SamePath(directory, project.Location))
                 foreach (var folder in project.Configuration.Folders.Take(LiberCode.Core.Projects.ProjectWorkspace.MaximumTrackedFolders))
                     if (LiberCode.Core.Projects.ProjectWorkspace.ResolveFolder(project.Location, folder.Path) is { } path && Directory.Exists(path))
-                        busy.Add(new(path, thread.Title));
+                        busy.Add(new(path, thread.Title) { ThreadId = thread.ThreadId });
             // A task container can own several checkouts without itself
             // being a Git checkout. Use its registered paths, not a
             // broader path prefix that would include unrelated repos.
             if (PersistentEngine?.ReadManagedWorktree(directory) is { Host: null or "" } task)
                 foreach (var checkout in task.Checkouts)
-                    busy.Add(new(checkout.Path, thread.Title));
+                    busy.Add(new(checkout.Path, thread.Title) { ThreadId = thread.ThreadId });
         }
         return busy;
     }
