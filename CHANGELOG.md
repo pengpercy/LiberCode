@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.1.46
+
+### 中文
+
+#### 外观、快捷键与设置
+
+- 支持在设置中选择并应用本机已安装的界面字体（代码编辑器与终端字体保持独立）：提供已安装字体候选列表，自动过滤不可渲染的系统字体并在已保存字体失效时提示可重置，同时在所有附属子窗口与对话框中自动继承界面字体。
+- 新增可选的备选模型选择器快捷键槽位。
+- 新增可选的内置终端抽屉左右分屏与新建终端快捷键，且已有快捷键优先。
+
+#### 会话、侧栏、命令面板与智能体
+
+- 命令面板支持按项目切换会话，并在返回父级时恢复各自的搜索查询。
+- 支持将侧栏中的本地会话安全拖放到当前输入框作为草稿引用；侧栏休眠或归档后自动导航到同项目活跃会话，且不覆盖用户后续意图；重开本地侧聊时仅精确恢复目标侧聊而不误刷无关草稿。
+- 语音口述输入结束后，若草稿未变动则恢复原有输入框光标位置；修复停止按钮的悬停提示遮挡按钮点击的问题；剪贴板位图超出配额时在保存附件快照前提前拒绝；延迟到达的项目默认模型种子仅在原始未编辑访问中恢复。
+- 增强 Codex 与流式回复展示：在工具步骤中渲染已记录的本地文件新增、删除以及 Codex 更新/重命名差异片段；仅从同轮次已授权缓存附件中展示 Codex 查看的图片；确认后台维护监听期间保留实质性 Codex 回复；提供方流未正常确认结束时给出明确说明且不丢弃已收到的部分回复。
+
+#### 检查器、文件搜索与 Markdown 预览
+
+- 检查器「文件」搜索新增有界正则表达式模式（非回溯匹配与超时保护），语法错误时明确回退为字面文本搜索，并区分不支持的正则语法与超时状态。
+- 虚拟化 Markdown 预览支持查找源码匹配项。
+- 正常关闭桌面窗口前自动落盘处于活动状态的本地文件编辑；当 Git 托管路径拒绝写入时保留当前文件草稿。
+- 识别 Linear 议题的工作区身份而不改动原文链接；支持按软换行方式展示已授权的 GitLab 说明内容。
+
+#### Git、变更审查与工作树
+
+- 「变更」面板待显示的变更文件会自动定位展示，若用户已先滚动则保持用户的阅读位置。
+- 同步后的默认分支发布审查严格绑定到当前观测的检出目录；项目工作树不可用时保留当前草稿。
+- 克隆到本地仓库时，为显式选择的目标路径自动创建缺失的父目录，且不覆盖已有文件。
+- 仅在实际发生独占锁冲突时重试 Git 配置写入；取消操作先于回调解绑时仍可靠终止所属 Git 子进程，避免残留进程。
+
+#### 内置终端与发布打包
+
+- 显式进入已打开的终端抽屉时自动聚焦，避免平时状态变化抢占焦点。
+- 支持从终端诊断信息打开所属本地 Node ESM 源码位置，并将终端文件引用与纯 URL、歧义换行文本清晰区分。
+- macOS DMG 打包流程为 `hdiutil create` 增加有限次退避重试，避免 CI 环境偶发 `Resource busy` 中断发布。
+
+### English
+
+#### Appearance, shortcuts, and settings
+
+- Added an optional interface font setting using installed system fonts (while keeping editor, code, and terminal fonts independent): lists installed renderable system fonts, rejects unusable fonts with clear reset support if a saved font disappears, and inherits the interface font in owned child windows and dialogs.
+- Added an optional alternate shortcut slot for the model picker.
+- Added opt-in split and new shortcuts for the terminal drawer while keeping existing shortcuts at higher priority.
+
+#### Conversations, sidebar, command palette, and agents
+
+- Switch conversations by project in the command palette and restore each parent palette query.
+- Safely drop local sidebar conversation references into the active composer draft; navigate to an awake same-project peer after sidebar park/archive without overriding user intent; reopen only the exact local side conversation without flushing an unrelated draft.
+- Restore an unchanged composer caret after dictation; keep the Stop button clickable under its hover tooltip; reject clipboard bitmaps before saving a full draft attachment snapshot; restore a late project model seed only on its original unedited visit.
+- Enhanced Codex and streaming presentation: render recorded local file additions, deletions, and Codex update/rename hunks in tool steps; show viewed Codex images only from authorized same-turn cached attachments; preserve substantive Codex replies across confirmed housekeeping watches; explain unconfirmed provider stream endings without discarding partial replies.
+
+#### Inspector, file search, and Markdown preview
+
+- Added bounded regex search (non-backtracking with timeout) to visible local file search in the inspector, with explicit fallback to literal search on syntax errors and distinct messages for unsupported syntax or timeouts.
+- Added source match finding in the virtualized Markdown preview.
+- Flush active local file edits before normal desktop window close, and preserve file drafts when Git-managed paths refuse writes.
+- Recognize Linear issue workspace identity without altering authored links, and render authorized GitLab descriptions with soft breaks.
+
+#### Git, change review, and worktrees
+
+- Reveal pending Changes files automatically unless the user has already scrolled first.
+- Bind synchronized default-branch publication review to the observed checkout, and preserve drafts when project worktrees are unavailable.
+- Create missing parent directories for explicitly chosen local clone destinations without replacing existing files.
+- Retry Git config writes only after an actual exclusive lock conflict, and terminate owned Git child processes even when cancellation unwinds before the callback runs.
+
+#### Integrated terminal and packaging
+
+- Focus an already-open terminal on explicit entry without stealing focus during passive updates.
+- Open owned local Node ESM source locations from terminal diagnostics, and separate terminal file references from inert URLs and ambiguous wrapped text.
+- Retry transient `hdiutil create` failures when packaging macOS DMGs in CI.
+
 ## 0.1.45
 
 ### 中文
