@@ -146,6 +146,52 @@ public sealed class GitLabReviewServiceTests
         Assert.All(transport.Sent.Skip(3), call => Assert.Equal("glpat-roster-fixture", call.Token));
     }
 
+    [Theory]
+    [InlineData("authorized")]
+    [InlineData("anonymous")]
+    [InlineData("object")]
+    [InlineData("line")]
+    [InlineData("lines")]
+    [InlineData("bytes")]
+    [InlineData("format")]
+    public async Task DescriptionBelongsOnlyToTheExactAuthenticatedMergeRow(string variant)
+    {
+        const string soft = "first line\nsecond line";
+        var field = variant switch
+        {
+            "object" => "{}",
+            "line" => JsonSerializer.Serialize(new string('a', 2049)),
+            "lines" => JsonSerializer.Serialize(string.Join('\n', Enumerable.Repeat("a", 129))),
+            "bytes" => JsonSerializer.Serialize(string.Join('\n', Enumerable.Repeat(new string('界', 1000), 3))),
+            "format" => JsonSerializer.Serialize("a\u202eb"),
+            _ => JsonSerializer.Serialize(soft)
+        };
+        using var git = new TestGit(Remote);
+        var checkout = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        var other = Assert.IsType<GitLabCheckout>(await GitLabReviewService.IdentifyAsync(git.Root, default));
+        using var transport = new MockTransport((index, _) => index switch
+        {
+            0 => Json(ProjectBody),
+            1 => Json("[" + Issue + "]"),
+            2 => Json("[" + Merge[..^1] + ",\"description\":" + field + "}]"),
+            _ => throw new InvalidOperationException("Accessing the list snapshot must never fetch a detail.")
+        });
+        using var http = new HttpClient(transport);
+        var service = new GitLabReviewService(http);
+        var list = await service.ReadAsync(checkout, variant == "anonymous" ? "" : "glpat-fixture", default);
+        var row = Assert.Single(list.Items, item => item.Kind == GitLabReviewKind.MergeRequest);
+        var issue = Assert.Single(list.Items, item => item.Kind == GitLabReviewKind.Issue);
+        var method = typeof(GitLabReviewService).GetMethod("SnapshotDescription");
+        Assert.NotNull(method);
+        string? Read(GitLabCheckout owner, GitLabReviewItem item) => (string?)method.Invoke(service, [owner, item]);
+        Assert.Equal(variant == "authorized" ? soft : null, Read(checkout, row));
+        Assert.Null(Read(checkout, issue));
+        Assert.Null(Read(checkout, row with { }));
+        Assert.Null(Read(other, row));
+        Assert.DoesNotContain("first line", row.ToString());
+        Assert.Equal(3, transport.Sent.Count);
+    }
+
     [Fact]
     public async Task ProjectIdentityIsVerifiedBeforeExactGetOnlyIssuesAndIncomingMergeRequests()
     {

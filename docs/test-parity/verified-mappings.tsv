@@ -1000,7 +1000,7 @@ f85b0ed47205aabc	apps/web/src/components/preview/agentOpenedPreviews.test.ts	794
 595a679f881f93c2	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	60	gap_confirmed		无浮动播放器拖拽与窗口边缘限制。
 c29c422ea1949b21	apps/web/src/components/preview/previewMiniPlayerLayout.test.ts	74	gap_confirmed		无浮动播放器避开输入区。
 fc52b56ce69e9db0	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	44	verified	native-pr-markdown-lines	原生 PR 描述及评论的浏览显示均保留单个正文换行。
-cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	50	gap_confirmed	-	原生 Markdown 没有按 GitLab 主机将软换行合并的显示模式。
+cc7e37b4eede67ce	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	50	verified	native-gitlab-description	原生 GitLab 已授权合并请求正文的一处普通换行合为同段空格，硬换行、代码和列表保留，GitHub 正文与评论不回退。不另发请求或加载媒体。
 8f99ec21cc5506f1	apps/web/src/components/pullRequest/PullRequestMarkdown.browser.test.tsx	56	gap_confirmed	-	原生无基于 PR 所在仓库上下文加载远程托管媒体的路径。
 811dd935b3479ae6	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	102	gap_confirmed	-	原生 PR 描述及评论为只读，没有权限撤销期间的编辑草稿保留。
 2284a10944053f13	apps/web/src/components/pullRequest/PullRequestMarkdownEditor.browser.test.tsx	119	gap_confirmed	-	原生 PR 无编辑器的范围提及与引用补全。

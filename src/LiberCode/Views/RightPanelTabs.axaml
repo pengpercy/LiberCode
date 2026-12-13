@@ -1233,6 +1233,10 @@
                                         <TextBlock Text="{Binding Owner}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !!Owner}" />
                                     </StackPanel>
                                 </Button>
+                                <ToggleButton x:Name="ToggleGitLabDescription" Classes="ghost"
+                                        HorizontalAlignment="Left" Content="{local:UiString '查看说明'}"
+                                        IsVisible="{Binding HasDescription}" Click="GitLabDescriptionClick"
+                                        IsEnabled="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReadGitLab}" />
                                 <Button x:Name="ReadGitLabMergeRequestPermissionsButton" Classes="ghost"
                                         HorizontalAlignment="Left" Content="{local:UiString '读取合并请求权限'}"
                                         IsVisible="{Binding IsMergeRequest}"

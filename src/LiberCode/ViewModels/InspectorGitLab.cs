@@ -9,6 +9,7 @@ namespace LiberCode.ViewModels;
 
 public sealed record GitLabInspectorRow(GitLabReviewItem Item)
 {
+    public bool HasDescription { get; init; }
     public string Title => Item.Title;
     public string Reference => (Item.Kind == GitLabReviewKind.Issue ? "#" : "!") + Item.Number;
     public string Kind => UiText.T(Item.Kind == GitLabReviewKind.Issue ? "GitLab 议题" : "合并请求");
@@ -87,6 +88,14 @@ public sealed partial class MainWindowViewModel
             ClearGitLabMergePermissions();
         if (_gitLabReviewerRow is { } roster && !GitLabRows.Any(row => ReferenceEquals(row, roster)))
             ClearGitLabReviewers();
+    }
+
+    internal string? ReadGitLabDescription(GitLabInspectorRow row)
+    {
+        if (!CanReadGitLab || _gitLabPanelScope is not { } scope || !OwnsGitLabScope(scope) ||
+            _gitLabConsent is not { } consent || !_gitLabAllRows.Any(item => ReferenceEquals(item, row)) ||
+            !GitLabRows.Any(item => ReferenceEquals(item, row))) return null;
+        return _inspectorGitLab.SnapshotDescription(consent, row.Item);
     }
 
     private void ClearGitLabMergePermissions()
@@ -234,7 +243,10 @@ public sealed partial class MainWindowViewModel
         {
             var data = await Task.Run(() => _inspectorGitLab.ReadAsync(consent, tokenInput, work.Token, mergedOnly), work.Token);
             if (_gitLabPanelWork != work || !OwnsGitLabScope(scope)) return;
-            _gitLabAllRows = data.Items.OrderByDescending(item => item.NeedsTriage).Select(item => new GitLabInspectorRow(item)).ToArray();
+            _gitLabAllRows = data.Items.OrderByDescending(item => item.NeedsTriage).Select(item => new GitLabInspectorRow(item)
+            {
+                HasDescription = _inspectorGitLab.SnapshotDescription(consent, item) is not null
+            }).ToArray();
             FilterGitLabRows();
             GitLabProjectMergeStrategiesStatus = data.MergeStrategies is { } strategy
                 ? string.Format(UiText.T("项目合并方式 · 合并提交：{0} · 压缩：{1} · 变基式：{2}"),

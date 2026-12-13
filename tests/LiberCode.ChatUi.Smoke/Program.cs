@@ -337,6 +337,11 @@ if (only == "native-file-tree-mention-drag")
     ChatControlChecks.NativeFileTreeMentionDrag();
     return 0;
 }
+if (only == "native-gitlab-description")
+{
+    ChatControlChecks.NativeGitLabDescription();
+    return 0;
+}
 if (only == "native-gitlab-merged-source-branch")
 {
     ChatControlChecks.NativeGitLabMergedSourceBranch();

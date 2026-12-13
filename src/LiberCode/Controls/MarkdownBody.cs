@@ -210,6 +210,7 @@ public sealed partial class MarkdownBody : ContentControl
     // The standalone owned attachment preview does not activate inline links,
     // file chips, commands or images, even when ordinary chat would.
     internal bool InertAttachment { get; init; }
+    internal bool JoinGitLabProse { get; init; }
 
     // Only the local Files editor provides an owner-bound mutation for a complete draft.
     internal Func<int, bool, bool>? EditLocalTask { get; init; }
@@ -471,13 +472,32 @@ public sealed partial class MarkdownBody : ContentControl
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
                        !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
                     paragraph.Add(lines[lineIndex].Trim());
-                body.Children.Add(InlineText(string.Join('\n', paragraph), files,
+                var prose = InertAttachment && JoinGitLabProse && paragraph.Count > 1
+                    ? GitLabParagraph(lines, firstParagraphLine, paragraph) : string.Join('\n', paragraph);
+                body.Children.Add(InlineText(prose, files,
                     threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine));
             }
             _renderedBlocks.Add((lineIndex, _findBlocks.Count));
         }
 
         return body;
+    }
+
+    // Only plain GitLab paragraph continuations fold. Preserve authored Markdown hard breaks
+    // using the original (untrimmed) lines; list items, fenced code and other hosts stay separate.
+    private static string GitLabParagraph(string[] lines, int first, List<string> paragraph)
+    {
+        var text = new System.Text.StringBuilder(paragraph[0]);
+        for (var i = 1; i < paragraph.Count; i++)
+        {
+            var previous = lines[first + i - 1];
+            var escaped = (previous.Length - previous.TrimEnd('\\').Length) % 2 == 1;
+            if (escaped) text.Length--;
+            var hard = escaped || previous.EndsWith("  ", StringComparison.Ordinal) ||
+                paragraph[i - 1].StartsWith('>') || paragraph[i].StartsWith('>');
+            text.Append(hard ? '\n' : ' ').Append(paragraph[i]);
+        }
+        return text.ToString();
     }
 
     private Control BuildGithubAlert(GithubAlert alert, IReadOnlyList<InlineFileReference> files)
