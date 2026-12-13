@@ -169,6 +169,11 @@ if (only == "native-linux-reveal-selection")
     ChatControlChecks.LinuxRevealSelection();
     return 0;
 }
+if (only == "native-zed-discovery")
+{
+    ChatControlChecks.NativeZedDiscovery();
+    return 0;
+}
 if (only == "native-vscode-workspace-open")
 {
     ChatControlChecks.VsCodeWorkspaceOpen();
