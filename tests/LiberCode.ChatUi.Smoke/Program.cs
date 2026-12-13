@@ -1055,6 +1055,11 @@ if (only == "native-thread-pr-indicator")
     ChatControlChecks.T3ThreadPullRequestIndicator();
     return 0;
 }
+if (only == "native-late-project-model-seed")
+{
+    ChatControlChecks.NativeLateProjectModelSeed();
+    return 0;
+}
 if (only == "native-hidden-project-model")
 {
     ChatControlChecks.NativeHiddenProjectModel();

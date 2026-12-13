@@ -1376,7 +1376,7 @@ dd03e86dafdd2815	apps/web/src/composerDraftStore.test.ts	1162	gap_confirmed		无
 695bac011c44a13c	apps/web/src/composerDraftStore.test.ts	1253	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生可存本机选项，无网页连续 pick release。
 033bef32066bf9a8	apps/web/src/composerDraftStore.test.ts	1293	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生按线程读回模型草稿，无网页停用态 shell 接管。
 92d610b6a7f7d24c	apps/web/src/composerDraftStore.test.ts	1349	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机范围区分模型和选项，不等价替换网页同一选择的提供方子图。
-72ee7db5d637306c	apps/web/src/composerDraftStore.test.ts	1432	gap_confirmed		无 web 模型 seed 到显式 pick 的条件窗口。
+72ee7db5d637306c	apps/web/src/composerDraftStore.test.ts	1432	partial_verified	native-late-project-model-seed; native-hidden-project-model; native-catalog-selection-boundary; native-model-pick-persistence; native-model-pick-retry; native-recent-draft-project; ComposerModelDraftTests; ComposerModelOptionPolicyTests	本机命名项目的未启动草稿可在同一次访问中恢复迟到目录里可用的默认模型和推理档，不覆盖仍可用的手选项或已启动会话原选择；切换归属、目录明确缺项时不强选。用合成目录事件和本机 SQLite 验证，不覆盖 T3 的所有草稿种子机制。
 cc0611751b5ae3cf	apps/web/src/composerDraftStore.test.ts	1459	gap_confirmed		无浏览器 trait 与 seed 改变时同样保留线程模型。
 3d2d5ba77ee826c2	apps/web/src/composerDraftStore.test.ts	1485	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	有本机模型选项持久化，不覆盖网页 sticky 矩阵。
 405b84c47b5d2eef	apps/web/src/composerDraftStore.test.ts	1515	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	现有本机默认与草稿选项，无网页 sticky activeProvider。

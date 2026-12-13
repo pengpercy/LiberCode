@@ -180,19 +180,45 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
-    private void ApplyProjectDefaultModel(ModelSelection? projectDefault, ModelSelection? movedDraft = null)
+    // A local draft can mount before provider discovery. Only that visit may
+    // consume the seed, never a started conversation or a moved draft's choice.
+    private (ProjectOption Project, long Visit, ModelSelection Selection)? _pendingProjectModelSeed;
+
+    private bool TryRestoreProjectModelSeed()
     {
+        if (_pendingProjectModelSeed is not { } seed) return false;
+        _pendingProjectModelSeed = null;
+        if (ActiveThread is not null || DraftProject != seed.Project || ComposerDraftVisit != seed.Visit ||
+            seed.Project.IsArchived || seed.Project.IsRemote || seed.Project.Configuration.DefaultModel != seed.Selection ||
+            IsOrchestrationClosing || _creatingThread || IsMultiModel) return false;
+        var owner = ProvidersForProject(seed.Project).FirstOrDefault(item => item.InstanceId == seed.Selection.InstanceId);
+        return owner is not null && owner.Driver == seed.Selection.Driver &&
+            string.IsNullOrEmpty(owner.Configuration?.RemoteHost) && ApplyProjectDefaultModel(seed.Selection);
+    }
+
+    private bool ApplyProjectDefaultModel(ModelSelection? projectDefault, ModelSelection? movedDraft = null)
+    {
+        _pendingProjectModelSeed = null;
         var selection = movedDraft ?? projectDefault;
-        if (selection is not null &&
-            ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == selection.InstanceId) is { } provider &&
+        var provider = selection is null ? null : ProvidersForProject(CurrentProject)
+            .FirstOrDefault(item => item.InstanceId == selection.InstanceId);
+        if (selection is not null && provider is not null &&
             HasUsablePickerModels(provider) && FindPickerModel(provider, selection.ModelId) is { } model)
         {
             // An implicit local default must not replace the current choice with
             // a hidden model. A moved draft owns its explicit selection.
             if (movedDraft is null && CurrentProject is { IsRemote: false } &&
-                IsProviderModelHidden(provider.InstanceId, model.Id)) return;
+                IsProviderModelHidden(provider.InstanceId, model.Id)) return false;
             SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
+            return true;
         }
+        // A populated catalog that omitted the model is definitive, not a
+        // reason to reapply the default on a later unrelated refresh.
+        if (movedDraft is null && projectDefault is not null && IsNamedProjectDraft &&
+            DraftProject is { IsRemote: false, IsArchived: false } draft &&
+            (Providers.Count == 0 || provider is { Models.Count: 0 } && provider.Driver == projectDefault.Driver &&
+                string.IsNullOrEmpty(provider.Configuration?.RemoteHost)))
+            _pendingProjectModelSeed = (draft, ComposerDraftVisit, projectDefault);
         else if (CurrentProject is { IsRemote: true } project && SelectedProvider?.Configuration?.RemoteHost != project.Configuration.RemoteHost)
         {
             if (SessionProviders.FirstOrDefault(HasUsablePickerModels) is { } remoteProvider)
@@ -205,6 +231,7 @@ public sealed partial class MainWindowViewModel
                 OnPropertyChanged(nameof(ActiveModelTriggerLabel));
             }
         }
+        return false;
     }
 
     public IReadOnlyList<ScopedProjectAction> CurrentProjectActions
