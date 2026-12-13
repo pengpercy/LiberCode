@@ -700,6 +700,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public void RestoreDefaults(SettingsPage page)
     {
         // Each anchor resets its own section in the current scope.
+        if (page.IsAppearanceSection) ResetInterfaceFont();
         foreach (var row in page.Cards.SelectMany(card => card.Rows))
             row.Reset();
     }

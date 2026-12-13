@@ -1104,6 +1104,11 @@ if (only == "native-attachment-preview-sizing")
     ChatControlChecks.T3AttachmentPreviewSizing();
     return 0;
 }
+if (only == "native-interface-font")
+{
+    ChatControlChecks.NativeInterfaceFont();
+    return 0;
+}
 if (only == "native-sidebar-navigation-preferences")
 {
     ChatControlChecks.NativeSidebarNavigationPreferences();

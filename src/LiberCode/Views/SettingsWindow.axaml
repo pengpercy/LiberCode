@@ -414,6 +414,30 @@
                                         </StackPanel>
                                     </Grid>
                                 </Border>
+                                <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
+                                    <Grid DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel"
+                                          ColumnDefinitions="*,Auto" ColumnSpacing="16" RowDefinitions="Auto,Auto">
+                                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock Text="{local:UiString '界面字体'}" FontSize="13" FontWeight="Medium" />
+                                            <TextBlock Text="{local:UiString '输入本机已安装的字体名称。代码和终端字体不变。'}" FontSize="12"
+                                                       TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <TextBox Name="InterfaceFontInput" Classes="compact" Width="168"
+                                                     AutomationProperties.Name="{local:UiString '界面字体'}" PlaceholderText="{local:UiString '默认界面字体'}"
+                                                     Text="{Binding InterfaceFontDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     TextChanged="InterfaceFontChanged" KeyDown="InterfaceFontKeyDown" LostFocus="FinishInterfaceFontEdit" />
+                                            <Button Name="ResetInterfaceFontButton" Classes="ghost tool" Width="29" Height="29"
+                                                    IsVisible="{Binding CanResetInterfaceFont}" Command="{Binding ResetInterfaceFontCommand}"
+                                                    ToolTip.Tip="{local:UiString '恢复默认界面字体'}" AutomationProperties.Name="{local:UiString '恢复默认界面字体'}">
+                                                <local:SymbolIcon Classes="icon" IconKey="ResetSettingIcon" Width="13" Height="13" />
+                                            </Button>
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Name="InterfaceFontError" Text="{Binding InterfaceFontErrorText}"
+                                                   IsVisible="{Binding HasInterfaceFontError}" AutomationProperties.LiveSetting="Polite"
+                                                   Margin="0,5,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    </Grid>
+                                </Border>
                                 <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding !IsProviderSection}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
                                         <StackPanel Spacing="6" Margin="0,0,0,15">

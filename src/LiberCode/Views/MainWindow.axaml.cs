@@ -206,6 +206,7 @@ public partial class MainWindow : Window
             _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
         _workspace = workspace;
+        ApplyInterfaceFont(this, workspace?.Settings);
         if (workspace is null)
             return;
 
@@ -349,8 +350,17 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
+    internal static void ApplyInterfaceFont(Window window, SettingsViewModel? settings)
+    {
+        // Change only the inherited window face. Editor, code and terminal faces stay independent.
+        if (settings?.InterfaceFontOverride is { } family) window.FontFamily = family;
+        else window.ClearValue(Window.FontFamilyProperty);
+    }
+
     private void SettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(SettingsViewModel.InterfaceFontOverride))
+            ApplyInterfaceFont(this, _workspace?.Settings);
         if (sender is SettingsViewModel settings && args.PropertyName == nameof(SettingsViewModel.DeviceTheme) &&
             Application.Current is { } app)
             app.RequestedThemeVariant = App.ResolveDeviceTheme(settings.DeviceTheme);
