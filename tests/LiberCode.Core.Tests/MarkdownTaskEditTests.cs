@@ -14,6 +14,31 @@ public sealed class MarkdownTaskEditTests
         Assert.Equal(expected, TranscriptMarkdown.SetRenderedTask(source, row, done));
 
     [Theory]
+    [InlineData("- [ ]\n  Task", 0, true, "- [x]\n  Task")]
+    [InlineData("1. [X]\r\n   Ordered", 0, false, "1. [ ]\r\n   Ordered")]
+    [InlineData("前言\r- [ ]\r  清单\r\n", 1, true, "前言\r- [x]\r  清单\r\n")]
+    [InlineData("- [ ] Task\n~~~\n- [ ]\r  Task\n~~~\r\n- [ ]\n  Task", 5, true,
+        "- [ ] Task\n~~~\n- [ ]\r  Task\n~~~\r\n- [x]\n  Task")]
+    public void AContinuationLabelsOnlyItsOwnMarker(string source, int row, bool done, string expected) =>
+        Assert.Equal(expected, TranscriptMarkdown.SetRenderedTask(source, row, done));
+
+    [Theory]
+    [InlineData("- [ ]\nUnrelated")]
+    [InlineData("- [ ]\n\n  Later")]
+    [InlineData("- [ ]\n  - [ ] Child")]
+    [InlineData("- [ ]\n  ~~~md\n  Example\n  ~~~")]
+    [InlineData("- [ ]\n  \t")]
+    [InlineData("- [x]\n  Already done")]
+    public void NonProseAndStaleContinuationsCannotAuthorizeAnEdit(string source) =>
+        Assert.Null(TranscriptMarkdown.SetRenderedTask(source, 0, true));
+
+    [Theory]
+    [InlineData("~~~md\n- [ ]\n  Example\n~~~")]
+    [InlineData("---\r\n- [ ]\r\n  example\r\n---")]
+    public void ContinuationsInHiddenOrLiteralBlocksStayInert(string source) =>
+        Assert.Null(TranscriptMarkdown.SetRenderedTask(source, 1, true));
+
+    [Theory]
     [InlineData("- [ ] task", -1)]
     [InlineData("- [ ] task", 1)]
     [InlineData("- [x] task", 0)]

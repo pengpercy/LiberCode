@@ -26,10 +26,23 @@ public static partial class TranscriptMarkdown
         if (ListMarker(line) is not { } marker) return null;
         var first = marker.Text.TrimStart(' ', '\t');
         MaskMarkdownFrontmatter(source, out var hidden);
-        if (TaskState(first) is not { } current || current == done || first.AsSpan(3).Trim().IsEmpty || at < hidden ||
+        if (TaskState(first) is not { } current || current == done || at < hidden ||
             Composer.MarkdownCodeIndentation.IsLiteralCodeLine(source, at)) return null;
+        if (first.AsSpan(3).Trim().IsEmpty && !HasTaskContinuation(line, tail[line.Length..])) return null;
         var offset = at + line.Length - first.Length + 1;
         return string.Concat(source.AsSpan(0, offset), done ? "x" : " ", source.AsSpan(offset + 1));
+    }
+
+    // A marker alone can own a label on the next line. Ask the renderer's
+    // list parser about just those two rows, not a later paragraph or sibling.
+    private static bool HasTaskContinuation(string opener, ReadOnlySpan<char> rest)
+    {
+        if (rest.IsEmpty) return false;
+        var next = rest[(rest.StartsWith("\r\n", StringComparison.Ordinal) ? 2 : 1)..];
+        var end = next.IndexOfAny('\r', '\n');
+        if (end >= 0) next = next[..end];
+        var index = 0;
+        return ReadNativeListItem([opener, next.ToString()], ref index) is { Blocks: [{ FenceLanguage: null }] };
     }
 
     private static bool? TaskState(string first) =>

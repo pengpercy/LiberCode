@@ -1916,6 +1916,11 @@ if (only == "native-large-markdown")
     ChatControlChecks.NativeLargeMarkdown();
     return 0;
 }
+if (only == "native-markdown-task-continuation")
+{
+    ChatControlChecks.NativeMarkdownTaskSave(continuation: true);
+    return 0;
+}
 if (only == "native-markdown-task-save")
 {
     ChatControlChecks.NativeMarkdownTaskSave();

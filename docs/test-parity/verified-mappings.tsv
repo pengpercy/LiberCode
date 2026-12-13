@@ -2925,7 +2925,7 @@ b6f42194a94962fa	packages/shared/src/markdownPipeline.test.ts	276	gap_confirmed	
 b97dfb74b523c765	packages/shared/src/markdownPipeline.test.ts	628	gap_confirmed		明确不把正文绝对路径无条件变成可点文件；只保留已授权结构化入口。
 1e00b502190cee2b	packages/shared/src/markdownTaskList.test.ts	9	gap_confirmed		公共聊天 Markdown 为只读，不移植精确偏移修改源文件或 PR 描述。
 dabbe013560309a9	packages/shared/src/markdownTaskList.test.ts	15	gap_confirmed		没有任务状态编辑入口，不能把无需变更的只读显示当成拒绝过期编辑行为。
-2637b9907add775c	packages/shared/src/markdownTaskList.test.ts	36	gap_confirmed		静态本机完成态和 fence 区分已另测，但没有按点击索引反查源偏移。
+2637b9907add775c	packages/shared/src/markdownTaskList.test.ts	36	partial_verified	native-markdown-task-continuation	本机可编辑 Markdown 预览可勾选正文在缩进续行的任务；只改该标记的单字节，保留混合行尾、BOM、重复名称和围栏。仍不覆盖移动端通用源码偏移。
 e4033d6345a87d02	packages/shared/src/markdownTaskList.test.ts	47	gap_confirmed		静态相同标签按列表顺序显示，不支持按索引点选并修改文档。
 734ed09cabe36906	packages/shared/src/markdownTaskList.test.ts	58	gap_confirmed		没有可写任务点击或偏移流程，未移植过期索引/文本检查。
 f67ea7e8b8df6466	packages/shared/src/markdownWindowsPaths.test.ts	7	partial_verified	T3MarkdownWindowsPathTests.AngleDestinationPreservesDriveSeparatorsAndBareAmpersand; ChatControlChecks.T3RenderedWindowsPathSpellings	原生链接和图片目的地保留反斜杠、空格与 &；无 T3 Markdown 定义 AST，不在 Linux 打开 Windows 文件。
