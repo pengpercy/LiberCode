@@ -1619,6 +1619,11 @@ if (only == "native-deferred-draft-owner")
     ChatControlChecks.T3NativeDeferredDraftOwner();
     return 0;
 }
+if (only == "native-pr-list-query")
+{
+    ChatControlChecks.NativePrListQuery();
+    return 0;
+}
 if (only == "native-pr-checks-filter")
 {
     ChatControlChecks.NativePrChecksFilter();

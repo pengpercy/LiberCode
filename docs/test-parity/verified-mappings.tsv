@@ -1052,7 +1052,7 @@ d050855f296fe702	apps/web/src/components/pullRequest/pullRequestDetail.logic.tes
 361c80f8a66698c0	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	98	verified	native-pr-checks-filter	真实 PR 列表筛选后保留检查通过和未上报的行，排除仍在运行和失败的行，行身份与详情返回保持，切换仓库清理旧筛选。
 50aa1cbf28d6180d	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	118	gap_confirmed		无网页 PR 关键词搜索结果回退。
 7120c2cdb6c8e53a	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	133	gap_confirmed		没有该浏览器 scope 搜索。
-9a80c5aad4d5d3b0	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	170	gap_confirmed		无按 host 替代搜索的前端列表。
+9a80c5aad4d5d3b0	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	170	verified	native-pr-list-query	本机 PR 列表仅筛选已加载的编号、标题、仓库、源分支和作者登录名。键入 bitbucket comm、commit   octo 命中原 #42，bitbucket missing 不命中；验证详情返回、检查相交、刷新与跨项目清理。使用内存快照和预置头像，不做远端检索。
 7c97de2f33d0db95	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	179	partial_verified	T3PullRequestListProjectionTests	真正本机 PR 投影按可证已通过/开放状态和差异量重新排序，不含草稿、冲突、批准等合并信息。
 8b3b7206764fa801	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	232	gap_confirmed		无按作者或 viewer 路由。
 eda8bc9c144c5860	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	277	gap_confirmed		无 per-environment 来源归因矩阵。

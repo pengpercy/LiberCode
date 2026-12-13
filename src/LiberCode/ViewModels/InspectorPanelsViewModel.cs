@@ -281,15 +281,44 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingCheckRows))]
+    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingPullRequests))]
     private bool _onlyPassingOrUnknownChecks;
 
-    public IReadOnlyList<PullRequestItemViewModel> VisibleInspectorPullRequests => OnlyPassingOrUnknownChecks
-        ? InspectorRecentPullRequests.Where(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model)).ToArray()
-        : InspectorRecentPullRequests;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingPullRequests))]
+    private string _pullRequestQuery = "";
 
-    public bool NoMatchingCheckRows => OnlyPassingOrUnknownChecks && InspectorRecentPullRequests.Count > 0 &&
-        !InspectorRecentPullRequests.Any(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model));
+    private bool HasPullRequestFilter => OnlyPassingOrUnknownChecks || !string.IsNullOrWhiteSpace(PullRequestQuery);
+
+    public IReadOnlyList<PullRequestItemViewModel> VisibleInspectorPullRequests
+    {
+        get
+        {
+            if (!HasPullRequestFilter) return InspectorRecentPullRequests;
+            // This is a projection of the current ranked list, never a host search.
+            var terms = FoldPrQuery(PullRequestQuery ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            return InspectorRecentPullRequests.Where(row =>
+            {
+                if (OnlyPassingOrUnknownChecks && !PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model))
+                    return false;
+                if (terms.Length == 0) return true;
+                // The display fallback for a missing author is not a login.
+                var text = FoldPrQuery($"{row.NumberLabel} {row.Title} {row.Repository} {row.HeadRefName} {row.Model.Author}");
+                return terms.All(term => text.Contains(term, StringComparison.Ordinal));
+            }).ToArray();
+        }
+    }
+
+    public bool NoMatchingPullRequests => HasPullRequestFilter && InspectorRecentPullRequests.Count > 0 &&
+        VisibleInspectorPullRequests.Count == 0;
+
+    private static string FoldPrQuery(string value)
+    {
+        var folded = value.Replace('\u0130', 'i').ToLowerInvariant().Replace("i\u0307", "i", StringComparison.Ordinal)
+            .Replace('ς', 'σ');
+        try { return folded.Normalize(); }
+        catch (ArgumentException) { return folded; } // Text edits can temporarily split a surrogate pair.
+    }
 
     private bool _showingOfflinePullRequestList;
     private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
@@ -307,6 +336,7 @@ public sealed partial class MainWindowViewModel
         InvalidateOpenPullRequestLocalBranch();
         _richPullRequestScope = scope;
         OnlyPassingOrUnknownChecks = false;
+        PullRequestQuery = "";
         _showingOfflinePullRequestList = false;
         SelectedPullRequest = null;
         InspectorRecentPullRequests.Clear();
@@ -690,7 +720,7 @@ public sealed partial class MainWindowViewModel
                     : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (error is null && surface == "PR" && !OnlyPassingOrUnknownChecks && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && !HasPullRequestFilter && SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??

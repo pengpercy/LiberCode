@@ -227,9 +227,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
         InspectorRecentPullRequests.CollectionChanged += (_, _) =>
         {
-            if (!OnlyPassingOrUnknownChecks) return;
+            if (!HasPullRequestFilter) return;
             OnPropertyChanged(nameof(VisibleInspectorPullRequests));
-            OnPropertyChanged(nameof(NoMatchingCheckRows));
+            OnPropertyChanged(nameof(NoMatchingPullRequests));
         };
         Attachments.CollectionChanged += (_, _) => AdoptComposerDraftMetadataChange();
         InitializePicker();
