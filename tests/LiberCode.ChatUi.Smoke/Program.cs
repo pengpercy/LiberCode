@@ -234,6 +234,11 @@ if (only == "native-worktree-availability")
     ChatControlChecks.NativeWorktreeAvailability();
     return 0;
 }
+if (only == "native-worktree-commit")
+{
+    ChatControlChecks.NativeWorktreeCommit();
+    return 0;
+}
 if (only == "native-worktree-base-search")
 {
     ChatControlChecks.NativeWorktreeBasePicker();
