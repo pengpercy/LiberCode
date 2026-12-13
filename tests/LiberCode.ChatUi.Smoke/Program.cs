@@ -2071,6 +2071,11 @@ if (only == "inspector-existing-text-save")
     ChatControlChecks.InspectorExistingTextSave();
     return 0;
 }
+if (only == "native-busy-parent-checkout")
+{
+    ChatControlChecks.NativeBusyParentCheckout();
+    return 0;
+}
 if (only == "thread-shared-checkout-guard")
 {
     ChatControlChecks.ThreadSharedCheckoutGuard();
