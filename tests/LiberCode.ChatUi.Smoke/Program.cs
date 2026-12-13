@@ -1224,6 +1224,11 @@ if (only == "native-codex-durable-starting")
     ChatControlChecks.NativeCodexDurableStarting();
     return 0;
 }
+if (only == "native-composer-dictation-caret")
+{
+    ChatControlChecks.NativeComposerDictationCaret();
+    return 0;
+}
 if (only == "native-composer-dictation-retry")
 {
     ChatControlChecks.NativeComposerDictationRetry();

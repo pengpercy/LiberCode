@@ -26,6 +26,7 @@ public partial class Composer : UserControl
         ObserveDraftUndoScope();
         ObserveNativeStashPopup();
         ObserveComposerTyping();
+        ObserveDictationCaret();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
