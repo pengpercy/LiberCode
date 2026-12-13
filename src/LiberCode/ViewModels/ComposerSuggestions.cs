@@ -5,6 +5,7 @@ using LiberCode.Contracts;
 using LiberCode.Core.Projects;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Sync;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -64,6 +65,9 @@ internal sealed class ComposerAttachmentPreparationException(AttachmentSnapshotS
 
 public sealed partial class MainWindowViewModel
 {
+    private sealed record LocalPathLookup(ProjectOption Project, string Context, long Visit,
+        Task<IReadOnlyList<string>> Inventory, ComposerPathSearch Search);
+    private LocalPathLookup? _localPathLookup;
     private ComposerTrigger? _composerTrigger;
     private string? _suggestionText;
     private CancellationTokenSource? _suggestionRequest;
@@ -71,7 +75,22 @@ public sealed partial class MainWindowViewModel
     private int _highlightedSuggestion;
     private string? _explicitSuggestion;
     private (ProviderInstanceInfo Provider, string Directory, DateTimeOffset Expires, Task<ProviderComposerCapabilities> Result)? _composerInventory;
-    private (string Directory, string Host, DateTimeOffset Expires, Task<IReadOnlyList<string>> Result)? _composerFiles;
+    private sealed record ComposerFileInventory(string Directory, string Host, DateTimeOffset Expires,
+        Task<IReadOnlyList<string>> Result, ProjectOption? Owner, TrackedProjectFolder[] Folders)
+    {
+        // Match exactly the bounded set (in order) consumed by ListFolders.
+        public static ReadOnlySpan<TrackedProjectFolder> Tracked(ProjectOption? project)
+        {
+            var folders = project?.Configuration.Folders ?? [];
+            return folders.AsSpan(0, Math.Min(folders.Length, ProjectWorkspace.MaximumTrackedFolders));
+        }
+
+        public bool Matches(string directory, string host, ProjectOption? project) =>
+            Host == host && Directory == directory && Expires > DateTimeOffset.UtcNow &&
+            (host.Length > 0 || ReferenceEquals(Owner, project) &&
+                Folders.AsSpan().SequenceEqual(Tracked(project)));
+    }
+    private ComposerFileInventory? _composerFiles;
     private ProviderComposerCapabilities _activeComposerCapabilities = ProviderComposerCapabilities.Empty;
     private (string Context, string Directory, string Provider, long Visit)? _composerSkillPreviewScope;
 
@@ -147,7 +166,31 @@ public sealed partial class MainWindowViewModel
             {
                 var remote = provider?.Configuration;
                 if (CurrentProject?.IsRemote == true && remote is null) throw new InvalidOperationException();
-                var paths = await ComposerFilesAsync(directory, remote).WaitAsync(ct);
+                IReadOnlyList<string> paths;
+                if (remote?.RemoteHost is not { Length: > 0 } &&
+                    CurrentProject is { IsRemote: false, IsArchived: false } project && ComposerContextId is { } context)
+                {
+                    var visit = _composerDraftVisit;
+                    var target = new ComposerPathSearch.Target(ReadOnlyDevicePairing.LocalEnvironmentId, directory, trigger.Query);
+                    var inventory = ComposerFilesAsync(target.Cwd, remote);
+                    var search = new ComposerPathSearch(target,
+                        async request =>
+                        {
+                            var snapshot = await inventory.WaitAsync(ct).ConfigureAwait(false);
+                            return await Task.Run(() => ComposerPathSearch.Match(request.Input, snapshot, ct), ct).ConfigureAwait(false);
+                        });
+                    paths = await search.Results;
+                    ct.ThrowIfCancellationRequested();
+                    if (!ReferenceEquals(_suggestionRequest, lookup)) return;
+                    var scope = new LocalPathLookup(project, context, visit, inventory, search);
+                    if (!OwnsPathLookup(scope, trigger))
+                    {
+                        DismissComposerSuggestions();
+                        return;
+                    }
+                    _localPathLookup = scope;
+                }
+                else paths = await ComposerFilesAsync(directory, remote).WaitAsync(ct);
                 candidates = paths.Select(path => new ComposerSuggestion("@" + path.Split('/')[^1], path,
                     "@" + (path.Any(ch => char.IsWhiteSpace(ch) || ch == '"') ? QuoteComposerPath(path) : path), "FileIcon")
                     { SelectedFilePath = path });
@@ -184,6 +227,7 @@ public sealed partial class MainWindowViewModel
             {
                 '/' => FilterSlashSuggestions(candidates, trigger),
                 '$' => FilterSkillSuggestions(candidates, trigger.Query),
+                '@' when _localPathLookup is not null => candidates.ToArray(),
                 _ => FilterSuggestions(candidates, trigger.Query.Replace('\\', '/'))
             });
             ComposerSuggestionStatus = UiText.T(trigger.Prefix switch
@@ -296,14 +340,19 @@ public sealed partial class MainWindowViewModel
     {
         var host = config?.RemoteHost ?? "";
         directory = host.Length > 0 ? config!.RemoteWorkingDirectory : directory;
-        if (_composerFiles is { } cache && cache.Host == host && cache.Directory == directory && cache.Expires > DateTimeOffset.UtcNow)
+        // Other projects can be edited in Settings while this inventory
+        // stays warm. The path alone is not a grant to reuse tracked names.
+        var owner = host.Length == 0 ? CurrentProject : null;
+        if (_composerFiles is { } cache && cache.Matches(directory, host, owner))
             return cache.Result;
         var workspace = PersistentEngine?.ReadManagedWorktree(directory);
         if (workspace?.Host != (host.Length > 0 ? host : null)) workspace = null;
         var settings = host.Length > 0 && CurrentProject is { } project &&
             project.Configuration.RemoteHost == host && project.Location == directory ? project.Configuration : LocalCheckoutSettings(directory);
+        var folders = ComposerFileInventory.Tracked(owner).ToArray();
+        if (owner is not null && settings is not null) settings = settings with { Folders = folders };
         var result = ReadComposerFilesAsync(directory, host, settings, workspace);
-        _composerFiles = (directory, host, DateTimeOffset.UtcNow.AddSeconds(12), result);
+        _composerFiles = new(directory, host, DateTimeOffset.UtcNow.AddSeconds(12), result, owner, folders);
         return result;
     }
 
@@ -396,8 +445,18 @@ public sealed partial class MainWindowViewModel
         ChangeSuggestions([]);
     }
 
+    private bool OwnsPathLookup(LocalPathLookup scope, ComposerTrigger trigger) =>
+        !scope.Search.IsPending && scope.Search.SearchedQuery == trigger.Query.Trim() &&
+        _suggestionText == ComposerText && trigger == _composerTrigger &&
+        _composerDraftVisit == scope.Visit && ComposerContextId == scope.Context &&
+        ReferenceEquals(scope.Project, CurrentProject) && !scope.Project.IsRemote && !scope.Project.IsArchived &&
+        _composerFiles is { } cache && ReferenceEquals(cache.Result, scope.Inventory) &&
+        cache.Matches(scope.Search.SearchedTarget.Cwd, "", scope.Project) &&
+        scope.Search.SearchedTarget.Cwd == ComposerDirectory(ActiveThread);
+
     private void CancelSuggestionLookup()
     {
+        _localPathLookup = null;
         var lookup = _suggestionRequest;
         _suggestionRequest = null;
         lookup?.Cancel();
@@ -410,6 +469,11 @@ public sealed partial class MainWindowViewModel
         if (trigger.Prefix == '#') return ApplyComposerPullRequestSuggestion(item, trigger);
         if (!ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item)))
             return _composerCaret;
+        if (trigger.Prefix == '@' && _localPathLookup is { } scope && !OwnsPathLookup(scope, trigger))
+        {
+            DismissComposerSuggestions();
+            return _composerCaret;
+        }
         var before = ComposerText[..trigger.Start];
         var after = ComposerText[trigger.End..];
         if (item.InsertText == "/clear")

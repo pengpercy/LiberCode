@@ -1509,6 +1509,16 @@ if (only == "composer-slash")
     ChatControlChecks.ComposerSlashMenu();
     return 0;
 }
+if (only == "native-composer-path-search")
+{
+    ChatControlChecks.NativeComposerPathSearch();
+    return 0;
+}
+if (only == "native-composer-revoked-path")
+{
+    ChatControlChecks.NativeComposerRevokedPath();
+    return 0;
+}
 if (only == "composer-menu-keys")
 {
     ChatControlChecks.T3NativeComposerMenuKeyOwnership();
