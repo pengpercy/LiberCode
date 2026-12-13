@@ -2161,6 +2161,11 @@ if (only == "desktop-instance-guard")
     ChatControlChecks.DesktopInstanceGuard();
     return 0;
 }
+if (only == "native-preview-address-shortcut")
+{
+    ChatControlChecks.NativePreviewAddressShortcut();
+    return 0;
+}
 if (only == "native-inspector-tabs")
 {
     ChatControlChecks.T3NativeInspectorTabLifecycle();

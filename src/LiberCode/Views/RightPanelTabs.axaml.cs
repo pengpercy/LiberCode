@@ -118,6 +118,11 @@ public partial class RightPanelTabs : UserControl
 
     internal TextBox? FocusedSideReply => SideReplyInput.IsKeyboardFocusWithin ? SideReplyInput : null;
 
+    // The shared inspector header, other tabs and the composer are not Preview input.
+    internal TextBox? PreviewShortcutAddress =>
+        InspectorPreviewSurface.IsKeyboardFocusWithin && InspectorPreviewAddress.IsEffectivelyVisible &&
+        InspectorPreviewAddress.IsEffectivelyEnabled ? InspectorPreviewAddress : null;
+
     internal bool TryFocusFileTreeSearch() =>
         FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
         FileTreeSearchField.Focus();

@@ -771,7 +771,7 @@
             </Grid>
 
             <!-- Browser: 31 px address bar, 9 px-radius preview card. -->
-            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsPreviewTab}">
+            <ScrollViewer x:Name="InspectorPreviewSurface" Grid.Row="1" IsVisible="{Binding IsPreviewTab}">
                 <StackPanel Margin="12,14,12,12" Spacing="12">
                     <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
                             CornerRadius="6" Height="31" Padding="10,0">

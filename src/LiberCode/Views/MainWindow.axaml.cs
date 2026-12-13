@@ -86,6 +86,7 @@ public partial class MainWindow : Window
     private bool _paneFramePending;
     private bool _paneAnimating;
     private Key? _heldSidebarToggle;
+    private Key? _heldPreviewAddress;
     private Key? _heldArchiveUndo;
     private bool _archiveUndoOwnsEditor;
 
@@ -129,6 +130,7 @@ public partial class MainWindow : Window
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
             _heldDrawerKeys.Remove(args.Key);
+            if (args.Key == _heldPreviewAddress || IsSidebarPrimaryKey(args.Key)) _heldPreviewAddress = null;
             if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
             if (args.Key == _heldSidebarToggle || IsSidebarPrimaryKey(args.Key)) _heldSidebarToggle = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -138,6 +140,7 @@ public partial class MainWindow : Window
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
             _heldDrawerKeys.Clear();
+            _heldPreviewAddress = null;
             _heldArchiveUndo = null;
             Sidebar.SetSidebarShortcutBadges(false);
         };
@@ -979,6 +982,15 @@ public partial class MainWindow : Window
         if (_workspace is not { } workspace)
             return;
 
+        var previewAddress = workspace.IsRightPanelOpen && workspace.IsPreviewTab && IsActive &&
+            ReferenceEquals(Inspector.DataContext, workspace) && args.Source is InputElement { IsFocused: true }
+            ? Inspector.PreviewShortcutAddress : null;
+        // Processed keys can still carry a physical picker chord. Leave them and
+        // any active preedit to the address editor before resolving shortcuts.
+        if (previewAddress is { IsFocused: true } && (args.Key is Key.ImeProcessed or Key.DeadCharProcessed ||
+            previewAddress.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 })))
+            return;
+
         // A held undo must not undo the draft revealed by its first press.
         if (_heldArchiveUndo == args.Key)
         {
@@ -1007,6 +1019,7 @@ public partial class MainWindow : Window
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
+
         if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
         {
@@ -1113,6 +1126,22 @@ public partial class MainWindow : Window
 
             if (TryHandleDrawerShortcut(workspace, args))
             {
+                args.Handled = true;
+                return;
+            }
+
+            // Focus only: never validate, navigate, or replace the current unsubmitted address.
+            if (previewAddress is not null && WorkspaceShortcutKeys.MatchesPrimary(args, "l") &&
+                !workspace.IsOverlayOpen && !workspace.IsComposerMenuOpen &&
+                !workspace.IsSearchingThreads && !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+                AddPanelButton.Flyout?.IsOpen != true)
+            {
+                if (_heldPreviewAddress is null)
+                {
+                    if (!previewAddress.IsFocused && !previewAddress.Focus()) return;
+                    _heldPreviewAddress = args.Key;
+                    previewAddress.SelectAll();
+                }
                 args.Handled = true;
                 return;
             }
