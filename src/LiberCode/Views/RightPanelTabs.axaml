@@ -513,15 +513,25 @@
                                    Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                     <StackPanel Grid.Row="2" Margin="8,4" IsVisible="{Binding CanCreateWorkspaceText}">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                             <TextBox x:Name="VisibleContentQuery" Classes="flat" MaxLength="128" FontSize="12"
                                      PlaceholderText="{Binding VisibleContentHint}" AutomationProperties.Name="{Binding VisibleContentHint}"
                                      Text="{Binding VisibleContentQuery, Mode=TwoWay}" />
-                            <ToggleButton x:Name="VisibleContentRegexToggle" Grid.Column="1" Classes="ghost tool"
+                            <ToggleButton x:Name="VisibleContentCaseToggle" Grid.Column="1" Classes="ghost tool"
+                                          Width="28" Height="26" Content="Aa" IsEnabled="{Binding !VisibleContentUseRegex}"
+                                          IsChecked="{Binding VisibleContentMatchCase, Mode=TwoWay}"
+                                          AutomationProperties.Name="{local:UiString '区分大小写'}"
+                                          ToolTip.Tip="{local:UiString '区分大小写'}" />
+                            <ToggleButton x:Name="VisibleContentWordToggle" Grid.Column="2" Classes="ghost tool"
+                                          Width="28" Height="26" Content="|ab|" IsEnabled="{Binding !VisibleContentUseRegex}"
+                                          IsChecked="{Binding VisibleContentWholeWord, Mode=TwoWay}"
+                                          AutomationProperties.Name="{local:UiString '整词匹配'}"
+                                          ToolTip.Tip="{local:UiString '整词匹配'}" />
+                            <ToggleButton x:Name="VisibleContentRegexToggle" Grid.Column="3" Classes="ghost tool"
                                           Width="28" Height="26" Content=".*" IsChecked="{Binding VisibleContentUseRegex, Mode=TwoWay}"
                                           AutomationProperties.Name="{local:UiString '使用正则表达式'}"
                                           ToolTip.Tip="{local:UiString '使用正则表达式'}" />
-                            <Button x:Name="FindVisibleContents" Grid.Column="2" Classes="ghost tool"
+                            <Button x:Name="FindVisibleContents" Grid.Column="4" Classes="ghost tool"
                                     Content="{local:UiString '搜索'}" Command="{Binding FindVisibleContentsCommand}" />
                         </Grid>
                         <TextBlock x:Name="VisibleContentStatus" Text="{Binding VisibleContentStatus}" Classes="muted"

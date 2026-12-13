@@ -33,8 +33,12 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _visibleContentQuery = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleContentHint))]
     private bool _visibleContentUseRegex;
+    [ObservableProperty] private bool _visibleContentMatchCase;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleContentHint))]
+    private bool _visibleContentWholeWord = true;
     public string VisibleContentHint => VisibleContentUseRegex
-        ? UiText.T("在可见文件中查找正则表达式") : UiText.T("在可见文件中查找整词");
+        ? UiText.T("在可见文件中查找正则表达式")
+        : VisibleContentWholeWord ? UiText.T("在可见文件中查找整词") : UiText.T("在可见文件中查找文本");
     [ObservableProperty] private string _visibleContentStatus = "";
     [ObservableProperty] private IReadOnlyList<VisibleContentHit> _visibleContentResults = [];
 
@@ -46,6 +50,8 @@ public sealed partial class MainWindowViewModel
 
     partial void OnVisibleContentQueryChanged(string value) => ResetVisibleContents();
     partial void OnVisibleContentUseRegexChanged(bool value) => ResetVisibleContents();
+    partial void OnVisibleContentMatchCaseChanged(bool value) => ResetVisibleContents();
+    partial void OnVisibleContentWholeWordChanged(bool value) => ResetVisibleContents();
 
     private void ResetVisibleContents(bool clearQuery = false)
     {
@@ -66,6 +72,8 @@ public sealed partial class MainWindowViewModel
         ResetVisibleContents();
         var query = VisibleContentQuery;
         var useRegex = VisibleContentUseRegex;
+        var wholeWord = VisibleContentWholeWord;
+        var matchCase = VisibleContentMatchCase;
         if (CurrentContentOwner() is not { } owner || string.IsNullOrWhiteSpace(query) ||
             query.Length > VisibleFileContents.MaximumWordLength || query.Any(char.IsControl)) return;
         _contentOwner = owner;
@@ -113,7 +121,7 @@ public sealed partial class MainWindowViewModel
                     {
                         work.Token.ThrowIfCancellationRequested();
                         var ranges = pattern is null
-                            ? VisibleFileContents.FindWholeWords(lines[i], query, out var clipped)
+                            ? VisibleFileContents.FindLiteral(lines[i], query, wholeWord, matchCase, out var clipped)
                             : pattern.Find(lines[i], out clipped, work.Token);
                         if (ranges.Count == 0) continue;
                         if (targets.Count == VisibleContentTargetLimit) return true;

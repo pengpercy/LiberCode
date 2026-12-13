@@ -1608,6 +1608,9 @@ Webhook 地址	Webhook URL
 刷新文件树	Refresh File Tree
 搜索文件	Search files
 在可见文件中查找整词	Find whole word in visible files
+在可见文件中查找文本	Find text in visible files
+区分大小写	Match case
+整词匹配	Match whole word
 在可见文件中查找正则表达式	Find regex in visible files
 使用正则表达式	Use regular expression
 正则表达式无效，已按字面文本搜索。	Invalid regular expression. Searched as literal text.
