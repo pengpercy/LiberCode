@@ -1567,7 +1567,7 @@ d5e0d89bbfcc944a	apps/web/src/lib/terminalFocus.test.ts	82	gap_confirmed	-	切�
 2757b3198dc0c058	apps/web/src/lib/threadContextAttachment.test.ts	65	gap_confirmed	-	没有按环境、会话和更新时间生成该附件的名称。
 33301df019940c3c	apps/web/src/lib/toolCallDiff.test.ts	6	verified	ChatControlChecks.NativeRecordedEditDiff	原生工作步骤展示已完成 Muse 编辑的显式前后片段差异，有空格的相对路径保留，实测 +1/−0。不打开或写入文件，不持久化原片段。
 e90240a6521407af	apps/web/src/lib/toolCallDiff.test.ts	24	partial_verified	T3RecordedToolDiffBoundariesTests	本机既有补丁原文与纯工具解析区分重命名和增删，但非聊天行重建。
-89009869c188d514	apps/web/src/lib/toolCallDiff.test.ts	44	gap_confirmed		无整个新增或删除文件的内容转补丁。
+89009869c188d514	apps/web/src/lib/toolCallDiff.test.ts	44	verified	native-recorded-file-diff; CodexRecordedFileTests	冻结的 8 种原文分别按新增和删除转换，实际展开本机工具步骤核对含空格路径、对应侧行数和逐行文本；伪补丁正文按文字保留，缺末尾换行亦不丢。此行只验证单文件内容到可见差异，不涉及实际提供商或文件写入。
 529b5c962adbb427	apps/web/src/lib/toolCallDiff.test.ts	81	gap_confirmed		无 T3 传输截断标记移除。
 c81cfdf7da598908	apps/web/src/lib/toolCallDiff.test.ts	105	partial_verified	T3RecordedToolDiffBoundariesTests	本机纯 parser 区分块内文字伪头，不执行 T3 聊天工作区相对头改写。
 ce58f7e424b143bb	apps/web/src/lib/toolCallDiff.test.ts	167	gap_confirmed		无 OpenCode Index 输出拆分及合成模式。

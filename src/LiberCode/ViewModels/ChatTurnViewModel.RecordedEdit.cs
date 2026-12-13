@@ -6,7 +6,7 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class ChatTurnViewModel
 {
-    // Keep provider-authored snippets out of history, search, citations and file routes.
+    // Keep provider-authored text out of history, search, citations and file routes.
     // The preview lives only on its own currently mounted activity model.
     private int _recordedEditCharacters;
 
@@ -20,7 +20,15 @@ public sealed partial class ChatTurnViewModel
         var diff = evt is { ToolFailed: false, NativeFileChange: { Patch: null } edit, ChangedFiles: [var file] } &&
             row.Item is { Lifecycle: TurnActivityLifecycle.Completed, ChangedFiles: [var recorded] } &&
             file == edit.File && file == recorded
-                ? RecordedEditDiff.FromSnippets(workspace, file, edit.OldText, edit.NewText) : null;
+                ? edit.Operation switch
+                {
+                    ProviderNativeFileOperation.Add when edit is { NewText: { } added, OldText: null } =>
+                        RecordedEditDiff.FromWholeFile(workspace, file, added, added: true),
+                    ProviderNativeFileOperation.Delete when edit is { OldText: { } deleted, NewText: null } =>
+                        RecordedEditDiff.FromWholeFile(workspace, file, deleted, added: false),
+                    ProviderNativeFileOperation.Edit => RecordedEditDiff.FromSnippets(workspace, file, edit.OldText, edit.NewText),
+                    _ => null
+                } : null;
         if (diff is not null && _recordedEditCharacters + diff.Patch.Length > 128 * 1024) diff = null;
         row.ShowRecordedEdit(diff);
         _recordedEditCharacters += diff?.Patch.Length ?? 0;
@@ -32,12 +40,15 @@ public sealed partial class TurnActivityViewModel
     private RecordedEditDiff? _recordedEdit;
     public string? RecordedEditPatch => _recordedEdit?.Patch;
     public bool HasRecordedEdit => _recordedEdit is not null;
-    public string RecordedEditLabel => UiText.IsEnglish ? "Recorded edit (snippets only)" : "记录的编辑（仅片段）";
+    public string RecordedEditLabel => _recordedEdit?.IsWholeFile == true
+        ? UiText.IsEnglish ? "Recorded file change" : "记录的文件变更"
+        : UiText.IsEnglish ? "Recorded edit (snippets only)" : "记录的编辑（仅片段）";
 
     internal void ShowRecordedEdit(RecordedEditDiff? value)
     {
         if (_recordedEdit == value) return;
         _recordedEdit = value;
+        OnPropertyChanged(nameof(RecordedEditLabel));
         OnPropertyChanged(nameof(RecordedEditPatch));
         OnPropertyChanged(nameof(HasRecordedEdit));
         OnPropertyChanged(nameof(HasDiff));

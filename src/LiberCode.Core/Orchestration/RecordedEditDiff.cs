@@ -1,9 +1,10 @@
 using System.Text;
+using LiberCode.Core.Git;
 using LiberCode.Core.Preview;
 
 namespace LiberCode.Core.Orchestration;
 
-/// <summary>A display-only comparison of two complete snippets, never a checkout patch or file capability.</summary>
+/// <summary>A display-only provider comparison, never a checkout patch or file capability.</summary>
 public sealed class RecordedEditDiff
 {
     private RecordedEditDiff(string patch, int added, int removed) => (Patch, Added, Removed) = (patch, added, removed);
@@ -12,17 +13,83 @@ public sealed class RecordedEditDiff
     public int Added { get; }
     public int Removed { get; }
 
-    public static RecordedEditDiff? FromSnippets(string workspace, string path, string? before, string? after)
+    public bool IsWholeFile { get; private init; }
+    public const int MaximumFileCharacters = 16 * 1024;
+    private const int MaximumFileLines = 160;
+
+    public static bool CanDisplayWholeFile(string content)
     {
-        if (before is not { Length: > 0 and <= 16384 } || after is not { Length: > 0 and <= 16384 } ||
-            before == after || Incomplete(before) || Incomplete(after) ||
-            path.Length is 0 or > TimelineToolOutput.MaximumPathCharacters ||
+        if (content.Length > MaximumFileCharacters || Incomplete(content)) return false;
+        var lines = content.Length == 0 || content.EndsWith('\n') ? 0 : 1;
+        for (var i = 0; i < content.Length; i++)
+        {
+            var c = content[i];
+            if (c == '\n')
+            {
+                if (++lines > MaximumFileLines) return false;
+            }
+            else if (c == '\r')
+            {
+                if (i + 1 == content.Length || content[i + 1] != '\n') return false;
+            }
+            else if (char.IsSurrogate(c))
+            {
+                if (!char.IsSurrogatePair(content, i)) return false;
+                i++;
+            }
+            else if (char.IsControl(c) && c != '\t') return false;
+        }
+        return true;
+    }
+
+    // Codex add/delete diff fields contain raw file text, even when that text
+    // is itself a patch. Only the typed operation decides which side is absent.
+    public static RecordedEditDiff? FromWholeFile(string workspace, string path, string content, bool added)
+    {
+        if (!CanDisplayWholeFile(content) || DisplayPath(workspace, path) is not { } label) return null;
+        var oldName = Quoted("a/" + label);
+        var newName = Quoted("b/" + label);
+        var patch = new StringBuilder().Append("diff --git ").Append(oldName).Append(' ').Append(newName)
+            .Append("\n--- ").Append(added ? "/dev/null" : oldName)
+            .Append("\n+++ ").Append(added ? newName : "/dev/null").Append('\n');
+
+        // Empty files have headers only: no synthetic blank line or invented mode.
+        var count = 0;
+        if (content.Length > 0)
+        {
+            var lines = content.Split('\n');
+            var terminated = content.EndsWith('\n');
+            count = lines.Length - (terminated ? 1 : 0);
+            var range = FormattableString.Invariant($"1,{count}");
+            patch.Append("@@ -").Append(added ? "0,0" : range).Append(" +").Append(added ? range : "0,0").Append(" @@\n");
+            for (var i = 0; i < count; i++) patch.Append(added ? '+' : '-').Append(lines[i]).Append('\n');
+            if (!terminated) patch.Append("\\ No newline at end of file\n");
+        }
+        return new(patch.ToString(), added ? count : 0, added ? 0 : count) { IsWholeFile = true };
+
+        static string Quoted(string side)
+        {
+            var token = GitPatchPath.Quote(side);
+            return token.StartsWith('"') ? token : '"' + token + '"';
+        }
+    }
+
+    private static string? DisplayPath(string workspace, string path)
+    {
+        if (path.Length is 0 or > TimelineToolOutput.MaximumPathCharacters ||
             path.Split('/', '\\').Contains("..") || path.Any(c => c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069') ||
             WorkspaceFilePreviewRoute.Resolve(path, workspace, [workspace]) is not
                 { Kind: WorkspaceFilePreviewKind.File, Path: { } full }) return null;
         // Pure lexical display normalization: do not probe, open or create either path.
         var label = Path.GetRelativePath(workspace, full).Replace(Path.DirectorySeparatorChar, '/');
-        if (label.Length > TimelineToolOutput.MaximumPathCharacters) return null;
+        return label.Length <= TimelineToolOutput.MaximumPathCharacters ? label : null;
+    }
+
+    public static RecordedEditDiff? FromSnippets(string workspace, string path, string? before, string? after)
+    {
+        if (before is not { Length: > 0 and <= 16384 } || after is not { Length: > 0 and <= 16384 } ||
+            before == after || Incomplete(before) || Incomplete(after) ||
+            DisplayPath(workspace, path) is not { } label) return null;
         var left = Lines(before);
         var right = Lines(after);
         if (left.Length is 0 or > 160 || right.Length is 0 or > 160 || left.SequenceEqual(right)) return null;

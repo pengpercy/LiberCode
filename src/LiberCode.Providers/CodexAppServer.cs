@@ -772,7 +772,14 @@ public sealed partial class CodexCliDriver
                 if (changedItem.Text("type") == "contextCompaction" && (eventTurn != turnId || !HasCurrentAuth()))
                     continue;
                 if (ProjectNotification(method, body, streamedItems) is { } item)
+                {
+                    // The legacy path-only projection tolerates a missing turn ID;
+                    // file contents require a currently owned local notification.
+                    if (item.NativeFileChange is not null && (eventTurn != turnId || !HasCurrentAuth() ||
+                        request.Launch?.Remote is not null || request.IsDelegated))
+                        item = item with { NativeFileChange = null };
                     yield return declinedReviewReason is null ? item : item with { Detail = declinedReviewReason };
+                }
             }
             RetireSteering();
             ct.ThrowIfCancellationRequested();
@@ -1420,6 +1427,24 @@ public sealed partial class CodexCliDriver
         return string.IsNullOrEmpty(bounded) ? null : bounded;
     }
 
+    private static ProviderNativeFileChange? RecordedCodexFile(JsonElement changes, string[] paths)
+    {
+        if (changes.GetArrayLength() != 1 || paths is not [var file] ||
+            file.Length is 0 or > TimelineToolOutput.MaximumPathCharacters) return null;
+        var change = changes[0];
+        var operation = change.Field("kind").Text("type");
+        var diff = change.Field("diff");
+        if (operation is not ("add" or "delete") || diff.ValueKind != JsonValueKind.String ||
+            JsonMarshal.GetRawUtf8Value(diff).Length > RecordedEditDiff.MaximumFileCharacters * 6 + 2) return null;
+        string? content;
+        try { content = diff.GetString(); }
+        catch (InvalidOperationException) { return null; } // malformed escaped UTF-16
+        if (content is null || !RecordedEditDiff.CanDisplayWholeFile(content)) return null;
+        return operation == "add"
+            ? new(file, null, content, null) { Operation = ProviderNativeFileOperation.Add }
+            : new(file, content, null, null) { Operation = ProviderNativeFileOperation.Delete };
+    }
+
     internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {
         if (method == "item/agentMessage/delta" && body.Text("delta") is { } delta && body.Text("itemId") is { } id)
@@ -1452,7 +1477,11 @@ public sealed partial class CodexCliDriver
                         TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
             case "fileChange" when item.Field("changes") is { ValueKind: JsonValueKind.Array } changes:
                 var paths = changes.EnumerateArray().Select(change => change.Text("path")).OfType<string>().ToArray();
-                return new(kind, string.Join('\n', paths), "file_change", ActivityId: itemId, Activity: ActivityKind.FileEdit, ChangedFiles: paths);
+                var recorded = complete && item.Text("status") == "completed" && itemId is { Length: > 0 and <= 512 } &&
+                    !string.IsNullOrWhiteSpace(itemId) && !itemId.Any(char.IsControl)
+                    ? RecordedCodexFile(changes, paths) : null;
+                return new(kind, string.Join('\n', paths), "file_change", ActivityId: itemId, Activity: ActivityKind.FileEdit,
+                    ChangedFiles: paths, NativeFileChange: recorded);
             case "mcpToolCall":
                 var tool = item.Text("tool") ?? "mcpToolCall";
                 var isLiberCode = item.Text("server") == "libercode";
