@@ -14,6 +14,14 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         RegexOptions.CultureInvariant, 50)]
     private static partial Regex PythonFrame();
 
+    // A narrow Unix stack frame, not a generic URI. Decode spaces only after
+    // validating the complete row and measuring its original terminal span.
+    public bool IsNodeEsmFrame { get; private init; }
+
+    [GeneratedRegex(@"^[ \t]*at[ \t]+(?:async[ \t]+)?[A-Za-z_$][A-Za-z0-9_$.]{0,127}[ \t]+\((?<link>file://(?<path>/(?:[A-Za-z0-9._@+/-]|%20)+\.mjs)(?:#v[0-9]{1,9})?:(?<line>[0-9]{1,9}):(?<column>[0-9]{1,9}))\)[ \t]*\z",
+        RegexOptions.CultureInvariant, 50)]
+    private static partial Regex NodeEsmFrame();
+
     // The final field separator in "./main.go:10:5: undefined: x" is
     // not part of the clickable region or the position.
     [GeneratedRegex(@"(?<![^\s(])(?<path>(?:\./)?[\p{L}\p{N}_@.\[\]-]+(?:/[\p{L}\p{N}_@.\[\]-]+)*):(?<line>[0-9]{1,9})(?::(?<column>[0-9]{1,9}))?(?=:(?:\s|$)|\s|\)|$)",
@@ -137,9 +145,12 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
                     char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
         });
         var link = At(content, cell.Col, windows);
-        // A traceback, quoted location or Windows diagnostic may start after a
+        // A closing parenthesis on the right edge could hide a wrapped suffix.
+        if (link is { IsNodeEsmFrame: true } && link.End + 1 == row.Length) return null;
+        // A stack frame, quoted location or Windows diagnostic may start after a
         // lead-in that is itself a continuation of an unrelated path.
-        if (link is null || link.Start != 0 && content[link.Start - 1] != '"' && !link.IsPythonTraceback && !windows)
+        if (link is null || link.Start != 0 && content[link.Start - 1] != '"' &&
+            !link.IsPythonTraceback && !link.IsNodeEsmFrame && !windows)
             return link;
 
         // The rendered VT snapshot does not distinguish a soft-wrapped row
@@ -164,6 +175,18 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         try
         {
             var rowText = text.AsSpan().TrimStart();
+            // Do not restart at a relative-looking word inside a malformed file URI.
+            var fileFrame = text.IndexOf("(file:", StringComparison.OrdinalIgnoreCase);
+            if (fileFrame >= 0 && character > fileFrame ||
+                (rowText.StartsWith("at ", StringComparison.Ordinal) || rowText.StartsWith("at\t", StringComparison.Ordinal)) &&
+                rowText.Contains("file:/", StringComparison.OrdinalIgnoreCase))
+            {
+                if (windows) return null;
+                var frame = NodeEsmFrame().Match(text);
+                if (!frame.Success || frame.Groups["path"].ValueSpan.Contains("//", StringComparison.Ordinal) ||
+                    ReadMatch(frame, frame.Groups["link"], character, windows: false) is not { } node) return null;
+                return node with { Path = node.Path.Replace("%20", " ", StringComparison.Ordinal), IsNodeEsmFrame = true };
+            }
             if (rowText.StartsWith(QuotedLead, StringComparison.Ordinal))
                 return QuotedDiagnostic(text, text.Length - rowText.Length + QuotedLead.Length, character, windows);
             if (rowText.StartsWith("File \"", StringComparison.Ordinal))

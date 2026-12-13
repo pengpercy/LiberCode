@@ -1730,7 +1730,7 @@ ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	verified	T3TerminalCompi
 627fa53f81e6cb92	apps/web/src/terminal-links.test.ts	58	gap_confirmed		无 T3 自动去掉尾随标点。
 f6d1f50da6cc3877	apps/web/src/terminal-links.test.ts	76	gap_confirmed		无自动匹配括号和界限。
 17976c8ae31ee562	apps/web/src/terminal-links.test.ts	85	gap_confirmed		无 Markdown 终端标签与目标的链接识别。
-fe9c3f5ffaf217e5	apps/web/src/terminal-links.test.ts	96	gap_confirmed		无 ESM URI 或位置尾部自动解析。
+fe9c3f5ffaf217e5	apps/web/src/terminal-links.test.ts	96	partial_verified	native-terminal-node-frame	Linux 原生终端从单行 Node ESM file URI 堆栈定位当前工作区普通 .mjs 的行列，验证编码空格、版本标记、越界拒绝和失效归属；不含 Windows 或 Markdown 裸链接。
 e69395c5bc7cb320	apps/web/src/terminal-links.test.ts	114	gap_confirmed		不把相对路径当作自动点击范围。
 fff81b4911b64aa3	apps/web/src/terminal-links.test.ts	124	gap_confirmed		无默认链接命中后选区递补。
 63b9330e62cc8510	apps/web/src/terminal-links.test.ts	139	verified	native-terminal-python-frame	原生 Python traceback 的带引号本地文件路径用 Ctrl/Cmd 点击可准确跳转同行号。普通点击、引号、越界和符号链接不打开。

@@ -752,6 +752,11 @@ if (only == "native-terminal-selection-scroll-drag")
     ChatControlChecks.TerminalSelectionScrollDrag();
     return 0;
 }
+if (only == "native-terminal-node-frame")
+{
+    ChatControlChecks.TerminalNodeFrame();
+    return 0;
+}
 if (only == "native-terminal-python-frame")
 {
     ChatControlChecks.TerminalPythonFrame();
