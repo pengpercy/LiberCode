@@ -45,9 +45,9 @@ internal static partial class ChatControlChecks
             var content = (StackPanel)flyout.Content!;
 
             Open("main");
+            AssertRows(owned: "main", occupied: "feature/linked");
             Require(Status("main") is "已在此会话检出" or "Checked out in this thread",
                 "the native local branch picker labels the active checkout and other worktree occupancy");
-            AssertRows(owned: "main", occupied: "feature/linked");
             ButtonFor("feature/linked")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump(100);
             Require(flyout.IsOpen && vm.DetailsBranchName == "main",
@@ -67,7 +67,6 @@ internal static partial class ChatControlChecks
                 flyout.ShowAt(picker);
                 Wait(() => ButtonFor(current) is { IsEffectivelyVisible: true } && ButtonFor("feature/available") is not null,
                     "the native branch picker actually renders all local choices");
-                Pump(280);
             }
 
             void AssertRows(string owned, string occupied)
