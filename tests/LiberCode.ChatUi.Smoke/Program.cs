@@ -1569,6 +1569,11 @@ if (only == "native-offline-pr-history")
     ChatControlChecks.T3OfflinePullRequestHistory();
     return 0;
 }
+if (only == "native-inspector-git-folders")
+{
+    ChatControlChecks.NativeInspectorGitFolders();
+    return 0;
+}
 if (only == "native-workspace-text-create")
 {
     ChatControlChecks.NativeWorkspaceTextCreation();
