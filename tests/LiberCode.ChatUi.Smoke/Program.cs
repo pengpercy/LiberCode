@@ -1062,6 +1062,16 @@ if (only == "native-composer-code-tab")
     ChatControlChecks.NativeComposerCodeTab();
     return 0;
 }
+if (only == "native-composer-bullet-roundtrip")
+{
+    ChatControlChecks.NativeComposerListRoundtrip(ordered: false);
+    return 0;
+}
+if (only == "native-composer-ordered-roundtrip")
+{
+    ChatControlChecks.NativeComposerListRoundtrip(ordered: true);
+    return 0;
+}
 if (only == "native-composer-ordered-tab")
 {
     ChatControlChecks.NativeComposerOrderedTab();

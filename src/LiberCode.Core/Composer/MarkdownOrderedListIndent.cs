@@ -8,7 +8,13 @@ public sealed record MarkdownOrderedIndentEdit(int Start, int End, string Replac
 /// <summary>Edits Markdown list indentation and numbering in the native composer.</summary>
 public static class MarkdownOrderedListIndent
 {
-    public static MarkdownOrderedIndentEdit? NestFirstChild(string text, int caret)
+    public static MarkdownOrderedIndentEdit? NestFirstChild(string text, int caret) =>
+        ShiftFirstChild(text, caret, outdent: false);
+
+    public static MarkdownOrderedIndentEdit? OutdentFirstChild(string text, int caret) =>
+        ShiftFirstChild(text, caret, outdent: true);
+
+    private static MarkdownOrderedIndentEdit? ShiftFirstChild(string text, int caret, bool outdent)
     {
         if (caret <= 0 || caret > text.Length ||
             caret < text.Length && text[caret - 1] == '\r' && text[caret] == '\n' ||
@@ -17,32 +23,66 @@ public static class MarkdownOrderedListIndent
 
         var start = LineStart(text, caret);
         var end = LineEnd(text, caret);
-        if (start <= 0 || Parse(text.AsSpan(start, end - start)) is not { } item ||
-            item.Indent > 3 || caret < start + item.Content)
+        var line = text.AsSpan(start, end - start);
+        if (start <= 0 || ParseTabItem(line) is not { } item || caret < start + item.Content ||
+            MarkdownEditorRange.Create(text, caret, caret, "\n").Start != caret)
             return null;
 
         var previousEnd = start - 1;
         if (previousEnd > 0 && text[previousEnd] == '\n' && text[previousEnd - 1] == '\r') previousEnd--;
         var previousStart = LineStart(text, previousEnd);
         var previousLine = text.AsSpan(previousStart, previousEnd - previousStart);
-        if (Parse(previousLine) is not { } parent || parent.Indent != item.Indent || parent.Delimiter != item.Delimiter ||
+        if (ParseTabItem(previousLine) is not { } parent || parent.Indent > 3 || parent.Delimiter != item.Delimiter ||
+            item.Indent != (outdent ? parent.ContentColumn : parent.Indent) ||
             MarkdownCodeIndentation.IsLiteralCodeLine(text, previousStart))
             return null;
 
-        // This command handles a first child at the tail of a sibling run. Do
-        // not break an existing descendant hierarchy or renumber other items.
+        // Only shift the first child at the tail. Outdenting must check the
+        // destination level too: neither existing siblings nor nested text move.
         if (end < text.Length)
         {
             var nextStart = end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
             var following = text.AsSpan(nextStart, LineEnd(text, nextStart) - nextStart);
             if (!following.Trim().IsEmpty &&
-                (Columns(following[..IndentLength(following)], 0) > item.Indent ||
-                    Parse(following) is { } sibling && sibling.Indent == item.Indent))
+                (Columns(following[..IndentLength(following)], 0) > parent.Indent ||
+                    Parse(following, forExit: outdent || item.NumberLength == 0) is { } sibling && sibling.Indent == parent.Indent))
                 return null;
         }
+        var replacement = previousLine[..parent.IndentLength].ToString();
+        if (!outdent) replacement += new string(' ', parent.ContentColumn - parent.Indent);
         var replacedEnd = start + item.IndentLength + item.NumberLength;
-        var replacement = previousLine[..parent.IndentLength].ToString() + new string(' ', parent.ContentColumn - parent.Indent) + "1";
+        if (item.NumberLength != 0)
+        {
+            if (outdent && (item.NumberLength != 1 || line[item.IndentLength] != '1')) return null;
+            replacement += outdent
+                ? NextNumber(int.Parse(previousLine.Slice(parent.IndentLength, parent.NumberLength),
+                    CultureInfo.InvariantCulture), parent.NumberLength)
+                : "1";
+        }
+        else
+        {
+            // Include the bullet so even at column zero this is one native range replacement.
+            replacedEnd++;
+            replacement += item.Delimiter;
+        }
         return new(start, replacedEnd, replacement, caret - (replacedEnd - start) + replacement.Length);
+    }
+
+    private static Marker? ParseTabItem(ReadOnlySpan<char> line)
+    {
+        if (Parse(line, forExit: true) is not { } marker || line[marker.Content..].Trim().IsEmpty)
+            return null;
+        if (marker.Delimiter is '-' or '*')
+        {
+            var count = 0;
+            foreach (var c in line)
+            {
+                if (c == marker.Delimiter) count++;
+                else if (c is not (' ' or '\t')) return marker;
+            }
+            if (count >= 3) return null; // A thematic break is not a bullet item.
+        }
+        return marker;
     }
 
     /// <summary>Remove a bare marker, or replace it with the next item of its enclosing list.</summary>

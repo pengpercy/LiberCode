@@ -1289,7 +1289,7 @@ aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirme
 cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	verified	native-composer-list-exit	启用 Enter 换行时，实际原生输入框在六种空列表标记上退出列表；原草稿保留且不发送。
 cf20a0acab0749f7	apps/web/src/composer-list-continuation.test.ts	47	verified	native-composer-list-exit	实际连续按 Enter 将空嵌套项逐层退回，单次撤销，已保存的本地草稿不发送。
 7a9cc1dfa58794f9	apps/web/src/composer-list-continuation.test.ts	62	verified	native-composer-ordered-tab	原生编号列表按 Tab 移入上一项，按正文列对齐，重新从 1 编号并保留光标。两种实际父项宽度、撤销、保留草稿且不发送均已覆盖。
-b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	gap_confirmed		无 Shift+Tab 列表原文/光标复原。
+b6a6e43345d97f5f	apps/web/src/composer-list-continuation.test.ts	72	verified	native-composer-bullet-roundtrip; native-composer-ordered-roundtrip; MarkdownListRoundtripTests	原生输入框中，紧邻父项的无序及编号末项在正文中按 Tab 嵌套，再按 Shift+Tab 精确还原原文和光标。覆盖撤销、代码围栏优先和 SQLite 草稿隔离，不发送；不涵盖任意后续项重排。
 18a2cc0797e70a2d	apps/web/src/composer-list-continuation.test.ts	86	verified	native-composer-ordered-newline	实际原生 Enter 对点和右括号两类有序分隔符按各自格式续编号。
 ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	verified	native-composer-ordered-newline	重新编号仅作用在连续同级项，在空行或换分隔符停止，保持原缩进和嵌套。
 3a74a62c5cd4b203	apps/web/src/composer-list-split.browser.test.ts	63	verified	native-composer-fence-exit	原生编辑器在完整顶层代码围栏第一行行首按退格，移除两端围栏，正文、光标和撤销保持正确，SQLite 重开保留。未宣称其他嵌套富文本语义。
