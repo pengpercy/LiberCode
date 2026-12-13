@@ -11,7 +11,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCloneProgress()
+    internal static void NativeCloneProgress(bool missingParents)
     {
         var temp = Directory.CreateTempSubdirectory("libercode-native-clone-");
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -39,7 +39,10 @@ internal static partial class ChatControlChecks
             var tip = Git(source, "rev-parse", "HEAD");
 
             store = new SqliteOrchestrationEngine(Path.Combine(temp.FullName, "fixture.sqlite"));
+            store.WriteSetting("providers.enableUpdateChecks", "false");
             var vm = workspace = new MainWindowViewModel(store);
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(vm.Settings, null);
             var palette = new WorkspaceFlyout { DataContext = vm };
             window = new Window { Width = 720, Height = 640, Content = palette };
             window.Show();
@@ -62,20 +65,36 @@ internal static partial class ChatControlChecks
             };
 
             var missing = Path.Combine(temp.FullName, "missing source with private path");
-            var keepAbsent = Path.Combine(temp.FullName, "failed destination");
-            var target = Path.Combine(temp.FullName, "new checkout");
+            var failureRoot = Path.Combine(temp.FullName, "failed destination");
+            var keepAbsent = missingParents ? Path.Combine(failureRoot, "nested", "checkout") : failureRoot;
+            var first = Path.Combine(temp.FullName, "Projects");
+            var target = Path.Combine(missingParents ? Path.Combine(first, "Group A") : temp.FullName, "new checkout");
             sourceBox.Text = missing;
             destination.Text = keepAbsent;
             submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Wait(() => error.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(error.Text),
                 "the UI reports an actual Git clone failure");
             Require(!error.Text!.Contains(missing, StringComparison.Ordinal) &&
+                submit.IsEnabled && destination.IsEnabled && !Directory.Exists(failureRoot) &&
+                !temp.EnumerateDirectories(".libercode-clone-*").Any() &&
                 !store.ReadProjectLocations().Values.Contains(keepAbsent),
                 "failure feedback does not leak the private path or register a nonexistent project");
 
             sourceBox.Text = source;
             destination.Text = target;
+            Require(!Directory.Exists(first), "editing the explicit destination alone creates no folders");
             submit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (missingParents)
+            {
+                Wait(() => error.IsEffectivelyVisible || store.ReadProjectLocations().Values.Contains(target),
+                    "the submitted nested destination resolves visibly");
+                Require(!error.IsEffectivelyVisible && store.ReadProjectLocations().Values.Contains(target),
+                    "an explicit clone creates its missing local parent tree and registers the final checkout");
+                Require(!vm.IsAddProjectOpen && submit.IsEnabled && !temp.EnumerateDirectories(".libercode-clone-*").Any() &&
+                    Directory.EnumerateFileSystemEntries(first).Single() == Path.GetDirectoryName(target) &&
+                    Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(target)!).Single() == target,
+                    "confirmation closes the clone form and leaves just the requested hierarchy");
+            }
             Wait(() => store.ReadProjectLocations().Values.Contains(target),
                 "Add Project registers only the successfully cloned local destination");
             Require(observed.Any(value => value.StartsWith("Receiving objects:", StringComparison.Ordinal) ||

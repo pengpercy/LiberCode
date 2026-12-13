@@ -1,11 +1,14 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Core.Terminal;
 
 /// <summary>Source locations in terminal text, without any launch or file authority.</summary>
-public sealed partial record TerminalCompilerLink(string Path, int Line, int? Column, int Start, int End)
+public sealed partial record TerminalCompilerLink(string Path, int? Line, int? Column, int Start, int End)
 {
+    private const int MaximumRowLength = 8192;
+
     // The line number belongs to the frame, but only the quoted filename
     // is a hit target. Do not scan inside a malformed frame for a second link.
     public bool IsPythonTraceback { get; private init; }
@@ -69,10 +72,16 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         var body = text.AsSpan(start).TrimEnd();
         if (body.EndsWith(".", StringComparison.Ordinal)) body = body[..^1];
         if (body.Length < 2 || body[^1] != '"') return null;
-        var match = WindowsDiagnosticRow().Match(text, start, body.Length - 1);
+        return ReadQuotedPath(text, start, body.Length - 1, character, windows, requireColumn: true);
+    }
+
+    private static TerminalCompilerLink? ReadQuotedPath(string text, int start, int length, int character,
+        bool windows, bool requireColumn)
+    {
+        var match = WindowsDiagnosticRow().Match(text, start, length);
         var link = match.Groups["link"];
-        if (!match.Success || link.Index != start || link.Length != body.Length - 1 ||
-            !match.Groups["column"].Success || text[match.Groups["line"].Index - 1] != ':') return null;
+        if (!match.Success || link.Index != start || link.Length != length ||
+            (requireColumn && !match.Groups["column"].Success) || text[match.Groups["line"].Index - 1] != ':') return null;
         var path = match.Groups["path"].ValueSpan;
         if (!path.Contains(' ') || !windows && (path.Contains('\\') || path.Contains(':') ||
             InvalidWindowsPath(match.Groups["path"].Value))) return null;
@@ -80,6 +89,40 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
         var dot = file.LastIndexOf('.');
         if (dot <= 0 || dot == file.Length - 1 || file[(dot + 1)..].Contains(' ')) return null;
         return ReadMatch(match, link, character, windows);
+    }
+
+    [GeneratedRegex(@"\A(?:[\p{L}\p{N}_@.\[\]-]+/)+[\p{L}\p{N}_@.\[\]-]+\.[\p{L}\p{N}]+\z",
+        RegexOptions.CultureInvariant, 50)]
+    private static partial Regex RelativeSourceFile();
+
+    // An unnumbered filename is not generally a diagnostic. Only admit a
+    // complete list: a quoted source location at column zero, one to four
+    // explicit web references, and a directory-qualified relative file.
+    // URLs are lexical separators, never local hit targets or launch requests.
+    private static TerminalCompilerLink? MixedSourceList(string text, int character, bool windows)
+    {
+        var close = text.IndexOf('"', 1);
+        if (close < 2 || close + 1 >= text.Length || text[close + 1] != ' ' ||
+            ReadQuotedPath(text, 1, close - 1, 1, windows, requireColumn: false) is not { } first ||
+            first.Path.AsSpan().IndexOfAny('/', '\\') < 0) return null;
+
+        var tail = text.AsSpan(close + 1);
+        Span<Range> fields = stackalloc Range[6];
+        var count = tail.Split(fields, ' ', StringSplitOptions.RemoveEmptyEntries);
+        if (count is < 2 or > 5) return null;
+        for (var i = 0; i < count - 1; ++i)
+        {
+            var start = close + 1 + fields[i].Start.Value;
+            if (!ChatWebUrls.TryReadBare(text, start, out var end, out _) ||
+                end != close + 1 + fields[i].End.Value) return null;
+        }
+        var last = fields[count - 1];
+        var file = tail[last].ToString();
+        if (!RelativeSourceFile().IsMatch(file) || InvalidWindowsPath(file)) return null;
+        if (character >= first.Start && character < first.End) return first;
+        var fileStart = close + 1 + last.Start.Value;
+        return character >= fileStart && character < fileStart + file.Length
+            ? new(file, null, null, fileStart, fileStart + file.Length) : null;
     }
 
     private static bool InvalidWindowsPath(string path)
@@ -137,6 +180,18 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
     {
         if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
         var row = screen.Lines[cell.Row];
+        if (row.Length > MaximumRowLength || (uint)cell.Col >= (uint)row.Length) return null;
+        // A wide character at the right edge wraps BEFORE the last cell.
+        // A mixed list depends on its whole row, so reject both targets when
+        // the next glyph might be a suffix, including a clipped next row.
+        var list = row[0].Char == '"';
+        if (list)
+        {
+            if (row.Length < 2 || row[^1].Char != ' ') return null;
+            if (row[^2].Char != ' ' && (cell.Row + 1 >= screen.Lines.Length ||
+                screen.Lines[cell.Row + 1] is not { Length: >= 2 } next ||
+                (next[1].Flags & TerminalCellFlags.WideContinuation) != 0)) return null;
+        }
         // Preserve physical columns, including continuations of wide glyphs.
         var content = string.Create(row.Length, row, (span, cells) =>
         {
@@ -145,11 +200,12 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
                     char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
         });
         var link = At(content, cell.Col, windows);
+        if (link is null) return null;
         // A closing parenthesis on the right edge could hide a wrapped suffix.
         if (link is { IsNodeEsmFrame: true } && link.End + 1 == row.Length) return null;
         // A stack frame, quoted location or Windows diagnostic may start after a
         // lead-in that is itself a continuation of an unrelated path.
-        if (link is null || link.Start != 0 && content[link.Start - 1] != '"' &&
+        if (!list && link.Start != 0 && content[link.Start - 1] != '"' &&
             !link.IsPythonTraceback && !link.IsNodeEsmFrame && !windows)
             return link;
 
@@ -171,9 +227,11 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
 
     internal static TerminalCompilerLink? At(string text, int character, bool windows)
     {
-        if (text.Length is 0 or > 8192 || (uint)character >= (uint)text.Length) return null;
+        if (text.Length is 0 or > MaximumRowLength || (uint)character >= (uint)text.Length) return null;
         try
         {
+            // Never retry an inner word of a malformed quotation or URL.
+            if (text[0] == '"') return MixedSourceList(text, character, windows);
             var rowText = text.AsSpan().TrimStart();
             // Do not restart at a relative-looking word inside a malformed file URI.
             var fileFrame = text.IndexOf("(file:", StringComparison.OrdinalIgnoreCase);

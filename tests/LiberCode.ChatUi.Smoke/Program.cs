@@ -24,9 +24,19 @@ if (only == "native-list-code-selection")
     await ChatControlChecks.NativeListCodeSelection();
     return 0;
 }
+if (only == "native-sidebar-own-shift")
+{
+    ChatControlChecks.NativeSidebarOwnShift();
+    return 0;
+}
 if (only == "native-sidebar-passive-shift")
 {
     ChatControlChecks.NativeSidebarPassiveShift();
+    return 0;
+}
+if (only == "native-recorded-hunks")
+{
+    ChatControlChecks.NativeRecordedHunks();
     return 0;
 }
 if (only == "native-recorded-file-diff")
@@ -222,6 +232,11 @@ if (only == "native-thread-details-actual-upstream")
 if (only == "native-worktree-availability")
 {
     ChatControlChecks.NativeWorktreeAvailability();
+    return 0;
+}
+if (only == "native-worktree-commit")
+{
+    ChatControlChecks.NativeWorktreeCommit();
     return 0;
 }
 if (only == "native-worktree-base-search")
@@ -472,6 +487,11 @@ if (only == "native-drawer-keybindings")
     ChatControlChecks.NativeDrawerKeybindings();
     return 0;
 }
+if (only == "native-drawer-entry")
+{
+    ChatControlChecks.NativeDrawerEntry();
+    return 0;
+}
 if (only == "native-drawer-target")
 {
     ChatControlChecks.NativeDrawerTarget();
@@ -622,6 +642,11 @@ if (only == "native-inspector-source-viewport")
     ChatControlChecks.NativeInspectorSourceViewport();
     return 0;
 }
+if (only == "native-linear-issue-links")
+{
+    await ChatControlChecks.NativeLinearIssueLinks();
+    return 0;
+}
 if (only == "native-package-links")
 {
     ChatControlChecks.NativePackageLinks();
@@ -712,14 +737,29 @@ if (only == "native-codex-async-choice")
     ChatControlChecks.NativeCodexAsyncChoice();
     return 0;
 }
+if (only == "native-watch-signoff")
+{
+    ChatControlChecks.NativeWatchSignoff();
+    return 0;
+}
 if (only == "native-hide-successful-tools")
 {
     ChatControlChecks.NativeHideSuccessfulTools();
     return 0;
 }
+if (only == "native-stream-without-completion")
+{
+    ChatControlChecks.NativeStreamWithoutCompletion();
+    return 0;
+}
 if (only == "native-codex-live-compaction")
 {
     ChatControlChecks.NativeCodexLiveCompaction();
+    return 0;
+}
+if (only == "native-stop-hover")
+{
+    ChatControlChecks.NativeCodexLiveCompaction(hoverStop: true);
     return 0;
 }
 if (only == "native-codex-mcp-startup")
@@ -732,9 +772,9 @@ if (only == "native-explicit-codex-stop")
     ChatControlChecks.NativeExplicitCodexStop();
     return 0;
 }
-if (only == "native-clone-progress")
+if (only is "native-clone-progress" or "native-clone-parents")
 {
-    ChatControlChecks.NativeCloneProgress();
+    ChatControlChecks.NativeCloneProgress(missingParents: only == "native-clone-parents");
     return 0;
 }
 if (only == "native-desktop-startup-recovery")
@@ -805,6 +845,11 @@ if (only == "native-terminal-node-frame")
 if (only == "native-terminal-python-frame")
 {
     ChatControlChecks.TerminalPythonFrame();
+    return 0;
+}
+if (only == "native-terminal-mixed-links")
+{
+    ChatControlChecks.TerminalCompilerLocation(checkMixedLinks: true);
     return 0;
 }
 if (only == "native-terminal-prose-address")
@@ -942,6 +987,11 @@ if (only == "native-palette-messages")
     ChatControlChecks.NativePaletteMessages();
     return 0;
 }
+if (only == "native-palette-project-threads")
+{
+    ChatControlChecks.NativePaletteProjectThreads();
+    return 0;
+}
 if (only == "native-palette-new-thread")
 {
     ChatControlChecks.NativePaletteNewThread();
@@ -1055,6 +1105,11 @@ if (only == "native-thread-pr-indicator")
     ChatControlChecks.T3ThreadPullRequestIndicator();
     return 0;
 }
+if (only == "native-late-project-model-seed")
+{
+    ChatControlChecks.NativeLateProjectModelSeed();
+    return 0;
+}
 if (only == "native-hidden-project-model")
 {
     ChatControlChecks.NativeHiddenProjectModel();
@@ -1110,6 +1165,11 @@ if (only == "native-inspector-add-keys")
     ChatControlChecks.NativeInspectorAddKeys();
     return 0;
 }
+if (only == "native-closed-side-chat")
+{
+    ChatControlChecks.NativeClosedSideChat();
+    return 0;
+}
 if (only == "native-closed-panel-history")
 {
     ChatControlChecks.NativePanelHistory();
@@ -1139,6 +1199,11 @@ if (only == "native-expanded-image")
     ChatControlChecks.T3NativeExpandedImage();
     return 0;
 }
+if (only == "native-viewed-images")
+{
+    ChatControlChecks.NativeViewedImages();
+    return 0;
+}
 if (only == "native-attachment-image-placeholder")
 {
     ChatControlChecks.T3NativeAttachmentImagePlaceholder();
@@ -1152,6 +1217,11 @@ if (only == "native-literal-context-undo")
 if (only == "native-attachment-preview-sizing")
 {
     ChatControlChecks.T3AttachmentPreviewSizing();
+    return 0;
+}
+if (only == "native-interface-font-choices")
+{
+    ChatControlChecks.NativeInterfaceFontChoices();
     return 0;
 }
 if (only == "native-interface-font")
@@ -1172,6 +1242,11 @@ if (only == "native-theme-boot-choice")
 if (only == "native-attachment-send-edits")
 {
     ChatControlChecks.NativeAttachmentSendEdits();
+    return 0;
+}
+if (only == "native-attachment-combined-quota")
+{
+    ChatControlChecks.NativeAttachmentQuota();
     return 0;
 }
 if (only == "native-image-draft-retention")
@@ -1512,6 +1587,11 @@ if (only == "native-open-local-pr-branch")
 if (only == "native-offline-pr-history")
 {
     ChatControlChecks.T3OfflinePullRequestHistory();
+    return 0;
+}
+if (only == "native-inspector-git-folders")
+{
+    ChatControlChecks.NativeInspectorGitFolders();
     return 0;
 }
 if (only == "native-workspace-text-create")
@@ -1931,6 +2011,11 @@ if (only is "inspector-sidebar-latest" or "inspector-sidebar-conflict" or "inspe
         paletteNavigation: only == "inspector-palette-latest");
     return 0;
 }
+if (only == "native-inspector-window-close")
+{
+    ChatControlChecks.NativeInspectorWindowClose();
+    return 0;
+}
 if (only == "inspector-thread-navigation-flush")
 {
     ChatControlChecks.InspectorExistingTextSave(threadNavigationFlush: true);
@@ -2019,6 +2104,11 @@ if (only == "native-inspector-reload-undo")
 if (only == "inspector-existing-text-save")
 {
     ChatControlChecks.InspectorExistingTextSave();
+    return 0;
+}
+if (only == "native-busy-parent-checkout")
+{
+    ChatControlChecks.NativeBusyParentCheckout();
     return 0;
 }
 if (only == "thread-shared-checkout-guard")

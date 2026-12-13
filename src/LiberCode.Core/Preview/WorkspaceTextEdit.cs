@@ -20,10 +20,15 @@ public static class WorkspaceTextEdit
         {
             full = LocalMediaPreviewSource.CanonicalMediaPath(full);
             var canonicalRoot = LocalMediaPreviewSource.CanonicalMediaPath(root);
-            var relative = Path.GetRelativePath(canonicalRoot, full).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar]);
-            if (relative.Any(part => part.Equals(".git", StringComparison.OrdinalIgnoreCase))) return null;
+            if (full.Split(Path.DirectorySeparatorChar).Any(WorkspaceTextCreate.ReservedGitName)) return null;
             if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, canonicalRoot, [canonicalRoot], token).ConfigureAwait(false)
                 is not { } identity) return null;
+            using (var route = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                route.CancelAfter(TimeSpan.FromSeconds(8));
+                if (!await WorkspaceTextCreate.VerifyDirectoryRouteAsync(canonicalRoot, full, createParents: false, route.Token)
+                    .ConfigureAwait(false)) return null;
+            }
             if (await ReadSmallFileAsync(full, token).ConfigureAwait(false) is not { } bytes ||
                 bytes.AsSpan().Contains((byte)0)) return null;
             if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, canonicalRoot, [canonicalRoot], token).ConfigureAwait(false)
@@ -33,7 +38,9 @@ public static class WorkspaceTextEdit
             var offset = bom ? Encoding.UTF8.Preamble.Length : 0;
             return new(canonicalRoot, full, identity, Digest(bytes), bom, StrictUtf8.GetString(bytes, offset, bytes.Length - offset));
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+            NotSupportedException or System.ComponentModel.Win32Exception)
         {
             return null;
         }

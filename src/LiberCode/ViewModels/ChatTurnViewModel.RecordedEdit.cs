@@ -17,16 +17,19 @@ public sealed partial class ChatTurnViewModel
             VisibleActivities[index] is not { IsEdit: true } row) return;
 
         _recordedEditCharacters -= row.RecordedEditPatch?.Length ?? 0;
-        var diff = evt is { ToolFailed: false, NativeFileChange: { Patch: null } edit, ChangedFiles: [var file] } &&
+        var diff = evt is { ToolFailed: false, NativeFileChange: { } edit, ChangedFiles: [var file] } &&
             row.Item is { Lifecycle: TurnActivityLifecycle.Completed, ChangedFiles: [var recorded] } &&
             file == edit.File && file == recorded
-                ? edit.Operation switch
+                ? (edit.Operation, edit.Patch) switch
                 {
-                    ProviderNativeFileOperation.Add when edit is { NewText: { } added, OldText: null } =>
+                    (ProviderNativeFileOperation.Add, null) when edit is { NewText: { } added, OldText: null } =>
                         RecordedEditDiff.FromWholeFile(workspace, file, added, added: true),
-                    ProviderNativeFileOperation.Delete when edit is { OldText: { } deleted, NewText: null } =>
+                    (ProviderNativeFileOperation.Delete, null) when edit is { OldText: { } deleted, NewText: null } =>
                         RecordedEditDiff.FromWholeFile(workspace, file, deleted, added: false),
-                    ProviderNativeFileOperation.Edit => RecordedEditDiff.FromSnippets(workspace, file, edit.OldText, edit.NewText),
+                    (ProviderNativeFileOperation.Edit, null) =>
+                        RecordedEditDiff.FromSnippets(workspace, file, edit.OldText, edit.NewText),
+                    (ProviderNativeFileOperation.Update, { } hunks) when edit is { OldText: null, NewText: null } =>
+                        RecordedEditDiff.FromHunks(workspace, file, edit.MovePath, hunks),
                     _ => null
                 } : null;
         if (diff is not null && _recordedEditCharacters + diff.Patch.Length > 128 * 1024) diff = null;

@@ -1,7 +1,12 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Diagnostics;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
@@ -15,7 +20,7 @@ internal static partial class ChatControlChecks
 {
     // MessagesTimeline.logic.test.ts:251, runless=false. Codex supplies a
     // lifecycle, not a before/after token pair. Never fabricate either count.
-    internal static void NativeCodexLiveCompaction()
+    internal static void NativeCodexLiveCompaction(bool hoverStop = false)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/bin/false")) return;
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -54,7 +59,14 @@ internal static partial class ChatControlChecks
                 window.Show(); Pump(150);
                 vm.ComposerText = "Ordinary offline turn.";
                 Pump(70);
-                Click(window, composer.FindControl<Button>("PrimarySendButton")!);
+                var send = composer.FindControl<Button>("PrimarySendButton")!;
+                var sendPoint = Center(send, window);
+                if (hoverStop)
+                    Require(window.InputHitTest(sendPoint) is Visual firstHit && (firstHit == send || send.IsVisualAncestorOf(firstHit)),
+                        "the initial pointer targets the real Send button");
+                Click(window, send);
+                // Send and Stop share a seat. Only the compaction-only route leaves and re-enters it.
+                if (!hoverStop) window.MouseMove(new Point(window.ClientSize.Width / 2, 80));
                 WaitFor(() => vm.IsActiveThreadRunning && Thinking() == 1, "the active Codex turn reaches Thinking");
                 var turn = vm.ActiveTurns.Single();
                 driver.Advance();
@@ -85,9 +97,65 @@ internal static partial class ChatControlChecks
                     "a third compaction can own the slot after the actual tool finishes");
                 var stop = composer.GetVisualDescendants().OfType<Button>()
                     .Single(button => ReferenceEquals(button.Command, vm.StopPreviewTurnCommand));
-                WaitFor(() => stop.IsEffectivelyVisible && stop.IsEffectivelyEnabled && stop.CommandParameter is ComposerStopTarget,
-                    "Stop is bound to the live run");
-                Click(window, stop);
+                Point? aimed = null;
+                bool OwnsPointer()
+                {
+                    if (!stop.IsEffectivelyVisible || !stop.IsEffectivelyEnabled || stop.CommandParameter is not ComposerStopTarget ||
+                        stop.Bounds.Width <= 0 || stop.Bounds.Height <= 0) return false;
+                    var point = Center(stop, window);
+                    if (hoverStop) return point == sendPoint; // Do not re-aim through an open popup.
+                    if (aimed != point)
+                    {
+                        aimed = point;
+                        window.MouseMove(point);
+                        return false; // Wait for hover layout before deciding whether the point is still ours.
+                    }
+                    return window.InputHitTest(point) is Visual hit && (hit == stop || stop.IsVisualAncestorOf(hit));
+                }
+                try { WaitFor(OwnsPointer, "Stop is bound to the live run and owns the pointer after hover"); }
+                catch
+                {
+                    var hit = window.InputHitTest(Center(stop, window)) as Visual;
+                    var path = hit is null ? "none" : string.Join(" > ", hit.GetVisualAncestors().Prepend(hit)
+                        .Select(v => v.GetType().Name + "#" + (v as Control)?.Name + ":" + v.Bounds));
+                    Console.Error.WriteLine($"Stop bounds={stop.Bounds} aimed={aimed} hit={path}");
+                    throw;
+                }
+                var press = hoverStop ? sendPoint : Center(stop, window);
+                var clicks = 0;
+                if (hoverStop)
+                {
+                    // Do not move, dismiss, or programmatically open the tip. A real dwell
+                    // must leave the original target reachable on the first press.
+                    stop.Click += (_, _) => clicks++;
+                    if (!ToolTip.GetIsOpen(stop)) RunTimerLoop();
+                    WaitFor(() => ToolTip.GetIsOpen(stop), "the native Stop tooltip opens without leaving the Send point");
+                    Pump(60);
+                    var followUp = composer.FindControl<Button>("FollowUpSendButton")!;
+                    var tip = stop.GetValue(ToolTipDiagnostics.ToolTipProperty) as ToolTip;
+                    Require(!send.IsEffectivelyVisible && !ToolTip.GetIsOpen(send) && ToolTip.GetIsOpen(stop) &&
+                        tip is { IsEffectivelyVisible: true, Content: string content } &&
+                        ToolTip.GetTip(stop) is string label && label.Length != 0 && content == label &&
+                        label == vm.ActiveTurnStopLabel && AutomationProperties.GetName(stop) == label &&
+                        ToolTip.GetTip(followUp) is string adjacent && adjacent.Length != 0 && adjacent != label &&
+                        AutomationProperties.GetName(followUp) == adjacent,
+                        "Stop and the adjacent follow-up retain their own hints and accessible names");
+                    Require(Center(stop, window) == press && vm.CanRequestActiveRunStop &&
+                        driver.RunToken.CanBeCanceled && !driver.RunToken.IsCancellationRequested,
+                        "the live stop target is stationary and the synthetic stream has not been cancelled");
+                    var hovered = window.InputHitTest(press) as Visual;
+                    var tipHit = tip is not null && hovered is not null && (hovered == tip || tip.IsVisualAncestorOf(hovered));
+                    Require(hovered is not null && (hovered == stop || stop.IsVisualAncestorOf(hovered)),
+                        $"the open hint must leave Stop clickable at the original point (tooltipHit={tipHit})");
+                }
+                else
+                {
+                    Require(aimed == press && window.InputHitTest(press) is Visual target &&
+                        (target == stop || stop.IsVisualAncestorOf(target)), "Stop owns the point immediately before mouse down");
+                }
+                window.MouseDown(press, MouseButton.Left);
+                window.MouseUp(press, MouseButton.Left);
+                Pump(110);
                 WaitFor(() => !vm.IsActiveThreadRunning && store.GetThread(thread.ThreadId)!.Turns.Count == 1,
                     "the synthetic run stops without a compaction completion");
                 Pump(200);
@@ -97,6 +165,15 @@ internal static partial class ChatControlChecks
                     Compacted() == 2 && Compacting() == 0 && Thinking() == 0 && GenericTool() == 0 &&
                     !timeline.GetVisualDescendants().OfType<Grid>().Any(g => g.Name == "LiveWorkStatusRow" && g.IsEffectivelyVisible),
                     "stop clears live status without claiming that the unfinished compaction succeeded or mutating recorded titles");
+
+                if (hoverStop)
+                {
+                    using var fresh = SqliteOrchestrationEngine.OpenCurrentSchema(Path.Combine(root.FullName, "fixture.sqlite"));
+                    Require(clicks == 1 && driver.RunToken.IsCancellationRequested &&
+                        fresh.GetThread(thread.ThreadId)?.Turns is [{ Execution: { Status: ThreadStatus.Interrupted } receipt }] &&
+                        receipt.ApplicationRunId == saved.Execution?.ApplicationRunId,
+                        "one stationary click cancels the driver and reopens exactly one matching interrupted turn");
+                }
 
                 string[] Labels() => timeline.GetVisualDescendants().OfType<TextBlock>()
                     .Where(block => block.IsEffectivelyVisible).Select(block => block.Text ?? "").ToArray();
@@ -121,6 +198,7 @@ internal static partial class ChatControlChecks
         private int _step;
         private int _starts;
         internal int Starts => Volatile.Read(ref _starts);
+        internal CancellationToken RunToken { get; private set; }
         internal void Advance() => _steps[_step++].SetResult();
         public ProviderDriverKind Kind => ProviderDriverKind.Codex;
         public string DisplayName => "Inert compaction events";
@@ -130,6 +208,7 @@ internal static partial class ChatControlChecks
         public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(ProviderTurnRequest request,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            RunToken = cancellationToken;
             Interlocked.Increment(ref _starts);
             Require(request.Command is null, "the user didn't request compaction");
             yield return new(ProviderStreamEventKind.SessionIdentity, "codex-status-session", NativeTurnId: "codex-status-turn");

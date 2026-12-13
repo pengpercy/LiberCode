@@ -221,17 +221,13 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         using var process = Start();
         var pid = operation is null ? (int?)null : process.Id;
         GitChildDiagnostics.Publish(operation, GitChildStage.Started, pid);
+        Task<string>? output = null, errors = null;
         try
         {
-            using var stop = token.Register(() =>
-            {
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { }
-                catch (System.ComponentModel.Win32Exception) { }
-            });
-            var output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
+            using var stop = token.Register(StopOwnedProcess);
+            output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
                 ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token, maximumOutputBytes);
-            var errors = process.StandardError.ReadToEndAsync(token);
+            errors = process.StandardError.ReadToEndAsync(token);
             if (input is not null)
             {
                 await process.StandardInput.WriteAsync(input.AsMemory(), token);
@@ -244,6 +240,15 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
+            // The later wait can cancel first and unwind the registration above
+            // before its callback runs. We still own this exact Process here.
+            StopOwnedProcess();
+            ObserveFailure(output);
+            ObserveFailure(errors);
+            using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            try { await process.WaitForExitAsync(grace.Token).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or
+                System.ComponentModel.Win32Exception or NotSupportedException) { }
             GitChildDiagnostics.Publish(operation, GitChildStage.Cancelled, pid, elapsedMicroseconds: GitElapsedMicroseconds());
             throw;
         }
@@ -251,6 +256,27 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         {
             GitChildDiagnostics.Publish(operation, GitChildStage.Failed, pid, elapsedMicroseconds: GitElapsedMicroseconds());
             throw;
+        }
+
+        void StopOwnedProcess()
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or
+                AggregateException or NotSupportedException)
+            {
+                // Some platforms cannot enumerate or stop every descendant.
+                try { if (!process.HasExited) process.Kill(); }
+                catch (Exception failure) when (failure is InvalidOperationException or
+                    System.ComponentModel.Win32Exception or NotSupportedException) { }
+            }
+        }
+
+        static void ObserveFailure(Task? read)
+        {
+            // A descendant may retain a pipe; never wait indefinitely for EOF.
+            if (read is null) return;
+            _ = read.ContinueWith(static task => { _ = task.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
         long? GitElapsedMicroseconds() => gitStartedAt is { } timestamp

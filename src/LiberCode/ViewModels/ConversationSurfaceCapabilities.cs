@@ -45,8 +45,7 @@ public sealed partial class MainWindowViewModel
             if (notice?.Detail is { Length: > 0 } message)
                 return UiText.T(message);
             return turn.Execution is { } execution &&
-                ProviderTurnPresentation.Label(execution.Status, execution.Started,
-                    execution.ProviderCompletedAt is not null) is { } key ? UiText.T(key) : "";
+                ProviderTurnPresentation.Label(execution) is { } key ? UiText.T(key) : "";
         }
     }
 

@@ -29,8 +29,10 @@ public sealed class GitProjectCloneTests
         Assert.Equal("fatal: early EOF fatal: unable to access 'https://github.com/octocat/t3code.git/': could not resolve host", output.Error);
     }
 
-    [Fact]
-    public async Task CancellationAndExistingDestinationCannotPromoteOrRemoveAClone()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationAndExistingDestinationCannotPromoteOrRemoveAClone(bool missingParents)
     {
         var parent = Directory.CreateTempSubdirectory("libercode-clone-owner-");
         try
@@ -53,22 +55,74 @@ public sealed class GitProjectCloneTests
             Assert.Null(result.Directory);
             Assert.Equal("existing files are not ours", await File.ReadAllTextAsync(ownedFile, deadline.Token));
 
+            string Target(string path) => missingParents ? Path.Combine(path, "nested", "checkout") : path;
+
             var concurrent = Path.Combine(parent.FullName, "concurrently created");
             var created = 0;
-            var raced = await GitProjectClone.RunAsync(source, concurrent, new Observe(_ =>
+            var raced = await GitProjectClone.RunAsync(source, Target(concurrent), new Observe(_ =>
             {
                 if (Interlocked.Exchange(ref created, 1) != 0) return;
+                Assert.False(Directory.Exists(concurrent));
                 Directory.CreateDirectory(concurrent);
                 File.WriteAllText(Path.Combine(concurrent, "owner.txt"), "created while clone was running");
             }), deadline.Token);
+            Assert.Equal(1, created);
             Assert.Null(raced.Directory);
             Assert.Equal("created while clone was running", File.ReadAllText(Path.Combine(concurrent, "owner.txt")));
             Assert.False(Directory.Exists(Path.Combine(concurrent, ".git")));
+            Assert.False(Directory.Exists(Path.Combine(concurrent, "nested")));
+
+            if (missingParents)
+            {
+                var blocked = await GitProjectClone.RunAsync(source, Target(ownedFile),
+                    new Observe(_ => Assert.Fail("file ancestor")), deadline.Token);
+                Assert.Null(blocked.Directory);
+                var unsafePath = Path.Combine(parent.FullName, "ignored", "..", "escaped");
+                var unsafeResult = await GitProjectClone.RunAsync(source, unsafePath,
+                    new Observe(_ => Assert.Fail("path traversal")), deadline.Token);
+                Assert.Null(unsafeResult.Directory);
+                Assert.False(Directory.Exists(Path.Combine(parent.FullName, "escaped")));
+                if (!OperatingSystem.IsWindows())
+                {
+                    var outside = parent.CreateSubdirectory("outside");
+                    var link = Path.Combine(parent.FullName, "redirect");
+                    Directory.CreateSymbolicLink(link, outside.FullName);
+                    var linked = await GitProjectClone.RunAsync(source, Path.Combine(link, "checkout"),
+                        new Observe(_ => Assert.Fail("linked ancestor")), deadline.Token);
+                    Assert.Null(linked.Directory);
+                    var lateLink = Path.Combine(parent.FullName, "late redirect");
+                    var inserted = 0;
+                    var late = await GitProjectClone.RunAsync(source, Target(lateLink), new Observe(_ =>
+                    {
+                        if (Interlocked.Exchange(ref inserted, 1) == 0)
+                            Directory.CreateSymbolicLink(lateLink, outside.FullName);
+                    }), deadline.Token);
+                    Assert.Null(late.Directory);
+                    Assert.Equal(outside.FullName, new DirectoryInfo(lateLink).LinkTarget);
+                    Assert.Empty(outside.EnumerateFileSystemInfos());
+
+                    // Point back at the same stage, so checking just the marker would still pass.
+                    var original = parent.CreateSubdirectory("original").FullName;
+                    var moved = Path.Combine(parent.FullName, "moved");
+                    var redirected = 0;
+                    var changed = await GitProjectClone.RunAsync(source, Target(Path.Combine(original, "requested")),
+                        new Observe(_ =>
+                        {
+                            if (Interlocked.Exchange(ref redirected, 1) != 0) return;
+                            Directory.Move(original, moved);
+                            Directory.CreateSymbolicLink(original, moved);
+                        }), deadline.Token);
+                    Assert.Null(changed.Directory);
+                    Assert.Equal(moved, new DirectoryInfo(original).LinkTarget);
+                    Assert.False(Directory.Exists(Path.Combine(moved, "requested")));
+                    Assert.Single(Directory.EnumerateDirectories(moved, ".libercode-clone-*"));
+                }
+            }
 
             using var cancel = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
             var cancelled = Path.Combine(parent.FullName, "cancelled");
             var observed = 0;
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GitProjectClone.RunAsync(source, cancelled,
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GitProjectClone.RunAsync(source, Target(cancelled),
                 new Observe(_ => { Interlocked.Increment(ref observed); cancel.Cancel(); }), cancel.Token));
             Assert.True(observed > 0);
             Assert.False(Directory.Exists(cancelled));

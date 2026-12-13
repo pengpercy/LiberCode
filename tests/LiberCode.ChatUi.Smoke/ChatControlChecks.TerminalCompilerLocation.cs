@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void TerminalCompilerLocation(bool checkAddress = false)
+    internal static void TerminalCompilerLocation(bool checkAddress = false, bool checkMixedLinks = false)
     {
         var temp = Directory.CreateTempSubdirectory("libercode-terminal-compiler-location-");
         try
@@ -47,6 +47,13 @@ internal static partial class ChatControlChecks
                 var canvas = drawer.FindControl<TerminalCanvas>("PrimaryTerminalCanvas")!;
                 Require(ReferenceEquals(canvas.Session, tab), "actual terminal canvas shows synthetic compiler output without a shell");
                 var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                if (checkMixedLinks)
+                {
+                    TerminalMixedLinks(root, outside, workspace, tab, canvas, mod, ClickCell);
+                    Require(engine.GetThread(conversation.ThreadId)!.Turns.Count == 0 && tab.WorkingDirectory is null,
+                        "no terminal process, input or message send was needed");
+                    return;
+                }
                 ClickCell(row: 0, col: 3, RawInputModifiers.None);
                 ClickCell(row: 0, col: "./main.go:10:5".Length, mod);
                 ClickCell(row: 0, col: diagnostic.IndexOf("undefined", StringComparison.Ordinal), mod);
@@ -226,6 +233,16 @@ internal static partial class ChatControlChecks
                     var cellHeight = (double)typeof(TerminalCanvas).GetField("_cellHeight", hidden)!.GetValue(canvas)!;
                     var local = new Point(14 + (col + 0.5) * cellWidth, 10 + (row + 0.5) * cellHeight);
                     var point = canvas.TranslatePoint(local, window) ?? throw new InvalidOperationException("Missing terminal canvas.");
+                    if (checkMixedLinks)
+                    {
+                        // The floating terminal toolbar may cover the end of the
+                        // first row. Probe that location without clicking it.
+                        var hit = window.InputHitTest(point);
+                        var top = window.InputHitTest(new Point(point.X, point.Y - row * cellHeight));
+                        Console.WriteLine($"mixed VT ({row},{col}): hit={hit?.GetType().Name}, top={top?.GetType().Name}, width={cellWidth:F2}");
+                        Require(ReferenceEquals(hit, canvas) && ReferenceEquals(canvas.Session, tab),
+                            $"mixed link pointer must reach its original terminal canvas at ({row},{col}), got {hit?.GetType().Name}");
+                    }
                     window.MouseDown(point, MouseButton.Left, mods);
                     window.MouseUp(point, MouseButton.Left, mods);
                 }

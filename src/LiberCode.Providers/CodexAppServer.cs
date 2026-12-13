@@ -330,10 +330,13 @@ public sealed partial class CodexCliDriver
                 yield return new(ProviderStreamEventKind.PermissionNotice, "Codex 自动运行工作区内的操作，提供方要求的审批由你确认。");
             var mcpFailures = new HashSet<string>(StringComparer.Ordinal);
             var streamedItems = new HashSet<string>(StringComparer.Ordinal);
+            var watchReplies = hasLocalAuthority && !request.IsDelegated ? new CodexWatchReplyTracker() : null;
             var asyncQuestionItems = new HashSet<string>(StringComparer.Ordinal);
             var activeCommandReviews = new Dictionary<string, string?>(StringComparer.Ordinal);
             var runningImages = new HashSet<string>(StringComparer.Ordinal);
             var emittedImages = new HashSet<string>(StringComparer.Ordinal);
+            var viewedImages = hasLocalAuthority && !request.IsDelegated && request.Attachments is { Count: > 0 }
+                ? new CodexViewedImages() : null;
             var codexHome = request.Launch?.Remote is null
                 ? (start.Environment.TryGetValue("CODEX_HOME", out var configuredHome) && !string.IsNullOrWhiteSpace(configuredHome)
                     ? configuredHome : Path.Combine(
@@ -510,6 +513,12 @@ public sealed partial class CodexCliDriver
                         { CodexMcpStartup = new(server, signIn) };
                     }
                     continue;
+                }
+                if (watchReplies is not null && method.StartsWith("item/", StringComparison.Ordinal))
+                {
+                    if (frame.Field("id").ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+                        watchReplies.Observe(method, body, threadId, turnId);
+                    else watchReplies = new(); // RPCs are not lifecycle notifications.
                 }
                 var asyncItem = body.Field("item");
                 var offered = asyncItem.Field("questions");
@@ -717,6 +726,7 @@ public sealed partial class CodexCliDriver
                             Volatile.Write(ref transportTerminal, 0);
                             fileChanges.Clear();
                             streamedItems.Clear();
+                            if (watchReplies is not null) watchReplies = new();
                             yield return new(ProviderStreamEventKind.SessionIdentity, threadId, NativeTurnId: turnId);
                             continue;
                         }
@@ -742,7 +752,9 @@ public sealed partial class CodexCliDriver
                             ToolDisplayName = "Codex 钩子停止了操作"
                         };
                     yield return completed
-                        ? new(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage)
+                        ? (watchReplies is not null && HasCurrentAuth() && !stopping && eligibleHook is null
+                            ? watchReplies.Complete(reportedUsage)
+                            : new ProviderStreamEvent(ProviderStreamEventKind.Completed, "", CodexUsage: reportedUsage))
                         : new ProviderStreamEvent(ProviderStreamEventKind.Error, usageLimit?.SafeMessage ?? eligibleHook ??
                             (!questionState.HasQuestions ? turnError.Text("message") : null) ?? "Codex 未正常完成轮次。",
                             UsageLimit: usageLimit?.Limit, CodexUsage: reportedUsage, NativeTurnId: eventTurn)
@@ -767,6 +779,12 @@ public sealed partial class CodexCliDriver
                         }
                     }
                     yield break;
+                }
+                if (changedItem.Text("type") == "imageView" && viewedImages is not null)
+                {
+                    if (viewedImages.Observe(frame, request, threadId, turnId,
+                        !stopping && turnId == startup.TurnId && HasCurrentAuth()) is { } viewed) yield return viewed;
+                    continue;
                 }
                 if (ObserveImage(method, body) is { } generated) yield return generated;
                 if (changedItem.Text("type") == "contextCompaction" && (eventTurn != turnId || !HasCurrentAuth()))
@@ -1432,14 +1450,31 @@ public sealed partial class CodexCliDriver
         if (changes.GetArrayLength() != 1 || paths is not [var file] ||
             file.Length is 0 or > TimelineToolOutput.MaximumPathCharacters) return null;
         var change = changes[0];
-        var operation = change.Field("kind").Text("type");
+        var kind = change.Field("kind");
+        var operation = kind.Text("type");
         var diff = change.Field("diff");
-        if (operation is not ("add" or "delete") || diff.ValueKind != JsonValueKind.String ||
+        if (operation is not ("add" or "delete" or "update") || diff.ValueKind != JsonValueKind.String ||
             JsonMarshal.GetRawUtf8Value(diff).Length > RecordedEditDiff.MaximumFileCharacters * 6 + 2) return null;
-        string? content;
-        try { content = diff.GetString(); }
+        string? content, destination = null;
+        try
+        {
+            content = diff.GetString();
+            var move = kind.Field("move_path");
+            if (move.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            {
+                if (operation != "update" || move.ValueKind != JsonValueKind.String ||
+                    JsonMarshal.GetRawUtf8Value(move).Length > TimelineToolOutput.MaximumPathCharacters * 6 + 2 ||
+                    move.GetString() is not { Length: > 0 and <= TimelineToolOutput.MaximumPathCharacters } target ||
+                    string.IsNullOrWhiteSpace(target) || target.Any(char.IsControl)) return null;
+                destination = target;
+            }
+        }
         catch (InvalidOperationException) { return null; } // malformed escaped UTF-16
         if (content is null || !RecordedEditDiff.CanDisplayWholeFile(content)) return null;
+        if (operation == "update")
+            return content.StartsWith("@@ ", StringComparison.Ordinal)
+                ? new(file, null, null, content) { Operation = ProviderNativeFileOperation.Update, MovePath = destination }
+                : null;
         return operation == "add"
             ? new(file, null, content, null) { Operation = ProviderNativeFileOperation.Add }
             : new(file, content, null, null) { Operation = ProviderNativeFileOperation.Delete };

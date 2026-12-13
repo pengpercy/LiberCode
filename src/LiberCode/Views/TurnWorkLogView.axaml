@@ -214,7 +214,7 @@
                    Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
                    AutomationProperties.LiveSetting="Polite" />
         <local:SmoothDisclosure IsExpanded="{Binding ShowWorkDetails}">
-            <Grid>
+            <Grid RowDefinitions="Auto,Auto">
                 <Border Classes="workOuterPlaceholder" IsVisible="{Binding IsPreparingWorkRows}" Height="118"
                         IsHitTestVisible="False" Padding="12,5">
                     <ContentControl Content="{Binding}" ContentTemplate="{StaticResource WorkDisclosurePlaceholder}" />
@@ -287,7 +287,30 @@
                         </DataTemplate>
                     </ItemsControl.DataTemplates>
                 </ItemsControl>
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding ViewedImages}" IsVisible="{Binding ShowWorkDetails}"
+                              IsHitTestVisible="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SentAttachmentViewModel">
+                            <Image Classes="viewedImage" Source="{Binding CachedPreview}" IsVisible="{Binding !!CachedPreview}"
+                                   AutomationProperties.Name="{Binding AccessibleName}" IsHitTestVisible="False"
+                                   Width="112" Height="82" Stretch="Uniform" Margin="4,3" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Grid>
         </local:SmoothDisclosure>
+        <ContentControl Content="{Binding CollapsedWatchReply}" IsVisible="{Binding !!CollapsedWatchReply}"
+                        HorizontalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:TurnProgressViewModel" DataType="vm:TurnProgressViewModel">
+                    <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding Turn}"
+                                        SourceText="{Binding Markdown}" FontSize="14"
+                                        FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
     </StackPanel>
 </UserControl>

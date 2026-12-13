@@ -31,6 +31,25 @@ public sealed class ClosedInspectorHistoryTests
     }
 
     [Fact]
+    public void SideHistoryRetainsOnlyCanonicalPairsAndNeverOccupiesAnOpenSideSlot()
+    {
+        const string owner = "thread:11111111111111111111111111111111";
+        const string side = "thread:abcdef1234567890abcdef1234567890";
+        var mixed = $"{owner}\t{side}\n{owner}\tDiff\npeer\tFiles\n{owner}\t{side}\n" +
+            $"{owner}\t{owner}\n{owner}\tSide Thread\n{owner}\tPreview\n{owner}\tTerminal\n" +
+            $"{owner}\t{side}\tPrivate title\n{owner}\t{side.ToUpperInvariant()}\n{owner}\tthread:private\n" +
+            $"other\t{side}\n{owner}\thttps://private.example";
+        var history = ClosedInspectorHistory.Read(mixed);
+        Assert.Equal($"{owner}\t{side}\n{owner}\tDiff\npeer\tFiles", history.Serialize());
+        Assert.Equal(side, history.Next(owner, []));
+        Assert.Equal("Diff", history.Next(owner, ["Side Thread"]));
+        Assert.Null(history.Next(owner, ["Side Thread", "Diff"]));
+        Assert.Null(history.Next("other", []));
+        Assert.Equal($"{owner}\t{side}\npeer\tFiles", history.Consume(owner, ["Side Thread", "Diff"]).Serialize());
+        Assert.Equal($"{owner}\tDiff\npeer\tFiles", history.Consume(owner, [side]).Serialize());
+    }
+
+    [Fact]
     public void AStaleReopenDoesNotDiscardADifferentChoiceOrAnotherWindowsHistory()
     {
         var folder = Directory.CreateTempSubdirectory("panel-history-");

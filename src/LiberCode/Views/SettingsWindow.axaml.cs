@@ -221,6 +221,80 @@ public partial class SettingsWindow : Window
         UpdateSheetFocus();
     }
 
+    private sealed record FontChoices(Flyout Menu, TextBox Search, ListBox List, TextBlock Empty, string[] Families);
+    private FontChoices? _fontChoices;
+
+    private void OpenInterfaceFontChoices(object? sender, EventArgs args)
+    {
+        if (sender is not Flyout { Content: StackPanel panel } menu) return;
+        var choices = new FontChoices(menu, panel.Children.OfType<TextBox>().Single(),
+            panel.Children.OfType<ListBox>().Single(), panel.Children.OfType<TextBlock>().Single(),
+            SettingsViewModel.InstalledInterfaceFonts());
+        _fontChoices = choices;
+        choices.Search.Text = "";
+        UpdateFontChoices(choices);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(choices, _fontChoices) && menu.IsOpen) choices.Search.Focus();
+        }, DispatcherPriority.Input);
+    }
+
+    private void CloseInterfaceFontChoices(object? sender, EventArgs args)
+    {
+        if (_fontChoices is not { } choices || !ReferenceEquals(sender, choices.Menu)) return;
+        _fontChoices = null;
+        choices.List.ItemsSource = null;
+    }
+
+    private void FilterInterfaceFontChoices(object? sender, TextChangedEventArgs args)
+    {
+        if (_fontChoices is { } choices && ReferenceEquals(sender, choices.Search))
+            UpdateFontChoices(choices);
+    }
+
+    private static void UpdateFontChoices(FontChoices choices)
+    {
+        // Search never edits InterfaceFontDraft. Only explicitly choosing a row can save it.
+        var query = choices.Search.Text?.Trim() ?? "";
+        var matches = query.Length == 0 ? choices.Families :
+            choices.Families.Where(name => name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        choices.List.ItemsSource = matches;
+        choices.List.IsVisible = matches.Length != 0;
+        choices.Empty.IsVisible = matches.Length == 0;
+        if (matches.Length > 0) choices.List.ScrollIntoView(0);
+    }
+
+    private void InterfaceFontSearchKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None || _fontChoices is not { } choices ||
+            !ReferenceEquals(sender, choices.Search) || EditingInterfaceFont(choices.Search)) return;
+        UpdateFontChoices(choices);
+        var query = choices.Search.Text?.Trim();
+        var matches = choices.List.Items.Cast<string>();
+        var match = choices.List.ItemCount == 1 ? matches.Single() :
+            matches.FirstOrDefault(name => string.Equals(name, query, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(query) && match is not null) ApplyFontChoice(choices, match);
+        args.Handled = true;
+    }
+
+    private void ChooseInterfaceFont(object? sender, RoutedEventArgs args)
+    {
+        if (_fontChoices is { } choices && sender is Button { Content: string family } row &&
+            row.GetVisualAncestors().Contains(choices.List)) ApplyFontChoice(choices, family);
+    }
+
+    private void ApplyFontChoice(FontChoices choices, string family)
+    {
+        if (!IsVisible || !choices.Menu.IsOpen || choices.Menu.Target is not
+            Button { IsEffectivelyVisible: true, DataContext: SettingsViewModel settings } ||
+            !ReferenceEquals(_settings, settings) || !choices.List.Items.Cast<string>().Contains(family)) return;
+        CancelInterfaceFontCommit();
+        choices.Menu.Hide();
+        if (!IsVisible || !ReferenceEquals(_settings, settings)) return;
+        settings.InterfaceFontDraft = family;
+        settings.CommitInterfaceFont(finishEditing: true);
+    }
+
     private IDisposable? _interfaceFontCommit;
 
     private void CancelInterfaceFontCommit()
@@ -265,6 +339,7 @@ public partial class SettingsWindow : Window
 
     private void UnsubscribeSettings()
     {
+        _fontChoices?.Menu.Hide();
         CancelInterfaceFontCommit();
         if (_settings is null)
             return;
@@ -494,6 +569,15 @@ public partial class SettingsWindow : Window
     private void HandleSettingsKeyboard(object? sender, KeyEventArgs args)
     {
         if (HandlePickerShortcutRecording(args)) return;
+        if (_fontChoices is { Menu.IsOpen: true } choices)
+        {
+            if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+            {
+                if (!EditingInterfaceFont(choices.Search)) choices.Menu.Hide();
+                args.Handled = true;
+            }
+            return;
+        }
         if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None &&
             _sidebarNavigationMenu is { IsOpen: true } navigation)
         {

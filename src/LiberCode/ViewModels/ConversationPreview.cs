@@ -448,6 +448,7 @@ public sealed partial class MainWindowViewModel
         var started = false;
         ProviderResumeRefusal? resumeRefusal = null;
         var providerRequestTooLarge = false;
+        var providerStreamEndedEarly = false;
         DelegatedTaskRecord[] restartNoticeTasks = [];
 
         void RequireOriginalResumeVisit()
@@ -1189,6 +1190,8 @@ public sealed partial class MainWindowViewModel
                             model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
+                        if (selection.Driver == ProviderDriverKind.Codex && evt.CodexWatchReply is not null)
+                            model.ObserveWatchReply(toolActivities, evt);
                         model.StopActivityClock();
                         model.SetLivePauseLabel("提供方已完成，正在收尾。");
                         _activeProviderExecutions.Remove(id);
@@ -1204,13 +1207,23 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
                         CaptureActivity(evt);
+                        if (evt.CodexViewedImageIndex is not null && preparedWorkspace.Host is null && !request.IsDelegated &&
+                            selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
+                            model.ObserveViewedImage(toolActivities, evt, attachments, reportedNativeTurn);
                         if (preparedWorkspace.Host is null && selection.Driver is ProviderDriverKind.Muse or ProviderDriverKind.Codex)
                             model.ObserveRecordedEdit(toolActivities, evt, directory);
                         break;
                 }
                 RefreshSideConversationPresentation(id);
             }
-            if (!providerClock.ProviderCompleted) throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
+            if (!providerClock.ProviderCompleted)
+            {
+                // This point is reached only after normal enumeration, never on an Error event
+                // or a driver exception. Some drivers also end silently in response to Stop.
+                providerStreamEndedEarly = !token.IsCancellationRequested && !_hostLifetime.IsCancellationRequested &&
+                    queuedCodexStop?.Token.IsCancellationRequested != true;
+                throw new InvalidOperationException(UiText.T("提供方未返回完成状态。"));
+            }
         }
         catch (Exception ex) when (providerClock.IsCancelledTeardownAfterSuccess(ex, token))
         {
@@ -1393,6 +1406,7 @@ public sealed partial class MainWindowViewModel
         }
         var confirmedRestartNotice = providerClock.ProviderCompleted && reportedSessionId is not null &&
             reportedSessionId == requestedNativeSessionId ? restartNoticeTasks : [];
+        providerStreamEndedEarly &= status == ThreadStatus.Failed;
         var execution = new TurnExecutionInfo(selection, previous, handoffStrategy, sessionScope,
             retainedSession, status, submission.IsAgentWake, started,
             status == ThreadStatus.Completed && (deliveredTasks is not null || confirmedRestartNotice.Length > 0)
@@ -1406,13 +1420,14 @@ public sealed partial class MainWindowViewModel
             UsageLimit: status == ThreadStatus.Failed ? usageLimit : null,
             UsageLimitAnchor: status == ThreadStatus.Failed && !token.IsCancellationRequested ? usageLimitAnchor : null,
             UsageLimitRecoveryOf: submission.UsageLimitRecovery?.SourceTurnId,
-            ProviderRetry: providerRequestTooLarge ? null : model.Record.Execution?.ProviderRetry,
+            ProviderRetry: providerRequestTooLarge || providerStreamEndedEarly ? null : model.Record.Execution?.ProviderRetry,
             NativeSessionConfirmed: retainedSession is not null,
             CodexUsage: model.Record.Execution?.CodexUsage, ClaudeUsage: model.Record.Execution?.ClaudeUsage, GitCheckpoint: gitCheckpoint,
             MuseCredentialProof: retainedSession is not null && status == ThreadStatus.Completed ? museCredentialProof : null)
         {
             ResumeRefusal = resumeRefusal,
             ProviderRequestTooLarge = providerRequestTooLarge,
+            ProviderStreamEndedEarly = providerStreamEndedEarly,
             ClaudeUnreadGuideAtStop = status == ThreadStatus.Interrupted && !providerClock.ProviderCompleted &&
                 !_hostLifetime.IsCancellationRequested ? nativeFollowUpOwner?.UnreadClaudeGuideAtStop : null,
             ClaudeTitleSync = status == ThreadStatus.Completed && observedClaudeTitle?.SessionId == retainedSession

@@ -358,6 +358,14 @@ public sealed partial class MainWindowViewModel
     private void ApplyConfiguredProviders()
     {
         _pickerModelOptions.Clear();
+        if (!TryRestoreProjectModelSeed()) RestoreCatalogSelection();
+        OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+        if (SelectedProvider is { } selectedProvider && SelectedModel is { } selectedModel)
+            RequestPickerModelOptions(selectedProvider, selectedModel);
+    }
+
+    private void RestoreCatalogSelection()
+    {
         if (ActiveThread is { } thread && !string.IsNullOrEmpty(thread.Selection.InstanceId))
             SyncThreadSelection(thread);
         else if (CurrentSelection() is { } selection && SessionProviders.FirstOrDefault(provider => provider.InstanceId == selection.InstanceId && HasUsablePickerModels(provider)) is { } provider &&
@@ -371,9 +379,6 @@ public sealed partial class MainWindowViewModel
             SelectedModel = null;
             RefreshPicker();
         }
-        OnPropertyChanged(nameof(ActiveModelTriggerLabel));
-        if (SelectedProvider is { } selectedProvider && SelectedModel is { } selectedModel)
-            RequestPickerModelOptions(selectedProvider, selectedModel);
     }
 
     private void SetModel(ProviderInstanceInfo provider, ModelDescriptor model, string effort, string? serviceTier = null,
@@ -732,6 +737,7 @@ public sealed partial class MainWindowViewModel
 
         if (additive)
         {
+            _pendingProjectModelSeed = null;
             if (!IsMultiModel)
             {
                 IsMultiModel = true;
@@ -824,6 +830,7 @@ public sealed partial class MainWindowViewModel
 
     private void ApplyPickerSelection()
     {
+        _pendingProjectModelSeed = null;
         if (ActiveThread is { } thread && CurrentSelection() is { } selection)
             QueuePickerSelection(thread, selection);
         RefreshPendingHandoffPresentation();

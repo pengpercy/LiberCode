@@ -262,9 +262,16 @@ public sealed partial class MainWindowViewModel
         }
         if (!_panelOrder.Contains(tab.Id)) return;
         var owner = LocalPanelOwner;
+        var entry = tab.Id switch
+        {
+            "Files" or "Diff" => tab.Id,
+            "Side Thread" when owner is not null && SideThread is { } side && _viewedAgentId is null &&
+                LocalHistorySide(owner, side.ThreadId) is { } child && ConfirmHistorySide(owner, child) == true => child.ThreadId,
+            _ => null
+        };
         CloseInspectorTab(tab);
-        if (owner is not null && tab.Id is "Files" or "Diff")
-            UpdateClosedPanels(owner, tab.Id);
+        if (owner is not null && entry is not null)
+            UpdateClosedPanels(owner, entry);
     }
 
     private void CloseInspectorTab(InspectorTab tab)

@@ -508,6 +508,7 @@
                             <Panel Width="32" Height="32" Margin="6,0,0,0">
                                 <Button Classes="ghost tool circleAction stop" IsVisible="{Binding IsActiveThreadRunning}" Command="{Binding StopPreviewTurnCommand}"
                                         IsEnabled="{Binding CanRequestActiveRunStop}" CommandParameter="{Binding ActiveComposerStopTarget}"
+                                        ToolTip.Placement="Top" ToolTip.VerticalOffset="0"
                                         ToolTip.Tip="{Binding ActiveTurnStopLabel}" AutomationProperties.Name="{Binding ActiveTurnStopLabel}">
                                     <Panel Width="12" Height="12">
                                         <Rectangle IsVisible="{Binding CanRequestActiveRunStop}" Width="12" Height="12" RadiusX="2" RadiusY="2" Fill="#FFFFFF" />

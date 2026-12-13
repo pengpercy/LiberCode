@@ -333,7 +333,16 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal void SetMessageAttachments(IReadOnlyList<MessageAttachment>? attachments)
     {
-        SentAttachmentRecords = SentAttachmentPresentation.DisplayedRecords(attachments);
+        var records = SentAttachmentPresentation.DisplayedRecords(attachments);
+        if (_viewed is { Count: > 0 })
+        {
+            // Settlement keeps the same sent snapshots. Do not discard and
+            // re-decode the cards already shared with this turn's work strip.
+            if (SentAttachmentRecords.SequenceEqual(records)) return;
+            _viewed.Clear();
+            RefreshViewedImages();
+        }
+        SentAttachmentRecords = records;
         MessageAttachments = SentAttachmentRecords.Select(attachment => new SentAttachmentViewModel(attachment, _attachmentSnapshotRoot)).ToArray();
         MarkAttachmentFindHit(_foundAttachmentIndex);
         OnPropertyChanged(nameof(MessageAttachments));
@@ -481,6 +490,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         else if (value && !IsPreparingWorkRows)
             _hasPresentedWork = true;
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
+        if (_watchReply is not null) OnPropertyChanged(nameof(CollapsedWatchReply));
     }
     partial void OnIsLiveChanged(bool value)
     {
@@ -629,6 +639,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         foreach (var stale in _workGroups.Keys.Where(key => !groupsSeen.Contains(key)).ToArray())
             _workGroups.Remove(stale);
         TimelineWorkCollections.Reconcile(_workRows, rows);
+        RefreshViewedImages();
         RefreshLiveWorkTail();
         OnPropertyChanged(nameof(ShowWorkHeader));
         OnPropertyChanged(nameof(ShowWorkDetails));
@@ -768,6 +779,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(CodexAsyncQuestionCards));
         OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
         RebuildWorkRows(record.WorkLog?.ProgressMessages ?? []);
+        SettleWatchReply(record);
         _liveProgress.Clear();
         _keyedReply = new();
         OnPropertyChanged(nameof(Record));

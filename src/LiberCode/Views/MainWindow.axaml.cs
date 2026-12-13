@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Data;
 using LiberCode.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
@@ -52,6 +54,7 @@ public partial class MainWindow : Window
     private SettingsWindow? _settingsWindow;
     private WorkspaceCommandPalette? _commandPalette;
     private MainWindowViewModel? _workspace;
+    private object? _pendingInspectorClose;
     private TaskCompletionSource<bool>? _conversationDeletion;
     private Control? _conversationDeletionInvoker;
     private const double LeftMinimum = 208;
@@ -112,9 +115,16 @@ public partial class MainWindow : Window
             Grid.SetRow(SidebarDivider, 1);
             Grid.SetRowSpan(SidebarDivider, 2);
         }
+        // Retire the old intent before a shortcut can begin a new selection.
+        AddHandler(KeyDownEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
         // IME commits and text input need not be preceded by a key press.
-        AddHandler(TextInputEvent, (_, _) => _archiveUndoOwnsEditor = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(TextInputEvent, (_, _) =>
+        {
+            _archiveUndoOwnsEditor = false;
+            _workspace?.DismissDrawerEntry();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
@@ -124,6 +134,7 @@ public partial class MainWindow : Window
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
+            _workspace?.DismissDrawerEntry();
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
             _heldDrawerKeys.Clear();
@@ -148,8 +159,10 @@ public partial class MainWindow : Window
             if (_workspace is not null)
                 UpdatePaneLayout(_workspace);
         };
+        Closing += FlushInspectorOnWindowClosing;
         Closed += (_, _) =>
         {
+            _pendingInspectorClose = null;
             CancelManualDrawerFocus();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
@@ -157,6 +170,35 @@ public partial class MainWindow : Window
             _commandPalette?.Close();
             CompleteConversationDeletion(false);
         };
+    }
+
+    private async void FlushInspectorOnWindowClosing(object? sender, WindowClosingEventArgs args)
+    {
+        if (args.Cancel || args.CloseReason is not (WindowCloseReason.WindowClosing or WindowCloseReason.Undefined))
+            return;
+        if (_pendingInspectorClose is not null)
+        {
+            args.Cancel = true;
+            return;
+        }
+        if (_workspace is not { NeedsInspectorCloseFlush: true } workspace) return;
+
+        // Exit cancels the editor's lifetime. Keep this window alive until its
+        // normal close request has either saved the newest draft or failed.
+        args.Cancel = true;
+        var request = _pendingInspectorClose = new object();
+        try
+        {
+            if (!await workspace.FlushInspectorForWindowCloseAsync() ||
+                _pendingInspectorClose != request || _workspace != workspace || !IsVisible) return;
+            _pendingInspectorClose = null;
+            Close(); // Re-enter ordinary Closing with no pending edit, not a forced shutdown.
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            if (_pendingInspectorClose == request) _pendingInspectorClose = null;
+        }
     }
 
     internal static void ApplyDesktopChrome(Window window, double titleBarHeight = 40)
@@ -188,6 +230,8 @@ public partial class MainWindow : Window
         if (_workspace is not null)
         {
             _workspace.SetConversationWindowActive(null);
+            _workspace.DismissDrawerEntry();
+            _workspace.DrawerVisitLeaving -= RememberOpenDrawer;
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
             CancelManualDrawerFocus();
@@ -197,6 +241,7 @@ public partial class MainWindow : Window
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            _pendingInspectorClose = null;
             _archiveUndoOwnsEditor = false;
             _heldArchiveUndo = null;
             FinishConversationTitleRename(commit: false, focusHeader: false);
@@ -212,6 +257,7 @@ public partial class MainWindow : Window
         if (workspace is null)
             return;
 
+        workspace.DrawerVisitLeaving += RememberOpenDrawer;
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
         workspace.DrawerFocusRequested += RequestManualDrawerFocus;
@@ -279,6 +325,10 @@ public partial class MainWindow : Window
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveTerminal) or nameof(MainWindowViewModel.IsTerminalOpen)
             or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
             CancelManualDrawerFocus();
+        if (args.PropertyName is nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
+            or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsRightPanelMaximized)
+            or nameof(MainWindowViewModel.HasProviderQuestion) or nameof(MainWindowViewModel.HasPendingPreviewAction))
+            workspace.DismissDrawerEntry();
 
         switch (args.PropertyName)
         {
@@ -350,6 +400,36 @@ public partial class MainWindow : Window
             ];
             offset.X = 0;
         }, DispatcherPriority.Loaded);
+    }
+
+    private static readonly ConditionalWeakTable<Window, IDisposable> DialogFonts = new();
+
+    static MainWindow()
+    {
+        // WindowOpenedEvent precedes owner assignment. Show/Hide can change the owner
+        // of a live window, so replace the old subscription when ownership changes.
+        WindowBase.OwnerProperty.Changed.AddClassHandler<Window>(static (child, _) =>
+        {
+            if (child is MainWindow or SettingsWindow ||
+                (child.GetType() != typeof(Window) && child.GetType().Assembly != typeof(MainWindow).Assembly)) return;
+            ReleaseDialogFont(child, EventArgs.Empty);
+            if (child.Owner is not Window owner) return;
+            while (owner is not (MainWindow or SettingsWindow) && owner.Owner is Window parent)
+                owner = parent;
+            if (owner is not (MainWindow or SettingsWindow)) return;
+            // Override the base Window style, but not an explicit local face.
+            DialogFonts.Add(child, child.Bind(Window.FontFamilyProperty,
+                owner.GetObservable(Window.FontFamilyProperty), BindingPriority.StyleTrigger));
+            child.Closed += ReleaseDialogFont;
+        });
+    }
+
+    private static void ReleaseDialogFont(object? sender, EventArgs args)
+    {
+        if (sender is not Window child || !DialogFonts.TryGetValue(child, out var binding)) return;
+        child.Closed -= ReleaseDialogFont;
+        DialogFonts.Remove(child);
+        binding.Dispose();
     }
 
     internal static void ApplyInterfaceFont(Window window, SettingsViewModel? settings)

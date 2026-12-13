@@ -213,6 +213,10 @@ public sealed record TurnExecutionInfo(ModelSelection Selection, ModelSelection?
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ProviderRequestTooLarge { get; init; }
 
+    // A clean EOF without a completion event. Never persist transport diagnostics here.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ProviderStreamEndedEarly { get; init; }
+
     // Set only for a user-requested Stop acknowledged by this locally owned native turn.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CodexUserStoppedNativeTurnId { get; init; }

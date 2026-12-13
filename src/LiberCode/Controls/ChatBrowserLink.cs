@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
+using LiberCode.Core.Integrations;
 using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Controls;
@@ -28,9 +29,11 @@ public static class ChatBrowserLink
         text.Bind(TextBlock.FontSizeProperty, paragraph.GetObservable(TextBlock.FontSizeProperty));
         text.Bind(TextBlock.FontWeightProperty, paragraph.GetObservable(TextBlock.FontWeightProperty));
         text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("MainInfoTextBrush");
+        var linear = openInPreview is null ? LinearIssueLink.Parse(uri) : null;
         var isPullRequest = label.StartsWith("PR #", StringComparison.OrdinalIgnoreCase);
         var isIssue = label.StartsWith("Issue #", StringComparison.OrdinalIgnoreCase);
-        var iconKey = isPullRequest ? "GitPullRequestIcon"
+        var iconKey = linear is not null ? "IssueIcon"
+            : isPullRequest ? "GitPullRequestIcon"
             : isIssue ? "IssueIcon"
             : "GlobeIcon";
         var icon = new SymbolIcon
@@ -46,7 +49,8 @@ public static class ChatBrowserLink
             VerticalContentAlignment = VerticalAlignment.Center, Cursor = new Cursor(StandardCursorType.Hand)
         };
         link[!Button.ForegroundProperty] = new DynamicResourceExtension("MainInfoTextBrush");
-        AutomationProperties.SetName(link, label);
+        AutomationProperties.SetName(link, linear is null ? label
+            : $"{label} (Linear: {linear.Host}/{linear.Workspace}/{linear.Key})");
         ToolTip.SetTip(link, uri.AbsoluteUri);
         ToolTip.SetShowDelay(link, 600);
         link.Click += async (_, args) =>

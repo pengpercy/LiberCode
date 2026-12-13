@@ -54,8 +54,7 @@ public sealed partial class ChatTurnViewModel
         {
             if (_localSaveFailed) return UiText.T("本地收尾失败。");
             if (ShowProviderRetry || IsUsageLimitFailure || RunInterruption is not null || HasTimelineNotices || Record.Execution is not { } execution) return "";
-            return ProviderTurnPresentation.Label(execution.Status, execution.Started,
-                execution.ProviderCompletedAt is not null) is { } key ? UiText.T(key) : "";
+            return ProviderTurnPresentation.Label(execution) is { } key ? UiText.T(key) : "";
         }
     }
 

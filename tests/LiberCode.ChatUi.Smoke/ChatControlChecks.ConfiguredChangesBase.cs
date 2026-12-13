@@ -183,7 +183,9 @@ internal static partial class ChatControlChecks
     {
         foreach (var requested in new[] { "release/v2", "origin/release/v2" }) Verify(requested);
 
-        static void Verify(string requested)
+        Verify("release/v2", lockFirstWrite: true);
+
+        static void Verify(string requested, bool lockFirstWrite = false)
         {
             const string leaf = "release/v2", branch = "feature/native-review", fixtureFile = "same.txt";
             const string main = "main version\n", release = "release v2 baseline\n";
@@ -211,10 +213,42 @@ internal static partial class ChatControlChecks
                 Git(repo, "update-ref", "refs/remotes/origin/" + leaf, releaseOid);
                 Git(repo, "switch", "main");
                 Require(Git(repo, "branch", "--list", leaf) == "", "release/v2 really is remote-only in this checkout");
-                var manager = new ManagedProjectWorktrees(storage);
-                var worktree = Task.Run(() => manager.CreateAsync(repo, new ProjectConfiguration(), null,
-                    branch, requested, deadline.Token)).GetAwaiter().GetResult();
-                var checkout = worktree.ProjectPath;
+                string checkout;
+                if (lockFirstWrite)
+                {
+                    // GitVcsDriverCore.test.ts:7729. Exercise the native, fixed
+                    // branch settings writer after creating a real linked checkout.
+                    checkout = Path.Combine(storage, "review");
+                    Git(repo, "worktree", "add", "-q", "-b", branch, checkout, releaseOid);
+                    const string key = "branch." + branch + ".t3-merge-base";
+                    var config = Path.Combine(repo, ".git", "config");
+                    var original = File.ReadAllBytes(config);
+                    var path = config + ".lock";
+                    const string foreign = "other writer";
+                    File.WriteAllText(path, foreign);
+                    var failures = 0;
+                    Task.Run(() => new GitWorkspaceService().RememberRemoteOnlyWorktreeBaseAsync(
+                        repo, checkout, branch, requested, releaseOid, deadline.Token, candidate =>
+                        {
+                            // Called only after a real exclusive create has failed.
+                            var attributes = File.GetAttributes(candidate);
+                            Require(++failures == 1 && File.ReadAllText(candidate) == foreign &&
+                                File.ReadAllBytes(config).SequenceEqual(original), "foreign lock and config remain intact");
+                            File.Delete(path); // the fixture releases only its own lock
+                            return attributes;
+                        })).GetAwaiter().GetResult();
+                    Require(failures == 1 && !File.Exists(path) &&
+                        Git(repo, "config", "--local", "--get-all", key) == leaf &&
+                        Git(checkout, "config", "--local", "--get-all", key + "-ref") == "refs/remotes/origin/" + leaf,
+                        "one failed lock attempt is followed by the exact, single-valued comparison settings");
+                }
+                else
+                {
+                    var manager = new ManagedProjectWorktrees(storage);
+                    var worktree = Task.Run(() => manager.CreateAsync(repo, new ProjectConfiguration(), null,
+                        branch, requested, deadline.Token)).GetAwaiter().GetResult();
+                    checkout = worktree.ProjectPath;
+                }
                 Require(Git(checkout, "rev-parse", "HEAD") == releaseOid &&
                     File.ReadAllText(Path.Combine(checkout, fixtureFile)) == release,
                     "the actual worktree starts at the remote-only release commit");
@@ -227,6 +261,7 @@ internal static partial class ChatControlChecks
                 var database = Path.Combine(temp.FullName, "workspace.sqlite");
                 using (var writer = new SqliteOrchestrationEngine(database))
                 {
+                    writer.WriteSetting("providers.enableUpdateChecks", "false");
                     writer.WriteSetting("project.location:remote-only-review", checkout);
                     writer.CreateThread("remote-only-review", "Fixture", "Reopen review", Selection);
                 }

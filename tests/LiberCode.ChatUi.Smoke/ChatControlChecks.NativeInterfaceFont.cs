@@ -24,6 +24,8 @@ internal static partial class ChatControlChecks
         {
             var file = Path.Combine(directory.FullName, "desktop.db");
             using var database = new SqliteOrchestrationEngine(file);
+            database.WriteSetting("providers.enableUpdateChecks", "false");
+            var missing = CacheUnavailableInterfaceFont();
             using var observer = SqliteOrchestrationEngine.OpenCurrentSchema(file);
             var workspace = Workspace(database);
             var main = new MainWindow { DataContext = workspace, Width = 1140, Height = 800 };
@@ -95,6 +97,14 @@ internal static partial class ChatControlChecks
                         "unknown names and resource URIs keep the draft, feedback, previous face and saved value");
                 }
 
+                if (missing is not null)
+                {
+                    Fill(missing);
+                    KeyStroke(Key.Enter, PhysicalKey.Enter);
+                    Require(input.Text == missing && HasError() && Applied(first) && Writes() == 1,
+                        "a cached unavailable font cannot replace a working interface face or its saved value");
+                }
+
                 Fill("  " + second + " ");
                 RunTimerLoop();
                 Require(input.IsFocused && input.Text == "  " + second + " " && !HasError() && Applied(second) && Writes() == 2,
@@ -123,6 +133,43 @@ internal static partial class ChatControlChecks
                 Require(Reset() is null && input.Text == "" && observer.ReadSetting(key) == "" && Writes() == 3 &&
                     main.FontFamily.Equals(originalMain) && settings.FontFamily.Equals(originalSettings) &&
                     observer.ReadSetting("theme") == theme, "reset removes the override and restores the original theme defaults");
+
+                if (missing is not null)
+                {
+                    // Simulate an older installation persisting the unrenderable fallback.
+                    database.WriteSetting(key, missing);
+                    var recovery = Workspace(observer);
+                    var recovered = new MainWindow { DataContext = recovery };
+                    var preferences = new SettingsWindow { DataContext = recovery.Settings, Width = 900, Height = 775 };
+                    try
+                    {
+                        recovered.Show();
+                        preferences.Show();
+                        Pump(180);
+                        Click(preferences, preferences.GetVisualDescendants().OfType<Button>().Single(b =>
+                            b.IsEffectivelyVisible && b.Classes.Contains("navRow") && b.DataContext is SettingsPage { Name: "Appearance" }));
+                        Pump(250);
+                        Require(recovered.FontFamily.Equals(originalMain) && preferences.FontFamily.Equals(originalSettings) &&
+                            recovery.Settings.InterfaceFontDraft == missing && recovery.Settings.HasInterfaceFontError &&
+                            observer.ReadSetting(key) == missing && Writes() == 4,
+                            "reopening with a stale font uses theme defaults and reports it without rewriting the setting");
+                        var clear = preferences.GetVisualDescendants().OfType<Button>().Single(b =>
+                            b.IsEffectivelyVisible && b.Name == "ResetInterfaceFontButton");
+                        clear.BringIntoView();
+                        Pump(100);
+                        Click(preferences, clear);
+                        Require(!recovery.Settings.HasInterfaceFontError && !recovery.Settings.CanResetInterfaceFont &&
+                            recovery.Settings.InterfaceFontDraft == "" && observer.ReadSetting(key) == "" && Writes() == 5 &&
+                            recovered.FontFamily.Equals(originalMain) && preferences.FontFamily.Equals(originalSettings),
+                            "reset explicitly clears the stale record once without disturbing either default face");
+                    }
+                    finally
+                    {
+                        preferences.Close();
+                        recovered.Close();
+                        Close(recovery);
+                    }
+                }
 
                 Button? Reset() => settings.GetVisualDescendants().OfType<Button>()
                     .SingleOrDefault(x => x.IsEffectivelyVisible && x.Name == "ResetInterfaceFontButton");
@@ -166,5 +213,16 @@ internal static partial class ChatControlChecks
         }
         static FontFamily TerminalFont() => (FontFamily)typeof(TerminalCanvas)
             .GetField("MonoFont", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+    }
+
+    private static string? CacheUnavailableInterfaceFont()
+    {
+        if (!OperatingSystem.IsLinux()) return null;
+        // Exercise the real Avalonia 12.2 negative cache, independent of the installed font set.
+        const string missing = "LiberCodeAbsentFaceDFFB";
+        var fonts = FontManager.Current.SystemFonts;
+        Require(!fonts.TryGetGlyphTypeface(missing, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal, out _) &&
+            fonts.Any(f => f.Name == missing), "the failed Linux font lookup must have left a real unrenderable system entry");
+        return missing;
     }
 }
