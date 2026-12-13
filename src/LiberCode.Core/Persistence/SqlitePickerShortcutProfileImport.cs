@@ -54,13 +54,18 @@ public sealed partial class SqliteOrchestrationEngine
 
             // Validate final chords together so intentional swaps can apply
             // while conflicts with defaults or omitted rows are still rejected.
-            var overrides = after.Where(row => !string.IsNullOrEmpty(row.Value))
+            var overrides = after.Where(row => row.Key != ModelPickerShortcuts.AlternateToggle &&
+                    !string.IsNullOrEmpty(row.Value))
                 .Select(row => new ShortcutProfileRule(row.Key, row.Value!)).ToArray();
             var effective = OrderedShortcutProfile.Merge(ModelPickerShortcuts.ProfileDefaults, overrides,
                     ModelPickerShortcuts.Defaults.Count)
                 .ToDictionary(row => row.Command, row => row.Key, StringComparer.Ordinal);
+            // The alternate is local only: include it in conflict checking and
+            // the apply/undo baseline, never in the imported rules or writes.
+            if (before[ModelPickerShortcuts.AlternateToggle] is { Length: > 0 } alternate)
+                effective[ModelPickerShortcuts.AlternateToggle] = alternate;
             var issues = new ModelPickerShortcuts(isMac).Restore(effective);
-            foreach (var (command, _) in ModelPickerShortcuts.Defaults)
+            foreach (var (command, _) in ModelPickerShortcuts.LocalBindings)
                 if (issues.TryGetValue(command, out var issue))
                     return new(issue.Reason switch
                     {
@@ -145,7 +150,7 @@ public sealed partial class SqliteOrchestrationEngine
         command.CommandTimeout = 1;
         var current = new Dictionary<string, string?>(StringComparer.Ordinal);
         var names = new List<string>();
-        foreach (var (action, _) in ModelPickerShortcuts.Defaults)
+        foreach (var (action, _) in ModelPickerShortcuts.LocalBindings)
         {
             var name = "$action" + names.Count;
             command.Parameters.AddWithValue(name, PickerBindingPrefix + action);

@@ -701,6 +701,11 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         // Each anchor resets its own section in the current scope.
         if (page.IsAppearanceSection) ResetInterfaceFont();
+        if (page.IsKeybindingsSection && _pickerShortcutStore is { } store)
+        {
+            ResetLocalShortcuts(store);
+            return;
+        }
         foreach (var row in page.Cards.SelectMany(card => card.Rows))
             row.Reset();
     }
@@ -784,7 +789,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
                         var picker = Array.IndexOf(PickerShortcutRows, row.Name);
                         if (picker >= 0)
                         {
-                            var binding = ModelPickerShortcuts.Defaults[picker];
+                            var binding = ModelPickerShortcuts.LocalBindings[picker];
                             details.Add(binding.Command);
                             details.Add(binding.Default);
                         }

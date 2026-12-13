@@ -7,13 +7,14 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class SettingsViewModel
 {
+    private const string DrawerShortcutKey = "client.shortcuts.localTerminalDrawer";
     private PropertyChangedEventHandler? _drawerShortcutBinding;
     internal bool DrawerShortcutsEnabled { get; private set; }
 
     // This local preference is independent of picker profile import and undo.
     private void BindDrawerShortcuts(Func<string, string?> read, Action<string, string> write)
     {
-        const string key = "client.shortcuts.localTerminalDrawer";
+        const string key = DrawerShortcutKey;
         var row = FindDeviceRow("Keybindings", "本机终端快捷键");
         row.PropertyChanged -= _drawerShortcutBinding;
         row.IsEnabled = DrawerShortcutsEnabled = read(key) == "true";

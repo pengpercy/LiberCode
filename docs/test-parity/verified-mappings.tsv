@@ -3495,7 +3495,7 @@ cf9b931a575c7ad1	apps/server/src/keybindings.test.ts	130	partial_verified	-	Nati
 8fb915490a7d0ed4	apps/server/src/keybindings.test.ts	155	partial_verified	-	Native rejected known commands have issues; not generic incompatible-entry reporting.
 faa01065751c1708	apps/server/src/keybindings.test.ts	216	partial_verified	-	Default merging on restoration is not file-based rule upsert.
 b206725e3d8a3ae8	apps/server/src/keybindings.test.ts	260	partial_verified	-	Deterministic conflict rejection exists, not T3 startup warning contract.
-e95387be8e2a7b8f	apps/server/src/keybindings.test.ts	293	gap_confirmed	-	One active picker chord per command; no append of multiple rules.
+e95387be8e2a7b8f	apps/server/src/keybindings.test.ts	293	partial_verified	native-alternate-picker-shortcut; AlternatePickerShortcutTests; ModelPickerShortcutTests; PickerShortcutProfileImportTests; T3KeybindingProfilesTests	原生可独立录制默认关闭的备用模型选择器快捷键，与主键共存并重新打开后持久化。冲突或写入失败后可重试，恢复默认是单一事务；未实现 T3 服务端同脚本的通用多规则追加。
 8b801f4dcb691e8f	apps/server/src/keybindings.test.ts	316	gap_confirmed	-	No targeted replacement of same-command independent rules.
 dc43e128e4f721a4	apps/server/src/keybindings.test.ts	341	gap_confirmed	-	No targeted removal of same-command independent rules.
 9f0c289c916d40c2	apps/server/src/keybindings.test.ts	362	gap_confirmed	-	No inherited sibling editing separate from whole-command override.

@@ -486,7 +486,7 @@ public partial class SettingsWindow : Window
         else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
         {
             CancelPickerShortcutRecording();
-            row.Value = chord; // Existing settings path validates conflicts/reserved chords before SQLite.
+            _settings?.ApplyRecordedPickerShortcut(row, chord);
         }
         return true;
     }

@@ -49,6 +49,11 @@ if (only == "native-provider-model-visibility")
     ChatControlChecks.NativeProviderModelVisibility();
     return 0;
 }
+if (only == "native-alternate-picker-shortcut")
+{
+    ChatControlChecks.NativeAlternatePickerShortcut();
+    return 0;
+}
 if (only == "native-model-shortcut-recording")
 {
     ChatControlChecks.NativeModelShortcutRecording();

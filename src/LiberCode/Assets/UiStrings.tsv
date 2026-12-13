@@ -1071,6 +1071,7 @@ Git 检出	Git checkout
 当前模型暂不可用，恢复连接后可以调整推理强度。	The selected model is currently unavailable. Reconnect to change reasoning effort.
 当前模型暂不可用，草稿未发送。	The selected model is currently unavailable. Your draft wasn't sent.
 打开或关闭模型选择器	Toggle model picker
+模型选择器备用快捷键	Alternate model picker shortcut
 聚焦推理强度	Focus reasoning effort
 上一个模型提供方	Previous model provider
 下一个模型提供方	Next model provider
