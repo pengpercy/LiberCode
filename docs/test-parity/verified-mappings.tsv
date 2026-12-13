@@ -411,7 +411,7 @@ c2cbcbfeda140b8c	apps/web/src/components/ChatView.browser.test.tsx	677	gap_confi
 3e13488fbf2625d2	apps/web/src/components/ChatView.browser.test.tsx	824	partial_verified	原生草稿与聊天视图源码	本机删除活动会话后重置选择并回到可用主页；非网页失效路由启动。
 3a8223c90729d192	apps/web/src/components/ChatView.browser.test.tsx	850	gap_confirmed		无 T3 两个 delegated 标签实时重绑远程环境。
 f43e91bbf60bbd66	apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx	80	partial_verified	ProviderContinuationScopeTests	原生冷目标可准备移交内容而不压缩源会话，未等价网页压缩并发送按钮及切换隐藏。
-ae4f42ee3ffe447b	apps/web/src/components/ChatView.logic.browser.test.ts	5	gap_confirmed	-	原生无窗口回焦时按鼠标和键盘区分侧栏焦点的策略。
+ae4f42ee3ffe447b	apps/web/src/components/ChatView.logic.browser.test.ts	5	verified	native-sidebar-window-return	Linux Headless 原生主窗回到同一已选会话行，真实鼠标点击后回输入框，Tab 到另一行或方向键定位则保留行焦点，原草稿与选区不变；不代表物理桌面或其它平台。
 bb5be943ea8b5c5f	apps/web/src/components/ChatView.logic.test.ts	109	gap_confirmed		无较晚结算后台轮次的服务端 ACK。
 85669c9514e41938	apps/web/src/components/ChatView.logic.test.ts	135	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生队列支持精确 active receipt，无服务端投影 ACK。
 bc6de8d1a6fdc5aa	apps/web/src/components/ChatView.logic.test.ts	168	partial_verified	ComposerViewModel; ComposerNativeFollowUp	原生仅认精确活动范围，无上游 run 确认投影。

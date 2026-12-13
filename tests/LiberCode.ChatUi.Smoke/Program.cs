@@ -1749,6 +1749,11 @@ if (only == "native-sidebar-shelf-focus")
     ChatControlChecks.NativeSidebarShelfFocus();
     return 0;
 }
+if (only == "native-sidebar-window-return")
+{
+    ChatControlChecks.NativeSidebarWindowReturn();
+    return 0;
+}
 if (only == "native-sidebar-row-focus")
 {
     ChatControlChecks.NativeSidebarRowFocus();

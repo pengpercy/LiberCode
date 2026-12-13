@@ -105,6 +105,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         WireConversationTitleRename();
+        WireSidebarWindowReturn();
         WireInspectorAddMenuKeys();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
@@ -247,6 +248,7 @@ public partial class MainWindow : Window
             _pendingInspectorClose = null;
             _archiveUndoOwnsEditor = false;
             _heldArchiveUndo = null;
+            _sidebarReturn = null;
             FinishConversationTitleRename(commit: false, focusHeader: false);
             _drawerFocusByThread.Clear();
             _drawerFocusThread = workspace?.ActiveThread?.ThreadId;
@@ -325,6 +327,10 @@ public partial class MainWindow : Window
         if (sender is not MainWindowViewModel workspace)
             return;
 
+        if (args.PropertyName is nameof(MainWindowViewModel.ComposerDraftVisit) or nameof(MainWindowViewModel.ComposerText)
+            or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
+            or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsComposerMenuOpen))
+            _sidebarReturn = null;
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveTerminal) or nameof(MainWindowViewModel.IsTerminalOpen)
             or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
             CancelManualDrawerFocus();
