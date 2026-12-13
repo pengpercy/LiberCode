@@ -1854,6 +1854,11 @@ if (only == "native-push-ahead")
     ChatControlChecks.NativePushAhead();
     return 0;
 }
+if (only == "native-default-publication")
+{
+    ChatControlChecks.NativeDefaultPublication();
+    return 0;
+}
 if (only == "native-commit-behind")
 {
     ChatControlChecks.NativeCommitBehind();
