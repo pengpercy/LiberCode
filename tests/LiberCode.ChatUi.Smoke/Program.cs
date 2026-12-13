@@ -224,6 +224,11 @@ if (only == "native-worktree-branch-aliases")
     ChatControlChecks.NativeWorktreeBranchAliases();
     return 0;
 }
+if (only == "native-git-read-lanes")
+{
+    ChatControlChecks.NativeGitReadLanes();
+    return 0;
+}
 if (only == "native-live-branch-picker-refresh")
 {
     ChatControlChecks.LiveBranchPickerRefresh();

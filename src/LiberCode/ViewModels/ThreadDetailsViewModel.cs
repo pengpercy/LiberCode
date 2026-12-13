@@ -325,37 +325,39 @@ public sealed partial class MainWindowViewModel
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
+            Task<T> Read<T>(Func<CancellationToken, Task<T>> start) => GitDetailsReadLane.Background.RunAsync(start, timeout.Token);
+
+            var branch = await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct));
             if (string.IsNullOrWhiteSpace(branch))
             {
                 Dispatcher.UIThread.Post(() => TryPublishThreadDetailsGitAvailability(version, false));
                 return;
             }
 
-            var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
-            var diffs = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
+            var branches = await Read(ct => _gitWorkspace.ListLocalBranchesAsync(root, ct));
+            var diffs = await Read(ct => _gitWorkspace.GetWorkspaceFileDiffsAsync(root, ct));
             var detached = branch == "HEAD";
             // Do not scan the entire ref inventory on ordinary branch refresh.
             // Only detached presentation needs the exact checkout observation.
-            var observed = detached ? await _gitWorkspace.ReadRefStatusPollAsync(root, timeout.Token) : null;
+            var observed = detached ? await Read(ct => _gitWorkspace.ReadRefStatusPollAsync(root, ct)) : null;
             if (detached && observed?.Snapshot.HeadRef is not null) return;
-            var trackingBranch = detached ? null : await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var trackingBranch = detached ? null : await Read(ct => _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, ct));
             var defaultDelta = !detached && trackingBranch is null
-                ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, ct)) : null;
             var repositoryDefault = trackingBranch is { Ahead: not null, Behind: not null }
-                ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, ct)) : null;
             var cleanAhead = diffs.Count == 0 &&
-                await _gitWorkspace.IsCleanAheadForPushAsync(root, branch, trackingBranch, timeout.Token);
+                await Read(ct => _gitWorkspace.IsCleanAheadForPushAsync(root, branch, trackingBranch, ct));
             // Reuse the branch observation needed by the PR lookup, without
             // waiting for a hosting request before exposing the local action.
             var synced = trackingBranch is { Ahead: 0, Behind: 0 };
-            var shipping = synced ? await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token) : null;
-            var defaultPublication = await GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, trackingBranch, timeout.Token);
+            var shipping = synced ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
+            var defaultPublication = await Read(ct => GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, trackingBranch, ct));
             var missingCounts = diffs.Any(d => d.LineCountsUnavailable);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
-            if (recoverRename is not null && await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token) != branch) return;
-            var canUpdateWorktree = !detached && await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
+            if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
+            var canUpdateWorktree = !detached && await Read(ct => IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, ct));
 
             Dispatcher.UIThread.Post(() =>
             {
@@ -374,7 +376,7 @@ public sealed partial class MainWindowViewModel
             });
 
             if (detached) return;
-            if (!synced) shipping = await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token);
+            if (!synced) shipping = await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct));
             if (shipping is not { CanLookUpBranchPullRequest: true })
             {
                 Dispatcher.UIThread.Post(() =>
@@ -393,11 +395,11 @@ public sealed partial class MainWindowViewModel
                     shipping.DefaultBranch, prs, timeout.Token) is { } mergedTip)
             {
                 var exactTip = string.Equals(mergedTip, shipping.Tip, StringComparison.OrdinalIgnoreCase);
-                if (exactTip || await _gitWorkspace.IsPastShippingTipAsync(root, mergedTip, shipping.Tip, timeout.Token))
+                if (exactTip || await Read(ct => _gitWorkspace.IsPastShippingTipAsync(root, mergedTip, shipping.Tip, ct)))
                 {
                     // The provider response was asynchronous. Never use it for another
                     // branch, default, or upstream snapshot after the observed refs changed.
-                    if (shipping == await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token))
+                    if (shipping == await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)))
                     {
                         shippingLabel = DescribeShipping(shipping, exactTip);
                         isExactMergedTip = exactTip;
@@ -406,10 +408,10 @@ public sealed partial class MainWindowViewModel
             }
             SyncedDraftScope? offer = null;
             if (repository is not null && prs.Count == 0 && shipping is not null && shipping.Tracking == trackingBranch &&
-                await _gitWorkspace.ObserveSyncedDraftAsync(root, shipping, timeout.Token) is { } clean &&
+                await Read(ct => _gitWorkspace.ObserveSyncedDraftAsync(root, shipping, ct)) is { } clean &&
                 await _inspectorGitHub.MatchesBranchFetchRepositoryAsync(root, shipping.Remote, repository, timeout.Token))
                 offer = new(root, repository, shipping, clean);
-            if (shipping != await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token)) return;
+            if (shipping != await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct))) return;
             Dispatcher.UIThread.Post(() =>
             {
                 if (version != _detailsRefreshVersion || pickerVersion != _detailsBranchPickerVersion || DetailsBranchName != branch)
@@ -448,24 +450,26 @@ public sealed partial class MainWindowViewModel
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
+            Task<T> Read<T>(Func<CancellationToken, Task<T>> start) => GitDetailsReadLane.Picker.RunAsync(start, timeout.Token);
+
+            var branch = await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct));
             if (string.IsNullOrWhiteSpace(branch)) return;
-            var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
-            var remoteBranches = await _gitWorkspace.ListRemoteSwitchBranchesAsync(root, timeout.Token);
-            var occupancy = await ReadDetailsLocalBranchOccupancyAsync(root, branch, timeout.Token);
-            var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var branches = await Read(ct => _gitWorkspace.ListLocalBranchesAsync(root, ct));
+            var remoteBranches = await Read(ct => _gitWorkspace.ListRemoteSwitchBranchesAsync(root, ct));
+            var occupancy = await Read(ct => ReadDetailsLocalBranchOccupancyAsync(root, branch, ct));
+            var upstream = await Read(ct => _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, ct));
             var defaultDelta = upstream is null
-                ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, ct)) : null;
             var repositoryDefault = upstream is { Ahead: not null, Behind: not null }
-                ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, ct)) : null;
             var behindWithLocalChanges = upstream?.Behind > 0 &&
-                (await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token)).Count > 0;
-            var cleanAhead = await _gitWorkspace.IsCleanAheadForPushAsync(root, branch, upstream, timeout.Token);
+                (await Read(ct => _gitWorkspace.GetWorkspaceFileDiffsAsync(root, ct))).Count > 0;
+            var cleanAhead = await Read(ct => _gitWorkspace.IsCleanAheadForPushAsync(root, branch, upstream, ct));
             var shipping = upstream is { Ahead: 0, Behind: 0 }
-                ? await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token) : null;
-            var defaultPublication = await GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, upstream, timeout.Token);
-            if (recoverRename is not null && await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token) != branch) return;
-            var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
+                ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
+            var defaultPublication = await Read(ct => GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, upstream, ct));
+            if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
+            var canUpdateWorktree = await Read(ct => IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, ct));
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
             {
@@ -484,7 +488,8 @@ public sealed partial class MainWindowViewModel
                     ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
                 if (defaultDelta is not { AheadOfDefaultCount: > 0 } || !OwnsPicker()) return;
                 using var read = CancellationTokenSource.CreateLinkedTokenSource(dismissed, _hostLifetime.Token);
-                if (await _gitWorkspace.GetRecordedBranchTotalsAsync(root, branch, defaultDelta, read.Token) is { } totals &&
+                if (await GitDetailsReadLane.Picker.RunAsync(ct =>
+                    _gitWorkspace.GetRecordedBranchTotalsAsync(root, branch, defaultDelta, ct), read.Token) is { } totals &&
                     !read.IsCancellationRequested && OwnsPicker())
                     DetailsRecordedBranchTotals = string.Format(System.Globalization.CultureInfo.CurrentCulture,
                         GitPublicationText("已提交 · 对比 {0} · +{1:N0} -{2:N0}", "Committed vs {0} · +{1:N0} -{2:N0}"),
