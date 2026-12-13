@@ -18,6 +18,8 @@ using System.Collections.ObjectModel;
 
 namespace LiberCode.Views;
 
+internal sealed record PalettePicker(bool SwitchConversation, ProjectOption? Project = null);
+
 internal sealed record WorkspacePaletteItem(string Label, string Category, string Keywords, string? Shortcut,
     Action Execute, Func<bool>? Available = null, string? Detail = null, int Kind = 0,
     DateTimeOffset? LastActivity = null, bool IsPinned = false, bool IsSettled = false)
@@ -25,7 +27,7 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     internal string BranchTerm { get; init; } = "";
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
-    internal bool OpensProjectPicker { get; init; }
+    internal PalettePicker? OpensPicker { get; init; }
     internal bool RestorePreviousFocus { get; init; }
     internal bool CanRun => Available?.Invoke() != false;
 }
@@ -37,11 +39,12 @@ internal sealed class WorkspaceCommandPalette : Window
     private readonly MainWindowViewModel _workspace;
     private readonly IReadOnlyList<PaletteThreadPick> _threadPicks;
     private ThreadSearchQuery _displayQuery = new("");
-    private string? _parentQuery;
+    private readonly Stack<(PalettePicker? Picker, string Query)> _parents = new();
+    private PalettePicker? _picker;
     private CancellationTokenSource? _messageSearch;
     private string _renderedQuery = "";
     private readonly Button _back = new() { Content = UiText.T("返回"), Classes = { "ghost" }, IsVisible = false };
-    private readonly TextBlock _heading = new() { FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _heading = new() { TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _query = new() { Name = "PaletteSearchBox", Classes = { "compact" }, Height = 36, MaxLength = 200 };
     private readonly ListBox _items = new() { Name = "PaletteResults", Background = Brushes.Transparent };
     private readonly TextBlock _status = new() { Classes = { "muted" }, FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -145,18 +148,27 @@ internal sealed class WorkspaceCommandPalette : Window
         _messageSearch = null;
         var selected = _items.SelectedItem as WorkspacePaletteItem;
         _renderedQuery = _query.Text ?? "";
-        var list = _parentQuery is null
-            ? RankQueryCore(_catalog, WorkspaceResults(), _renderedQuery, out _displayQuery, _threadPicks)
-            : ProjectChoices();
-        var searchBodies = _parentQuery is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
+        var list = _picker switch
+        {
+            null => RankQueryCore(_catalog, WorkspaceResults(), _renderedQuery, out _displayQuery, _threadPicks),
+            { Project: { } project } => ThreadChoices(project),
+            { } picker => ProjectChoices(picker.SwitchConversation)
+        };
+        var searchBodies = _picker is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
         var rows = searchBodies ? new ObservableCollection<WorkspacePaletteItem>(list) : null;
         _items.ItemsSource = rows is null ? list : rows;
         var index = Array.IndexOf(list, selected);
         _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
-        var help = UiText.T(_parentQuery is null ? "使用方向键浏览，Enter 执行，Esc 关闭。" : "按数字快捷键或 Enter 选择项目，Esc 返回。");
+        var help = UiText.T(_picker switch
+        {
+            null => "使用方向键浏览，Enter 执行，Esc 关闭。",
+            { Project: not null } => "按 Enter 切换会话，Esc 返回。",
+            _ => "按数字快捷键或 Enter 选择项目，Esc 返回。"
+        });
         AutomationProperties.SetHelpText(_query, help);
         _status.Text = list.Length != 0 ? help :
-            UiText.T(rows is null ? "未找到匹配的命令。" : "正在搜索会话消息…");
+            UiText.T(_picker?.Project is not null ? "未找到匹配的会话。" :
+                rows is null ? "未找到匹配的命令。" : "正在搜索会话消息…");
         if (rows is not null)
         {
             _messageSearch = new CancellationTokenSource();
@@ -177,7 +189,7 @@ internal sealed class WorkspaceCommandPalette : Window
                 var candidates = _workspace.PaletteThreads().Where(thread => !listed.Contains(thread.ThreadId)).ToArray();
                 var matches = await Task.Run(() => query.RankPaletteMessages(candidates, token), token);
                 if (token.IsCancellationRequested || _messageSearch != source || !IsVisible ||
-                    _parentQuery is not null || _query.Text != text) return;
+                    _picker is not null || _query.Text != text) return;
 
                 // Append rather than replacing the list under a keyboard selection.
                 var current = _workspace.PaletteThreads().ToDictionary(thread => thread.ThreadId, StringComparer.Ordinal);
@@ -200,35 +212,72 @@ internal sealed class WorkspaceCommandPalette : Window
         }
     }
 
-    private WorkspacePaletteItem[] ProjectChoices()
+    private WorkspacePaletteItem[] ProjectChoices(bool switchConversation)
     {
         _displayQuery = new ThreadSearchQuery(_renderedQuery);
-        // Keep the existing pinned/manual picker order. Number after filtering, not by catalog index.
+        var visible = switchConversation
+            ? _workspace.PaletteThreads().Select(thread => thread.ProjectId).ToHashSet(StringComparer.Ordinal) : null;
+        // Preserve pinned/manual order and number only the filtered projects.
         return _workspace.NewThreadProjectOptions.Where(project => !project.IsArchived && !project.IsRemote &&
-                _displayQuery.ScorePaletteTerm(project.Name) >= 0)
-            .Select((project, index) => new WorkspacePaletteItem(project.Name,
-                ThreadSearchQuery.ProjectSearchPathTerm(project.Location), "",
-                index < 9 ? _workspace.ShortcutModifier + (index + 1) : null,
-                () => _workspace.OpenPaletteDraft(project), () => _workspace.CanOpenPaletteDraft(project), Kind: 2))
-            .ToArray();
+                (visible is null || visible.Contains(project.Id)) && _displayQuery.ScorePaletteTerm(project.Name) >= 0)
+            .Select((project, index) =>
+            {
+                var path = ThreadSearchQuery.ProjectSearchPathTerm(project.Location);
+                var key = index < 9 ? _workspace.ShortcutModifier + (index + 1) : null;
+                if (!switchConversation)
+                    return new WorkspacePaletteItem(project.Name, path, "", key,
+                        () => _workspace.OpenPaletteDraft(project), () => _workspace.CanOpenPaletteDraft(project), Kind: 2);
+                return new WorkspacePaletteItem(project.Name, path, "", key, static () => { },
+                    () => _workspace.IsPaletteProject(project) && _workspace.PaletteThreads().Any(t => t.ProjectId == project.Id),
+                    Kind: 2) { OpensPicker = new(SwitchConversation: true, Project: project) };
+            }).ToArray();
+    }
+
+    private WorkspacePaletteItem[] ThreadChoices(ProjectOption project)
+    {
+        _displayQuery = new ThreadSearchQuery(_renderedQuery);
+        if (!_workspace.IsPaletteProject(project)) return [];
+        var items = _workspace.PaletteThreads().Where(t => t.ProjectId == project.Id).Select(thread =>
+        {
+            var branch = _workspace.PaletteBranchTerm(thread);
+            return new WorkspacePaletteItem(thread.Title, UiText.T("会话"), "", null,
+                () => _ = _workspace.OpenPaletteProjectThreadAsync(project, thread),
+                () => _workspace.IsPaletteProject(project) && ReferenceEquals(_workspace.FindPaletteThread(thread.ThreadId), thread),
+                Detail: branch, Kind: 1, LastActivity: thread.LastActivityAt,
+                IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
+            { ThreadId = thread.ThreadId, BranchTerm = branch };
+        });
+        return RankItems(items, _displayQuery);
     }
 
     private void GoBack()
     {
-        if (_parentQuery is not { } parent) return;
-        _parentQuery = null;
-        ShowQuery(parent);
+        if (Composing || !_parents.TryPop(out var parent)) return;
+        _picker = parent.Picker;
+        ShowQuery(parent.Query);
     }
 
     private void ShowQuery(string value)
     {
-        _back.IsVisible = _parentQuery is not null;
-        _heading.Text = _parentQuery is null ? Title : UiText.T("在项目中新建会话…");
-        _query.PlaceholderText = UiText.T(_parentQuery is null ? "搜索命令…" : "搜索本地项目…");
-        AutomationProperties.SetName(_query, UiText.T(_parentQuery is null ? "搜索命令" : "选择项目"));
+        _back.IsVisible = _picker is not null;
+        _heading.Text = _picker switch
+        {
+            null => Title,
+            { Project: { } project } => project.Name,
+            { SwitchConversation: true } => UiText.T("按项目切换会话…"),
+            _ => UiText.T("在项目中新建会话…")
+        };
+        _query.PlaceholderText = UiText.T(_picker switch
+        {
+            null => "搜索命令…",
+            { Project: not null } => "搜索此项目的会话…",
+            _ => "搜索本地项目…"
+        });
+        AutomationProperties.SetName(_query, UiText.T(_picker is null ? "搜索命令" :
+            _picker.Project is null ? "选择项目" : "搜索会话"));
         _query.Text = value;
         _query.Focus();
-        _query.CaretIndex = value.Length;
+        _query.SelectionStart = _query.SelectionEnd = _query.CaretIndex = value.Length;
         Refresh();
     }
 
@@ -328,19 +377,20 @@ internal sealed class WorkspaceCommandPalette : Window
         }
     }
 
+    private bool Composing => _query.GetVisualDescendants().OfType<TextPresenter>()
+        .Any(presenter => presenter.PreeditText is { Length: > 0 });
+
     private void HandlePaletteKeys(object? sender, KeyEventArgs e)
     {
-        if (e.Key is Key.ImeProcessed or Key.DeadCharProcessed ||
-            _query.IsKeyboardFocusWithin && _query.GetVisualDescendants().OfType<TextPresenter>()
-                .Any(presenter => presenter.PreeditText is { Length: > 0 })) return;
-        if (_parentQuery is not null && e.KeyModifiers == _primary && e.Key is >= Key.D1 and <= Key.D9 &&
+        if (e.Key is Key.ImeProcessed or Key.DeadCharProcessed || Composing) return;
+        if (_picker is { Project: null } && e.KeyModifiers == _primary && e.Key is >= Key.D1 and <= Key.D9 &&
             (_query.IsKeyboardFocusWithin || _items.IsKeyboardFocusWithin))
         {
             e.Handled = true;
             var index = e.Key - Key.D1;
             if (index < _items.ItemCount) Choose(_items.Items[index] as WorkspacePaletteItem);
         }
-        else if (_parentQuery is not null && e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        else if (_picker is not null && e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             e.Handled = true;
             GoBack();
@@ -378,10 +428,12 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private void Choose(WorkspacePaletteItem? item)
     {
-        if (item?.CanRun != true || _renderedQuery != (_query.Text ?? "")) return;
-        if (item.OpensProjectPicker)
+        if (Composing || _renderedQuery != (_query.Text ?? "") || item?.CanRun != true ||
+            !_items.Items.Cast<object>().Any(current => ReferenceEquals(current, item))) return;
+        if (item.OpensPicker is { } next)
         {
-            _parentQuery = _renderedQuery;
+            _parents.Push((_picker, _renderedQuery));
+            _picker = next;
             ShowQuery("");
         }
         else Close(item);
@@ -398,7 +450,10 @@ internal sealed class WorkspaceCommandPalette : Window
         Add("搜索会话", "会话", ws.OpenSearchCommand, "search find threads conversations", ws.SearchShortcut);
         Add("新建会话", "会话", ws.OpenConversationStartCommand, "new conversation thread", ws.ShortcutModifier + "N");
         commands.Add(new(UiText.T("在项目中新建会话…"), UiText.T("会话"), "在项目中新建会话 new thread in project new conversation in",
-            null, static () => { }, () => ws.NewThreadProjectOptions.Any(ws.CanOpenPaletteDraft)) { OpensProjectPicker = true });
+            null, static () => { }, () => ws.NewThreadProjectOptions.Any(ws.CanOpenPaletteDraft)) { OpensPicker = new(SwitchConversation: false) });
+        commands.Add(new(UiText.T("按项目切换会话…"), UiText.T("会话"), "按项目切换会话 switch thread by project switch conversation",
+            null, static () => { }, ws.HasSwitchablePaletteThreads)
+            { OpensPicker = new(SwitchConversation: true) });
         Add("在会话中查找", "会话", ws.OpenThreadFindCommand, "find current message", ws.ShortcutModifier + "F",
             () => ws.ActiveThread is not null);
         Add("会话详情", "显示", ws.ToggleThreadDetailsCommand, "inspect thread details", available: () => ws.ActiveThread is not null);

@@ -29,9 +29,20 @@ public sealed partial class MainWindowViewModel
         catch (System.Data.Common.DbException) { return []; }
     }
 
-    private async Task<bool> OpenPaletteDestinationAsync(string id, ThreadRecord? expected = null)
+    internal bool HasSwitchablePaletteThreads() => PaletteThreads().Any(t => t.ProjectId != ScratchProjectId);
+
+    internal bool IsPaletteProject(ProjectOption project) =>
+        !project.IsArchived && !project.IsRemote && Projects.Contains(project) && NewThreadProjectOptions.Contains(project);
+
+    internal Task<bool> OpenPaletteProjectThreadAsync(ProjectOption project, ThreadRecord thread) =>
+        OpenPaletteDestinationAsync(thread.ThreadId, thread, project);
+
+    private async Task<bool> OpenPaletteDestinationAsync(string id, ThreadRecord? expected = null, ProjectOption? project = null)
     {
+        // A project picker owns a concrete checkout as well as a concrete thread.
+        // Revalidate both before and after any pending editor save.
         ThreadRecord? Resolve() => FindPaletteThread(id) is { } current &&
+            (project is null || current.ProjectId == project.Id && IsPaletteProject(project)) &&
             (expected is null || ReferenceEquals(expected, current)) ? current : null;
 
         if (Resolve() is null) return false;

@@ -962,6 +962,11 @@ if (only == "native-palette-messages")
     ChatControlChecks.NativePaletteMessages();
     return 0;
 }
+if (only == "native-palette-project-threads")
+{
+    ChatControlChecks.NativePaletteProjectThreads();
+    return 0;
+}
 if (only == "native-palette-new-thread")
 {
     ChatControlChecks.NativePaletteNewThread();
