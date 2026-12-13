@@ -732,6 +732,11 @@ if (only == "native-hide-successful-tools")
     ChatControlChecks.NativeHideSuccessfulTools();
     return 0;
 }
+if (only == "native-stream-without-completion")
+{
+    ChatControlChecks.NativeStreamWithoutCompletion();
+    return 0;
+}
 if (only == "native-codex-live-compaction")
 {
     ChatControlChecks.NativeCodexLiveCompaction();

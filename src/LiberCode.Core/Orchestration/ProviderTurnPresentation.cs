@@ -5,6 +5,11 @@ namespace LiberCode.Core.Orchestration;
 /// <summary>Projects provider and local completion states without inserting status text into the assistant transcript.</summary>
 public static class ProviderTurnPresentation
 {
+    public static string? Label(TurnExecutionInfo execution) => execution is
+        { Status: ThreadStatus.Failed, Started: true, ProviderCompletedAt: null, ProviderStreamEndedEarly: true }
+            ? "提供方未返回完成状态。"
+            : Label(execution.Status, execution.Started, execution.ProviderCompletedAt is not null);
+
     public static string? Label(ThreadStatus status, bool providerStarted, bool providerCompleted = false,
         bool isSettling = false) => status switch
     {

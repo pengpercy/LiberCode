@@ -1,7 +1,10 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
@@ -55,6 +58,8 @@ internal static partial class ChatControlChecks
                 vm.ComposerText = "Ordinary offline turn.";
                 Pump(70);
                 Click(window, composer.FindControl<Button>("PrimarySendButton")!);
+                // Send and Stop share a seat. Leave the old hover before the long sequence of activity updates.
+                window.MouseMove(new Point(window.ClientSize.Width / 2, 80));
                 WaitFor(() => vm.IsActiveThreadRunning && Thinking() == 1, "the active Codex turn reaches Thinking");
                 var turn = vm.ActiveTurns.Single();
                 driver.Advance();
@@ -85,9 +90,35 @@ internal static partial class ChatControlChecks
                     "a third compaction can own the slot after the actual tool finishes");
                 var stop = composer.GetVisualDescendants().OfType<Button>()
                     .Single(button => ReferenceEquals(button.Command, vm.StopPreviewTurnCommand));
-                WaitFor(() => stop.IsEffectivelyVisible && stop.IsEffectivelyEnabled && stop.CommandParameter is ComposerStopTarget,
-                    "Stop is bound to the live run");
-                Click(window, stop);
+                Point? aimed = null;
+                bool OwnsPointer()
+                {
+                    if (!stop.IsEffectivelyVisible || !stop.IsEffectivelyEnabled || stop.CommandParameter is not ComposerStopTarget ||
+                        stop.Bounds.Width <= 0 || stop.Bounds.Height <= 0) return false;
+                    var point = Center(stop, window);
+                    if (aimed != point)
+                    {
+                        aimed = point;
+                        window.MouseMove(point);
+                        return false; // Wait for hover layout before deciding whether the point is still ours.
+                    }
+                    return window.InputHitTest(point) is Visual hit && (hit == stop || stop.IsVisualAncestorOf(hit));
+                }
+                try { WaitFor(OwnsPointer, "Stop is bound to the live run and owns the pointer after hover"); }
+                catch
+                {
+                    var hit = window.InputHitTest(Center(stop, window)) as Visual;
+                    var path = hit is null ? "none" : string.Join(" > ", hit.GetVisualAncestors().Prepend(hit)
+                        .Select(v => v.GetType().Name + "#" + (v as Control)?.Name + ":" + v.Bounds));
+                    Console.Error.WriteLine($"Stop bounds={stop.Bounds} aimed={aimed} hit={path}");
+                    throw;
+                }
+                var press = Center(stop, window);
+                Require(aimed == press && window.InputHitTest(press) is Visual target &&
+                    (target == stop || stop.IsVisualAncestorOf(target)), "Stop owns the point immediately before mouse down");
+                window.MouseDown(press, MouseButton.Left);
+                window.MouseUp(press, MouseButton.Left);
+                Pump(110);
                 WaitFor(() => !vm.IsActiveThreadRunning && store.GetThread(thread.ThreadId)!.Turns.Count == 1,
                     "the synthetic run stops without a compaction completion");
                 Pump(200);
