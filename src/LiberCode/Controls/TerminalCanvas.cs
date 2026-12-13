@@ -561,7 +561,12 @@ public sealed class TerminalCanvas : Control
             ? mods.HasFlag(KeyModifiers.Meta)
             : mods.HasFlag(KeyModifiers.Control) && mods.HasFlag(KeyModifiers.Shift);
 
-        if (cmdOrCtrlShift && e.Key == Key.C)
+        // On a non-Latin layout the physical C key may report only a
+        // translated letter. Keep logical shortcuts, AltGr and IME separate.
+        var translatedCopy = !OperatingSystem.IsMacOS() && mods == (KeyModifiers.Control | KeyModifiers.Shift) &&
+            e.PhysicalKey == PhysicalKey.C && e.Key == Key.None && e.KeySymbol is { Length: 1 } symbol &&
+            !char.IsAscii(symbol[0]) && char.IsLetter(symbol[0]);
+        if (cmdOrCtrlShift && e.Key == Key.C || translatedCopy)
         {
             _ = CopySelectionAsync();
             e.Handled = true;

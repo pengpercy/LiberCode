@@ -387,6 +387,11 @@ if (only == "native-cancel-large-plain-paste")
     ChatControlChecks.NativeCancelLargePlainPaste();
     return 0;
 }
+if (only == "native-terminal-physical-copy")
+{
+    ChatControlChecks.NativeTerminalPhysicalCopy();
+    return 0;
+}
 if (only == "native-interrupted-paste")
 {
     ChatControlChecks.NativeInterruptedPaste();

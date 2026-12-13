@@ -1757,7 +1757,7 @@ c17e6214d7a1ddc4	apps/web/src/terminal/ghostty/keyCodes.test.ts	7	gap_confirmed	
 70802aaedb3d7c12	apps/web/src/terminal/ghostty/keyCodes.test.ts	31	gap_confirmed	-	系统文字输入与上游 Shift 已消耗位判定不同。
 9a496554d35707e1	apps/web/src/terminal/ghostty/keyCodes.test.ts	41	gap_confirmed	-	无 Kitty 基础字符映射和协商。
 c30c9e774b931f61	apps/web/src/terminal/ghostty/surface.test.ts	272	partial_verified	-	源码映射 Ctrl+A 和普通导航，未离线模拟完整表面事件。
-66a80dc176557f05	apps/web/src/terminal/ghostty/surface.test.ts	291	gap_confirmed	-	没有非拉丁键盘通过物理 C 键触发复制。
+66a80dc176557f05	apps/web/src/terminal/ghostty/surface.test.ts	291	verified	ChatControlChecks.NativeTerminalPhysicalCopy	Linux 原生终端用 Ctrl+Shift 和物理 C 对俄语字母 С 的默认映射复制实际拖选文本，不向终端输入；验证普通 Ctrl+C 及 AltGr、IME 和无选区行为。合成按键及内存剪贴板，非实机键盘验证。
 c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	partial_verified	-	无选区复制保护和原始 Ctrl+C 实现；无 Ctrl+Insert 相同路由。
 7ace228df3188f15	apps/web/src/terminal/ghostty/surface.test.ts	318	partial_verified	-	源码 Mac Cmd+C 受选区保护，未直接触发测试。
 370802611ff46727	apps/web/src/terminal/ghostty/surface.test.ts	326	gap_confirmed	-	无 Kitty 仅报告已拥有按键释放的机制。
