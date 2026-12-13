@@ -48,7 +48,7 @@ public sealed partial class MainWindowViewModel
                 resolved, owner.Checkout, [owner.Checkout], _hostLifetime.Token);
             if (identity is null || navigation != _inspectorOpenFileRequest || !OwnerRemains()) return;
             await OpenFileInRightPanelCoreAsync(new InlineFileReference(Path.GetFileName(resolved), resolved,
-                link.Line.ToString(CultureInfo.InvariantCulture), "", "", link.Column), OwnerRemains);
+                link.Line?.ToString(CultureInfo.InvariantCulture), "", "", link.Column), OwnerRemains);
         }
         catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Data.Common.DbException)
