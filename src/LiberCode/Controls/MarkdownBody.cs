@@ -369,6 +369,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedLineCount = lines.Length;
         var threadLiteralLines = OpenChatLinksExternally && Turn is not null && maskedSource.Contains("t3-thread://", StringComparison.Ordinal)
             ? NativeThreadLinks.LiteralLines(lines) : null;
+        IReadOnlyDictionary<int, Disclosure>? disclosures = null;
         for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
             var line = lines[lineIndex].Trim();
@@ -395,10 +396,10 @@ public sealed partial class MarkdownBody : ContentControl
                 body.Children.Add(card);
             }
             else if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
-                     TryReadDisclosure(lines, lineIndex, out var summary, out var disclosure, out var afterDisclosure))
+                     (disclosures ??= ReadDisclosures(maskedSource)).TryGetValue(lineIndex, out var disclosure))
             {
-                body.Children.Add(BuildDisclosure(summary, disclosure));
-                lineIndex = afterDisclosure;
+                body.Children.Add(BuildDisclosure(disclosure.Summary, source[disclosure.Body]));
+                lineIndex = disclosure.NextLine;
             }
             else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
             {

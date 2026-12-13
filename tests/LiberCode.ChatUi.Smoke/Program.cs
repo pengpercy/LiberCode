@@ -84,6 +84,11 @@ if (only == "native-composer-third-enter")
     ChatControlChecks.NativeComposerThirdEnter();
     return 0;
 }
+if (only == "native-markdown-split-disclosure")
+{
+    ChatControlChecks.NativeMarkdownSplitDisclosure();
+    return 0;
+}
 if (only == "native-markdown-disclosure")
 {
     ChatControlChecks.NativeMarkdownDisclosure();

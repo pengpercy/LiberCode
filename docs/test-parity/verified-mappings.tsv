@@ -3999,7 +3999,7 @@ c1c52cc1c700ec81	packages/client-runtime/src/state/assets.test.ts	271	partial_ve
 4c00bdd88cc62207	packages/client-runtime/src/state/assets.test.ts	365	gap_confirmed	-	Native relative local image paths do not establish signed remote resolver or remint/revision contract.
 b86dbe5cf1324744	apps/desktop/src/preview/PreviewAssetUrl.test.ts	9	partial_verified	-	Native display redacts full sensitive path/query; no same-origin token-segment-only normalization.
 5b73ad79295b7074	apps/desktop/src/preview/PreviewAssetUrl.test.ts	51	gap_confirmed	-	Native display redacts full sensitive path/query; no same-origin token-segment-only normalization.
-2279b29928b582fe	apps/mobile/src/lib/markdownDetails.test.ts	7	gap_confirmed	-	No HTML details fold in native chat Markdown.
+2279b29928b582fe	apps/mobile/src/lib/markdownDetails.test.ts	7	verified	native-markdown-split-disclosure; MarkdownDisclosureTests	Linux 原生 Markdown 识别完整分行的顶层 details 与 summary，保留冻结前文、正文、后文及 0/15/87 原始位置。默认折叠，点击展开、Enter 收放；不含未闭合流式折叠或移动端实机。
 7dc287b9c80ba668	apps/mobile/src/lib/markdownDetails.test.ts	23	partial_verified	-	Native fenced and inline literal handling; no streaming fold or source offset.
 fed7be7b1332af94	apps/mobile/src/lib/markdownDetails.test.ts	36	gap_confirmed	-	No stream-open detail fold.
 fbb85b74e6269ff0	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	17	partial_verified	-	Native distinguishes file/path metadata, not source rewrite.
