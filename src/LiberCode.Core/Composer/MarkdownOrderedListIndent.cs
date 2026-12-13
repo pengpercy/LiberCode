@@ -134,6 +134,41 @@ public static class MarkdownOrderedListIndent
     private static string NextNumber(int number, int width) =>
         Math.Min(number + 1, MaxNumber).ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
 
+    /// <summary>Join ordinary prose after a single blank line to the last top-level numbered item.</summary>
+    public static MarkdownOrderedIndentEdit? JoinParagraphAtCaret(string text, int caret)
+    {
+        if (caret < 2 || caret >= text.Length || !Rune.TryGetRuneAt(text, caret, out var first) ||
+            !Rune.IsLetterOrDigit(first)) return null;
+        var gap = caret;
+        for (var i = 0; i < 2; i++)
+        {
+            if (gap == 0 || text[gap - 1] is not ('\r' or '\n')) return null;
+            if (text[--gap] == '\n' && gap > 0 && text[gap - 1] == '\r') gap--;
+        }
+
+        var start = LineStart(text, gap);
+        var line = text.AsSpan(start, gap - start);
+        if (Parse(line) is not { Indent: 0 } item || item.ContentColumn != item.Content ||
+            IsTask(line[item.Content..]) || Parse(line[item.Content..], forExit: true) is not null ||
+            line[item.Content] is '>' or '#' or '<' or '~' or '`' ||
+            line.EndsWith("  ") || line[^1] == '\\' || MarkdownCodeIndentation.IsLiteralCodeLine(text, start))
+            return null;
+
+        var end = LineEnd(text, caret);
+        var paragraph = text.AsSpan(caret, end - caret);
+        if (Parse(paragraph, forExit: true) is not null || paragraph.Contains('|') ||
+            paragraph.Length is >= 2 and <= 10 && paragraph[^1] is '.' or ')' &&
+            !paragraph[..^1].ContainsAnyExceptInRange('0', '9')) return null;
+        if (end < text.Length)
+        {
+            // A setext heading is not a paragraph. Leave all subsequent lines untouched.
+            var next = end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+            var underline = text.AsSpan(next, LineEnd(text, next) - next).Trim();
+            if (!underline.IsEmpty && (underline.Trim('=').IsEmpty || underline.Trim('-').IsEmpty)) return null;
+        }
+        return new(gap, caret, "", gap);
+    }
+
     /// <summary>Split the current item, updating only subsequent siblings in this list.</summary>
     public static MarkdownOrderedIndentEdit? ContinueAtCaret(string text, int caret, string defaultNewLine)
     {

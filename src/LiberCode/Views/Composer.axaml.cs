@@ -157,8 +157,11 @@ public partial class Composer : UserControl
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
 
-        if (!workspace.IsComposerMenuOpen && args.Key == Key.Back && args.KeyModifiers == KeyModifiers.None &&
-            TryExitCodeFence())
+        if (!workspace.IsComposerMenuOpen && args.Key == Key.Back &&
+            (args.KeyModifiers == KeyModifiers.None && TryExitCodeFence() ||
+             (args.KeyModifiers == KeyModifiers.None ||
+              args.KeyModifiers == (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)) &&
+             TryJoinOrderedParagraph()))
         {
             args.Handled = true;
             return;

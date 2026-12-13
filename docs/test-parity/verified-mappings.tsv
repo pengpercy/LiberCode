@@ -1256,7 +1256,7 @@ a9c2a2bb776be4f1	apps/web/src/components/ui/toast.browser.test.tsx	16	partial_ve
 69e2e21203395586	apps/web/src/components/ui/tooltip.browser.test.tsx	90	partial_verified	WorkspaceSidebar.axaml.cs; ThreadHoverCard.cs	原生已有父级会话悬停卡和嵌套动作提示；不具备网页共享提供器所有权或跳过退出的事件验证。
 ef7ad80f78ef9342	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	6	verified	native-workflow-conflict	两真实原生窗口间的定义变更：干净编辑器跟随，脏稿留存并阻止覆盖，自己的保存不报冲突。真实 SQLite 原子比较拒绝旧写入；不执行工作流。
 d9919cafc1dfe1a8	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	29	gap_confirmed	-	以保存按钮为入口，缺少对应工作流编辑器快捷键。
-9e6df343442fd6af	apps/web/src/composer-block-shortcuts.test.ts	94	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
+9e6df343442fd6af	apps/web/src/composer-block-shortcuts.test.ts	94	verified	native-composer-ordered-join; MarkdownOrderedJoinTests	真实 Linux Composer 在 1. a 后仅隔一空行的 b 段首按 Backspace 和 Ctrl+Backspace 均得到 1. ab，光标停在 b 前，各自一次撤销可恢复。仅编辑本机纯文本草稿，不改后续编号、不发送或排队；不涵盖其他富文本结构。
 7e45172b6e3baddb	apps/web/src/composer-block-shortcuts.test.ts	102	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 0f7e3596da24242d	apps/web/src/composer-block-shortcuts.test.ts	116	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 1a05b5001f271973	apps/web/src/composer-block-shortcuts.test.ts	127	partial_verified	native-composer-block-literal	原生保留输入字面文本与位置，不发送；不是网页快捷块转换。

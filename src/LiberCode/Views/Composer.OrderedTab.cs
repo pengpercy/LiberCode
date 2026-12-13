@@ -5,6 +5,16 @@ namespace LiberCode.Views;
 
 public partial class Composer
 {
+    private bool TryJoinOrderedParagraph()
+    {
+        if (!HasCollapsedMessageCaret || !CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
+            text.Length > ComposerSubmissionValidator.ProviderTurnLimit ||
+            MarkdownOrderedListIndent.JoinParagraphAtCaret(text, MessageInput.CaretIndex) is not { } edit)
+            return false;
+        ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.Caret, edit.Caret);
+        return true;
+    }
+
     private bool TryShiftComposerListChild(bool outdent)
     {
         if (!CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
