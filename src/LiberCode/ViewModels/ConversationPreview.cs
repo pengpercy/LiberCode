@@ -449,6 +449,16 @@ public sealed partial class MainWindowViewModel
         ProviderResumeRefusal? resumeRefusal = null;
         var providerRequestTooLarge = false;
         DelegatedTaskRecord[] restartNoticeTasks = [];
+
+        void RequireOriginalResumeVisit()
+        {
+            // Leaving the composer revokes an empty Continue, not the interrupted
+            // turn. Use the same unsent refusal as a late native authorization
+            // check so no failed placeholder can replace the last valid anchor.
+            if (manualResume is { } intent && (intent.DraftVisit != _composerDraftVisit || ActiveThread?.ThreadId != id))
+                throw new NativeResumeRefusedException(ProviderResumeRefusal.CodexManualAuthorizationChanged);
+        }
+
         try
         {
             _preparingProviderExecutions[id] = selection;
@@ -458,6 +468,7 @@ public sealed partial class MainWindowViewModel
             var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token, submission.SuppressAutomaticWorkspaceRestore);
             model.SetLivePauseLabel(null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+            RequireOriginalResumeVisit();
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             model.SetMessageAttachments(attachments);
@@ -511,6 +522,7 @@ public sealed partial class MainWindowViewModel
                     : (submission.Text, null, null, null, false);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
+            RequireOriginalResumeVisit();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
             if (externallyTriggeredSchedule && submission.ConfirmUnattendedAdmission?.Invoke() != true)
                 throw new InvalidOperationException(UiText.T("自动触发任务未获准继续，未发送消息。"));
@@ -810,6 +822,7 @@ public sealed partial class MainWindowViewModel
                     throw new InvalidOperationException("提供方凭据在准备期间已更改，未发送消息。请重试。");
             }
             token.ThrowIfCancellationRequested();
+            RequireOriginalResumeVisit();
             // Live stdio/ACP alone is not proof that the provider accepts guidance.
             // Pi only opts in for a scoped compact command on a verified native session.
             if (manualResume is null && explicitClaudeCompaction is null &&

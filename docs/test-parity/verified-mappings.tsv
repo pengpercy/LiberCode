@@ -832,7 +832,7 @@ bff645312cc88a21	apps/web/src/components/chat/useComposerAttachmentIntake.browse
 0f42166ce6899f67	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	212	partial_verified	ComposerAttachment.cs; ComposerViewModel.cs	原生按快照内容去重，未等价并行压缩时的预览和状态队列。
 f7090f94c93d9da1	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	292	gap_confirmed	-	原生超限显示错误，无网页路径回退及特定 WebP 压缩。
 e2b450a8c112f78f	apps/web/src/components/chat/useComposerContextImport.browser.test.tsx	63	partial_verified	ComposerAttachmentImport.cs; Composer.ContextClipboard.cs	原生防止迟到附件及粘贴串会话，未实现网页跨环境标记删除撤销及注释恢复矩阵。
-db55fcaa1399b796	apps/web/src/components/chat/useComposerResume.browser.test.tsx	75	gap_confirmed	-	原生独立恢复每会话草稿模型，但无切换会话后仍按原始模型手动续跑的入口。
+db55fcaa1399b796	apps/web/src/components/chat/useComposerResume.browser.test.tsx	75	partial_verified	native-resume-visit-cancel	离开原会话撤销尚未发出的续跑，不新增失败空轮、不触碰新会话草稿，返回后可再次显式续接原中断轮。未覆盖 web 的跨切换后台继续。
 e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。
 d42fbb0b5ec16ac4	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	139	verified	ChatControlChecks.NativeQueuedModelPick	队列编辑快捷键打开该条自己的模型选项，点击 Cursor 模型、取消及保存均不改普通草稿或会话，离线验证无发送。
 15262ba5d4276647	apps/web/src/components/chat/useComposerStash.browser.test.tsx	77	verified	composer; ChatControlChecks.T3QueuedComposerEditStash	原生已聚焦队列编辑 Ctrl/Cmd+S 将精确文本一次移入暂存并结束编辑；真实 SQLite 失败时回滚，不改变其他草稿或发送。

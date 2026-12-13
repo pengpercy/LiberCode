@@ -1149,6 +1149,11 @@ if (only == "native-empty-enter-resume")
     ChatControlChecks.NativeCodexResumeAfterConfirmedStop(viaEnter: true);
     return 0;
 }
+if (only == "native-resume-visit-cancel")
+{
+    ChatControlChecks.NativeCodexResumeAfterConfirmedStop(switchDuringPreparation: true);
+    return 0;
+}
 if (only == "native-codex-resume-after-confirmed-stop")
 {
     ChatControlChecks.NativeCodexResumeAfterConfirmedStop();

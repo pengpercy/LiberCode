@@ -17,13 +17,13 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCodexResumeAfterConfirmedStop(bool viaEnter = false)
+    internal static void NativeCodexResumeAfterConfirmedStop(bool viaEnter = false, bool switchDuringPreparation = false)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/bin/false")) return;
-        Exercise(false, viaEnter);
-        Exercise(true, viaEnter);
+        if (!switchDuringPreparation) Exercise(false, viaEnter, false);
+        Exercise(true, viaEnter, switchDuringPreparation);
 
-        static void Exercise(bool exactReceipt, bool viaEnter)
+        static void Exercise(bool exactReceipt, bool viaEnter, bool switchDuringPreparation)
         {
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
             const string prompt = "Work already delivered to the original turn";
@@ -38,6 +38,20 @@ internal static partial class ChatControlChecks
                 var selection = new ModelSelection("resume-after-stop", driver.Kind, "fixture-model", "");
                 store.WriteSetting("project.location:resume-after-stop", root.FullName);
                 var thread = store.CreateThread("resume-after-stop", "Fixture", "Confirmed Codex Stop", selection);
+                const string otherDraft = "Never send this second conversation's draft";
+                ThreadRecord? other = null;
+                var models = new List<ModelDescriptor> { new(selection.ModelId, "Fixture model", driver.Kind, [], "") };
+                if (switchDuringPreparation)
+                {
+                    // Use the normal local directory check behind the maintenance gate.
+                    // No managed checkout, restoration, setup action or real provider.
+                    var checkout = root.CreateSubdirectory("local").FullName;
+                    store.WriteThreadUiStates([new(thread.ThreadId,
+                        new ThreadUiState(false, false, false, null, true, null, "fixture", checkout))]);
+                    other = store.CreateThread(thread.ProjectId, thread.ProjectName, "Other draft", selection with { ModelId = "other-model" });
+                    models.Add(new(other.Selection.ModelId, "Other model", driver.Kind, [], ""));
+                    store.WriteComposerDraft(other.ThreadId, otherDraft);
+                }
                 var vm = workspace = new MainWindowViewModel(store);
                 typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
                 var router = (ProviderRouter)typeof(MainWindowViewModel).GetField("_providerRouter", hidden)!.GetValue(vm)!;
@@ -47,7 +61,7 @@ internal static partial class ChatControlChecks
                 typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.Providers))!.SetValue(vm, new ProviderInstanceInfo[]
                 {
                     new(selection.InstanceId, driver.Kind, "Offline Codex", "", true, true,
-                        [new(selection.ModelId, "Fixture model", driver.Kind, [], "")],
+                        models,
                         new ProviderConfiguration(BinaryPath: "/bin/false", HomePath: root.FullName))
                 });
                 vm.ActiveThread = null;
@@ -105,6 +119,44 @@ internal static partial class ChatControlChecks
                 var evidence = typeof(TurnExecutionInfo).GetProperty("CodexUserStoppedNativeTurnId");
                 Require(Equals(evidence?.GetValue(original.Execution), ResumeAfterExplicitStopFixture.NativeTurn),
                     "the exact native Stop receipt, not the generic status, survives SQLite");
+                if (other is not null)
+                {
+                    // Unlike the browser, leaving this native composer revokes the
+                    // original authorization. It must not create a failed user turn.
+                    var gate = (SemaphoreSlim)typeof(MainWindowViewModel).GetField("_worktreeMaintenance", hidden)!.GetValue(vm)!;
+                    Require(gate.Wait(0), "the temporary checkout is initially idle");
+                    try
+                    {
+                        Click(window, resume);
+                        Require(vm.ContinueNativeCodexConversationCommand.IsRunning && vm.IsActiveThreadRunning &&
+                            vm.ActiveThread?.ThreadId == thread.ThreadId && driver.Requests.Count == 1,
+                            "the real Continue click waits on its checkout before provider dispatch");
+                        vm.SelectThreadCommand.Execute(other);
+                        Await(() => vm.ActiveThread?.ThreadId == other.ThreadId && vm.SelectedModel?.Id == other.Selection.ModelId &&
+                            editor.Text == otherDraft, "the shared composer now shows the other model and its own draft");
+                        Require(vm.ContinueNativeCodexConversationCommand.IsRunning && driver.Requests.Count == 1,
+                            "the original click is still pending when the new draft is mounted");
+                    }
+                    finally { gate.Release(); }
+                    Await(() => !vm.ContinueNativeCodexConversationCommand.IsRunning, "the original preparation settled");
+                    Require(driver.Requests.Count == 1 && vm.ActiveThread?.ThreadId == other.ThreadId &&
+                        vm.SelectedModel?.Id == other.Selection.ModelId && vm.ComposerText == otherDraft && editor.Text == otherDraft &&
+                        store.GetThread(other.ThreadId)!.Turns.Count == 0 && store.ReadComposerDraft(other.ThreadId) == otherDraft &&
+                        store.ReadComposerQueue().Count == 0, "neither thread reached the driver again or consumed the second draft");
+                    var held = store.GetThread(thread.ThreadId)!.Turns;
+                    Require(held[0].TurnId == original.TurnId && held[0].Execution?.ApplicationRunId == original.Execution?.ApplicationRunId &&
+                        held[0].Execution?.CodexUserStoppedNativeTurnId == ResumeAfterExplicitStopFixture.NativeTurn,
+                        "the original durable stop receipt still exists");
+                    var phantom = held.Count == 2 && held[1].UserMessage.Length == 0 &&
+                        held[1].Execution is { Started: false, Status: ThreadStatus.Failed };
+                    Require(held.Count == 1, $"Revoked Continue: turns={held.Count}, phantom={phantom}, requests={driver.Requests.Count}.");
+                    vm.SelectThreadCommand.Execute(thread);
+                    Await(() => vm.ActiveThread?.ThreadId == thread.ThreadId && vm.SelectedModel?.Id == selection.ModelId &&
+                        resume.IsEffectivelyVisible && resume.IsEffectivelyEnabled && editor.Text is null or "",
+                        "returning restores the original model and Continue control without sending");
+                    Pump(120);
+                    Require(driver.Requests.Count == 1, "navigation alone cannot restart a stopped turn");
+                }
                 if (viaEnter)
                 {
                     // Frozen ChatView.browser.test.tsx:431. Only a truly empty, explicit
@@ -156,6 +208,13 @@ internal static partial class ChatControlChecks
                     history[0].UserMessage == prompt && history[0].Execution?.Status == ThreadStatus.Interrupted &&
                     history[1].UserMessage.Length == 0 && reopened.ReadComposerQueue().Count == 0,
                     "an empty same-owner request reuses the original anchor without replaying the message");
+                if (other is not null)
+                {
+                    var peer = reopened.GetThread(other.ThreadId)!;
+                    Require(history[1].Execution?.Status == ThreadStatus.Completed && peer.Selection == other.Selection &&
+                        peer.Turns.Count == 0 && reopened.ReadComposerDraft(other.ThreadId) == otherDraft,
+                        "the second deliberate click settled only the stopped conversation, leaving its neighbor intact");
+                }
                 if (viaEnter)
                 {
                     Require(history[1].Execution?.Status == ThreadStatus.Completed && resume.IsEffectivelyVisible,
