@@ -10,7 +10,7 @@ public sealed partial class MainWindowViewModel
     internal async Task CreateDetailsSelectedCommitAsync(Func<GitSelectedCommitPlan, Task<GitSelectedCommitPlan?>> select,
         Func<bool> viewIsCurrent)
     {
-        if (_detailsPublicationPending || IsStaticPreview || CurrentProject is not { IsRemote: false } project ||
+        if (DetailsPublicationBlocked || IsStaticPreview || CurrentProject is not { IsRemote: false } project ||
             !viewIsCurrent()) return;
         var root = InspectorWorkingDirectory;
         var thread = ActiveThread?.ThreadId;

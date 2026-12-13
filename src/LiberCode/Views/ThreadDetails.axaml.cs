@@ -131,6 +131,27 @@ public partial class ThreadDetails : UserControl
         finally { button.IsEnabled = true; }
     }
 
+    private async void RenameLocalBranchClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } ||
+            DataContext is not MainWindowViewModel { CanRenameDetailsLocalBranch: true } workspace ||
+            BranchDropdownButton.Flyout is not Flyout { IsOpen: true } flyout ||
+            PublicationOwner() is not { } owner || !BranchDropdownButton.IsEnabled) return;
+        var target = workspace.DetailsBranchSearch;
+        flyout.Hide();
+        BranchDropdownButton.IsEnabled = false;
+        try
+        {
+            await workspace.RenameDetailsLocalBranchAsync(target,
+                (oldName, newName) => PreviewDialog.ConfirmAsync(owner,
+                    MainWindowViewModel.GitPublicationText("重命名当前本地分支？", "Rename the current local branch?"),
+                    MainWindowViewModel.GitPublicationText("重命名", "Rename"), $"{oldName} → {newName}", defaultAccept: false),
+                () => owner.IsVisible && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace) &&
+                    ReferenceEquals(PublicationOwner(), owner));
+        }
+        finally { BranchDropdownButton.IsEnabled = true; }
+    }
+
     private void SelectBranchClick(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { Content: string branch, IsEffectivelyEnabled: true } ||

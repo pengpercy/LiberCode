@@ -137,11 +137,13 @@ public sealed partial class MainWindowViewModel
 
     internal bool DetailsOfferDraftPreview => _syncedDraft is { Clean: true } draft &&
         draft.Snapshot.Branch == DetailsBranchName && CurrentDetailsBranchPullRequest is null;
-    public bool DetailsCanPush => !DetailsBranchBehindUpstream && _syncedDraft is null;
+    public bool DetailsCanPush => DetailsPublicationReady && !DetailsBranchBehindUpstream && _syncedDraft is null;
     private GitDefaultPublication? _defaultPublication;
-    public bool DetailsCanInvokePrimaryPublication => DetailsOfferLocalCommit ||
-        !DetailsBranchBehindUpstream && (_defaultPublication is null || _defaultPublication.HasChanges == true);
-    public string? DetailsPushDisabledReason => DetailsCanPush ? null : DetailsBranchBehindUpstream ? GitPublicationText(
+    public bool DetailsCanInvokePrimaryPublication => DetailsPublicationReady && (DetailsOfferLocalCommit ||
+        !DetailsBranchBehindUpstream && (_defaultPublication is null || _defaultPublication.HasChanges == true));
+    public string? DetailsPushDisabledReason => DetailsCanPush ? null : !DetailsPublicationReady ?
+        GitPublicationText("请先重新打开分支列表，确认当前分支。", "Reopen the branch picker to verify the current branch.") :
+        DetailsBranchBehindUpstream ? GitPublicationText(
         "分支落后于上游。推送前请先拉取或变基。", "Branch is behind upstream. Pull or rebase before pushing.") :
         GitPublicationText("没有可推送的本地提交。", "No local commits to push.");
     public string DetailsPrimaryPublicationLabel => DetailsOfferDraftPreview ? UiText.T("预览拉取请求草稿") :
@@ -247,6 +249,7 @@ public sealed partial class MainWindowViewModel
             ? null : InspectorWorkingDirectory;
         if (ProjectWorkspace.PathComparer.Equals(_detailsGitFeedbackCheckout, checkout)) return;
         _detailsGitFeedbackCheckout = checkout;
+        if (_pendingRenameCheckouts.Count != 0) NotifyRenameReadiness();
         // Never show branch actions or PRs from the previous repository while
         // a different checkout is loading, even before its refresh is queued.
         _detailsRefreshVersion++;
@@ -277,6 +280,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        _renameRecovery = CaptureRenameRecovery(root) is { } recover ? new(version, recover) : null;
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         _ = Task.Run(() => LoadThreadDetailsGitAndPrAsync(root, version, worktreeBranches));
     }
@@ -316,6 +320,7 @@ public sealed partial class MainWindowViewModel
     private async Task LoadThreadDetailsGitAndPrAsync(string root, int version,
         IReadOnlyList<KeyValuePair<string, ThreadUiState>> worktreeBranches)
     {
+        var recoverRename = _renameRecovery is { } held && held.Version == version ? held.Release : null;
         var pickerVersion = Volatile.Read(ref _detailsBranchPickerVersion);
         try
         {
@@ -349,6 +354,7 @@ public sealed partial class MainWindowViewModel
             var missingCounts = diffs.Any(d => d.LineCountsUnavailable);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
+            if (recoverRename is not null && await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token) != branch) return;
             var canUpdateWorktree = !detached && await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
 
             Dispatcher.UIThread.Post(() =>
@@ -361,6 +367,7 @@ public sealed partial class MainWindowViewModel
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta, repositoryDefault);
                     ApplyDetailsPublicationActions(trackingBranch, diffs.Count > 0, cleanAhead, defaultPublication);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
+                    recoverRename?.Invoke(branch);
                 }
                 DetailsAddedLabel = missingCounts ? UiText.T("统计不全") : $"+{added:N0}";
                 DetailsRemovedLabel = missingCounts ? "" : $"-{removed:N0}";
@@ -435,6 +442,7 @@ public sealed partial class MainWindowViewModel
         ShowDetailsLocalBranchOccupancy();
         SetDetailsRemoteBranches(null, []);
         var detailsVersion = _detailsRefreshVersion;
+        var recoverRename = CaptureRenameRecovery(root);
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
@@ -456,6 +464,7 @@ public sealed partial class MainWindowViewModel
             var shipping = upstream is { Ahead: 0, Behind: 0 }
                 ? await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token) : null;
             var defaultPublication = await GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, upstream, timeout.Token);
+            if (recoverRename is not null && await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token) != branch) return;
             var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
@@ -463,6 +472,7 @@ public sealed partial class MainWindowViewModel
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta, repositoryDefault);
                 ApplyDetailsPublicationActions(upstream, behindWithLocalChanges, cleanAhead, defaultPublication);
+                recoverRename?.Invoke(branch);
                 SetDetailsRemoteBranches(root, remoteBranches);
                 ShowDetailsLocalBranchOccupancy(root, occupancy);
 
@@ -863,7 +873,7 @@ public sealed partial class MainWindowViewModel
     internal async Task PublishDetailsAsync(bool includeCommit, Func<GitQuickPublicationPlan, Task<bool>> confirm,
         Func<bool> viewIsCurrent)
     {
-        if (_detailsPublicationPending || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
+        if (DetailsPublicationBlocked || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
             !viewIsCurrent() || !Directory.Exists(InspectorWorkingDirectory)) return;
         var checkout = InspectorWorkingDirectory;
         var checkoutThread = ActiveThread?.ThreadId;
@@ -942,7 +952,7 @@ public sealed partial class MainWindowViewModel
     internal async Task ContinueDetailsPublicationAsync(bool pullRequest, Func<GitQuickPublicationReceipt, Task<bool>> reviewPush,
         Func<GitPullRequestReview, Task<bool>> reviewPullRequest, Func<bool> viewIsCurrent)
     {
-        if (_detailsPublicationPending || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
+        if (DetailsPublicationBlocked || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
             !viewIsCurrent() || !Directory.Exists(InspectorWorkingDirectory)) return;
         var checkout = InspectorWorkingDirectory;
         var checkoutThread = ActiveThread?.ThreadId;
