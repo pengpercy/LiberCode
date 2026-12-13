@@ -196,7 +196,7 @@ public sealed class NativeUnixPtyBrokerTests
         }
     }
 
-    private static async Task<BrokerFixture> BuildBrokerAsync()
+    internal static async Task<BrokerFixture> BuildBrokerAsync()
     {
         var root = Directory.CreateTempSubdirectory("libercode-native-broker-");
         try
@@ -226,7 +226,7 @@ public sealed class NativeUnixPtyBrokerTests
         }
     }
 
-    private sealed class BrokerFixture(DirectoryInfo root, string cwd, string broker) : IDisposable
+    internal sealed class BrokerFixture(DirectoryInfo root, string cwd, string broker) : IDisposable
     {
         public string Broker => broker;
         public string WorkingDirectory => cwd;
@@ -243,7 +243,7 @@ public sealed class NativeUnixPtyBrokerTests
         public void Dispose() => root.Delete(recursive: true);
     }
 
-    private sealed class LinuxNativeBrokerFactAttribute : FactAttribute
+    internal sealed class LinuxNativeBrokerFactAttribute : FactAttribute
     {
         public LinuxNativeBrokerFactAttribute()
         {

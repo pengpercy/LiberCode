@@ -74,8 +74,7 @@ public sealed class InteractivePtySession : IDisposable
             }
             if (customLaunch is null && OperatingSystem.IsMacOS())
             {
-                var nativeStart = MacPtyTransport.CreateLoginStartInfo(WorkingDirectory);
-                ApplyTerminalEnvironment(nativeStart, cols, rows);
+                var nativeStart = MacPtyTransport.CreateLoginStartInfo(WorkingDirectory, cols, rows);
                 _native = MacPtyTransport.Start(nativeStart, cols, rows);
                 Kind = InteractiveTerminalKind.MacPty;
                 Completion = ObserveNativeExitAsync(_native, _cts.Token);
@@ -251,6 +250,13 @@ public sealed class InteractivePtySession : IDisposable
 
     internal static void ApplyTerminalEnvironment(ProcessStartInfo psi, int cols, int rows)
     {
+        ApplyTerminalDefaults(psi, cols, rows);
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LANG")))
+            psi.Environment["LANG"] = "en_US.UTF-8";
+    }
+
+    internal static void ApplyTerminalDefaults(ProcessStartInfo psi, int cols, int rows)
+    {
         AppImageChildEnvironment.StripInherited(psi.Environment, OperatingSystem.IsLinux());
         // This PTY is independent of whichever multiplexer launched the GUI.
         // Keep ordinary user configuration, but do not claim an unrelated session.
@@ -262,8 +268,6 @@ public sealed class InteractivePtySession : IDisposable
         psi.Environment["PROMPT_EOL_MARK"] = "";
         psi.Environment["COLUMNS"] = cols.ToString();
         psi.Environment["LINES"] = rows.ToString();
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LANG")))
-            psi.Environment["LANG"] = "en_US.UTF-8";
     }
 
     public void Resize(int cols, int rows)
