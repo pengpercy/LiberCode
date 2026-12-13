@@ -65,13 +65,13 @@ public sealed partial class MainWindowViewModel
 
         internal ChatTurnRecord Settle(string prompt, string transcript, ModelSelection selection,
             IReadOnlyList<TurnActivityItem> activities, IReadOnlyList<MessageAttachment> attachments,
-            TurnExecutionInfo execution, TurnWorkLog workLog, TurnReplyReference? replyTo)
+            TurnExecutionInfo execution, TurnWorkLog workLog, TurnReplyReference? replyTo, ReviewSubmissionSnapshot? reviews)
         {
             // Capture and retire the same phase while no detached Stop CAS can
             // interleave; a possibly sent but unacknowledged prompt stays fenced.
             lock (_sync)
                 return persistence.AppendProviderStartupTurn(_current, prompt, transcript, selection, activities,
-                    attachments, execution, workLog, replyTo);
+                    attachments, execution, workLog, replyTo, reviews);
         }
 
         internal CodexStartupBoundary Gate => new(

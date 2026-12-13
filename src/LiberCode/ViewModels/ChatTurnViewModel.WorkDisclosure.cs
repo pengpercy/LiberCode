@@ -1,3 +1,5 @@
+using LiberCode.Contracts;
+
 namespace LiberCode.ViewModels;
 
 public sealed partial class ChatTurnViewModel
@@ -27,8 +29,38 @@ public sealed partial class ChatTurnViewModel
         CancelWorkPreparation();
     }
 
-    internal void EnsureWorkExpandedForNavigation()
+    private bool _hideSuccessfulTools;
+    private string? _revealedActivityId;
+
+    internal bool HideSuccessfulTools
     {
+        get => _hideSuccessfulTools;
+        set
+        {
+            if (_hideSuccessfulTools == value) return;
+            _hideSuccessfulTools = value;
+            _revealedActivityId = null;
+            RebuildWorkRows(ProgressMessages);
+        }
+    }
+
+    private bool HideTool(TurnActivityItem item) =>
+        _hideSuccessfulTools && item.Id != _revealedActivityId &&
+        item is
+        {
+            Lifecycle: TurnActivityLifecycle.Completed,
+            Kind: ActivityKind.Command or ActivityKind.FileEdit or ActivityKind.ReadOrSearch or ActivityKind.Search or ActivityKind.Tool,
+            CommandExitCode: null or 0, GeneratedImage: null, GeneratedImageSourceKey: null, Plan: null
+        };
+
+    internal void EnsureWorkExpandedForNavigation(string activityId)
+    {
+        // A citation can reveal its own target without changing the device preference.
+        if (_hideSuccessfulTools && _revealedActivityId != activityId)
+        {
+            _revealedActivityId = activityId;
+            RebuildWorkRows(ProgressMessages);
+        }
         IsWorkExpanded = true;
         if (IsPreparingWorkRows) FinishInteractiveWorkExpansion(_workPreparationRevision);
     }

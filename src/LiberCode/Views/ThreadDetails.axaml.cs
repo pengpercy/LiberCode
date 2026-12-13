@@ -13,13 +13,30 @@ namespace LiberCode.Views;
 public partial class ThreadDetails : UserControl
 {
     private long _remoteEditorPathFlyoutVisit;
+    private MainWindowViewModel.RemoteEditorAuthority? _remoteEditorPathOwner;
     private long _branchCreationFlyoutVisit;
 
     public ThreadDetails()
     {
         InitializeComponent();
-        if (RemoteEditorPathButton.Flyout is { } remotePathFlyout)
-            remotePathFlyout.Opened += (_, _) => _remoteEditorPathFlyoutVisit++;
+        if (RemoteEditorPathButton.Flyout is Flyout remotePathFlyout)
+            remotePathFlyout.Opened += (_, _) =>
+            {
+                _remoteEditorPathFlyoutVisit++;
+                var workspace = DataContext as MainWindowViewModel;
+                if (remotePathFlyout.Content is StackPanel { Children: [TextBox path, ComboBox choices, Button, TextBlock feedback] })
+                {
+                    // The native flyout reuses its controls between visits. Keep
+                    // unfinished input only for the exact same registered owner.
+                    if (workspace?.OwnsRemoteFileEditor(_remoteEditorPathOwner) != true)
+                    {
+                        path.Text = "";
+                        choices.SelectedIndex = 0;
+                    }
+                    feedback.IsVisible = false;
+                }
+                _remoteEditorPathOwner = workspace?.CaptureRemoteFileEditor();
+            };
         if (EditorDropdownButton.Flyout is { } editorFlyout)
             editorFlyout.Opened += (_, _) =>
             {
@@ -79,7 +96,7 @@ public partial class ThreadDetails : UserControl
             path.Text == requested && choices.SelectedItem is ComboBoxItem { Content: string current } && current == editor;
         try
         {
-            var opened = await workspace.TryOpenBoundRemoteEditorPathAsync(editor, requested, StillOwnsView);
+            var opened = await workspace.TryOpenBoundRemoteEditorPathAsync(_remoteEditorPathOwner, editor, requested, StillOwnsView);
             if (!StillOwnsView()) return;
             if (opened) flyout.Hide();
             else feedback.IsVisible = true;
@@ -117,10 +134,21 @@ public partial class ThreadDetails : UserControl
         BranchDropdownButton.Flyout?.Hide();
     }
 
-    private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args) =>
-        await PublishGitAsync(includeCommit: true);
+    private async void RunGitCommitAndPushClick(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is not MainWindowViewModel workspace) return;
+        if (workspace.DetailsOfferDraftPreview)
+            await PreviewPullRequestDraftAsync(workspace, requireSyncedOffer: true);
+        else if (workspace.DetailsOfferLocalCommit)
+            await ReviewSelectedCommitAsync();
+        else
+            await PublishGitAsync(includeCommit: !workspace.DetailsOfferPushOnly);
+    }
 
-    private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args)
+    private async void RunSelectedCommitClick(object? sender, RoutedEventArgs args) =>
+        await ReviewSelectedCommitAsync();
+
+    private async Task ReviewSelectedCommitAsync()
     {
         if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
         GitActionsDropdownButton.Flyout?.Hide();
@@ -144,7 +172,8 @@ public partial class ThreadDetails : UserControl
 
     private async Task PublishGitAsync(bool includeCommit)
     {
-        if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
+        if (DataContext is not MainWindowViewModel workspace || workspace.DetailsBranchBehindUpstream ||
+            !includeCommit && !workspace.DetailsCanPush || PublicationOwner() is not { } owner) return;
         var reviewOpened = false;
         await workspace.PublishDetailsAsync(includeCommit, plan =>
             {
@@ -158,18 +187,24 @@ public partial class ThreadDetails : UserControl
     private async void RunGitResumeClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(false);
     private async void RunGitPullRequestDraftPreviewClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { IsEnabled: true } button || DataContext is not MainWindowViewModel workspace ||
-            PublicationOwner() is not { } owner) return;
+        if (sender is Button { IsEnabled: true } && DataContext is MainWindowViewModel workspace)
+            await PreviewPullRequestDraftAsync(workspace, requireSyncedOffer: false);
+    }
+
+    private bool _previewingDraft;
+    private async Task PreviewPullRequestDraftAsync(MainWindowViewModel workspace, bool requireSyncedOffer)
+    {
+        if (_previewingDraft || PublicationOwner() is not { } owner) return;
         GitActionsDropdownButton.Flyout?.Hide();
-        button.IsEnabled = false;
+        _previewingDraft = true;
         try
         {
             bool ViewMatches() => owner.IsVisible && ReferenceEquals(PublicationOwner(), owner) &&
                 ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible;
-            var draft = await workspace.ReadDetailsPullRequestDraftPreviewAsync(ViewMatches);
+            var draft = await workspace.ReadDetailsPullRequestDraftPreviewAsync(ViewMatches, requireSyncedOffer);
             if (draft is not null && ViewMatches()) await PreviewDialog.ShowLocalPullRequestDraftAsync(owner, draft);
         }
-        finally { button.IsEnabled = true; }
+        finally { _previewingDraft = false; }
     }
 
     private async void RunGitPullRequestClick(object? sender, RoutedEventArgs args) => await ContinueGitPublicationAsync(true);

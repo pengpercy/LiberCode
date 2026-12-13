@@ -132,7 +132,7 @@ public sealed partial class MainWindowViewModel
         // The eventual adapter will feed these same transitions from provider events.
         // The sample stages are isolated by thread ID so switching conversations during a run is safe.
         ReplaceSidebarThread(thread with { Status = ThreadStatus.Running, Turns = [.. thread.Turns, turn] });
-        var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot) { IsLive = true };
+        var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot) { IsLive = true, HideSuccessfulTools = Settings.HideSuccessfulTools };
         _turnModels[turn.TurnId] = model;
         if (ActiveThread?.ThreadId == thread.ThreadId)
             AppendActiveTimelineModel(model);
@@ -397,7 +397,8 @@ public sealed partial class MainWindowViewModel
             { ScheduledPrompt = submission.ScheduledPrompt }, ReplyTo: submission.ReplyTo);
         var model = new ChatTurnViewModel(turn, ComposerAttachmentRoot)
         {
-            IsLive = true, ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
+            IsLive = true, HideSuccessfulTools = Settings.HideSuccessfulTools,
+            ExpectsAttachments = submission.Attachments.Count > 0, ConversationProviders = Providers
         };
         model.BeginActivityClock();
         var startupProvider = Providers.FirstOrDefault(candidate =>
@@ -448,6 +449,16 @@ public sealed partial class MainWindowViewModel
         ProviderResumeRefusal? resumeRefusal = null;
         var providerRequestTooLarge = false;
         DelegatedTaskRecord[] restartNoticeTasks = [];
+
+        void RequireOriginalResumeVisit()
+        {
+            // Leaving the composer revokes an empty Continue, not the interrupted
+            // turn. Use the same unsent refusal as a late native authorization
+            // check so no failed placeholder can replace the last valid anchor.
+            if (manualResume is { } intent && (intent.DraftVisit != _composerDraftVisit || ActiveThread?.ThreadId != id))
+                throw new NativeResumeRefusedException(ProviderResumeRefusal.CodexManualAuthorizationChanged);
+        }
+
         try
         {
             _preparingProviderExecutions[id] = selection;
@@ -457,6 +468,7 @@ public sealed partial class MainWindowViewModel
             var preparedWorkspace = await RestoreWorktreeBeforeTurnAsync(thread, token, submission.SuppressAutomaticWorkspaceRestore);
             model.SetLivePauseLabel(null);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+            RequireOriginalResumeVisit();
             attachments = await PersistComposerAttachmentsAsync(submission, token);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             model.SetMessageAttachments(attachments);
@@ -510,6 +522,7 @@ public sealed partial class MainWindowViewModel
                     : (submission.Text, null, null, null, false);
             if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
             token.ThrowIfCancellationRequested();
+            RequireOriginalResumeVisit();
             var admission = RequireExecutionRoute(thread, selection, currentRoute.Route);
             if (externallyTriggeredSchedule && submission.ConfirmUnattendedAdmission?.Invoke() != true)
                 throw new InvalidOperationException(UiText.T("自动触发任务未获准继续，未发送消息。"));
@@ -630,7 +643,9 @@ public sealed partial class MainWindowViewModel
                     CurrentSelection() != selection || ActiveThread is not { } foreground ||
                     foreground.RuntimeMode != captured.Anchor.RuntimeMode ||
                     foreground.InteractionMode != captured.Anchor.InteractionMode ||
-                    _engine.GetThread(id) is not { } latest || ReadManualResumeAnchor(latest, selection) != captured.Anchor ||
+                    captured.RequiredStop is not null && !IsEmptyResumeEditor() ||
+                    _engine.GetThread(id) is not { } latest ||
+                    ReadManualResumeAnchor(latest, selection, captured.RequiredStop) != captured.Anchor ||
                     captured.Anchor.SessionScope != scope || !string.Equals(credentials, _providerSecrets.Read(provider.InstanceId), StringComparison.Ordinal))
                     return false;
                 try
@@ -807,6 +822,7 @@ public sealed partial class MainWindowViewModel
                     throw new InvalidOperationException("提供方凭据在准备期间已更改，未发送消息。请重试。");
             }
             token.ThrowIfCancellationRequested();
+            RequireOriginalResumeVisit();
             // Live stdio/ACP alone is not proof that the provider accepts guidance.
             // Pi only opts in for a scoped compact command on a verified native session.
             if (manualResume is null && explicitClaudeCompaction is null &&
@@ -1187,8 +1203,9 @@ public sealed partial class MainWindowViewModel
                         break;
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
-                        model.ObserveLiveProviderOutput("正在执行工具…");
                         CaptureActivity(evt);
+                        if (selection.Driver == ProviderDriverKind.Muse && preparedWorkspace.Host is null)
+                            model.ObserveRecordedEdit(toolActivities, evt, directory);
                         break;
                 }
                 RefreshSideConversationPresentation(id);
@@ -1429,7 +1446,10 @@ public sealed partial class MainWindowViewModel
             // reply or separate it from the queue/delivery receipt transaction.
             settlementWrite = TurnSettlementWrite.PersistAsync(() =>
                 startupOwner is { } owned ? owned.Settle(prompt, transcript,
-                    selection, savedActivities, attachments, execution, workLog, submission.ReplyTo) :
+                    selection, savedActivities, attachments, execution, workLog, submission.ReplyTo, submission.ReviewSnapshot) :
+                submission.ReviewSnapshot is { } reviews && PersistentEngine is { } local
+                    ? local.AppendReviewedTurn(id, prompt, transcript, selection, savedActivities,
+                        attachments, execution, workLog, submission.ReplyTo, reviews) :
                 _engine.AppendTurn(id, prompt, transcript, selection, savedActivities,
                     attachments: attachments, execution: execution, workLog: workLog, replyTo: submission.ReplyTo),
                 providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
@@ -1472,9 +1492,12 @@ public sealed partial class MainWindowViewModel
         checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
             ? persisted.ClaudeChecklistReplaces : null);
         model.Complete(finished);
+        LoadSentReviews(id, finished, model);
         model.HistoricalAgents = HistoricalTurnAgents(id, finished);
         _turnModels.Remove(turn.TurnId);
         _turnModels[finished.TurnId] = model;
+        if (finished.Execution is { Status: ThreadStatus.Completed } && providerClock.ProviderCompleted)
+            NoteBackgroundCompletion(id);
         if (Threads.FirstOrDefault(item => item.ThreadId == id) is { } latest)
             ReplaceSidebarThread(latest with
             {
@@ -1496,6 +1519,12 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
+            // Only the Codex adapter's own correlated contextCompaction projection.
+            // An arbitrary tool called context_compaction is still a normal tool.
+            var compaction = selection.Driver == ProviderDriverKind.Codex &&
+                evt is { Activity: ActivityKind.Tool, ToolName: "context_compaction", ToolDisplayName: "压缩上下文" } &&
+                evt.ActivityId?.StartsWith("codex-compaction:", StringComparison.Ordinal) == true;
+            if (!compaction) model.ObserveLiveProviderOutput("正在执行工具…");
             var kind = evt.Activity ?? ToolActivityProjection.Classify(evt.ToolName);
             var changedFiles = TimelineToolOutput.RetainChangedFiles(evt.ChangedFiles);
             var title = changedFiles?.FirstOrDefault() ??
@@ -1512,8 +1541,13 @@ public sealed partial class MainWindowViewModel
             {
                 CommandExitCode = completed && kind == ActivityKind.Command ? evt.CommandExitCode : null,
             };
-            if (toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed))
-                model.SetLiveActivities(activities);
+            var previousCount = activities.Count;
+            if (!toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed)) return;
+            // The projection keeps the first local row ID across duplicate starts and
+            // completion. Remember that ID for display only, not in persisted history.
+            if (compaction && activities.Count > previousCount) model.RegisterLiveCompaction(incoming.Id);
+            model.SetLiveActivities(activities);
+            if (compaction) model.ResumeAfterCompactionEvent();
         }
     }
 

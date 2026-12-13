@@ -7,12 +7,14 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
 
+internal sealed class UnreadableProjectSettingsException() : IOException(UiText.T("无法读取项目设置，未保存更改。")) { }
+
 public sealed partial class MainWindowViewModel
 {
     private readonly Dictionary<(string Project, string? Thread, string Action, string? ProjectRun), (TerminalTab Terminal, bool StopOnSettle)>
         _projectActionTerminals = [];
     private readonly Dictionary<TerminalTab, (ProjectActionRoute Route, ProjectAction Action)> _activeLifecycleActions = [];
-    public IReadOnlyList<ProjectOption> AvailableProjects => Projects.Where(project => !project.IsArchived)
+    public IReadOnlyList<ProjectOption> AvailableProjects => Projects.Where(project => !project.IsArchived && project.Id != ScratchProjectId)
         .OrderByDescending(project => project.Configuration.Pinned).ToArray();
 
     private ProjectConfiguration? LocalCheckoutSettings(string directory) =>
@@ -64,7 +66,8 @@ public sealed partial class MainWindowViewModel
                     Pinned = before.Pinned != configuration.Pinned ? configuration.Pinned : member.Configuration.Pinned,
                     Archived = before.Archived != configuration.Archived ? configuration.Archived : member.Configuration.Archived
                 };
-        PersistentEngine?.WriteSettings(updates.Select(entry => (ProjectConfiguration.SettingKey(entry.Key.Id), entry.Value.Serialize())));
+        if (PersistentEngine?.TryWriteProjectConfigurations(updates.Select(entry => (entry.Key.Id, entry.Value))) == false)
+            throw new UnreadableProjectSettingsException();
         foreach (var (member, settings) in updates)
         {
             member.ApplyConfiguration(settings);
@@ -93,7 +96,11 @@ public sealed partial class MainWindowViewModel
         if (before.Archived != configuration.Archived) Settings.RefreshCheckoutScopeTargets();
         if (configuration.Archived && CurrentProject is { IsArchived: true })
         {
-            if (DraftProject?.IsArchived == true) DraftProject = null;
+            if (DraftProject?.IsArchived == true)
+            {
+                if (ActiveThread is null) RestoreComposerDraft(ProjectDraftId, null);
+                DraftProject = null;
+            }
             if (ActiveThread is not null)
                 ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
                     Projects.Any(candidate => candidate.Id == thread.ProjectId && !candidate.IsArchived));
@@ -173,12 +180,17 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
-    private void ApplyProjectDefaultModel(ModelSelection? selection)
+    private void ApplyProjectDefaultModel(ModelSelection? projectDefault, ModelSelection? movedDraft = null)
     {
+        var selection = movedDraft ?? projectDefault;
         if (selection is not null &&
             ProvidersForProject(CurrentProject).FirstOrDefault(provider => provider.InstanceId == selection.InstanceId) is { } provider &&
             HasUsablePickerModels(provider) && FindPickerModel(provider, selection.ModelId) is { } model)
         {
+            // An implicit local default must not replace the current choice with
+            // a hidden model. A moved draft owns its explicit selection.
+            if (movedDraft is null && CurrentProject is { IsRemote: false } &&
+                IsProviderModelHidden(provider.InstanceId, model.Id)) return;
             SetModel(provider, model, selection.Effort, selection.ServiceTier, selection.Thinking, selection.Ultracode, restoreTier: true, contextWindow: selection.ContextWindow);
         }
         else if (CurrentProject is { IsRemote: true } project && SelectedProvider?.Configuration?.RemoteHost != project.Configuration.RemoteHost)
@@ -558,7 +570,12 @@ public sealed partial class MainWindowViewModel
                 chosenBranch == options?.BaseBranchOverride &&
                 ((chosenRepositories is null && options?.SelectedRepositories is null) ||
                  (chosenRepositories is not null && options?.SelectedRepositories?.SetEquals(chosenRepositories) == true));
-            if (moved)
+            if (project.Id == ScratchProjectId)
+            {
+                if (!IsOwnedScratchProject(project) || !MovedDraftStillOwned()) return null;
+                worktree = null;
+            }
+            else if (moved)
             {
                 var useWorktree = options!.WorkspaceOverride ?? await ResolveMovedDraftWorkspaceAsync(project);
                 if (!MovedDraftStillOwned()) return null;
@@ -588,6 +605,7 @@ public sealed partial class MainWindowViewModel
                 if (_hostLifetime.IsCancellationRequested || !Projects.Contains(project) || project.IsArchived) return null;
             }
             if (moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
+            if (project.Id == ScratchProjectId && (!IsOwnedScratchProject(project) || !MovedDraftStillOwned())) return null;
             var created = _engine.CreateThread(project.Id, project.Name, TitleFromPrompt(prompt), selection, mode);
             if (interaction == InteractionMode.Plan)
                 created = _engine.SetInteractionMode(created.ThreadId, interaction);

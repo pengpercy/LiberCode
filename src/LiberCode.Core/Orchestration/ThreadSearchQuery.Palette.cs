@@ -1,10 +1,37 @@
 using System.Globalization;
+using LiberCode.Contracts;
 
 namespace LiberCode.Core.Orchestration;
 
 public sealed partial class ThreadSearchQuery
 {
     public bool HasPaletteTerms => _words.Length > 0;
+
+    /// <summary>One visible transcript hit per eligible conversation, after palette metadata results.</summary>
+    public IReadOnlyList<(ThreadRecord Thread, ThreadMessageHit Hit)> RankPaletteMessages(
+        IReadOnlyList<ThreadRecord> candidates, CancellationToken token = default)
+    {
+        if (!CanSearchMessages) return [];
+        var matches = new List<(ThreadRecord Thread, ThreadMessageHit Hit)>();
+        foreach (var thread in candidates)
+        {
+            token.ThrowIfCancellationRequested();
+            ThreadMessageHit? best = null;
+            foreach (var hit in FindMessages(thread, token))
+            {
+                if (hit.AttachmentIndex is not null) continue;
+                // Turns arrive oldest first. At equal quality retain the newest
+                // user question, even when the assistant later repeats the term.
+                if (best is null || hit.Quality > best.Quality ||
+                    hit.Quality == best.Quality && (hit.IsUser || !best.IsUser)) best = hit;
+            }
+            if (best is not null) matches.Add((thread, best));
+        }
+        return matches.OrderByDescending(match => match.Hit.Quality)
+            .ThenByDescending(match => match.Hit.IsUser)
+            .ThenByDescending(match => match.Thread.LastActivityAt)
+            .Take(50).ToArray();
+    }
 
     public string PalettePickKey
     {

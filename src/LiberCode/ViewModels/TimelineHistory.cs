@@ -97,6 +97,25 @@ public sealed partial class MainWindowViewModel
             : 0;
     }
 
+    internal int LoadNewerHistory(int firstVisibleIndex)
+    {
+        if (!HasNewerHistory || ActiveThread is not { } thread ||
+            firstVisibleIndex < 0 || firstVisibleIndex >= ActiveTurns.Count)
+            return 0;
+
+        var end = TimelineHistoryPaging.PageEnd(thread.Turns, _historyEnd, TimelineHistoryPaging.EarlierUserTurns);
+        var lastSafeStart = _historyStart + firstVisibleIndex;
+        // A very tall visible row can leave the first visible index far from the
+        // tail. In that case load a smaller page rather than evicting the anchor.
+        end = Math.Min(end, lastSafeStart + TimelineHistoryPaging.MaximumDetachedTurns);
+        var added = end - _historyEnd;
+        if (added <= 0) return 0;
+
+        var start = Math.Max(_historyStart, end - TimelineHistoryPaging.MaximumDetachedTurns);
+        SetTimelineProjection(thread, start, end);
+        return added;
+    }
+
     private int PrependHistory(ThreadRecord thread, int start)
     {
         var previous = _historyStart;

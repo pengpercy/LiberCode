@@ -743,7 +743,7 @@
                                         <ScrollViewer MaxHeight="190" HorizontalScrollBarVisibility="Disabled">
                                             <ItemsControl ItemsSource="{Binding ProviderModelOrderRows}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ModelOrderSettingRow">
-                                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4" Margin="0,2">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="4" Margin="0,2">
                                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
                                                             <local:SymbolIcon Classes="icon xs accent" IconKey="FavoriteIcon" IsVisible="{Binding IsFavorite}" />
                                                             <TextBlock Grid.Column="1" Text="{Binding Label}" AutomationProperties.Name="{Binding ModelId}"
@@ -763,6 +763,16 @@
                                                         <Button Grid.Column="3" Classes="ghost" Content="{Binding VisibilityLabel}"
                                                                 Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ToggleProviderModelVisibilityCommand}"
                                                                 CommandParameter="{Binding}" />
+                                                        <Grid Grid.Row="1" Grid.ColumnSpan="4" ColumnDefinitions="*,Auto" ColumnSpacing="6"
+                                                              IsVisible="{Binding CanEditDisplayName}">
+                                                            <TextBox x:Name="CustomModelDisplayName" Classes="compact" MaxLength="80"
+                                                                     AutomationProperties.Name="{local:UiString '自定义模型显示名'}"
+                                                                     PlaceholderText="{local:UiString '本机显示名，留空恢复原名'}"
+                                                                     Text="{Binding DisplayNameDraft, Mode=TwoWay}" />
+                                                            <Button x:Name="SaveCustomModelDisplayName" Grid.Column="1" Classes="ghost"
+                                                                    Content="{local:UiString '保存'}" CommandParameter="{Binding}"
+                                                                    Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).SaveCustomModelNameCommand}" />
+                                                        </Grid>
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>

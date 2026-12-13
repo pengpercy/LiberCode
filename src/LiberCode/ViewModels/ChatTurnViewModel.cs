@@ -29,6 +29,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         Revision++;
         if (itemChanged)
         {
+            ShowRecordedEdit(null);
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
                          nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
@@ -96,13 +97,22 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public string? RunningProgram => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? CommandActivityProgram.FromCommand(Item.Title) : null;
     public bool HasRunningProgram => RunningProgram is not null;
-    public string RowLabel => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
+    private string? _compactionLabel;
+    internal void SetCompactionLabel(string key)
+    {
+        if (_compactionLabel == key) return;
+        _compactionLabel = key;
+        OnPropertyChanged(nameof(RowLabel));
+    }
+
+    public string RowLabel => _compactionLabel is { } key ? UiText.T(key)
+        : IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
         : IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
     public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
-    public bool HasDiff => Item.AddedLines is not null || Item.RemovedLines is not null;
-    public string Added => $"+{Item.AddedLines ?? 0}";
-    public string Removed => $"-{Item.RemovedLines ?? 0}";
+    public bool HasDiff => HasRecordedEdit || Item.AddedLines is not null || Item.RemovedLines is not null;
+    public string Added => $"+{_recordedEdit?.Added ?? Item.AddedLines ?? 0}";
+    public string Removed => $"-{_recordedEdit?.Removed ?? Item.RemovedLines ?? 0}";
     public bool IsCommand => Item.Kind == ActivityKind.Command;
     public bool IsReasoning => Item.Kind == ActivityKind.Reasoning;
     public bool IsProviderPlan => Item.Kind == ActivityKind.Plan;
@@ -151,6 +161,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(RowLabel));
         OnPropertyChanged(nameof(Detail));
+        OnPropertyChanged(nameof(RecordedEditLabel));
     }
 
     [RelayCommand]
@@ -174,7 +185,7 @@ public sealed record TimelineNotice(TurnNotice Notice)
 public sealed partial class ChatTurnViewModel : ViewModelBase
 {
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUserMessageDisclosureOpen))]
+    [NotifyPropertyChangedFor(nameof(IsUserMessageDisclosureOpen), nameof(ShowUserMessageContent), nameof(ShowUserTextBody))]
     private bool _isUserMessageExpanded;
 
     [ObservableProperty]
@@ -337,8 +348,17 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     public string UserMessage => UiText.T(Record.UserMessage);
     public string UserMessageDisplayText => UserMessagePresentation.WithoutTrailingBlankLines(UserMessage);
     public bool HasUserMessageDisplayText => !string.IsNullOrWhiteSpace(UserMessageDisplayText);
-    public bool HasThreadSender => Record.Execution?.SenderThreadId is not null;
-    public string ThreadSenderLabel => $"{UiText.T("来自会话")} · {Record.Execution?.SenderTitle}";
+    public bool HasThreadSender => !string.IsNullOrWhiteSpace(Record.Execution?.SenderThreadId);
+    public string ThreadSenderLabel
+    {
+        get
+        {
+            if (!HasThreadSender) return "";
+            var sender = UserMessagePresentation.FirstLinePreview(Record.Execution?.SenderTitle ?? "");
+            var preview = UserMessagePresentation.FirstLinePreview(UserMessage);
+            return string.Join(" · ", new[] { UiText.T("来自会话"), sender, preview }.Where(part => part.Length != 0));
+        }
+    }
     public bool IsAgentWake => Record.Execution?.IsAgentWake == true;
     public string ExecutionChange
     {
@@ -392,6 +412,13 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private string AssistantTimestampSource => Record.WorkLog?.AssistantUpdatedAt ?? Record.Timestamp;
     public string AssistantTimestamp => ChatMessageTime.Format(AssistantTimestampSource);
     public string AssistantTimestampTooltip => TimelineWorkText.TimestampTooltip(AssistantTimestampSource);
+    private long? ReplyContextTokens => Record.IsInherited ? null : ContextWindowTokens.Measured(Record.Execution);
+    public string AssistantMetadata => ReplyContextTokens is { } count
+        ? $"{AssistantTimestamp} · {UiText.T("上下文窗口")} {ContextWindowTokens.Format(count, UiText.UsageNumberCulture)} tokens"
+        : AssistantTimestamp;
+    public string AssistantMetadataTooltip => ReplyContextTokens is { } count
+        ? $"{AssistantTimestampTooltip} · {UiText.T("上下文窗口")} {count.ToString("N0", UiText.UsageNumberCulture)} tokens"
+        : AssistantTimestampTooltip;
     public TurnReplyReference? ReplyTo => Record.ReplyTo;
     public string WorkTimestamp => TimelineWorkText.Timestamp(Record.WorkLog?.StartedAt ?? Record.Timestamp);
     public string WorkedDuration
@@ -444,6 +471,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     partial void OnIsWorkExpandedChanged(bool value)
     {
+        if (!value && _revealedActivityId is not null)
+        {
+            _revealedActivityId = null;
+            RebuildWorkRows(ProgressMessages);
+        }
         if (!value && IsPreparingWorkRows)
             CancelWorkPreparation();
         else if (value && !IsPreparingWorkRows)
@@ -462,10 +494,11 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
 
     private TurnActivityGroupViewModel? _liveTail;
-    public bool ShowLiveStatusRow => HasLiveActivity && _liveTail?.HasLiveHeader != true;
+    public bool ShowLiveStatusRow => HasLiveActivity && !_compactionOwnsSlot && _liveTail?.HasLiveHeader != true;
 
     private void RefreshLiveWorkTail()
     {
+        RefreshCompactionLabels();
         var tail = IsLive && _workRows.Count > 0 ? _workRows[^1] as TurnActivityGroupViewModel : null;
         if (!ReferenceEquals(_liveTail, tail))
         {
@@ -480,7 +513,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             var entry = tail.Entries.LastOrDefault();
             // Only promote a real observed entry matching the current phase. Ready, reply,
             // approvals, workspace setup and completion retain their status presentation.
-            var matchesPhase = !ProviderTurnEnded && _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
+            var matchesPhase = !_compactionOwnsSlot && !ProviderTurnEnded && _livePauseKey is null && _liveActivityState == LiveActivityState.Working &&
                 entry is not null && !string.IsNullOrWhiteSpace(entry.Title) &&
                 (entry.IsReasoning
                     ? EffectiveLiveActivityKey == "正在思考…"
@@ -573,6 +606,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             .GroupBy(item => (item.Message.AfterActivityCount, item.Message.Timestamp))
             .ToDictionary(group => group.Key, group => new Queue<TurnProgressViewModel>(group));
         var activities = new List<TurnActivityViewModel>();
+        TurnActivityViewModel? groupAnchor = null;
         var activityIndex = 0;
         var steerIndex = 0;
         var steers = DisplaySteers;
@@ -615,6 +649,15 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             for (; activityIndex < end; activityIndex++)
             {
                 var activity = VisibleActivities[activityIndex];
+                // A compaction is a timeline boundary, not part of the adjacent
+                // collapsible tool group. Its own activity row carries the live label.
+                if (_compactionIds?.Contains(activity.Item.Id) == true)
+                {
+                    CommitWorkGroup();
+                    activity.IsStandalone = true;
+                    rows.Add(activity);
+                    continue;
+                }
                 if (activity.IsProviderPlan)
                 {
                     CommitWorkGroup();
@@ -625,19 +668,25 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
                     }
                     continue;
                 }
-                if (!activity.IsReasoning || !string.IsNullOrWhiteSpace(activity.Item.Detail)) activities.Add(activity);
+                if (activity.IsReasoning && string.IsNullOrWhiteSpace(activity.Item.Detail)) continue;
+                // Keep progress and steer offsets in the original activity space.
+                // Anchor before filtering so an open group keeps its disclosure
+                // even when the first activity is the one that disappears.
+                groupAnchor ??= activity;
+                if (!HideTool(activity.Item)) activities.Add(activity);
             }
             CommitWorkGroup();
         }
 
         void CommitWorkGroup()
         {
-            if (activities.Count == 0) return;
-            var anchor = activities[0];
-            if (activities.Count == 1 && !anchor.IsReasoning && !_workGroups.ContainsKey(anchor))
+            var anchor = groupAnchor;
+            groupAnchor = null;
+            if (anchor is null || activities.Count == 0) return;
+            if (activities.Count == 1 && !activities[0].IsReasoning && !_workGroups.ContainsKey(anchor))
             {
-                anchor.IsStandalone = true;
-                rows.Add(anchor);
+                activities[0].IsStandalone = true;
+                rows.Add(activities[0]);
             }
             else
             {
@@ -737,6 +786,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanForkResponse));
         OnPropertyChanged(nameof(AssistantTimestamp));
         OnPropertyChanged(nameof(AssistantTimestampTooltip));
+        OnPropertyChanged(nameof(AssistantMetadata));
+        OnPropertyChanged(nameof(AssistantMetadataTooltip));
         OnPropertyChanged(nameof(ReplyTo));
         OnPropertyChanged(nameof(WorkTimestamp));
         OnPropertyChanged(nameof(WorkedDuration));
@@ -776,6 +827,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(UserMessageTimestampTooltip));
         OnPropertyChanged(nameof(AssistantTimestamp));
         OnPropertyChanged(nameof(AssistantTimestampTooltip));
+        OnPropertyChanged(nameof(AssistantMetadata));
+        OnPropertyChanged(nameof(AssistantMetadataTooltip));
         OnPropertyChanged(nameof(AssistantMessage));
         OnPropertyChanged(nameof(AssistantDisplayMarkdown));
         OnPropertyChanged(nameof(HasAssistantText));

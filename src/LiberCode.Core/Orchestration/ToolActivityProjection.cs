@@ -10,6 +10,9 @@ public sealed class ToolActivityProjection
 
     private readonly record struct Entry(int Index, bool Completed);
 
+    public int? CompletedIndex(string? correlationId) =>
+        correlationId is not null && _keyed.TryGetValue(correlationId, out var row) && row.Completed ? row.Index : null;
+
     /// <summary>Classifies display rows from typed metadata only; names are never execution authority.</summary>
     public static ActivityKind Classify(string? name, string? kind = null)
     {

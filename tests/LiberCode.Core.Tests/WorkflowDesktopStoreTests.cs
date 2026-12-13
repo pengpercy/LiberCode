@@ -8,6 +8,26 @@ namespace LiberCode.Core.Tests;
 public sealed class WorkflowDesktopStoreTests
 {
     [Fact]
+    public void ConditionalDefinitionSaveRejectsAStaleFirstWriterAndExistingWriter()
+    {
+        using var temp = new LocalFixture();
+        var first = temp.Open();
+        var second = temp.Open();
+        const string original = "one | delay | 1", external = "two | delay | 2", mine = "mine | delay | 0";
+        Assert.True(first.TrySaveDefinition(null, original));
+        Assert.False(second.TrySaveDefinition(null, mine));
+        Assert.Equal(original, second.ReadDefinition());
+        Assert.True(second.TrySaveDefinition(original, external));
+        Assert.False(first.TrySaveDefinition(original, mine));
+        Assert.False(first.TrySaveDefinition(external.ToUpperInvariant(), mine));
+        Assert.Equal(external, first.ReadDefinition());
+        Assert.Throws<ArgumentException>(() => first.TrySaveDefinition(external, "not a plan"));
+        Assert.True(first.TrySaveDefinition(external, mine));
+        Assert.Equal(mine, second.ReadDefinition());
+        Assert.Empty(second.ReadRecent());
+    }
+
+    [Fact]
     public async Task ExecutesAndRestoresFailureAndBlockedSuccessorWithoutRerun()
     {
         using var temp = new LocalFixture();

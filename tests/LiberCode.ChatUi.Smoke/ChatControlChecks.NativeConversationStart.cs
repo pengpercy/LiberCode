@@ -1,0 +1,242 @@
+using System.Reflection;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    // Frozen DraftHeroHeadline.browser.test.tsx:43, using the real main window and SQLite.
+    internal static void NativeConversationStart()
+    {
+        var folder = Directory.CreateTempSubdirectory("conversation-start-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(folder.FullName, "desktop.db"));
+            var model = new ModelSelection("draft-offline", ProviderDriverKind.Claude, "fixture", "");
+            var provider = new ProviderInstanceInfo(model.InstanceId, model.Driver, "Claude", "", true, true,
+                [new(model.ModelId, "Sonnet", model.Driver, [], "")]);
+            var origin = store.CreateThread("product", "LiberCode", "Desktop design", model);
+            var other = store.CreateThread("notes", "Notes", "Release notes", model);
+            foreach (var id in new[] { origin.ProjectId, other.ProjectId })
+            {
+                store.WriteSetting("project.location:" + id, folder.CreateSubdirectory(id).FullName);
+                store.WriteSetting(ProjectConfiguration.SettingKey(id), new ProjectConfiguration { DefaultModel = model }.Serialize());
+            }
+            store.WriteComposerDraft(origin.ThreadId, "Thread-only text");
+            const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+            var vm = new MainWindowViewModel(store) { ActiveThread = origin };
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.Providers))!.SetValue(vm, new[] { provider });
+            var window = new MainWindow { Width = 1920, Height = 1080, DataContext = vm };
+            try
+            {
+                window.Show();
+                Pump(240);
+                var sidebar = window.FindControl<WorkspaceSidebar>("Sidebar")!;
+                var timeline = window.FindControl<MessagesTimeline>("Timeline")!;
+                var composer = window.FindControl<Composer>("ChatComposer")!;
+                var input = composer.FindControl<TextBox>("MessageInput")!;
+                var card = composer.FindControl<Border>("InputCard")!;
+                var lane = window.FindControl<Grid>("ConversationPane")!;
+                var newButton = sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && AutomationProperties.GetName(button) is "新建会话" or "New conversation");
+                Require(timeline.IsEffectivelyVisible && input.Text == "Thread-only text" &&
+                    Center(card, window).Y > window.Bounds.Height * .7, "the ordinary conversation starts with a docked composer");
+                Click(window, newButton, 350);
+                Require(vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && !vm.IsOverlayOpen &&
+                    !timeline.IsEffectivelyVisible && input.IsFocused && input.Text is null or "",
+                    "the sidebar opens a centered unsent project page instead of the legacy creation overlay");
+                Require(Visible("DraftProjectTrigger").Content is string title &&
+                    title is "要在 LiberCode 中构建什么？" or "What should we build in LiberCode?" &&
+                    Visible("StartScratchButton").IsEnabled && Visible("DraftWorkspaceButton").IsEnabled &&
+                    Visible("DraftPermissionButton").IsEnabled && composer.FindControl<Button>("ModelPickerButton")!.IsEffectivelyVisible,
+                    "actual project title, scratch switch and native workspace, permission and model tools are present");
+                CheckCenter(wide: true);
+                Capture("project");
+                Click(window, window.FindControl<Button>("ClosedPanelDetailsButton")!, 380);
+                var details = window.FindControl<Border>("DetailsPane")!;
+                Require(details.IsEffectivelyVisible && Center(details, window).X - details.Bounds.Width / 2 >
+                    Center(card, window).X + card.Bounds.Width / 2, "the native detail pane has its own clearance on wide windows");
+                CheckCenter(wide: true);
+                Capture("project-details");
+                Click(window, window.FindControl<Button>("ClosedPanelDetailsButton")!, 380);
+                input.Focus();
+                window.KeyTextInput("Keep the prompt");
+                Pump(250);
+                var scratch = Visible("StartScratchButton");
+                Require(input.Text == "Keep the prompt" && scratch.Focus(), "the scratch action takes focus without sending");
+                Press(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                var trigger = Visible("ScratchProjectTrigger");
+                Require(trigger.IsFocused && trigger.Content is "无项目" or "No project" &&
+                    composer.FindControl<TextBlock>("ScratchHeading") is { IsEffectivelyVisible: true } heading &&
+                    heading.Text is "要做些什么？" or "What should we work on?",
+                    "Enter moves focus to the new No project trigger below the generic heading");
+                var scratchProject = vm.DraftProject!;
+                Require(vm.ActiveThread is null && scratchProject.Id != origin.ProjectId && scratchProject.Id != other.ProjectId &&
+                    !scratchProject.IsRemote && !vm.AvailableProjects.Contains(scratchProject) &&
+                    Directory.Exists(scratchProject.Location) && Path.GetDirectoryName(scratchProject.Location) == folder.FullName &&
+                    !Directory.EnumerateFileSystemEntries(scratchProject.Location).Any() &&
+                    vm.ComposerWorktreeOptions is null && input.Text == "Keep the prompt" &&
+                    store.ReadProjectComposerDraft(scratchProject.Id)?.Body == "Keep the prompt" &&
+                    store.ReadProjectComposerDraft(origin.ProjectId) is null,
+                    "scratch has its own empty local workspace and receives the real guarded project draft");
+                CheckCenter(wide: true);
+                Capture("scratch");
+                window.Width = 960;
+                window.Height = 630;
+                Pump(250);
+                CheckCenter(wide: false);
+                Capture("scratch-narrow");
+                Click(window, trigger, 150);
+                var option = trigger.ContextMenu!.Items.OfType<MenuItem>().Single(item =>
+                    item.DataContext is ProjectOption project && project.Id == other.ProjectId);
+                option.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                trigger.ContextMenu.Close();
+                Pump(230);
+                Require(vm.DraftProject?.Id == other.ProjectId && Visible("DraftProjectTrigger").Content is string changed &&
+                    changed.Contains("Notes", StringComparison.Ordinal) && input.Text == "Keep the prompt" &&
+                    store.ReadProjectComposerDraft(other.ProjectId)?.Body == "Keep the prompt" &&
+                    store.ReadProjectComposerDraft(scratchProject.Id) is null && input.IsFocused,
+                    "the real project picker returns the same draft to a chosen local project");
+                CheckCenter(wide: false);
+                Capture("project-narrow");
+                var original = sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("threadRow") && button.DataContext is ThreadRow row &&
+                    row.Thread.ThreadId == origin.ThreadId);
+                Click(window, original, 220);
+                Require(vm.ActiveThread?.ThreadId == origin.ThreadId && timeline.IsEffectivelyVisible &&
+                    input.Text == "Thread-only text" && Center(card, window).Y > window.Bounds.Height * .7 &&
+                    !VisibleInTree("DraftProjectTrigger"), "normal timeline and original unsent text return in the same composer");
+                Press(Key.N, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.N, "n");
+                Require(vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused &&
+                    store.ListThreads().Count == 2 && store.ListThreads().All(thread => thread.Turns.Count == 0) &&
+                    store.ReadComposerQueue().Count == 0 && store.ReadComposerDraft(origin.ThreadId) == "Thread-only text" &&
+                    store.ReadProjectComposerDraft(other.ProjectId)?.Body == "Keep the prompt",
+                    "the desktop shortcut reaches an independent project draft without any send, queue or new session");
+
+                Button Visible(string name) => composer.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name && b.IsEffectivelyVisible);
+                bool VisibleInTree(string name) => composer.GetVisualDescendants().OfType<Button>().Any(b => b.Name == name && b.IsEffectivelyVisible);
+                void CheckCenter(bool wide)
+                {
+                    var point = Center(card, window);
+                    Require(Math.Abs(point.X - Center(lane, window).X) < 3 &&
+                        Math.Abs(point.Y - Center(lane, window).Y) < 76 &&
+                        (wide ? card.Bounds.Width is >= 775 and <= 795 : card.Bounds.Width <= lane.Bounds.Width - 24) &&
+                        composer.GetVisualDescendants().OfType<TextBox>().Count(box => box.Name == "MessageInput") == 1,
+                        "the same composer card stays centered, bounded and visible in the available conversation lane");
+                }
+                void Press(Key key, RawInputModifiers modifiers, PhysicalKey physical, string? symbol)
+                {
+                    window.KeyPress(key, modifiers, physical, symbol);
+                    window.KeyRelease(key, modifiers, physical, symbol);
+                    Pump(300);
+                }
+                void Capture(string state)
+                {
+                    if (Environment.GetEnvironmentVariable("LIBERCODE_START_CAPTURE") is not { Length: > 0 } path) return;
+                    Directory.CreateDirectory(path);
+                    using var frame = window.CaptureRenderedFrame();
+                    frame?.Save(Path.Combine(path, state + ".png"), Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                }
+            }
+            finally
+            {
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+            }
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    internal static void NativeConversationStartCold()
+    {
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        var folder = Directory.CreateTempSubdirectory("conversation-cold-");
+        try
+        {
+            var database = Path.Combine(folder.FullName, "empty.db");
+            using var store = new SqliteOrchestrationEngine(database);
+            Require(store.ListThreads().Count == 0 && store.ReadProjectLocations().Count == 0,
+                "the cold native profile has no thread, project or implicit checkout");
+            var vm = new MainWindowViewModel(store);
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            var window = new MainWindow { Width = 1150, Height = 720, DataContext = vm };
+            try
+            {
+                window.Show();
+                Pump(220);
+                var composer = window.FindControl<Composer>("ChatComposer")!;
+                var editor = composer.FindControl<TextBox>("MessageInput")!;
+                Require(vm.ActiveThread is null && vm.IsProjectDraftOpen && vm.AvailableProjects.Count == 0 &&
+                    vm.DraftProject is { IsRemote: false } first && Path.GetDirectoryName(first.Location) == folder.FullName &&
+                    first.Location != Environment.CurrentDirectory && Directory.Exists(first.Location) &&
+                    store.ListThreads().Count == 0 && store.ReadSetting("project.location:default-workspace") is null &&
+                    composer.FindControl<Button>("ScratchProjectTrigger") is { IsEffectivelyVisible: true },
+                    "a genuinely empty profile opens a scratch draft without seeding the process checkout or a placeholder conversation");
+                var scratch = vm.DraftProject!;
+                var provider = new ProviderInstanceInfo("draft-offline", ProviderDriverKind.Claude, "Claude", "", true, true,
+                    [new("fixture", "Sonnet", ProviderDriverKind.Claude, [], "")]);
+                typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.Providers))!.SetValue(vm, new[] { provider });
+                typeof(MainWindowViewModel).GetMethod("SetModel", hidden)!.Invoke(vm,
+                    [provider, provider.Models[0], "", null, null, null, false, null]);
+                Require(editor.Focus(), "the cold scratch editor is mounted and editable");
+                window.KeyTextInput("Unsent on first launch");
+                Pump(220);
+                var trigger = composer.FindControl<Button>("ScratchProjectTrigger")!;
+                Click(window, trigger, 110);
+                var add = trigger.ContextMenu!.Items.OfType<MenuItem>().Single(item => item.Header is "添加项目" or "Add project" or "Add Project");
+                add.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                trigger.ContextMenu.Close();
+                Pump(180);
+                var flyout = window.GetVisualDescendants().OfType<WorkspaceFlyout>().Single();
+                Click(window, flyout.FindControl<Button>("LocalFolderSource")!);
+                var path = folder.CreateSubdirectory("NewProject").FullName;
+                var field = flyout.FindControl<TextBox>("ProjectPathField")!;
+                field.Text = path;
+                Pump(120);
+                var submit = flyout.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("primary") &&
+                    button.Content is "添加项目" or "Add Project" or "Add project");
+                Click(window, submit);
+                for (var i = 0; i < 90 && vm.IsOverlayOpen; i++) Pump(20);
+                var target = vm.AvailableProjects.Single();
+                Require(!vm.IsOverlayOpen && vm.DraftProject == target && target.Location == path &&
+                    editor.Text == "Unsent on first launch" && store.ReadProjectComposerDraft(target.Id)?.Body == editor.Text &&
+                    store.ReadProjectComposerDraft(scratch.Id) is null && store.ListThreads().Count == 0,
+                    "choosing a new local folder transfers only the owned scratch prompt without starting a session");
+                typeof(MainWindowViewModel).GetMethod("SaveProjectConfiguration", hidden)!
+                    .Invoke(vm, [target, target.Configuration with { Archived = true }]);
+                Pump(120);
+                Require(vm.ActiveThread is null && vm.DraftProject is null && string.IsNullOrEmpty(editor.Text) &&
+                    store.ReadProjectComposerDraft(target.Id)?.Body == "Unsent on first launch" && store.ListThreads().Count == 0 &&
+                    store.ReadComposerQueue().Count == 0, "archiving detaches the editor but preserves its owned unsent draft");
+                using var reopened = new SqliteOrchestrationEngine(database);
+                var second = new MainWindowViewModel(reopened);
+                try
+                {
+                    Require(second.DraftProject?.Location == scratch.Location && second.ComposerText.Length == 0 &&
+                        reopened.ListThreads().Count == 0, "the reserved scratch directory survives restart without borrowing an archived draft");
+                }
+                finally { typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(second, null); }
+            }
+            finally
+            {
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+            }
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+}

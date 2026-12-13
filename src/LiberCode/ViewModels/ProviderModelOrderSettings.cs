@@ -1,13 +1,20 @@
 using System.Collections.ObjectModel;
 using System.Data.Common;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
+using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
 
 public sealed record ModelOrderSettingRow(string ModelId, string Label, bool IsFavorite, bool CanMoveUp, bool CanMoveDown, bool IsHidden)
 {
+    internal string? NameOwner { get; init; }
+    public bool CanEditDisplayName => NameOwner is not null;
+    public string? DisplayNameDraft { get; set; }
     public string VisibilityLabel => UiText.T(IsHidden ? "显示" : "隐藏");
 }
 
@@ -19,6 +26,8 @@ public sealed partial class SettingsViewModel
     internal Func<ProviderInstanceInfo, ModelDescriptor, bool>? ProviderModelOrderIsFavorite { get; set; }
     internal Func<string, IReadOnlyList<string>>? HiddenProviderModelsReader { get; set; }
     internal Action<string, IReadOnlyList<string>>? HiddenProviderModelsWriter { get; set; }
+    internal Func<ProviderInstanceInfo, ModelDescriptor, string?>? CustomNameReader { get; set; }
+    internal Func<string, string, string, bool>? CustomNameWriter { get; set; }
     private ProviderConfiguration? _providerOrderInitialConfiguration;
     public bool CanEditProviderModelOrder => !IsNewProvider && ProviderModelOrderRows.Count > 0 && ProviderModelOrderWriter is not null;
 
@@ -37,12 +46,34 @@ public sealed partial class SettingsViewModel
             for (var i = 0; i < ordered.Length; i++)
             {
                 var model = ordered[i];
+                var name = CustomNameReader?.Invoke(provider, model);
                 ProviderModelOrderRows.Add(new(model.Id, model.Label, Favorite(model),
                     ProviderModelOrdering.AdjacentInGroup(ordered, i, -1, Favorite) >= 0,
-                    ProviderModelOrdering.AdjacentInGroup(ordered, i, 1, Favorite) >= 0, hidden.Contains(model.Id, StringComparer.Ordinal)));
+                    ProviderModelOrdering.AdjacentInGroup(ordered, i, 1, Favorite) >= 0, hidden.Contains(model.Id, StringComparer.Ordinal))
+                {
+                    NameOwner = name is null ? null : provider.InstanceId, DisplayNameDraft = name
+                });
             }
         }
         OnPropertyChanged(nameof(CanEditProviderModelOrder));
+    }
+
+    [RelayCommand]
+    private void SaveCustomModelName(ModelOrderSettingRow? row)
+    {
+        if (row?.NameOwner is not { } instance || IsNewProvider || SelectedProvider?.Instance.InstanceId != instance ||
+            !ProviderModelOrderRows.Any(current => ReferenceEquals(current, row)) || CustomNameWriter is null) return;
+        try
+        {
+            if (CustomNameWriter(instance, row.ModelId, row.DisplayNameDraft ?? ""))
+            {
+                if (ProviderFeedback == UiText.T("无法保存自定义模型显示名。")) ProviderFeedback = "";
+                RefreshProviderModelOrder();
+                return;
+            }
+        }
+        catch (DbException) { }
+        ProviderFeedback = UiText.T("无法保存自定义模型显示名。");
     }
 
     [RelayCommand]
@@ -103,6 +134,55 @@ public sealed partial class SettingsViewModel
 
 public sealed partial class MainWindowViewModel
 {
+    // A local display preference only. Keep provider descriptors, aliases and model IDs unchanged.
+    private readonly Dictionary<string, string> _customNames = new(StringComparer.Ordinal);
+    private readonly ConditionalWeakTable<ProviderInstanceInfo, Dictionary<string, string>> _customNameKeys = new();
+
+    private static bool PlainModelName(string name) => name.Length <= 80 && name.EnumerateRunes().All(rune =>
+        rune != Rune.ReplacementChar && Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or
+            UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator));
+
+    private string? CustomNameKey(ProviderInstanceInfo provider, ModelDescriptor model)
+    {
+        // Only the configured ID fallback is editable. A discovered catalog name wins.
+        if (model.Label != model.Id || provider.Configuration is not { RemoteHost: "", CustomModels.Length: > 0 })
+            return null;
+        var keys = _customNameKeys.GetValue(provider, static source => ProviderSetup.ConfiguredModels(source)
+            .ToDictionary(item => item.Id, item => FormattableString.Invariant(
+                $"composer.customModelName:{source.InstanceId.Length}:{source.InstanceId}{item.Id}"), StringComparer.Ordinal));
+        return keys.GetValueOrDefault(model.Id);
+    }
+
+    private string? ReadCustomModelName(ProviderInstanceInfo provider, ModelDescriptor model)
+    {
+        if (PersistentEngine is not { } store || CustomNameKey(provider, model) is not { } key) return null;
+        if (_customNames.TryGetValue(key, out var saved)) return saved;
+        try
+        {
+            var raw = store.ReadSetting(key) ?? "";
+            return _customNames[key] = PlainModelName(raw) ? raw.Trim() : "";
+        }
+        catch (DbException) { return null; }
+    }
+
+    private string PickerDisplayName(ProviderInstanceInfo? provider, ModelDescriptor model) =>
+        provider is not null && ReadCustomModelName(provider, model) is { Length: > 0 } name ? name : model.Label;
+
+    private bool WriteCustomModelName(string instanceId, string modelId, string text)
+    {
+        if (!PlainModelName(text) || PersistentEngine is not { } store ||
+            Providers.FirstOrDefault(item => item.InstanceId == instanceId) is not { } provider ||
+            provider.Models.FirstOrDefault(item => item.Id == modelId) is not { } model ||
+            CustomNameKey(provider, model) is not { } key) return false;
+        var name = text.Trim();
+        store.WriteSetting(key, name);
+        _customNames[key] = name;
+        OnPropertyChanged(nameof(ActiveModelTriggerLabel));
+        OnPropertyChanged(nameof(PickerEffortModelLabel));
+        RefreshPicker();
+        return true;
+    }
+
     private readonly Dictionary<string, IReadOnlyList<string>> _hiddenProviderModels = new(StringComparer.Ordinal);
 
     private IReadOnlyList<string> ReadHiddenProviderModels(string instanceId)

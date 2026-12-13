@@ -187,7 +187,7 @@ public sealed partial class SqliteOrchestrationEngine
         TryClaimComposerPromptCore(expected.ThreadId, expected.Id, applyStagedModel: true, out modelChanged, expected);
 
     private ComposerQueueClaim TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel,
-        out ThreadRecord? modelChanged, StoredComposerPrompt? expected = null)
+        out ThreadRecord? modelChanged, StoredComposerPrompt? expected = null, bool requireGuideHead = false)
     {
         modelChanged = null;
         lock (_sync)
@@ -229,7 +229,7 @@ public sealed partial class SqliteOrchestrationEngine
             // The automatic launch path may be holding an old in-memory head.
             // Recheck the durable composer order under the same write reservation
             // as the claim, without letting unreadable data hide readable prompts.
-            if (applyStagedModel)
+            if (applyStagedModel || requireGuideHead)
             {
                 read.CommandText = """
                     SELECT q.prompt_id, q.payload_json FROM composer_queue q
@@ -245,6 +245,17 @@ public sealed partial class SqliteOrchestrationEngine
                         DecodeComposerPrompt(earlier.GetString(1), threadId, priorId) is not null)
                         return ComposerQueueClaim.BlockedByPriorPrompt;
             }
+            if (requireGuideHead)
+            {
+                read.CommandText = """
+                    SELECT 1 FROM thread_deliveries
+                    WHERE json_extract(payload_json, '$.threadId') = $thread
+                      AND json_extract(payload_json, '$.status') = $queued
+                      AND COALESCE(json_extract(payload_json, '$.queueOrder'), -1) <= $order LIMIT 1;
+                    """;
+                read.Parameters.AddWithValue("$queued", (int)ThreadStatus.Queued);
+                if (read.ExecuteScalar() is not null) return ComposerQueueClaim.BlockedByPriorPrompt;
+            }
             read.CommandText = "UPDATE composer_queue SET claimed = 1 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 0;";
             if (read.ExecuteNonQuery() != 1) return ComposerQueueClaim.Unavailable;
             var updated = staged is null ? null : SetComposerModelInTransaction(conn, tx, thread, staged);
@@ -252,6 +263,39 @@ public sealed partial class SqliteOrchestrationEngine
             modelChanged = updated;
             return ComposerQueueClaim.Claimed;
         }
+    }
+
+    /// <summary>Claims the exact durable head for a correlated guide without changing the staged picker model.</summary>
+    public ComposerQueueClaim ClaimComposerPromptForGuide(StoredComposerPrompt expected) =>
+        TryClaimComposerPromptCore(expected.ThreadId, expected.Id, applyStagedModel: false, out _, expected, requireGuideHead: true);
+
+    /// <summary>Settles an acknowledged guide, or releases a known-unsent claim; unknown receipts remain held.</summary>
+    public bool FinishComposerPromptGuide(StoredComposerPrompt expected, string? acceptedTurn)
+    {
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            SELECT payload_json FROM composer_queue
+            WHERE thread_id = $thread AND prompt_id = $id AND claimed = 1
+              AND NOT EXISTS (SELECT 1 FROM composer_queue_receipts r WHERE r.prompt_id = $id);
+            """;
+        cmd.Parameters.AddWithValue("$thread", expected.ThreadId);
+        cmd.Parameters.AddWithValue("$id", expected.Id.ToString("N"));
+        if (cmd.ExecuteScalar() is not string payload ||
+            DecodeComposerPrompt(payload, expected.ThreadId, expected.Id) is not { } stored ||
+            !SameComposerPromptContent(stored, expected)) return false;
+
+        if (acceptedTurn is not null) SettleComposerQueueWithTurn(conn, tx, expected.ThreadId, expected.Id, acceptedTurn);
+        else
+        {
+            cmd.CommandText = "UPDATE composer_queue SET claimed = 0 WHERE thread_id = $thread AND prompt_id = $id AND claimed = 1;";
+            if (cmd.ExecuteNonQuery() != 1) return false;
+        }
+        tx.Commit();
+        return true;
     }
 
     /// <summary>Edits the expected live queue entry without moving it or mutating submission metadata.</summary>

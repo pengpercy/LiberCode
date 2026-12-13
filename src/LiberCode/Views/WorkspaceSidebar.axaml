@@ -301,7 +301,7 @@
                 <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="{local:UiString '添加项目'}" AutomationProperties.Name="{local:UiString '添加项目'}" Command="{Binding OpenAddProjectCommand}">
                     <local:SymbolIcon Classes="icon" IconKey="FolderIcon" />
                 </Button>
-                <Button Grid.Column="3" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" Command="{Binding OpenNewThreadCommand}">
+                <Button Grid.Column="3" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" x:Name="NewConversationButton" Command="{Binding OpenConversationStartCommand}">
                     <local:SymbolIcon Classes="icon" IconKey="ComposeIcon" />
                 </Button>
             </Grid>
@@ -382,7 +382,7 @@
 
             <StackPanel Grid.Row="2" Margin="8,0,8,4" IsVisible="{Binding !IsSearchingThreads}">
                 <Border Classes="rule" Margin="0,0,0,4" />
-                <ToggleButton Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
+                <ToggleButton x:Name="RunningShelfHeader" Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
                               Height="32" Margin="2,0" HorizontalAlignment="Stretch"
                               IsChecked="{Binding IsRunningSectionOpen}">
                     <Grid ColumnDefinitions="174,34,*">
@@ -397,7 +397,7 @@
                     </Grid>
                 </ToggleButton>
                 <ScrollViewer MaxHeight="155">
-                    <ItemsControl ItemsSource="{Binding VisibleRunningThreads}">
+                    <ItemsControl x:Name="RunningShelfRows" ItemsSource="{Binding VisibleRunningThreads}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ThreadRow">
                                 <local:AnimatedDisclosure>
@@ -418,7 +418,7 @@
                             IsVisible="{Binding CanShowMoreRunning}" Command="{Binding ShowMoreRunningCommand}"
                             Content="{Binding RunningMoreLabel}" ContentTemplate="{StaticResource ShelfMoreContent}" />
                 </local:AnimatedDisclosure>
-                <ToggleButton Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
+                <ToggleButton x:Name="SettledShelfHeader" Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
                               Height="32" Margin="2,0" HorizontalAlignment="Stretch"
                               IsChecked="{Binding IsSettledSectionOpen}">
                     <Grid ColumnDefinitions="174,34,*">
@@ -433,7 +433,7 @@
                     </Grid>
                 </ToggleButton>
                 <ScrollViewer MaxHeight="198">
-                    <ItemsControl ItemsSource="{Binding VisibleSettledThreads}">
+                    <ItemsControl x:Name="SettledShelfRows" ItemsSource="{Binding VisibleSettledThreads}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ThreadRow">
                                 <local:AnimatedDisclosure>

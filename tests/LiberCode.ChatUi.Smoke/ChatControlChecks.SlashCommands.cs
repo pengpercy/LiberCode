@@ -76,10 +76,22 @@ internal static partial class ChatControlChecks
                     Math.Abs(notice.Bounds.Bottom - card.Bounds.Top) < 1 && Math.Abs(notice.Bounds.Width - card.Bounds.Width + 44) < 1,
                     $"notice docks above the composer: {notice.Bounds}, {card.Bounds}");
                 Capture("-clear");
+                var banner = composer.FindControl<Grid>("FreshSessionBanner")!;
+                var explanation = banner.Children.OfType<TextBlock>().Single();
+                var dismiss = composer.FindControl<Button>("KeepCurrentSessionButton")!;
+                var wideExplanation = explanation.Bounds;
                 window.Width = 432;
+                // Apply a real narrow available width even when a headless platform
+                // does not report the requested window resize back to layout.
+                composer.MaxWidth = 320;
                 Pump(90);
-                Require(notice.Bounds.Height > 38 && Math.Abs(notice.Bounds.Bottom - card.Bounds.Top) < 1,
-                    "narrow window wraps the explanation while keeping the button available");
+                Require(explanation.Bounds.Width < wideExplanation.Width &&
+                    explanation.Bounds.Height > wideExplanation.Height &&
+                    Math.Abs(notice.Bounds.Bottom - card.Bounds.Top) < 1 &&
+                    dismiss.IsEffectivelyVisible && dismiss.IsEffectivelyEnabled &&
+                    dismiss.Bounds.Width > 0 && dismiss.Bounds.Right <= banner.Bounds.Width,
+                    $"narrow composer wraps and keeps its dismiss button in bounds: {wideExplanation}, {explanation.Bounds}, {dismiss.Bounds}, {banner.Bounds}");
+                composer.MaxWidth = double.PositiveInfinity;
                 window.Width = 818;
                 Pump(90);
                 vm.ActiveThread = empty;

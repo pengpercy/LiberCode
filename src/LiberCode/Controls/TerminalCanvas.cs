@@ -19,7 +19,7 @@ namespace LiberCode.Controls;
 /// Supports direct PTY keyboard input (Tab completion, zsh-autosuggestions, arrows, Ctrl+C),
 /// full ANSI 16/256/truecolor rendering tuned for Light and Dark themes, scrollback, and copy/paste.
 /// </summary>
-public sealed class TerminalCanvas : Control
+public sealed partial class TerminalCanvas : Control
 {
     public static readonly StyledProperty<TerminalTab?> SessionProperty =
         AvaloniaProperty.Register<TerminalCanvas, TerminalTab?>(nameof(Session));
@@ -89,33 +89,12 @@ public sealed class TerminalCanvas : Control
     private TerminalCompilerLink? CompilerLinkAt(TerminalTab terminal, (int Row, int Col) cell)
     {
         var screen = terminal.ScreenBuffer.GetSnapshot(_scrollOffset);
-        if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
-        var row = screen.Lines[cell.Row];
-        // Preserve physical columns, including continuations of wide glyphs.
-        var content = string.Create(row.Length, row, (span, cells) =>
-        {
-            for (var i = 0; i < cells.Length; i++)
-                span[i] = (cells[i].Flags & TerminalCellFlags.WideContinuation) != 0 ? '�' :
-                    char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
-        });
-        var link = TerminalCompilerLink.At(content, cell.Col);
+        var link = TerminalCompilerLink.AtCell(screen, cell);
         if (link is not null && Path.IsPathRooted(link.Path) &&
             (terminal.InteractiveRoute is not { Host: null } scope ||
              WorkspaceFilePreviewRoute.Resolve(link.Path, scope.Checkout, [scope.Checkout]).Kind != WorkspaceFilePreviewKind.File))
             return null;
-        if (link is not { Start: 0 }) return link;
-
-        // The rendered VT snapshot does not distinguish a soft-wrapped row
-        // from a hard break. Never mistake the suffix of a foreign/absolute
-        // token for a new relative filename at an ambiguous row boundary.
-        if (cell.Row == 0) return screen.ScrollbackCount == 0 ? link : null;
-        var previous = screen.Lines[cell.Row - 1];
-        if (previous.Length == 0) return link;
-        var boundary = row.Length > 1 && (row[1].Flags & TerminalCellFlags.WideContinuation) != 0
-            ? Math.Max(0, previous.Length - 2) : previous.Length - 1;
-        return previous.Skip(boundary).Any(last =>
-            (last.Flags & TerminalCellFlags.WideContinuation) != 0 ||
-            !char.IsWhiteSpace(last.Char) && !char.IsControl(last.Char)) ? null : link;
+        return link;
     }
 
     private (int Row, int Col)? _clickSpanAnchor;
@@ -157,7 +136,8 @@ public sealed class TerminalCanvas : Control
         ContextMenu = selectionMenu;
         Focusable = true;
         ClipToBounds = true;
-        Cursor = new Cursor(StandardCursorType.Ibeam);
+        Cursor = _terminalTextCursor;
+        DataContextChanged += RetireCompilerHover;
         MeasureCellMetrics();
     }
 
@@ -202,12 +182,14 @@ public sealed class TerminalCanvas : Control
 
     private void ResetScrollbackPosition()
     {
+        ClearCompilerHover();
         _scrollOffset = 0;
         _wheelRowRemainder = 0;
     }
 
     private void DetachSession()
     {
+        ClearCompilerHover();
         _terminalAttachmentVisit++;
         _compilerPress = null;
         var pointer = _selectionPointer;
@@ -229,6 +211,7 @@ public sealed class TerminalCanvas : Control
         if (Interlocked.Exchange(ref _invalidatePending, 1) != 0) return;
         Dispatcher.UIThread.Post(() =>
         {
+            ClearCompilerHover();
             Interlocked.Exchange(ref _invalidatePending, 0);
             InvalidateVisual();
         }, DispatcherPriority.Render);
@@ -237,6 +220,7 @@ public sealed class TerminalCanvas : Control
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        ClearCompilerHover();
         SyncViewportSize();
     }
 
@@ -438,6 +422,7 @@ public sealed class TerminalCanvas : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        ClearCompilerHover();
         base.OnPointerPressed(e);
         Focus();
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
@@ -473,7 +458,12 @@ public sealed class TerminalCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_selecting || !ProjectDraggingSelection()) return;
+        if (!_selecting)
+        {
+            UpdateCompilerHover(e);
+            return;
+        }
+        if (!ProjectDraggingSelection()) return;
         var end = PointToCell(e.GetPosition(this));
         if (_compilerPress is { } press && end != press.Cell) _compilerPress = null;
         if (_clickSpanAnchor is { } anchor)
@@ -532,6 +522,7 @@ public sealed class TerminalCanvas : Control
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        ClearCompilerHover();
         base.OnPointerWheelChanged(e);
         if (_boundSession is not { } terminal || e.Delta.Y is 0 || !double.IsFinite(e.Delta.Y)) return;
         // Avalonia normalizes a wheel notch to 1. Keep the existing three-row
@@ -582,7 +573,12 @@ public sealed class TerminalCanvas : Control
             ? mods.HasFlag(KeyModifiers.Meta)
             : mods.HasFlag(KeyModifiers.Control) && mods.HasFlag(KeyModifiers.Shift);
 
-        if (cmdOrCtrlShift && e.Key == Key.C)
+        // On a non-Latin layout the physical C key may report only a
+        // translated letter. Keep logical shortcuts, AltGr and IME separate.
+        var translatedCopy = !OperatingSystem.IsMacOS() && mods == (KeyModifiers.Control | KeyModifiers.Shift) &&
+            e.PhysicalKey == PhysicalKey.C && e.Key == Key.None && e.KeySymbol is { Length: 1 } symbol &&
+            !char.IsAscii(symbol[0]) && char.IsLetter(symbol[0]);
+        if (cmdOrCtrlShift && e.Key == Key.C || translatedCopy)
         {
             _ = CopySelectionAsync();
             e.Handled = true;
@@ -635,8 +631,8 @@ public sealed class TerminalCanvas : Control
             Key.Escape => "\x1B",
             Key.Up => TerminalCursorKeyEncoding.Encode('A', appCursor, mods == KeyModifiers.Control),
             Key.Down => TerminalCursorKeyEncoding.Encode('B', appCursor, mods == KeyModifiers.Control),
-            Key.Right => TerminalCursorKeyEncoding.Encode('C', appCursor, mods == KeyModifiers.Control),
-            Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control),
+            Key.Right => TerminalCursorKeyEncoding.Encode('C', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
+            Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Home => "\x1B[H",
             Key.End => "\x1B[F",
             Key.Delete => "\x1B[3~",

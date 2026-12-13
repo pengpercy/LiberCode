@@ -554,9 +554,16 @@ internal static partial class ChatControlChecks
                 Require(savedWhenLeaving, "Back flushes the pending editor draft before showing the tree");
 
                 vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
-                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true }, "reopening the file returns to clean preview");
+                Await(() => vm.ActiveInspectorFile?.FullPath == target && vm.CanStartInspectorTextEdit &&
+                    vm.InspectorFileText.Contains(pending, StringComparison.Ordinal),
+                    "reopening the exact file shows its freshly saved bytes in clean preview");
+                Await(() => edit is { IsEffectivelyVisible: true, IsEnabled: true } &&
+                    edit.Bounds.Width > 0 && edit.Bounds.Height > 0 &&
+                    window.InputHitTest(Center(edit, window)) is Avalonia.Visual hit &&
+                    (hit == edit || edit.IsVisualAncestorOf(hit)), "the reopened Edit button has a live pointer hit target");
                 Click(window, edit!);
-                Await(() => editor.IsEffectivelyVisible, "the reopened native file can be edited");
+                Await(() => vm.IsInspectorTextEditing && editor.IsEffectivelyVisible && editor.Text == pending,
+                    "the reopened native file can be edited with the saved draft text");
                 editor.Text = "keep this conflicting draft";
                 File.WriteAllText(target, "externally changed content", utf8Bom);
                 Click(window, BackButton(), settleMs: 0);

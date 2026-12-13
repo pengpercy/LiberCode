@@ -41,6 +41,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     internal MarkdownBody? SelectionOwner { get; init; }
     internal string SelectionSeparator { get; set; } = "\n\n";
     internal string? SelectionListMarker { get; set; }
+    internal int ListCodeLeadIndex { get; set; } = -1;
     internal int TextLength => Text?.Length ?? Inlines?.Text?.Length ?? 0;
 
     public string? FindQuery
@@ -73,6 +74,16 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             Avalonia.Controls.Documents.Span span => string.Concat(span.Inlines.Select(LayoutText)),
             _ => "\uFFFC",
         };
+    }
+
+    // The Files preview marks one active hit without changing the native text selection.
+    internal int? ActiveFindOffset { get; private set; }
+
+    internal void MarkActiveFindOffset(int? offset)
+    {
+        if (ActiveFindOffset == offset) return;
+        ActiveFindOffset = offset;
+        InvalidateVisual();
     }
 
     internal Rect BoundsForOffset(int offset) => TextLayout.HitTestTextPosition(offset);
@@ -227,6 +238,16 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                     copyHtml.Click += async (_, _) => await copyTableHtml();
                     ContextMenu.Items.Add(copyHtml);
                 }
+                if (CopyTablePng is { } copyTablePng)
+                {
+                    _copyTablePngMenuItem = new MenuItem
+                    {
+                        Name = "MarkdownCopyTablePng",
+                        Header = LiberCode.ViewModels.UiText.IsEnglish ? "Copy table as PNG" : "复制表格为 PNG"
+                    };
+                    _copyTablePngMenuItem.Click += async (_, _) => await copyTablePng();
+                    ContextMenu.Items.Add(_copyTablePngMenuItem);
+                }
                 if (CopyTableForChat is { } copyTableForChat)
                 {
                     var copyChat = new MenuItem
@@ -247,6 +268,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 ContextMenu.Items.Add(_refillPromptMenuItem);
             }
         }
+        if (_copyTablePngMenuItem is not null)
+            _copyTablePngMenuItem.IsEnabled = CanCopyTablePng?.Invoke() == true;
         if (_refillPromptMenuItem is not null && _refillPromptSeparator is not null)
             _refillPromptMenuItem.IsVisible = _refillPromptSeparator.IsVisible = CanRefillPrompt;
 
@@ -300,7 +323,12 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         {
             foreach (var (offset, matchLength) in FindSpans())
                 foreach (var rect in TextLayout.HitTestTextRange(offset, matchLength))
-                    context.FillRectangle(brush, new Rect(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height));
+                {
+                    var bounds = new Rect(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height);
+                    context.FillRectangle(brush, bounds);
+                    if (ActiveFindOffset == offset && this.TryFindResource("AccentBrush", out var accent) && accent is IBrush underline)
+                        context.FillRectangle(underline, new Rect(bounds.X, bounds.Bottom - 2, bounds.Width, 2));
+                }
         }
         // Draw the selection behind the text with rounded corners while retaining Avalonia's text layout.
         var start = Math.Min(SelectionStart, SelectionEnd);

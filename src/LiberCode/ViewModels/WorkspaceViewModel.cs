@@ -28,7 +28,8 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         "grok-build" => "Grok Build",
         _ => Thread.Selection.ModelId
     };
-    public string? Branch => WorkspaceBranch ?? (Thread.Title switch
+    internal bool CheckoutMissing { get; init; }
+    public string? Branch => CheckoutMissing ? null : WorkspaceBranch ?? (Thread.Title switch
     {
         "差异视图的键盘导航" => "feature/diff-keyboard",
         "优化提供方切换" => "feature/provider-switcher",
@@ -37,7 +38,7 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         "检查启动性能" => "perf/startup",
         _ => null
     });
-    public string? Worktree => WorkspaceWorktree ?? (Thread.Title switch
+    public string? Worktree => CheckoutMissing ? null : WorkspaceWorktree ?? (Thread.Title switch
     {
         "差异视图的键盘导航" => Path.Combine(DemoConversation.Root, ".worktrees", "diff-keyboard"),
         "优化提供方切换" => Path.Combine(DemoConversation.Root, ".worktrees", "provider-switcher"),
@@ -239,8 +240,30 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
+    // A background completion and an explicit "mark unread" have different
+    // owners. Only the former may be consumed by returning to the main window.
+    private bool? _conversationWindowActive;
+    private string? _pendingBackgroundVisit;
+
+    internal void SetConversationWindowActive(bool? active)
+    {
+        _conversationWindowActive = active;
+        if (active != true || _pendingBackgroundVisit is not { } id || ActiveThread?.ThreadId != id ||
+            IsRightPanelMaximized || IsOverlayOpen || IsSettingsOpen || _archivedThreads.Contains(id)) return;
+        _pendingBackgroundVisit = null;
+        if (_unreadThreads.Remove(id)) UpdateThreadRows();
+    }
+
+    private void NoteBackgroundCompletion(string id)
+    {
+        if (_conversationWindowActive == false && ActiveThread?.ThreadId == id &&
+            !_archivedThreads.Contains(id) && _unreadThreads.Add(id))
+            _pendingBackgroundVisit = id;
+    }
+
     public void MarkUnread(ThreadRecord thread)
     {
+        if (_pendingBackgroundVisit == thread.ThreadId) _pendingBackgroundVisit = null;
         _unreadThreads.Add(thread.ThreadId);
         UpdateThreadRows();
     }
@@ -342,6 +365,7 @@ public sealed partial class MainWindowViewModel
         // The confirmation can outlive a renamed row or an arriving turn.
         // Resolve the latest record by ID, never remove a stale record instance.
         var changed = false;
+        string? deletedActiveProject = null;
         foreach (var id in threads.Select(thread => thread.ThreadId).Distinct(StringComparer.Ordinal).ToArray())
         {
             if (Threads.FirstOrDefault(thread => thread.ThreadId == id) is not { } current ||
@@ -380,7 +404,10 @@ public sealed partial class MainWindowViewModel
                 Threads.Remove(current);
             }
             if (ActiveThread?.ThreadId == id)
+            {
+                if (!archive) deletedActiveProject = current.ProjectId;
                 ActiveThread = null;
+            }
             if (SideThread?.ThreadId == id)
                 SideThread = null;
             if (!archive)
@@ -398,8 +425,13 @@ public sealed partial class MainWindowViewModel
         {
             // Removing a parent can change a still-loaded child's visibility.
             if (_sidebarHiddenTags.Length > 0) RefreshSidebarTagMembership();
-            ActiveThread = Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
-                !IsHiddenBySidebarTags(thread.ThreadId));
+            ActiveThread = deletedActiveProject is { } project
+                ? Threads.Where(thread => thread.ProjectId == project && IsSidebarRootThread(thread) &&
+                        !thread.IsSettled && !IsSnoozed(thread))
+                    .OrderByDescending(thread => thread.IsPinned).FirstOrDefault()
+                // Archive/Undo retains its previous selection semantics.
+                : Threads.FirstOrDefault(thread => !_archivedThreads.Contains(thread.ThreadId) &&
+                    !IsHiddenBySidebarTags(thread.ThreadId));
         }
         UpdateThreadRows();
         if (!archive && Settings.ScheduledTasks is { } scheduled && PersistentEngine is { } engine &&
@@ -462,9 +494,12 @@ public sealed partial class MainWindowViewModel
 
     private int OrderingGroup(ThreadRecord thread) => thread.IsPinned ? 0 : IsSnoozed(thread) ? 1 : 2;
 
-    private bool IsOrderableInCurrentShelf(ThreadRecord thread) => !thread.IsSettled && !IsRunning(thread) &&
+    private bool IsSidebarRootThread(ThreadRecord thread) =>
         _delegations.FindByChild(thread.ThreadId) is null &&
         IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId);
+
+    private bool IsOrderableInCurrentShelf(ThreadRecord thread) => !thread.IsSettled && !IsRunning(thread) &&
+        IsSidebarRootThread(thread);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCreateThread))]
@@ -534,15 +569,49 @@ public sealed partial class MainWindowViewModel
     private void OpenAddProject() => Overlay = WorkspaceOverlay.AddProject;
 
     [RelayCommand]
-    private void OpenNewThread()
+    private void OpenNewThread() => ShowNewThreadDraft(PreferredNewThreadProject());
+
+    private ProjectOption? PreferredNewThreadProject()
     {
-        var current = CurrentProject is { IsArchived: false } viewed ? viewed : null;
-        var available = AvailableProjects;
-        var scoped = _projectFilter is [var projectId] ? available.FirstOrDefault(project => project.Id == projectId) : null;
-        // Preselect the existing visible scope without switching chats or
-        // creating a thread. Keep an exact viewed checkout of the same group.
-        NewThreadProject = scoped is null ? current ?? available.FirstOrDefault()
-            : current is not null && current.GroupKey == scoped.GroupKey ? current : scoped;
+        // Older desktop versions seeded the launch directory as a default
+        // workspace. Preserve its history without naming it as a new target.
+        var current = CurrentProject is { IsArchived: false, Id: not "default-workspace" } viewed ? viewed : null;
+        var available = AvailableProjects.Where(project => project.Id != "default-workspace");
+        if (IsScratchDraft) return current;
+        // On a cold start the sidebar may not have built its rows yet.
+        var scope = SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable);
+        if (scope is [var projectId] && available.FirstOrDefault(project => project.Id == projectId) is { } scoped)
+            return current is not null && current.GroupKey == scoped.GroupKey ? current : scoped;
+        if (current is not null) return current;
+        var visible = scope.Length == 0 ? available : available.Where(project => scope.Contains(project.Id, StringComparer.Ordinal));
+        if (LastLocalStartProject(visible, includeScratch: scope.Length == 0) is { } remembered) return remembered;
+        // Retain the normal first choice when eligible. Narrowing a multi-project
+        // scope must not silently promote a different remote target.
+        var fallback = available.FirstOrDefault();
+        return scope.Length == 0 || fallback is not null && scope.Contains(fallback.Id, StringComparer.Ordinal)
+            ? fallback : visible.FirstOrDefault(project => !project.IsRemote);
+    }
+
+    internal bool CanOpenPaletteDraft(ProjectOption project) => !IsOverlayOpen && !_creatingThread &&
+        project is { IsRemote: false, IsArchived: false } && Projects.Contains(project) && NewThreadProjectOptions.Contains(project);
+
+    internal void OpenPaletteDraft(ProjectOption project)
+    {
+        // The modal result can arrive after removal or replacement. Never substitute another checkout.
+        if (!CanOpenPaletteDraft(project)) return;
+        // A previously saved advanced form has separate provider/worktree
+        // preferences. Restore it rather than overwrite it with a fresh draft.
+        try
+        {
+            if (PersistentEngine?.ReadNewThreadDraft(project.Id) is not null) ShowNewThreadDraft(project);
+            else _ = OpenConversationStartForAsync(project);
+        }
+        catch (DbException) { ShowNewThreadDraft(project); }
+    }
+
+    private void ShowNewThreadDraft(ProjectOption? project)
+    {
+        NewThreadProject = project;
         if (!IsNewThreadOpen) RestoreNewThreadDraft(NewThreadProject);
         Overlay = WorkspaceOverlay.NewThread;
     }
@@ -651,9 +720,21 @@ public sealed partial class MainWindowViewModel
             project = AddProjectOption(id, ProjectNameFromLocation(location), "local", location);
         }
         if (project.IsArchived)
-            SaveProjectConfiguration(project, project.Configuration with { Archived = false });
+        {
+            try { SaveProjectConfiguration(project, project.Configuration with { Archived = false }); }
+            catch (UnreadableProjectSettingsException error) { return error.Message; }
+        }
         if (_preferredProjectFilter.Length == 1 && _projectFilter is [var only] && only != project.Id)
             ClearProjectFilter();
+
+        if (IsProjectDraftOpen)
+        {
+            // The folder chooser is also the start page's Add project action.
+            // A failed guarded move keeps both drafts and the originating page.
+            if (!await OpenConversationStartForAsync(project) && isCurrent())
+                return AttachmentFeedback.Length > 0 ? AttachmentFeedback : UiText.T("无法打开本地工作区，原草稿已保留。");
+            return null;
+        }
 
         if (!HasProjectComposerDraft(project) &&
             Threads.Where(thread => thread.ProjectId == project.Id && !thread.IsSettled &&
@@ -667,6 +748,12 @@ public sealed partial class MainWindowViewModel
     }
 
     private void OpenProjectDraft(ProjectOption project)
+    {
+        DisplayProjectDraft(project);
+        RememberLocalStartProject(project);
+    }
+
+    private void DisplayProjectDraft(ProjectOption project)
     {
         var previous = ComposerContextId;
         DraftProject = project;
@@ -683,7 +770,7 @@ public sealed partial class MainWindowViewModel
         }
         if (previous != ComposerContextId)
         {
-            ApplyProjectDefaultModel(ReadMovedProjectDraftModel(project.Id) ?? project.Configuration.DefaultModel);
+            ApplyProjectDefaultModel(project.Configuration.DefaultModel, ReadMovedProjectDraftModel(project.Id));
             if (IsModelPickerOpen) RefreshPicker();
         }
         CloseOverlay();
@@ -711,6 +798,7 @@ public sealed partial class MainWindowViewModel
         return SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == thread.ThreadId, () =>
         {
             SelectThread(thread, fromSidebar);
+            RememberLocalStartProject(CurrentProject);
             return true;
         });
     }
@@ -753,6 +841,7 @@ public sealed partial class MainWindowViewModel
 
     private void SelectThread(ThreadRecord thread, bool fromSidebar = false)
     {
+        if (_pendingBackgroundVisit == thread.ThreadId) _pendingBackgroundVisit = null;
         _unreadThreads.Remove(thread.ThreadId);
         _batchSelection.Clear();
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
@@ -769,7 +858,15 @@ public sealed partial class MainWindowViewModel
         finally { _selectingSidebarRow = wasSelectingSidebarRow; }
         CloseOverlay();
         if (!fromSidebar && !sameThread && ActiveThread?.ThreadId == thread.ThreadId)
+        {
+            // Only a committed route can widen the project scope. A mount, a
+            // repeated selection or a filtered search must not erase a preference.
+            // Rebuild before requesting the scroll: the row does not exist yet.
+            if (current is not null && !IsSearchingThreads && !HasSidebarTagScope &&
+                !IsProjectInSidebarScope(current.ProjectId) && IsAvailableLocalThread(current))
+                ClearProjectFilter();
             SidebarRouteRevealRequested?.Invoke(thread.ThreadId);
+        }
     }
 
     [RelayCommand]
@@ -1000,6 +1097,8 @@ public sealed partial class MainWindowViewModel
         {
             Project = project,
             GroupName = groupName,
+            CheckoutMissing = _timelineWorkspace.TryGetValue(thread.ThreadId, out var workspace) &&
+                workspace.HideCheckout && workspace.Target == CaptureThreadWorkspaceTarget(thread),
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
             ShowDemoPullRequest = IsStaticPreview,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
@@ -1032,7 +1131,7 @@ public sealed partial class MainWindowViewModel
         var preferences = ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.SettingKey(id)));
         var icon = ProjectIconAppearance.Read(PersistentEngine?.ReadSetting(ProjectIconAppearance.SettingKey(id)),
             preferences.RemoteHost is { Length: > 0 } ? "" : location);
-        var project = new ProjectOption(id, name, device, location, icon, preferences);
+        var project = new ProjectOption(id, id == ScratchProjectId ? UiText.T("无项目") : name, device, location, icon, preferences);
         Projects.Add(project);
         OnPropertyChanged(nameof(AvailableProjects));
         _ = ReadProjectIdentityAsync(project);
@@ -1119,9 +1218,7 @@ public sealed partial class MainWindowViewModel
         var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();
         // Delegated conversations stay available through the parent, including after they settle.
-        foreach (var thread in Threads.Where(thread => _delegations.FindByChild(thread.ThreadId) is null &&
-                     IsInSidebarProjectAndArchiveScope(thread) && IsInSidebarTagScope(thread.ThreadId))
-                     .OrderByDescending(item => item.IsPinned))
+        foreach (var thread in Threads.Where(IsSidebarRootThread).OrderByDescending(item => item.IsPinned))
         {
             var row = ToThreadRow(thread);
             // An owned question or approval requires the user's attention.
@@ -1215,12 +1312,11 @@ public sealed partial class MainWindowViewModel
             ScheduleThreadSnoozeExpiry();
         }
 
-        if (threads.Count == 0 && !IsStaticPreview)
+        if (threads.Count == 0 && !IsStaticPreview && sqlite is null)
         {
             var selection = CurrentSelection() ?? new ModelSelection("", ProviderDriverKind.Codex, "", "");
             var directory = new DirectoryInfo(Environment.CurrentDirectory);
             var name = directory.Name;
-            sqlite?.WriteSetting("project.location:default-workspace", directory.FullName);
             threads = [_engine.CreateThread("default-workspace", name, "新会话", selection, DefaultRuntimeMode)];
         }
 
@@ -1239,7 +1335,7 @@ public sealed partial class MainWindowViewModel
                 if (!Projects.Any(project => project.Id == id))
                     AddProjectOption(id, ProjectNameFromLocation(location), "local", location);
         }
-        if (Projects.Count == 0 && !IsStaticPreview)
+        if (Projects.Count == 0 && !IsStaticPreview && sqlite is null)
             Projects.Add(new ProjectOption("libercode", "LiberCode", "local", Environment.CurrentDirectory));
         RefreshSidebarTagMembership();
         var startupThreads = Threads.Where(thread => !_archivedThreads.Contains(thread.ThreadId) &&
@@ -1253,13 +1349,22 @@ public sealed partial class MainWindowViewModel
             ?? (startupScope.Length == 0 ? null : startupThreads.FirstOrDefault(thread =>
                 startupScope.Contains(thread.ProjectId, StringComparer.Ordinal) && _delegations.FindByChild(thread.ThreadId) is null))
             ?? startupThreads.FirstOrDefault();
-        Settings.SelectedProject = Projects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId) ?? Projects.FirstOrDefault();
+        if (sqlite is not null && !IsStaticPreview && threads.Count == 0)
+        {
+            // A fresh desktop has no checkout and no thread yet. Never create
+            // a session or give the provider the process working directory.
+            var project = PreferredNewThreadProject();
+            if (project?.IsRemote != true) _ = OpenConversationStartForAsync(project, remember: false);
+        }
+        Settings.SelectedProject = AvailableProjects.FirstOrDefault(project => project.Id == ActiveThread?.ProjectId)
+            ?? AvailableProjects.FirstOrDefault();
         Settings.LanguageChanged += RefreshLanguage;
         UpdateThreadRows();
     }
 
     private void RefreshLanguage()
     {
+        RefreshConversationStart();
         RefreshTimelineWorkspaceForThread();
         UpdateThreadRows(refreshLabels: true);
         RefreshPicker();

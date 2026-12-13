@@ -26,6 +26,11 @@ internal sealed class LocalWorkflowWindow : Window
     private readonly Button _prepare = ActionButton("WorkflowPreview", "预览运行");
     private readonly Button _confirm = ActionButton("WorkflowConfirm", "确认运行");
     private readonly Button _cancel = ActionButton("WorkflowCancel", "取消");
+    private readonly Button _reload = ActionButton("WorkflowReload", "放弃草稿并重新加载");
+    private readonly DispatcherTimer _watch = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+    private bool _reading;
+    private int _definitionVersion;
+    private string? _baseline;
     private CancellationTokenSource? _run;
     private string? _confirmedText;
 
@@ -41,7 +46,17 @@ internal sealed class LocalWorkflowWindow : Window
         AutomationProperties.SetName(_editor, Title);
         AutomationProperties.SetHelpText(_editor, UiText.T("每行：步骤 ID | 动作 | 值 | 可选依赖（逗号分隔）。只支持本地延迟和系统检测。"));
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
-        _editor.Text = _store.ReadDefinition();
+        _editor.Text = _baseline = _store.ReadDefinition();
+        _reload.IsVisible = false;
+        _reload.Click += (_, _) =>
+        {
+            if (_run is not null || !_reload.IsVisible) return;
+            try { ObserveDefinition(_store.ReadDefinition(), discard: true); }
+            catch (System.Data.Common.DbException) { ShowStorageError(); }
+        };
+        _watch.Tick += CheckDefinition;
+        Opened += (_, _) => _watch.Start();
+        Closed += (_, _) => { _watch.Stop(); _definitionVersion++; };
         _editor.PlaceholderText = "wait | delay | 500\ncheck | platform | linux | wait";
         _save.Click += (_, _) => Save();
         _prepare.Click += (_, _) => Prepare();
@@ -67,7 +82,7 @@ internal sealed class LocalWorkflowWindow : Window
             _cancel.Focus();
         };
         Opened += (_, _) => _editor.Focus();
-        var actions = new WrapPanel { Orientation = Orientation.Horizontal, Children = { _save, _prepare, _confirm, _cancel } };
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, Children = { _save, _prepare, _confirm, _cancel, _reload } };
         foreach (var control in actions.Children.OfType<Control>()) control.Margin = new Thickness(0, 0, 8, 0);
         Content = new ScrollViewer
         {
@@ -102,12 +117,70 @@ internal sealed class LocalWorkflowWindow : Window
         return false;
     }
 
-    private void Save()
+    private async void CheckDefinition(object? sender, EventArgs args)
     {
-        if (_run is not null || !ReadPlan(out _)) return;
+        if (!IsActive || _reading || _run is not null) return;
+        _reading = true;
+        var version = _definitionVersion;
         try
         {
-            _store.SaveDefinition(_editor.Text!);
+            var source = await Task.Run(_store.ReadDefinition);
+            // A read begun before our own save, reload, run or close cannot publish stale text.
+            if (version == _definitionVersion && IsActive && _run is null) ObserveDefinition(source);
+        }
+        catch (System.Data.Common.DbException)
+        {
+            if (version == _definitionVersion && IsActive) ShowStorageError();
+        }
+        finally { _reading = false; }
+    }
+
+    private void ObserveDefinition(string? source, bool discard = false)
+    {
+        if (!discard && source == _baseline)
+        {
+            if (_reload.IsVisible)
+            {
+                SetConflict(false);
+                _status.Text = "";
+            }
+            return;
+        }
+        ResetConfirmation();
+        if (!discard && (_editor.Text ?? "") != (_baseline ?? ""))
+        {
+            SetConflict(true);
+            return;
+        }
+
+        _definitionVersion++;
+        _editor.Text = _baseline = source;
+        SetConflict(false);
+        _status.Text = UiText.T("已从磁盘重新加载。");
+    }
+
+    private void SetConflict(bool conflict)
+    {
+        _reload.IsVisible = conflict;
+        _save.IsEnabled = _prepare.IsEnabled = !conflict;
+        if (conflict)
+            _status.Text = UiText.T("工作流已在其他窗口更改。已保留当前草稿，请先复制需要保留的内容。");
+    }
+
+    private void Save()
+    {
+        if (_run is not null || _reload.IsVisible || !ReadPlan(out _)) return;
+        try
+        {
+            var draft = _editor.Text!;
+            if (!_store.TrySaveDefinition(_baseline, draft))
+            {
+                ResetConfirmation();
+                SetConflict(true);
+                return;
+            }
+            _definitionVersion++;
+            _baseline = draft;
             _status.Text = UiText.T("工作流已保存。");
         }
         catch (Exception) { ShowStorageError(); }
@@ -115,7 +188,7 @@ internal sealed class LocalWorkflowWindow : Window
 
     private void Prepare()
     {
-        if (_run is not null || !ReadPlan(out var plan)) return;
+        if (_run is not null || _reload.IsVisible || !ReadPlan(out var plan)) return;
         _confirmedText = _editor.Text;
         _status.Text = UiText.T("检查以下顺序，再确认本地运行。预览不会执行步骤。");
         _preview.Text = string.Join(Environment.NewLine, plan!.DescribeExecution());
@@ -133,6 +206,18 @@ internal sealed class LocalWorkflowWindow : Window
     private async Task ConfirmAsync()
     {
         if (_run is not null || _confirmedText is not { } text || _editor.Text != text || !ReadPlan(out var plan)) return;
+        // The source can change between preview and confirmation, before the next check.
+        try
+        {
+            var current = _store.ReadDefinition();
+            if (current != _baseline)
+            {
+                ObserveDefinition(current);
+                return;
+            }
+        }
+        catch (System.Data.Common.DbException) { ShowStorageError(); return; }
+        _definitionVersion++;
         var run = new CancellationTokenSource();
         _run = run;
         _editor.IsReadOnly = true;

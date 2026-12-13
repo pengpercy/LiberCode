@@ -7,6 +7,21 @@ namespace LiberCode.Core.Tests;
 
 public sealed class UserMessagePresentationTests
 {
+    [Theory]
+    [InlineData("\n   Review finished\r\nprivate details", "Review finished")]
+    [InlineData("Summary\u2028private details", "Summary")]
+    [InlineData("[review](https://example.invalid)\nmore", "review")]
+    [InlineData("\n  \t", "")]
+    public void SenderHeaderIncludesOnlyTheFirstNonblankLine(string text, string expected) =>
+        Assert.Equal(expected, UserMessagePresentation.FirstLinePreview(text));
+
+    [Fact]
+    public void SenderHeaderBoundsTheFirstLineWithoutSplittingAnEmoji()
+    {
+        var prefix = new string('a', 179);
+        Assert.Equal(prefix + "…", UserMessagePresentation.FirstLinePreview(prefix + "💡 more"));
+    }
+
     [Fact]
     public void UserSubmissionTimeSurvivesSerializationSeparatelyFromCompletionTime()
     {

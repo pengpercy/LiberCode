@@ -13,6 +13,8 @@
 输入消息	Message
 选择模型与推理强度	Choose model and reasoning
 选择模型	Choose model
+上一档推理强度	Previous reasoning effort
+下一档推理强度	Next reasoning effort
 上一个会话	Previous conversation
 下一个会话	Next conversation
 会话	Conversation
@@ -25,6 +27,9 @@
 搜索会话	Search conversations
 文件	Files
 新建会话	New conversation
+在项目中新建会话…	New conversation in…
+搜索本地项目…	Search local projects…
+按数字快捷键或 Enter 选择项目，Esc 返回。	Use a numbered shortcut or Enter to choose a project, Escape to go back.
 显示	View
 最大化检查器	Maximize right sidebar
 有可用更新，点击查看详情	An update is available
@@ -232,6 +237,8 @@ Esc 关闭	Esc to close
 显示推理强度	Show model effort
 在模型按钮上显示推理强度。	Include effort in the model trigger.
 工具调用详情	Tool call details
+隐藏成功的工具调用	Hide successful tool calls
+仅隐藏工作记录中已成功完成的工具调用，不删除历史。	Hide only successful tool calls in the work log. History is preserved.
 选择工作记录的显示方式。	Choose how work activity is displayed.
 排队	Queue
 中途引导	Steer
@@ -262,6 +269,7 @@ Esc 关闭	Esc to close
 分支	Branch
 会话 ID	Conversation ID
 项目设置	Project settings
+无法读取项目设置，未保存更改。	Could not read the project settings. Changes were not saved.
 删除	Delete
 归档所选会话？	Archive selected conversations?
 会话已归档	Conversation archived
@@ -411,6 +419,7 @@ agent-device 路径	agent-device path
 归档搜索	Search archive
 归档长时间未活动的会话。	Archive conversations after a period of inactivity.
 当前版本 0.1.0 · 本地开发构建。	Current version 0.1.0 · Local development build.
+源码优先审阅	Review source files first
 忽略空白	Ignore whitespace
 手动	Manual
 手机	Phone
@@ -569,6 +578,9 @@ Registry 智能体 ID（可选）	Registry agent ID (optional)
 这会移除该实例的配置和此应用保存的凭据。	This removes the instance configuration and credentials saved by this app.
 继续	Continue
 自定义模型 ID	Custom model IDs
+自定义模型显示名	Custom model display name
+本机显示名，留空恢复原名	Local name (leave blank to reset)
+无法保存自定义模型显示名。	Could not save the custom model display name.
 设置范围	Settings scope
 返回选择提供方	Back to providers
 重新检测	Check again
@@ -766,6 +778,8 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 基准版本	Base version
 当前版本	Current version
 二进制文件已变更，不显示文本差异。	Binary file changed. No text diff is available.
+统计不全	Incomplete
+部分未跟踪文件未读取，无法统计全部改动行数。	Some untracked files were not read. Total line counts are unavailable.
 已达到未跟踪文件的显示上限，部分文件未显示。	The Diff preview reached its untracked file limit. Files shown are incomplete.
 Diff 未显示超过 256 MiB 的未跟踪文件。	Diff omits untracked files larger than 256 MiB.
 差异预览已达到行数上限，显示的改动不完整。	This preview has reached its line limit. Changes shown are incomplete.
@@ -1372,6 +1386,7 @@ ACP v2 预览	ACP v2 Preview
 智能体问题	Agent question
 此问题无法在 LiberCode 中回答。	This question cannot be answered in LiberCode.
 其他回答	Other answer
+恢复自定义回答	Restore custom answer
 上一个问题	Previous question
 下一个问题	Next question
 提交回答	Submit answers
@@ -1581,10 +1596,14 @@ Webhook 地址	Webhook URL
 在对话中引用 (@)	Mention in Chat (@)
 刷新文件树	Refresh File Tree
 搜索文件	Search files
+在可见文件中查找整词	Find whole word in visible files
+（仅部分文件或行）	 (some files or lines omitted)
+文件已更改，请重新搜索。	File changed. Search again.
 全部折叠	Collapse all
 返回文件树	Back to Files
 对比	vs
 刷新改动	Refresh Changes
+跳转到改动文件	Jump to changed file
 折叠或展开全部	Toggle Expand All
 复制路径	Copy Path
 返回 PR 列表	Back to PRs
@@ -1593,6 +1612,8 @@ Webhook 地址	Webhook URL
 动态	Activity
 代码	Code
 未报告任何检查	No checks reported
+仅显示检查通过或状态未知的 PR	Only PRs with passing or unknown checks
+没有符合当前检查筛选条件的 PR。	No pull requests match this checks filter.
 描述	Description
 添加到对话	Add to conversation
 清空草稿	Clear draft
@@ -1889,6 +1910,8 @@ SSH PTY 不可用：需要已登记的设备、有效工作目录及本机 PTY �
 请先取消运行，或等待运行结束。	Cancel the run first or wait for it to finish.
 最近运行	Recent runs
 工作流已保存。	Workflow saved.
+放弃草稿并重新加载	Discard draft and reload
+工作流已在其他窗口更改。已保留当前草稿，请先复制需要保留的内容。	The workflow changed in another window. Your draft is intact. Copy any edits you want to keep before reloading.
 检查以下顺序，再确认本地运行。预览不会执行步骤。	Review the order, then confirm the local run. Preview never executes steps.
 正在运行本地工作流…	Running local workflow…
 无法保存本地工作流或运行记录。请检查数据库后重试。	Could not save the local workflow or its run log. Check the database and try again.
@@ -2265,3 +2288,16 @@ GitLab 不允许删除源分支	GitLab does not permit deleting the source branc
 编辑草稿备注	Edit draft note
 移除草稿备注	Remove draft note
 保存草稿备注	Save draft note
+Mermaid 图表	Mermaid diagram
+展开图表	Expand diagram
+关闭图表预览	Close diagram preview
+显示 Mermaid 源码	Show Mermaid source
+显示渲染后的图表	Show rendered diagram
+此图表语法暂不支持，仅显示源码。	This diagram syntax is not supported. Showing source only.
+要在 {0} 中构建什么？	What should we build in {0}?
+要做些什么？	What should we work on?
+或不使用项目开始	or start without a project
+无项目	No project
+当前工作副本	Current checkout
+更多新建选项…	More conversation options…
+无法打开本地工作区，原草稿已保留。	Could not open the local workspace. Your draft was preserved.

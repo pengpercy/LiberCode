@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Xunit;
 using System.Diagnostics;
 using LiberCode.Contracts;
@@ -10,6 +11,80 @@ namespace LiberCode.Core.Tests;
 public sealed class ProjectSettingsTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("libercode-project-settings-").FullName;
+
+    [Theory]
+    [InlineData("{ \"responseStreamingMode\": \"turn\", ")]
+    [InlineData("""{"pinned":"wrong type"}""")]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    public void UnreadableProjectSettingsRejectTheWholeCheckoutEdit(string broken)
+    {
+        var path = Path.Combine(_root, "guard.db");
+        var a = ProjectConfiguration.SettingKey("a");
+        var b = ProjectConfiguration.SettingKey("b");
+        var c = ProjectConfiguration.SettingKey("c");
+        const string saved = """{ "title":"A", "future":[false,42] }""";
+        using var store = new SqliteOrchestrationEngine(path);
+        store.WriteSettings([(a, saved), (b, broken)]);
+        var edit = new ProjectConfiguration { Pinned = true };
+        Assert.False(store.TryWriteProjectConfigurations([("a", edit), ("c", edit), ("b", edit)]));
+        using var reopened = new SqliteOrchestrationEngine(path);
+        Assert.Equal(saved, reopened.ReadSetting(a));
+        Assert.Equal(broken, reopened.ReadSetting(b));
+        Assert.Null(reopened.ReadSetting(c));
+    }
+
+    [Fact]
+    public void MissingProjectSettingsAndSupportedJsonCanBeSavedTogether()
+    {
+        using var store = new SqliteOrchestrationEngine(Path.Combine(_root, "valid.db"));
+        var a = ProjectConfiguration.SettingKey("a");
+        var b = ProjectConfiguration.SettingKey("b");
+        const string saved = """{ /* accepted by the existing reader */ "title":"A", "future":42, }""";
+        store.WriteSetting(a, saved);
+        var edit = ProjectConfiguration.Read(saved) with { Pinned = true };
+        Assert.True(store.TryWriteProjectConfigurations([("a", edit), ("b", new ProjectConfiguration { Title = "B" })]));
+        using var after = JsonDocument.Parse(store.ReadSetting(a)!);
+        Assert.True(after.RootElement.GetProperty("pinned").GetBoolean());
+        Assert.Equal(42, after.RootElement.GetProperty("future").GetInt32());
+        Assert.Equal("A", after.RootElement.GetProperty("title").GetString());
+        Assert.Equal("B", ProjectConfiguration.Read(store.ReadSetting(b)).Title);
+    }
+
+    [Fact]
+    public void FutureProjectOptionsRoundTripAsOpaqueTopLevelKeysOnly()
+    {
+        const string saved = """
+            {
+              "workspace":"local",
+              "actionApprovals":{"existing":"local-only"},
+              "addedByNewerServer":{"mode":"kept","disabledProviderInstances":["future"],
+                                    "actionApprovals":{"x":"unused"},"remoteHost":"not-a-host"},
+              "NewFlags":[null,true,9007199254740993],
+              "unset":null
+            }
+            """;
+        var updated = ProjectConfiguration.Read(saved) with { Workspace = "worktree" };
+        var reopened = ProjectConfiguration.Read(updated.Serialize());
+        Assert.Equal("worktree", reopened.Workspace);
+        Assert.Null(reopened.RemoteHost);
+        Assert.False(reopened.IsProviderDisabled("future"));
+        var approval = Assert.Single(reopened.ActionApprovals);
+        Assert.Equal("existing", approval.Key);
+        Assert.Equal("local-only", approval.Value);
+        using var before = JsonDocument.Parse(saved);
+        using var after = JsonDocument.Parse(reopened.Serialize());
+        foreach (var key in new[] { "addedByNewerServer", "NewFlags", "unset" })
+            Assert.True(JsonElement.DeepEquals(before.RootElement.GetProperty(key), after.RootElement.GetProperty(key)));
+        Assert.Single(after.RootElement.EnumerateObject(), pair => pair.Name == "workspace");
+    }
+
+    [Theory]
+    [InlineData("""{"future":true,"pinned":"not a boolean"}""")]
+    [InlineData("""{"pinned":true,"future":[""")]
+    public void MalformedProjectSettingsStillFallBackToDefaults(string malformed) =>
+        Assert.Equal(new ProjectConfiguration().Serialize(), ProjectConfiguration.Read(malformed).Serialize());
 
     [Theory]
     [InlineData("local", "worktree", "worktree", null, "local")]

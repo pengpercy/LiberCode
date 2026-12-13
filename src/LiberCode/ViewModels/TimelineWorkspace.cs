@@ -10,7 +10,7 @@ public sealed record TimelineWorkspacePresentation(string Label, string Icon, bo
 public sealed partial class MainWindowViewModel
 {
     private static readonly string DesignatedLocalWorkspace = Path.GetFullPath(Environment.CurrentDirectory);
-    private readonly Dictionary<string, (ThreadWorkspaceTarget Target, ThreadWorkspacePhase Phase)> _timelineWorkspace = [];
+    private readonly Dictionary<string, (ThreadWorkspaceTarget Target, ThreadWorkspacePhase Phase, bool HideCheckout)> _timelineWorkspace = [];
 
     public TimelineWorkspacePresentation? TimelineWorkspaceFooter
     {
@@ -52,13 +52,22 @@ public sealed partial class MainWindowViewModel
         if (Threads.FirstOrDefault(thread => thread.ThreadId == target.ThreadId) is not { } thread ||
             CaptureThreadWorkspaceTarget(thread) != target)
             return;
+        // A sidebar checkout is only a projection. Never drop a saved branch or
+        // redirect the underlying target. Keep a confirmed absence during a retry.
+        var previous = _timelineWorkspace.GetValueOrDefault(target.ThreadId);
+        var hide = target is { Host: null, IsWorktree: true, Path: not null } &&
+            (phase == ThreadWorkspacePhase.WorktreeMissing ||
+             previous.HideCheckout && previous.Target == target &&
+             phase is ThreadWorkspacePhase.Checking or ThreadWorkspacePhase.RecoveryFailed);
+        var refreshRows = previous.HideCheckout != hide;
         if (phase == ThreadWorkspacePhase.Unknown) _timelineWorkspace.Remove(target.ThreadId);
         else
         {
-            _timelineWorkspace[target.ThreadId] = (target, phase);
-            if (_timelineWorkspace.Count > 128)
-                _timelineWorkspace.Remove(_timelineWorkspace.Keys.First());
+            _timelineWorkspace[target.ThreadId] = (target, phase, hide);
+            if (_timelineWorkspace.Count > 128 && _timelineWorkspace.Remove(_timelineWorkspace.Keys.First(), out var evicted))
+                refreshRows |= evicted.HideCheckout;
         }
+        if (refreshRows) UpdateThreadRows();
         if (ActiveThread?.ThreadId == target.ThreadId)
             RefreshTimelineWorkspaceForThread();
     }

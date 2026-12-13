@@ -260,6 +260,22 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
         return text.Contains('\0') || text.Count(character => character == '\n') > 4_000 ? null : text;
     }
 
+    internal bool BlocksOriginalMermaidOpen => !generated &&
+        (Path.GetExtension(attachment.Name)?.ToLowerInvariant() is ".mmd" or ".mermaid" || IsMermaidMime);
+
+    private bool IsMermaidMime => string.Equals(attachment.MimeType?.Split(';', 2)[0].Trim(),
+        "text/vnd.mermaid", StringComparison.OrdinalIgnoreCase);
+
+    internal string? ReadOwnedMermaid()
+    {
+        const int maximumBytes = 32 * 1024;
+        if (!BlocksOriginalMermaidOpen || ReadOwnedAttachmentBytes(maximumBytes) is not { } bytes) return null;
+        ReadOnlySpan<byte> payload = bytes;
+        if (payload.StartsWith("\uFEFF"u8)) payload = payload[3..];
+        var text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(payload);
+        return text.Contains('\0') ? null : text;
+    }
+
     internal bool BlocksOriginalSqliteOpen => !generated &&
         Path.GetExtension(attachment.Name)?.ToLowerInvariant() is ".sqlite" or ".sqlite3" or ".db";
 

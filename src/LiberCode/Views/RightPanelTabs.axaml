@@ -2,8 +2,12 @@
              xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
              xmlns:integrations="using:LiberCode.Core.Integrations" xmlns:git="using:LiberCode.Core.Git"
              xmlns:preview="using:LiberCode.Core.Preview" xmlns:persistence="using:LiberCode.Core.Persistence"
-             x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel">
+             x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
+             Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
     <UserControl.Styles>
+        <Style Selector="SelectableTextBlock.selectedSourceRow">
+            <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
+        </Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
         <!-- Surface tabs: icon-only chips, 53 px wide; the active chip shrinks to 34 px and gains the selected tint. -->
@@ -172,14 +176,62 @@
                                 </Button.Flyout>
                             </Button>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DiffTotalRemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
+                            <Button x:Name="DiffJumpToFile" Classes="ghost tool" Width="26" Height="26"
+                                    ToolTip.Tip="{local:UiString '跳转到改动文件'}" AutomationProperties.Name="{local:UiString '跳转到改动文件'}">
+                                <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedRight">
+                                        <ScrollViewer Width="270" MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                                                      x:DataType="vm:MainWindowViewModel">
+                                            <ItemsControl ItemsSource="{Binding DiffJumpRows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:DiffJumpRow">
+                                                        <Grid Name="DiffJumpRow" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
+                                                              MinHeight="26" Margin="{Binding Indent}" AutomationProperties.Name="{Binding Node.Path}">
+                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding IsDirectory}"
+                                                                  ToolTip.Tip="{Binding Node.Path}">
+                                                                <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12" Height="12" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Node.Name}" FontWeight="SemiBold"
+                                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                            </Grid>
+                                                            <ContentControl Content="{Binding File}" IsVisible="{Binding !IsDirectory}"
+                                                                            HorizontalContentAlignment="Stretch">
+                                                                <ContentControl.ContentTemplate>
+                                                                    <DataTemplate x:DataType="vm:DiffFileGroupViewModel">
+                                                                        <Button Classes="ghost row" IsVisible="{Binding IsShown}"
+                                                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                                ToolTip.Tip="{Binding DisplayPath}" AutomationProperties.Name="{Binding DisplayPath}"
+                                                                                Click="JumpToDiffFileClick">
+                                                                            <TextBlock Text="{Binding JumpFileName}" TextTrimming="CharacterEllipsis" />
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ContentControl.ContentTemplate>
+                                                            </ContentControl>
+                                                            <TextBlock Grid.Column="1" Text="{Binding AddedLabel}" Classes="mono" FontSize="11"
+                                                                       Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding RemovedLabel}" Classes="mono" FontSize="11"
+                                                                       Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '刷新改动'}" AutomationProperties.Name="{local:UiString '刷新改动'}"
                                     Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
+                            <ToggleButton x:Name="SourceFirstDiffToggle" Classes="ghost tool" Width="26" Height="26"
+                                          IsChecked="{Binding SourceFirstDiff, Mode=TwoWay}"
+                                          ToolTip.Tip="{local:UiString '源码优先审阅'}" AutomationProperties.Name="{local:UiString '源码优先审阅'}">
+                                <local:SymbolIcon Classes="icon" IconKey="CodeIcon" Width="14" Height="14" />
+                            </ToggleButton>
                             <ToggleButton x:Name="IgnoreDiffWhitespaceToggle" Classes="ghost tool" MinWidth="26" Height="26"
                                           IsChecked="{Binding IgnoreDiffWhitespace, Mode=TwoWay}"
                                           ToolTip.Tip="{local:UiString '忽略空白'}" AutomationProperties.Name="{local:UiString '忽略空白'}">
@@ -327,7 +379,7 @@
                                 </DataTemplate>
                             </ContentControl.ContentTemplate>
                         </ContentControl>
-                        <ItemsControl ItemsSource="{Binding InspectorDiffFiles}">
+                        <ItemsControl ItemsSource="{Binding ReviewDiffFiles}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffFileGroupViewModel">
                                 <StackPanel x:Name="DiffChangeFileRow" Spacing="0" IsVisible="{Binding IsShown}">
                                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
@@ -405,6 +457,7 @@
                                                 <Border Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
                                                 <Border Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
                                                 <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
+                                                           AutomationProperties.Name="{Binding ReviewNumber}"
                                                            HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
                                                 <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding Source}" FontSize="11.5"
                                                                      TextWrapping="Wrap" Margin="4,2,10,2" />
@@ -421,7 +474,7 @@
             <!-- Files: T3-aligned instant lazy file tree + search + clean file viewer. -->
             <Grid Grid.Row="1" IsVisible="{Binding IsFilesTab}">
                 <!-- Tree mode -->
-                <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsFileTreeVisible}">
+                <Grid RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding IsFileTreeVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
                             <Button Classes="ghost tool" Width="26" Height="26"
@@ -459,7 +512,29 @@
                         <TextBlock x:Name="WorkspaceTextCreationFeedback" Text="{Binding WorkspaceTextCreationFeedback}"
                                    Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
-                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Grid.Row="2" Margin="8,4" IsVisible="{Binding CanCreateWorkspaceText}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                            <TextBox x:Name="VisibleContentQuery" Classes="flat" MaxLength="128" FontSize="12"
+                                     PlaceholderText="{local:UiString '在可见文件中查找整词'}"
+                                     AutomationProperties.Name="{local:UiString '在可见文件中查找整词'}"
+                                     Text="{Binding VisibleContentQuery, Mode=TwoWay}" />
+                            <Button x:Name="FindVisibleContents" Grid.Column="1" Classes="ghost tool"
+                                    Content="{local:UiString '搜索'}" Command="{Binding FindVisibleContentsCommand}" />
+                        </Grid>
+                        <TextBlock x:Name="VisibleContentStatus" Text="{Binding VisibleContentStatus}" Classes="muted"
+                                   IsVisible="{Binding !!VisibleContentStatus}" AutomationProperties.LiveSetting="Polite" />
+                        <ScrollViewer MaxHeight="164" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding VisibleContentResults}">
+                                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:VisibleContentHit">
+                                    <Button Classes="ghost visible-content-result" HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Left" Content="{Binding Location}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenVisibleContentCommand}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
                         <ItemsControl ItemsSource="{Binding VisibleFileTreeNodes}" Margin="0,4,0,12">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
@@ -505,7 +580,15 @@
                 <!-- File viewer mode -->
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                            <Grid x:Name="InspectorMarkdownFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
+                                  ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0">
+                                <TextBox x:Name="InspectorMarkdownFind" MaxLength="160"
+                                         AutomationProperties.Name="{local:UiString '在文件中查找'}"
+                                         PlaceholderText="{local:UiString '在文件中查找'}" />
+                                <TextBlock x:Name="InspectorMarkdownFindCount" Grid.Column="1" VerticalAlignment="Center"
+                                           Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                            </Grid>
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
                                     Command="{Binding BackToInspectorFileTreeCommand}">
@@ -530,6 +613,11 @@
                                 <Button Name="EditInspectorText" Classes="ghost tool" Height="24"
                                         Content="{local:UiString '编辑'}" Command="{Binding BeginInspectorTextEditCommand}"
                                         IsVisible="{Binding CanStartInspectorTextEdit}" />
+                                <ToggleButton x:Name="InspectorMarkdownPreviewToggle" Classes="ghost tool" Width="24" Height="24"
+                                              ToolTip.Tip="{local:UiString '预览文件'}" AutomationProperties.Name="{local:UiString '预览文件'}"
+                                              IsVisible="False" Click="ToggleInspectorMarkdownPreview">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="WorkEyeIcon" />
+                                </ToggleButton>
                                 <Button Name="ReloadInspectorText" Classes="ghost tool" Width="24" Height="24"
                                         ToolTip.Tip="{local:UiString '从磁盘重新加载'}" AutomationProperties.Name="{local:UiString '从磁盘重新加载'}"
                                         Command="{Binding ReloadInspectorTextFromDiskCommand}" IsVisible="{Binding IsInspectorTextEditing}"
@@ -555,6 +643,17 @@
                             </Button>
                         </Grid>
                     </Border>
+                    <Grid x:Name="InspectorReadOnlyMarkdown" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*">
+                        <TextBlock x:Name="InspectorReadOnlyMarkdownStatus" Classes="muted" TextWrapping="Wrap" Margin="12,6" />
+                        <ScrollViewer x:Name="InspectorReadOnlyMarkdownViewport" Grid.Row="1" Padding="12,6"
+                                      VerticalScrollBarVisibility="Auto" Focusable="True">
+                            <ItemsControl x:Name="InspectorReadOnlyMarkdownRows">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.25" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
                     <ScrollViewer x:Name="InspectorFileViewport" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="10,10,10,14" Spacing="8">
                             <TextBlock Classes="muted mono" Text="{Binding ActiveInspectorFile?.FullPath}" FontSize="11" TextWrapping="Wrap" />
@@ -574,9 +673,16 @@
                                     <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
                                 </Button>
                             </Grid>
-                            <TextBox Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
-                                     MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
-                                     IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
+                            <TextBox x:Name="InspectorEditorFind" IsVisible="False"
+                                     AutomationProperties.Name="{local:UiString '在文件中查找'}"
+                                     PlaceholderText="{local:UiString '在文件中查找'}" KeyDown="HandleInspectorEditorFindKey" />
+                            <Panel x:Name="InspectorSourceHost" IsVisible="False">
+                                <TextBox x:Name="InspectorTextEditor" Classes="mono" FontSize="12" AcceptsReturn="True"
+                                         MinHeight="190" TextWrapping="Wrap" Text="{Binding InspectorTextDraft, Mode=TwoWay}"
+                                         IsReadOnly="{Binding IsInspectorTextWriteLocked}" IsVisible="{Binding IsInspectorTextEditing}" />
+                            </Panel>
+                            <Border x:Name="InspectorMarkdownHost" IsVisible="False" Padding="12,10" MinHeight="190"
+                                    IsEnabled="{Binding !IsInspectorTextWriteLocked}" />
 
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
@@ -630,7 +736,7 @@
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
                                                           IsVisible="{Binding !HasInspectorStyledDocument}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
-                                                    <Grid ColumnDefinitions="37,*" MinHeight="20">
+                                                    <Grid ColumnDefinitions="37,*" MinHeight="20" Background="Transparent">
                                                         <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
                                                         <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
                                                         <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
@@ -765,6 +871,15 @@
                             </Grid>
 
                             <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="24" />
+                            <Button x:Name="TogglePrThreadLink" Classes="ghost" HorizontalAlignment="Left"
+                                    Content="{Binding ThreadLinkAction}" IsVisible="{Binding !!ThreadLinkAction}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).TogglePrThreadLinkCommand}"
+                                    CommandParameter="{Binding}" />
+                            <Button x:Name="AddPrReviewBodyToDraftButton" Classes="ghost" HorizontalAlignment="Left"
+                                    Content="{local:UiString '将审阅意见加入草稿'}"
+                                    IsVisible="{Binding OffersBodyReviewDraft}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).AddPrReviewBodyToDraftCommand}"
+                                    CommandParameter="{Binding}" />
 
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
@@ -954,7 +1069,7 @@
                                         <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                             <StackPanel Spacing="6">
                                                 <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                                <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                                <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate></ItemsControl.ItemTemplate>
@@ -971,7 +1086,7 @@
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">
                                             <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                            <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Body}" />
+                                            <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate></ItemsControl.ItemTemplate>
@@ -1002,7 +1117,11 @@
                     <StackPanel Margin="8,6,8,16" Spacing="2">
                         <TextBlock Text="{Binding InspectorGitHubStatus}" Classes="muted" FontSize="12.5"
                                    Margin="8,8" IsVisible="{Binding !!InspectorGitHubStatus}" />
-                        <ItemsControl ItemsSource="{Binding InspectorRecentPullRequests}">
+                        <CheckBox x:Name="PassingPrChecksFilter" Margin="8,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
+                                  Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
+                        <TextBlock Classes="muted" Margin="8,4" TextWrapping="Wrap" IsVisible="{Binding NoMatchingCheckRows}"
+                                   Text="{local:UiString '没有符合当前检查筛选条件的 PR。'}" />
+                        <ItemsControl ItemsSource="{Binding VisibleInspectorPullRequests}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PullRequestItemViewModel">
                                 <Button Classes="ghost row" Height="44" Padding="8,4" CornerRadius="6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -1301,7 +1420,7 @@
                             BorderBrush="{DynamicResource ComposerBorderBrush}" BorderThickness="1"
                             CornerRadius="16" Padding="14,10,12,10" BoxShadow="0 1 3 0 #1A000000, 0 1 2 -1 #1A000000">
                         <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
-                            <TextBox Classes="flat" FontSize="13" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="42"
+                            <TextBox x:Name="SideReplyInput" Classes="flat" FontSize="13" BorderThickness="0" Background="Transparent" Padding="0" MinHeight="42"
                                      AcceptsReturn="True" TextWrapping="Wrap"
                                      Text="{Binding SideReply}" PlaceholderText="{local:UiString '想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令'}" />
                             <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">

@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void TerminalCompilerLocation()
+    internal static void TerminalCompilerLocation(bool checkAddress = false)
     {
         var temp = Directory.CreateTempSubdirectory("libercode-terminal-compiler-location-");
         try
@@ -29,6 +29,7 @@ internal static partial class ChatControlChecks
             var workspace = new MainWindowViewModel(engine) { ActiveThread = conversation };
             using var tab = new TerminalTab("fixture-terminal", "Inert compiler output", "");
             const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(workspace.Settings, null);
             var route = typeof(MainWindowViewModel).GetMethod("CurrentInteractiveTerminalRoute", hidden)!.Invoke(workspace, []);
             typeof(TerminalTab).GetProperty("InteractiveRoute", hidden)!.SetValue(tab, route);
             workspace.Terminals.Add(tab);
@@ -74,6 +75,116 @@ internal static partial class ChatControlChecks
                 Require(workspace.ActiveInspectorFile is { LineRange: "10", Column: 5 } opened &&
                     opened.FullPath == source && workspace.OpenFiles.Count == 1,
                     "the frozen compiler location opens exactly main.go at 10:5 without including its trailing diagnostic colon");
+
+                if (checkAddress)
+                {
+                    // Frozen terminal-links.test.ts:40. Deliberately put an ordinary local
+                    // file with this name in the checkout: a miss cannot be due to missing data.
+                    const string prose = "see README.md, Node.js v22 on 127.0.0.1:3000";
+                    var local = Path.Combine(root, "127.0.0.1");
+                    File.WriteAllText(local, new string('\n', 2999) + "local marker\n");
+                    tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + prose + "\r\n./127.0.0.1:3000");
+                    Pump(100);
+                    var visible = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(new string(visible.Lines[0].Take(prose.Length).Select(cell => cell.Char).ToArray()) == prose &&
+                        canvas.IsFocused && File.Exists(local), "the complete prose and its local namesake are present");
+
+                    var navigation = typeof(MainWindowViewModel).GetField("_terminalCompilerNavigation", hidden)!;
+                    int Requests() => (int)navigation.GetValue(workspace)!;
+                    var before = Requests();
+                    ClickCell(0, prose.IndexOf("127.", StringComparison.Ordinal) + 1, mod);
+                    if (Requests() != before)
+                        WaitFor(() => workspace.ActiveInspectorFile?.FullPath == local, "an unexpected navigation reached the local namesake");
+                    var openedAddress = workspace.ActiveInspectorFile is { LineRange: "3000" } wrong && wrong.FullPath == local;
+                    Require(Requests() == before && workspace.ActiveInspectorFile?.FullPath == source && workspace.OpenFiles.Count == 1,
+                        $"Prose address: openedNamesake={openedAddress}, tabs={workspace.OpenFiles.Count}");
+
+                    ClickCell(1, 3, mod);
+                    WaitFor(() => workspace.ActiveInspectorFile is { LineRange: "3000" } file && file.FullPath == local,
+                        "an explicit relative path still opens the same local file at its specified line");
+                    Require(workspace.OpenFiles.Count == 2 && canvas.IsFocused && engine.GetThread(conversation.ThreadId)!.Turns.Count == 0,
+                        "only explicit paths opened; the inert terminal retains focus without a send");
+                    return;
+                }
+
+                if (!OperatingSystem.IsWindows())
+                {
+                    // Frozen terminal-links.test.ts:237. No compiler, shell or external editor.
+                    const string span = "src/main.ts(42,7)";
+                    const string typescript = span + ": error TS2322: Type mismatch";
+                    const string dotnet = "src/Program.cs(12,7): warning CS0219: Unused variable";
+                    var folder = Directory.CreateDirectory(Path.Combine(root, "src")).FullName;
+                    var ts = Path.Combine(folder, "main.ts");
+                    var cs = Path.Combine(folder, "Program.cs");
+                    File.WriteAllLines(ts, Enumerable.Range(1, 48).Select(i => $"// TypeScript line {i}"));
+                    File.WriteAllLines(cs, Enumerable.Range(1, 16).Select(i => $"// CSharp line {i}"));
+                    File.CreateSymbolicLink(Path.Combine(folder, "foreign.ts"), outside);
+                    tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + typescript + "\r\n" + dotnet +
+                        "\r\n../outside.go(1,1): warning CS0219: Not local\r\nsrc/foreign.ts(1,1): error TS2322: Linked" +
+                        "\r\nsrc/main.ts(0,7): error TS2322: Invalid\r\nsrc/main.ts(42,7): ordinary output");
+                    Pump(105);
+                    var visible = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(visible.Columns > dotnet.Length &&
+                        new string(visible.Lines[0].Take(typescript.Length).Select(cell => cell.Char).ToArray()) == typescript &&
+                        new string(visible.Lines[1].Take(dotnet.Length).Select(cell => cell.Char).ToArray()) == dotnet,
+                        "the exact TypeScript and dotnet locations are visible on real VT rows");
+                    ClickCell(0, 5, RawInputModifiers.None);
+                    ClickCell(0, span.Length, mod);
+                    ClickCell(0, typescript.IndexOf("error", StringComparison.Ordinal), mod);
+                    ClickCell(2, 4, mod);
+                    ClickCell(3, 5, mod);
+                    ClickCell(4, 5, mod);
+                    ClickCell(5, 5, mod);
+                    Pump(185);
+                    Require(workspace.ActiveInspectorFile?.FullPath == source && workspace.OpenFiles.Count == 1,
+                        "plain click, trailing colon, message, traversal, symlink, line zero and ordinary output leave the original tab alone");
+
+                    ClickCell(0, span.Length - 1, mod);
+                    for (var i = 0; i < 100 && workspace.ActiveInspectorFile?.FullPath != ts; i++) Pump(25);
+                    Require(workspace.ActiveInspectorFile is { LineRange: "42", Column: 7 } script && script.FullPath == ts,
+                        "modifier-click on the final parenthesis opens the checkout TypeScript file at 42:7");
+                    WaitFor(() => workspace.InspectorFileLines.Any(row => row.IsTarget && row.Number == 42 &&
+                        row.Text == "// TypeScript line 42"), "the source preview marks the actual TypeScript line");
+                    ClickCell(1, 7, mod);
+                    WaitFor(() => workspace.ActiveInspectorFile is { LineRange: "12", Column: 7 } program && program.FullPath == cs &&
+                        workspace.InspectorFileLines.Any(row => row.IsTarget && row.Number == 12 && row.Text == "// CSharp line 12"),
+                        "a dotnet warning uses the same location grammar and opens the exact CSharp line");
+                    Require(canvas.IsFocused && engine.GetThread(conversation.ThreadId)!.Turns.Count == 0,
+                        "compiler navigation neither sends a turn nor transfers terminal focus");
+
+                    // Frozen terminal-links.test.ts:29. The only input is synthetic VT text.
+                    const string location = "src/my contact@support.vue:12:3";
+                    const string quoted = "see \"" + location + "\".";
+                    var vue = Path.Combine(folder, "my contact@support.vue");
+                    File.WriteAllLines(vue, Enumerable.Range(1, 16).Select(i => $"// Vue line {i}"));
+                    File.CreateSymbolicLink(Path.Combine(folder, "foreign link.vue"), outside);
+                    tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + quoted +
+                        "\r\nsee \"src/foreign link.vue:1:1\".\r\nsee \"../outside.go:1:1\".");
+                    Pump(100);
+                    var frame = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(frame.Columns > quoted.Length && ReferenceEquals(canvas.Session, tab) &&
+                        new string(frame.Lines[0].Take(quoted.Length).Select(cell => cell.Char).ToArray()) == quoted,
+                        "the quoted source with its spaces, column and punctuation is rendered in one VT row");
+                    var previousCount = workspace.OpenFiles.Count;
+                    ClickCell(0, 5, RawInputModifiers.None);
+                    ClickCell(0, 4, mod);
+                    ClickCell(0, 5 + location.Length, mod);
+                    ClickCell(0, quoted.Length - 1, mod);
+                    ClickCell(1, 11, mod);
+                    ClickCell(2, 10, mod);
+                    Pump(150);
+                    Require(workspace.ActiveInspectorFile?.FullPath == cs && workspace.OpenFiles.Count == previousCount,
+                        "selection, quotes, period, symlink and traversal leave the current source unchanged");
+                    ClickCell(0, quoted.IndexOf(" contact", StringComparison.Ordinal), mod);
+                    for (var i = 0; i < 100 && workspace.ActiveInspectorFile?.FullPath != vue; i++) Pump(20);
+                    var stayedOnCSharp = workspace.ActiveInspectorFile?.FullPath == cs;
+                    Require(workspace.ActiveInspectorFile is { LineRange: "12", Column: 3 } target && target.FullPath == vue,
+                        $"Quoted diagnostic: space click did not open the entire path at 12:3, stayedOnCSharp={stayedOnCSharp}.");
+                    WaitFor(() => workspace.InspectorFileLines.Any(row => row.IsTarget && row.Number == 12 && row.Text == "// Vue line 12"),
+                        "the actual source preview marks the requested line of the filename with a space and at-sign");
+                    Require(canvas.IsFocused && workspace.OpenFiles.Count == previousCount + 1 &&
+                        engine.GetThread(conversation.ThreadId)!.Turns.Count == 0, "one local preview, no send or focus transfer");
+                }
 
                 if (OperatingSystem.IsWindows())
                 {

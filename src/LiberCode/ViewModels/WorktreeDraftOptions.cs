@@ -184,6 +184,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnDraftProjectChanged(ProjectOption? value)
     {
+        RefreshConversationStart();
         NotifyDetailsEditorScopeChanged();
         RefreshWorkspaceTextCreationScope();
         RefreshDetailsGitFeedbackScope();
@@ -210,7 +211,7 @@ public sealed partial class MainWindowViewModel
 
     private void ShowComposerWorktreeOptions(ProjectOption? project)
     {
-        if (project is null)
+        if (project is null || project.Id == ScratchProjectId)
         {
             ComposerWorktreeOptions = null;
             return;

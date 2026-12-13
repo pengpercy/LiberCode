@@ -12,6 +12,34 @@ public sealed class T3PullRequestAnchorBoundaryTests
     private const string Forgejo = "https://codeberg.org/owner/repo/pulls/7";
 
     [Theory]
+    [InlineData(GitHub + "#issuecomment-123", true)]
+    [InlineData(GitHub + "#issuecomment-0", false)]
+    [InlineData(GitHub + "#issuecomment-01", false)]
+    [InlineData(GitHub + "#issuecomment-%31", false)]
+    [InlineData(GitHub + "#issuecomment-1z", false)]
+    [InlineData(GitHub + "?x=y#issuecomment-123", false)]
+    [InlineData(GitHub + "#discussion_r123", false)]
+    [InlineData(GitHub + "#pullrequestreview-123", false)]
+    [InlineData("https://github.com/owner/repo/pull/8#issuecomment-123", false)]
+    [InlineData("https://github.com/other/repo/pull/7#issuecomment-123", false)]
+    [InlineData("https://github.com/owner/repo/sub/../pull/7#issuecomment-123", false)]
+    [InlineData("https://user@github.com/owner/repo/pull/7#issuecomment-123", false)]
+    [InlineData("https://github.com:8443/owner/repo/pull/7#issuecomment-123", false)]
+    [InlineData("https://github.com.example/owner/repo/pull/7#issuecomment-123", false)]
+    public void OnlyLiteralSamePullIssueAnchorsSurviveInMemory(string url, bool valid)
+    {
+        var payload = JsonSerializer.Serialize(new[]
+        {
+            new { number = 7, url = GitHub, comments = new[] { new { body = "Unchanged", url } } }
+        });
+        var row = Assert.Single(GitHubSourceControlService.ParsePullRequestDetailsJson(payload, "owner/repo"));
+        var comment = Assert.Single(row.Comments!);
+        Assert.Equal("Unchanged", comment.Body);
+        Assert.Equal(valid ? url : null, comment.IssueCommentUrl);
+        Assert.DoesNotContain("issuecomment-", JsonSerializer.Serialize(comment), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(GitHub, true)]
     [InlineData("https://GITHUB.COM/Owner/Repo/pull/7/", true)]
     [InlineData(GitHub + "#discussion_r123", false)]

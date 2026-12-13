@@ -1,3 +1,5 @@
+using CommunityToolkit.Mvvm.Input;
+
 namespace LiberCode.ViewModels;
 
 public sealed record PickerEffortBar(double Height, double Opacity);
@@ -7,6 +9,34 @@ public sealed partial class MainWindowViewModel
     private IReadOnlyList<PickerEffortBar> _pickerReasoningBars = [];
     public IReadOnlyList<PickerEffortBar> PickerReasoningBars => _pickerReasoningBars;
     public bool HasPickerReasoningBars => _pickerReasoningBars.Count > 0;
+
+    // Capture the same catalog and draft visit as the visible palette. A
+    // delayed Enter must not apply the former operation to a different draft.
+    internal IRelayCommand? CreateEffortStep(int direction)
+    {
+        if (direction is not (-1 or 1) || ComposerContextId is not { } context ||
+            SelectedProvider is not { } provider ||
+            SelectedModel is not { EffortLevels.Count: > 1, ClaudeMachineEffortCap: null } model ||
+            CurrentSelection() is not { } selection || PickerEfforts.Count < 2) return null;
+        var visit = ComposerDraftVisit;
+        var levels = PickerEfforts.ToArray();
+        var index = Array.FindIndex(levels, item => item.IsSelected && item.Value == selection.Effort);
+        if (index < 0) return null;
+        var target = levels[(index + direction + levels.Length) % levels.Length];
+        bool Available() => ComposerContextId == context && ComposerDraftVisit == visit &&
+            CanWriteMainConversation && !IsActiveThreadRunning && !IsActiveThreadSettling && !IsOverlayOpen &&
+            !IsMultiModel && !IsEditingQueuedPrompt && !HasProviderQuestion && !IsModelPickerOpen &&
+            !IsLoadingPickerModelOptions && !AreSelectedModelOptionsUnknown && !IsOrchestrationClosing &&
+            CurrentProject is { IsArchived: false } && ReferenceEquals(SelectedProvider, provider) &&
+            ReferenceEquals(SelectedModel, model) &&
+            SessionProviders.Any(current => ReferenceEquals(current, provider)) &&
+            CurrentSelection() == selection && PickerEfforts.SequenceEqual(levels);
+
+        return new RelayCommand(() =>
+        {
+            if (Available()) SelectEffort(target);
+        }, Available);
+    }
 
     private void RefreshPickerReasoningBars()
     {

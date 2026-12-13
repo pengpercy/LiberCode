@@ -65,6 +65,9 @@
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+                <Button x:Name="RestoreCustomAnswerButton" Classes="ghost" HorizontalAlignment="Left"
+                        Content="{local:UiString '恢复自定义回答'}" IsVisible="{Binding HasSetAsideAnswer}"
+                        Command="{Binding RestoreCustomAnswerCommand}" CommandParameter="{Binding SetAsideQuestionId}" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBlock Text="{Binding Feedback}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="11" AutomationProperties.LiveSetting="Polite" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">

@@ -69,6 +69,7 @@ public sealed partial class MarkdownBody : ContentControl
     private bool _renderedOpenExternally;
     private bool _renderedPreviewMarkdownFences;
     private ChatTurnViewModel? _renderedTurn;
+    private IEnumerable<ProviderInstanceInfo>? _renderedModelProviders;
     private bool _renderDirty;
     private bool _canReusePrefix = true;
 
@@ -180,7 +181,22 @@ public sealed partial class MarkdownBody : ContentControl
             var block = _findBlocks[index];
             var text = block.CopyText();
             if (copied.Length > 0 && (text.Length > 0 || index < range.Last)) copied.Append(block.SelectionSeparator);
-            copied.Append(text);
+            // Only a complete fence selected together with its own list marker
+            // is a continuation. A code-only drag must still yield literal text.
+            var lead = block.ListCodeLeadIndex;
+            if (lead >= range.First && lead < index && block.SelectionEnd == block.TextLength &&
+                _findBlocks[lead] is { SelectionStart: 0, SelectionEnd: > 0, SelectionListMarker: { } marker })
+            {
+                // Align after the bullet, not a task checkbox. Never pad blank lines.
+                var indent = marker.IndexOf(' ') + 1;
+                foreach (var line in text.AsSpan().Split('\n'))
+                {
+                    if (line.Start.Value != 0) copied.Append('\n');
+                    var literal = text.AsSpan()[line];
+                    if (!literal.IsEmpty) copied.Append(' ', indent).Append(literal);
+                }
+            }
+            else copied.Append(text);
         }
         return copied.ToString();
     }
@@ -194,6 +210,11 @@ public sealed partial class MarkdownBody : ContentControl
     // The standalone owned attachment preview does not activate inline links,
     // file chips, commands or images, even when ordinary chat would.
     internal bool InertAttachment { get; init; }
+
+    // Only the local Files editor provides an owner-bound mutation for a complete draft.
+    internal Func<int, bool, bool>? EditLocalTask { get; init; }
+    internal Func<string, Image?>? LocalImageSlot { get; init; }
+    internal bool ReadOnlyLocalTasks { get; init; }
 
     internal int CountFindOccurrences()
     {
@@ -213,6 +234,11 @@ public sealed partial class MarkdownBody : ContentControl
         return null;
     }
 
+    internal IReadOnlyList<FindTextBlock> FindRows
+    {
+        get { EnsureRendered(); return _findBlocks; }
+    }
+
     public string SourceText
     {
         get => GetValue(SourceTextProperty);
@@ -228,7 +254,14 @@ public sealed partial class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
+        if (change.Property == ModelProvidersProperty && SourceText?.Contains("model:", StringComparison.Ordinal) == true)
+        {
+            // A catalogue can arrive after the text or change with the active project.
+            _canReusePrefix = false;
+            _renderDirty = true;
+            if (IsVisible) EnsureRendered();
+        }
+        else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
@@ -265,6 +298,7 @@ public sealed partial class MarkdownBody : ContentControl
         var openExternally = OpenChatLinksExternally;
         var turn = Turn;
         if (_renderedBody is not null &&
+            (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
             ReferenceEquals(_renderedFiles, files) &&
             _renderedOpenExternally == openExternally &&
@@ -284,6 +318,7 @@ public sealed partial class MarkdownBody : ContentControl
             return;
         }
         var reuse = _canReusePrefix;
+        _renderedModelProviders = ModelProviders;
         _canReusePrefix = true;
         _renderedOpenExternally = openExternally;
         _renderedTurn = turn;
@@ -314,6 +349,9 @@ public sealed partial class MarkdownBody : ContentControl
                     break;
                 }
         }
+        if (_pendingDisclosureLine >= 0)
+            while (keep > 0 && _renderedBlocks[keep - 1].NextLine > _pendingDisclosureLine) keep--;
+        _pendingDisclosureLine = -1;
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
@@ -354,6 +392,12 @@ public sealed partial class MarkdownBody : ContentControl
                     card = quote;
                 }
                 body.Children.Add(card);
+            }
+            else if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
+                     TryReadDisclosure(lines, lineIndex, out var summary, out var disclosure, out var afterDisclosure))
+            {
+                body.Children.Add(BuildDisclosure(summary, disclosure));
+                lineIndex = afterDisclosure;
             }
             else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
             {
@@ -402,15 +446,26 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
             {
-                body.Children.Add(InertAttachment ? InlineText(imageAlt, [], inert: true) : BuildImageCard(imageAlt, imageTarget));
+                if (!InertAttachment) body.Children.Add(BuildImageCard(imageAlt, imageTarget));
+                else
+                {
+                    // Keep the selectable/searchable caption even when the Files preview can show a raster.
+                    var caption = InlineText(imageAlt, [], inert: true);
+                    body.Children.Add(LocalImageSlot?.Invoke(imageTarget) is { } thumbnail
+                        ? new StackPanel { Children = { thumbnail, caption } } : caption);
+                }
                 lineIndex++;
             }
             else
             {
+                if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
+                    lines.Length - lineIndex <= MaxDisclosureLines && _pendingDisclosureLine < 0)
+                    _pendingDisclosureLine = lineIndex;
                 var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
                        !IsFenceBlockStart(lines[lineIndex]) &&
+                       (InsideMarkdownDisclosure || !IsDisclosureStart(lines[lineIndex])) &&
                        !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
                        !IsGithubAlertStart(lines, lineIndex) &&
                        HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
@@ -629,6 +684,8 @@ public sealed partial class MarkdownBody : ContentControl
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
         var copying = false;
+        Func<Task> copyPng = CopyPng;
+        Func<bool> canCopyPng = () => !copying && TablePngSize(table, out _, out _);
         AddRow(columns, isHeader: true);
         index += 2;
         while (index < lines.Length && lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } cells)
@@ -650,6 +707,8 @@ public sealed partial class MarkdownBody : ContentControl
                 visibleCells[column] = text;
                 text.CopyTableCsv = () => CopyTable(false);
                 text.CopyTableForChat = () => CopyTable(true);
+                text.CopyTablePng = copyPng;
+                text.CanCopyTablePng = canCopyPng;
                 text.CopyTableHtml = CopyHtml;
                 text.TextWrapping = TextWrapping.NoWrap;
                 if (column > 0) text.SelectionSeparator = "\t";
@@ -668,6 +727,24 @@ public sealed partial class MarkdownBody : ContentControl
                 Grid.SetRow(cell, row);
                 table.Children.Add(cell);
             }
+        }
+
+        async Task CopyPng()
+        {
+            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard ||
+                !TablePngSize(table, out var pixels, out var scale)) return;
+            copying = true;
+            try
+            {
+                using var bitmap = CaptureTablePng(table, pixels, scale);
+                await ChatImageInteraction.WritePngClipboardAsync(clipboard, bitmap);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or
+                NotSupportedException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
+            {
+                // Keep clipboard rendering best effort without logging message text.
+            }
+            finally { copying = false; }
         }
 
         async Task CopyHtml()
@@ -718,8 +795,10 @@ public sealed partial class MarkdownBody : ContentControl
         var levels = new List<(int Indent, int? Number)>();
         var items = new StackPanel { Spacing = 4 };
         var hasPriorBlock = false;
-        while (ReadNativeListItem(lines, ref index) is { } item)
+        while (index < lines.Length)
         {
+            var sourceRow = index;
+            if (ReadNativeListItem(lines, ref index) is not { } item) break;
             while (levels.Count > 0 && levels[^1].Indent > item.Indent)
                 levels.RemoveAt(levels.Count - 1);
             if (levels.Count == 0 || levels[^1].Indent < item.Indent)
@@ -737,18 +816,41 @@ public sealed partial class MarkdownBody : ContentControl
                 ColumnDefinitions = new ColumnDefinitions($"{markersWidth},*"),
                 Margin = new Thickness((levels.Count - 1) * 19, 0, 0, 0)
             };
-            var gutter = new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } };
-            if (item.TaskChecked is { } isChecked)
+            if (InertAttachment && Turn is null && (ReadOnlyLocalTasks || EditLocalTask is not null) &&
+                item.TaskChecked is { } checkedState && item.Blocks.Count > 0)
             {
-                gutter.Classes.Add("markdownTaskState");
-                gutter.Classes.Add(isChecked ? "markdownTaskChecked" : "markdownTaskUnchecked");
-                gutter[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(isChecked ? "SuccessBrush" : "DetailsBorderBrush");
-                AutomationProperties.SetName(gutter, UiText.IsEnglish
-                    ? isChecked ? "Completed task" : "Incomplete task"
-                    : isChecked ? "已完成任务" : "未完成任务");
+                var box = new CheckBox
+                {
+                    IsEnabled = !ReadOnlyLocalTasks, IsChecked = checkedState, MinHeight = 20, MinWidth = 20, Padding = new Thickness(0),
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                AutomationProperties.SetName(box, item.Blocks[0].Text);
+                if (!ReadOnlyLocalTasks && EditLocalTask is { } edit)
+                {
+                    box.Click += (_, _) =>
+                    {
+                        if (!box.IsEffectivelyVisible || !box.IsEffectivelyEnabled || box.IsChecked is not { } done ||
+                            !edit(sourceRow, done)) box.IsChecked = checkedState;
+                    };
+                }
+                row.Children.Add(box);
             }
-            row.Children.Add(gutter);
+            else
+            {
+                var gutter = new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } };
+                if (item.TaskChecked is { } isChecked)
+                {
+                    gutter.Classes.Add("markdownTaskState");
+                    gutter.Classes.Add(isChecked ? "markdownTaskChecked" : "markdownTaskUnchecked");
+                    gutter[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(isChecked ? "SuccessBrush" : "DetailsBorderBrush");
+                    AutomationProperties.SetName(gutter, UiText.IsEnglish
+                        ? isChecked ? "Completed task" : "Incomplete task"
+                        : isChecked ? "已完成任务" : "未完成任务");
+                }
+                row.Children.Add(gutter);
+            }
             var content = new StackPanel { Spacing = 5 };
+            var itemLead = _findBlocks.Count;
             var firstItemBlock = true;
             foreach (var block in item.Blocks)
             {
@@ -760,6 +862,7 @@ public sealed partial class MarkdownBody : ContentControl
                 {
                     if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
                     if (firstItemBlock && block.FenceLanguage is null) _findBlocks[before].SelectionListMarker = copyMarker;
+                    else if (!firstItemBlock && block.FenceLanguage is not null) _findBlocks[before].ListCodeLeadIndex = itemLead;
                 }
                 firstItemBlock = false;
                 hasPriorBlock = true;
@@ -807,6 +910,11 @@ public sealed partial class MarkdownBody : ContentControl
                 inlineLabel = codeText;
                 end = codeEnd;
             }
+            else if (!inert && text[index] == 'm' &&
+                     TryBuildModelMention(block, text, index, out inline, out inlineLabel, out end))
+            {
+                // Preserve the original spelling for transcript search and selection copy.
+            }
             else if (text.AsSpan(index).StartsWith("**", StringComparison.Ordinal) &&
                      text.IndexOf("**", index + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > index + 2)
             {
@@ -838,8 +946,9 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var label = link.Label;
                 var href = link.Destination;
-                var file = ResolveFileReference(href, files);
-                inline = file is not null ? new InlineUIContainer(new InlineFileChip { File = file })
+                var file = ResolveChatFileReference(href, files, out var shortened);
+                // Shortened references get the owner-bound, inspector-only citation route, not external actions.
+                inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
                     : ChatWebUrls.TryCreate(href, out var uri)
                         ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
                         : TryBuildLocalImageLink(block, label, href) is { } imageLink
@@ -927,10 +1036,15 @@ public sealed partial class MarkdownBody : ContentControl
         return block;
     }
 
-    private Task<bool> RoutePlainChatLinkAsync(Uri uri) =>
-        RouteConversationIssueLinks && this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
+    private Task<bool> RoutePlainChatLinkAsync(Uri uri)
+    {
+        if (uri.Fragment.StartsWith("#issuecomment-", StringComparison.Ordinal) &&
+            this.FindAncestorOfType<RightPanelTabs>()?.TryRevealLoadedIssueComment(this, uri) == true)
+            return Task.FromResult(true);
+        return RouteConversationIssueLinks && this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
             ? workspace.TryOpenConversationIssueAsync(uri, Turn)
             : Task.FromResult(false);
+    }
 
     private void OpenInPreview(Uri uri)
     {

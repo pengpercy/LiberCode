@@ -10,13 +10,24 @@ public sealed partial class MainWindowViewModel
 {
     private int _terminalCompilerNavigation;
 
+    // A hover is only a hint. Restrict it to the current local drawer and
+    // relative compiler spans. The click path below always checks independently.
+    internal ProjectOption? CompilerHoverProject(TerminalTab tab, long visit) =>
+        !IsStaticPreview && IsTerminalOpen && !_hostLifetime.IsCancellationRequested && visit == _composerDraftVisit &&
+        CurrentProject is { IsArchived: false, IsRemote: false, Location.Length: > 0 } project &&
+        ActiveThread is { } thread && !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null &&
+        tab is { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner, LifecycleRoute: null, RemoteHost: null } &&
+        Path.IsPathFullyQualified(owner.Checkout) && owner.Matches(CurrentInteractiveTerminalRoute()) &&
+        Terminals.Contains(tab) && (ReferenceEquals(ActiveTerminal, tab) || ReferenceEquals(SecondaryTerminal, tab))
+            ? project : null;
+
     internal async Task OpenTerminalCompilerLocationAsync(TerminalTab terminal, TerminalCompilerLink link, Func<bool> canvasStillOwnsTab)
     {
         if (IsStaticPreview || terminal is not { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner,
             LifecycleRoute: null, RemoteHost: null } || ActiveThread is not { } source ||
             !Path.IsPathFullyQualified(owner.Checkout) ||
-            Path.IsPathRooted(link.Path) && (!OperatingSystem.IsWindows() || link.Path.Length < 3 ||
-                link.Path[1] != ':' || !Path.IsPathFullyQualified(link.Path))) return;
+            Path.IsPathRooted(link.Path) && (!Path.IsPathFullyQualified(link.Path) ||
+                (OperatingSystem.IsWindows() ? link.Path.Length < 3 || link.Path[1] != ':' : !link.IsPythonTraceback))) return;
         var generation = _composerDraftVisit;
         var navigation = _inspectorOpenFileRequest;
         var click = ++_terminalCompilerNavigation;

@@ -1,3 +1,5 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Data.Common;
 using System.Diagnostics;
 using Avalonia.Threading;
@@ -207,22 +209,52 @@ public sealed partial class MainWindowViewModel
         var context = ComposerContextId;
         var visit = _composerDraftVisit;
         var text = ComposerText;
+        var selection = CurrentSelection();
+        // This explicit send belongs to the unedited draft, not just its final
+        // values. Undoing a change must not silently re-arm the original send.
+        var edited = false;
+        PropertyChanged += DraftChanged;
+        Attachments.CollectionChanged += FilesChanged;
         try
         {
             foreach (var file in submission.Attachments)
-                if (AttachmentSnapshotFeedback(await ComposerSnapshotVerifier(file, token), forSend: true) is { } feedback)
+            {
+                var status = await ComposerSnapshotVerifier(file, token);
+                if (token.IsCancellationRequested || ComposerContextId != context || _composerDraftVisit != visit) return false;
+                if (edited || ComposerText != text || ReplyDraft != submission.ReplyTo ||
+                    !Attachments.SequenceEqual(submission.Attachments))
                 {
-                    if (!token.IsCancellationRequested && ComposerContextId == context && _composerDraftVisit == visit)
-                        AttachmentFeedback = feedback;
+                    AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
                     return false;
                 }
-            if (token.IsCancellationRequested || ComposerContextId != context || _composerDraftVisit != visit) return false;
-            if (ComposerText == text && ReplyDraft == submission.ReplyTo && Attachments.SequenceEqual(submission.Attachments))
-                return true;
-            AttachmentFeedback = UiText.T("验证附件时输入有改动，请再发送一次。");
-            return false;
+                if (AttachmentSnapshotFeedback(status, forSend: true) is { } feedback)
+                {
+                    AttachmentFeedback = feedback;
+                    return false;
+                }
+            }
+            return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return false; }
+        finally
+        {
+            PropertyChanged -= DraftChanged;
+            Attachments.CollectionChanged -= FilesChanged;
+        }
+
+        void DraftChanged(object? sender, PropertyChangedEventArgs change)
+        {
+            if (change.PropertyName is nameof(ComposerText) or nameof(ReplyDraft))
+                edited = true;
+            // The picker refreshes this label for model options as well as
+            // catalog updates. Reapplying the same choice is not an edit.
+            else if (!edited && change.PropertyName == nameof(ActiveModelTriggerLabel) && !token.IsCancellationRequested &&
+                ComposerContextId == context && _composerDraftVisit == visit)
+                edited = CurrentSelection() != selection;
+        }
+
+        void FilesChanged(object? sender, NotifyCollectionChangedEventArgs change) =>
+            edited = edited || !Attachments.SequenceEqual(submission.Attachments);
     }
 
     private void CancelComposerDraftOperations(string? context)
@@ -241,6 +273,7 @@ public sealed partial class MainWindowViewModel
         // after a switch away and back to an identical, restored draft.
         InvalidateComposerVoice();
         _composerDraftVisit++;
+        ResetVisibleContents(clearQuery: true);
         OnPropertyChanged(nameof(ComposerDraftVisit));
         if (context is null)
         {

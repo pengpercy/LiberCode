@@ -18,4 +18,17 @@ public sealed class T3NativeTerminalCursorKeyEncodingTests
     {
         Assert.Equal(expected, TerminalCursorKeyEncoding.Encode(direction, application, controlOnly));
     }
+
+    [Theory]
+    [InlineData('D', false, "\u001bb")]
+    [InlineData('D', true, "\u001bb")]
+    [InlineData('C', false, "\u001bf")]
+    [InlineData('C', true, "\u001bf")]
+    [InlineData('A', false, "\u001b[A")]
+    [InlineData('B', true, "\u001bOB")]
+    [InlineData('X', true, null)]
+    public void AltMovesByWordOnlyOnTheHorizontalAxis(char direction, bool application, string? expected)
+    {
+        Assert.Equal(expected, TerminalCursorKeyEncoding.Encode(direction, application, controlOnly: false, altOnly: true));
+    }
 }

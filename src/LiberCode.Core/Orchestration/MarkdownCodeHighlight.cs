@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+
 namespace LiberCode.Core.Orchestration;
 
 public enum MarkdownCodeTone { Plain, Keyword, Type, String, Number, Comment, Name, Operator, Added, Removed }
@@ -52,10 +55,33 @@ public static class MarkdownCodeHighlight
         Words("begin break catch class continue do else elseif end enum exit filter finally for foreach function if param process return switch throw trap try until using while workflow", true), []);
     private static readonly Rules Css = new(null, "/*", "*/", Words("auto block flex grid inline inherit none important relative absolute fixed"), [], Keys: true);
 
+    // Repeated mounts can reuse lexical work, never UI objects or source strings.
+    private static readonly WeightedLruCache<(string Language, string Digest), IReadOnlyList<MarkdownCodeSpan>>
+        Highlights = new(maxEntries: 128, maxBytes: 1024 * 1024);
+
     public static IReadOnlyList<MarkdownCodeSpan> Tokenize(string language, string source)
     {
-        if (source.Length == 0 || language.Length > 64) return [];
+        if (source.Length == 0 || language.Length is 0 or > 64) return [];
         var name = language.ToLowerInvariant();
+        if (name is "text" or "plaintext") return [];
+        if (source.Length > MaxStyledCharacters) return Parse(name, source);
+
+        // Hash the original UTF-16 units: offsets must distinguish even malformed
+        // surrogate pairs. Do not retain the code or hold a lock during parsing.
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(MemoryMarshal.AsBytes(source.AsSpan()), digest);
+        var key = (name, Convert.ToHexString(digest));
+        if (Highlights.Get(key) is { } hit) return hit;
+        var spans = Parse(name, source);
+        if (spans.Count == 0) return spans;
+        var frozen = Array.AsReadOnly(spans.ToArray());
+        // Include a conservative allowance for digest, language, index, node and wrappers.
+        Highlights.Set(key, frozen, 512 + 16 * frozen.Count);
+        return frozen;
+    }
+
+    private static IReadOnlyList<MarkdownCodeSpan> Parse(string name, string source)
+    {
         if (name is "sh" or "bash" or "shell" or "zsh" or "shellscript" or "fish")
             return Shell(source);
         if (name is "diff" or "patch") return Diff(source);

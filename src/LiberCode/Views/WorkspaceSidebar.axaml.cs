@@ -32,6 +32,7 @@ public partial class WorkspaceSidebar : UserControl
     private MainWindowViewModel? _routeWorkspace;
     private string? _routeActiveThreadId;
     private int _routeRevealRevision;
+    private string? _waitingForRouteRow;
     private int _selectionAnimation;
     private Rect? _selectionPosition;
     private readonly TranslateTransform _selectionOffset = new();
@@ -40,9 +41,14 @@ public partial class WorkspaceSidebar : UserControl
     {
         InitializeComponent();
         InitializeHostPressure();
+        InitializePassiveSidebarShift();
+        AddHandler(KeyDownEvent, MoveSidebarRowFocus, RoutingStrategies.Tunnel);
+        RecentThreadScroll.AddHandler(PointerWheelChangedEvent, (_, _) => CancelRouteReveal(), RoutingStrategies.Tunnel);
+        RecentThreadScroll.AddHandler(PointerPressedEvent, (_, _) => CancelRouteReveal(), RoutingStrategies.Tunnel);
         SelectionHighlight.RenderTransform = _selectionOffset;
         DataContextChanged += (_, _) =>
         {
+            ResetPassiveSidebarShift();
             StopSelectionSlide();
             BindRouteReveal(TopLevel.GetTopLevel(this) is null ? null : Workspace);
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
@@ -117,7 +123,7 @@ public partial class WorkspaceSidebar : UserControl
     private void BindRouteReveal(MainWindowViewModel? workspace)
     {
         if (ReferenceEquals(_routeWorkspace, workspace)) return;
-        ++_routeRevealRevision;
+        CancelRouteReveal();
         if (_routeWorkspace is not null)
         {
             _routeWorkspace.PropertyChanged -= InvalidateRouteReveal;
@@ -138,26 +144,39 @@ public partial class WorkspaceSidebar : UserControl
             nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
             QueueSidebarShortcutBadgeRefresh();
         if (args.PropertyName == nameof(MainWindowViewModel.IsSearchingThreads))
-            ++_routeRevealRevision;
+            CancelRouteReveal();
         else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
             _routeWorkspace?.ActiveThread?.ThreadId != _routeActiveThreadId)
         {
             _routeActiveThreadId = _routeWorkspace?.ActiveThread?.ThreadId;
-            ++_routeRevealRevision;
+            CancelRouteReveal();
         }
+    }
+
+    private void CancelRouteReveal()
+    {
+        ++_routeRevealRevision;
+        _waitingForRouteRow = null;
     }
 
     private void QueueRouteReveal(string threadId)
     {
         if (_routeWorkspace is not { } workspace || workspace.IsSearchingThreads) return;
-        var revision = ++_routeRevealRevision;
+        CancelRouteReveal();
+        var revision = _routeRevealRevision;
         Dispatcher.UIThread.Post(() =>
         {
             if (revision != _routeRevealRevision || !ReferenceEquals(workspace, _routeWorkspace) ||
                 workspace.ActiveThread?.ThreadId != threadId || !RecentThreadScroll.IsEffectivelyVisible ||
-                RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport ||
-                FindSessionRow(viewport, threadId) is not { } row || row.Bounds.Height <= 0 ||
-                row.TranslatePoint(default, viewport) is not { } top || viewport.Bounds.Height <= 0) return;
+                RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport) return;
+            if (FindSessionRow(viewport, threadId) is not { } row)
+            {
+                // A committed route can precede its sidebar projection. Wait for
+                // that row's mount, not a timer or the next unrelated layout.
+                _waitingForRouteRow = threadId;
+                return;
+            }
+            if (row.Bounds.Height <= 0 || row.TranslatePoint(default, viewport) is not { } top || viewport.Bounds.Height <= 0) return;
             var delta = top.Y < 0 ? top.Y : Math.Max(0, top.Y + row.Bounds.Height - viewport.Bounds.Height);
             if (Math.Abs(delta) <= 0.5) return;
             var offset = RecentThreadScroll.Offset;
@@ -172,6 +191,65 @@ public partial class WorkspaceSidebar : UserControl
     {
         Workspace?.ClearSearchCommand.Execute(null);
         ThreadSearchField.Focus();
+    }
+
+    private void MoveSidebarRowFocus(object? sender, KeyEventArgs args)
+    {
+        // Own only plain keys on a row itself, never its nested actions, rename editor or search box.
+        if (args.Handled || args.KeyModifiers != KeyModifiers.None ||
+            args.Source is not Button { IsFocused: true } current || _dragging is not null ||
+            Workspace is not { IsSearchingThreads: false, IsOverlayOpen: false, IsModelPickerOpen: false } workspace) return;
+
+        if (args.Key is Key.Left or Key.Right)
+        {
+            // Pair by actual container, not thread state: a running row may be pinned outside its shelf.
+            var running = current == RunningShelfHeader || IsRow(current) && RunningShelfRows.IsVisualAncestorOf(current);
+            if (!running && current != SettledShelfHeader && !(IsRow(current) && SettledShelfRows.IsVisualAncestorOf(current))) return;
+            var header = running ? RunningShelfHeader : SettledShelfHeader;
+            var items = running ? RunningShelfRows : SettledShelfRows;
+            var expand = args.Key == Key.Right;
+            if (current != header && expand) return;
+            args.Handled = true;
+            CancelRouteReveal();
+            if (current != header)
+                header.Focus(NavigationMethod.Directional);
+            else if (header.IsChecked != expand)
+            {
+                if (running) workspace.IsRunningSectionOpen = expand;
+                else workspace.IsSettledSectionOpen = expand;
+            }
+            else if (expand && items.GetVisualDescendants().OfType<Button>().FirstOrDefault(CanFocusRow) is { } first)
+            {
+                first.BringIntoView();
+                first.Focus(NavigationMethod.Directional);
+            }
+            return;
+        }
+
+        if (args.Key is not (Key.Up or Key.Down or Key.Home or Key.End) || !IsRow(current)) return;
+        var rows = this.GetVisualDescendants().OfType<Button>().Where(CanFocusRow).ToArray();
+        var index = Array.IndexOf(rows, current);
+        if (index < 0) return;
+        var target = args.Key switch
+        {
+            Key.Home => rows[0],
+            Key.End => rows[^1],
+            Key.Up => rows[Math.Max(index - 1, 0)],
+            _ => rows[Math.Min(index + 1, rows.Length - 1)]
+        };
+        args.Handled = true;
+        CancelRouteReveal();
+        target.BringIntoView();
+        target.Focus(NavigationMethod.Directional);
+
+        // A collapsing disclosure can still be drawn while its rows are no longer navigable.
+        static bool CanFocusRow(Button button) => IsRow(button) && button.IsEffectivelyVisible &&
+            button.IsEffectivelyEnabled && button.Focusable && button.IsTabStop &&
+            button.FindAncestorOfType<AnimatedDisclosure>() is not { IsExpanded: false };
+
+        static bool IsRow(Button button) =>
+            button.DataContext is ThreadRow && button.Classes.Contains("threadRow") ||
+            button.DataContext is SidebarProjectDraftRow && button.Classes.Contains("draftNavigationRow");
     }
 
     private void HandleThreadSearchKey(object? sender, KeyEventArgs args)
@@ -208,8 +286,10 @@ public partial class WorkspaceSidebar : UserControl
     {
         QueueSidebarShortcutBadgeRefresh();
 
-        if (sender is not Button { DataContext: ThreadRow row } button || button.Tag is true)
-            return;
+        if (sender is not Button { DataContext: ThreadRow row } button) return;
+        if (_waitingForRouteRow == row.Thread.ThreadId && row.IsSelected && RecentThreadScroll.IsVisualAncestorOf(button))
+            QueueRouteReveal(row.Thread.ThreadId);
+        if (button.Tag is true) return;
         button.Tag = true;
         SetupHover(button, row);
         button.ContextRequested += RequestMenu;
@@ -252,7 +332,10 @@ public partial class WorkspaceSidebar : UserControl
             card.Children.Add(HoverMetadataRow("BranchIcon", branch, width: 9, height: 9));
         if (row.Worktree is { } path)
             card.Children.Add(HoverMetadataRow("FolderGit2Icon", CompactHomePath(path), wrap: true));
-        if (row.HasBranchMismatch)
+        if (row.CheckoutMissing)
+            card.Children.Add(HoverMetadataRow("CircleAlertIcon", UiText.T("会话的工作树已不存在。"),
+                width: 10, height: 10, wrap: true, brushKey: "WarningBrush", iconBrushKey: "WarningBrush"));
+        else if (row.HasBranchMismatch)
             card.Children.Add(HoverMetadataRow("CircleAlertIcon", UiText.T("你当前检出了另一个分支。"),
                 width: 10, height: 10, wrap: true, brushKey: "WarningBrush", iconBrushKey: "WarningBrush"));
         card.Children.Add(HoverProviderRow(row));
@@ -421,6 +504,7 @@ public partial class WorkspaceSidebar : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        ResetPassiveSidebarShift();
         BindRouteReveal(null);
         StopSelectionSlide();
         base.OnDetachedFromVisualTree(e);
@@ -554,7 +638,11 @@ public partial class WorkspaceSidebar : UserControl
         if (args.Source is Visual source &&
             source.FindAncestorOfType<Button>(includeSelf: true) is { } pressed &&
             pressed != button)
+        {
+            ObserveOwnSidebarInput();
             return;
+        }
+        if (DropsPassivelyShiftedPress(args, row)) return;
         if ((args.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift)) != 0)
         {
             if (Workspace is { } workspace) MarkSessionRow(workspace, button, row, args.KeyModifiers);
@@ -693,12 +781,13 @@ public partial class WorkspaceSidebar : UserControl
             Add(auto, "启用", () => workspace.SetAutoSettle(thread, true), !workspace.AutoSettleEnabled(thread));
             Add(auto, "停用", () => workspace.SetAutoSettle(thread, false), workspace.AutoSettleEnabled(thread));
             var copy = Add(menu, "复制");
-            Add(copy, "路径", () => Copy(row.Worktree ?? DemoConversation.Root));
+            if (!row.CheckoutMissing)
+                Add(copy, "路径", () => Copy(row.Worktree ?? DemoConversation.Root));
             if (row.Branch is { } copyBranch)
                 Add(copy, "分支", () => Copy(copyBranch));
             Add(copy, "会话", () => Copy(string.Join("\n\n", thread.Turns.Select(turn => $"{turn.UserMessage}\n{turn.AssistantMarkdown}"))));
             Add(copy, "会话 ID", () => Copy(thread.ThreadId));
-            if (workspace.ThreadFolderPromotionAction(thread) is { } promotionAction)
+            if (!row.CheckoutMissing && workspace.ThreadFolderPromotionAction(thread) is { } promotionAction)
                 Add(menu, promotionAction, () => workspace.PromoteThreadFolder(thread));
             Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));
             menu.Items.Add(new Separator());

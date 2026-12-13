@@ -24,6 +24,8 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         public IReadOnlyList<string> Values => string.IsNullOrWhiteSpace(Custom) ? Choices : [Custom];
     }
     private static readonly Response EmptyResponse = new([], "");
+    private sealed record SetAsideAnswer(string Text, bool HasFiles);
+    private readonly Dictionary<string, SetAsideAnswer> _setAside = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Response> _answers = new(StringComparer.Ordinal);
     private readonly Func<bool> _ownsActiveRequest;
     private int _index;
@@ -47,7 +49,9 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     public bool HasHeader => !string.IsNullOrWhiteSpace(Current.Header);
     public string Prompt => Current.Question;
     public IReadOnlyList<ProviderQuestionChoice> Choices => _choices;
-    public bool AllowsOther => Current.AllowsOther;
+    public bool HasSetAsideAnswer => _setAside.ContainsKey(Current.Id);
+    public string? SetAsideQuestionId => HasSetAsideAnswer ? Current.Id : null;
+    public bool AllowsOther => Current.AllowsOther && !HasSetAsideAnswer;
     public bool CanGoBack => IsEditable && _index > 0;
     public bool CanGoNext => IsEditable && _index + 1 < Request.Questions.Count && IsAnswered(Current);
     public bool CanSubmit => IsEditable && _index + 1 == Request.Questions.Count && Request.Questions.All(IsAnswered);
@@ -56,7 +60,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     public string DisclosureLabel => UiText.T(IsCollapsed ? "展开问题" : "收起问题");
     public bool CanToggleQuestion => !_submitted && Request.IsPending && _ownsActiveRequest();
     public bool IsEditable => !IsCollapsed && CanToggleQuestion && _attachmentImport is null;
-    public bool SupportsAttachments => Request.CanAttachTo(Current.Id);
+    public bool SupportsAttachments => !HasSetAsideAnswer && Request.CanAttachTo(Current.Id);
     public IReadOnlyList<ProviderQuestionAttachment> Attachments => Request.AttachmentsFor(Current.Id);
 
     internal sealed record AttachmentPick(string Question, CancellationTokenSource Lifetime)
@@ -171,24 +175,45 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     {
         if (option is null || !CanChoose(option)) return;
         var previous = _answers.GetValueOrDefault(Current.Id, EmptyResponse);
+        // Never send a displaced custom answer's files with a preset. Keep
+        // the answer request-local: it may contain private, unsubmitted text.
+        if (AllowsOther && previous.Choices.Count == 0 && (CustomAnswer.Length > 0 || Attachments.Count > 0))
+        {
+            var hasFiles = Attachments.Count > 0;
+            if (hasFiles && !Request.TrySetQuestionAttachmentsAside(Current.Id, aside: true)) return;
+            _setAside[Current.Id] = new(CustomAnswer, hasFiles);
+        }
         if (Current.Multiple)
         {
             IReadOnlyList<string> choices = previous.Choices.Contains(option.Label, StringComparer.Ordinal)
                 ? previous.Choices.Where(label => label != option.Label).ToArray()
                 : [.. previous.Choices, option.Label];
             Save(new(choices, ""));
-            _changing = true;
-            CustomAnswer = "";
-            _changing = false;
         }
-        else
-        {
-            Save(new([option.Label], ""));
-            _changing = true;
-            CustomAnswer = "";
-            _changing = false;
-        }
+        else Save(new([option.Label], ""));
+        _changing = true;
+        CustomAnswer = "";
+        _changing = false;
         Feedback = "";
+        RefreshCustomAnswerControls();
+        Changed();
+    }
+
+    private bool CanRestoreCustomAnswer(string? questionId) =>
+        IsEditable && questionId == Current.Id && HasSetAsideAnswer;
+
+    [RelayCommand(CanExecute = nameof(CanRestoreCustomAnswer))]
+    private void RestoreCustomAnswer(string? questionId)
+    {
+        if (!CanRestoreCustomAnswer(questionId) || !_setAside.TryGetValue(Current.Id, out var saved)) return;
+        if (saved.HasFiles && !Request.TrySetQuestionAttachmentsAside(Current.Id, aside: false)) return;
+        _setAside.Remove(Current.Id);
+        Save(new([], saved.Text));
+        _changing = true;
+        CustomAnswer = saved.Text;
+        _changing = false;
+        Feedback = "";
+        RefreshCustomAnswerControls();
         Changed();
     }
 
@@ -228,8 +253,9 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         CustomAnswer = saved?.Custom ?? "";
         _changing = false;
         Feedback = "";
-        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(AllowsOther), nameof(ShowSubmit), nameof(Attachments), nameof(SupportsAttachments) })
+        foreach (var name in new[] { nameof(Step), nameof(Header), nameof(HasHeader), nameof(Prompt), nameof(Choices), nameof(ShowSubmit) })
             OnPropertyChanged(name);
+        RefreshCustomAnswerControls();
         Changed();
     }
 
@@ -237,9 +263,11 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     {
         CancelAttachmentPick();
         _answers.Clear();
+        _setAside.Clear();
         _changing = true;
         CustomAnswer = "";
         _changing = false;
+        RefreshCustomAnswerControls();
         Changed();
     }
 
@@ -261,6 +289,15 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         Changed();
     }
 
+    private void RefreshCustomAnswerControls()
+    {
+        OnPropertyChanged(nameof(SetAsideQuestionId));
+        OnPropertyChanged(nameof(HasSetAsideAnswer));
+        OnPropertyChanged(nameof(AllowsOther));
+        OnPropertyChanged(nameof(SupportsAttachments));
+        OnPropertyChanged(nameof(Attachments));
+    }
+
     private void Changed()
     {
         var selected = _answers.GetValueOrDefault(Current.Id, EmptyResponse).Choices;
@@ -269,6 +306,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
         ToggleQuestionCommand.NotifyCanExecuteChanged();
         ChooseCommand.NotifyCanExecuteChanged();
+        RestoreCustomAnswerCommand.NotifyCanExecuteChanged();
         PreviousCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
         SubmitCommand.NotifyCanExecuteChanged();

@@ -202,6 +202,17 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
                 DELETE FROM composer_review_draft_references WHERE thread_id = OLD.thread_id;
             END;
 
+            CREATE TABLE IF NOT EXISTS sent_review_comments (
+                thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, run_id TEXT NOT NULL, prompt_hash TEXT NOT NULL,
+                ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 0 AND 31),
+                relative_path TEXT NOT NULL, hunk_header TEXT NOT NULL, note TEXT NOT NULL, diff TEXT NOT NULL,
+                PRIMARY KEY (thread_id, turn_id, ordinal)
+            );
+            CREATE TRIGGER IF NOT EXISTS drop_sent_reviews_on_delete
+            AFTER DELETE ON threads BEGIN
+                DELETE FROM sent_review_comments WHERE thread_id = OLD.thread_id;
+            END;
+
             CREATE TABLE IF NOT EXISTS new_thread_drafts (
                 project_id TEXT PRIMARY KEY,
                 body TEXT NOT NULL,
@@ -781,14 +792,15 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
 
     public ChatTurnRecord AppendProviderStartupTurn(ProviderStartupReceipt startup, string userPrompt, string assistantReply,
         ModelSelection selection, IReadOnlyList<TurnActivityItem>? activities, IReadOnlyList<MessageAttachment>? attachments,
-        TurnExecutionInfo execution, TurnWorkLog workLog, TurnReplyReference? replyTo) =>
+        TurnExecutionInfo execution, TurnWorkLog workLog, TurnReplyReference? replyTo,
+        ReviewSubmissionSnapshot? reviews = null) =>
         AppendOwnedTurnCore(startup.ThreadId, userPrompt, assistantReply, selection, activities, null, attachments,
-            execution, workLog, replyTo, startup);
+            execution, workLog, replyTo, startup, reviews);
 
     private ChatTurnRecord AppendOwnedTurnCore(string threadId, string userPrompt, string assistantReply,
         ModelSelection selection, IReadOnlyList<TurnActivityItem>? activities, IReadOnlyList<InlineFileReference>? files,
         IReadOnlyList<MessageAttachment>? attachments, TurnExecutionInfo? execution, TurnWorkLog? workLog,
-        TurnReplyReference? replyTo, ProviderStartupReceipt? startup)
+        TurnReplyReference? replyTo, ProviderStartupReceipt? startup, ReviewSubmissionSnapshot? reviews = null)
     {
         lock (_sync)
         {
@@ -876,6 +888,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             var turnJson = JsonSerializer.Serialize(turn, LiberCodeJsonContext.Default.ChatTurnRecord);
             UpsertThreadInternal(conn, tx, updated, threadJson);
             AppendEventInternal(conn, tx, threadId, "turn.completed", turnJson);
+            if (reviews is not null) SaveSentReviewComments(conn, tx, existing, turn, reviews);
             SettleDeliveryWithTurn(conn, tx, threadId, execution);
             if (queueId is { } settledPrompt)
                 SettleComposerQueueWithTurn(conn, tx, threadId, settledPrompt, turn.TurnId);

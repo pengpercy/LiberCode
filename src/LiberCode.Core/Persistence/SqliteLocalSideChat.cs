@@ -5,6 +5,36 @@ namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
 {
+    /// <summary>Rechecks only the two already loaded rows before a local side-pane reveal.</summary>
+    public bool CanRevealLocalSideChat(string parentId, string projectId, string childId)
+    {
+        using var connection = OpenSchemaReader(DatabasePath);
+        using var read = connection.CreateCommand();
+        read.CommandTimeout = 1;
+        read.CommandText = """
+            SELECT COUNT(*) FROM threads t
+            LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+            LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+            WHERE t.thread_id IN ($parent, $child) AND t.project_id = $project
+              AND COALESCE(u.is_archived,0) = 0
+              AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.child_id = t.thread_id)
+              AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value)
+                THEN COALESCE(json_extract(p.value,'$.archived'),0) = 0
+                  AND COALESCE(json_extract(p.value,'$.remoteHost'),'') = '' ELSE 0 END
+              AND CASE WHEN json_valid(t.payload_json) THEN
+                json_extract(t.payload_json,'$.threadId') = t.thread_id
+                AND json_extract(t.payload_json,'$.projectId') = $project
+                AND CASE WHEN t.thread_id = $parent THEN json_extract(t.payload_json,'$.localSideChatParentId') IS NULL
+                  ELSE json_extract(t.payload_json,'$.localSideChatParentId') = $parent
+                    AND json_extract(t.payload_json,'$.forkedFrom') IS NULL END
+                ELSE 0 END;
+            """;
+        read.Parameters.AddWithValue("$parent", parentId);
+        read.Parameters.AddWithValue("$project", projectId);
+        read.Parameters.AddWithValue("$child", childId);
+        return read.ExecuteScalar() is 2L;
+    }
+
     /// <summary>Creates an empty, explicitly bound side history without touching the origin conversation.</summary>
     public ThreadRecord? CreateLocalSideChat(string parentId, string projectId, string title, ModelSelection selection,
         RuntimeMode runtime, InteractionMode interaction)

@@ -10,7 +10,13 @@ namespace LiberCode.Core.Integrations;
 public sealed record PullRequestSummary(int Number, string Title, string State, string Url, string HeadRefName);
 public sealed record PullRequestCheckItem(string Name, string Status, string Conclusion);
 public sealed record PullRequestReviewVerdict(string Reviewer, bool Approved, DateTimeOffset SubmittedAt);
-public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt);
+public sealed record PullRequestBodyReview(string Id, string Body, DateTimeOffset SubmittedAt);
+public sealed record PullRequestCommentItem(string Author, string Body, DateTimeOffset? CreatedAt)
+{
+    // A local navigation hint on a live observation, not extra offline history.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? IssueCommentUrl { get; internal init; }
+}
 public sealed record PullRequestDetail(
     int Number,
     string Title,
@@ -33,6 +39,10 @@ public sealed record PullRequestDetail(
     public string? HeadObject { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PullRequestReviewVerdict>? ReviewVerdicts { get; init; }
+    // This richer content belongs only to the verified live inspector
+    // observation; do not widen the persisted offline list.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<PullRequestBodyReview>? BodyReviewFindings { get; init; }
     public string? HeadRepository { get; init; }
     internal bool HasObservedOpenState { get; init; }
 }
@@ -193,6 +203,33 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             .Select(value => new PullRequestReviewVerdict(value.Reviewer, value.Approved == true, value.At)).ToArray();
     }
 
+    private static IReadOnlyList<PullRequestBodyReview>? ReadBodyReviewFindings(JsonElement reviews)
+    {
+        const int maxFindings = 8;
+        if (reviews.ValueKind != JsonValueKind.Array || reviews.GetArrayLength() > 1000) return null;
+        var findings = new List<PullRequestBodyReview>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in reviews.EnumerateArray())
+        {
+            if (!string.Equals(Value(item, "state"), "CHANGES_REQUESTED", StringComparison.OrdinalIgnoreCase) ||
+                Property(item, "path").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                Property(item, "line").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                Property(item, "originalLine").ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) ||
+                !DateTimeOffset.TryParse(Value(item, "submittedAt"), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var submitted) ||
+                Value(item, "id") is not { Length: > 0 and <= 128 } id || id.Any(char.IsControl) ||
+                Value(item, "body") is not { Length: > 0 and <= 4096 } body || string.IsNullOrWhiteSpace(body))
+                continue;
+            if (!seen.Add(id) || findings.Count == maxFindings) return null; // do not silently omit a review
+            var normalized = body.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            normalized = string.Concat(normalized.Select(character =>
+                char.GetUnicodeCategory(character) == UnicodeCategory.Format ||
+                char.IsControl(character) && character is not ('\n' or '\t') ? '\uFFFD' : character));
+            findings.Add(new(id, normalized, submitted));
+        }
+        return findings.Count == 0 ? null : findings;
+    }
+
     internal static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
@@ -257,6 +294,9 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 var comments = new List<PullRequestCommentItem>();
                 if (Property(pr, "comments") is { ValueKind: JsonValueKind.Array } cmtArr)
                 {
+                    var anchorPrefix = number > 0 && IsRepositoryName(repo) &&
+                        url == $"https://github.com/{repo}/pull/{number.ToString(CultureInfo.InvariantCulture)}"
+                        ? url + "#issuecomment-" : null;
                     var seenCommentIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var cmt in cmtArr.EnumerateArray())
                     {
@@ -268,7 +308,18 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                         var cAuthor = Value(Property(cmt, "author"), "login") ?? "GitHub";
                         var cBody = Value(cmt, "body") ?? "";
                         DateTimeOffset? cTime = Value(cmt, "createdAt") is { } cts && DateTimeOffset.TryParse(cts, out var cp) ? cp : null;
-                        comments.Add(new PullRequestCommentItem(cAuthor, cBody, cTime));
+                        // Match the original spelling, without URI normalization turning dot
+                        // segments, escaped digits or a different authority into this PR.
+                        var address = Value(cmt, "url");
+                        var anchored = anchorPrefix is not null && address is not null &&
+                            address.StartsWith(anchorPrefix, StringComparison.Ordinal) &&
+                            address.Length > anchorPrefix.Length && address[anchorPrefix.Length] != '0' &&
+                            ulong.TryParse(address.AsSpan(anchorPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out _) &&
+                            address.AsSpan(anchorPrefix.Length).IndexOfAnyExceptInRange('0', '9') < 0;
+                        comments.Add(new PullRequestCommentItem(cAuthor, cBody, cTime)
+                        {
+                            IssueCommentUrl = anchored ? address : null
+                        });
                     }
                 }
 
@@ -282,6 +333,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 {
                     HasObservedOpenState = string.Equals(Value(pr, "state"), "OPEN", StringComparison.OrdinalIgnoreCase),
                     ReviewVerdicts = ReadReviewVerdicts(Property(pr, "reviews")),
+                    BodyReviewFindings = ReadBodyReviewFindings(Property(pr, "reviews")),
                     HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,
                     HeadRepository = sourceRepo is not null && IsRepositoryName(sourceRepo) ? sourceRepo : null
                 });
@@ -580,13 +632,39 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (routeError is not null || !string.Equals(confirmed, expectedRepo, StringComparison.OrdinalIgnoreCase))
             return ([], null);
         var items = ParsePullRequestDetailsJson(json, fetch.Name);
-        return (items.Where(pr => pr.Number > 0 && pr.HeadRefName == branch && (!defaultBranch || pr.State == "OPEN") &&
+        var matches = items.Where(pr => pr.Number > 0 && pr.HeadRefName == branch && (!defaultBranch || pr.State == "OPEN") &&
                 string.Equals(pr.HeadRepository, fetch.Name, StringComparison.OrdinalIgnoreCase) &&
                 Uri.TryCreate(pr.Url, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps &&
                 url.IsDefaultPort && url.UserInfo.Length == 0 && url.Query.Length == 0 && url.Fragment.Length == 0 &&
                 string.Equals(url.Host, host, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(url.AbsolutePath, $"/{fetch.Name}/pull/{pr.Number}", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(pr => pr.State == "OPEN").ThenByDescending(pr => pr.Number).ToArray(), expectedRepo);
+            .OrderByDescending(pr => pr.State == "OPEN").ThenByDescending(pr => pr.Number).ToArray();
+        // An empty projection is not necessarily an empty answer: the parser
+        // tolerates malformed output, and rows for another repository are filtered.
+        return (matches, matches.Length > 0 || ConfirmedEmptyBranchResponse(json) ? expectedRepo : null);
+    }
+
+    internal static bool ConfirmedEmptyBranchResponse(string json)
+    {
+        if (json.Length > 1024) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() == 0;
+        }
+        catch (JsonException) { return false; }
+    }
+
+    // Local Git metadata only. Never rerun the hosting query on a draft click.
+    public async Task<bool> MatchesBranchFetchRepositoryAsync(string directory, string remote,
+        string expected, CancellationToken token)
+    {
+        if (_machine.IsRemote || await RemoteRepositoryAsync(directory, remote, false, token) is not { } fetch)
+            return false;
+        var host = fetch.Host.Equals("ssh.github.com", StringComparison.OrdinalIgnoreCase) ? "github.com" : fetch.Host;
+        if (!string.Equals($"{host}/{fetch.Name}", expected, StringComparison.OrdinalIgnoreCase)) return false;
+        var (current, error) = await ResolveReadOnlyRepositoryAsync(directory, token, bindFetchIdentity: true);
+        return error is null && string.Equals(current, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Returns only evidence from the actual fetch repository for the observed default.</summary>

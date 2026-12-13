@@ -222,11 +222,26 @@
                                                         <TextBlock Grid.Column="1" Text="{Binding ReplyTo?.Excerpt}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
                                                     </Grid>
                                                 </Button>
-                                                <Button IsVisible="{Binding HasThreadSender}" Classes="ghost" Padding="0,1"
-                                                        Click="OpenMessageSender" ToolTip.Tip="{local:UiString '在侧聊中打开'}">
-                                                    <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
-                                                               TextWrapping="Wrap" />
-                                                </Button>
+                                                <Grid IsVisible="{Binding HasThreadSender}" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <ToggleButton x:Name="ThreadSenderDisclosure" Classes="ghost" Padding="0,1"
+                                                                  IsChecked="{Binding IsUserMessageDisclosureOpen, Mode=TwoWay}"
+                                                                  AutomationProperties.Name="{Binding ThreadSenderLabel}">
+                                                        <TextBlock Text="{Binding ThreadSenderLabel}" Classes="muted" FontSize="11"
+                                                                   MaxLines="1" TextTrimming="CharacterEllipsis" />
+                                                    </ToggleButton>
+                                                    <Button x:Name="OpenThreadSender" Grid.Column="1" Classes="ghost" Padding="0,1"
+                                                            Click="OpenMessageSender" Content="{local:UiString '在侧聊中打开'}"
+                                                            AutomationProperties.Name="{local:UiString '在侧聊中打开'}">
+                                                        <Button.IsVisible>
+                                                            <MultiBinding Converter="{x:Static views:MessagesTimeline.CanOpenSender}">
+                                                                <Binding Path="IsUserMessageDisclosureOpen" />
+                                                                <Binding Path="Record" />
+                                                                <Binding Path="$parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).Threads" />
+                                                                <Binding Path="$parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).Threads.Count" />
+                                                            </MultiBinding>
+                                                        </Button.IsVisible>
+                                                    </Button>
+                                                </Grid>
                                                 <Grid IsVisible="{Binding HasPendingUserAttachments}" ColumnDefinitions="Auto,*" ColumnSpacing="6"
                                                       x:Name="PendingUserAttachments">
                                                     <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" Width="12" Height="12"
@@ -253,6 +268,17 @@
                                                             Click="OpenScheduledPromptTask" Content="{local:UiString '打开定时任务'}"
                                                             AutomationProperties.Name="{local:UiString '打开定时任务'}" />
                                                 </Grid>
+                                                <ItemsControl ItemsSource="{Binding SentReviews}" IsVisible="{Binding HasSentReviews}">
+                                                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentReviewChip">
+                                                        <Button Name="SentReviewChip" Classes="ghost row" Padding="4,2" Click="OpenSentReview"
+                                                                HorizontalAlignment="Left" AutomationProperties.Name="{Binding Description}">
+                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                                <local:SymbolIcon Classes="icon xs" IconKey="ReplyMessageIcon" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                                </ItemsControl>
                                                 <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding ShowUserTextBody}"
                                                                        IsExpanded="{Binding IsUserMessageDisclosureOpen}">
                                                     <local:FindTextBlock Classes="sentMessageProse" ChatPlainText="{Binding UserMessageDisplayText}"
@@ -265,6 +291,7 @@
                                                     <ToggleButton.IsVisible>
                                                         <MultiBinding Converter="{x:Static conv:BoolConverters.And}">
                                                             <Binding Path="ShowUserTextBody" />
+                                                            <Binding Path="!HasThreadSender" />
                                                             <Binding Path="CanCollapse" ElementName="UserMessageFold" />
                                                         </MultiBinding>
                                                     </ToggleButton.IsVisible>
@@ -279,7 +306,7 @@
                                                            FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                             </StackPanel>
                                         </Border>
-                                        <StackPanel Classes="userMessageActions" IsVisible="{Binding ShowScheduledPromptBody}" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
+                                        <StackPanel Classes="userMessageActions" IsVisible="{Binding ShowUserMessageContent}" Orientation="Horizontal" Spacing="3" HorizontalAlignment="Right">
                                             <TextBlock Text="{Binding UserMessageTimestamp}" Classes="muted mono" FontSize="10"
                                                        ToolTip.Tip="{Binding UserMessageTimestampTooltip}" VerticalAlignment="Center" />
                                             <Button Classes="ghost tool metaAction" Click="ForkToEditPrompt" IsVisible="{Binding CanEditPrompt}"
@@ -346,6 +373,7 @@
                                         <ItemsControl.ItemTemplate><DataTemplate><views:SteeredMessageRow /></DataTemplate></ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" x:Name="StreamingAssistantMessage" Turn="{Binding}" SourceText="{Binding StreamingText}"
+                                                        ModelProviders="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).SessionProviders}"
                                                         IsVisible="{Binding IsLive}" FontSize="14"
                                                         FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                     <!-- A single transparent hit area covers the reply, the spacing, and the action bar. -->
@@ -362,6 +390,7 @@
                                             <Border x:Name="SearchAssistantMessage" CornerRadius="5" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
                                                 <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="14"
+                                                                    ModelProviders="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).SessionProviders}"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </Border>
                                             <ItemsControl ItemsSource="{Binding GeneratedImages}" IsVisible="{Binding HasGeneratedImages}">
@@ -426,7 +455,7 @@
                                                         AutomationProperties.Name="{local:UiString '回复这条消息'}">
                                                     <local:SymbolIcon Classes="icon" IconKey="ReplyMessageIcon" Width="14" Height="14" />
                                                 </Button>
-                                                <TextBlock Classes="muted" Text="{Binding AssistantTimestamp}" ToolTip.Tip="{Binding AssistantTimestampTooltip}"
+                                                <TextBlock Classes="muted" Text="{Binding AssistantMetadata}" ToolTip.Tip="{Binding AssistantMetadataTooltip}"
                                                            FontSize="11" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </StackPanel>

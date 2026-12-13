@@ -36,6 +36,17 @@ public static class UserMessagePresentation
             (end < text.Length ? "…" : "");
     }
 
+    /// <summary>A collapsed sender row must not expose the message's subsequent paragraphs.</summary>
+    public static string FirstLinePreview(string text)
+    {
+        var line = text.AsSpan().TrimStart();
+        // Keep one extra code unit for MinimapText to detect a clipped preview.
+        line = line[..Math.Min(line.Length, 181)];
+        var end = line.IndexOfAny("\r\n\u0085\u2028\u2029");
+        if (end >= 0) line = line[..end];
+        return MinimapText(line.ToString());
+    }
+
     public static string WithoutTrailingBlankLines(string text)
     {
         // Only remove the suffix beginning at a line break followed by whitespace.

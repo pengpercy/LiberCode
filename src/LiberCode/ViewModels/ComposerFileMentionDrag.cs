@@ -6,14 +6,16 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    internal sealed record FileMentionDrag(string Token, string Owner, long Visit, string ProjectId, string Root, string Path, string Markdown);
+    internal sealed record FileMentionDrag(string Token, string Owner, long Visit, string ProjectId, string Root, string Path,
+        string Markdown, FileTreeNode Source, FileTreeNode? PreviousSelection);
 
     private FileMentionDrag? _fileMentionDrag;
+    private bool _fileMentionDropReceived;
     public bool IsFileMentionDragActive => _fileMentionDrag is not null;
 
     internal FileMentionDrag? BeginFileMentionDrag(FileTreeNode node)
     {
-        if (_fileMentionDrag is not null || node.IsDirectory || !CanWriteMainConversation ||
+        if (_fileMentionDrag is not null || node.IsDirectory || !VisibleFileTreeNodes.Contains(node) || !CanWriteMainConversation ||
             CurrentProject is not { IsRemote: false, IsArchived: false } project ||
             ComposerContextId is not { } owner || node.RelativePath is not { Length: > 0 and <= 4096 } relative ||
             Path.IsPathRooted(relative) || relative.Split('/', '\\').Any(part => part is "" or "." or ".." ) ||
@@ -21,15 +23,27 @@ public sealed partial class MainWindowViewModel
                 { Kind: WorkspaceFilePreviewKind.File, Path: { } file } || !ProjectMachine.Local.SamePath(file, node.FullPath) ||
             ComposerFileLink.SerializeReadableSelection(relative) is not { } markdown)
             return null;
-        var drag = new FileMentionDrag(Guid.NewGuid().ToString("N"), owner, _composerDraftVisit, project.Id, InspectorWorkingDirectory, file, markdown);
+        var drag = new FileMentionDrag(Guid.NewGuid().ToString("N"), owner, _composerDraftVisit, project.Id,
+            InspectorWorkingDirectory, file, markdown, node, _selectedFileTreeNode);
         _fileMentionDrag = drag;
+        _fileMentionDropReceived = false;
+        SelectFileTreeNode(node);
         OnPropertyChanged(nameof(IsFileMentionDragActive));
         return drag;
     }
 
     internal FileMentionDrag? MatchFileMentionDrag(string? token, string? markdown) =>
-        _fileMentionDrag is { } drag && token == drag.Token && markdown == drag.Markdown && OwnsFileMentionDrag(drag)
+        !_fileMentionDropReceived && _fileMentionDrag is { } drag && token == drag.Token &&
+        markdown == drag.Markdown && OwnsFileMentionDrag(drag)
             ? drag : null;
+
+    // A drop is single-use even while the platform drag loop is still unwinding.
+    internal bool TryReceiveFileMentionDrop(FileMentionDrag drag)
+    {
+        if (!ReferenceEquals(_fileMentionDrag, drag) || _fileMentionDropReceived || !OwnsFileMentionDrag(drag)) return false;
+        _fileMentionDropReceived = true;
+        return true;
+    }
 
     internal bool OwnsFileMentionDrag(FileMentionDrag drag) =>
         !IsOrchestrationClosing && CanWriteMainConversation && ComposerContextId == drag.Owner && _composerDraftVisit == drag.Visit &&
@@ -40,6 +54,10 @@ public sealed partial class MainWindowViewModel
     {
         if (!ReferenceEquals(_fileMentionDrag, drag)) return;
         _fileMentionDrag = null;
+        // A later selection or replacement tree belongs to the user, not this drag.
+        if (ReferenceEquals(_selectedFileTreeNode, drag.Source))
+            SelectFileTreeNode(OwnsFileMentionDrag(drag) && drag.PreviousSelection is { } previous &&
+                VisibleFileTreeNodes.Contains(previous) ? previous : null);
         OnPropertyChanged(nameof(IsFileMentionDragActive));
     }
 }

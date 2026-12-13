@@ -14,14 +14,16 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeFileTreeMentionDrag()
+    internal static void NativeFileTreeMentionDrag(bool inspectSource = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-native-file-tree-mention-drag-");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-        const string markdown = "[index.md](docs/index.md)";
+        var markdown = inspectSource ? "[README.md](README.md)" : "[index.md](docs/index.md)";
         const string draft = "Read";
         var docs = fixture.CreateSubdirectory("docs");
         File.WriteAllText(Path.Combine(docs.FullName, "index.md"), "# Fixture");
+        var readme = Path.Combine(fixture.FullName, "README.md");
+        if (inspectSource) File.WriteAllText(readme, "# README");
         var db = Path.Combine(fixture.FullName, "workspace.sqlite");
         MainWindowViewModel? vm = null;
         Window? window = null;
@@ -63,17 +65,50 @@ internal static partial class ChatControlChecks
             Await(() => Row("docs") is not null, "the real Files inspector shows its actual docs directory");
             Click(window, Row("docs")!);
             Await(() => Row("docs/index.md") is not null, "the real expanded directory has an index file row");
-            var source = Row("docs/index.md")!;
+            var source = Row(inspectSource ? "README.md" : "docs/index.md")!;
             BeginDrag(source);
             Await(() => sent is not null, "dragging a visible native Files row emits the typed Composer mention payload");
             var current = sent!;
             Require(current.TryGetValue(sourceFormat) == markdown && current.TryGetValue(contextFormat) is { Length: > 0 } &&
                 Active() && starts == 1 && !current.Formats.Contains(DataFormat.File) && !current.Formats.Contains(DataFormat.Text),
                 "the exact private T3 mention is advertised with an active owner and no public text/file fallback");
+            if (inspectSource)
+            {
+                // The real pointer drag remains in progress until the platform transport finishes.
+                var highlighted = source.Classes.Contains("selected") && !Row("docs")!.Classes.Contains("selected");
+                Release();
+                Click(window, source);
+                Require(highlighted && Active() && source.Classes.Contains("selected") && workspace.IsFileTreeVisible &&
+                    workspace.ActiveInspectorFile is null && workspace.OpenFiles.Count == 0,
+                    "a dragged Files row is selected without activating its preview during the pending drag");
+                dragged!.TrySetResult(DragDropEffects.None);
+                Await(() => !Active() && !source.Classes.Contains("selected") && Row("docs")?.Classes.Contains("selected") == true,
+                    "cancel releases the drag selection and restores the original folder");
+                Require(workspace.ComposerText == draft && workspace.Attachments.Count == 0 && workspace.ActiveInspectorFile is null,
+                    "cancelling the mention opens nothing and leaves the draft unchanged");
+                for (var visit = 1; visit <= 2; visit++)
+                {
+                    Click(window, Row("README.md")!);
+                    Await(() => workspace.IsFileViewerVisible && workspace.ActiveInspectorFile?.FullPath == readme &&
+                        workspace.OpenFiles.Count == 1, "a normal click after drag opens exactly the selected file, even on reentry");
+                    var back = files.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && ReferenceEquals(button.Command, workspace.BackToInspectorFileTreeCommand));
+                    Click(window, back);
+                    Await(() => workspace.IsFileTreeVisible && Row("README.md")?.Classes.Contains("selected") == true,
+                        "returning to Files preserves a normal selection");
+                }
+                Require(starts == 1 && workspace.ComposerText == draft && File.ReadAllText(readme) == "# README" &&
+                    store.GetThread(a.ThreadId)!.Turns.Count == 0, "two normal opens did not start a second drag, mutate, or submit");
+                Console.WriteLine("Native README.md: drag selected without opening, cancel restored selection, two real opens.");
+                return;
+            }
             var over = Dispatch(DragDrop.DragOverEvent, current);
             Require(over.Handled && over.DragEffects == DragDropEffects.Move, "the actual Composer claims the owned mention drag");
             var accepted = Dispatch(DragDrop.DropEvent, current);
             Require(accepted.Handled, "the actual Composer consumes the single typed drop rather than importing a file");
+            var replay = Dispatch(DragDrop.DropEvent, current);
+            Require(replay.DragEffects == DragDropEffects.None && source.Classes.Contains("selected"),
+                "the grant is consumed once, but visual drag ownership lasts until platform completion");
             dragged!.TrySetResult(DragDropEffects.Move);
             Release();
             Await(() => composer.FindControl<TextBox>("MessageInput")?.Text == "Read " + markdown + " " && !Active(),

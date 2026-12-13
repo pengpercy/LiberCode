@@ -19,6 +19,7 @@ public sealed class ProviderUserQuestion
     private OpenCodeQuestionAttachments? _attachmentStore;
     private OpenCodeAcpForms.Field[]? _elicitation;
     private readonly List<OpenCodeQuestionAttachments.Snapshot> _attachments = [];
+    private readonly List<OpenCodeQuestionAttachments.Snapshot> _setAsideAttachments = [];
     private int _imports;
     private bool _possiblyDelivered;
 
@@ -39,7 +40,11 @@ public sealed class ProviderUserQuestion
         lock (_sync)
         {
             if (_retired || _ready.Task.IsCompleted || _imports != 0) return false;
-            return WriteAnswer(answers);
+            if (!WriteAnswer(answers)) return false;
+            // Only active files entered the reply. Discard the unsubmitted answer
+            // before delivery, even if the eventual delivery outcome is unknown.
+            ClearSetAsideAttachments();
+            return true;
         }
     }
 
@@ -174,13 +179,32 @@ public sealed class ProviderUserQuestion
         lock (_sync) return _attachments.Where(file => file.QuestionId == questionId).Select(file => file.Display).ToArray();
     }
 
+    // Move owned snapshots, not their bytes. Both lists count against the same
+    // pending request limit so that undo never needs a new allocation or upload.
+    public bool TrySetQuestionAttachmentsAside(string questionId, bool aside)
+    {
+        lock (_sync)
+        {
+            if (_retired || _ready.Task.IsCompleted || _imports != 0 || !CanAttachTo(questionId)) return false;
+            var from = aside ? _attachments : _setAsideAttachments;
+            var to = aside ? _setAsideAttachments : _attachments;
+            if (to.Any(file => file.QuestionId == questionId)) return false;
+            var selected = from.Where(file => file.QuestionId == questionId).ToArray();
+            if (selected.Length == 0) return false;
+            to.AddRange(selected);
+            from.RemoveAll(file => file.QuestionId == questionId);
+            return true;
+        }
+    }
+
     public async Task<ProviderQuestionAttachment?> ImportAttachmentAsync(string questionId, string name, Stream input, CancellationToken ct)
     {
         OpenCodeQuestionAttachments store;
         lock (_sync)
         {
             if (_attachmentStore is not { } current || _retired || _ready.Task.IsCompleted ||
-                _attachments.Count + _imports >= OpenCodeQuestionAttachments.MaximumFiles ||
+                _attachments.Count + _setAsideAttachments.Count + _imports >= OpenCodeQuestionAttachments.MaximumFiles ||
+                _setAsideAttachments.Any(file => file.QuestionId == questionId) ||
                 !CanAttachTo(questionId))
                 return null;
             store = current;
@@ -265,8 +289,15 @@ public sealed class ProviderUserQuestion
         }
     }
 
+    private void ClearSetAsideAttachments()
+    {
+        foreach (var file in _setAsideAttachments) _attachmentStore?.Remove(file.Path);
+        _setAsideAttachments.Clear();
+    }
+
     private void ClearAttachmentSnapshots()
     {
+        ClearSetAsideAttachments();
         foreach (var file in _attachments) _attachmentStore?.Remove(file.Path);
         _attachments.Clear();
     }

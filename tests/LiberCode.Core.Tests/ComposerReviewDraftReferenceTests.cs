@@ -217,9 +217,43 @@ public sealed class ComposerReviewDraftReferenceTests : IDisposable
         using var reopened = new SqliteOrchestrationEngine(Database);
         Assert.Equal(version, Scalar("PRAGMA user_version;"));
         Assert.Equal(1L, Scalar("SELECT count(*) FROM sqlite_schema WHERE name='composer_review_draft_references';"));
-        Assert.StartsWith("10:", Assert.IsType<string>(Scalar(
+        Assert.StartsWith("11:", Assert.IsType<string>(Scalar(
             "SELECT value FROM app_settings WHERE key='storage.desktop-initialization';")));
         Assert.Equal("keep this draft", Scalar("SELECT body FROM composer_drafts;"));
+    }
+
+    [Fact]
+    public void DesktopAddsSentReviewStorageAfterRevisionTenButWorkerDoesNotModifyIt()
+    {
+        string owner;
+        using (var seed = new SqliteOrchestrationEngine(Database))
+        {
+            owner = seed.CreateThread("project", "Fixture", "Existing", Selection).ThreadId;
+            seed.WriteComposerDraft(owner, "unchanged");
+        }
+        var version = Scalar("PRAGMA user_version;");
+        using (var raw = OpenRaw())
+        using (var write = raw.CreateCommand())
+        {
+            write.CommandText = """
+                DROP TRIGGER IF EXISTS drop_sent_reviews_on_delete;
+                DROP TABLE IF EXISTS sent_review_comments;
+                UPDATE app_settings SET value='10:' || (SELECT schema_version FROM pragma_schema_version)
+                    WHERE key='storage.desktop-initialization';
+                """;
+            write.ExecuteNonQuery();
+        }
+        const string count = "SELECT count(*) FROM sqlite_schema WHERE name IN ('sent_review_comments','drop_sent_reviews_on_delete');";
+        using (var worker = SqliteOrchestrationEngine.OpenCurrentSchema(Database))
+        {
+            Assert.Equal("unchanged", worker.ReadComposerDraft(owner));
+            Assert.Equal(0L, Scalar(count));
+        }
+        using var desktop = new SqliteOrchestrationEngine(Database);
+        Assert.Equal(2L, Scalar(count));
+        Assert.Equal(version, Scalar("PRAGMA user_version;"));
+        Assert.StartsWith("11:", Assert.IsType<string>(desktop.ReadSetting("storage.desktop-initialization")));
+        Assert.Equal("unchanged", desktop.ReadComposerDraft(owner));
     }
 
     private static ComposerReviewDraftReference Note(char id, char scope, bool leading)

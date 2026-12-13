@@ -33,6 +33,9 @@ public partial class Composer
         quote.Name = "InsertMarkdownQuote";
         var pasteFence = Add(PasteMarkdownCodeBlock);
         pasteFence.Name = "PasteMarkdownCodeBlock";
+        (long Visit, long Edit) opened = (-1, -1);
+        var copyLink = Add(CopyDraftPromptLink);
+        copyLink.Name = "CopyDraftPromptLink";
         var share = Add(ReviewPromptShare);
         share.Name = "ReviewPromptShare";
         AddProjectStashItems(menu);
@@ -47,6 +50,9 @@ public partial class Composer
             fence.Header = UiText.T("插入 Markdown 代码块");
             quote.Header = UiText.T("插入 Markdown 引用");
             pasteFence.Header = UiText.T("粘贴为 Markdown 代码块");
+            copyLink.Header = UiText.T("复制提示词链接");
+            opened = (_draftUndoScopeRevision, _structuredEditRevision);
+            copyLink.IsEnabled = CurrentDraftLink() is not null;
             share.Header = UiText.T("导入提示分享链接");
             cut.IsEnabled = MessageInput.CanCut;
             copy.IsEnabled = MessageInput.CanCopy;
@@ -58,6 +64,20 @@ public partial class Composer
             share.IsEnabled = CanInsertCodeFence() && (DataContext as MainWindowViewModel)?.PromptShareTargetId is not null;
         };
         MessageInput.ContextMenu = menu;
+
+        string? CurrentDraftLink() =>
+            opened == (_draftUndoScopeRevision, _structuredEditRevision) && !_undoScopeResetPending &&
+            CanInsertCodeFence() && DataContext is MainWindowViewModel { PromptShareTargetId: not null } vm &&
+            MessageInput.Text == vm.ComposerText ? PromptShareLink.CreateForDraft(vm.ComposerText) : null;
+
+        async void CopyDraftPromptLink()
+        {
+            if (CurrentDraftLink() is not { } link ||
+                TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+            try { await clipboard.SetTextAsync(link); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or NotSupportedException or
+                UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException) { }
+        }
 
         MenuItem Add(Action action, Avalonia.Input.KeyGesture? gesture = null)
         {
@@ -92,6 +112,18 @@ public partial class Composer
             MarkdownInlineEmphasis.WrapSelection(text, MessageInput.SelectionStart, MessageInput.SelectionEnd) is not { } edit)
             return false;
         ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.ContentStart, edit.ContentEnd);
+        return true;
+    }
+
+    private bool TryShiftCodeIndent(bool outdent)
+    {
+        if (!CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
+            text.Length > ComposerSubmissionValidator.ProviderTurnLimit ||
+            MarkdownCodeIndentation.Tab(text, MessageInput.SelectionStart, MessageInput.SelectionEnd, outdent) is not { } edit)
+            return false;
+        if ((edit.Start != edit.End || edit.Replacement.Length != 0) &&
+            text.Length - (edit.End - edit.Start) + edit.Replacement.Length <= ComposerSubmissionValidator.ProviderTurnLimit)
+            ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.Anchor, edit.Head);
         return true;
     }
 

@@ -16,6 +16,8 @@ namespace LiberCode.Views;
 public partial class Composer : UserControl
 {
     private bool _editorSyncPosted;
+    private bool _enterHeld;
+    private bool _resumeEnterHeld;
     private bool _focusEffortOnOpen;
 
     public Composer()
@@ -28,19 +30,34 @@ public partial class Composer : UserControl
         ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
-        MessageInput.LostFocus += (_, _) => (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
+        MessageInput.AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (args.Key == Key.Enter) _enterHeld = _resumeEnterHeld = false;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        MessageInput.LostFocus += (_, _) =>
+        {
+            _enterHeld = _resumeEnterHeld = false;
+            (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
+        };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
         MessageInput.CopyingToClipboard += CopyComposerContext;
         DragDrop.SetAllowDrop(InputCard, true);
         InputCard.AddHandler(DragDrop.DragEnterEvent, DragOverComposer, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DragOverEvent, DragOverComposer, handledEventsToo: true);
-        InputCard.AddHandler(DragDrop.DragLeaveEvent, (_, _) => InputCard.Classes.Set("attachmentDrop", false), handledEventsToo: true);
+        InputCard.AddHandler(DragDrop.DragLeaveEvent, (_, _) =>
+        {
+            _textDragVisit = null;
+            InputCard.Classes.Set("attachmentDrop", false);
+        }, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DropEvent, DropIntoComposer, handledEventsToo: true);
     }
 
     internal Func<Key, bool>? NavigateTimelinePage { get; set; }
 
     internal void FocusEditor() => MessageInput.Focus();
+
+    internal bool HasCollapsedMessageCaret =>
+        MessageInput.IsKeyboardFocusWithin && MessageInput.SelectionStart == MessageInput.SelectionEnd;
 
     internal bool TryFocusEditorPreservingSelection() =>
         MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled && MessageInput.Focus();
@@ -71,6 +88,17 @@ public partial class Composer : UserControl
         if (IsModelSearchComposing || (MessageInput.IsKeyboardFocusWithin && ImeOwnsEditorKey(args.Key))) return false;
 
         var action = workspace.Settings.ResolvePickerShortcut(args, workspace.IsModelPickerOpen);
+        if (action == ModelPickerShortcuts.Toggle && !workspace.IsModelPickerOpen &&
+            workspace.IsEditingQueuedPrompt && QueueEditPanel.IsKeyboardFocusWithin)
+        {
+            // This editor owns a separate, unsaved selection. Never route its
+            // shortcut through the conversation's model persistence path.
+            if (QueuedEditRoutePicker.IsDropDownOpen) QueuedEditRoutePicker.IsDropDownOpen = false;
+            else if (QueuedEditRoutePicker.IsEffectivelyVisible && QueuedEditRoutePicker.IsEffectivelyEnabled &&
+                QueuedEditRoutePicker.Focus())
+                QueuedEditRoutePicker.IsDropDownOpen = true;
+            return true;
+        }
         if (action == ModelPickerShortcuts.Toggle) workspace.ToggleModelPickerCommand.Execute(null);
         else if (action == ModelPickerShortcuts.Effort) FocusModelEffort();
         else if (args.Key == Key.A && args.KeyModifiers == (modifier | KeyModifiers.Shift))
@@ -190,6 +218,14 @@ public partial class Composer : UserControl
                 }
             }
         }
+        if (args.Key == Key.Tab && args.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift &&
+            !workspace.IsComposerMenuOpen && !workspace.IsBrowsingComposerHistory &&
+            (TryShiftCodeIndent(args.KeyModifiers == KeyModifiers.Shift) ||
+             args.KeyModifiers == KeyModifiers.None && TryNestComposerOrderedChild()))
+        {
+            args.Handled = true;
+            return;
+        }
         if (args.Key is Key.Up or Key.Down && args.KeyModifiers == KeyModifiers.None &&
             workspace.CanBrowseComposerHistory)
         {
@@ -220,9 +256,25 @@ public partial class Composer : UserControl
 
     private void HandleEditorEnter(MainWindowViewModel workspace, KeyEventArgs args, bool imeOwnsKey)
     {
+        var repeated = _enterHeld;
+        _enterHeld = true;
+        if (!imeOwnsKey && _resumeEnterHeld)
+        {
+            args.Handled = true;
+            return;
+        }
         var sendModifiers = workspace.Settings.RequiresComposerSendModifier(MessageInput.Text)
             ? (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control)
             : KeyModifiers.None;
+        if (!repeated && !imeOwnsKey && args.KeyModifiers == KeyModifiers.None && sendModifiers == KeyModifiers.None &&
+            MessageInput.IsFocused && string.IsNullOrEmpty(MessageInput.Text) &&
+            ContinueNativeCodexButton.IsEffectivelyVisible && ContinueNativeCodexButton.IsEffectivelyEnabled &&
+            workspace.TryResumeInterruptedCodexFromEditor())
+        {
+            _resumeEnterHeld = true;
+            args.Handled = true;
+            return;
+        }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
         if (!imeOwnsKey && sendModifiers == KeyModifiers.None && args.KeyModifiers == modifier &&
             workspace.CanSendActiveFollowUp && !workspace.IsComposerMenuOpen &&

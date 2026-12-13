@@ -134,36 +134,41 @@ public sealed partial class GitWorkspaceService
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
-    private static async Task<FileStream?> TryAcquireComparisonConfigLockAsync(string path, CancellationToken token)
+    internal static async Task<FileStream?> TryAcquireComparisonConfigLockAsync(string path, CancellationToken token,
+        Func<string, FileAttributes>? readLockAttributes = null)
     {
-        // Config can briefly be locked by another legitimate Git command after the new
-        // worktree is already usable. Wait only for a normal lock entry and only once
-        // within a small budget; each attempt still requires exclusive file creation.
+        // Never take over an existing entry. Allow one immediate retry when a
+        // normal Git writer finished between exclusive creation and inspection.
         var started = Stopwatch.GetTimestamp();
         var budget = TimeSpan.FromMilliseconds(600);
-        do
+        var retriedDisappearedLock = false;
+        while (true)
         {
             token.ThrowIfCancellationRequested();
             try { return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
-            catch (IOException) when (IsRegularConfigLock(path))
+            catch (IOException)
             {
+                FileAttributes attributes;
+                try { attributes = (readLockAttributes ?? File.GetAttributes)(path); }
+                catch (FileNotFoundException) when (!retriedDisappearedLock)
+                {
+                    retriedDisappearedLock = true;
+                    continue;
+                }
+                if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) != 0)
+                    throw;
+
                 var remaining = budget - Stopwatch.GetElapsedTime(started);
-                if (remaining <= TimeSpan.Zero) break;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    token.ThrowIfCancellationRequested();
+                    return null;
+                }
                 var interval = TimeSpan.FromMilliseconds(40);
+                // Observe the lock once more after the final scheduled delay;
+                // whether it elapsed late does not require an extra wait.
                 await Task.Delay(remaining < interval ? remaining : interval, token).ConfigureAwait(false);
             }
-        } while (Stopwatch.GetElapsedTime(started) < budget);
-        token.ThrowIfCancellationRequested();
-        return null;
-
-        static bool IsRegularConfigLock(string path)
-        {
-            try
-            {
-                return (File.GetAttributes(path) &
-                    (FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device)) == 0;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
         }
     }
 }

@@ -1,6 +1,11 @@
+using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
@@ -12,13 +17,13 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCodexResumeAfterConfirmedStop()
+    internal static void NativeCodexResumeAfterConfirmedStop(bool viaEnter = false, bool switchDuringPreparation = false)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/bin/false")) return;
-        Exercise(true);
-        Exercise(false);
+        if (!switchDuringPreparation) Exercise(false, viaEnter, false);
+        Exercise(true, viaEnter, switchDuringPreparation);
 
-        static void Exercise(bool exactReceipt)
+        static void Exercise(bool exactReceipt, bool viaEnter, bool switchDuringPreparation)
         {
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
             const string prompt = "Work already delivered to the original turn";
@@ -33,7 +38,22 @@ internal static partial class ChatControlChecks
                 var selection = new ModelSelection("resume-after-stop", driver.Kind, "fixture-model", "");
                 store.WriteSetting("project.location:resume-after-stop", root.FullName);
                 var thread = store.CreateThread("resume-after-stop", "Fixture", "Confirmed Codex Stop", selection);
+                const string otherDraft = "Never send this second conversation's draft";
+                ThreadRecord? other = null;
+                var models = new List<ModelDescriptor> { new(selection.ModelId, "Fixture model", driver.Kind, [], "") };
+                if (switchDuringPreparation)
+                {
+                    // Use the normal local directory check behind the maintenance gate.
+                    // No managed checkout, restoration, setup action or real provider.
+                    var checkout = root.CreateSubdirectory("local").FullName;
+                    store.WriteThreadUiStates([new(thread.ThreadId,
+                        new ThreadUiState(false, false, false, null, true, null, "fixture", checkout))]);
+                    other = store.CreateThread(thread.ProjectId, thread.ProjectName, "Other draft", selection with { ModelId = "other-model" });
+                    models.Add(new(other.Selection.ModelId, "Other model", driver.Kind, [], ""));
+                    store.WriteComposerDraft(other.ThreadId, otherDraft);
+                }
                 var vm = workspace = new MainWindowViewModel(store);
+                typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
                 var router = (ProviderRouter)typeof(MainWindowViewModel).GetField("_providerRouter", hidden)!.GetValue(vm)!;
                 var drivers = (Dictionary<ProviderDriverKind, IStreamingProviderDriver>)typeof(ProviderRouter)
                     .GetField("_drivers", hidden)!.GetValue(router)!;
@@ -41,7 +61,7 @@ internal static partial class ChatControlChecks
                 typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.Providers))!.SetValue(vm, new ProviderInstanceInfo[]
                 {
                     new(selection.InstanceId, driver.Kind, "Offline Codex", "", true, true,
-                        [new(selection.ModelId, "Fixture model", driver.Kind, [], "")],
+                        models,
                         new ProviderConfiguration(BinaryPath: "/bin/false", HomePath: root.FullName))
                 });
                 vm.ActiveThread = null;
@@ -73,9 +93,24 @@ internal static partial class ChatControlChecks
                 Pump(150);
                 Require(driver.Requests.Count == 1 && store.ReadComposerQueue().Count == 0,
                     "no automatic continuation or queue entry starts after the stopped turn");
+                var editor = composer.FindControl<TextBox>("MessageInput")!;
+                void Enter(RawInputModifiers modifiers = RawInputModifiers.None, bool repeat = false)
+                {
+                    Require(editor.Focus(), "the mounted composer owns the Enter key");
+                    window.KeyPress(Key.Enter, modifiers, PhysicalKey.Enter, null);
+                    if (repeat) window.KeyPress(Key.Enter, modifiers, PhysicalKey.Enter, null);
+                    window.KeyRelease(Key.Enter, modifiers, PhysicalKey.Enter, null);
+                    Pump(100);
+                }
                 if (!exactReceipt)
                 {
                     Require(!resume.IsEffectivelyVisible, "an interruption carrying a different native turn ID does not offer continuation");
+                    if (viaEnter)
+                    {
+                        Enter();
+                        Require(driver.Requests.Count == 1 && editor.Text == "\n",
+                            "empty Enter with no exact stop receipt remains an editor newline");
+                    }
                     return;
                 }
                 Require(resume.IsEffectivelyVisible && resume.IsEffectivelyEnabled,
@@ -84,7 +119,83 @@ internal static partial class ChatControlChecks
                 var evidence = typeof(TurnExecutionInfo).GetProperty("CodexUserStoppedNativeTurnId");
                 Require(Equals(evidence?.GetValue(original.Execution), ResumeAfterExplicitStopFixture.NativeTurn),
                     "the exact native Stop receipt, not the generic status, survives SQLite");
-                Click(window, resume);
+                if (other is not null)
+                {
+                    // Unlike the browser, leaving this native composer revokes the
+                    // original authorization. It must not create a failed user turn.
+                    var gate = (SemaphoreSlim)typeof(MainWindowViewModel).GetField("_worktreeMaintenance", hidden)!.GetValue(vm)!;
+                    Require(gate.Wait(0), "the temporary checkout is initially idle");
+                    try
+                    {
+                        Click(window, resume);
+                        Require(vm.ContinueNativeCodexConversationCommand.IsRunning && vm.IsActiveThreadRunning &&
+                            vm.ActiveThread?.ThreadId == thread.ThreadId && driver.Requests.Count == 1,
+                            "the real Continue click waits on its checkout before provider dispatch");
+                        vm.SelectThreadCommand.Execute(other);
+                        Await(() => vm.ActiveThread?.ThreadId == other.ThreadId && vm.SelectedModel?.Id == other.Selection.ModelId &&
+                            editor.Text == otherDraft, "the shared composer now shows the other model and its own draft");
+                        Require(vm.ContinueNativeCodexConversationCommand.IsRunning && driver.Requests.Count == 1,
+                            "the original click is still pending when the new draft is mounted");
+                    }
+                    finally { gate.Release(); }
+                    Await(() => !vm.ContinueNativeCodexConversationCommand.IsRunning, "the original preparation settled");
+                    Require(driver.Requests.Count == 1 && vm.ActiveThread?.ThreadId == other.ThreadId &&
+                        vm.SelectedModel?.Id == other.Selection.ModelId && vm.ComposerText == otherDraft && editor.Text == otherDraft &&
+                        store.GetThread(other.ThreadId)!.Turns.Count == 0 && store.ReadComposerDraft(other.ThreadId) == otherDraft &&
+                        store.ReadComposerQueue().Count == 0, "neither thread reached the driver again or consumed the second draft");
+                    var held = store.GetThread(thread.ThreadId)!.Turns;
+                    Require(held[0].TurnId == original.TurnId && held[0].Execution?.ApplicationRunId == original.Execution?.ApplicationRunId &&
+                        held[0].Execution?.CodexUserStoppedNativeTurnId == ResumeAfterExplicitStopFixture.NativeTurn,
+                        "the original durable stop receipt still exists");
+                    var phantom = held.Count == 2 && held[1].UserMessage.Length == 0 &&
+                        held[1].Execution is { Started: false, Status: ThreadStatus.Failed };
+                    Require(held.Count == 1, $"Revoked Continue: turns={held.Count}, phantom={phantom}, requests={driver.Requests.Count}.");
+                    vm.SelectThreadCommand.Execute(thread);
+                    Await(() => vm.ActiveThread?.ThreadId == thread.ThreadId && vm.SelectedModel?.Id == selection.ModelId &&
+                        resume.IsEffectivelyVisible && resume.IsEffectivelyEnabled && editor.Text is null or "",
+                        "returning restores the original model and Continue control without sending");
+                    Pump(120);
+                    Require(driver.Requests.Count == 1, "navigation alone cannot restart a stopped turn");
+                }
+                if (viaEnter)
+                {
+                    // Frozen ChatView.browser.test.tsx:431. Only a truly empty, explicit
+                    // submit may continue the same interrupted application run.
+                    Enter(RawInputModifiers.Shift);
+                    Require(editor.Text == "\n" && driver.Requests.Count == 1, "Shift+Enter retains newline ownership");
+                    vm.ComposerText = "";
+                    Pump(80);
+                    var presenter = editor.GetVisualDescendants().OfType<TextPresenter>().Single();
+                    presenter.PreeditText = "未确认";
+                    try { Enter(); }
+                    finally { presenter.PreeditText = ""; }
+                    Require(driver.Requests.Count == 1, "IME preedit Enter does not request continuation");
+                    vm.ComposerText = "  ";
+                    Pump(80);
+                    Require(editor.Text == "  ", "whitespace draft is mounted before the keyboard test");
+                    editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = 2;
+                    Enter();
+                    Require(driver.Requests.Count == 1 && editor.Text == "  \n",
+                        "whitespace is still an authored draft");
+                    vm.ComposerText = "";
+                    Pump(80);
+                    var queues = (Dictionary<string, ObservableCollection<QueuedPrompt>>)typeof(MainWindowViewModel)
+                        .GetField("_queues", hidden)!.GetValue(vm)!;
+                    queues[thread.ThreadId] = [new(Guid.NewGuid(), selection, new("Not for Enter", [], selection.InstanceId, []))];
+                    Enter();
+                    Require(driver.Requests.Count == 1 && queues[thread.ThreadId].Count == 1,
+                        "empty Enter cannot consume or bypass an outstanding queue");
+                    queues[thread.ThreadId].Clear();
+                    vm.ComposerText = "";
+                    Pump(80);
+                    Require(string.IsNullOrEmpty(editor.Text) && vm.ComposerText == "" && resume.IsEffectivelyEnabled,
+                        "the interrupted native thread is eligible and both editor and draft are empty");
+                    Enter(repeat: true);
+                    Require(string.IsNullOrEmpty(editor.Text) && vm.ComposerText == "",
+                        "empty Enter on the proven interrupted turn requests continuation instead of inserting a newline");
+                    Await(() => driver.Requests.Count == 2, "the real Enter shortcut reaches the inert exact-resume driver");
+                }
+                else Click(window, resume);
                 Await(() => !vm.IsActiveThreadRunning && !vm.IsActiveThreadSettling &&
                     store.GetThread(thread.ThreadId)!.Turns.Count == 2, "one explicit Continue settles in the same conversation");
                 var request = driver.Requests[1];
@@ -97,6 +208,21 @@ internal static partial class ChatControlChecks
                     history[0].UserMessage == prompt && history[0].Execution?.Status == ThreadStatus.Interrupted &&
                     history[1].UserMessage.Length == 0 && reopened.ReadComposerQueue().Count == 0,
                     "an empty same-owner request reuses the original anchor without replaying the message");
+                if (other is not null)
+                {
+                    var peer = reopened.GetThread(other.ThreadId)!;
+                    Require(history[1].Execution?.Status == ThreadStatus.Completed && peer.Selection == other.Selection &&
+                        peer.Turns.Count == 0 && reopened.ReadComposerDraft(other.ThreadId) == otherDraft,
+                        "the second deliberate click settled only the stopped conversation, leaving its neighbor intact");
+                }
+                if (viaEnter)
+                {
+                    Require(history[1].Execution?.Status == ThreadStatus.Completed && resume.IsEffectivelyVisible,
+                        "the explicit button still permits a completed native turn");
+                    Enter();
+                    Require(driver.Requests.Count == 2 && editor.Text == "\n" && store.GetThread(thread.ThreadId)!.Turns.Count == 2,
+                        "Enter does not silently continue a completed turn or replay the original prompt");
+                }
             }
             finally
             {

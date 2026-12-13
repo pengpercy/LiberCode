@@ -69,7 +69,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isPreviousAgentsOpen;
 
-    public string ConversationTitle => UiText.T(ActiveThread?.Title ?? "新会话");
+    public string ConversationTitle => UiText.T(ActiveThread?.Title ?? (IsProjectDraftOpen ? "新建会话" : "新会话"));
 
     public bool CanSteer => ActiveThread is { Status: ThreadStatus.Running } thread && !IsActiveThreadSettling &&
         (IsStaticPreview || IsConfirmedNativeSteerAvailable(thread.ThreadId));
@@ -133,6 +133,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
         InitializeNewThreadProjectPickerOrder();
+        Settings.CustomNameReader = ReadCustomModelName;
+        Settings.CustomNameWriter = WriteCustomModelName;
         Settings.ProviderModelOrderReader = ReadProviderModelOrder;
         Settings.ProviderModelOrderWriter = WriteProviderModelOrder;
         Settings.ProviderModelOrderIsFavorite = IsFavorite;
@@ -144,6 +146,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
+            if (args.PropertyName == nameof(SettingsViewModel.HideSuccessfulTools))
+            {
+                var hide = Settings.HideSuccessfulTools;
+                foreach (var model in _turnModels.Values) model.HideSuccessfulTools = hide;
+            }
         };
         Settings.ThreadWorkspaceDefaultsChanged += RefreshWorkspaceDefaultChoices;
         Settings.VerifyRemoteCheckout = VerifyRemoteCheckoutAsync;
@@ -217,6 +224,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 };
             }
         }
+        InspectorRecentPullRequests.CollectionChanged += (_, _) =>
+        {
+            if (!OnlyPassingOrUnknownChecks) return;
+            OnPropertyChanged(nameof(VisibleInspectorPullRequests));
+            OnPropertyChanged(nameof(NoMatchingCheckRows));
+        };
         Attachments.CollectionChanged += (_, _) => AdoptComposerDraftMetadataChange();
         InitializePicker();
         LoadWorkspace();
@@ -290,6 +303,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
+        RefreshConversationStart();
         OnPropertyChanged(nameof(HasNativeThreadStash));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
@@ -371,9 +385,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         if (_turnModels.TryGetValue(record.TurnId, out var model))
         {
-            if (!model.IsLive && model.Record != record)
+            if (!model.IsLive && (model.Record != record || model.SentReviews.Any(chip => chip.Owner != ActiveThread?.ThreadId)))
             {
                 model.Complete(record);
+                LoadSentReviews(ActiveThread?.ThreadId, record, model);
                 model.HistoricalAgents = ActiveThread is { } current ? HistoricalTurnAgents(current.ThreadId, record) : [];
             }
             return model;
@@ -384,10 +399,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 : ComposerAttachmentRoot)
             {
                 IsWorkExpanded = Settings.ExpandToolDetails,
+                HideSuccessfulTools = Settings.HideSuccessfulTools,
                 ConversationProviders = Providers,
                 IsReadOnlyConversation = !CanWriteMainConversation,
                 HistoricalAgents = ActiveThread is { } thread ? HistoricalTurnAgents(thread.ThreadId, record) : []
             };
+        LoadSentReviews(ActiveThread?.ThreadId, record, model);
         return model;
     }
 

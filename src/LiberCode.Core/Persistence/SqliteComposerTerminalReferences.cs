@@ -12,7 +12,8 @@ public sealed partial class SqliteOrchestrationEngine
         read.CommandText = """
             SELECT r.reference_id, r.marker, r.line_start, r.line_end, r.snapshot
             FROM composer_terminal_references r JOIN composer_drafts d ON d.thread_id = r.thread_id
-            WHERE r.thread_id = $owner AND instr(d.body, r.marker) > 0 ORDER BY r.reference_id;
+            WHERE r.thread_id = $owner AND instr(d.body, r.marker) > 0
+            ORDER BY instr(d.body, r.marker), r.reference_id;
             """;
         read.Parameters.AddWithValue("$owner", threadId);
         using var rows = read.ExecuteReader();

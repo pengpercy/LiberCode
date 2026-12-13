@@ -47,12 +47,12 @@ public partial class RightPanelTabs
         _fileMentionPress = null;
         if (press.Owner.BeginFileMentionDrag(press.Node) is not { } drag) return;
         args.Handled = true;
-        args.Pointer.Capture(null);
-        var transfer = new DataTransfer();
-        transfer.Add(DataTransferItem.Create(FileMentionTransferFormat, drag.Markdown));
-        transfer.Add(DataTransferItem.Create(FileMentionGrantFormat, drag.Token));
         try
         {
+            args.Pointer.Capture(null);
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.Create(FileMentionTransferFormat, drag.Markdown));
+            transfer.Add(DataTransferItem.Create(FileMentionGrantFormat, drag.Token));
             if (FileMentionDragTransport is { } transport) await transport(press.Start, transfer, DragDropEffects.Move);
             else await DragDrop.DoDragDropAsync(press.Start, transfer, DragDropEffects.Move);
         }

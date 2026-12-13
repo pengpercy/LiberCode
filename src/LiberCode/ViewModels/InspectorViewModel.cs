@@ -219,12 +219,21 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     }
 
     internal Task SendBracketedPasteAsync(string text, CancellationToken attachment) =>
-        !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
-            ? pty.Result.WriteBracketedPasteAsync(text, attachment) : Task.CompletedTask;
+        TrySendOwnedPasteAsync(text, bracketed: true, attachment);
 
     internal Task<bool> TrySendLargePlainPasteAsync(string text, CancellationToken attachment) =>
-        !_disposed && _ptySession is { IsCompletedSuccessfully: true } pty
-            ? pty.Result.TryWriteLargePlainPasteAsync(text, attachment) : Task.FromResult(false);
+        TrySendOwnedPasteAsync(text, bracketed: false, attachment);
+
+    private async Task<bool> TrySendOwnedPasteAsync(string text, bool bracketed, CancellationToken attachment)
+    {
+        if (_disposed || _ptySession is not { IsCompletedSuccessfully: true } pty) return false;
+        var result = await pty.Result.TryWritePasteWithResultAsync(text, bracketed, attachment);
+        if (result is null) return false;
+        // Canvas detachment or Ctrl+C cancels this visit, not a replacement pane with the same ID.
+        if (!_disposed && !attachment.IsCancellationRequested && ReferenceEquals(_ptySession, pty))
+            ApplyInputResult(result.Value);
+        return true;
+    }
 
     internal Task SendInterruptAsync(CancellationToken attachment) =>
         !_disposed && !attachment.IsCancellationRequested && _ptySession is { IsCompletedSuccessfully: true } pty
@@ -242,17 +251,21 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         var result = await input.ConfigureAwait(false);
         Dispatcher.UIThread.Post(() =>
         {
-            if (_disposed) return;
-            InputFeedback = result switch
-            {
-                TerminalUserInputResult.RejectedBeforeWrite =>
-                    UiText.T("长输入未发送。终端未就绪或待发送内容已满，请稍后重试。"),
-                TerminalUserInputResult.DeliveryUncertain =>
-                    UiText.T("无法确认长输入是否完整送达。请检查终端后再试。"),
-                TerminalUserInputResult.Written => "",
-                _ => InputFeedback
-            };
+            if (!_disposed) ApplyInputResult(result);
         });
+    }
+
+    private void ApplyInputResult(TerminalUserInputResult result)
+    {
+        InputFeedback = result switch
+        {
+            TerminalUserInputResult.RejectedBeforeWrite =>
+                UiText.T("长输入未发送。终端未就绪或待发送内容已满，请稍后重试。"),
+            TerminalUserInputResult.DeliveryUncertain =>
+                UiText.T("无法确认长输入是否完整送达。请检查终端后再试。"),
+            TerminalUserInputResult.Written => "",
+            _ => InputFeedback
+        };
     }
 
     private static async Task WriteInteractiveAsync(InteractivePtySession terminal, byte[] bytes, bool control = false)
@@ -529,6 +542,9 @@ public sealed partial class MainWindowViewModel
     internal string InspectorViewportCheckout => InspectorWorkingDirectory;
     internal string? InspectorSourceViewportProjectId => CurrentProject is { IsRemote: false } project ? project.Id : null;
     internal bool InspectorSourceViewportReady { get; private set; }
+    // Keep only the bounded, fully decoded snapshot. Numbered presentation
+    // rows omit the tail of long files and cannot reproduce original newlines.
+    internal string? InspectorSelectableSource { get; private set; }
     private string InspectorWorkingDirectory => ComposerDirectory(ActiveThread);
 
     private async Task LoadWorkspaceInspectorAsync(string root, string surface, int request, ProjectConfiguration? settings, ManagedProjectWorktree? workspace)
@@ -617,7 +633,13 @@ public sealed partial class MainWindowViewModel
         SetInspectorArchive(null);
         if (IsStaticPreview) return;
         var request = ++_fileRequest;
+        if (_largeMarkdownSource is not null)
+        {
+            _largeMarkdownSource = null;
+            OnPropertyChanged(nameof(CanPreviewLargeMarkdown));
+        }
         InspectorSourceViewportReady = false;
+        InspectorSelectableSource = null;
         ResetInspectorPdf();
         InspectorStyledDocument = null;
         _liveFileText = "";
@@ -627,6 +649,19 @@ public sealed partial class MainWindowViewModel
             Dispatcher.UIThread.Post(previous.Dispose, DispatcherPriority.Background);
         if (value is not null)
         {
+            // Search locations belong to the verified snapshot, not a second read of the
+            // same pathname. Consume only the exact reference in this synchronous activation.
+            if (_openingContent is { } opening && ReferenceEquals(value, opening.File))
+            {
+                _openingContent = null;
+                _liveFileText = opening.Preview.Numbered;
+                InspectorSelectableSource = opening.Preview.Source;
+                InspectorSourceViewportReady = true;
+                CanEditInspectorText = opening.Preview.IsUtf8;
+                OnPropertyChanged(nameof(InspectorFileText));
+                OnPropertyChanged(nameof(InspectorFileLines));
+                return;
+            }
             if (LocalPdfPreviewSource.IsPdfCandidate(value.FullPath))
             {
                 var scope = CaptureInspectorPdfScope(value);
@@ -654,6 +689,8 @@ public sealed partial class MainWindowViewModel
         var delimitedSummary = "";
         var canEditText = false;
         var sourceViewportReady = false;
+        InspectorFileVersion? largeMarkdown = null;
+        string? selectableSource = null;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -668,6 +705,8 @@ public sealed partial class MainWindowViewModel
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
+                var markdown = IsInspectorMarkdownPath(full);
+                var modified = markdown ? File.GetLastWriteTimeUtc(full) : default;
                 var preview = await ReadInspectorTextAsync(full);
                 // Discard the result if the reviewed file changed during the read.
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
@@ -678,6 +717,11 @@ public sealed partial class MainWindowViewModel
                 {
                     text = FormatInspectorText(preview);
                     sourceViewportReady = preview.Failure == InspectorTextFailure.None;
+                    if (sourceViewportReady && !preview.Truncated) selectableSource = preview.Text;
+                    if (markdown && sourceViewportReady &&
+                        preview is { Truncated: true, IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
+                        modified == File.GetLastWriteTimeUtc(full))
+                        largeMarkdown = new(full, identity, preview.Bytes, modified);
                     canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
                         WorkspaceFilePreviewRoute.Resolve(full, root, [root]).Kind == WorkspaceFilePreviewKind.File;
                 }
@@ -698,7 +742,10 @@ public sealed partial class MainWindowViewModel
                 return;
             }
             _liveFileText = text;
+            InspectorSelectableSource = selectableSource;
             InspectorSourceViewportReady = sourceViewportReady;
+            _largeMarkdownSource = largeMarkdown;
+            if (largeMarkdown is not null) OnPropertyChanged(nameof(CanPreviewLargeMarkdown));
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
@@ -818,7 +865,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task OpenFileInRightPanelAsync(InlineFileReference file) => OpenFileInRightPanelCoreAsync(file, null);
 
-    private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains)
+    private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains,
+        ContentPreview? searchPreview = null)
     {
         if (ownerRemains?.Invoke() == false) return;
         var request = ++_inspectorOpenFileRequest;
@@ -865,7 +913,18 @@ public sealed partial class MainWindowViewModel
             OpenFiles.Add(file);
         else if (previous != file)
             OpenFiles[OpenFiles.IndexOf(previous)] = file;
-        ActiveInspectorFile = file;
+        if (searchPreview is null) ActiveInspectorFile = file;
+        else
+        {
+            if (request != _inspectorOpenFileRequest || ownerRemains?.Invoke() != true) return;
+            _openingContent = (file, searchPreview);
+            try
+            {
+                if (ActiveInspectorFile == file) ReloadInspectorFilePreview(file);
+                else ActiveInspectorFile = file;
+            }
+            finally { _openingContent = null; }
+        }
         IsViewingInspectorFile = true;
         SelectInspectorTab("Files");
     }
@@ -877,20 +936,26 @@ public sealed partial class MainWindowViewModel
         SelectInspectorTab("Diff");
     }
 
+    // Only explicit drawer commands request focus. Passive tab changes and
+    // background project actions must not move the user's insertion point.
+    internal event Action<TerminalTab>? DrawerFocusRequested;
+
     [RelayCommand]
     private void ToggleTerminal()
     {
         IsTerminalOpen = !IsTerminalOpen;
-        if (IsTerminalOpen)
-            EnsureTerminal();
+        if (!IsTerminalOpen) return;
+        EnsureTerminal();
+        if (ActiveTerminal is { } target) DrawerFocusRequested?.Invoke(target);
     }
 
     [RelayCommand]
     private void AddTerminal()
     {
         CreateTerminal();
-        if (!IsInspectorTerminal)
-            IsTerminalOpen = true;
+        if (IsInspectorTerminal) return;
+        IsTerminalOpen = true;
+        if (ActiveTerminal is { } target) DrawerFocusRequested?.Invoke(target);
     }
 
     [RelayCommand]
@@ -1149,6 +1214,8 @@ public sealed partial class MainWindowViewModel
 
 public sealed record DiffLine(string Number, string Marker, string Source)
 {
+    internal string? PreviousNumber { get; init; }
+    public string ReviewNumber => PreviousNumber is { } old && old != Number ? $"{old} → {Number}" : Number;
     public bool IsAddition => Marker == "+";
     public bool IsRemoval => Marker == "-";
 }

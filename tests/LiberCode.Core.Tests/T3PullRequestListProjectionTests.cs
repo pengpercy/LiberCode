@@ -6,6 +6,27 @@ namespace LiberCode.Core.Tests;
 public sealed class T3PullRequestListProjectionTests
 {
     [Fact]
+    public void PassingFilterKeepsUnknownButExcludesFailedAndIncompleteRollups()
+    {
+        var rows = GitHubSourceControlService.ParsePullRequestDetailsJson("""
+            [
+              {"number":1,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]},
+              {"number":2,"statusCheckRollup":[{"state":"SUCCESS"},{"status":"COMPLETED","conclusion":"FAILURE"}]},
+              {"number":3,"statusCheckRollup":[{"status":"IN_PROGRESS"}]},
+              {"number":4},
+              {"number":5,"statusCheckRollup":[{"state":"SUCCESS"},{"status":"COMPLETED","conclusion":"SKIPPED"}]},
+              {"number":6,"statusCheckRollup":[{"state":"PENDING"}]},
+              {"number":7,"statusCheckRollup":[{"status":"QUEUED","conclusion":"SUCCESS"}]},
+              {"number":8,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"ACTION_REQUIRED"}]},
+              {"number":9,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"CANCELLED"}]},
+              {"number":10,"statusCheckRollup":[{"status":"COMPLETED","conclusion":"NEUTRAL"}]}
+            ]
+            """, "fixture/repo");
+
+        Assert.Equal([1, 4, 5, 10], rows.Where(PullRequestListProjection.MatchesPassingOrUnknownChecks).Select(item => item.Number));
+    }
+
+    [Fact]
     public void PassingOpenRowsComeBeforeOtherOpenRowsAndFinishedRows()
     {
         var rows = GitHubSourceControlService.ParsePullRequestDetailsJson("""

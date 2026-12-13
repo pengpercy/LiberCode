@@ -306,10 +306,11 @@
                     <Grid Height="32" ColumnDefinitions="*,32">
                         <Button Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                x:Name="DetailsCommitAndPushButton" Click="RunGitCommitAndPushClick">
+                                x:Name="DetailsCommitAndPushButton" Click="RunGitCommitAndPushClick"
+                                IsEnabled="{Binding DetailsCanInvokePrimaryPublication}">
                             <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
                                 <local:SymbolIcon Classes="icon" IconKey="CloudUploadIcon" Width="14" Height="14" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{local:UiString '提交并推送'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding DetailsPrimaryPublicationLabel}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <Button x:Name="GitActionsDropdownButton" Grid.Column="1" Classes="ghost" Width="32" Height="32" Padding="0" CornerRadius="8">
@@ -324,6 +325,8 @@
                                                 CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '创建首次本地提交'}" Click="RunInitialCommitClick" />
                                         <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                x:Name="DetailsPushOnlyButton" IsEnabled="{Binding DetailsCanPush}"
+                                                ToolTip.Tip="{Binding DetailsPushDisabledReason}" ToolTip.ShowOnDisabled="True"
                                                 Content="{local:UiString '推送到远端'}" Click="RunGitPushClick" />
                                         <Button x:Name="DetailsResumePushButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitResumePushLabel}" Click="RunGitResumeClick" />

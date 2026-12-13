@@ -22,11 +22,12 @@ public sealed partial class MainWindowViewModel
         var length = stream.Length;
         var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
         var bytes = buffer.AsSpan(0, Math.Min(read, byteLimit));
-        var utf8 = !bytes.StartsWith(StrictLittleEndianUtf16.Preamble) &&
-            !bytes.StartsWith(StrictBigEndianUtf16.Preamble) &&
-            !bytes.StartsWith(StrictBigEndianUtf32.Preamble);
-        return DecodeInspectorText(bytes, read > byteLimit) with { Bytes = length, IsUtf8 = utf8 };
+        return DecodeInspectorText(bytes, read > byteLimit) with { Bytes = length, IsUtf8 = HasInspectorUtf8Encoding(bytes) };
     }
+
+    private static bool HasInspectorUtf8Encoding(ReadOnlySpan<byte> bytes) =>
+        !bytes.StartsWith(StrictLittleEndianUtf16.Preamble) && !bytes.StartsWith(StrictBigEndianUtf16.Preamble) &&
+        !bytes.StartsWith(StrictBigEndianUtf32.Preamble);
 
     private static InspectorTextSnapshot DecodeInspectorText(ReadOnlySpan<byte> bytes, bool truncated)
     {

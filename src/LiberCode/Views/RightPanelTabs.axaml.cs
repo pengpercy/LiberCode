@@ -24,6 +24,7 @@ public partial class RightPanelTabs : UserControl
         InitializeComponent();
         WireDiffBasePicker();
         WireInspectorSourceViewport();
+        WireReadOnlyMarkdown();
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
@@ -34,10 +35,13 @@ public partial class RightPanelTabs : UserControl
                 _workspace.PropertyChanged -= WorkspaceChanged;
             }
             _workspace = DataContext as MainWindowViewModel;
+            RefreshInspectorMarkdown(reset: true);
             ResetInspectorSourceViewport();
+            ResetInspectorEditorFind();
             if (_workspace is not null)
                 _workspace.PropertyChanged += WorkspaceChanged;
         };
+        WireRenderedMarkdownFind();
     }
 
     private void WireDiffBasePicker()
@@ -107,6 +111,8 @@ public partial class RightPanelTabs : UserControl
             DiffCompareTargetButton.Flyout?.Hide();
     }
 
+    internal TextBox? FocusedSideReply => SideReplyInput.IsKeyboardFocusWithin ? SideReplyInput : null;
+
     internal bool TryFocusFileTreeSearch() =>
         FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
         FileTreeSearchField.Focus();
@@ -120,6 +126,21 @@ public partial class RightPanelTabs : UserControl
             DiffCompareTargetButton.Flyout is { IsOpen: true } stale)
             stale.Hide();
 
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveInspectorFile) ||
+            (args.PropertyName is nameof(MainWindowViewModel.IsInspectorTextEditing) &&
+             _workspace?.IsInspectorTextEditing != true))
+            ResetInspectorEditorFind();
+
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveInspectorFile) or nameof(MainWindowViewModel.IsInspectorTextEditing)
+            or nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject))
+            RefreshInspectorMarkdown(reset: true);
+        else if (args.PropertyName == nameof(MainWindowViewModel.InspectorTextDraft))
+            RefreshInspectorMarkdown(reset: false);
+        else if (_workspace?.IsInspectorTextEditing != true && args.PropertyName is
+            (nameof(MainWindowViewModel.CanPreviewLargeMarkdown) or nameof(MainWindowViewModel.IsFilesTab)
+            or nameof(MainWindowViewModel.IsFileViewerVisible) or nameof(MainWindowViewModel.IsRightPanelOpen)
+            or nameof(MainWindowViewModel.ActiveRightPanelTab)))
+            RefreshInspectorMarkdown(reset: true);
         ObserveInspectorEditUndo(args.PropertyName);
         if (ObserveInspectorTerminalFocusChange(args.PropertyName)) return;
         ObserveInspectorSourceViewport(args.PropertyName);

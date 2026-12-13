@@ -63,13 +63,13 @@ public sealed partial class MainWindowViewModel
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
     }
 
-    private sealed record RemoteEditorAuthority(string ThreadId, ProjectOption Project, string Host, string Root,
+    internal sealed record RemoteEditorAuthority(string ThreadId, ProjectOption Project, string Host, string Root,
         ProviderDevice Device, long Visit);
 
     private int _remoteFileEditorRequest;
     internal Func<string, ProjectMachine>? RemoteEditorMachineForFixture { get; set; }
 
-    private RemoteEditorAuthority? CaptureRemoteFileEditor()
+    internal RemoteEditorAuthority? CaptureRemoteFileEditor()
     {
         if (ActiveThread is not { ImportedConversation: null } thread || _delegations.FindByChild(thread.ThreadId) is not null ||
             _archivedThreads.Contains(thread.ThreadId) ||
@@ -82,15 +82,21 @@ public sealed partial class MainWindowViewModel
         return devices is [var bound] ? new(thread.ThreadId, project, host, root, bound, _composerDraftVisit) : null;
     }
 
-    internal async Task<bool> TryOpenBoundRemoteEditorPathAsync(string editor, string relative, Func<bool> stillOwnsView)
+    internal bool OwnsRemoteFileEditor(RemoteEditorAuthority? authority) =>
+        authority is not null && !_hostLifetime.IsCancellationRequested &&
+        CaptureRemoteFileEditor() is { } current && current.ThreadId == authority.ThreadId && current.Visit == authority.Visit &&
+        ReferenceEquals(current.Project, authority.Project) && current.Host == authority.Host && current.Root == authority.Root &&
+        ReferenceEquals(current.Device, authority.Device);
+
+    internal async Task<bool> TryOpenBoundRemoteEditorPathAsync(RemoteEditorAuthority? authority,
+        string editor, string relative, Func<bool> stillOwnsView)
     {
-        if (IsStaticPreview || CaptureRemoteFileEditor() is not { } authority ||
+        // The path belongs to the project that opened the form. Never probe a
+        // newly selected project with the previous project's relative path.
+        if (IsStaticPreview || authority is null || !OwnsRemoteFileEditor(authority) ||
             !RemoteFileEditorLocation.TryRelativePath(relative, out _) || !stillOwnsView()) return false;
         var request = ++_remoteFileEditorRequest;
-        bool OwnsRequest() => request == _remoteFileEditorRequest && !_hostLifetime.IsCancellationRequested && stillOwnsView() &&
-            CaptureRemoteFileEditor() is { } current && current.ThreadId == authority.ThreadId && current.Visit == authority.Visit &&
-            ReferenceEquals(current.Project, authority.Project) && current.Host == authority.Host && current.Root == authority.Root &&
-            ReferenceEquals(current.Device, authority.Device);
+        bool OwnsRequest() => request == _remoteFileEditorRequest && stillOwnsView() && OwnsRemoteFileEditor(authority);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         deadline.CancelAfter(TimeSpan.FromSeconds(7));

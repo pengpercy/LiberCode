@@ -60,7 +60,7 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches), nameof(VisibleDetailsRemoteBranches), nameof(HasVisibleDetailsRemoteBranches))]
     private string _detailsBranchSearch = "";
     partial void OnDetailsBranchSearchChanged(string value) => NotifyDetailsBranchCreation();
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest), nameof(DetailsPrimaryPublicationLabel))]
     private PullRequestItemViewModel? _currentDetailsBranchPullRequest;
     public bool HasCurrentDetailsBranchPullRequest => CurrentDetailsBranchPullRequest is not null;
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
@@ -74,7 +74,8 @@ public sealed partial class MainWindowViewModel
             : Environment.MachineName;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch))]
+    [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch),
+        nameof(DetailsPrimaryPublicationLabel))]
     private string _detailsBranchName = "main";
     partial void OnDetailsBranchNameChanged(string value) => NotifyDetailsBranchCreation();
 
@@ -102,6 +103,56 @@ public sealed partial class MainWindowViewModel
     public bool HasDetailsTrackingStatus => DetailsTrackingStatusLabel.Length != 0;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsCanPush), nameof(DetailsPushDisabledReason), nameof(DetailsCanInvokePrimaryPublication))]
+    private bool _detailsBranchBehindUpstream;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsPrimaryPublicationLabel), nameof(DetailsCanInvokePrimaryPublication))]
+    private bool _detailsOfferLocalCommit;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DetailsPrimaryPublicationLabel))]
+    private bool _detailsCleanAhead;
+
+    internal bool DetailsOfferPushOnly => DetailsCleanAhead &&
+        CurrentDetailsBranchPullRequest is { } pr && pr.HeadRefName == DetailsBranchName &&
+        string.Equals(pr.State, "OPEN", StringComparison.OrdinalIgnoreCase);
+
+    private sealed record SyncedDraftScope(string Checkout, string Repository, GitShippingBranchSnapshot Snapshot, bool Clean);
+    private SyncedDraftScope? _syncedDraft;
+
+    private void SetSyncedDraft(SyncedDraftScope? value)
+    {
+        if (_syncedDraft == value) return;
+        _syncedDraft = value;
+        OnPropertyChanged(nameof(DetailsPrimaryPublicationLabel));
+        OnPropertyChanged(nameof(DetailsCanPush));
+        OnPropertyChanged(nameof(DetailsPushDisabledReason));
+    }
+
+    partial void OnCurrentDetailsBranchPullRequestChanged(PullRequestItemViewModel? value)
+    {
+        if (value is not null) SetSyncedDraft(null);
+    }
+
+    internal bool DetailsOfferDraftPreview => _syncedDraft is { Clean: true } draft &&
+        draft.Snapshot.Branch == DetailsBranchName && CurrentDetailsBranchPullRequest is null;
+    public bool DetailsCanPush => !DetailsBranchBehindUpstream && _syncedDraft is null;
+    public bool DetailsCanInvokePrimaryPublication => DetailsOfferLocalCommit || !DetailsBranchBehindUpstream;
+    public string? DetailsPushDisabledReason => DetailsCanPush ? null : DetailsBranchBehindUpstream ? GitPublicationText(
+        "分支落后于上游。推送前请先拉取或变基。", "Branch is behind upstream. Pull or rebase before pushing.") :
+        GitPublicationText("没有可推送的本地提交。", "No local commits to push.");
+    public string DetailsPrimaryPublicationLabel => DetailsOfferDraftPreview ? UiText.T("预览拉取请求草稿") : DetailsOfferLocalCommit
+        ? GitPublicationText("提交", "Commit")
+        : DetailsOfferPushOnly ? GitPublicationText("推送", "Push") : UiText.T("提交并推送");
+
+    private void ApplyDetailsPublicationActions(GitTrackingBranchStatus? tracking, bool hasLocalChanges, bool cleanAhead)
+    {
+        DetailsBranchBehindUpstream = tracking?.Behind > 0;
+        DetailsOfferLocalCommit = DetailsBranchBehindUpstream && hasLocalChanges;
+        DetailsCleanAhead = cleanAhead;
+    }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDetailsRepositoryDefaultStatus))]
     private string _detailsRepositoryDefaultStatusLabel = "";
 
@@ -125,29 +176,56 @@ public sealed partial class MainWindowViewModel
         ? UiText.T("收起")
         : string.Format(System.Globalization.CultureInfo.CurrentCulture, UiText.T("再显示 {0} 个"), Math.Max(0, _allDetailsPullRequests.Count - 1));
 
-    internal async Task<GitPullRequestDraftInputs?> ReadDetailsPullRequestDraftPreviewAsync(Func<bool> viewIsCurrent)
+    internal async Task<GitPullRequestDraftInputs?> ReadDetailsPullRequestDraftPreviewAsync(Func<bool> viewIsCurrent,
+        bool requireSyncedOffer = false)
     {
         if (IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } project || !viewIsCurrent())
             return null;
         var checkout = InspectorWorkingDirectory;
         var threadId = ActiveThread?.ThreadId;
         var visit = _composerDraftVisit;
+        var offer = requireSyncedOffer ? _syncedDraft : null;
+        if (requireSyncedOffer && (offer is null || !DetailsOfferDraftPreview)) return null;
         bool StillOwns() => viewIsCurrent() && ReferenceEquals(CurrentProject, project) &&
+            (offer is null || ReferenceEquals(_syncedDraft, offer) && DetailsOfferDraftPreview) &&
             ActiveThread?.ThreadId == threadId && _composerDraftVisit == visit &&
             ProjectWorkspace.PathComparer.Equals(checkout, InspectorWorkingDirectory);
         try
         {
             if (await _gitWorkspace.GetRepositoryRootAsync(checkout, _hostLifetime.Token) is not { } root || !StillOwns())
                 return null;
-            var draft = await _gitWorkspace.ReadConfiguredPullRequestDraftInputsAsync(root, token: _hostLifetime.Token);
+            var draft = await _gitWorkspace.ReadConfiguredPullRequestDraftInputsAsync(root, offer?.Snapshot.Tip, _hostLifetime.Token);
             if (!StillOwns()) return null;
+            if (offer is not null)
+            {
+                var observed = offer.Snapshot;
+                using var budget = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+                budget.CancelAfter(TimeSpan.FromSeconds(5));
+                if (!ProjectWorkspace.PathComparer.Equals(checkout, offer.Checkout) || draft is null || draft.BaseReference != observed.DefaultRef ||
+                    draft.BaseCommit != observed.DefaultTip || draft.HeadCommit != observed.Tip ||
+                    await _gitWorkspace.ObserveShippingBranchAsync(checkout, observed.Branch, budget.Token) != observed ||
+                    !await _inspectorGitHub.MatchesBranchFetchRepositoryAsync(checkout, observed.Remote, offer.Repository, budget.Token))
+                {
+                    if (StillOwns()) SetSyncedDraft(null);
+                    return null;
+                }
+                if (!StillOwns()) return null;
+            }
             DetailsGitFeedback = draft is null ? UiText.T("无法从已配置的远端基准生成本地草稿。未发送任何内容。") : "";
             return draft;
         }
-        catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { return null; }
+        catch (OperationCanceledException)
+        {
+            if (offer is not null && StillOwns()) SetSyncedDraft(null);
+            return null;
+        }
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            if (StillOwns()) DetailsGitFeedback = UiText.T("无法从已配置的远端基准生成本地草稿。未发送任何内容。");
+            if (StillOwns())
+            {
+                if (offer is not null) SetSyncedDraft(null);
+                DetailsGitFeedback = UiText.T("无法从已配置的远端基准生成本地草稿。未发送任何内容。");
+            }
             return null;
         }
     }
@@ -169,6 +247,7 @@ public sealed partial class MainWindowViewModel
 
     public void RefreshThreadDetails()
     {
+        SetSyncedDraft(null);
         RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
         var version = ++_detailsRefreshVersion;
         ClearDetailsOccupancyOnCheckoutChange();
@@ -200,6 +279,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearDetailsGitProjection()
     {
+        SetSyncedDraft(null);
         IsDetailsGitAvailable = false;
         DetailsBranchName = "";
         DetailsDetachedCommit = null;
@@ -208,6 +288,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisibleDetailsBranches));
         SetDetailsRemoteBranches(null, []);
         DetailsTrackingStatusLabel = "";
+        ApplyDetailsPublicationActions(null, false, false);
         DetailsRepositoryDefaultStatusLabel = "";
         DetailsCompareRefLabel = "";
         DetailsAddedLabel = "+0";
@@ -245,6 +326,9 @@ public sealed partial class MainWindowViewModel
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var repositoryDefault = trackingBranch is { Ahead: not null, Behind: not null }
                 ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
+            var cleanAhead = diffs.Count == 0 &&
+                await _gitWorkspace.IsCleanAheadForPushAsync(root, branch, trackingBranch, timeout.Token);
+            var missingCounts = diffs.Any(d => d.LineCountsUnavailable);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
             var canUpdateWorktree = !detached && await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
@@ -257,10 +341,11 @@ public sealed partial class MainWindowViewModel
                     CurrentDetailsBranchPullRequest = null;
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta, repositoryDefault);
+                    ApplyDetailsPublicationActions(trackingBranch, diffs.Count > 0, cleanAhead);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
                 }
-                DetailsAddedLabel = $"+{added:N0}";
-                DetailsRemovedLabel = $"-{removed:N0}";
+                DetailsAddedLabel = missingCounts ? UiText.T("统计不全") : $"+{added:N0}";
+                DetailsRemovedLabel = missingCounts ? "" : $"-{removed:N0}";
             });
 
             if (detached) return;
@@ -294,6 +379,11 @@ public sealed partial class MainWindowViewModel
                     }
                 }
             }
+            SyncedDraftScope? offer = null;
+            if (repository is not null && prs.Count == 0 && shipping is not null && shipping.Tracking == trackingBranch &&
+                await _gitWorkspace.ObserveSyncedDraftAsync(root, shipping, timeout.Token) is { } clean &&
+                await _inspectorGitHub.MatchesBranchFetchRepositoryAsync(root, shipping.Remote, repository, timeout.Token))
+                offer = new(root, repository, shipping, clean);
             if (shipping != await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token)) return;
             Dispatcher.UIThread.Post(() =>
             {
@@ -307,6 +397,7 @@ public sealed partial class MainWindowViewModel
                     if (isExactMergedTip) DetailsRepositoryDefaultStatusLabel = "";
                 }
                 CurrentDetailsBranchPullRequest = prs.FirstOrDefault() is { } item ? new PullRequestItemViewModel(item) : null;
+                if (ProjectWorkspace.PathComparer.Equals(root, InspectorWorkingDirectory)) SetSyncedDraft(offer);
             });
         }
         catch { }
@@ -318,6 +409,7 @@ public sealed partial class MainWindowViewModel
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
         var version = ++_detailsBranchPickerVersion;
+        SetSyncedDraft(null);
         ShowDetailsLocalBranchOccupancy();
         SetDetailsRemoteBranches(null, []);
         var detailsVersion = _detailsRefreshVersion;
@@ -336,12 +428,16 @@ public sealed partial class MainWindowViewModel
                 ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
             var repositoryDefault = upstream is { Ahead: not null, Behind: not null }
                 ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
+            var behindWithLocalChanges = upstream?.Behind > 0 &&
+                (await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token)).Count > 0;
+            var cleanAhead = await _gitWorkspace.IsCleanAheadForPushAsync(root, branch, upstream, timeout.Token);
             var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
             {
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta, repositoryDefault);
+                ApplyDetailsPublicationActions(upstream, behindWithLocalChanges, cleanAhead);
                 SetDetailsRemoteBranches(root, remoteBranches);
                 ShowDetailsLocalBranchOccupancy(root, occupancy);
             }

@@ -23,6 +23,11 @@ public sealed partial class SettingsViewModel
             !ApplicationShortcutPolicy.IsProjectGesture(ProjectChord(gesture.Key, gesture.KeyModifiers)))
             return text; // Leave invalid legacy text available for correction.
 
+        return FormatProjectGesture(gesture);
+    }
+
+    internal static string FormatProjectGesture(KeyGesture gesture)
+    {
         var modifiers = gesture.KeyModifiers;
         return ((modifiers & KeyModifiers.Control) != 0 ? "Ctrl+" : "") +
             ((modifiers & KeyModifiers.Alt) != 0 ? "Alt+" : "") +

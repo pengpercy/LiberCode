@@ -45,8 +45,12 @@ public sealed partial class MainWindowViewModel
         else Avalonia.Threading.Dispatcher.UIThread.Post(Refresh);
     }
 
-    private async Task<bool> TryDispatchSteerAsync(ComposerSubmission submission, ModelSelection selection,
-        Func<bool> ownsDraft)
+    private Task<bool> TryDispatchSteerAsync(ComposerSubmission submission, ModelSelection selection,
+        Func<bool> ownsDraft) => DispatchNativeFollowUpAsync(submission, selection, ownsDraft);
+
+    private async Task<bool> DispatchNativeFollowUpAsync(ComposerSubmission submission, ModelSelection selection,
+        Func<bool> ownsDraft, Func<bool>? reserveQueueHead = null, Action<NativeSteerOutcome, string>? completeQueueHead = null,
+        Func<bool>? queueStillOwned = null)
     {
         if (ActiveThread is not { } thread)
             return false;
@@ -86,7 +90,7 @@ public sealed partial class MainWindowViewModel
             ? selection.Driver == ProviderDriverKind.Pi && ProviderSetup.TryParsePiCompact(submission.Text, out _)
             : !submission.Text.AsSpan().TrimStart().StartsWith("/") &&
                 (claudeClassifier is not null || !submission.Text.Any(IsCurrencyPrefix));
-        if (!plain) return false;
+        if (!plain || reserveQueueHead?.Invoke() == false) return false;
 
         owner.AwaitingReceipt = true;
         owner.Model.ShowPendingNativeFollowUp(submission.Text);
@@ -97,6 +101,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             var outcome = await registration.Lease.TrySendAsync(submission.Text, plain, CurrentAdmission, run.Token);
+            completeQueueHead?.Invoke(outcome, owner.Model.Record.TurnId);
 
             if (outcome == NativeSteerOutcome.Unavailable && ownsDraft() && OwnsProviderRun(threadId, run) &&
                 !run.IsCancellationRequested && !IsActiveThreadSettling)
@@ -139,7 +144,7 @@ public sealed partial class MainWindowViewModel
 
         NativeSteerAdmission? CurrentAdmission()
         {
-            if (!OwnsProviderRun(threadId, run) || run.IsCancellationRequested ||
+            if (queueStillOwned?.Invoke() == false || !OwnsProviderRun(threadId, run) || run.IsCancellationRequested ||
                 ReferenceEquals(_nativeFollowUps.GetValueOrDefault(threadId), owner) == false ||
                 !ReferenceEquals(owner.Registration, registration) ||
                 _activeProviderExecutions.GetValueOrDefault(threadId) is not { IsLocal: true, IsDirectComposerTurn: true } active ||

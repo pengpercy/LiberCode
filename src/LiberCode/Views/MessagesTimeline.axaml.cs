@@ -1,9 +1,11 @@
+using LiberCode.Core.Preview;
 using System.ComponentModel;
 using System.Collections.Specialized;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Controls;
+using Avalonia.Data.Converters;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using LiberCode.Controls;
@@ -22,11 +24,22 @@ namespace LiberCode.Views;
 
 public partial class MessagesTimeline : UserControl
 {
+    // The count binding rechecks a mounted row on local additions/removals.
+    // Always resolve the exact identity again on click, never a sender title.
+    public static IMultiValueConverter CanOpenSender { get; } = new SenderAvailability();
+
+    private sealed class SenderAvailability : IMultiValueConverter
+    {
+        public object Convert(IList<object?> values, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+            values is [true, ChatTurnRecord { Execution.SenderThreadId: { } id }, IReadOnlyList<ThreadRecord> threads, int] &&
+            threads.Any(thread => thread.ThreadId == id);
+    }
+
     private void OpenMessageSender(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: ChatTurnViewModel turn } &&
-            turn.Record.Execution?.SenderThreadId is { } threadId)
-            _workspace?.OpenMessageSender(threadId);
+        if (sender is Button { DataContext: ChatTurnViewModel { IsUserMessageDisclosureOpen: true } turn } &&
+            turn.Record.Execution?.SenderThreadId is { } threadId && _workspace?.ActiveTurns.Contains(turn) == true)
+            _workspace.OpenMessageSender(threadId);
     }
 
     private const double BottomTolerance = 14;
@@ -55,6 +68,7 @@ public partial class MessagesTimeline : UserControl
     private long _rebuildMinimapVisit = -1;
     private long _syncVisit = -1;
     private (long Visit, object Identity)? _earlierPrefetchRequest;
+    private (long Visit, object Identity)? _newerPrefetchRequest;
     private int _jumpRevision;
     private int _findNavigationRevision;
     private IDisposable? _findNavigationTimer;
@@ -215,7 +229,7 @@ public partial class MessagesTimeline : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
-        CancelSqliteAttachmentPreview();
+        CancelOwnedAttachmentPreview();
         CancelConversationOpening();
         _follow.Open(null);
         ClearFindPlanReveal();
@@ -239,7 +253,7 @@ public partial class MessagesTimeline : UserControl
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
-            CancelSqliteAttachmentPreview();
+            CancelOwnedAttachmentPreview();
             CancelConversationOpening();
             ClearFindPlanReveal();
             _follow.Clear();
@@ -317,7 +331,7 @@ public partial class MessagesTimeline : UserControl
     {
         if (!_attachedView || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } root) return;
 
-        CancelSqliteAttachmentPreview();
+        CancelOwnedAttachmentPreview();
         _openingThreadId = threadId;
         _workspace?.DeferTimelineHistoryForOpening(threadId);
         var presentation = ++_conversationPresentation;
@@ -474,7 +488,7 @@ public partial class MessagesTimeline : UserControl
 
     private void ResetThreadScroll(MainWindowViewModel workspace)
     {
-        CancelSqliteAttachmentPreview();
+        CancelOwnedAttachmentPreview();
         ClearFindPlanReveal();
         CancelFindNavigation();
         CancelScroll();
@@ -580,12 +594,22 @@ public partial class MessagesTimeline : UserControl
                 ApplyUserOffset();
                 QueueEarlierHistoryPrefetch();
             }
+            // Raw offsets only count as navigation when not mixed with passive reflow.
+            // The animated wheel and paging keys queue on their owned completion.
+            else if (hadMeasuredTimeline && !passive && !layoutChanged && args.OffsetDelta.Y > 0 &&
+                _lastStablePosition is not null && _follow.Mode != TimelineFollowMode.AnchoringNewTurn &&
+                _workspace is { HasNewerHistory: true } && NearNewerHistoryBoundary())
+            {
+                ApplyUserOffset();
+                QueueNewerHistoryPrefetch();
+            }
             else if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
                 ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
             else if (hadMeasuredTimeline && !passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
             {
                 ApplyUserOffset();
                 if (args.OffsetDelta.Y > 0) _earlierPrefetchRequest = null;
+                else _newerPrefetchRequest = null;
             }
             else if (!passive && layoutChanged && _follow.Mode == TimelineFollowMode.FreeScrolling)
                 RestoreFreeViewportAnchor();
@@ -785,7 +809,8 @@ public partial class MessagesTimeline : UserControl
             return;
         button.Classes.Set("markdownAttachmentPreview", attachment.IsMarkdownPreviewCandidate);
         button.Classes.Set("sqliteAttachmentPreview", attachment.BlocksOriginalSqliteOpen);
-        if (attachment.IsMarkdownPreviewCandidate || attachment.BlocksOriginalSqliteOpen || attachment.Preview is null ||
+        button.Classes.Set("mermaidAttachmentPreview", attachment.BlocksOriginalMermaidOpen);
+        if (attachment.IsMarkdownPreviewCandidate || attachment.BlocksOriginalSqliteOpen || attachment.BlocksOriginalMermaidOpen || attachment.Preview is null ||
             attachment.BlocksOriginalVectorOpen || button.ContextMenu is not null) return;
         ChatImageInteraction.Attach(button,
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
@@ -806,10 +831,16 @@ public partial class MessagesTimeline : UserControl
     private int _ownedAttachmentPreviewRequest;
     private CancellationTokenSource? _sqliteAttachmentRead;
     private SqliteAttachmentPreviewWindow? _sqliteAttachmentWindow;
+    private MermaidAttachmentPreviewWindow? _mermaidAttachmentWindow;
 
-    private void CancelSqliteAttachmentPreview()
+    private void CancelOwnedAttachmentPreview()
     {
         _sqliteAttachmentRead?.Cancel();
+        if (_mermaidAttachmentWindow is { } diagram)
+        {
+            _mermaidAttachmentWindow = null;
+            diagram.Close();
+        }
         if (_sqliteAttachmentWindow is { } preview)
         {
             _sqliteAttachmentWindow = null;
@@ -827,7 +858,7 @@ public partial class MessagesTimeline : UserControl
         {
             if (attachment.BlocksOriginalSqliteOpen)
             {
-                CancelSqliteAttachmentPreview();
+                CancelOwnedAttachmentPreview();
                 var request = ++_ownedAttachmentPreviewRequest;
                 var visit = _follow.Visit;
                 using var cancellation = new CancellationTokenSource();
@@ -858,6 +889,30 @@ public partial class MessagesTimeline : UserControl
                 {
                     if (ReferenceEquals(_sqliteAttachmentRead, cancellation)) _sqliteAttachmentRead = null;
                 }
+                return;
+            }
+            if (attachment.BlocksOriginalMermaidOpen)
+            {
+                if (_mermaidAttachmentWindow is { IsVisible: true }) return;
+                var request = ++_ownedAttachmentPreviewRequest;
+                var visit = _follow.Visit;
+                var payload = await Task.Run(() =>
+                {
+                    var text = attachment.ReadOwnedMermaid();
+                    return (Text: text, Graph: text is null ? null : ManagedMermaidFlowchart.Parse(text));
+                });
+                if (request != _ownedAttachmentPreviewRequest || !OwnsViewport(visit) || !owner.IsVisible ||
+                    !button.IsEffectivelyVisible || !ReferenceEquals(button.DataContext, attachment) || TopLevel.GetTopLevel(button) != owner)
+                    return;
+                if (payload.Text is not { } literal)
+                {
+                    _workspace?.ShowInspectorFeedback(UiText.T("无法读取附件或图片。"));
+                    return;
+                }
+                var preview = new MermaidAttachmentPreviewWindow(attachment.Name, literal, payload.Graph);
+                _mermaidAttachmentWindow = preview;
+                try { await preview.ShowDialog(owner); }
+                finally { if (ReferenceEquals(_mermaidAttachmentWindow, preview)) _mermaidAttachmentWindow = null; }
                 return;
             }
             if (attachment.IsMarkdownPreviewCandidate)
@@ -971,6 +1026,58 @@ public partial class MessagesTimeline : UserControl
         }, DispatcherPriority.Loaded);
     }
 
+    private void QueueNewerHistoryPrefetch()
+    {
+        var visit = _follow.Visit;
+        if (_newerPrefetchRequest?.Visit == visit || !MayPrefetchNewer(visit) ||
+            _workspace is not { } workspace || workspace.ActiveTurns.LastOrDefault() is not { } trailing)
+            return;
+
+        var identity = new object();
+        _newerPrefetchRequest = (visit, identity);
+        var revision = _scrollRevision;
+        var requestedOffset = MessageScroll.Offset.Y;
+        // A layout or a projection change never owns a request on its own.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(_newerPrefetchRequest?.Identity, identity)) return;
+            _newerPrefetchRequest = null;
+            if (revision != _scrollRevision || MessageScroll.Offset.Y < requestedOffset - 0.5 || !MayPrefetchNewer(visit) ||
+                !ReferenceEquals(workspace, _workspace) ||
+                !ReferenceEquals(trailing, workspace.ActiveTurns.LastOrDefault())) return;
+
+            var index = int.MaxValue;
+            var viewportY = 0.0;
+            foreach (var row in TurnList.GetRealizedContainers())
+            {
+                var candidate = TurnList.IndexFromContainer(row);
+                if (candidate < 0 || candidate >= workspace.ActiveTurns.Count || candidate >= index ||
+                    row.TranslatePoint(default, MessageScroll) is not { } location ||
+                    location.Y + row.Bounds.Height <= 0 || location.Y >= MessageScroll.Viewport.Height)
+                    continue;
+                index = candidate;
+                viewportY = location.Y;
+            }
+            if (index == int.MaxValue) return;
+            var anchor = RowKey(workspace.ActiveTurns[index]);
+            if (workspace.LoadNewerHistory(index) > 0 && FindRowKey(anchor) is >= 0 and var newIndex && newIndex != index)
+                JumpToIndex(newIndex, offset: viewportY, animate: false, preserveFollowMode: true);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private bool MayPrefetchNewer(long visit) =>
+        OwnsViewport(visit) && _workspace is { HasNewerHistory: true } && !_scrollAnimating &&
+        _jumpIndex is null && _workDisclosureAnchor is null && _follow.Mode == TimelineFollowMode.FreeScrolling &&
+        NearNewerHistoryBoundary();
+
+    private bool NearNewerHistoryBoundary()
+    {
+        var maximum = MessageScroll.ScrollBarMaximum.Y;
+        var viewport = MessageScroll.Viewport.Height;
+        return viewport > 0 && maximum > 0 && MessageScroll.Offset.Y > 0 &&
+            maximum - MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
+    }
+
     private bool MayPrefetchEarlier(long visit)
     {
         if (!OwnsViewport(visit) || _workspace is not { HasEarlierHistory: true, HasNewerHistory: false } || _scrollAnimating ||
@@ -1019,6 +1126,7 @@ public partial class MessagesTimeline : UserControl
             NestedScrollOwnsWheel(args.Source, args.Delta.Y)) return;
 
         if (args.Delta.Y < 0) _earlierPrefetchRequest = null;
+        else _newerPrefetchRequest = null;
         // Precise trackpads already send a stream of small movements with native inertia.
         if (args.Delta.Y != Math.Truncate(args.Delta.Y) || DesktopWindowChrome.PrefersReducedMotion())
         {
@@ -1082,6 +1190,7 @@ public partial class MessagesTimeline : UserControl
         {
             if (delta > 0 && _follow.Mode != TimelineFollowMode.AnchoringNewTurn && IsAtLogicalEnd())
                 _follow.UserOffsetChanged(atEnd: true);
+            else if (delta > 0) QueueNewerHistoryPrefetch();
             return false;
         }
         ReleaseForNavigation();
@@ -1091,6 +1200,7 @@ public partial class MessagesTimeline : UserControl
             _inputScrollTarget = null;
             ApplyUserOffset();
             if (delta < 0) QueueEarlierHistoryPrefetch();
+            else if (delta > 0) QueueNewerHistoryPrefetch();
         });
         return true;
     }
@@ -1250,6 +1360,7 @@ public partial class MessagesTimeline : UserControl
 
     private void CancelScroll()
     {
+        _newerPrefetchRequest = null;
         ClearWorkDisclosureAnchor();
         _scrollRevision++;
         _jumpRevision++;

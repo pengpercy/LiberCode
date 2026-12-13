@@ -27,11 +27,6 @@ public sealed partial class MainWindowViewModel
         string root, string[] roots, ExtendedInspectorFormat format)
     {
         var unavailable = new ExtendedInspectorContent(UiText.T("无法读取当前项目文件"));
-        if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, roots) is not { } identity)
-            return unavailable;
-        var modified = File.GetLastWriteTimeUtc(full);
-        await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read,
-            bufferSize: 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var maximum = format switch
         {
             ExtendedInspectorFormat.Rtf => RtfTextPreview.MaximumBytes,
@@ -42,13 +37,8 @@ public sealed partial class MainWindowViewModel
             ExtendedInspectorFormat.Archive => LocalArchivePreview.MaximumArchiveBytes,
             _ => SavedNotebookPreview.MaximumBytes
         };
-        var length = stream.Length;
-        if (length <= 0 || length > maximum) return unavailable;
-        var bytes = new byte[(int)length];
-        await stream.ReadExactlyAsync(bytes);
-        if (stream.ReadByte() != -1 || modified != File.GetLastWriteTimeUtc(full) ||
-            await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, roots) != identity)
-            return unavailable;
+        var bytes = await ReadVerifiedPreviewBytesAsync(full, root, roots, maximum);
+        if (bytes is null) return unavailable;
 
         if (format == ExtendedInspectorFormat.Archive)
             return new("", Archive: LocalArchivePreview.Open(Path.GetFileName(full), bytes));
@@ -81,6 +71,27 @@ public sealed partial class MainWindowViewModel
             return new(RenderNumberedDocument("EPUB", EpubText(book)));
         }
         return new(RenderNotebookPreview(SavedNotebookPreview.Parse(bytes)));
+    }
+
+    private sealed record InspectorFileVersion(string Path, string Identity, long Length, DateTime Modified);
+
+    private static async Task<byte[]?> ReadVerifiedPreviewBytesAsync(string full, string root, string[] roots,
+        int maximum, InspectorFileVersion? expected = null, CancellationToken token = default)
+    {
+        if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, roots, token) is not { } identity)
+            return null;
+        var modified = File.GetLastWriteTimeUtc(full);
+        if (expected is not null && (expected.Identity != identity || expected.Modified != modified)) return null;
+        await using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var length = stream.Length;
+        if (length <= 0 || length > maximum || expected is not null && expected.Length != length) return null;
+        var bytes = new byte[(int)length];
+        await stream.ReadExactlyAsync(bytes, token);
+        if (await stream.ReadAsync(new byte[1], token) != 0 || modified != File.GetLastWriteTimeUtc(full) ||
+            await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, roots, token) != identity)
+            return null;
+        return bytes;
     }
 
     private static StyledTextDocument ProjectOdtPreview(OdtDocumentPreview document)

@@ -96,7 +96,7 @@
                                         </Grid.ColumnDefinitions>
                                         <Button Grid.ColumnSpan="3" Classes="ghost pickerRow slideOption" Classes.selected="{Binding IsSelected}"
                                                 IsEnabled="{Binding IsSelectable}" Click="ModelPicked" PointerPressed="CaptureModelModifiers" PointerEntered="HighlightModelOnHover"
-                                                AutomationProperties.Name="{Binding Model.Label}" AutomationProperties.HelpText="{Binding Tooltip}" />
+                                                AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Tooltip}" />
                                         <!-- Keep the labels click-through while the star stays an independent action. -->
                                         <Grid Classes="modelRowText" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8"
                                               Margin="8,0,0,0" VerticalAlignment="Center"
@@ -108,7 +108,7 @@
                                                     <TextBlock Text="{Binding ProviderBadge}" FontSize="6" />
                                                 </Border>
                                             </Panel>
-                                            <TextBlock Grid.Column="1" Text="{Binding Model.Label}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontSize="13" TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource PrimaryTextBrush}" />
                                             <TextBlock Grid.Column="2" Text="{local:UiString '新模型'}" Classes="muted" FontSize="9"
                                                        IsVisible="{Binding ShowNewBadge}" />

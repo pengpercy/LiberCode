@@ -203,8 +203,18 @@ public static partial class TranscriptMarkdown
             ? (indent, number, trimmed[(digits + 2)..]) : null;
     }
 
-    public static InlineFileReference? ResolveFileReference(string href, IReadOnlyList<InlineFileReference>? files)
+    public static InlineFileReference? ResolveFileReference(string href, IReadOnlyList<InlineFileReference>? files) =>
+        ResolveReference(href, files, allowShortened: false, out _);
+
+    // Only a Markdown link on this turn may use a shortened path. Structured citations
+    // and unrelated consumers retain exact matching; the renderer still checks ownership.
+    public static InlineFileReference? ResolveChatFileReference(string href, IReadOnlyList<InlineFileReference>? files,
+        out bool shortened) => ResolveReference(href, files, allowShortened: true, out shortened);
+
+    private static InlineFileReference? ResolveReference(string href, IReadOnlyList<InlineFileReference>? files,
+        bool allowShortened, out bool shortened)
     {
+        shortened = false;
         if (files is not { Count: > 0 }) return null;
         var position = MarkdownFileLinks.Parse(href);
         if (position is null)
@@ -227,10 +237,39 @@ public static partial class TranscriptMarkdown
         var path = Normalize(position.Path);
         var file = files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && Normalize(item.FullPath) == path) ??
             files.FirstOrDefault(item => !MarkdownFileLinks.IsNetwork(item.FullPath) && Normalize(item.FileName) == path);
+        if (file is null && allowShortened)
+        {
+            file = UniqueRecordedSuffix(position.Path, files);
+            shortened = file is not null;
+        }
         if (file is null || position.Line is not { } line) return file;
         var range = position.EndLine is { } end
             ? FormattableString.Invariant($"L{line}-L{end}") : FormattableString.Invariant($"L{line}");
         return file with { LineRange = range, Column = position.Column };
+    }
+
+    private static InlineFileReference? UniqueRecordedSuffix(string path, IReadOnlyList<InlineFileReference> files)
+    {
+        // Never manufacture a path or probe a directory. A repeated project name is
+        // already a segment of the recorded absolute path, so it needs no special case.
+        if (!path.Contains('/') || path.Contains(':') || path.Contains('\\') ||
+            path.Split('/').Any(part => part is "" or "." or ".." or "~")) return null;
+
+        var suffix = "/" + path;
+        InlineFileReference? match = null;
+        foreach (var entry in files)
+        {
+            if (entry.FullPath is not { Length: > 0 and <= 4096 } full || MarkdownFileLinks.IsNetwork(full)) continue;
+            var drive = full.Length >= 3 && char.IsAsciiLetter(full[0]) && full[1] == ':' && full[2] is '/' or '\\';
+            if (!drive && !full.StartsWith('/')) continue;
+            // Backslashes in POSIX names are literal characters, not path boundaries.
+            var candidate = drive ? full.Replace('\\', '/') : full;
+            if (!candidate.EndsWith(suffix, StringComparison.Ordinal) || candidate.Any(char.IsControl) ||
+                candidate.Split('/').Any(part => part is "." or "..")) continue;
+            if (match is not null && match.FullPath != full) return null;
+            match ??= entry;
+        }
+        return match;
     }
 
     public static string FileReferenceLabel(InlineFileReference file)

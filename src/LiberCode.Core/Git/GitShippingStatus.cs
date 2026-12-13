@@ -6,6 +6,11 @@ public sealed record GitShippingBranchSnapshot(string Branch, string Tip, string
     string DefaultRef, string DefaultTip, int AheadOfDefault, GitTrackingBranchStatus? Tracking, bool? HasUpstream,
     string? UpstreamRef = null, string? OwnRemoteTip = null)
 {
+    internal bool IsSyncedFeature => Branch != DefaultBranch && AheadOfDefault > 0 &&
+        HasUpstream == true && Tracking is { Ahead: 0, Behind: 0 } && Tracking.Label == $"{Remote}/{Branch}" &&
+        UpstreamRef == $"refs/remotes/{Remote}/{Branch}" && Tip == OwnRemoteTip &&
+        DefaultRef == $"refs/remotes/{Remote}/{DefaultBranch}" && DefaultTip != Tip;
+
     public bool CanLookUpBranchPullRequest => Branch == DefaultBranch ||
         string.Equals(UpstreamRef, $"refs/remotes/{Remote}/{Branch}", StringComparison.Ordinal) ||
         // A plain push can publish the feature's exact tip without changing
@@ -15,6 +20,47 @@ public sealed record GitShippingBranchSnapshot(string Branch, string Tip, string
 
 public sealed partial class GitWorkspaceService
 {
+    // The review diff can omit untracked files and nested worktree changes. Only a
+    // clean status from the same branch and tracking observation may skip commit review.
+    public async Task<bool> IsCleanAheadForPushAsync(string directory, string branch,
+        GitTrackingBranchStatus? tracking, CancellationToken token)
+    {
+        if (tracking is not { Ahead: > 0, Behind: 0 }) return false;
+        // A feature can retain origin/main as its upstream even after opening a PR.
+        // Do not promote a push to that inherited destination as a PR update.
+        var slash = tracking.Label.IndexOf('/');
+        if (slash < 1 || tracking.Label[(slash + 1)..] != branch) return false;
+        return await IsCleanTrackingStatusAsync(directory, branch, tracking, token);
+    }
+
+    // null: no confirmed, configured draft target. false: the menu can still
+    // preview committed history, but local edits must keep their normal primary action.
+    public async Task<bool?> ObserveSyncedDraftAsync(string directory, GitShippingBranchSnapshot snapshot,
+        CancellationToken token)
+    {
+        if (_machine.IsRemote || !snapshot.IsSyncedFeature) return null;
+        var config = await RunReadOnlyComparisonAsync(directory, ["config", "--local", "--no-includes", "--null",
+            "--get-all", $"branch.{snapshot.Branch}.t3-merge-base-ref"], token);
+        if (config.ExitCode != 0 || config.StdOut != snapshot.DefaultRef + "\0" ||
+            (await RunReadOnlyComparisonAsync(directory, ["merge-base", "--is-ancestor", snapshot.DefaultTip, snapshot.Tip],
+                token)).ExitCode != 0) return null;
+        return await IsCleanTrackingStatusAsync(directory, snapshot.Branch, snapshot.Tracking!, token);
+    }
+
+    private async Task<bool> IsCleanTrackingStatusAsync(string directory, string branch,
+        GitTrackingBranchStatus tracking, CancellationToken token)
+    {
+        var status = await RunReadOnlyComparisonAsync(directory,
+            ["-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "-z",
+                "--untracked-files=normal", "--ignore-submodules=none"], token);
+        if (status.ExitCode != 0) return false;
+        var records = status.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return records.All(record => record.StartsWith("# ", StringComparison.Ordinal)) &&
+            records.Contains("# branch.head " + branch) &&
+            records.Contains("# branch.upstream " + tracking.Label) &&
+            records.Contains(FormattableString.Invariant($"# branch.ab +{tracking.Ahead} -0"));
+    }
+
     // Uses remote-tracking refs already on disk; never fetches or writes Git state.
     public async Task<GitShippingBranchSnapshot?> ObserveShippingBranchAsync(string directory, string branch,
         CancellationToken token)

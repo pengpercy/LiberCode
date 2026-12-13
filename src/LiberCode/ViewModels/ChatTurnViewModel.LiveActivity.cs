@@ -1,3 +1,5 @@
+using LiberCode.Contracts;
+
 namespace LiberCode.ViewModels;
 
 public sealed partial class ChatTurnViewModel
@@ -18,7 +20,42 @@ public sealed partial class ChatTurnViewModel
 
     private bool ProviderTurnEnded => Record.Execution?.ProviderCompletedAt is not null;
 
-    private string EffectiveLiveActivityKey => _liveActivityKey == "正在思考…" &&
+    private HashSet<string>? _compactionIds;
+    private bool _compactionOwnsSlot;
+
+    internal void RegisterLiveCompaction(string id) => (_compactionIds ??= []).Add(id);
+
+    private bool HasOtherRunningTool => VisibleActivities.Any(activity =>
+        activity.Item.Lifecycle == TurnActivityLifecycle.Running && !activity.IsReasoning && !activity.IsProviderPlan &&
+        _compactionIds?.Contains(activity.Item.Id) != true);
+
+    internal void ResumeAfterCompactionEvent() =>
+        ObserveLiveProviderOutput(HasOtherRunningTool ? "正在执行工具…" : "正在思考…");
+
+    private void RefreshCompactionLabels()
+    {
+        if (_compactionIds is null) return;
+        var current = IsLive && !ProviderTurnEnded && _livePauseKey is null && _liveActivityState == LiveActivityState.Working
+            ? VisibleActivities.LastOrDefault(activity => activity.Item.Lifecycle == TurnActivityLifecycle.Running &&
+                _compactionIds.Contains(activity.Item.Id)) : null;
+        foreach (var activity in VisibleActivities)
+        {
+            if (!_compactionIds.Contains(activity.Item.Id)) continue;
+            activity.SetCompactionLabel(activity.Item.Lifecycle switch
+            {
+                TurnActivityLifecycle.Completed => "上下文已压缩",
+                TurnActivityLifecycle.Failed => "上下文压缩失败",
+                _ => ReferenceEquals(activity, current) ? "正在压缩上下文" : "压缩上下文"
+            });
+        }
+        var ownsSlot = current is not null && !HasOtherRunningTool;
+        if (_compactionOwnsSlot == ownsSlot) return;
+        _compactionOwnsSlot = ownsSlot;
+        OnPropertyChanged(nameof(LiveActivityLabel));
+    }
+
+    private string EffectiveLiveActivityKey => _compactionOwnsSlot ? "正在压缩上下文"
+        : _liveActivityKey == "正在思考…" &&
         !string.IsNullOrWhiteSpace(StreamingText) ? "正在回复…" : _liveActivityKey;
 
     public bool HasLiveActivity => _liveActivityState is LiveActivityState.Preparing or LiveActivityState.Starting or LiveActivityState.Working;

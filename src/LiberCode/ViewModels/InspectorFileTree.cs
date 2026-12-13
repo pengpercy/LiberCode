@@ -93,6 +93,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnFileTreeSearchQueryChanged(string value)
     {
+        ResetVisibleContents();
         var version = _fileSearchOwner.Advance();
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -196,6 +197,7 @@ public sealed partial class MainWindowViewModel
     private void RebuildVisibleFileTree()
     {
         VisibleFileTreeNodes.Clear();
+        ResetVisibleContents();
         AppendNodes(_fileTreeRoots);
     }
 
@@ -269,6 +271,7 @@ public sealed partial class MainWindowViewModel
             if (!_fileSearchOwner.IsCurrent(version) ||
                 !string.Equals(root, InspectorWorkingDirectory, StringComparison.Ordinal)) return;
             VisibleFileTreeNodes.Clear();
+            ResetVisibleContents();
             foreach (var item in projection) VisibleFileTreeNodes.Add(item);
         });
 
@@ -313,6 +316,8 @@ public sealed partial class MainWindowViewModel
     private async Task ActivateFileTreeNodeAsync(FileTreeNode? node)
     {
         if (node is null || !VisibleFileTreeNodes.Contains(node)) return;
+        // Some platforms deliver a source click before dragend. Keep the tree mounted.
+        if (_fileMentionDrag is { } drag && ReferenceEquals(node, drag.Source) && OwnsFileMentionDrag(drag)) return;
         SelectFileTreeNode(node);
         if (node.IsDirectory)
         {

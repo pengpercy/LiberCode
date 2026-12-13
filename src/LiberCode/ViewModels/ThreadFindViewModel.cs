@@ -289,6 +289,10 @@ public sealed partial class MainWindowViewModel
         if (_markedFindTurn is not null)
         {
             _markedFindTurn.IsUserSearchMatch = active.IsUser && active.AttachmentIndex is null && active.NativeSteerIndex is null;
+            // A sender preview has no visible text layout until opened. Reveal it
+            // before measuring the occurrence, without changing manual expansion.
+            if (_markedFindTurn.IsUserSearchMatch && _markedFindTurn.HasThreadSender)
+                _markedFindTurn.SetFindUserMessageRevealed(true);
             _markedFindTurn.MarkAttachmentFindHit(active.AttachmentIndex);
             _markedFindTurn.IsAssistantSearchMatch = !active.IsUser && active.ProgressIndex is null && active.PlanActivityIndex is null;
             if (active.ProgressIndex is not null || active.PlanActivityIndex is not null)

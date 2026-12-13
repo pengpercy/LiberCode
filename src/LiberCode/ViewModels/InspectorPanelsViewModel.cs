@@ -51,8 +51,9 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public bool OffersUnstagedHunks => !IsBinary && Status == "M" &&
         (IsNowExecutable is null || AddedLines > 0 || RemovedLines > 0) &&
         (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
-    public string AddedLabel => $"+{DisplayAddedLines}";
-    public string RemovedLabel => $"-{DisplayRemovedLines}";
+    internal bool LineCountsUnavailable { get; }
+    public string AddedLabel => LineCountsUnavailable ? "—" : $"+{DisplayAddedLines}";
+    public string RemovedLabel => LineCountsUnavailable ? "" : $"-{DisplayRemovedLines}";
     public string StatusIconKey => Status switch
     {
         "A" => "PlusIcon",
@@ -95,6 +96,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
+        LineCountsUnavailable = entry.LineCountsUnavailable;
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
         ReviewSourceRows = entry.Lines;
@@ -127,6 +129,10 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
 
     public PullRequestDetail Model { get; }
     public bool OffersDetailsChecksDraft { get; init; }
+    internal InspectorReviewDraftSource? ReviewDraftSource { get; set; }
+    public bool OffersBodyReviewDraft => ReviewDraftSource is not null && Model.BodyReviewFindings is { Count: > 0 };
+    internal bool IsLocallyLinked { get; set; }
+    [ObservableProperty] private string _threadLinkAction = "";
     public int Number => Model.Number;
     public string NumberLabel => $"#{Model.Number}";
     public string Title => Model.Title;
@@ -274,6 +280,17 @@ public sealed partial class MainWindowViewModel
 {
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingCheckRows))]
+    private bool _onlyPassingOrUnknownChecks;
+
+    public IReadOnlyList<PullRequestItemViewModel> VisibleInspectorPullRequests => OnlyPassingOrUnknownChecks
+        ? InspectorRecentPullRequests.Where(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model)).ToArray()
+        : InspectorRecentPullRequests;
+
+    public bool NoMatchingCheckRows => OnlyPassingOrUnknownChecks && InspectorRecentPullRequests.Count > 0 &&
+        !InspectorRecentPullRequests.Any(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model));
+
     private bool _showingOfflinePullRequestList;
     private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
 
@@ -289,6 +306,7 @@ public sealed partial class MainWindowViewModel
 
         InvalidateOpenPullRequestLocalBranch();
         _richPullRequestScope = scope;
+        OnlyPassingOrUnknownChecks = false;
         _showingOfflinePullRequestList = false;
         SelectedPullRequest = null;
         InspectorRecentPullRequests.Clear();
@@ -341,6 +359,7 @@ public sealed partial class MainWindowViewModel
                 string.Equals(row.RelativePath, InspectorHunks?.Path, StringComparison.Ordinal);
         OnPropertyChanged(nameof(HasDiffTestFiles));
         OnPropertyChanged(nameof(DiffTestFilesTooltip));
+        OnPropertyChanged(nameof(DiffJumpRows));
     }
 
     [ObservableProperty]
@@ -394,6 +413,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
         RefreshInspectorTabs();
@@ -566,8 +586,13 @@ public sealed partial class MainWindowViewModel
                 }
                 IsDiffLoading = scanPending;
                 DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
-                DiffTotalAddedLabel = FormatDiffCount("+", frame.Entries.Sum(e => e.AddedLines));
-                DiffTotalRemovedLabel = FormatDiffCount("-", frame.Entries.Sum(e => e.RemovedLines));
+                // Non-empty totals are projected from the reconciled rows, including
+                // their known/unknown state and the current whitespace setting.
+                if (frame.Entries.Count == 0)
+                {
+                    DiffTotalAddedLabel = "+0";
+                    DiffTotalRemovedLabel = "-0";
+                }
                 // Tracked rows are readable, but only a completed scan releases
                 // file operations tied to the current full review snapshot.
                 if (!frame.IsIncomplete)
@@ -584,6 +609,8 @@ public sealed partial class MainWindowViewModel
                     status.Add(UiText.T("已达到未跟踪文件的显示上限，部分文件未显示。"));
                 if (frame.OmitsOversizedUntracked)
                     status.Add(UiText.T("Diff 未显示超过 256 MiB 的未跟踪文件。"));
+                if (frame.Entries.Any(entry => entry.LineCountsUnavailable))
+                    status.Add(UiText.T("部分未跟踪文件未读取，无法统计全部改动行数。"));
                 if (frame.OmitsDisplayedLines)
                     status.Add(UiText.T("差异预览已达到行数上限，显示的改动不完整。"));
                 if (status.Count == 0 && frame.Entries.Count == 0)
@@ -644,7 +671,12 @@ public sealed partial class MainWindowViewModel
                 var previousSelection = SelectedPullRequest;
                 InspectorRecentPullRequests.Clear();
                 foreach (var pr in PullRequestListProjection.Rank(prs))
-                    InspectorRecentPullRequests.Add(new PullRequestItemViewModel(pr));
+                {
+                    var row = new PullRequestItemViewModel(pr);
+                    if (error is null && !offline && surface == "PR" && verifiedRepository is { } reviewRepository)
+                        BindInspectorReviewDraftSource(row, reviewRepository, root);
+                    InspectorRecentPullRequests.Add(row);
+                }
                 InspectorGitHubStatus = offline
                     ? UiText.T("离线显示上次保存的拉取请求列表。")
                     : error is not null ? UiText.T(error)
@@ -658,7 +690,7 @@ public sealed partial class MainWindowViewModel
                     : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (error is null && surface == "PR" && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && !OnlyPassingOrUnknownChecks && SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??

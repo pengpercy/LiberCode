@@ -8,6 +8,47 @@ public static partial class TranscriptMarkdown
     public sealed record NativeListBlock(string Text, string? FenceLanguage = null, int OpeningLine = -1);
     public sealed record NativeListItem(int Indent, int? Number, bool? TaskChecked, IReadOnlyList<NativeListBlock> Blocks);
 
+    /// <summary>Apply a rendered task's source row without normalizing the document or searching by label.</summary>
+    public static string? SetRenderedTask(string source, int row, bool done)
+    {
+        if (row < 0) return null;
+        var at = 0;
+        for (var index = 0; index < row; index++)
+        {
+            var next = source.AsSpan(at).IndexOfAny('\r', '\n');
+            if (next < 0) return null;
+            at += next + 1;
+            if (source[at - 1] == '\r' && at < source.Length && source[at] == '\n') at++;
+        }
+        var tail = source.AsSpan(at);
+        var boundary = tail.IndexOfAny('\r', '\n');
+        var line = (boundary < 0 ? tail : tail[..boundary]).ToString();
+        if (ListMarker(line) is not { } marker) return null;
+        var first = marker.Text.TrimStart(' ', '\t');
+        MaskMarkdownFrontmatter(source, out var hidden);
+        if (TaskState(first) is not { } current || current == done || at < hidden ||
+            Composer.MarkdownCodeIndentation.IsLiteralCodeLine(source, at)) return null;
+        if (first.AsSpan(3).Trim().IsEmpty && !HasTaskContinuation(line, tail[line.Length..])) return null;
+        var offset = at + line.Length - first.Length + 1;
+        return string.Concat(source.AsSpan(0, offset), done ? "x" : " ", source.AsSpan(offset + 1));
+    }
+
+    // A marker alone can own a label on the next line. Ask the renderer's
+    // list parser about just those two rows, not a later paragraph or sibling.
+    private static bool HasTaskContinuation(string opener, ReadOnlySpan<char> rest)
+    {
+        if (rest.IsEmpty) return false;
+        var next = rest[(rest.StartsWith("\r\n", StringComparison.Ordinal) ? 2 : 1)..];
+        var end = next.IndexOfAny('\r', '\n');
+        if (end >= 0) next = next[..end];
+        var index = 0;
+        return ReadNativeListItem([opener, next.ToString()], ref index) is { Blocks: [{ FenceLanguage: null }] };
+    }
+
+    private static bool? TaskState(string first) =>
+        first.Length >= 3 && first[0] == '[' && first[1] is ' ' or 'x' or 'X' && first[2] == ']' &&
+        (first.Length == 3 || first[3] is ' ' or '\t') ? first[1] is 'x' or 'X' : null;
+
     public static NativeListItem? ReadNativeListItem(string[] lines, ref int index, CancellationToken cancellation = default)
     {
         if ((uint)index >= (uint)lines.Length || ListMarker(lines[index]) is not { } marker) return null;
@@ -21,13 +62,8 @@ public static partial class TranscriptMarkdown
         var minimumContentColumn = contentColumn + 1;
         while (contentColumn < opener.Length && opener[contentColumn] is ' ' or '\t') contentColumn++;
         var first = marker.Text.TrimStart(' ', '\t');
-        bool? taskChecked = null;
-        if (first.Length >= 3 && first[0] == '[' && first[1] is ' ' or 'x' or 'X' && first[2] == ']' &&
-            (first.Length == 3 || first[3] is ' ' or '\t'))
-        {
-            taskChecked = first[1] is 'x' or 'X';
-            first = first[3..].TrimStart(' ', '\t');
-        }
+        var taskChecked = TaskState(first);
+        if (taskChecked is not null) first = first[3..].TrimStart(' ', '\t');
 
         var blocks = new List<NativeListBlock>();
         var prose = new StringBuilder();

@@ -102,7 +102,7 @@ public partial class Composer
     private async Task InsertFileMentionDropAsync(MainWindowViewModel workspace, MainWindowViewModel.FileMentionDrag drag)
     {
         // Receipt is consumed even if this draft changes before file verification completes.
-        workspace.EndFileMentionDrag(drag);
+        if (!workspace.TryReceiveFileMentionDrop(drag)) return;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
         try
         {
@@ -136,7 +136,11 @@ public partial class Composer
         var acceptsDrop = HasDropAttachment(args.DataTransfer) &&
             DataContext is MainWindowViewModel { IsAttachmentImporting: false };
         InputCard.Classes.Set("attachmentDrop", acceptsDrop);
-        if (!acceptsDrop) return;
+        if (!acceptsDrop)
+        {
+            HandlePlainTextDrag(args, dropping: false);
+            return;
+        }
         args.DragEffects = DragDropEffects.Copy;
         args.Handled = true;
     }
@@ -156,8 +160,12 @@ public partial class Composer
             else args.DragEffects = DragDropEffects.None;
             return;
         }
-        if (DataContext is not MainWindowViewModel workspace || !HasDropAttachment(args.DataTransfer) ||
-            workspace.BeginComposerImport() is not { } import) return;
+        if (!HasDropAttachment(args.DataTransfer))
+        {
+            HandlePlainTextDrag(args, dropping: true);
+            return;
+        }
+        if (DataContext is not MainWindowViewModel workspace || workspace.BeginComposerImport() is not { } import) return;
         args.Handled = true;
         try { await DropDataAsync(workspace, import, args.DataTransfer); }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }

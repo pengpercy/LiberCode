@@ -28,7 +28,16 @@ public sealed partial class MainWindowViewModel
             ? new(project, context, checkout, selected, full, roots, _fileRequest) : null;
     }
 
-    internal async Task CopyInspectorContentsAsync(Func<bool> viewIsCurrent, Func<string, Task<bool>> writeClipboard)
+    private bool OwnsInspectorSource(InspectorCopyScope captured) =>
+        CaptureInspectorCopyScope() is { } current &&
+        ReferenceEquals(captured.Project, current.Project) && captured.Context == current.Context &&
+        captured.Revision == current.Revision && ReferenceEquals(captured.File, current.File) &&
+        ProjectWorkspace.PathComparer.Equals(captured.Checkout, current.Checkout) &&
+        ProjectWorkspace.PathComparer.Equals(captured.Path, current.Path) &&
+        captured.Roots.SequenceEqual(current.Roots, ProjectWorkspace.PathComparer);
+
+    internal async Task CopyInspectorContentsAsync(Func<bool> viewIsCurrent, Func<string, Task<bool>> writeClipboard,
+        string? selectedSource = null)
     {
         if (CopyingInspectorContents || !viewIsCurrent()) return;
         InspectorCopyFeedback = "";
@@ -38,12 +47,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        bool StillCurrent() => viewIsCurrent() && CaptureInspectorCopyScope() is { } current &&
-            ReferenceEquals(captured.Project, current.Project) && captured.Context == current.Context &&
-            captured.Revision == current.Revision && ReferenceEquals(captured.File, current.File) &&
-            ProjectWorkspace.PathComparer.Equals(captured.Checkout, current.Checkout) &&
-            ProjectWorkspace.PathComparer.Equals(captured.Path, current.Path) &&
-            captured.Roots.SequenceEqual(current.Roots, ProjectWorkspace.PathComparer);
+        bool StillCurrent() => viewIsCurrent() && OwnsInspectorSource(captured);
 
         if (PreviewFileFormat.Classify(captured.Path) is not
             (PreviewFileKind.Text or PreviewFileKind.Markdown or PreviewFileKind.Html or PreviewFileKind.Mermaid))
@@ -89,6 +93,12 @@ public sealed partial class MainWindowViewModel
             if (decoded.Failure != InspectorTextFailure.None || decoded.Truncated)
             {
                 InspectorCopyFeedback = FormatInspectorText(decoded);
+                return;
+            }
+
+            if (selectedSource is not null && !string.Equals(selectedSource, decoded.Text, StringComparison.Ordinal))
+            {
+                InspectorCopyFeedback = UiText.T("文件已更改，请重新打开后再复制。");
                 return;
             }
 

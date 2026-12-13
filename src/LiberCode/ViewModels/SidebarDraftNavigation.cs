@@ -94,6 +94,7 @@ public sealed partial class MainWindowViewModel
                 if (target.ThreadId is not { } id || !VisibleSidebarNavigation().Any(row => row.ThreadId == id) ||
                     Threads.FirstOrDefault(thread => thread.ThreadId == id) is not { } current) return false;
                 SelectThread(current, fromSidebar: !fromKeyboard);
+                RememberLocalStartProject(CurrentProject);
                 RefreshSidebarProjectDraftRows();
                 return true;
             });

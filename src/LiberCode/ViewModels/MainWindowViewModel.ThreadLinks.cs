@@ -1,3 +1,4 @@
+using System.Data.Common;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 
@@ -17,9 +18,41 @@ public sealed partial class MainWindowViewModel
             // globally unique ID. An existing but inaccessible literal also
             // blocks reinterpreting that same link as the decoded ID.
             var thread = Threads.FirstOrDefault(candidate => candidate.ThreadId == id);
-            if (thread is not null) return IsAvailableLocalThread(thread) ? thread : null;
+            if (thread is null) continue;
+            if (!IsAvailableLocalThread(thread)) return null;
+            if (thread.LocalSideChatParentId is { } parent &&
+                (link.Environment != "local" || parent != owner.ThreadId || owner.LocalSideChatParentId is not null ||
+                 thread.ProjectId != owner.ProjectId || thread.ForkedFrom is not null || PersistentEngine is null))
+                return null;
+            return thread;
         }
         return null;
+    }
+
+    internal void OpenNativeThreadLink(ChatTurnViewModel source, NativeThreadLink link)
+    {
+        if (ResolveNativeThreadLink(source, link) is not { } target) return;
+        if (target.LocalSideChatParentId is not { } parent)
+        {
+            SelectThreadCommand.Execute(target);
+            return;
+        }
+
+        // A side reference names a conversation, not a turn. Recheck the stored
+        // relationship on click, never infer it from a label, URL or ordinary fork.
+        if (PersistentEngine is not { } store || CurrentProject is not { IsArchived: false, IsRemote: false } project ||
+            project.Id != target.ProjectId || IsInspectorTextEditing || _viewedAgentId is not null)
+            return;
+        var changingSide = SideThread?.ThreadId != target.ThreadId;
+        if (changingSide && (!string.IsNullOrEmpty(SideReply) || HasSideApproval || SideLiveTurn is not null)) return;
+        try
+        {
+            if (!store.CanRevealLocalSideChat(parent, target.ProjectId, target.ThreadId)) return;
+        }
+        catch (DbException) { return; }
+
+        if (changingSide) SelectSideThread(target);
+        _ = SelectInspectorTabFromUserAsync("Side Thread");
     }
 
     private bool IsAvailableLocalThread(ThreadRecord thread) =>
