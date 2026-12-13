@@ -35,11 +35,19 @@ public sealed partial class SettingsViewModel
         InterfaceFontDraft = InterfaceFontOverride?.Name ?? "";
     }
 
+    private static bool IsFamilyName(string value) =>
+        value.Length is > 0 and <= 128 && !value.Any(char.IsControl) &&
+        value.IndexOfAny([':', '#', ',', '/', '\\']) < 0;
+
+    internal static string[] InstalledInterfaceFonts() =>
+        FontManager.Current.SystemFonts.Select(font => font.Name)
+            .Where(name => IsFamilyName(name) && name.Trim() == name)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+
     private static FontFamily? InstalledFamily(string value)
     {
         // Never construct a FontFamily from free text (resource paths, URIs, fallback lists).
-        if (value.Length is 0 or > 128 || value.Any(char.IsControl) ||
-            value.IndexOfAny([':', '#', ',', '/', '\\']) >= 0) return null;
+        if (!IsFamilyName(value)) return null;
         return FontManager.Current.SystemFonts.FirstOrDefault(font =>
             string.Equals(font.Name, value, StringComparison.OrdinalIgnoreCase));
     }

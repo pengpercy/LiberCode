@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Data;
 using LiberCode.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
@@ -365,6 +367,36 @@ public partial class MainWindow : Window
             ];
             offset.X = 0;
         }, DispatcherPriority.Loaded);
+    }
+
+    private static readonly ConditionalWeakTable<Window, IDisposable> DialogFonts = new();
+
+    static MainWindow()
+    {
+        // WindowOpenedEvent precedes owner assignment. Show/Hide can change the owner
+        // of a live window, so replace the old subscription when ownership changes.
+        WindowBase.OwnerProperty.Changed.AddClassHandler<Window>(static (child, _) =>
+        {
+            if (child is MainWindow or SettingsWindow ||
+                (child.GetType() != typeof(Window) && child.GetType().Assembly != typeof(MainWindow).Assembly)) return;
+            ReleaseDialogFont(child, EventArgs.Empty);
+            if (child.Owner is not Window owner) return;
+            while (owner is not (MainWindow or SettingsWindow) && owner.Owner is Window parent)
+                owner = parent;
+            if (owner is not (MainWindow or SettingsWindow)) return;
+            // Override the base Window style, but not an explicit local face.
+            DialogFonts.Add(child, child.Bind(Window.FontFamilyProperty,
+                owner.GetObservable(Window.FontFamilyProperty), BindingPriority.StyleTrigger));
+            child.Closed += ReleaseDialogFont;
+        });
+    }
+
+    private static void ReleaseDialogFont(object? sender, EventArgs args)
+    {
+        if (sender is not Window child || !DialogFonts.TryGetValue(child, out var binding)) return;
+        child.Closed -= ReleaseDialogFont;
+        DialogFonts.Remove(child);
+        binding.Dispose();
     }
 
     internal static void ApplyInterfaceFont(Window window, SettingsViewModel? settings)

@@ -2319,3 +2319,6 @@ Mermaid 图表	Mermaid diagram
 本机未安装此字体。	This font is not installed on this device.
 未能保存界面字体。请重试。	Could not save the interface font. Try again.
 恢复默认界面字体	Reset interface font to default
+选择本机字体	Choose an installed font
+搜索本机字体	Search installed fonts
+没有匹配的字体	No matching fonts

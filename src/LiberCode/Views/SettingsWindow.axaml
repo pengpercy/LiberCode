@@ -423,10 +423,40 @@
                                                        TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                            <TextBox Name="InterfaceFontInput" Classes="compact" Width="168"
+                                            <TextBox Name="InterfaceFontInput" Classes="compact" Width="150"
                                                      AutomationProperties.Name="{local:UiString '界面字体'}" PlaceholderText="{local:UiString '默认界面字体'}"
                                                      Text="{Binding InterfaceFontDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                      TextChanged="InterfaceFontChanged" KeyDown="InterfaceFontKeyDown" LostFocus="FinishInterfaceFontEdit" />
+                                            <Button Name="ChooseInterfaceFontButton" Classes="ghost tool" Width="29" Height="29"
+                                                    AutomationProperties.Name="{local:UiString '选择本机字体'}">
+                                                <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
+                                                <Button.Flyout>
+                                                    <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="dropdown"
+                                                            Opening="PrepareDropdownFlyout" Opened="OpenInterfaceFontChoices" Closed="CloseInterfaceFontChoices">
+                                                        <StackPanel Width="246" Spacing="5">
+                                                            <TextBox Name="InterfaceFontSearch" Classes="compact" MaxLength="128"
+                                                                     PlaceholderText="{local:UiString '搜索本机字体'}" AutomationProperties.Name="{local:UiString '搜索本机字体'}"
+                                                                     TextChanged="FilterInterfaceFontChoices" KeyDown="InterfaceFontSearchKeyDown" />
+                                                            <ListBox MaxHeight="230" Background="Transparent" BorderThickness="0" Padding="0">
+                                                                <ListBox.Styles>
+                                                                    <Style Selector="ListBoxItem">
+                                                                        <Setter Property="Padding" Value="0" />
+                                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                                    </Style>
+                                                                </ListBox.Styles>
+                                                                <ListBox.ItemTemplate>
+                                                                    <DataTemplate x:DataType="x:String">
+                                                                        <Button Name="InterfaceFontChoice" Classes="ghost row" Content="{Binding}" Click="ChooseInterfaceFont"
+                                                                                Height="27" Padding="8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                                                                    </DataTemplate>
+                                                                </ListBox.ItemTemplate>
+                                                            </ListBox>
+                                                            <TextBlock IsVisible="False" Margin="8,4" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                                       Text="{local:UiString '没有匹配的字体'}" />
+                                                        </StackPanel>
+                                                    </Flyout>
+                                                </Button.Flyout>
+                                            </Button>
                                             <Button Name="ResetInterfaceFontButton" Classes="ghost tool" Width="29" Height="29"
                                                     IsVisible="{Binding CanResetInterfaceFont}" Command="{Binding ResetInterfaceFontCommand}"
                                                     ToolTip.Tip="{local:UiString '恢复默认界面字体'}" AutomationProperties.Name="{local:UiString '恢复默认界面字体'}">
