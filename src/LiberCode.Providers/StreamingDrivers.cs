@@ -68,7 +68,13 @@ public sealed record ProviderStreamEvent(
 
 public sealed record CodexMcpStartupNotice(string Server, bool RequiresSignIn);
 
-public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch);
+public enum ProviderNativeFileOperation { Edit, Add, Delete }
+
+public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch)
+{
+    // A one-sided edit (e.g. Muse "write") is not evidence of creation or deletion.
+    public ProviderNativeFileOperation Operation { get; init; }
+}
 
 public sealed class ProviderGeneratedImage(string codexHome, string threadId, string? savedPath, string? inlineBase64 = null)
 {

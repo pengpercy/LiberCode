@@ -1036,6 +1036,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (prompt.Length == 0 && Attachments.Count == 0) return;
+        if (ActiveThread is null && ComposerWorktreeOptions?.WorktreeBlocked == true) return;
         using var operation = TryBeginComposerQueueOperation();
         if (operation is null) return;
         // Keep the originating run's token even if teardown removes it from
@@ -1129,6 +1130,9 @@ public sealed partial class MainWindowViewModel
                 OpenAddProject();
                 return;
             }
+            // The inline warning explains the unavailable worktree. Never promote
+            // or silently send a draft in a different workspace.
+            if (ComposerWorktreeOptions?.WorktreeBlocked == true) return;
             starterDraft = CaptureProjectComposerDraft(project);
             sidebarPromotion?.Begin(starterDraft);
             if (await CreateProjectThreadFromComposerAsync(project, selection, submission, starterDraft) is not { } result)

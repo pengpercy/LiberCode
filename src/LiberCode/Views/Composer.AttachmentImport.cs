@@ -124,6 +124,7 @@ public partial class Composer
 
     private void DragOverComposer(object? sender, DragEventArgs args)
     {
+        if (HandleThreadReferenceDrag(args, dropping: false)) return;
         if (HasFileMentionDrag(args.DataTransfer))
         {
             var owns = DataContext is MainWindowViewModel owner && MatchFileMentionDrop(owner, args.DataTransfer) is not null &&
@@ -148,6 +149,7 @@ public partial class Composer
     private async void DropIntoComposer(object? sender, DragEventArgs args)
     {
         InputCard.Classes.Set("attachmentDrop", false);
+        if (HandleThreadReferenceDrag(args, dropping: true)) return;
         if (HasFileMentionDrag(args.DataTransfer))
         {
             args.Handled = true;

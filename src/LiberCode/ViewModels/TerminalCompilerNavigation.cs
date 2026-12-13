@@ -27,7 +27,8 @@ public sealed partial class MainWindowViewModel
             LifecycleRoute: null, RemoteHost: null } || ActiveThread is not { } source ||
             !Path.IsPathFullyQualified(owner.Checkout) ||
             Path.IsPathRooted(link.Path) && (!Path.IsPathFullyQualified(link.Path) ||
-                (OperatingSystem.IsWindows() ? link.Path.Length < 3 || link.Path[1] != ':' : !link.IsPythonTraceback))) return;
+                (OperatingSystem.IsWindows() ? link.Path.Length < 3 || link.Path[1] != ':'
+                    : !link.IsPythonTraceback && !link.IsNodeEsmFrame))) return;
         var generation = _composerDraftVisit;
         var navigation = _inspectorOpenFileRequest;
         var click = ++_terminalCompilerNavigation;

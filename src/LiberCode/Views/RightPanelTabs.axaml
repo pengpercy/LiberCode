@@ -513,16 +513,19 @@
                                    Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                     <StackPanel Grid.Row="2" Margin="8,4" IsVisible="{Binding CanCreateWorkspaceText}">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                             <TextBox x:Name="VisibleContentQuery" Classes="flat" MaxLength="128" FontSize="12"
-                                     PlaceholderText="{local:UiString '在可见文件中查找整词'}"
-                                     AutomationProperties.Name="{local:UiString '在可见文件中查找整词'}"
+                                     PlaceholderText="{Binding VisibleContentHint}" AutomationProperties.Name="{Binding VisibleContentHint}"
                                      Text="{Binding VisibleContentQuery, Mode=TwoWay}" />
-                            <Button x:Name="FindVisibleContents" Grid.Column="1" Classes="ghost tool"
+                            <ToggleButton x:Name="VisibleContentRegexToggle" Grid.Column="1" Classes="ghost tool"
+                                          Width="28" Height="26" Content=".*" IsChecked="{Binding VisibleContentUseRegex, Mode=TwoWay}"
+                                          AutomationProperties.Name="{local:UiString '使用正则表达式'}"
+                                          ToolTip.Tip="{local:UiString '使用正则表达式'}" />
+                            <Button x:Name="FindVisibleContents" Grid.Column="2" Classes="ghost tool"
                                     Content="{local:UiString '搜索'}" Command="{Binding FindVisibleContentsCommand}" />
                         </Grid>
                         <TextBlock x:Name="VisibleContentStatus" Text="{Binding VisibleContentStatus}" Classes="muted"
-                                   IsVisible="{Binding !!VisibleContentStatus}" AutomationProperties.LiveSetting="Polite" />
+                                   TextWrapping="Wrap" IsVisible="{Binding !!VisibleContentStatus}" AutomationProperties.LiveSetting="Polite" />
                         <ScrollViewer MaxHeight="164" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding VisibleContentResults}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:VisibleContentHit">
@@ -643,9 +646,23 @@
                             </Button>
                         </Grid>
                     </Border>
-                    <Grid x:Name="InspectorReadOnlyMarkdown" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*">
-                        <TextBlock x:Name="InspectorReadOnlyMarkdownStatus" Classes="muted" TextWrapping="Wrap" Margin="12,6" />
-                        <ScrollViewer x:Name="InspectorReadOnlyMarkdownViewport" Grid.Row="1" Padding="12,6"
+                    <Grid x:Name="InspectorReadOnlyMarkdown" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*">
+                        <Grid ColumnDefinitions="*,Auto" Margin="12,4">
+                            <TextBlock x:Name="InspectorReadOnlyMarkdownStatus" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button x:Name="InspectorMarkdownSourceFindButton" Grid.Column="1" Classes="ghost tool"
+                                    Width="26" Height="26" IsVisible="False">
+                                <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
+                            </Button>
+                        </Grid>
+                        <Grid x:Name="InspectorMarkdownSourceBar" Grid.Row="1" Margin="12,0,12,4" IsVisible="False"
+                              ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                            <TextBox x:Name="InspectorMarkdownSourceFind" MaxLength="160" />
+                            <TextBlock x:Name="InspectorMarkdownSourceCount" Grid.Column="1" VerticalAlignment="Center"
+                                       Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="InspectorMarkdownSourceSnippet" Grid.Row="1" Grid.ColumnSpan="2"
+                                       Classes="mono" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3" />
+                        </Grid>
+                        <ScrollViewer x:Name="InspectorReadOnlyMarkdownViewport" Grid.Row="2" Padding="12,6"
                                       VerticalScrollBarVisibility="Auto" Focusable="True">
                             <ItemsControl x:Name="InspectorReadOnlyMarkdownRows">
                                 <ItemsControl.ItemsPanel>
@@ -1233,6 +1250,10 @@
                                         <TextBlock Text="{Binding Owner}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !!Owner}" />
                                     </StackPanel>
                                 </Button>
+                                <ToggleButton x:Name="ToggleGitLabDescription" Classes="ghost"
+                                        HorizontalAlignment="Left" Content="{local:UiString '查看说明'}"
+                                        IsVisible="{Binding HasDescription}" Click="GitLabDescriptionClick"
+                                        IsEnabled="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CanReadGitLab}" />
                                 <Button x:Name="ReadGitLabMergeRequestPermissionsButton" Classes="ghost"
                                         HorizontalAlignment="Left" Content="{local:UiString '读取合并请求权限'}"
                                         IsVisible="{Binding IsMergeRequest}"

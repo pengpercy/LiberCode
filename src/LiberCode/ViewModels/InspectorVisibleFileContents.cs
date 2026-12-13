@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -26,6 +27,10 @@ public sealed partial class MainWindowViewModel
     private ContentOwner? _contentOwner;
     private CancellationTokenSource? _contentRead;
     [ObservableProperty] private string _visibleContentQuery = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleContentHint))]
+    private bool _visibleContentUseRegex;
+    public string VisibleContentHint => VisibleContentUseRegex
+        ? UiText.T("在可见文件中查找正则表达式") : UiText.T("在可见文件中查找整词");
     [ObservableProperty] private string _visibleContentStatus = "";
     [ObservableProperty] private IReadOnlyList<VisibleContentHit> _visibleContentResults = [];
 
@@ -36,6 +41,7 @@ public sealed partial class MainWindowViewModel
             ? new(scope, ComposerDraftVisit) : null;
 
     partial void OnVisibleContentQueryChanged(string value) => ResetVisibleContents();
+    partial void OnVisibleContentUseRegexChanged(bool value) => ResetVisibleContents();
 
     private void ResetVisibleContents(bool clearQuery = false)
     {
@@ -55,6 +61,7 @@ public sealed partial class MainWindowViewModel
     {
         ResetVisibleContents();
         var query = VisibleContentQuery;
+        var useRegex = VisibleContentUseRegex;
         if (CurrentContentOwner() is not { } owner || string.IsNullOrWhiteSpace(query) ||
             query.Length > VisibleFileContents.MaximumWordLength || query.Any(char.IsControl)) return;
         _contentOwner = owner;
@@ -67,10 +74,13 @@ public sealed partial class MainWindowViewModel
         VisibleContentStatus = UiText.T("正在搜索项目文件…");
         var targets = new Dictionary<VisibleContentHit, ContentTarget>(ReferenceEqualityComparer.Instance);
         bool Current() => ReferenceEquals(_contentRead, work) && owner == CurrentContentOwner();
+        var literalFallback = false;
         try
         {
             var partial = await Task.Run(async () =>
             {
+                var pattern = useRegex ? new VisibleFilePattern(query) : null;
+                literalFallback = pattern?.IsLiteralFallback == true;
                 var limited = candidates.Length > 512;
                 var files = 0;
                 foreach (var node in candidates.Take(512))
@@ -94,7 +104,9 @@ public sealed partial class MainWindowViewModel
                     for (var i = 0; i < Math.Min(200, lines.Length); i++)
                     {
                         work.Token.ThrowIfCancellationRequested();
-                        var ranges = VisibleFileContents.FindWholeWords(lines[i], query, out var clipped);
+                        var ranges = pattern is null
+                            ? VisibleFileContents.FindWholeWords(lines[i], query, out var clipped)
+                            : pattern.Find(lines[i], out clipped, work.Token);
                         if (ranges.Count == 0) continue;
                         if (targets.Count == 100) return true;
                         limited |= clipped;
@@ -109,7 +121,16 @@ public sealed partial class MainWindowViewModel
             foreach (var pair in targets) _contentTargets.Add(pair.Key, pair.Value);
             VisibleContentResults = targets.Keys.ToArray();
             VisibleContentStatus = targets.Count.ToString(CultureInfo.CurrentCulture) +
-                (partial ? UiText.T("（仅部分文件或行）") : "");
+                (partial ? UiText.T("（仅部分文件或行）") : "") +
+                (literalFallback ? " · " + UiText.T("正则表达式无效，已按字面文本搜索。") : "");
+        }
+        catch (NotSupportedException) when (useRegex)
+        {
+            if (Current()) VisibleContentStatus = UiText.T("不支持此正则表达式。");
+        }
+        catch (RegexMatchTimeoutException) when (useRegex)
+        {
+            if (Current()) VisibleContentStatus = UiText.T("正则表达式搜索超时。");
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested)
         {

@@ -537,7 +537,10 @@
                 </StackPanel>
             </StackPanel>
         </Border>
-        <Grid IsVisible="{Binding IsProjectDraftOpen}" Margin="8,6,8,0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+        <Grid IsVisible="{Binding IsProjectDraftOpen}" Margin="8,6,8,0" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+            <TextBlock x:Name="DraftWorktreeUnavailable" Grid.Row="1" Grid.ColumnSpan="3" Classes="muted" TextWrapping="Wrap"
+                       IsVisible="{Binding ComposerWorktreeOptions.WorktreeBlocked, FallbackValue=False}" AutomationProperties.LiveSetting="Polite"
+                       Text="{local:UiString '此项目没有可用的 Git 仓库，无法创建独立工作树。请选择当前检出。'}" />
             <Button x:Name="DraftWorkspaceButton" Classes="ghost" HorizontalAlignment="Left" Padding="7,3"
                     IsVisible="{Binding !!ComposerWorktreeOptions}" AutomationProperties.Name="{local:UiString '会话工作区'}">
                 <StackPanel Orientation="Horizontal" Spacing="6">

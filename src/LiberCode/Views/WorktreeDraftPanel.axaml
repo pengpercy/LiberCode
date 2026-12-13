@@ -6,6 +6,9 @@
                   AutomationProperties.Name="{local:UiString '会话工作区'}" HorizontalAlignment="Left">
             <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectSettingChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
+        <TextBlock x:Name="WorktreeUnavailable" Classes="muted" TextWrapping="Wrap"
+                   IsVisible="{Binding WorktreeBlocked}" AutomationProperties.LiveSetting="Polite"
+                   Text="{local:UiString '此项目没有可用的 Git 仓库，无法创建独立工作树。请选择当前检出。'}" />
         <Expander Header="{local:UiString '本次工作树'}" IsVisible="{Binding UsesWorktree}" HorizontalAlignment="Stretch">
             <StackPanel Spacing="5">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">

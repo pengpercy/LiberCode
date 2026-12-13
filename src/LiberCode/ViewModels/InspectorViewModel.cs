@@ -929,11 +929,35 @@ public sealed partial class MainWindowViewModel
         SelectInspectorTab("Files");
     }
 
-    [RelayCommand]
-    private void OpenDiffInRightPanel(InlineFileReference file)
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task OpenDiffInRightPanelAsync(InlineFileReference? file)
     {
-        ActiveInspectorFile = file;
-        SelectInspectorTab("Diff");
+        if (file is null) return;
+        if (IsStaticPreview)
+        {
+            ActiveInspectorFile = file;
+            SelectInspectorTab("Diff");
+            return;
+        }
+
+        // A work-log reference is not a request to open a source tab or
+        // read the file. Match only this conversation's exact local path.
+        CancelDeferredDiffReveal();
+        if (ActiveThread is not { } thread || !Path.IsPathFullyQualified(file.FullPath) ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } || IsImportedPreview ||
+            IsOrchestrationClosing || !ActiveTurns.Any(turn => !turn.IsReadOnlyConversation &&
+                turn.VisibleActivities.Any(item => ReferenceEquals(item.File, file)))) return;
+        var scope = new DiffReadingScope(thread.ThreadId, InspectorWorkingDirectory);
+        if (WorkspaceFilePreviewRoute.Resolve(file.FullPath, scope.Directory, [scope.Directory]) is not
+            { Kind: WorkspaceFilePreviewKind.File, Path: { } path }) return;
+
+        var visit = ComposerDraftVisit;
+        var navigation = _inspectorOpenFileRequest + 1;
+        await SelectInspectorTabFromUserAsync("Diff");
+        if (navigation != _inspectorOpenFileRequest || visit != ComposerDraftVisit ||
+            CurrentDiffReadingScope != scope || IsOrchestrationClosing) return;
+        _deferredDiffReveal = new(scope, visit, navigation, _workspaceRequest, path);
+        OnPropertyChanged(nameof(DeferredDiffPath));
     }
 
     // Only explicit drawer commands request focus. Passive tab changes and

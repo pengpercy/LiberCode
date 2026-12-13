@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using LiberCode.Core.Projects;
 
@@ -68,7 +69,11 @@ public sealed class GitLabReviewService
         AllowAutoRedirect = false, UseCookies = false, UseProxy = false,
         UseDefaultCredentials = false, AutomaticDecompression = DecompressionMethods.None
     });
-    private sealed record MergeScope(GitLabCheckout Checkout, long ProjectId, int Number, bool IsMerged);
+    private sealed record MergeScope(GitLabCheckout Checkout, long ProjectId, int Number, bool IsMerged)
+    {
+        // Private to this exact authenticated result, never serialized as part of a list item.
+        public string? Description { get; init; }
+    }
     private readonly ConditionalWeakTable<GitLabReviewItem, MergeScope> _authorizedMergeRows = new();
     private readonly HttpClient _client;
     public GitLabReviewService() : this(Production) { }
@@ -113,10 +118,14 @@ public sealed class GitLabReviewService
                     GitLabReviewKind.Issue).ToArray();
             var mergeQuery = mergedOnly ? Query.Replace("state=opened", "state=merged", StringComparison.Ordinal) : Query;
             var merges = await GetAsync(checkout, id + "/merge_requests" + mergeQuery, token, read);
-            var rows = issues.Concat(Decode(checkout, project, merges, GitLabReviewKind.MergeRequest, mergedOnly)).ToArray();
+            Dictionary<int, string>? descriptions = token.Length == 0 ? null : new();
+            var rows = issues.Concat(DecodeRows(checkout, project, merges, GitLabReviewKind.MergeRequest, mergedOnly, descriptions)).ToArray();
             if (!await IsCurrentAsync(checkout, read)) throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
             foreach (var item in rows.Where(item => item.Kind == GitLabReviewKind.MergeRequest))
-                _authorizedMergeRows.Add(item, new(checkout, project, item.Number, item.IsMerged));
+                _authorizedMergeRows.Add(item, new(checkout, project, item.Number, item.IsMerged)
+                {
+                    Description = descriptions?.GetValueOrDefault(item.Number)
+                });
             return new(rows, issues.Length == PageSize || merges.GetArrayLength() == PageSize)
             {
                 MergeStrategies = ReadProjectMergeStrategies(target)
@@ -246,16 +255,21 @@ public sealed class GitLabReviewService
         { throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse); }
     }
 
-    private MergeScope RequireBoundMergeScope(GitLabCheckout checkout, GitLabReviewItem row)
+    public string? SnapshotDescription(GitLabCheckout checkout, GitLabReviewItem row) =>
+        BoundMergeScope(checkout, row)?.Description;
+
+    private MergeScope RequireBoundMergeScope(GitLabCheckout checkout, GitLabReviewItem row) =>
+        BoundMergeScope(checkout, row) ?? throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+
+    private MergeScope? BoundMergeScope(GitLabCheckout checkout, GitLabReviewItem row)
     {
         if (row.Kind != GitLabReviewKind.MergeRequest ||
             !_authorizedMergeRows.TryGetValue(row, out var binding) || binding.ProjectId <= 0 || binding.Number <= 0 ||
             !ReferenceEquals(binding.Checkout, checkout) || binding.Number != row.Number || binding.IsMerged != row.IsMerged)
-            throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
+            return null;
         var iid = binding.Number.ToString(CultureInfo.InvariantCulture);
         var expectedUrl = checkout.DisplayEndpoint + "/-/merge_requests/" + iid;
-        if (row.Url != expectedUrl) throw new GitLabReadException(GitLabReadFailure.ScopeChanged);
-        return binding;
+        return row.Url == expectedUrl ? binding : null;
     }
 
     private async Task<JsonElement> ReadBoundMergeDetailAsync(MergeScope binding, string token, CancellationToken read)
@@ -329,7 +343,11 @@ public sealed class GitLabReviewService
     }
 
     internal static IReadOnlyList<GitLabReviewItem> Decode(GitLabCheckout checkout, long project,
-        JsonElement data, GitLabReviewKind kind, bool mergedOnly = false)
+        JsonElement data, GitLabReviewKind kind, bool mergedOnly = false) =>
+        DecodeRows(checkout, project, data, kind, mergedOnly, null);
+
+    private static IReadOnlyList<GitLabReviewItem> DecodeRows(GitLabCheckout checkout, long project,
+        JsonElement data, GitLabReviewKind kind, bool mergedOnly, Dictionary<int, string>? descriptions)
     {
         if (data.ValueKind != JsonValueKind.Array || data.GetArrayLength() > PageSize)
             throw new GitLabReadException(GitLabReadFailure.UnexpectedResponse);
@@ -355,8 +373,26 @@ public sealed class GitLabReviewService
                 IsMerged = merge && mergedOnly,
                 IsCrossRepository = sourceProject > 0 && sourceProject != project
             });
+            if (merge && descriptions is not null && BoundedDescription(row) is { } description)
+                descriptions.Add((int)iid, description);
         }
         return rows;
+    }
+
+    private static string? BoundedDescription(JsonElement row)
+    {
+        // Suppress malformed or over-budget optional content; never truncate a Markdown block.
+        string? source;
+        try { source = Text(row, "description"); }
+        catch (InvalidOperationException) { return null; }
+        if (source is not { Length: > 0 and <= 8192 } || string.IsNullOrWhiteSpace(source) ||
+            Encoding.UTF8.GetByteCount(source) > 8192) return null;
+        foreach (var rune in source.EnumerateRunes())
+            if (rune.Value is not ('\t' or '\r' or '\n') &&
+                Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format)
+                return null;
+        var lines = source.ReplaceLineEndings("\n").Split('\n');
+        return lines.Length <= 128 && lines.All(line => line.Length <= 2048) ? source : null;
     }
 
     private static IReadOnlyList<string> Strings(JsonElement element, string property, string? child)

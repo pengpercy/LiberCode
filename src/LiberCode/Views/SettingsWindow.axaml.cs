@@ -40,6 +40,7 @@ public partial class SettingsWindow : Window
             UnsubscribeSettings();
             SettingsSelectionSlide.ResetSelectionLayout();
             _settings = DataContext as SettingsViewModel;
+            MainWindow.ApplyInterfaceFont(this, _settings);
             if (_settings is not null)
             {
                 _settings.NavigateRequested += ShowSelectedPage;
@@ -220,8 +221,51 @@ public partial class SettingsWindow : Window
         UpdateSheetFocus();
     }
 
+    private IDisposable? _interfaceFontCommit;
+
+    private void CancelInterfaceFontCommit()
+    {
+        _interfaceFontCommit?.Dispose();
+        _interfaceFontCommit = null;
+    }
+
+    private static bool EditingInterfaceFont(TextBox input) =>
+        input.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 });
+
+    private void InterfaceFontChanged(object? sender, TextChangedEventArgs args)
+    {
+        if (sender is not TextBox { IsFocused: true, IsEffectivelyVisible: true, DataContext: SettingsViewModel settings } input ||
+            !ReferenceEquals(settings, _settings)) return;
+        CancelInterfaceFontCommit();
+        var draft = input.Text;
+        _interfaceFontCommit = DispatcherTimer.RunOnce(() =>
+        {
+            _interfaceFontCommit = null;
+            if (IsVisible && input.IsFocused && input.IsEffectivelyVisible && ReferenceEquals(_settings, settings) &&
+                ReferenceEquals(input.DataContext, settings) && settings.InterfaceFontDraft == draft && !EditingInterfaceFont(input))
+                settings.CommitInterfaceFont(finishEditing: false);
+        }, TimeSpan.FromMilliseconds(350));
+    }
+
+    private void InterfaceFontKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
+            sender is not TextBox box || EditingInterfaceFont(box)) return;
+        FinishInterfaceFontEdit(sender, args);
+        args.Handled = true;
+    }
+
+    private void FinishInterfaceFontEdit(object? sender, RoutedEventArgs args)
+    {
+        CancelInterfaceFontCommit();
+        if (sender is TextBox { DataContext: SettingsViewModel settings } input &&
+            ReferenceEquals(_settings, settings) && !EditingInterfaceFont(input))
+            settings.CommitInterfaceFont(finishEditing: true);
+    }
+
     private void UnsubscribeSettings()
     {
+        CancelInterfaceFontCommit();
         if (_settings is null)
             return;
         _settings.NavigateRequested -= ShowSelectedPage;
@@ -239,6 +283,8 @@ public partial class SettingsWindow : Window
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(SettingsViewModel.InterfaceFontOverride))
+            MainWindow.ApplyInterfaceFont(this, _settings);
         if (args.PropertyName is nameof(SettingsViewModel.IsAddProviderOpen) or nameof(SettingsViewModel.IsProviderInstanceOpen)
             or nameof(SettingsViewModel.IsAddEnvironmentOpen) or nameof(SettingsViewModel.IsResetConfirmOpen))
             Dispatcher.UIThread.Post(UpdateSheetFocus, DispatcherPriority.Loaded);
@@ -440,7 +486,7 @@ public partial class SettingsWindow : Window
         else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
         {
             CancelPickerShortcutRecording();
-            row.Value = chord; // Existing settings path validates conflicts/reserved chords before SQLite.
+            _settings?.ApplyRecordedPickerShortcut(row, chord);
         }
         return true;
     }

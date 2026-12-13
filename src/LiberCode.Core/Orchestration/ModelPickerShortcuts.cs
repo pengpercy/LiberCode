@@ -89,6 +89,7 @@ public sealed record PickerShortcutIssue(string Reason, string? ConflictingComma
 public sealed class ModelPickerShortcuts(bool isMac)
 {
     public const string Toggle = "modelPicker.toggle";
+    public const string AlternateToggle = "modelPicker.toggle.alternate";
     public const string Effort = "composer.effort";
     public const string PreviousProvider = "modelPicker.previousProvider";
     public const string NextProvider = "modelPicker.nextProvider";
@@ -101,12 +102,16 @@ public sealed class ModelPickerShortcuts(bool isMac)
         .. Enumerable.Range(0, 9).Select(i => (Jump(i), $"mod+{i + 1}"))
     ];
 
+    // This local slot owns a chord, not a new command in the 13-rule import format.
+    public static IReadOnlyList<(string Command, string Default)> LocalBindings { get; } =
+        [.. Defaults, (AlternateToggle, "off")];
+
     internal static IReadOnlyList<ShortcutProfileRule> ProfileDefaults { get; } =
         Array.AsReadOnly(Defaults.Select(row => new ShortcutProfileRule(row.Command, row.Default)).ToArray());
 
     public static string DefaultsSignature { get; } = OrderedShortcutProfile.Signature(ProfileDefaults, Defaults.Count);
 
-    private readonly Dictionary<string, PickerShortcut?> _bindings = Defaults.ToDictionary(
+    private readonly Dictionary<string, PickerShortcut?> _bindings = LocalBindings.ToDictionary(
         row => row.Command, row => PickerShortcut.TryParse(row.Default, isMac, out var chord) ? chord : null);
 
     public bool TrySet(string command, string value, out string? error) =>
@@ -158,7 +163,7 @@ public sealed class ModelPickerShortcuts(bool isMac)
         var fallback = new Dictionary<string, PickerShortcut?>(StringComparer.Ordinal);
         var issues = new Dictionary<string, PickerShortcutIssue>(StringComparer.Ordinal);
         var rejected = new Dictionary<string, PickerShortcut>(StringComparer.Ordinal);
-        foreach (var (command, defaultValue) in Defaults)
+        foreach (var (command, defaultValue) in LocalBindings)
         {
             PickerShortcut.TryParse(defaultValue, isMac, out var defaultChord);
             _bindings[command] = fallback[command] = defaultChord;
@@ -171,7 +176,7 @@ public sealed class ModelPickerShortcuts(bool isMac)
 
         // Review proposed bindings together to allow moving two chords in one
         // persisted map. Defaults of rejected entries always keep their keys.
-        while (Defaults.Select(row => (row.Command, Chord: _bindings[row.Command]))
+        while (LocalBindings.Select(row => (row.Command, Chord: _bindings[row.Command]))
                    .Where(row => row.Chord.HasValue).GroupBy(row => row.Chord!.Value)
                    .FirstOrDefault(group => group.Count() > 1) is { } conflict)
         {
@@ -192,8 +197,8 @@ public sealed class ModelPickerShortcuts(bool isMac)
     {
         if (terminalFocus || composing) return null;
         foreach (var (command, active) in _bindings)
-            if (active == chord && (pickerOpen || command is Toggle or Effort))
-                return command;
+            if (active == chord && (pickerOpen || command is Toggle or AlternateToggle or Effort))
+                return command == AlternateToggle ? Toggle : command;
         return null;
     }
 

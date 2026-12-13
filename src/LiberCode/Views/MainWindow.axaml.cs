@@ -118,6 +118,7 @@ public partial class MainWindow : Window
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
+            _heldDrawerKeys.Remove(args.Key);
             if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
             if (args.Key == _heldSidebarToggle || IsSidebarPrimaryKey(args.Key)) _heldSidebarToggle = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -125,6 +126,7 @@ public partial class MainWindow : Window
         {
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
+            _heldDrawerKeys.Clear();
             _heldArchiveUndo = null;
             Sidebar.SetSidebarShortcutBadges(false);
         };
@@ -206,6 +208,7 @@ public partial class MainWindow : Window
             _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
         _workspace = workspace;
+        ApplyInterfaceFont(this, workspace?.Settings);
         if (workspace is null)
             return;
 
@@ -349,8 +352,17 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
+    internal static void ApplyInterfaceFont(Window window, SettingsViewModel? settings)
+    {
+        // Change only the inherited window face. Editor, code and terminal faces stay independent.
+        if (settings?.InterfaceFontOverride is { } family) window.FontFamily = family;
+        else window.ClearValue(Window.FontFamilyProperty);
+    }
+
     private void SettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(SettingsViewModel.InterfaceFontOverride))
+            ApplyInterfaceFont(this, _workspace?.Settings);
         if (sender is SettingsViewModel settings && args.PropertyName == nameof(SettingsViewModel.DeviceTheme) &&
             Application.Current is { } app)
             app.RequestedThemeVariant = App.ResolveDeviceTheme(settings.DeviceTheme);
@@ -1018,6 +1030,12 @@ public partial class MainWindow : Window
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
             if (args.Handled || terminalFocused || composingText ||
                 Sidebar.IsSearchFocused || workspace.IsSettingsOpen || workspace.IsThreadFindOpen) return;
+
+            if (TryHandleDrawerShortcut(workspace, args))
+            {
+                args.Handled = true;
+                return;
+            }
 
             // Configured picker and project chords already had first refusal.
             // A text selection belongs to the editor; do not hide its host.

@@ -89,7 +89,7 @@ public sealed partial class MarkdownBody
                 // loading or provider action gets enabled by disclosure markup.
                 rendered = new MarkdownBody
                 {
-                    InertAttachment = true, InsideMarkdownDisclosure = true,
+                    InertAttachment = true, InsideMarkdownDisclosure = true, JoinGitLabProse = JoinGitLabProse,
                     Margin = new Thickness(19, 0, 0, 4), SourceText = source
                 };
                 foreach (var text in rendered._findBlocks)

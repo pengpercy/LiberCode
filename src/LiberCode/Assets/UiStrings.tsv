@@ -378,6 +378,10 @@ agent-device 路径	agent-device path
 保存诊断日志的位置。	Location for diagnostic logs.
 允许访客访问共享会话。	Allow guests to access shared conversations.
 全局与局部映射	Global and context shortcuts
+本机终端快捷键	Local terminal shortcuts
+本机终端面板已打开且焦点在面板外时，⌘\ 左右分屏，⌘⇧N 新建终端。已有快捷键优先。	When the local terminal drawer is open but not focused, ⌘\ splits it and ⌘⇧N opens a new terminal. Existing shortcuts take priority.
+本机终端面板已打开且焦点在面板外时，Ctrl+\ 左右分屏，Ctrl+Shift+N 新建终端。已有快捷键优先。	When the local terminal drawer is open but not focused, Ctrl+\ splits it and Ctrl+Shift+N opens a new terminal. Existing shortcuts take priority.
+无法保存终端快捷键，仍使用上次保存的设置。	Could not save terminal shortcuts. The previous setting is still in effect.
 全局查找会话。	Find conversations across the workspace.
 冲突检测	Conflict detection
 凭据存储	Credential storage
@@ -905,6 +909,7 @@ OpenCode 会显示服务器提交的工具审批。工具和自动许可范围�
 默认模型	Default model
 使用默认设置	Use default
 工作区	Workspace
+此项目没有可用的 Git 仓库，无法创建独立工作树。请选择当前检出。	No Git repository is available for a worktree in this project. Choose Current checkout.
 当前检出	Current checkout
 独立工作树	Separate worktree
 项目操作	Project actions
@@ -1066,6 +1071,7 @@ Git 检出	Git checkout
 当前模型暂不可用，恢复连接后可以调整推理强度。	The selected model is currently unavailable. Reconnect to change reasoning effort.
 当前模型暂不可用，草稿未发送。	The selected model is currently unavailable. Your draft wasn't sent.
 打开或关闭模型选择器	Toggle model picker
+模型选择器备用快捷键	Alternate model picker shortcut
 聚焦推理强度	Focus reasoning effort
 上一个模型提供方	Previous model provider
 下一个模型提供方	Next model provider
@@ -1597,6 +1603,11 @@ Webhook 地址	Webhook URL
 刷新文件树	Refresh File Tree
 搜索文件	Search files
 在可见文件中查找整词	Find whole word in visible files
+在可见文件中查找正则表达式	Find regex in visible files
+使用正则表达式	Use regular expression
+正则表达式无效，已按字面文本搜索。	Invalid regular expression. Searched as literal text.
+不支持此正则表达式。	Unsupported regular expression.
+正则表达式搜索超时。	Regular expression search timed out.
 （仅部分文件或行）	 (some files or lines omitted)
 文件已更改，请重新搜索。	File changed. Search again.
 全部折叠	Collapse all
@@ -2184,6 +2195,7 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 仅列出根提交文件	List root commit files only
 无法列出根提交文件。请输入本机根提交的完整 ID。	To list root commit files, enter a full local root commit ID.
 会话标题	Conversation title
+查看说明	View description
 读取合并请求权限	Read merge request permissions
 可以合并	Can merge
 无合并权限	Cannot merge
@@ -2301,3 +2313,9 @@ Mermaid 图表	Mermaid diagram
 当前工作副本	Current checkout
 更多新建选项…	More conversation options…
 无法打开本地工作区，原草稿已保留。	Could not open the local workspace. Your draft was preserved.
+界面字体	Interface font family
+默认界面字体	Default interface font
+输入本机已安装的字体名称。代码和终端字体不变。	Enter an installed font family. Code and terminal fonts stay unchanged.
+本机未安装此字体。	This font is not installed on this device.
+未能保存界面字体。请重试。	Could not save the interface font. Try again.
+恢复默认界面字体	Reset interface font to default

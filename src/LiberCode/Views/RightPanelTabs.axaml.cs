@@ -8,12 +8,14 @@ using LiberCode.Controls;
 using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 
 namespace LiberCode.Views;
 
 public partial class RightPanelTabs : UserControl
 {
     private MainWindowViewModel? _workspace;
+    private (ToggleButton Toggle, StackPanel Host, MarkdownBody Body)? _gitLabDescription;
     private PointerPressedEventArgs? _tabPress;
     private Point _tabPressPoint;
     private InspectorTab? _draggingTab;
@@ -23,11 +25,14 @@ public partial class RightPanelTabs : UserControl
     {
         InitializeComponent();
         WireDiffBasePicker();
+        WireDiffReadingInput();
         WireInspectorSourceViewport();
         WireReadOnlyMarkdown();
+        DetachedFromVisualTree += (_, _) => ClearGitLabDescription();
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            ClearGitLabDescription();
             CancelInspectorTerminalFocus();
             if (_workspace is not null)
             {
@@ -117,8 +122,42 @@ public partial class RightPanelTabs : UserControl
         FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
         FileTreeSearchField.Focus();
 
+    private void GitLabDescriptionClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not ToggleButton toggle) return;
+        args.Handled = true;
+        ClearGitLabDescription();
+        if (toggle.IsChecked != true) return;
+        if (!toggle.IsEffectivelyVisible || !toggle.IsEffectivelyEnabled || toggle.Parent is not StackPanel host ||
+            toggle.DataContext is not GitLabInspectorRow row || _workspace?.ReadGitLabDescription(row) is not { } source)
+        {
+            toggle.IsChecked = false;
+            return;
+        }
+
+        var body = new MarkdownBody { InertAttachment = true, JoinGitLabProse = true, SourceText = source };
+        host.Children.Insert(host.Children.IndexOf(toggle) + 1, body);
+        _gitLabDescription = (toggle, host, body);
+    }
+
+    private void ClearGitLabDescription()
+    {
+        if (_gitLabDescription is not { } active) return;
+        _gitLabDescription = null;
+        active.Toggle.IsChecked = false;
+        active.Host.Children.Remove(active.Body);
+    }
+
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MainWindowViewModel.DeferredDiffPath))
+            InspectorDiffScroll.InvalidateArrange();
+
+        if (args.PropertyName is nameof(MainWindowViewModel.GitLabRows) or nameof(MainWindowViewModel.HasGitLabConsent)
+            or nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject)
+            or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveRightPanelTab))
+            ClearGitLabDescription();
+
         if (args.PropertyName is (nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject)
                 or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveRightPanelTab)
                 or nameof(MainWindowViewModel.IsDiffBasePickerScopeCurrent)) &&

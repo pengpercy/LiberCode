@@ -1204,7 +1204,7 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
                         CaptureActivity(evt);
-                        if (selection.Driver == ProviderDriverKind.Muse && preparedWorkspace.Host is null)
+                        if (preparedWorkspace.Host is null && selection.Driver is ProviderDriverKind.Muse or ProviderDriverKind.Codex)
                             model.ObserveRecordedEdit(toolActivities, evt, directory);
                         break;
                 }

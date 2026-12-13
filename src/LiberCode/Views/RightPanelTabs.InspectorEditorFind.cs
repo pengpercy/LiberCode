@@ -15,7 +15,7 @@ public partial class RightPanelTabs
 
     internal bool TryFocusInspectorEditorFind(Visual focused)
     {
-        if (TryFocusRenderedMarkdownFind(focused)) return true;
+        if (TryFocusRenderedMarkdownFind(focused) || TryFocusMarkdownSourceFind(focused)) return true;
         if (!HasActiveSourceEditor ||
             !(focused == InspectorTextEditor || InspectorTextEditor.IsVisualAncestorOf(focused) ||
               focused == InspectorEditorFind || InspectorEditorFind.IsVisualAncestorOf(focused)))
