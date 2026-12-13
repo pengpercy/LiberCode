@@ -747,6 +747,11 @@ if (only == "native-codex-live-compaction")
     ChatControlChecks.NativeCodexLiveCompaction();
     return 0;
 }
+if (only == "native-stop-hover")
+{
+    ChatControlChecks.NativeCodexLiveCompaction(hoverStop: true);
+    return 0;
+}
 if (only == "native-codex-mcp-startup")
 {
     ChatControlChecks.NativeCodexMcpStartup();
