@@ -352,6 +352,11 @@ if (only == "native-markdown-fence-preview")
     await ChatControlChecks.NativeMarkdownFencePreview();
     return 0;
 }
+if (only == "native-git-diagnostic-limit")
+{
+    ChatControlChecks.NativeGitDiagnosticLimit();
+    return 0;
+}
 if (only == "native-detached-git-snapshot")
 {
     ChatControlChecks.NativeDetachedGitSnapshot();
