@@ -497,41 +497,84 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private KeyValuePair<string, ThreadUiState>[] CaptureDetailsWorktreeBranches(string root)
+    private sealed class ObservedBranchRows(Func<bool> ownsVisit, string projectId, string owner, string checkout,
+        GitWorkspaceService.BranchLabelAliases? aliases)
+        : List<KeyValuePair<string, ThreadUiState>>
+    {
+        public string ProjectId => projectId;
+        public GitWorkspaceService.BranchLabelAliases? Aliases => aliases;
+        public (string Project, string Owner, string Checkout, Func<bool> StillBound)? Binding(string path) =>
+            aliases is { } evidence && evidence.Contains(path)
+                ? (ProjectId, owner, checkout, () => evidence.StillMatches(path)) : null;
+        public bool OwnsVisit() => ownsVisit();
+        public bool StillMatches(string path) =>
+            aliases is null || !aliases.Contains(path) || aliases.StillMatches(path);
+    }
+
+    private IReadOnlyList<KeyValuePair<string, ThreadUiState>> CaptureDetailsWorktreeBranches(string root)
     {
         // Root checkout threads have no owned worktree path. Never copy the
         // current branch into them or into an unrelated registered checkout.
-        if (ActiveThread is not { } active || !File.Exists(Path.Combine(root, ".git")) ||
+        if (ActiveThread is not { } active || CurrentProject is not { IsRemote: false } project ||
+            !File.Exists(Path.Combine(root, ".git")) ||
             _threadUiStates.GetValueOrDefault(active.ThreadId)?.WorktreePath is not { } activePath ||
             !ProjectMachine.Local.SamePath(activePath, root))
             return [];
 
-        return Threads.Where(thread => thread.ProjectId == active.ProjectId)
+        var visit = _composerDraftVisit;
+        bool OwnsVisit() => !IsOrchestrationClosing && ReferenceEquals(CurrentProject, project) && !project.IsRemote &&
+            !project.IsArchived && ActiveThread?.ThreadId == active.ThreadId && visit == _composerDraftVisit &&
+            _threadUiStates.GetValueOrDefault(active.ThreadId)?.WorktreePath == activePath &&
+            InspectorWorkingDirectory == root;
+
+        var peers = Threads.Where(thread => thread.ProjectId == active.ProjectId)
             .Select(thread => KeyValuePair.Create(thread.ThreadId, _threadUiStates.GetValueOrDefault(thread.ThreadId)))
-            .Where(item => item.Value?.WorktreePath is { Length: > 0 } path &&
-                Path.IsPathFullyQualified(path) && ProjectMachine.Local.SamePath(path, root))
+            .Where(item => item.Value?.WorktreePath is { Length: > 0 } path && Path.IsPathFullyQualified(path))
             .Select(item => KeyValuePair.Create(item.Key, item.Value!)).ToArray();
+        var aliases = activePath == root && !project.IsArchived && PersistentEngine is not null &&
+            active.ImportedConversation is null && _delegations.FindByChild(active.ThreadId) is null
+            ? GitWorkspaceService.BranchLabelAliases.Capture(root, project.Location,
+                peers.Select(row => row.Value.WorktreePath!).Where(path => path != root).Distinct(StringComparer.Ordinal),
+                _hostLifetime.Token)
+            : null;
+        var rows = new ObservedBranchRows(OwnsVisit, active.ProjectId, active.ThreadId, root, aliases);
+        var aliasBudget = 64;
+        foreach (var item in peers)
+        {
+            var path = item.Value.WorktreePath!;
+            if (ProjectMachine.Local.SamePath(path, root)) rows.Add(item);
+            else if (aliasBudget > 0 && aliases?.Contains(path) == true)
+            {
+                rows.Add(item);
+                aliasBudget--;
+            }
+        }
+        return rows;
     }
 
     private async Task<bool> IsCurrentWorktreeBranchObservationAsync(string root, string branch,
         IReadOnlyList<KeyValuePair<string, ThreadUiState>> captured, CancellationToken token)
     {
+        if (branch == "HEAD" || !captured.Any(row => row.Value.Branch != branch)) return false;
+        if (captured is ObservedBranchRows { Aliases: { } aliases } &&
+            captured.Any(row => row.Value.Branch != branch && aliases.Contains(row.Value.WorktreePath!)))
+            await aliases.ConfirmAsync(_gitWorkspace, branch, token);
         // Read again after the slower diff/ref queries. SQLite's compare-and-set
         // covers metadata races, not Git changes since the first branch read.
         // This narrows the window; it does not lock the Git worktree.
-        return branch != "HEAD" && captured.Any(row => row.Value.Branch != branch) &&
-            await _gitWorkspace.GetCurrentBranchAsync(root, token) == branch;
+        return await _gitWorkspace.GetCurrentBranchAsync(root, token) == branch;
     }
 
     private void ApplyDetailsWorktreeBranches(IReadOnlyList<KeyValuePair<string, ThreadUiState>> captured, string branch)
     {
-        if (branch == "HEAD") return; // rev-parse --abbrev-ref names a detached checkout HEAD.
+        if (branch == "HEAD" || captured is not ObservedBranchRows rows || !rows.OwnsVisit()) return;
+        var existing = Threads.Where(t => t.ProjectId == rows.ProjectId).Select(t => t.ThreadId).ToHashSet(StringComparer.Ordinal);
         var changed = false;
-        foreach (var (id, expected) in captured)
+        foreach (var (id, expected) in rows)
         {
             if (expected.WorktreePath is not { } worktree || !_threadUiStates.TryGetValue(id, out var current) ||
                 current.WorktreePath != worktree || current.Branch != expected.Branch || current.Branch == branch ||
-                !Threads.Any(thread => thread.ThreadId == id))
+                !existing.Contains(id) || !rows.StillMatches(worktree))
                 continue;
 
             try
@@ -539,7 +582,7 @@ public sealed partial class MainWindowViewModel
                 // A stale observation cannot move a thread which changed
                 // worktree or branch in the meantime, nor reset any preference.
                 if (PersistentEngine is { } engine &&
-                    !engine.TryUpdateObservedWorktreeBranch(id, worktree, expected.Branch, branch))
+                    !engine.TryUpdateObservedWorktreeBranch(id, worktree, expected.Branch, branch, rows.Binding(worktree)))
                     continue;
             }
             catch (System.Data.Common.DbException error)

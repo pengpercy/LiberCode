@@ -214,6 +214,11 @@ if (only == "native-live-diff-comparison-base")
     ChatControlChecks.LiveDiffComparisonBase();
     return 0;
 }
+if (only == "native-worktree-branch-aliases")
+{
+    ChatControlChecks.NativeWorktreeBranchAliases();
+    return 0;
+}
 if (only == "native-live-branch-picker-refresh")
 {
     ChatControlChecks.LiveBranchPickerRefresh();
