@@ -3517,7 +3517,7 @@ dadbb4d596c38d34	apps/server/src/workspace/WorkspaceEntries.test.ts	195	partial_
 24ca539d958e94c9	apps/server/src/workspace/WorkspaceEntries.test.ts	424	gap_confirmed	-	No short bang query plus linked-path behavior.
 1c70db5fcf3d07bc	apps/server/src/workspace/WorkspaceEntries.test.ts	445	partial_verified	native-visible-file-contents	本机文件树已展开可见文字文件可显式整词查找，列出文件、行列与 UTF-16 范围；点击保留已核对的预览字节。限本机范围与预算，不含全仓索引。
 d8b77ee166591b35	apps/server/src/workspace/WorkspaceEntries.test.ts	474	gap_confirmed	-	No case/ignore policy for workspace content search.
-5a40bfbb1b36e0c9	apps/server/src/workspace/WorkspaceEntries.test.ts	498	gap_confirmed	-	No invalid-regex recovery in workspace content search.
+5a40bfbb1b36e0c9	apps/server/src/workspace/WorkspaceEntries.test.ts	498	partial_verified	native-visible-file-regex; native-visible-file-contents; native-file-tree-search-projection; VisibleFileContentsTests	在本机 Files 已加载的可见文件中可选择有界正则；无效表达式会明确提示并按普通文本查找，能定位命中，切换模式或查询后旧结果失效。默认整词不变，不覆盖上游工作区级服务器搜索。
 c529ad14b69a1a04	apps/server/src/workspace/WorkspaceEntries.test.ts	524	gap_confirmed	-	No async index for slow initial workspace content scan.
 88fb7a182320d7b6	apps/server/src/workspace/WorkspaceEntries.test.ts	612	gap_confirmed	-	No linked-directory alias listing contract.
 8a8c5c1ece3ab447	apps/mobile-nitro/src/features/markdown/markdownDocument.test.ts	12	partial_verified	-	Native standalone card, literal fenced image and separate list, not typed Nitro document parts.

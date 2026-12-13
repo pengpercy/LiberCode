@@ -1384,6 +1384,7 @@ public sealed partial class MainWindowViewModel
         RefreshSidebarSearch(reset: true);
         OnPropertyChanged(nameof(SidebarTagFilterLabel));
         OnPropertyChanged(nameof(SearchStatus));
+        OnPropertyChanged(nameof(VisibleContentHint));
         RefreshInspectorTabs();
         RefreshAgentRuns(refreshLabels: true);
         foreach (var turn in ActiveTurns)

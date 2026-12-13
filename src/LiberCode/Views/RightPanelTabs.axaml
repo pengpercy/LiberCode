@@ -513,16 +513,19 @@
                                    Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                     <StackPanel Grid.Row="2" Margin="8,4" IsVisible="{Binding CanCreateWorkspaceText}">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                             <TextBox x:Name="VisibleContentQuery" Classes="flat" MaxLength="128" FontSize="12"
-                                     PlaceholderText="{local:UiString '在可见文件中查找整词'}"
-                                     AutomationProperties.Name="{local:UiString '在可见文件中查找整词'}"
+                                     PlaceholderText="{Binding VisibleContentHint}" AutomationProperties.Name="{Binding VisibleContentHint}"
                                      Text="{Binding VisibleContentQuery, Mode=TwoWay}" />
-                            <Button x:Name="FindVisibleContents" Grid.Column="1" Classes="ghost tool"
+                            <ToggleButton x:Name="VisibleContentRegexToggle" Grid.Column="1" Classes="ghost tool"
+                                          Width="28" Height="26" Content=".*" IsChecked="{Binding VisibleContentUseRegex, Mode=TwoWay}"
+                                          AutomationProperties.Name="{local:UiString '使用正则表达式'}"
+                                          ToolTip.Tip="{local:UiString '使用正则表达式'}" />
+                            <Button x:Name="FindVisibleContents" Grid.Column="2" Classes="ghost tool"
                                     Content="{local:UiString '搜索'}" Command="{Binding FindVisibleContentsCommand}" />
                         </Grid>
                         <TextBlock x:Name="VisibleContentStatus" Text="{Binding VisibleContentStatus}" Classes="muted"
-                                   IsVisible="{Binding !!VisibleContentStatus}" AutomationProperties.LiveSetting="Polite" />
+                                   TextWrapping="Wrap" IsVisible="{Binding !!VisibleContentStatus}" AutomationProperties.LiveSetting="Polite" />
                         <ScrollViewer MaxHeight="164" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding VisibleContentResults}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:VisibleContentHit">

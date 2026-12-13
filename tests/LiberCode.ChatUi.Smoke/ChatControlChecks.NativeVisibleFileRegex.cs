@@ -1,0 +1,106 @@
+using System.Reflection;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.VisualTree;
+using LiberCode.Core.Persistence;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void NativeVisibleFileRegex()
+    {
+        // Frozen WorkspaceEntries.test.ts:498. Only explicitly expanded, local Files rows.
+        var fixture = Directory.CreateTempSubdirectory("libercode-visible-regex-");
+        const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+        MainWindow? window = null;
+        MainWindowViewModel? vm = null;
+        try
+        {
+            var root = fixture.CreateSubdirectory("checkout");
+            var path = Path.Combine(root.CreateSubdirectory("src").FullName, "calls.ts");
+            const string text = "call(Foo(bar));\n";
+            File.WriteAllText(path, text);
+            File.WriteAllText(Path.Combine(root.CreateSubdirectory("unexpanded").FullName, "more.ts"), text);
+            using var engine = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "workspace.db"));
+            engine.WriteSetting("project.location:pattern", root.FullName);
+            var thread = engine.CreateThread("pattern", "Local project", "Find pattern", Selection);
+            vm = new MainWindowViewModel(engine) { ActiveThread = thread, IsRightPanelOpen = true };
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            window = new MainWindow { Width = 1320, Height = 780, DataContext = vm };
+            window.Show();
+            vm.SelectInspectorTabCommand.Execute("Files");
+            Pump(160);
+            var panel = window.FindControl<RightPanelTabs>("Inspector")!;
+            Click(window, panel.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && button.DataContext is FileTreeNode { IsDirectory: true, Name: "src" } &&
+                ReferenceEquals(button.Command, vm.ActivateFileTreeNodeCommand)));
+            var input = panel.FindControl<TextBox>("VisibleContentQuery")!;
+            var submit = panel.FindControl<Button>("FindVisibleContents")!;
+            var status = panel.FindControl<TextBlock>("VisibleContentStatus")!;
+            Require(input.IsEffectivelyVisible && submit.IsEffectivelyVisible &&
+                vm.VisibleFileTreeNodes.Where(node => !node.IsDirectory).Single().FullPath == path,
+                "real Files projection contains only src/calls.ts, not the collapsed duplicate");
+            Search("foo(");
+            WaitFor(() => status.Text == "0" && Results().Length == 0,
+                "default search requires a word boundary before bar, even after punctuation");
+            var toggle = panel.FindControl<ToggleButton>("VisibleContentRegexToggle");
+            Require(toggle is { IsEffectivelyVisible: true, IsEnabled: true, IsChecked: false, Bounds.Height: > 0 },
+                "visible Files search needs an opt-in regular expression toggle");
+            Click(window, toggle!);
+            Require(toggle!.IsChecked == true && input.Text == "foo(" && string.IsNullOrEmpty(status.Text),
+                "switching modes preserves input but invalidates results without a new read");
+            Click(window, submit);
+            WaitFor(Fallback, "invalid foo( must find Foo( inside the line with literal-fallback feedback");
+            var stale = (VisibleContentHit)Results().Single().DataContext!;
+            Click(window, toggle);
+            vm.OpenVisibleContentCommand.Execute(stale);
+            Pump(60);
+            Require(Results().Length == 0 && string.IsNullOrEmpty(status.Text) && !vm.IsFileViewerVisible &&
+                vm.OpenFiles.Count == 0, "switching back revokes the old click target");
+            Click(window, toggle);
+            Search("fo+");
+            WaitFor(() => status.Text == "1" && Exact(8), "valid fo+ matches Foo without a fallback notice");
+            Search("(?=foo)");
+            WaitFor(() => Results().Length == 0 && status.IsEffectivelyVisible &&
+                status.Text is "不支持此正则表达式。" or "Unsupported regular expression.",
+                "unsupported lookahead fails closed instead of using a backtracking engine");
+            Search("foo(");
+            WaitFor(Fallback, "fresh invalid pattern restores exactly the original UTF-16 coordinates");
+            Click(window, Results().Single());
+            WaitFor(() => vm.ActiveInspectorFile is { LineRange: "1", Column: 6 } file && file.FullPath == path &&
+                vm.IsFileViewerVisible && panel.FindControl<ItemsControl>("FileLines")?.ContainerFromIndex(0) is
+                    { IsEffectivelyVisible: true, DataContext: InspectorFileLine { Number: 1, Text: "call(Foo(bar));", IsTarget: true } },
+                "the real fallback result opens the verified source line at column six");
+            Require(vm.VisibleContentResults.Count == 0 && vm.VisibleContentQuery == "" &&
+                File.ReadAllText(path) == text && vm.ActiveThread?.ThreadId == thread.ThreadId,
+                "leaving Files clears query ownership without changing source or conversation");
+            Console.WriteLine("Visible Files: default 0; fo+ [5,8); invalid foo( literal [5,9), src/calls.ts:1:6; lookahead refused.");
+
+            Button[] Results() => panel.GetVisualDescendants().OfType<Button>()
+                .Where(button => button.IsEffectivelyVisible && button.Classes.Contains("visible-content-result")).ToArray();
+            bool Exact(int end) => Results() is [{ Content: "src/calls.ts:1:6", DataContext: VisibleContentHit
+                { Path: "src/calls.ts", LineNumber: 1, MatchRanges: [{ Start: 5, End: var actual }] } }] && actual == end;
+            bool Fallback() => Exact(9) && status.IsEffectivelyVisible &&
+                status.Text is "1 · 正则表达式无效，已按字面文本搜索。" or "1 · Invalid regular expression. Searched as literal text.";
+            void Search(string query)
+            {
+                Require(input.Focus(), "visible content input accepts focus");
+                input.SelectAll();
+                window.KeyTextInput(query);
+                Pump(60);
+                Require(input.Text == query, "native text input reached the content field");
+                Click(window, submit);
+            }
+        }
+        finally
+        {
+            window?.Close();
+            if (vm is not null) typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, []);
+            fixture.Delete(recursive: true);
+        }
+    }
+}

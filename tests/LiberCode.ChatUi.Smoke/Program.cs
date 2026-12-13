@@ -617,6 +617,11 @@ if (only == "native-readonly-citation-center")
     ChatControlChecks.NativeReadOnlyCitationCenter();
     return 0;
 }
+if (only == "native-visible-file-regex")
+{
+    ChatControlChecks.NativeVisibleFileRegex();
+    return 0;
+}
 if (only == "native-visible-file-contents")
 {
     ChatControlChecks.NativeVisibleFileContents();

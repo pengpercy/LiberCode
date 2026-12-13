@@ -35,4 +35,63 @@ public sealed class VisibleFileContentsTests
         Assert.True(clipped);
         Assert.Empty(VisibleFileContents.FindWholeWords(line, "", out _));
     }
+
+    [Fact]
+    public void InvalidRegexMatchesTheOriginalTextWithoutWordBoundaries()
+    {
+        const string line = "call(Foo(bar));";
+        Assert.Empty(VisibleFileContents.FindWholeWords(line, "foo(", out _));
+        var pattern = new VisibleFilePattern("foo(");
+        Assert.True(pattern.IsLiteralFallback);
+        Assert.Equal(new FileWordRange(5, 9), Assert.Single(pattern.Find(line, out var clipped)));
+        Assert.False(clipped);
+        Assert.Empty(pattern.Find("call(FooXbar);", out _));
+    }
+
+    [Fact]
+    public void RealRegexReturnsOrderedUtf16SpansButNeverEmptyTargets()
+    {
+        var pattern = new VisibleFilePattern("fo+");
+        Assert.False(pattern.IsLiteralFallback);
+        Assert.Equal(new[] { new FileWordRange(3, 6), new FileWordRange(7, 11) },
+            pattern.Find("👋 Foo/FOOO", out var clipped));
+        Assert.False(clipped);
+        var empty = new VisibleFilePattern("^|$");
+        Assert.Empty(empty.Find("abc", out _));
+        Assert.Empty(empty.Find("", out _));
+    }
+
+    [Fact]
+    public void BothPatternPathsClipOnlyAtTheFirstExcessMatch()
+    {
+        foreach (var query in new[] { @"x\(", "x(" })
+        {
+            var pattern = new VisibleFilePattern(query);
+            var full = string.Concat(Enumerable.Repeat("X(", VisibleFileContents.MaximumRanges));
+            Assert.Equal(VisibleFileContents.MaximumRanges, pattern.Find(full, out var clipped).Count);
+            Assert.False(clipped);
+            Assert.Equal(VisibleFileContents.MaximumRanges, pattern.Find(full + "x(", out clipped).Count);
+            Assert.True(clipped);
+        }
+    }
+
+    [Fact]
+    public void UnsupportedOrUnboundedPatternsCannotReachABacktrackingEngine()
+    {
+        Assert.Throws<NotSupportedException>(() => new VisibleFilePattern("(?=foo)"));
+        Assert.Throws<NotSupportedException>(() => new VisibleFilePattern(@"(foo)\1"));
+        Assert.Throws<ArgumentException>(() => new VisibleFilePattern(new string('x', VisibleFileContents.MaximumWordLength + 1)));
+        Assert.Throws<ArgumentException>(() => new VisibleFilePattern("foo\nbar"));
+    }
+
+    [Fact]
+    public void CancellationIsObservedBeforeRegexOrLiteralSearch()
+    {
+        var cancelled = new CancellationToken(canceled: true);
+        foreach (var query in new[] { "fo+", "foo(" })
+        {
+            var pattern = new VisibleFilePattern(query);
+            Assert.Throws<OperationCanceledException>(() => pattern.Find("call(Foo(bar));", out _, cancelled));
+        }
+    }
 }
