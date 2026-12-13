@@ -1946,6 +1946,11 @@ if (only == "inspector-text-autosave")
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
     return 0;
 }
+if (only == "native-large-markdown-find")
+{
+    ChatControlChecks.NativeLargeMarkdownFind();
+    return 0;
+}
 if (only == "native-large-markdown")
 {
     ChatControlChecks.NativeLargeMarkdown();

@@ -105,6 +105,7 @@ public partial class RightPanelTabs
 
     private void WireReadOnlyMarkdown()
     {
+        WireMarkdownSourceFind();
         InspectorReadOnlyMarkdownRows.ItemTemplate = new FuncDataTemplate<ReadOnlyMarkdownPreview>((row, _) =>
             row is null ? null : row.Literal
                 ? new SelectableTextBlock { Text = row.Source, TextWrapping = TextWrapping.Wrap, Classes = { "mono" } }
@@ -121,6 +122,8 @@ public partial class RightPanelTabs
         _readingLargeMarkdown = null;
         pending?.Cancel();
         InspectorMarkdownPreviewToggle.IsChecked = false;
+        ClearMarkdownSourceFind();
+        InspectorMarkdownSourceFindButton.IsVisible = false;
         InspectorReadOnlyMarkdownRows.ItemsSource = null;
         InspectorReadOnlyMarkdown.IsVisible = false;
         InspectorFileViewport.IsVisible = true;
@@ -155,6 +158,7 @@ public partial class RightPanelTabs
                 {
                     InspectorReadOnlyMarkdownStatus.Text = UiText.IsEnglish ? "Read-only preview" : "只读预览";
                     InspectorReadOnlyMarkdownRows.ItemsSource = sections;
+                    InspectorMarkdownSourceFindButton.IsVisible = true;
                     InspectorReadOnlyMarkdownViewport.ScrollToHome();
                 }
             }

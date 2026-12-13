@@ -643,9 +643,23 @@
                             </Button>
                         </Grid>
                     </Border>
-                    <Grid x:Name="InspectorReadOnlyMarkdown" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,*">
-                        <TextBlock x:Name="InspectorReadOnlyMarkdownStatus" Classes="muted" TextWrapping="Wrap" Margin="12,6" />
-                        <ScrollViewer x:Name="InspectorReadOnlyMarkdownViewport" Grid.Row="1" Padding="12,6"
+                    <Grid x:Name="InspectorReadOnlyMarkdown" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*">
+                        <Grid ColumnDefinitions="*,Auto" Margin="12,4">
+                            <TextBlock x:Name="InspectorReadOnlyMarkdownStatus" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button x:Name="InspectorMarkdownSourceFindButton" Grid.Column="1" Classes="ghost tool"
+                                    Width="26" Height="26" IsVisible="False">
+                                <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
+                            </Button>
+                        </Grid>
+                        <Grid x:Name="InspectorMarkdownSourceBar" Grid.Row="1" Margin="12,0,12,4" IsVisible="False"
+                              ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                            <TextBox x:Name="InspectorMarkdownSourceFind" MaxLength="160" />
+                            <TextBlock x:Name="InspectorMarkdownSourceCount" Grid.Column="1" VerticalAlignment="Center"
+                                       Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="InspectorMarkdownSourceSnippet" Grid.Row="1" Grid.ColumnSpan="2"
+                                       Classes="mono" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="3" />
+                        </Grid>
+                        <ScrollViewer x:Name="InspectorReadOnlyMarkdownViewport" Grid.Row="2" Padding="12,6"
                                       VerticalScrollBarVisibility="Auto" Focusable="True">
                             <ItemsControl x:Name="InspectorReadOnlyMarkdownRows">
                                 <ItemsControl.ItemsPanel>
