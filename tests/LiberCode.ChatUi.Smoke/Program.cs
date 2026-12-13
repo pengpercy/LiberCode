@@ -1554,6 +1554,11 @@ if (only == "native-launcher-letter-case")
     ChatControlChecks.T3NativeLauncherLetterCase();
     return 0;
 }
+if (only == "native-timeline-detached-prefetch")
+{
+    ChatControlChecks.NativeTimelineDetachedPrefetch();
+    return 0;
+}
 if (only == "native-timeline-history-prefetch")
 {
     ChatControlChecks.T3NativeTimelineHistoryPrefetch();

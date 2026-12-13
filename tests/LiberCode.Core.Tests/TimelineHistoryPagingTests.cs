@@ -81,6 +81,28 @@ public sealed class TimelineHistoryPagingTests
         Assert.Equal(TimelineHistoryPaging.MaximumPageTurns, turns.Reads);
     }
 
+    [Fact]
+    public void NewerPageLoadsContiguousTurnsAndStopsAtUserPageSize()
+    {
+        var turns = Build(120);
+        turns[21] = turns[21] with { UserMessage = "" };
+        turns[23] = turns[23] with { UserMessage = "" };
+        var end = TimelineHistoryPaging.PageEnd(turns, 20, TimelineHistoryPaging.EarlierUserTurns);
+        Assert.Equal(42, end);
+        Assert.Equal("41", turns[end - 1].TurnId);
+        Assert.Equal(turns.Length, TimelineHistoryPaging.PageEnd(turns, 116, TimelineHistoryPaging.EarlierUserTurns));
+        Assert.Equal(turns.Length, TimelineHistoryPaging.PageEnd(turns, turns.Length, TimelineHistoryPaging.EarlierUserTurns));
+    }
+
+    [Fact]
+    public void NewerPageWithoutUserTurnsReadsOnlyOneBoundedPage()
+    {
+        var turns = new CountingTurns(Build(1000).Select(turn => turn with { UserMessage = "" }).ToArray());
+        Assert.Equal(210 + TimelineHistoryPaging.MaximumPageTurns,
+            TimelineHistoryPaging.PageEnd(turns, 210, TimelineHistoryPaging.EarlierUserTurns));
+        Assert.Equal(TimelineHistoryPaging.MaximumPageTurns, turns.Reads);
+    }
+
     private static ChatTurnRecord Turn(string id) => new(id, "prompt", "assistant", "codex", "model",
         "", "00:00", [], []);
     private static ChatTurnRecord[] Build(int count) => Enumerable.Range(0, count).Select(i => Turn(i.ToString())).ToArray();

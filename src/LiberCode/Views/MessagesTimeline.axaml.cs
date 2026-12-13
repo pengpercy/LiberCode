@@ -68,6 +68,7 @@ public partial class MessagesTimeline : UserControl
     private long _rebuildMinimapVisit = -1;
     private long _syncVisit = -1;
     private (long Visit, object Identity)? _earlierPrefetchRequest;
+    private (long Visit, object Identity)? _newerPrefetchRequest;
     private int _jumpRevision;
     private int _findNavigationRevision;
     private IDisposable? _findNavigationTimer;
@@ -593,12 +594,22 @@ public partial class MessagesTimeline : UserControl
                 ApplyUserOffset();
                 QueueEarlierHistoryPrefetch();
             }
+            // Raw offsets only count as navigation when not mixed with passive reflow.
+            // The animated wheel and paging keys queue on their owned completion.
+            else if (hadMeasuredTimeline && !passive && !layoutChanged && args.OffsetDelta.Y > 0 &&
+                _lastStablePosition is not null && _follow.Mode != TimelineFollowMode.AnchoringNewTurn &&
+                _workspace is { HasNewerHistory: true } && NearNewerHistoryBoundary())
+            {
+                ApplyUserOffset();
+                QueueNewerHistoryPrefetch();
+            }
             else if (_follow.Mode == TimelineFollowMode.FollowingEnd && layoutChanged && _workspace?.HasNewerHistory != true)
                 ApplyPassiveOffset(MessageScroll.ScrollBarMaximum.Y);
             else if (hadMeasuredTimeline && !passive && offsetChanged && !layoutChanged && _follow.Mode != TimelineFollowMode.AnchoringNewTurn)
             {
                 ApplyUserOffset();
                 if (args.OffsetDelta.Y > 0) _earlierPrefetchRequest = null;
+                else _newerPrefetchRequest = null;
             }
             else if (!passive && layoutChanged && _follow.Mode == TimelineFollowMode.FreeScrolling)
                 RestoreFreeViewportAnchor();
@@ -1015,6 +1026,58 @@ public partial class MessagesTimeline : UserControl
         }, DispatcherPriority.Loaded);
     }
 
+    private void QueueNewerHistoryPrefetch()
+    {
+        var visit = _follow.Visit;
+        if (_newerPrefetchRequest?.Visit == visit || !MayPrefetchNewer(visit) ||
+            _workspace is not { } workspace || workspace.ActiveTurns.LastOrDefault() is not { } trailing)
+            return;
+
+        var identity = new object();
+        _newerPrefetchRequest = (visit, identity);
+        var revision = _scrollRevision;
+        var requestedOffset = MessageScroll.Offset.Y;
+        // A layout or a projection change never owns a request on its own.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(_newerPrefetchRequest?.Identity, identity)) return;
+            _newerPrefetchRequest = null;
+            if (revision != _scrollRevision || MessageScroll.Offset.Y < requestedOffset - 0.5 || !MayPrefetchNewer(visit) ||
+                !ReferenceEquals(workspace, _workspace) ||
+                !ReferenceEquals(trailing, workspace.ActiveTurns.LastOrDefault())) return;
+
+            var index = int.MaxValue;
+            var viewportY = 0.0;
+            foreach (var row in TurnList.GetRealizedContainers())
+            {
+                var candidate = TurnList.IndexFromContainer(row);
+                if (candidate < 0 || candidate >= workspace.ActiveTurns.Count || candidate >= index ||
+                    row.TranslatePoint(default, MessageScroll) is not { } location ||
+                    location.Y + row.Bounds.Height <= 0 || location.Y >= MessageScroll.Viewport.Height)
+                    continue;
+                index = candidate;
+                viewportY = location.Y;
+            }
+            if (index == int.MaxValue) return;
+            var anchor = RowKey(workspace.ActiveTurns[index]);
+            if (workspace.LoadNewerHistory(index) > 0 && FindRowKey(anchor) is >= 0 and var newIndex && newIndex != index)
+                JumpToIndex(newIndex, offset: viewportY, animate: false, preserveFollowMode: true);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private bool MayPrefetchNewer(long visit) =>
+        OwnsViewport(visit) && _workspace is { HasNewerHistory: true } && !_scrollAnimating &&
+        _jumpIndex is null && _workDisclosureAnchor is null && _follow.Mode == TimelineFollowMode.FreeScrolling &&
+        NearNewerHistoryBoundary();
+
+    private bool NearNewerHistoryBoundary()
+    {
+        var maximum = MessageScroll.ScrollBarMaximum.Y;
+        var viewport = MessageScroll.Viewport.Height;
+        return viewport > 0 && maximum > 0 && MessageScroll.Offset.Y > 0 &&
+            maximum - MessageScroll.Offset.Y <= Math.Min(Math.Max(700, 1.25 * viewport), 0.65 * maximum);
+    }
+
     private bool MayPrefetchEarlier(long visit)
     {
         if (!OwnsViewport(visit) || _workspace is not { HasEarlierHistory: true, HasNewerHistory: false } || _scrollAnimating ||
@@ -1063,6 +1126,7 @@ public partial class MessagesTimeline : UserControl
             NestedScrollOwnsWheel(args.Source, args.Delta.Y)) return;
 
         if (args.Delta.Y < 0) _earlierPrefetchRequest = null;
+        else _newerPrefetchRequest = null;
         // Precise trackpads already send a stream of small movements with native inertia.
         if (args.Delta.Y != Math.Truncate(args.Delta.Y) || DesktopWindowChrome.PrefersReducedMotion())
         {
@@ -1126,6 +1190,7 @@ public partial class MessagesTimeline : UserControl
         {
             if (delta > 0 && _follow.Mode != TimelineFollowMode.AnchoringNewTurn && IsAtLogicalEnd())
                 _follow.UserOffsetChanged(atEnd: true);
+            else if (delta > 0) QueueNewerHistoryPrefetch();
             return false;
         }
         ReleaseForNavigation();
@@ -1135,6 +1200,7 @@ public partial class MessagesTimeline : UserControl
             _inputScrollTarget = null;
             ApplyUserOffset();
             if (delta < 0) QueueEarlierHistoryPrefetch();
+            else if (delta > 0) QueueNewerHistoryPrefetch();
         });
         return true;
     }
@@ -1294,6 +1360,7 @@ public partial class MessagesTimeline : UserControl
 
     private void CancelScroll()
     {
+        _newerPrefetchRequest = null;
         ClearWorkDisclosureAnchor();
         _scrollRevision++;
         _jumpRevision++;

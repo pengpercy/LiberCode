@@ -75,6 +75,26 @@ public static class TimelineHistoryPaging
         return start;
     }
 
+    public static int PageEnd(IReadOnlyList<ChatTurnRecord> turns, int start, int userLimit)
+    {
+        start = Math.Clamp(start, 0, turns.Count);
+        var end = start;
+        var userTurns = 0;
+        var items = 0;
+        while (end < turns.Count && userTurns < userLimit && end - start < MaximumPageTurns)
+        {
+            var turn = turns[end];
+            var count = 1 + Math.Min(turn.Activities.Count, InlineActivityLimit);
+            if (end > start && items + count > MaximumPageItems) break;
+            items += count;
+            if (turn.Execution is not { IsAgentWake: true } && turn.Execution?.SenderThreadId is null &&
+                (!string.IsNullOrWhiteSpace(turn.UserMessage) || turn.Attachments is { Count: > 0 }))
+                userTurns++;
+            end++;
+        }
+        return end;
+    }
+
     // A distant exact hit needs its context, not every turn between it and the tail.
     public static (int Start, int End) Around(IReadOnlyList<ChatTurnRecord> turns, int position)
     {
