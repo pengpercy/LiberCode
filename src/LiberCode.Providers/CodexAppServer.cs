@@ -1442,14 +1442,31 @@ public sealed partial class CodexCliDriver
         if (changes.GetArrayLength() != 1 || paths is not [var file] ||
             file.Length is 0 or > TimelineToolOutput.MaximumPathCharacters) return null;
         var change = changes[0];
-        var operation = change.Field("kind").Text("type");
+        var kind = change.Field("kind");
+        var operation = kind.Text("type");
         var diff = change.Field("diff");
-        if (operation is not ("add" or "delete") || diff.ValueKind != JsonValueKind.String ||
+        if (operation is not ("add" or "delete" or "update") || diff.ValueKind != JsonValueKind.String ||
             JsonMarshal.GetRawUtf8Value(diff).Length > RecordedEditDiff.MaximumFileCharacters * 6 + 2) return null;
-        string? content;
-        try { content = diff.GetString(); }
+        string? content, destination = null;
+        try
+        {
+            content = diff.GetString();
+            var move = kind.Field("move_path");
+            if (move.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            {
+                if (operation != "update" || move.ValueKind != JsonValueKind.String ||
+                    JsonMarshal.GetRawUtf8Value(move).Length > TimelineToolOutput.MaximumPathCharacters * 6 + 2 ||
+                    move.GetString() is not { Length: > 0 and <= TimelineToolOutput.MaximumPathCharacters } target ||
+                    string.IsNullOrWhiteSpace(target) || target.Any(char.IsControl)) return null;
+                destination = target;
+            }
+        }
         catch (InvalidOperationException) { return null; } // malformed escaped UTF-16
         if (content is null || !RecordedEditDiff.CanDisplayWholeFile(content)) return null;
+        if (operation == "update")
+            return content.StartsWith("@@ ", StringComparison.Ordinal)
+                ? new(file, null, null, content) { Operation = ProviderNativeFileOperation.Update, MovePath = destination }
+                : null;
         return operation == "add"
             ? new(file, null, content, null) { Operation = ProviderNativeFileOperation.Add }
             : new(file, content, null, null) { Operation = ProviderNativeFileOperation.Delete };

@@ -29,6 +29,11 @@ if (only == "native-sidebar-passive-shift")
     ChatControlChecks.NativeSidebarPassiveShift();
     return 0;
 }
+if (only == "native-recorded-hunks")
+{
+    ChatControlChecks.NativeRecordedHunks();
+    return 0;
+}
 if (only == "native-recorded-file-diff")
 {
     ChatControlChecks.NativeRecordedFileDiff();

@@ -127,9 +127,10 @@ public sealed class GitReviewSnapshot
             : null;
     }
 
-    private static bool TryReadHunk(string line, out LineRange old, out LineRange @new)
+    internal static bool TryReadHunk(string line, out LineRange old, out LineRange @new)
     {
         old = @new = default;
+        if (!line.StartsWith("@@ ", StringComparison.Ordinal)) return false;
         var body = line.AsSpan(3);
         int space = body.IndexOf(' ');
         if (space < 0 || !TryReadRange(body[..space], '-', out old)) return false;
@@ -155,6 +156,6 @@ public sealed class GitReviewSnapshot
         return true;
     }
 
-    private readonly record struct LineRange(int Start, int Count);
+    internal readonly record struct LineRange(int Start, int Count);
     private sealed record SourceLocation(int? OldLine, int? NewLine, string OldFileHeader, string NewFileHeader);
 }

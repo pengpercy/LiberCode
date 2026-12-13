@@ -66,12 +66,57 @@ public sealed class RecordedEditDiff
             if (!terminated) patch.Append("\\ No newline at end of file\n");
         }
         return new(patch.ToString(), added ? count : 0, added ? 0 : count) { IsWholeFile = true };
+    }
 
-        static string Quoted(string side)
+    private static string Quoted(string side)
+    {
+        var token = GitPatchPath.Quote(side);
+        return token.StartsWith('"') ? token : '"' + token + '"';
+    }
+
+    // A completed Codex update supplies just the recorded hunk(s). Never
+    // infer another filename from their payload or count an incomplete hunk.
+    public static RecordedEditDiff? FromHunks(string workspace, string path, string? movedTo, string hunks)
+    {
+        if (!CanDisplayWholeFile(hunks) || DisplayPath(workspace, path) is not { } source ||
+            DisplayPath(workspace, movedTo ?? path) is not { } destination) return null;
+        var lines = hunks.Split('\n');
+        var end = lines.Length - (hunks.EndsWith('\n') ? 1 : 0);
+        int added = 0, removed = 0, oldEnd = 0, newEnd = 0;
+        for (var i = 0; i < end;)
         {
-            var token = GitPatchPath.Quote(side);
-            return token.StartsWith('"') ? token : '"' + token + '"';
+            if (!GitReviewSnapshot.TryReadHunk(lines[i++].TrimEnd('\r'), out var left, out var right)) return null;
+            // A zero-length side names the line preceding the insertion.
+            var oldOffset = left.Count == 0 ? left.Start : left.Start - 1;
+            var newOffset = right.Count == 0 ? right.Start : right.Start - 1;
+            if (oldOffset < oldEnd || newOffset < newEnd || oldOffset - oldEnd != newOffset - newEnd) return null;
+            oldEnd = oldOffset + left.Count;
+            newEnd = newOffset + right.Count;
+            int before = left.Count, after = right.Count, previous = added + removed;
+            var sawEnd = false;
+            while (before > 0 || after > 0)
+            {
+                if (i >= end || lines[i].Length == 0) return null;
+                var marker = lines[i++][0];
+                if (marker is not (' ' or '+' or '-')) return null;
+                if (marker != '+') before--;
+                if (marker != '-') after--;
+                if (before < 0 || after < 0) return null;
+                if (marker == '+') added++;
+                if (marker == '-') removed++;
+                if (i < end && lines[i].TrimEnd('\r') == "\\ No newline at end of file")
+                {
+                    if (marker != '+' && before > 0 || marker != '-' && after > 0) return null;
+                    sawEnd = true;
+                    i++;
+                }
+            }
+            if (added + removed == previous || sawEnd && i != end) return null;
         }
+        if (added + removed == 0) return null;
+        var oldName = Quoted("a/" + source);
+        var newName = Quoted("b/" + destination);
+        return new($"diff --git {oldName} {newName}\n--- {oldName}\n+++ {newName}\n{hunks}", added, removed);
     }
 
     private static string? DisplayPath(string workspace, string path)
