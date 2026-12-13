@@ -10,6 +10,8 @@ namespace LiberCode.ViewModels;
 
 public sealed record VisibleContentHit(string Path, int LineNumber, IReadOnlyList<FileWordRange> MatchRanges)
 {
+    public string FileMatchCount { get; init; } = "";
+    public bool HasFileMatchCount => FileMatchCount.Length > 0;
     public string Location => $"{Path}:{LineNumber}:{MatchRanges[0].Start + 1}";
 }
 
@@ -18,6 +20,8 @@ public sealed partial class MainWindowViewModel
     // Read only the current Files projection on explicit submit. Never walk the directory,
     // persist a content index, or use a displayed relative path as permission to open a file.
     private const int VisibleContentFileLimit = 64;
+    private const int VisibleContentLineLimit = 200;
+    private const int VisibleContentTargetLimit = 100;
     private const int VisibleContentByteLimit = 64 * 1024;
     private sealed record ContentOwner(WorkspaceTextCreationOwner Checkout, long Visit);
     private sealed record ContentTarget(FileTreeNode Node, byte[] Digest);
@@ -98,21 +102,34 @@ public sealed partial class MainWindowViewModel
                     var decoded = DecodeInspectorText(bytes, truncated: false);
                     if (decoded.Failure != InspectorTextFailure.None) { limited = true; continue; }
                     var lines = PreviewTextDecoder.SplitSourceLines(decoded.Text);
-                    // Match the ordinary inspector's addressable rows.
-                    if (lines.Length > 200) limited = true;
-                    ContentTarget? target = null;
-                    for (var i = 0; i < Math.Min(200, lines.Length); i++)
+                    // Count matching lines, not spans. When the click budget fills, finish
+                    // only this snapshot's addressable rows; never retain extra targets.
+                    var moreLines = lines.Length > VisibleContentLineLimit;
+                    limited |= moreLines;
+                    var matchedLines = 0;
+                    var path = node.RelativePath.Replace(Path.DirectorySeparatorChar, '/');
+                    List<VisibleContentHit> rows = [];
+                    for (var i = 0; i < Math.Min(VisibleContentLineLimit, lines.Length); i++)
                     {
                         work.Token.ThrowIfCancellationRequested();
                         var ranges = pattern is null
                             ? VisibleFileContents.FindWholeWords(lines[i], query, out var clipped)
                             : pattern.Find(lines[i], out clipped, work.Token);
                         if (ranges.Count == 0) continue;
-                        if (targets.Count == 100) return true;
+                        if (targets.Count == VisibleContentTargetLimit) return true;
                         limited |= clipped;
-                        target ??= new(node, SHA256.HashData(bytes));
-                        targets.Add(new(node.RelativePath.Replace(Path.DirectorySeparatorChar, '/'), i + 1, ranges), target);
+                        matchedLines++;
+                        if (targets.Count + rows.Count < VisibleContentTargetLimit)
+                            rows.Add(new(path, i + 1, ranges));
                     }
+                    if (rows.Count == 0) continue;
+                    rows[0] = rows[0] with
+                    {
+                        FileMatchCount = matchedLines.ToString(CultureInfo.CurrentCulture) + (moreLines ? "+" : "")
+                    };
+                    var target = new ContentTarget(node, SHA256.HashData(bytes));
+                    foreach (var row in rows) targets.Add(row, target);
+                    if (matchedLines > rows.Count) return true;
                 }
                 return limited;
             }, work.Token);

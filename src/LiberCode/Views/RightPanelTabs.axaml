@@ -529,10 +529,18 @@
                         <ScrollViewer MaxHeight="164" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding VisibleContentResults}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:VisibleContentHit">
-                                    <Button Classes="ghost visible-content-result" HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Left" Content="{Binding Location}"
-                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenVisibleContentCommand}"
-                                            CommandParameter="{Binding}" />
+                                    <StackPanel>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="6,4,6,2"
+                                              IsVisible="{Binding HasFileMatchCount}">
+                                            <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="12" />
+                                            <TextBlock Grid.Column="1" Classes="muted visible-content-count" FontSize="12"
+                                                       Text="{Binding FileMatchCount}" />
+                                        </Grid>
+                                        <Button Classes="ghost visible-content-result" HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left" Content="{Binding Location}"
+                                                Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenVisibleContentCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>

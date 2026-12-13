@@ -697,6 +697,11 @@ if (only == "native-visible-file-contents")
     ChatControlChecks.NativeVisibleFileContents();
     return 0;
 }
+if (only == "native-visible-file-counts")
+{
+    ChatControlChecks.NativeVisibleFileCounts();
+    return 0;
+}
 if (only == "native-file-tree-search-projection")
 {
     ChatControlChecks.NativeFileTreeSearchProjection();
