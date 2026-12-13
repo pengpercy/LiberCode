@@ -223,10 +223,43 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    // This is a window-local reading order, not a change to the underlying Git snapshot.
+    private bool _sourceFirstDiff;
+    public bool SourceFirstDiff
+    {
+        get => _sourceFirstDiff;
+        set
+        {
+            if (SetProperty(ref _sourceFirstDiff, value)) RefreshReviewOrder();
+        }
+    }
+
+    private enum ReviewTier { Source, Test, Generated }
+
+    private static ReviewTier TierOf(DiffFileGroupViewModel row)
+    {
+        // Snapshot output ranks with generated files, even though the hide-tests
+        // filter also treats it as mock data. "src/dist.ts" is not a dist directory.
+        if (row.ChangeKind == ChangedFileKind.Generated || row.RelativePath.EndsWith(".snap", StringComparison.Ordinal))
+            return ReviewTier.Generated;
+        var path = row.RelativePath.AsSpan();
+        int slash;
+        while ((slash = path.IndexOf('/')) >= 0)
+        {
+            if (path[..slash] is "dist" or "build" or "vendor" or "__snapshots__") return ReviewTier.Generated;
+            path = path[(slash + 1)..];
+        }
+        return IsDiffTestFile(row) ? ReviewTier.Test : ReviewTier.Source;
+    }
+
     private void RefreshReviewOrder(HashSet<DiffFileGroupViewModel>? keep = null)
     {
         if (_reviewDiffFiles is null) return;
-        var ordered = DiffReviewOrder.GroupByDirectory(InspectorDiffFiles, static row => row.RelativePath);
+        // Stable ordering preserves e.g. distinct delete/add entries under the same path.
+        IReadOnlyList<DiffFileGroupViewModel> rows = SourceFirstDiff
+            ? InspectorDiffFiles.OrderBy(TierOf).ThenBy(row => row.RelativePath, StringComparer.Ordinal).ToArray()
+            : InspectorDiffFiles;
+        var ordered = DiffReviewOrder.GroupByDirectory(rows, static row => row.RelativePath);
         MoveDiffRows(_reviewDiffFiles, ordered, keep ?? InspectorDiffFiles.ToHashSet());
     }
 

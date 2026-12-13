@@ -419,6 +419,7 @@ agent-device 路径	agent-device path
 归档搜索	Search archive
 归档长时间未活动的会话。	Archive conversations after a period of inactivity.
 当前版本 0.1.0 · 本地开发构建。	Current version 0.1.0 · Local development build.
+源码优先审阅	Review source files first
 忽略空白	Ignore whitespace
 手动	Manual
 手机	Phone

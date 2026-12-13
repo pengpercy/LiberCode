@@ -176,7 +176,7 @@
                                 </Button.Flyout>
                             </Button>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{Binding DiffTotalAddedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffAdditionTextBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DiffTotalRemovedLabel}" Classes="mono" FontSize="12" Foreground="{DynamicResource DiffDeletionTextBrush}" VerticalAlignment="Center" />
                             <Button x:Name="DiffJumpToFile" Classes="ghost tool" Width="26" Height="26"
@@ -227,6 +227,11 @@
                                     Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
+                            <ToggleButton x:Name="SourceFirstDiffToggle" Classes="ghost tool" Width="26" Height="26"
+                                          IsChecked="{Binding SourceFirstDiff, Mode=TwoWay}"
+                                          ToolTip.Tip="{local:UiString '源码优先审阅'}" AutomationProperties.Name="{local:UiString '源码优先审阅'}">
+                                <local:SymbolIcon Classes="icon" IconKey="CodeIcon" Width="14" Height="14" />
+                            </ToggleButton>
                             <ToggleButton x:Name="IgnoreDiffWhitespaceToggle" Classes="ghost tool" MinWidth="26" Height="26"
                                           IsChecked="{Binding IgnoreDiffWhitespace, Mode=TwoWay}"
                                           ToolTip.Tip="{local:UiString '忽略空白'}" AutomationProperties.Name="{local:UiString '忽略空白'}">

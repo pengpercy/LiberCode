@@ -1833,7 +1833,7 @@ a5cdb41cc6661b7e	packages/client-runtime/src/connection/supervisor.test.ts	493	g
 6faa88b00df3a362	packages/client-runtime/src/connection/supervisor.test.ts	617	gap_confirmed	-	没有同类网络监督、阻塞和网络可达性恢复。
 9cc017b6c6de9029	packages/client-runtime/src/connection/supervisor.test.ts	635	gap_confirmed	-	没有同类网络监督、阻塞和网络可达性恢复。
 906865c480dfa314	packages/client-runtime/src/device/model.test.ts	24	gap_confirmed		无 3D 设备资产请求取消与释放机制；非设备名标签。
-f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	gap_confirmed		无上游源文件优先测试和产物的排序分层。
+f807e06723d4f3af	packages/client-runtime/src/diffFileOrder.test.ts	20	partial_verified	ChatControlChecks.NativeReviewTiers	本机 Changes 提供可选源码优先排序；验证 16 个路径的源码、测试、产物分层，以及同路径删增、展开和刷新。默认顺序不变；不含上游导入拓扑。
 1a31966c4c6c092c	packages/client-runtime/src/diffFileOrder.test.ts	53	partial_verified	native-diff-order	原生相同路径添加和删除保留不同身份与显示，不验证上游树权重。
 0849a00cee862840	packages/client-runtime/src/diffFileOrder.test.ts	61	verified	ChatControlChecks.NativeReviewGroup	原生 Changes 审查顺序按首见目录聚拢，较晚出现的同目录测试文件回到源文件旁，保留原始快照顺序和行展开/定位身份。
 4b9b2add060e39fb	packages/client-runtime/src/diffFileOrder.test.ts	79	gap_confirmed		无导入图拓扑排序。
