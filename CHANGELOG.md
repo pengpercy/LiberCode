@@ -1,5 +1,87 @@
 # Changelog
 
+## 0.1.45
+
+### 中文
+
+#### 会话、侧栏与命令面板
+
+- 新增 T3 风格会话起始页，支持独立的无项目草稿，并记住最近可用的新建会话目标位置；也可在带编号的命令面板中直接创建指向特定项目的草稿。
+- 侧栏支持使用上下方向键切换会话、左右方向键浏览会话分组；输入框无选区时可按 `Cmd/Ctrl+B` 切换侧栏。忽略被动行位移引发的误点击，确认删除后自动选中同项目可见会话，并在显式路由指向仅被项目范围隐藏的会话时将其显示；仅在选中行已挂载后才执行定位，并在确认本地移除工作树后隐藏残留操作。
+- 支持折叠收到的会话消息，并在搜索命中时自动展开；新增可选隐藏成功工具活动的选项；后台窗口中完成的轮次会保留未读状态；脱离实时跟随的时间线滚动接近边界时自动预取下一页记录。
+- 支持恢复最近关闭的可用检查器面板；详情面板关闭后自动还原输入框键盘焦点；可见的归档撤销提示可接管一次 `Cmd/Ctrl+Z`。
+- 命令面板新增多项快捷能力：查找当前可见会话消息、按关联 Pull Request 查找显式关联的本地会话、逐步切换可用的推理强度档位；支持快捷键打开项目面板启动器，并将未被认领的输入退回原草稿。
+- 发送轮次时保留所属审查备注；取消未发出的「继续」不再记录失败的空轮次；已明确停止的 Codex 轮次支持在空输入框按回车恢复执行；Codex 上下文压缩统一为单一活动指示器；回复详情中格式化显示实测的 Claude 上下文 Token 数；已知侧聊链接保持在所属父会话内，主发送快捷键不再误触侧聊输入框。
+
+#### 输入框、Markdown 渲染与列表编辑
+
+- 增强 Markdown 列表与代码块编辑：有序列表按回车自动拆分并重编号，支持按父级内容列嵌套编号列表；空列表项按回车退出列表并提升嵌套项；在代码块内选中多行可按 `Tab` 缩进。
+- 改进草稿与拖放体验：拖放纯文本时插入到实际落点；拖拽文件引用时保持文件树稳定；保留终端引用在草稿中的原始位置；未发送草稿变动时自动取消进行中的附件发送；复制草稿提示词链接时仅携带可见上下文标签。
+- 细化排队与问答交互：模型选择器快捷键自动路由到当前正在编辑的排队消息；引导快捷键仅保留给队列头部条目；未提交的自定义问题回答与预设回复相互隔离。
+- 丰富聊天内容渲染与复制：支持安全渲染可交互的 Markdown `<details>` 折叠块、在正文与表格中渲染已知模型引用、为所属 Mermaid 附件提供有界流程图预览；支持将渲染后的 Markdown 表格复制为有界剪贴板 PNG；同时复制正文与代码时保留列表缩进；按已登记轮次引用解析唯一的包文件链接。
+
+#### 检查器、文件预览与查找
+
+- 检查器「文件」视图支持在可见本地文件条目中搜索全文；源码编辑器拥有独立的查找焦点与查询词；支持在渲染后的 Markdown 文件预览中直接查找，无需离开预览。
+- 增强 Markdown 文件预览：支持在不启用写入的情况下读取有界的完整 Markdown 预览；按被编辑文件相对路径解析本地图片；支持在渲染后的 Markdown（包括带缩进续行文本的任务项与受保护可编辑预览）中直接勾选任务项。
+- 源码预览装订线支持一键选中并复制完整的安全源文件；将明确的修改前后编辑展示为只读差异；按权重与最近使用时间限制代码高亮缓存占用。
+
+#### Git、变更审查与 Pull Request
+
+- 「变更」面板支持按源码优先顺序审查本地改动、按首次出现目录对审查文件分组、将跳转列表归类为紧凑目录树并支持直接跳转到指定变更文件。
+- 改进差异展示与并发稳定性：区分未知差异计数与零改动；忽略不等缩进的纯缩进差异行且不偏移源码坐标；获取独占 Git 比较锁时遇到刚释放的锁会自动重试。
+- 完善分支与 PR 审查流程：本地有未提交改动且落后上游时优先提供本地提交审查；工作区干净、领先上游且已有打开 PR 的分支提供仅推送审查；为已同步的特性分支提供离线 PR 草稿；PR 列表支持按检查通过或未知状态筛选；支持将仅含正文的已提交 PR 审查意见加入未发送草稿，以及按链接定位已加载的 PR 议题评论。
+
+#### 内置终端
+
+- 增强终端诊断与路径链接识别：仅在确认本地源码路径有效后才显示链接手型光标；避免把终端文本中的裸 IPv4 地址误判为源码文件；支持识别带引号的文件位置、Unix TypeScript/C# 编译器行列位置、不丢失行边界的嵌入式 Windows 编译器位置以及 Python traceback 源码行。
+- 改进终端快捷键与粘贴反馈：俄语键盘布局下支持用物理 `C` 键复制终端选区；纯 `Alt` + 左右方向键按词移动光标；载荷投递后若粘贴被中断会明确报告；等待请求的终端抽屉目标挂载完成后再定位。
+
+#### 设置、工作流与可靠性
+
+- 记住自定义模型 ID 的本地显示名称；当项目默认模型被隐藏时自动保持可用模型；保存项目设置时保留较新版本的不透明选项，且不再覆盖无法读取的本地项目设置。
+- 项目操作快捷键捕获遵循原生编辑键与输入法（IME）归属；编辑器对话框绑定到打开它的设备访问会话；并发编辑工作流定义时保留草稿；每个本地驱动仅扫描一次共享原生历史目录。
+
+### English
+
+#### Conversations, sidebar, and command palette
+
+- Added a T3-style conversation start page with isolated no-project drafts and memory of the last eligible new-conversation destination; create project-targeted drafts directly from the numbered command palette.
+- Navigate sidebar conversations with Up/Down arrows and conversation groups with Left/Right arrows, and toggle the sidebar with `Cmd/Ctrl+B` when composer selection is empty. Ignored accidental clicks after passive row shifts, selected a visible same-project thread after confirmed deletion, revealed explicitly routed threads hidden only by project scope, waited for mounted rows before revealing sidebar routes, and hid stale worktree actions after confirmed local removal.
+- Collapse received conversation messages and automatically reveal search matches; optionally hide successful tool activity; preserve unread state for turns completed in a background window; prefetch the next page near a detached timeline boundary.
+- Restore the most recent eligible closed inspector panel, return keyboard focus to the composer when the details pane closes, and let visible archive undo notices own one `Cmd/Ctrl+Z`.
+- Added command palette actions to search visible conversation messages, find explicitly linked local conversations by pull request, and step through available reasoning tiers; open the project panel launcher with keyboard shortcuts and return unclaimed typing to the original draft.
+- Preserved owned review comments on sent turns, canceled unsent Continue without recording a failed empty turn, resumed explicitly stopped owned Codex turns with empty Enter, unified Codex context compaction under one activity indicator, formatted measured Claude context tokens in reply details, kept known side-chat links in their parent conversation, and kept the main send shortcut out of the side-chat composer.
+
+#### Composer, Markdown rendering, and list editing
+
+- Enhanced Markdown list and code editing: split and renumber ordered list items on Enter, nest numbered items at the parent content column, exit empty list items and lift nested items on Enter, and indent selected lines inside code blocks with `Tab`.
+- Improved drafts and drag-and-drop: insert plain text at the exact drop point, keep the file tree stable while dragging file mentions, preserve terminal references at their draft positions, cancel in-flight attachment sends when the unsent draft changes, and copy draft prompt links with only visible context labels.
+- Refined queue and question handling: route model-picker shortcuts to the active queued edit, reserve the guide shortcut for the exact queued head, and keep unsubmitted custom question answers separate from preset replies.
+- Expanded chat rendering and copy support: render safe interactive Markdown `<details>` disclosures, render known model mentions in text and tables, show bounded flowchart previews for owned Mermaid attachments, copy rendered Markdown tables as bounded clipboard PNGs, preserve list indentation when copying prose and code together, and resolve unique package-file links against registered turn citations.
+
+#### Inspector, file preview, and find
+
+- Search text across visible local Files entries from the inspector, give the Files source editor its own Find focus and query, and find rendered Markdown without leaving the file preview.
+- Enhanced Markdown preview: read bounded full Markdown previews without enabling writes, resolve local Markdown images relative to the edited file, and toggle Markdown task items (including items with indented continuation text and protected editable previews) directly in rendered preview.
+- Select and copy a complete safe source file from its preview gutter, display explicit before-and-after edits as read-only diffs, and bound the code highlighting cache by weight and recency.
+
+#### Git, change review, and pull requests
+
+- Added source-first review order for local changes, grouped review files by first-seen directories, organized Changes jumps into compact directory trees, and enabled jumping directly to a changed file.
+- Improved diff accuracy and concurrency: distinguished unknown diff counts from zero changes, ignored unequal indentation-only diff lines without shifting source coordinates, and retried exclusive Git comparison locks released during acquisition.
+- Streamlined branch and PR workflows: preferred local commit review when dirty and behind upstream, offered push-only review for a clean ahead branch with an open PR, offered an offline PR draft for a synced feature branch, filtered PRs by passing or unknown checks, added body-only submitted PR review findings to the unsent draft, and revealed already loaded PR issue comments by link.
+
+#### Integrated terminal
+
+- Improved terminal diagnostic and link detection: show the link hand cursor only after confirming a valid local source path, avoid treating bare IPv4 endpoints in prose as source files, and recognize quoted file locations, Unix TypeScript/C# compiler positions, embedded Windows compiler locations without losing row boundaries, and Python traceback paths.
+- Improved terminal shortcuts and paste reporting: copy terminal selection with physical `C` on the Russian layout, move by word with pure `Alt` + horizontal arrows, report pastes interrupted after payload delivery, and wait for the requested terminal drawer target to mount.
+
+#### Settings, workflows, and reliability
+
+- Remember local display names for custom model IDs, keep a usable model when the project default is hidden, preserve newer opaque options when saving project settings, and avoid overwriting unreadable local project settings.
+- Captured project-action shortcuts with native edit-key and IME ownership, bound editor dialogs to the device visit that opened them, preserved workflow drafts across concurrent definition edits, and scanned shared native history directories only once per local driver.
+
 ## 0.1.44
 
 ### 中文
