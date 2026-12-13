@@ -1669,6 +1669,11 @@ if (only == "native-typing-history")
     ChatControlChecks.T3NativeTypingHistory();
     return 0;
 }
+if (only == "native-update-inspector-guard")
+{
+    ChatControlChecks.NativeUpdateInspectorGuard();
+    return 0;
+}
 if (only == "native-update-same-offer-notice")
 {
     ChatControlChecks.UpdateSameOfferNotice();
