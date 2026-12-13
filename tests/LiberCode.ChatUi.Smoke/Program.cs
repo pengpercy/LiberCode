@@ -637,6 +637,11 @@ if (only == "native-inspector-source-viewport")
     ChatControlChecks.NativeInspectorSourceViewport();
     return 0;
 }
+if (only == "native-linear-issue-links")
+{
+    await ChatControlChecks.NativeLinearIssueLinks();
+    return 0;
+}
 if (only == "native-package-links")
 {
     ChatControlChecks.NativePackageLinks();
