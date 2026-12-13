@@ -8,11 +8,12 @@ public sealed partial class SettingsViewModel
 {
     private const string InterfaceFontKey = "appearance.interface-font";
     private Action<string, string>? _saveInterfaceFont;
+    private bool _unavailableSavedFont;
     private string _interfaceFontDraft = "";
     private string _interfaceFontErrorText = "";
 
     internal FontFamily? InterfaceFontOverride { get; private set; }
-    public bool CanResetInterfaceFont => InterfaceFontOverride is not null;
+    public bool CanResetInterfaceFont => InterfaceFontOverride is not null || _unavailableSavedFont;
 
     public string InterfaceFontDraft
     {
@@ -31,39 +32,54 @@ public sealed partial class SettingsViewModel
     internal void BindInterfaceFont(Func<string, string?> read, Action<string, string> write)
     {
         _saveInterfaceFont = write;
-        InterfaceFontOverride = InstalledFamily(read(InterfaceFontKey)?.Trim() ?? "");
-        InterfaceFontDraft = InterfaceFontOverride?.Name ?? "";
+        var saved = read(InterfaceFontKey)?.Trim() ?? "";
+        InterfaceFontOverride = InstalledFamily(saved);
+        // A font can disappear between launches. Keep the setting editable, never apply it to a window.
+        _unavailableSavedFont = InterfaceFontOverride is null && IsFamilyName(saved);
+        InterfaceFontDraft = InterfaceFontOverride?.Name ?? (_unavailableSavedFont ? saved : "");
+        if (_unavailableSavedFont) InterfaceFontErrorText = UiText.T("本机无法使用此字体。");
     }
 
     private static bool IsFamilyName(string value) =>
         value.Length is > 0 and <= 128 && !value.Any(char.IsControl) &&
         value.IndexOfAny([':', '#', ',', '/', '\\']) < 0;
 
-    internal static string[] InstalledInterfaceFonts() =>
-        FontManager.Current.SystemFonts.Select(font => font.Name)
+    // Avalonia also enumerates failed system font lookups. Probe the collection directly:
+    // FontManager may silently resolve an unkeyed name to the application default instead.
+    private static bool CanRenderInterfaceFont(string name) =>
+        FontManager.Current.SystemFonts.TryGetGlyphTypeface(name, FontStyle.Normal,
+            FontWeight.Normal, FontStretch.Normal, out _);
+
+    internal static string[] InstalledInterfaceFonts()
+    {
+        // Probing a name can add aliases to SystemFonts. Snapshot before any lookups.
+        var names = FontManager.Current.SystemFonts.Select(font => font.Name)
             .Where(name => IsFamilyName(name) && name.Trim() == name)
-            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return names.Where(CanRenderInterfaceFont)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
     private static FontFamily? InstalledFamily(string value)
     {
         // Never construct a FontFamily from free text (resource paths, URIs, fallback lists).
         if (!IsFamilyName(value)) return null;
         return FontManager.Current.SystemFonts.FirstOrDefault(font =>
-            string.Equals(font.Name, value, StringComparison.OrdinalIgnoreCase));
+            string.Equals(font.Name, value, StringComparison.OrdinalIgnoreCase) && CanRenderInterfaceFont(font.Name));
     }
 
     internal void CommitInterfaceFont(bool finishEditing)
     {
         var name = InterfaceFontDraft.Trim();
         var previous = InterfaceFontOverride?.Name ?? "";
-        var next = string.Equals(name, previous, StringComparison.OrdinalIgnoreCase) ? InterfaceFontOverride : InstalledFamily(name);
+        var next = InstalledFamily(name);
         if (name.Length > 0 && next is null)
         {
-            InterfaceFontErrorText = UiText.T("本机未安装此字体。");
+            InterfaceFontErrorText = UiText.T("本机无法使用此字体。");
             return;
         }
         var canonical = next?.Name ?? "";
-        if (canonical != previous)
+        if (canonical != previous || _unavailableSavedFont)
         {
             try { _saveInterfaceFont?.Invoke(InterfaceFontKey, canonical); }
             catch (DbException)
@@ -71,6 +87,7 @@ public sealed partial class SettingsViewModel
                 InterfaceFontErrorText = UiText.T("未能保存界面字体。请重试。");
                 return;
             }
+            _unavailableSavedFont = false;
             InterfaceFontOverride = next;
             OnPropertyChanged(nameof(InterfaceFontOverride));
             OnPropertyChanged(nameof(CanResetInterfaceFont));

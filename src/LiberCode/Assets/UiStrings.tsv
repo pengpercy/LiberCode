@@ -2321,7 +2321,7 @@ Mermaid 图表	Mermaid diagram
 界面字体	Interface font family
 默认界面字体	Default interface font
 输入本机已安装的字体名称。代码和终端字体不变。	Enter an installed font family. Code and terminal fonts stay unchanged.
-本机未安装此字体。	This font is not installed on this device.
+本机无法使用此字体。	This font is unavailable on this device.
 未能保存界面字体。请重试。	Could not save the interface font. Try again.
 恢复默认界面字体	Reset interface font to default
 选择本机字体	Choose an installed font

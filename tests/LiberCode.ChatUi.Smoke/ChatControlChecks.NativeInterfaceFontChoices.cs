@@ -22,6 +22,8 @@ internal static partial class ChatControlChecks
         {
             var file = Path.Combine(directory.FullName, "desktop.db");
             using var database = new SqliteOrchestrationEngine(file);
+            database.WriteSetting("providers.enableUpdateChecks", "false");
+            var missing = CacheUnavailableInterfaceFont();
             using var observer = SqliteOrchestrationEngine.OpenCurrentSchema(file);
             var workspace = new MainWindowViewModel(database);
             typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -45,6 +47,8 @@ internal static partial class ChatControlChecks
                 var families = FontManager.Current.SystemFonts.Select(x => x.Name)
                     .Where(x => x.Length is > 0 and <= 128 && !x.Any(char.IsControl) && x.Trim() == x &&
                         x.IndexOfAny([':', '#', ',', '/', '\\']) < 0)
+                    .Where(x => FontManager.Current.SystemFonts.TryGetGlyphTypeface(x, FontStyle.Normal,
+                        FontWeight.Normal, FontStretch.Normal, out _))
                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
                 var face = families.First(x => x != original.Name && x.Length > 3 &&
                     !families.Any(y => y != x && y.Contains(x, StringComparison.OrdinalIgnoreCase)));
@@ -69,8 +73,11 @@ internal static partial class ChatControlChecks
                 var search = panel.Children.OfType<TextBox>().Single();
                 var list = panel.Children.OfType<ListBox>().Single();
                 string[] Rows() => list.Items.Cast<string>().ToArray();
-                Require(menu.IsOpen && search.IsFocused && Rows().SequenceEqual(families),
-                    "the compact popup offers each valid installed family once in name order");
+                Require(menu.IsOpen && search.IsFocused, "opening the popup focuses the search field");
+                Require(missing is null || !Rows().Contains(missing),
+                    "an unresolved system font cache entry must not be offered for selection");
+                Require(Rows().SequenceEqual(families),
+                    "the popup offers each usable installed family once in name order");
                 Filter("avares://LiberCode/Assets#Inter");
                 Require(Rows().Length == 0 && !workspace.Settings.HasInterfaceFontError, "search is not a font resource input");
                 Filter(face[1..].ToLowerInvariant());
