@@ -909,6 +909,7 @@ OpenCode 会显示服务器提交的工具审批。工具和自动许可范围�
 默认模型	Default model
 使用默认设置	Use default
 工作区	Workspace
+此项目没有可用的 Git 仓库，无法创建独立工作树。请选择当前检出。	No Git repository is available for a worktree in this project. Choose Current checkout.
 当前检出	Current checkout
 独立工作树	Separate worktree
 项目操作	Project actions

@@ -550,7 +550,8 @@ public sealed partial class MainWindowViewModel
         finally { _restoringNewThreadDraft = previous; }
     }
 
-    public bool CanCreateThread => !_creatingThread && NewThreadProject is { } project && NewThreadProvider is { } provider &&
+    public bool CanCreateThread => !_creatingThread && NewThreadWorktreeOptions?.WorktreeBlocked != true &&
+        NewThreadProject is { } project && NewThreadProvider is { } provider &&
         !project.Configuration.IsProviderDisabled(provider.InstanceId) && HasUsablePickerModels(provider);
     public IEnumerable<ProviderInstanceInfo> SessionProviders => ProvidersForProject(CurrentProject).Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
@@ -756,7 +757,10 @@ public sealed partial class MainWindowViewModel
     private void DisplayProjectDraft(ProjectOption project)
     {
         var previous = ComposerContextId;
-        DraftProject = project;
+        // Visiting a thread retains DraftProject, so returning to that same draft
+        // does not fire OnDraftProjectChanged. Recheck cached eligibility here too.
+        if (ReferenceEquals(DraftProject, project)) ShowComposerWorktreeOptions(project);
+        else DraftProject = project;
         if (ActiveThread is not null)
             ActiveThread = null;
         else if (previous != ComposerContextId)
@@ -887,6 +891,7 @@ public sealed partial class MainWindowViewModel
         var projectSnapshot = new ProjectOption(project.Id, project.Name, project.Device, project.Location,
             project.CustomIcon, projectConfiguration);
         FlushNewThreadDraft();
+        if (NewThreadWorktreeOptions?.WorktreeBlocked == true) return;
         var draftText = NewThreadPrompt;
         var draftRevision = _shownNewThreadDraftRevision;
         var title = TitleFromPrompt(draftText.Trim());

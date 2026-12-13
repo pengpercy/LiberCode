@@ -35,7 +35,11 @@ public sealed partial class MainWindowViewModel
     }
 
     partial void OnNewThreadPromptChanged(string value) => QueueNewThreadDraft();
-    partial void OnNewThreadBranchChanged(string? value) => QueueNewThreadDraft();
+    partial void OnNewThreadBranchChanged(string? value)
+    {
+        if (!_restoringNewThreadDraft) NewThreadWorktreeOptions?.SetBranchRequest(value is not null);
+        QueueNewThreadDraft();
+    }
 
     partial void OnNewThreadProviderChanged(ProviderInstanceInfo? value)
     {
@@ -47,13 +51,22 @@ public sealed partial class MainWindowViewModel
     {
         if (oldValue is not null) oldValue.PropertyChanged -= OnNewThreadOptionsChanged;
         if (newValue is not null) newValue.PropertyChanged += OnNewThreadOptionsChanged;
+        OnPropertyChanged(nameof(CanCreateThread));
     }
 
     private void OnNewThreadOptionsChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (ReferenceEquals(sender, NewThreadWorktreeOptions) &&
-            args.PropertyName is nameof(WorktreeDraftOptions.WorkspaceMode) or nameof(WorktreeDraftOptions.BaseBranch) or nameof(WorktreeDraftOptions.RepositoryOverride))
-            QueueNewThreadDraft();
+        if (!ReferenceEquals(sender, NewThreadWorktreeOptions)) return;
+        if (args.PropertyName == nameof(WorktreeDraftOptions.WorktreeBlocked)) OnPropertyChanged(nameof(CanCreateThread));
+        if (args.PropertyName == nameof(WorktreeDraftOptions.WorkspaceMode) &&
+            sender is WorktreeDraftOptions { WorkspaceMode.Value: "local" } options && NewThreadBranch is { } branch)
+        {
+            // Current checkout supersedes a sidebar request, but retain its base in the draft.
+            options.RestoreBaseBranch(branch, null);
+            NewThreadBranch = null;
+        }
+        if (args.PropertyName is nameof(WorktreeDraftOptions.WorkspaceMode) or nameof(WorktreeDraftOptions.BaseBranch) or
+            nameof(WorktreeDraftOptions.RepositoryOverride)) QueueNewThreadDraft();
     }
 
     private void QueueNewThreadDraft(bool useSavedModel = true)
@@ -172,8 +185,10 @@ public sealed partial class MainWindowViewModel
             NewThreadBranch = preferences?.SidebarBranch == true ? branch : null;
             if (options is not null && preferences is not null)
             {
-                options.WorkspaceMode = options.WorkspaceModes.First(mode =>
-                    mode.Value == (preferences.WorkspaceOverride is { } worktree ? worktree ? "worktree" : "local" : null));
+                if (NewThreadBranch is not null) options.SetBranchRequest(true);
+                else if (preferences.WorkspaceOverride == true) options.SelectWorktree();
+                else options.WorkspaceMode = options.WorkspaceModes.First(mode =>
+                    mode.Value == (preferences.WorkspaceOverride == false ? "local" : null));
                 options.RestoreBaseBranch(preferences.SidebarBranch ? "" : branch,
                     preferences.SidebarBranch ? null : preferences.SelectedBaseReference);
             }
