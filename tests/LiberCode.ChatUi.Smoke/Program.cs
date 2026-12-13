@@ -2011,6 +2011,11 @@ if (only is "inspector-sidebar-latest" or "inspector-sidebar-conflict" or "inspe
         paletteNavigation: only == "inspector-palette-latest");
     return 0;
 }
+if (only == "native-inspector-window-close")
+{
+    ChatControlChecks.NativeInspectorWindowClose();
+    return 0;
+}
 if (only == "inspector-thread-navigation-flush")
 {
     ChatControlChecks.InspectorExistingTextSave(threadNavigationFlush: true);

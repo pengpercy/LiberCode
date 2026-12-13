@@ -54,6 +54,7 @@ public partial class MainWindow : Window
     private SettingsWindow? _settingsWindow;
     private WorkspaceCommandPalette? _commandPalette;
     private MainWindowViewModel? _workspace;
+    private object? _pendingInspectorClose;
     private TaskCompletionSource<bool>? _conversationDeletion;
     private Control? _conversationDeletionInvoker;
     private const double LeftMinimum = 208;
@@ -158,8 +159,10 @@ public partial class MainWindow : Window
             if (_workspace is not null)
                 UpdatePaneLayout(_workspace);
         };
+        Closing += FlushInspectorOnWindowClosing;
         Closed += (_, _) =>
         {
+            _pendingInspectorClose = null;
             CancelManualDrawerFocus();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
@@ -167,6 +170,35 @@ public partial class MainWindow : Window
             _commandPalette?.Close();
             CompleteConversationDeletion(false);
         };
+    }
+
+    private async void FlushInspectorOnWindowClosing(object? sender, WindowClosingEventArgs args)
+    {
+        if (args.Cancel || args.CloseReason is not (WindowCloseReason.WindowClosing or WindowCloseReason.Undefined))
+            return;
+        if (_pendingInspectorClose is not null)
+        {
+            args.Cancel = true;
+            return;
+        }
+        if (_workspace is not { NeedsInspectorCloseFlush: true } workspace) return;
+
+        // Exit cancels the editor's lifetime. Keep this window alive until its
+        // normal close request has either saved the newest draft or failed.
+        args.Cancel = true;
+        var request = _pendingInspectorClose = new object();
+        try
+        {
+            if (!await workspace.FlushInspectorForWindowCloseAsync() ||
+                _pendingInspectorClose != request || _workspace != workspace || !IsVisible) return;
+            _pendingInspectorClose = null;
+            Close(); // Re-enter ordinary Closing with no pending edit, not a forced shutdown.
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            if (_pendingInspectorClose == request) _pendingInspectorClose = null;
+        }
     }
 
     internal static void ApplyDesktopChrome(Window window, double titleBarHeight = 40)
@@ -209,6 +241,7 @@ public partial class MainWindow : Window
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            _pendingInspectorClose = null;
             _archiveUndoOwnsEditor = false;
             _heldArchiveUndo = null;
             FinishConversationTitleRename(commit: false, focusHeader: false);

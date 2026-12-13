@@ -322,6 +322,36 @@ public sealed partial class MainWindowViewModel
                 : "";
     }
 
+    internal bool NeedsInspectorCloseFlush => IsInspectorTextEditing &&
+        (IsSavingInspectorText || _inspectorEditSnapshot is { } snapshot && InspectorTextDraft != snapshot.Text);
+
+    internal async Task<bool> FlushInspectorForWindowCloseAsync()
+    {
+        if (IsOrchestrationClosing || ActiveInspectorFile is not { } file || _inspectorEditKey is not { } key ||
+            CaptureInspectorEditKey() != key || _inspectorEditCancellation is not { } editor) return false;
+        var visit = ComposerDraftVisit;
+        var navigation = _inspectorOpenFileRequest;
+        var selection = _threadSelectionRequest;
+        bool OwnsClose() => !IsOrchestrationClosing && ComposerDraftVisit == visit &&
+            navigation == _inspectorOpenFileRequest && selection == _threadSelectionRequest &&
+            ReferenceEquals(file, ActiveInspectorFile) && CaptureInspectorEditKey() == key &&
+            (_inspectorEditCancellation is null || _inspectorEditCancellation == editor);
+
+        if (IsSavingInspectorText)
+        {
+            // Join an earlier write without automatically retrying a failed save.
+            if (_inspectorTextSaveCompletion is not { } pending) return false;
+            var before = _inspectorEditSnapshot;
+            await pending.Task;
+            if (!OwnsClose() || IsInspectorTextEditing && ReferenceEquals(before, _inspectorEditSnapshot)) return false;
+        }
+
+        if (!await FlushInspectorTextBeforeCloseAsync(file)) return false;
+        // A synchronous writer must still unwind the original Closing event first.
+        await Task.Yield();
+        return OwnsClose() && !NeedsInspectorCloseFlush;
+    }
+
     private async Task<bool> FlushInspectorTextBeforeCloseAsync(InlineFileReference file)
     {
         if (!IsInspectorTextEditing || ActiveInspectorFile?.FullPath != file.FullPath)
