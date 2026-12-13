@@ -295,30 +295,16 @@ public sealed partial class MainWindowViewModel
         get
         {
             if (!HasPullRequestFilter) return InspectorRecentPullRequests;
-            // This is a projection of the current ranked list, never a host search.
-            var terms = FoldPrQuery(PullRequestQuery ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            return InspectorRecentPullRequests.Where(row =>
-            {
-                if (OnlyPassingOrUnknownChecks && !PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model))
-                    return false;
-                if (terms.Length == 0) return true;
-                // The display fallback for a missing author is not a login.
-                var text = FoldPrQuery($"{row.NumberLabel} {row.Title} {row.Repository} {row.HeadRefName} {row.Model.Author}");
-                return terms.All(term => text.Contains(term, StringComparison.Ordinal));
-            }).ToArray();
+            var query = new PullRequestListQuery(PullRequestQuery);
+            var visible = InspectorRecentPullRequests.Where(row =>
+                (!OnlyPassingOrUnknownChecks || PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model)) &&
+                query.Matches(row.Model));
+            return query.RankMatches(visible, row => row.Model);
         }
     }
 
     public bool NoMatchingPullRequests => HasPullRequestFilter && InspectorRecentPullRequests.Count > 0 &&
         VisibleInspectorPullRequests.Count == 0;
-
-    private static string FoldPrQuery(string value)
-    {
-        var folded = value.Replace('\u0130', 'i').ToLowerInvariant().Replace("i\u0307", "i", StringComparison.Ordinal)
-            .Replace('ς', 'σ');
-        try { return folded.Normalize(); }
-        catch (ArgumentException) { return folded; } // Text edits can temporarily split a surrogate pair.
-    }
 
     private bool _showingOfflinePullRequestList;
     private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
