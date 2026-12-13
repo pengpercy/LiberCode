@@ -2,7 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -300,19 +299,18 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     private async void CopySelection()
     {
+        if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } owner) return;
         if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && SelectionListMarker is null)
         {
+            if (!CanCopy) return;
+            WindowClipboardWrites.For(owner).NotifyStart();
             Copy();
             return;
         }
 
         var text = SelectionOwner?.CopyBlockSelection() ?? CopyText();
-        if (text.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        try { await clipboard.SetTextAsync(text); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Runtime.InteropServices.ExternalException)
-        {
-            System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection: {0}", ex.Message);
-        }
+        if (text.Length > 0 && !await WindowClipboardWrites.TryCopyTextAsync(owner, clipboard, text))
+            System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
     }
 
     protected override void RenderTextLayout(DrawingContext context, Point origin)

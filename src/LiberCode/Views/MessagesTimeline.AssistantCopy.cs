@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Avalonia.Controls;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiberCode.Controls;
@@ -39,9 +38,10 @@ public partial class MessagesTimeline
 
             // Initiate the user-requested write before the first await. After
             // asynchronous platform completion, only the same live row gets feedback.
-            await clipboard.SetTextAsync(text);
+            var copied = await WindowClipboardWrites.TryCopyTextAsync(top, clipboard, text);
             if (!StillCurrent()) return;
-            workspace.ReportResponseCopyResult(successful: true);
+            workspace.ReportResponseCopyResult(successful: copied);
+            if (!copied) return;
             icon.IconKey = "CheckIcon";
             DispatcherTimer.RunOnce(() => icon.IconKey = "CopyMessageIcon", TimeSpan.FromSeconds(1.2));
         }

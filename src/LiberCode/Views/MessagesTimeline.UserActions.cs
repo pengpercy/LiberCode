@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Avalonia.Controls;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using LiberCode.Controls;
@@ -24,17 +23,20 @@ public partial class MessagesTimeline
         if (icon.IconKey == "CheckIcon") return;
         var value = link ? turn.GetUserPromptLink() : turn.Record.UserMessage;
         if (value is null || !_copyingResponses.Add(button)) return;
+        var top = TopLevel.GetTopLevel(this);
         try
         {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+            if (!StillCurrent()) return;
+            if (top?.Clipboard is not { } clipboard)
             {
                 if (StillCurrent()) workspace.ReportResponseCopyResult(successful: false);
                 return;
             }
             // Clipboard only. In particular, do not navigate to or fetch the URL.
-            await clipboard.SetTextAsync(value);
+            var copied = await WindowClipboardWrites.TryCopyTextAsync(top, clipboard, value);
             if (!StillCurrent()) return;
-            workspace.ReportResponseCopyResult(successful: true);
+            workspace.ReportResponseCopyResult(successful: copied);
+            if (!copied) return;
             icon.IconKey = "CheckIcon";
             DispatcherTimer.RunOnce(() => icon.IconKey = link ? "LinkIcon" : "CopyMessageIcon", TimeSpan.FromSeconds(1.2));
         }
@@ -50,6 +52,8 @@ public partial class MessagesTimeline
         }
 
         bool StillCurrent() => ReferenceEquals(workspace, _workspace) &&
-            workspace.ActiveThread?.ThreadId == thread.ThreadId && ReferenceEquals(button.DataContext, turn);
+            workspace.ActiveThread?.ThreadId == thread.ThreadId && workspace.ActiveTurns.Contains(turn) &&
+            ReferenceEquals(button.DataContext, turn) && button.IsEffectivelyVisible &&
+            top is not null && ReferenceEquals(TopLevel.GetTopLevel(button), top);
     }
 }
