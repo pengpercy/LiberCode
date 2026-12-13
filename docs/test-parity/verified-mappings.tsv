@@ -5057,7 +5057,7 @@ bd1d4fc21465ef43	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts
 6494dbddaf7cc786	apps/mobile/src/features/review/nativeReviewDiffAdapter.test.ts	221	gap_confirmed	-	No large-file-preserving eager word diff budget.
 7376893988d63c59	apps/web/src/components/diffs/DiffFileLoadingBoundary.browser.test.tsx	32	gap_confirmed	-	No per-file intersection-triggered loading once across parent redraw.
 89e7bea46697ccd6	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	21	partial_verified	native-diff-file-jump	原生 Changes 按完整路径定位已加载的目标文件，不改变折叠状态、不写 Git。未覆盖浏览器展开后跨侧精确范围定位。
-916e8aafc1aeba9a	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	38	gap_confirmed	-	No deferred file-ID reveal registration.
+916e8aafc1aeba9a	apps/web/src/components/diffs/useCodeViewFileReveal.test.ts	38	verified	native-deferred-diff-reveal; native-diff-file-jump; native-diff-reading-position; native-diff-refresh; native-diff-cancel-on-hide	真实工作步骤在 Changes 尚未挂载时请求文件定位，初次无目标不滚动；同工作区真实对应文件出现后按完整路径一次性对齐行头。深浅主题验证同名文件、下一次显式请求和用户手动滚动不被抢占。此行仅为文件起始位置，不覆盖补丁行段或浏览器实现。
 d0d32898962e2379	apps/web/src/components/files/officeArchive.test.ts	55	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
 3924040d8d3ef748	apps/web/src/components/files/officeArchive.test.ts	85	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.
 2e1b3da306b5b839	apps/web/src/components/files/officeArchive.test.ts	100	gap_confirmed	-	Native supported alternate office formats only, no T3 OOXML preview preparer and exact archive metadata projection.

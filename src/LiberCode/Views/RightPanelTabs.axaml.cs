@@ -25,6 +25,7 @@ public partial class RightPanelTabs : UserControl
     {
         InitializeComponent();
         WireDiffBasePicker();
+        WireDiffReadingInput();
         WireInspectorSourceViewport();
         WireReadOnlyMarkdown();
         DetachedFromVisualTree += (_, _) => ClearGitLabDescription();
@@ -149,6 +150,9 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(MainWindowViewModel.DeferredDiffPath))
+            InspectorDiffScroll.InvalidateArrange();
+
         if (args.PropertyName is nameof(MainWindowViewModel.GitLabRows) or nameof(MainWindowViewModel.HasGitLabConsent)
             or nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject)
             or nameof(MainWindowViewModel.IsRightPanelOpen) or nameof(MainWindowViewModel.ActiveRightPanelTab))

@@ -18,6 +18,26 @@ public sealed partial class MainWindowViewModel
     internal bool HasCurrentDiffReadingRows =>
         !IsDiffLoading && InspectorDiffFiles.Count != 0 && (IsStaticPreview || _diffRowsRequest == _workspaceRequest);
 
+    private sealed record DiffReveal(DiffReadingScope Scope, long Visit, int Navigation, int Request, string Path);
+    private DiffReveal? _deferredDiffReveal;
+
+    // Survive an unmounted inspector and the tracked-only projection, but never
+    // cross a newer navigation, refresh, comparison base or conversation visit.
+    private DiffReveal? CurrentDeferredDiffReveal => _deferredDiffReveal is { } pending &&
+        pending.Request == _workspaceRequest && pending.Navigation == _inspectorOpenFileRequest &&
+        pending.Visit == ComposerDraftVisit && pending.Scope == CurrentDiffReadingScope &&
+        !IsOrchestrationClosing && !IsImportedPreview ? pending : null;
+
+    internal string? DeferredDiffPath => CurrentDeferredDiffReveal is { } pending &&
+        DiffEntryStillCurrent() && !IsDiffLoading ? pending.Path : null;
+
+    internal bool CancelDeferredDiffReveal()
+    {
+        var owned = CurrentDeferredDiffReveal is not null;
+        _deferredDiffReveal = null;
+        return owned;
+    }
+
     internal DiffReadingPosition GetDiffReadingPosition(DiffReadingScope scope) => _diffReadingPositions.GetValueOrDefault(scope);
 
     internal void SetDiffReadingPosition(DiffReadingScope scope, double offset, DiffReadingAnchor? anchor)
