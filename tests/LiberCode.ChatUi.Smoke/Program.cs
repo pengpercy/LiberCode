@@ -472,6 +472,11 @@ if (only == "native-drawer-keybindings")
     ChatControlChecks.NativeDrawerKeybindings();
     return 0;
 }
+if (only == "native-drawer-entry")
+{
+    ChatControlChecks.NativeDrawerEntry();
+    return 0;
+}
 if (only == "native-drawer-target")
 {
     ChatControlChecks.NativeDrawerTarget();

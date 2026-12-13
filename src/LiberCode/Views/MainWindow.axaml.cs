@@ -112,9 +112,16 @@ public partial class MainWindow : Window
             Grid.SetRow(SidebarDivider, 1);
             Grid.SetRowSpan(SidebarDivider, 2);
         }
+        // Retire the old intent before a shortcut can begin a new selection.
+        AddHandler(KeyDownEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
         // IME commits and text input need not be preceded by a key press.
-        AddHandler(TextInputEvent, (_, _) => _archiveUndoOwnsEditor = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(TextInputEvent, (_, _) =>
+        {
+            _archiveUndoOwnsEditor = false;
+            _workspace?.DismissDrawerEntry();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
@@ -124,6 +131,7 @@ public partial class MainWindow : Window
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
+            _workspace?.DismissDrawerEntry();
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
             _heldDrawerKeys.Clear();
@@ -188,6 +196,8 @@ public partial class MainWindow : Window
         if (_workspace is not null)
         {
             _workspace.SetConversationWindowActive(null);
+            _workspace.DismissDrawerEntry();
+            _workspace.DrawerVisitLeaving -= RememberOpenDrawer;
             _workspace.PropertyChanged -= WorkspaceChanged;
             _workspace.Settings.PropertyChanged -= SettingsChanged;
             CancelManualDrawerFocus();
@@ -212,6 +222,7 @@ public partial class MainWindow : Window
         if (workspace is null)
             return;
 
+        workspace.DrawerVisitLeaving += RememberOpenDrawer;
         workspace.PropertyChanged += WorkspaceChanged;
         workspace.Settings.PropertyChanged += SettingsChanged;
         workspace.DrawerFocusRequested += RequestManualDrawerFocus;
@@ -279,6 +290,10 @@ public partial class MainWindow : Window
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveTerminal) or nameof(MainWindowViewModel.IsTerminalOpen)
             or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
             CancelManualDrawerFocus();
+        if (args.PropertyName is nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
+            or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsRightPanelMaximized)
+            or nameof(MainWindowViewModel.HasProviderQuestion) or nameof(MainWindowViewModel.HasPendingPreviewAction))
+            workspace.DismissDrawerEntry();
 
         switch (args.PropertyName)
         {

@@ -799,6 +799,13 @@ public sealed partial class MainWindowViewModel
     private int _threadSelectionRequest;
     private (int Request, InlineFileReference File, Task<bool> Completion)? _threadSelectionFlush;
 
+    // Selection already acquires this request before awaiting the inspector
+    // save. A newer input intent retires only its optional open-drawer focus,
+    // not the save, navigation itself, or an explicitly remembered terminal.
+    private int _dismissedDrawerEntry;
+    internal void DismissDrawerEntry() => _dismissedDrawerEntry = _threadSelectionRequest;
+    internal int? DrawerEntryRequest => _dismissedDrawerEntry == _threadSelectionRequest ? null : _threadSelectionRequest;
+
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task SelectThreadAsync(ThreadRecord? thread) => SelectThreadAfterDraftAsync(thread, fromSidebar: false);
 
@@ -809,7 +816,7 @@ public sealed partial class MainWindowViewModel
         if (thread is null) return Task.FromResult(false);
         return SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == thread.ThreadId, () =>
         {
-            SelectThread(thread, fromSidebar);
+            SelectThread(thread, fromSidebar, explicitEntry: true);
             RememberLocalStartProject(CurrentProject);
             return true;
         });
@@ -850,8 +857,22 @@ public sealed partial class MainWindowViewModel
     }
 
     internal event Action<string>? SidebarRouteRevealRequested;
+    internal event Action? DrawerVisitLeaving;
 
-    private void SelectThread(ThreadRecord thread, bool fromSidebar = false)
+    // Only a committed user selection may request drawer focus. Hydration,
+    // passive snapshots, automatic navigation and repeated selections may not.
+    internal (string ThreadId, int Request)? ExplicitDrawerEntry { get; private set; }
+
+    internal bool CanEnterLocalDrawer(TerminalTab tab) =>
+        IsTerminalOpen && !IsRightPanelMaximized && !(IsRightPanelOpen && IsInspectorTerminal) &&
+        !IsOrchestrationClosing && !IsSettingsOpen && !IsOverlayOpen && !IsModelPickerOpen &&
+        !HasProviderQuestion && !HasPendingPreviewAction && !IsThreadFindOpen &&
+        ActiveThread is { IsSettled: false, LocalSideChatParentId: null, ImportedConversation: null } thread &&
+        IsAvailableLocalThread(thread) && ReferenceEquals(ActiveTerminal, tab) && Terminals.Contains(tab) &&
+        tab is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: { Host: null } route } &&
+        route.ThreadId == thread.ThreadId && CanFocusInspectorTerminal(tab);
+
+    private void SelectThread(ThreadRecord thread, bool fromSidebar = false, bool explicitEntry = false)
     {
         if (_pendingBackgroundVisit == thread.ThreadId) _pendingBackgroundVisit = null;
         _unreadThreads.Remove(thread.ThreadId);
@@ -861,13 +882,20 @@ public sealed partial class MainWindowViewModel
         if (current is null)
             Threads.Add(thread);
         var wasSelectingSidebarRow = _selectingSidebarRow;
+        var previousEntry = ExplicitDrawerEntry;
+        ExplicitDrawerEntry = explicitEntry && !sameThread && current is not null && DrawerEntryRequest is { } request
+            ? (thread.ThreadId, request) : null;
         _selectingSidebarRow = fromSidebar && current is not null;
         try
         {
             ActiveThread = current ?? thread;
             if (sameThread) RefreshSidebarAfterSelection();
         }
-        finally { _selectingSidebarRow = wasSelectingSidebarRow; }
+        finally
+        {
+            _selectingSidebarRow = wasSelectingSidebarRow;
+            ExplicitDrawerEntry = previousEntry;
+        }
         CloseOverlay();
         if (!fromSidebar && !sameThread && ActiveThread?.ThreadId == thread.ThreadId)
         {

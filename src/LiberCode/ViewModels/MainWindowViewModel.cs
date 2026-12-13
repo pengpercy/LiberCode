@@ -297,6 +297,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     partial void OnActiveThreadChanging(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
         _deferredTimelineThreadId = null;
+        if (oldValue is not null && oldValue.ThreadId != newValue?.ThreadId)
+            DrawerVisitLeaving?.Invoke();
         if (_selectingSidebarRow && !IsSearchingThreads && newValue is { Turns.Count: > 0 } &&
             oldValue?.ThreadId != newValue.ThreadId)
             SidebarConversationOpening?.Invoke(newValue.ThreadId);
