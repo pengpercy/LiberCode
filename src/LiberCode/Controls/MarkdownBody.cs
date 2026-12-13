@@ -847,11 +847,7 @@ public sealed partial class MarkdownBody : ContentControl
                 AutomationProperties.SetName(box, item.Blocks[0].Text);
                 if (!ReadOnlyLocalTasks && EditLocalTask is { } edit)
                 {
-                    box.Click += (_, _) =>
-                    {
-                        if (!box.IsEffectivelyVisible || !box.IsEffectivelyEnabled || box.IsChecked is not { } done ||
-                            !edit(sourceRow, done)) box.IsChecked = checkedState;
-                    };
+                    BindLocalTask(box, edit, sourceRow, checkedState, lines[sourceRow], item, index);
                 }
                 row.Children.Add(box);
             }

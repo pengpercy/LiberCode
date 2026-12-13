@@ -2171,6 +2171,11 @@ if (only == "native-markdown-task-continuation")
     ChatControlChecks.NativeMarkdownTaskSave(continuation: true);
     return 0;
 }
+if (only == "native-markdown-task-rebind")
+{
+    ChatControlChecks.NativeMarkdownTaskRebind();
+    return 0;
+}
 if (only == "native-markdown-task-save")
 {
     ChatControlChecks.NativeMarkdownTaskSave();

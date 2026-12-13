@@ -74,13 +74,23 @@ public sealed partial class MainWindowViewModel
         };
     }
 
+    // An accepted save replaces the file atomically within this visit. A different
+    // file discovered by an explicit Reload starts a new control lifetime instead.
+    private long _taskFileGeneration;
+    internal (CancellationToken Visit, long File)? InspectorTaskScope =>
+        _inspectorEditCancellation is { IsCancellationRequested: false } visit &&
+        CanPreviewInspectorMarkdown && IsFilesTab && !IsInspectorTextWriteLocked &&
+        !IsSavingInspectorText && !IsOrchestrationClosing && CaptureInspectorEditKey() == _inspectorEditKey
+            ? (visit.Token, _taskFileGeneration) : null;
+
     internal Func<int, bool, bool> CaptureInspectorTaskEdit()
     {
         var visit = _inspectorEditCancellation;
+        var file = _taskFileGeneration;
         var revision = _inspectorTextInputRevision;
         return (row, done) =>
         {
-            if (visit is null || visit != _inspectorEditCancellation || visit.IsCancellationRequested ||
+            if (file != _taskFileGeneration || visit is null || visit != _inspectorEditCancellation || visit.IsCancellationRequested ||
                 revision != _inspectorTextInputRevision || !CanPreviewInspectorMarkdown || IsInspectorTextWriteLocked ||
                 !IsFilesTab || CaptureInspectorEditKey() != _inspectorEditKey ||
                 TranscriptMarkdown.SetRenderedTask(InspectorTextDraft, row, done) is not { } edited)

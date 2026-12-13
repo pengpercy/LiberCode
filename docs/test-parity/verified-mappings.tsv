@@ -381,7 +381,7 @@ c7be5594e7920df0	apps/web/src/components/ChatMarkdown.browser.test.tsx	298	gap_c
 216cd462c97143c1	apps/web/src/components/ChatMarkdown.browser.test.tsx	515	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	公共及回环文本链接保留，不加载外部 favicon 或 PR 图标。
 9a18f5eb4c59ee20	apps/web/src/components/ChatMarkdown.browser.test.tsx	536	verified	native-markdown-disclosure	两个 Markdown 折叠段可用实际点击、Tab 与 Enter 展开，第二个展开后保留焦点。仅接受受限结构语法，带属性或围栏内容不会产生原生折叠控件。
 68b553f376320422	apps/web/src/components/ChatMarkdown.browser.test.tsx	558	gap_confirmed		渲染中没有运行 shell 操作。
-e4db5c7821321c05	apps/web/src/components/ChatMarkdown.browser.test.tsx	606	gap_confirmed		没有持久编辑任务 checkbox 的网页回调。
+e4db5c7821321c05	apps/web/src/components/ChatMarkdown.browser.test.tsx	606	verified	native-markdown-task-rebind; native-markdown-task-save; native-markdown-task-continuation; MarkdownTaskEditTests	本机 Files 可编辑 Markdown 中，第一项变长并重新加载后，第二项仍是原复选框。实点按当前正文只保存一次；外部取消勾选再加载，同框同步清空。换文件或按压中刷新不迁移控件，普通聊天与只读预览不开放编辑。
 4b1ed455c23d5702	apps/web/src/components/ChatMarkdown.browser.test.tsx	643	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生精确工作区内本地引用，没有同行程关联浏览器 cwd。
 c7a3c53bfe1f4db1	apps/web/src/components/ChatMarkdown.browser.test.tsx	666	verified	native-model-mentions	实际会话段落和表格中本地已知模型各显示一个可访问详情控件，不泄漏原始标记到可见正文；复制和查找保留原文，不切换模型。
 e4b208d2466ebe1f	apps/web/src/components/ChatMarkdown.browser.test.tsx	682	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	选取保留原生标签，但不模拟 DOM 三击。
