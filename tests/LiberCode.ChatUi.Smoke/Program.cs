@@ -84,6 +84,11 @@ if (only == "native-gitlab-project-merge-strategies")
     ChatControlChecks.GitLabInspectorReadOnly(mergeStrategies: true);
     return 0;
 }
+if (only == "native-sidebar-missing-worktree")
+{
+    ChatControlChecks.NativeSidebarMissingWorktree();
+    return 0;
+}
 if (only == "native-sidebar-plan-ready")
 {
     ChatControlChecks.NativeSidebarPlanReady();

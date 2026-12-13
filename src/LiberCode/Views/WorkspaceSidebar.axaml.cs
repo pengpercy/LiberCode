@@ -332,7 +332,10 @@ public partial class WorkspaceSidebar : UserControl
             card.Children.Add(HoverMetadataRow("BranchIcon", branch, width: 9, height: 9));
         if (row.Worktree is { } path)
             card.Children.Add(HoverMetadataRow("FolderGit2Icon", CompactHomePath(path), wrap: true));
-        if (row.HasBranchMismatch)
+        if (row.CheckoutMissing)
+            card.Children.Add(HoverMetadataRow("CircleAlertIcon", UiText.T("会话的工作树已不存在。"),
+                width: 10, height: 10, wrap: true, brushKey: "WarningBrush", iconBrushKey: "WarningBrush"));
+        else if (row.HasBranchMismatch)
             card.Children.Add(HoverMetadataRow("CircleAlertIcon", UiText.T("你当前检出了另一个分支。"),
                 width: 10, height: 10, wrap: true, brushKey: "WarningBrush", iconBrushKey: "WarningBrush"));
         card.Children.Add(HoverProviderRow(row));
@@ -778,12 +781,13 @@ public partial class WorkspaceSidebar : UserControl
             Add(auto, "启用", () => workspace.SetAutoSettle(thread, true), !workspace.AutoSettleEnabled(thread));
             Add(auto, "停用", () => workspace.SetAutoSettle(thread, false), workspace.AutoSettleEnabled(thread));
             var copy = Add(menu, "复制");
-            Add(copy, "路径", () => Copy(row.Worktree ?? DemoConversation.Root));
+            if (!row.CheckoutMissing)
+                Add(copy, "路径", () => Copy(row.Worktree ?? DemoConversation.Root));
             if (row.Branch is { } copyBranch)
                 Add(copy, "分支", () => Copy(copyBranch));
             Add(copy, "会话", () => Copy(string.Join("\n\n", thread.Turns.Select(turn => $"{turn.UserMessage}\n{turn.AssistantMarkdown}"))));
             Add(copy, "会话 ID", () => Copy(thread.ThreadId));
-            if (workspace.ThreadFolderPromotionAction(thread) is { } promotionAction)
+            if (!row.CheckoutMissing && workspace.ThreadFolderPromotionAction(thread) is { } promotionAction)
                 Add(menu, promotionAction, () => workspace.PromoteThreadFolder(thread));
             Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));
             menu.Items.Add(new Separator());

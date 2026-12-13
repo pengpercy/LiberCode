@@ -506,7 +506,7 @@ f5c2947d2b48d207	apps/web/src/components/Sidebar.drag.test.ts	387	gap_confirmed	
 75d009964d4dfba2	apps/web/src/components/Sidebar.drag.test.ts	436	gap_confirmed		没有网页 drag 标签 clamp 修饰器。
 600cd38cf1db7c95	apps/web/src/components/Sidebar.logic.browser.test.tsx	13	partial_verified	native-snooze-sweep	原生一次清理四十个不同过期时间、保留未来项并幂等；没有实际休眠或网页计时回调。
 d59096663360fd82	apps/web/src/components/Sidebar.logic.test.ts	56	gap_confirmed		无网页逐删除结果对工作树资格的异步判定。
-6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	gap_confirmed		无丢失工作树的独立清理决策。
+6c9f92783498fab2	apps/web/src/components/Sidebar.logic.test.ts	106	partial_verified	ChatControlChecks.NativeSidebarMissingWorktree	本机原生复查确认相同工作树缺失时，侧栏隐去失效分支与目录操作；恢复并复查后操作还原，持久目标和草稿不变。非任意 isRepo 判定。
 6ae5ce9b94f6e42a	apps/web/src/components/Sidebar.logic.test.ts	132	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生留存活动标签，无 T3 连接四态。
 a5f77a02a1dabe48	apps/web/src/components/Sidebar.logic.test.ts	150	partial_verified	sidebar-tag-goal; WorkspaceViewModel	原生保留审批、问题、终态标签，不定义完整重连缓存状态。
 2d5f31efaf6c2188	apps/web/src/components/Sidebar.logic.test.ts	171	verified	native-sidebar-plan-ready	真实 SQLite 和原生侧栏验证当前计划模式、已完成且持有最新有效提案的会话稳态显示 Plan Ready；普通模式及已替代提案不显示，点入后只准备草稿。

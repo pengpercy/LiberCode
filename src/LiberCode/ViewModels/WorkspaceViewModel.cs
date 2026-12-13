@@ -28,7 +28,8 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         "grok-build" => "Grok Build",
         _ => Thread.Selection.ModelId
     };
-    public string? Branch => WorkspaceBranch ?? (Thread.Title switch
+    internal bool CheckoutMissing { get; init; }
+    public string? Branch => CheckoutMissing ? null : WorkspaceBranch ?? (Thread.Title switch
     {
         "差异视图的键盘导航" => "feature/diff-keyboard",
         "优化提供方切换" => "feature/provider-switcher",
@@ -37,7 +38,7 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         "检查启动性能" => "perf/startup",
         _ => null
     });
-    public string? Worktree => WorkspaceWorktree ?? (Thread.Title switch
+    public string? Worktree => CheckoutMissing ? null : WorkspaceWorktree ?? (Thread.Title switch
     {
         "差异视图的键盘导航" => Path.Combine(DemoConversation.Root, ".worktrees", "diff-keyboard"),
         "优化提供方切换" => Path.Combine(DemoConversation.Root, ".worktrees", "provider-switcher"),
@@ -1096,6 +1097,8 @@ public sealed partial class MainWindowViewModel
         {
             Project = project,
             GroupName = groupName,
+            CheckoutMissing = _timelineWorkspace.TryGetValue(thread.ThreadId, out var workspace) &&
+                workspace.HideCheckout && workspace.Target == CaptureThreadWorkspaceTarget(thread),
             WorkspaceBranch = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.Branch,
             ShowDemoPullRequest = IsStaticPreview,
             WorkspaceWorktree = _threadUiStates.GetValueOrDefault(thread.ThreadId)?.WorktreePath,
