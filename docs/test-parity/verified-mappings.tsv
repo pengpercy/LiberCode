@@ -1451,7 +1451,7 @@ d0539b9880fdba94	apps/web/src/hooks/useWorkspaceRevision.test.ts	28	gap_confirme
 4a4e1472cd83accb	apps/web/src/keybindings.test.ts	40	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	现有终端负责方向键，但无 xterm。
 ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	verified	native-terminal-word-navigation	实际 Linux 原生按键经惰性 PTY 验证，Alt 加左右键按单词编码，普通、Ctrl 与混合修饰保持原规则，两种应用游标模式均通过；非 Mac 或 Windows 实机。
 8eb5e342c2f275ba	apps/web/src/keybindings.test.ts	201	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	终端 Ctrl+Z 原生路由保留；无上游联合焦点矩阵。
-288b2ee99dd87a10	apps/web/src/keybindings.test.ts	218	gap_confirmed		没有 when 表达式。
+288b2ee99dd87a10	apps/web/src/keybindings.test.ts	218	partial_verified	native-drawer-keybindings	显式开启本机终端快捷键后，已挂载且焦点在外的当前本机终端抽屉处理分屏和新建键。默认关，保留现有快捷键优先和拒写回显；不含通用 when。
 fc15bd607e66da79	apps/web/src/keybindings.test.ts	254	gap_confirmed		没有 Web 线程数字键与标签仲裁。
 af03414dbeec85bd	apps/web/src/keybindings.test.ts	293	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	弹窗关闭不拦截模型数字键；非 Web。
 0cde2d27652cfd3a	apps/web/src/keybindings.test.ts	319	gap_confirmed		没有用户配置网页线程面板捷径。

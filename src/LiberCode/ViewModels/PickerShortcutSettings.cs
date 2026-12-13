@@ -36,6 +36,7 @@ public sealed partial class SettingsViewModel
     internal void BindPickerShortcuts(Func<string, string?> read, Action<string, string> write,
         SqliteOrchestrationEngine? store = null)
     {
+        BindDrawerShortcuts(read, write);
         _readPickerShortcut = read;
         _pickerShortcutStore = store;
         ReloadPickerShortcuts();

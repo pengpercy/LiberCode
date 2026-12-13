@@ -856,7 +856,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
                 new("全局与局部映射", [
                     SettingRowViewModel.Informational("命令面板", OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P"),
                     SettingRowViewModel.Informational("搜索会话", OperatingSystem.IsMacOS() ? "⌘K" : "Ctrl+K"),
-                    SettingRowViewModel.Informational("新建会话", OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N")
+                    SettingRowViewModel.Informational("新建会话", OperatingSystem.IsMacOS() ? "⌘N" : "Ctrl+N"),
+                    new("本机终端快捷键", OperatingSystem.IsMacOS()
+                        ? @"本机终端面板已打开且焦点在面板外时，⌘\ 左右分屏，⌘⇧N 新建终端。已有快捷键优先。"
+                        : @"本机终端面板已打开且焦点在面板外时，Ctrl+\ 左右分屏，Ctrl+Shift+N 新建终端。已有快捷键优先。", false)
                 ]),
                 BuildPickerShortcutCard()
             ])

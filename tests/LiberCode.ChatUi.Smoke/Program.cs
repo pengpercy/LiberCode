@@ -432,6 +432,11 @@ if (only == "native-terminal-draft-reference")
     ChatControlChecks.TerminalDraftReference();
     return 0;
 }
+if (only == "native-drawer-keybindings")
+{
+    ChatControlChecks.NativeDrawerKeybindings();
+    return 0;
+}
 if (only == "native-drawer-target")
 {
     ChatControlChecks.NativeDrawerTarget();
