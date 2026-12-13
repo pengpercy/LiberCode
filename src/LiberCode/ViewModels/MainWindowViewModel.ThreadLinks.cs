@@ -55,6 +55,26 @@ public sealed partial class MainWindowViewModel
         _ = SelectInspectorTabFromUserAsync("Side Thread");
     }
 
+    internal string? DraftThreadReference(ThreadRecord source)
+    {
+        if (IsStaticPreview || IsOrchestrationClosing || !CanWriteMainConversation || _creatingThread ||
+            _viewedAgentId is not null || IsActiveThreadSettling || IsActiveThreadStopping ||
+            IsAttachmentImporting || IsBrowsingComposerHistory || IsEditingQueuedPrompt || IsComposerMediaActive ||
+            IsSavingCurrentComposerQueue || HasProviderQuestion || HasPendingPreviewAction || IsSettingsOpen ||
+            IsOverlayOpen || IsModelPickerOpen || CurrentProject is not { IsRemote: false, IsArchived: false } project ||
+            project.Id != source.ProjectId || source.LocalSideChatParentId is not null ||
+            Threads.FirstOrDefault(thread => thread.ThreadId == source.ThreadId) is not { } current ||
+            current.ProjectId != project.Id || current.LocalSideChatParentId is not null ||
+            !IsOrderableInCurrentShelf(current) || !IsAvailableLocalThread(current)) return null;
+        if (ActiveThread is { } target)
+        {
+            if (target.ThreadId == current.ThreadId || target.LocalSideChatParentId is not null ||
+                target.IsSettled || !IsAvailableLocalThread(target)) return null;
+        }
+        else if (!IsNamedProjectDraft) return null;
+        return NativeThreadLinks.FormatLocal(current.ThreadId, current.Title);
+    }
+
     private bool IsAvailableLocalThread(ThreadRecord thread) =>
         !_archivedThreads.Contains(thread.ThreadId) && !IsHiddenBySidebarTags(thread.ThreadId) &&
         _delegations.FindByChild(thread.ThreadId) is null &&

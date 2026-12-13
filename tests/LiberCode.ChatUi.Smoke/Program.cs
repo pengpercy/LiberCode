@@ -342,6 +342,11 @@ if (only == "native-composer-text-drop")
     ChatControlChecks.NativeComposerTextDrop();
     return 0;
 }
+if (only == "native-thread-context-drop")
+{
+    ChatControlChecks.NativeThreadContextDrop();
+    return 0;
+}
 if (only == "native-file-tree-mention-drag")
 {
     ChatControlChecks.NativeFileTreeMentionDrag();

@@ -295,7 +295,7 @@ public partial class WorkspaceSidebar : UserControl
         button.ContextRequested += RequestMenu;
         button.AddHandler(PointerPressedEvent, StartDrag, RoutingStrategies.Tunnel);
         button.AddHandler(PointerMovedEvent, DragRow, RoutingStrategies.Tunnel);
-        button.AddHandler(PointerReleasedEvent, (_, _) => _dragStart = null, RoutingStrategies.Tunnel);
+        button.AddHandler(PointerReleasedEvent, (_, _) => { _dragStart = null; _draftPress = null; }, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(button, true);
         button.AddHandler(DragDrop.DragOverEvent, DragOverRow);
         button.AddHandler(DragDrop.DragLeaveEvent, (control, _) =>
@@ -651,6 +651,8 @@ public partial class WorkspaceSidebar : UserControl
         }
 
         _dragStart = !row.IsRunning && !row.Thread.IsSettled ? args : null;
+        _draftPress = _dragStart is not null && Workspace is { } owner
+            ? new(owner, owner.ComposerDraftVisit, owner.ComposerContextId, row.Thread.ThreadId) : null;
         _pressLocation = args.GetPosition(this);
         // Keep move events on the source row even when the pointer crosses another
         // conversation before the system drag loop starts.
@@ -660,14 +662,16 @@ public partial class WorkspaceSidebar : UserControl
 
     private async void DragRow(object? sender, PointerEventArgs args)
     {
-        if (_dragStart is not { } start || sender is not Button { DataContext: ThreadRow row } button
-            || !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (_dragging is not null || _dragStart is not { } start || !ReferenceEquals(start.Pointer, args.Pointer) ||
+            sender is not Button { DataContext: ThreadRow row } button || !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
         var delta = args.GetPosition(this) - _pressLocation;
         if (Math.Abs(delta.X) + Math.Abs(delta.Y) < 7)
             return;
 
         _dragStart = null;
+        var press = _draftPress;
+        _draftPress = null;
         _dragging = row.Thread;
         args.Pointer.Capture(null);
         PinnedDragLabel.IsVisible = true;
@@ -677,10 +681,24 @@ public partial class WorkspaceSidebar : UserControl
         transfer.Add(DataTransferItem.Create(SessionDrag, row.Thread.ThreadId));
         try
         {
-            await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Move);
+            if (press is null || !ReferenceEquals(Workspace, press.Owner) || press.Source != row.Thread.ThreadId) return;
+            var token = press.Context is not null && press.Matches(Workspace, row.Thread.ThreadId) &&
+                press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
+            _rowDrag = new(press, token);
+            if (token is not null) transfer.Add(DataTransferItem.Create(DraftGrantFormat, token));
+            if (SessionDragTransport is { } transport) await transport(start, transfer, DragDropEffects.Move);
+            else
+            {
+                try { await DragDrop.DoDragDropAsync(start, transfer, DragDropEffects.Move); }
+                catch (Exception error) when (error is InvalidOperationException or NotSupportedException or OperationCanceledException)
+                {
+                    // A cancelled or unavailable platform drag does not authorize a later drop.
+                }
+            }
         }
         finally
         {
+            _rowDrag = null;
             _dragging = null;
             PinnedDragLabel.IsVisible = false;
             button.Classes.Remove("dragging");
@@ -691,8 +709,8 @@ public partial class WorkspaceSidebar : UserControl
     {
         if (sender is not Button { DataContext: ThreadRow row } button)
             return;
-        var canMove = _dragging is { } source && args.DataTransfer.TryGetValue(SessionDrag) == source.ThreadId &&
-                      Workspace?.CanMoveThread(source, row.Thread) == true;
+        var canMove = ResolveRowDrop(args.DataTransfer, consume: false) is { } source &&
+                      ReferenceEquals(button.DataContext, row) && Workspace?.CanMoveThread(source, row.Thread) == true;
         args.DragEffects = canMove ? DragDropEffects.Move : DragDropEffects.None;
         ClearDropHighlight(button);
         if (canMove)
@@ -712,12 +730,11 @@ public partial class WorkspaceSidebar : UserControl
             return;
         ClearDropHighlight(button);
         var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
-        if (_dragging is { } source && args.DataTransfer.TryGetValue(SessionDrag) == source.ThreadId &&
-            Workspace?.MoveThread(source, row.Thread, after) == true)
-        {
+        args.Handled = true;
+        args.DragEffects = DragDropEffects.None;
+        if (ResolveRowDrop(args.DataTransfer, consume: true) is { } source &&
+            ReferenceEquals(button.DataContext, row) && Workspace?.MoveThread(source, row.Thread, after) == true)
             args.DragEffects = DragDropEffects.Move;
-            args.Handled = true;
-        }
     }
 
     private void RequestMenu(object? sender, ContextRequestedEventArgs args)
