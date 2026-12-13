@@ -1169,6 +1169,11 @@ if (only == "native-expanded-image")
     ChatControlChecks.T3NativeExpandedImage();
     return 0;
 }
+if (only == "native-viewed-images")
+{
+    ChatControlChecks.NativeViewedImages();
+    return 0;
+}
 if (only == "native-attachment-image-placeholder")
 {
     ChatControlChecks.T3NativeAttachmentImagePlaceholder();

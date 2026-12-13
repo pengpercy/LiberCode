@@ -335,6 +335,8 @@ public sealed partial class CodexCliDriver
             var activeCommandReviews = new Dictionary<string, string?>(StringComparer.Ordinal);
             var runningImages = new HashSet<string>(StringComparer.Ordinal);
             var emittedImages = new HashSet<string>(StringComparer.Ordinal);
+            var viewedImages = hasLocalAuthority && !request.IsDelegated && request.Attachments is { Count: > 0 }
+                ? new CodexViewedImages() : null;
             var codexHome = request.Launch?.Remote is null
                 ? (start.Environment.TryGetValue("CODEX_HOME", out var configuredHome) && !string.IsNullOrWhiteSpace(configuredHome)
                     ? configuredHome : Path.Combine(
@@ -777,6 +779,12 @@ public sealed partial class CodexCliDriver
                         }
                     }
                     yield break;
+                }
+                if (changedItem.Text("type") == "imageView" && viewedImages is not null)
+                {
+                    if (viewedImages.Observe(frame, request, threadId, turnId,
+                        !stopping && turnId == startup.TurnId && HasCurrentAuth()) is { } viewed) yield return viewed;
+                    continue;
                 }
                 if (ObserveImage(method, body) is { } generated) yield return generated;
                 if (changedItem.Text("type") == "contextCompaction" && (eventTurn != turnId || !HasCurrentAuth()))

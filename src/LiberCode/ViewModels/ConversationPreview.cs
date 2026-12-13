@@ -1206,6 +1206,9 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
                         CaptureActivity(evt);
+                        if (evt.CodexViewedImageIndex is not null && preparedWorkspace.Host is null && !request.IsDelegated &&
+                            selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
+                            model.ObserveViewedImage(toolActivities, evt, attachments, reportedNativeTurn);
                         if (preparedWorkspace.Host is null && selection.Driver is ProviderDriverKind.Muse or ProviderDriverKind.Codex)
                             model.ObserveRecordedEdit(toolActivities, evt, directory);
                         break;

@@ -57,6 +57,8 @@ public sealed record ProviderStreamEvent(
 {
     public string? ToolDisplayName { get; init; }
     public int? CommandExitCode { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? CodexViewedImageIndex { get; internal init; }
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
     public bool ExplicitCodexStopConfirmed { get; init; }
     public ClaudeContextSnapshot? ClaudeContext { get; init; }

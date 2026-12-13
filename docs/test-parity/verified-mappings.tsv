@@ -652,7 +652,7 @@ d95e3c4aa9f654c5	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	582
 82e0a87798b67421	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	711	verified	live-work	正在运行的命令组占用显示位置时不再重复显示同类提示。
 78754d9bfe7c5582	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	785	gap_confirmed		原生按工作线程显示摘要，无上游每轮子线程投影。
 733af1aa07001c36	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	941	partial_verified	question-collapse	原生支持独立等待输入披露，旧的已回答行逻辑不同。
-0bc6a0a0ba805079	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1058	gap_confirmed		本机生成图附件不等价于智能体主动查看图的工具行。
+0bc6a0a0ba805079	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1058	partial_verified	native-viewed-images; native-hide-successful-tools; native-attachment-image-placeholder; CodexViewedImagesTests; ToolActivityProjectionTests; SentAttachmentPresentationTests	本机同轮 Codex 已成功查看的用户已发送图片，复用授权附件的缓存缩略图按首次顺序显示，重复与失败不计；实时、完成折叠和重新展开行为已验。仅当前原生已缓存发送快照，不加载代理给出的路径，也不覆盖 Claude、ACP、远程和历史重开。
 98e01121045da94d	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1167	partial_verified	live-work	原生状态和最新工具不重复，但不是同一上游行对象复用。
 77a21d04de47fdbb	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1245	verified	work	原生默认折叠活动并把已工作时长置顶。
 157ad645af0db4b2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1435	partial_verified	native-watch-signoff; native-feed-progress-disclosure; native-hide-successful-tools; live-work; KeyedReplyProjectionTests; ToolActivityProjectionTests	当前已结束的本机 Codex 轮次中，明确答复与最终收尾若只隔同一轮的明确成功 PR 观察工具，可在折叠时同时保留；展开仍按原工作顺序，未改存储。仅合成结构化回放，不覆盖重启历史、网页 Zen 或实际 PR 监控。

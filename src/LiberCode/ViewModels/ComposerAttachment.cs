@@ -317,7 +317,19 @@ public sealed partial class SentAttachmentViewModel(MessageAttachment attachment
         _ => "附件",
     });
     public string AccessibleName => $"{KindLabel}: {Name}";
-    public Bitmap? Preview => _preview.Value;
+    // A viewed-image receipt may reuse a thumbnail but must never trigger
+    // loading one. Only the original sent card populates this lazy preview.
+    public Bitmap? CachedPreview => _preview.IsValueCreated ? _preview.Value : null;
+    public Bitmap? Preview
+    {
+        get
+        {
+            var first = !_preview.IsValueCreated;
+            var preview = _preview.Value;
+            if (first && preview is not null) OnPropertyChanged(nameof(CachedPreview));
+            return preview;
+        }
+    }
     public string StatusLabel => _info.Value.Status switch
     {
         SentAttachmentStatus.Missing => UiText.T("附件文件已丢失"),
