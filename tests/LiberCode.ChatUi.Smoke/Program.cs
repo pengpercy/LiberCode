@@ -306,6 +306,11 @@ if (only == "native-context-menu-keyboard")
     ChatControlChecks.T3NativeContextMenuRequest();
     return 0;
 }
+if (only == "native-sidebar-age")
+{
+    ChatControlChecks.NativeSidebarAge();
+    return 0;
+}
 if (only == "native-sidebar-row-layout")
 {
     ChatControlChecks.T3NativeSidebarRowLayout();
