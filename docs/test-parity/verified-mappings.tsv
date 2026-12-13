@@ -1265,7 +1265,7 @@ d9919cafc1dfe1a8	apps/web/src/components/workflows/WorkflowDefinitionEditor.logi
 7af91dffcc4526be	apps/web/src/composer-block-shortcuts.test.ts	164	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 97df14a44cf4ec5f	apps/web/src/composer-block-shortcuts.test.ts	192	gap_confirmed	-	原生不实现此 T3 网页富文本快捷块转换。
 fbd4da6b00bf1e8d	apps/web/src/composer-code-block.test.ts	55	verified	MarkdownCodeIndentationTests; native-composer-code-indentation	在真实 fenced Composer 代码行行尾回车时延续当前行缩进并落下准确光标；重开 SQLite 精确保留空格与换行，没有发送，普通段落不自动缩进。
-572401ad73d1f62a	apps/web/src/composer-code-block.test.ts	73	gap_confirmed		本机无富代码块第三次 Enter 退出。
+572401ad73d1f62a	apps/web/src/composer-code-block.test.ts	73	verified	native-composer-third-enter; MarkdownThirdEnterTests	原生编辑器启用 Enter 换行时，顶层代码块末尾前两次 Enter 留在代码内，第三次退出并将光标移到正文。验证自动补齐或复用闭合围栏、单次撤销与草稿隔离；不涉及通用富文本节点或平台输入法实机。
 03ec325407d7c013	apps/web/src/composer-code-block.test.ts	88	gap_confirmed		现有解析和复制不证明编辑器处理输入围栏并退出节点。
 c2a7cf961a502665	apps/web/src/composer-code-block.test.ts	100	verified	native-composer-code-tab	本机代码块内选中多行后实际 Tab 对每个触及的代码行增加一层缩进。
 8cd555b8920f9b31	apps/web/src/composer-code-block.test.ts	106	verified	native-composer-code-tab	Shift+Tab 将代码块触及的行去掉一层缩进。

@@ -2,7 +2,7 @@ using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Core.Composer;
 
-/// <summary>A literal draft edit for Backspace at the first line of a closed top-level fence.</summary>
+/// <summary>A literal draft edit for leaving a top-level code fence.</summary>
 public readonly record struct MarkdownFenceExit(int Start, int End, string Replacement)
 {
     public static MarkdownFenceExit? AtFirstBodyLine(string text, int caret)
@@ -52,6 +52,59 @@ public readonly record struct MarkdownFenceExit(int Start, int End, string Repla
             lineStart = next;
         }
         return null;
+    }
+
+    /// <summary>Plain Enter at the end of two blank lines in a top-level fenced draft.</summary>
+    public static MarkdownFenceExit? AtTrailingBlankLines(string text, int caret)
+    {
+        const int limit = ComposerSubmissionValidator.ProviderTurnLimit;
+        if (text.Length > limit || caret < 2 || caret > text.Length ||
+            caret < text.Length && (text[caret] is not ('\r' or '\n') ||
+                text[caret] == '\n' && text[caret - 1] == '\r')) return null;
+
+        // Match two line breaks including their horizontal indentation, never a split CRLF.
+        var start = caret;
+        for (var i = 0; i < 2; i++)
+        {
+            while (start > 0 && text[start - 1] is ' ' or '\t') start--;
+            if (start == 0 || text[start - 1] is not ('\r' or '\n')) return null;
+            if (text[--start] == '\n' && start > 0 && text[start - 1] == '\r') start--;
+        }
+
+        TranscriptMarkdown.CodeFence? open = null;
+        for (var row = 0; row < start;)
+        {
+            var (end, next) = ReadLine(text, row);
+            var line = text.AsSpan(row, end - row);
+            if (open is { } active)
+            {
+                if (TranscriptMarkdown.IsClosingFence(line, active)) open = null;
+            }
+            else if (end < start) // The opener's own line break is not a blank body line.
+                open = TranscriptMarkdown.ReadFence(line);
+            row = next;
+        }
+        if (open is not { Indent: 0 } fence) return null;
+
+        // Only the end of the draft or a real, immediately adjacent closer ends the code.
+        // Preserve an existing closer byte-for-byte and leave subsequent prose untouched.
+        var newLine = text[start..ReadLine(text, start).Next];
+        var through = caret;
+        string closing;
+        if (caret == text.Length)
+            closing = newLine + new string(fence.Marker, fence.Count);
+        else
+        {
+            var closeStart = ReadLine(text, caret).Next;
+            through = ReadLine(text, closeStart).End;
+            if (!TranscriptMarkdown.IsClosingFence(text.AsSpan(closeStart, through - closeStart), fence))
+                return null;
+            closing = text[caret..through];
+        }
+        var replacement = closing + newLine;
+        return text.Length - (through - start) + replacement.Length <= limit
+            ? new MarkdownFenceExit(start, through, replacement)
+            : null;
     }
 
     private static (int End, int Next) ReadLine(string text, int start)
