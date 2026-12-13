@@ -84,8 +84,12 @@ public sealed partial class MainWindowViewModel
         if (ct.IsCancellationRequested || _workspaceTextCreationOwner != owner || owner != CurrentWorkspaceTextCreationOwner()) return;
         if (result.Status != WorkspaceTextCreateStatus.Created)
         {
-            WorkspaceTextCreationFeedback = UiText.T(result.Status == WorkspaceTextCreateStatus.Exists
-                ? "文件已存在，未覆盖。" : "无法在当前工作区新建此文件。");
+            WorkspaceTextCreationFeedback = result.Status switch
+            {
+                WorkspaceTextCreateStatus.OutsideRoot => UiText.T("不能使用绝对路径，请输入工作区相对路径。"),
+                WorkspaceTextCreateStatus.Exists => UiText.T("文件已存在，未覆盖。"),
+                _ => UiText.T("无法在当前工作区新建此文件。")
+            };
             return;
         }
         CloseWorkspaceTextCreation();

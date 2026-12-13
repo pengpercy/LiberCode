@@ -2111,6 +2111,7 @@ GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab di
 工作区相对路径	Workspace-relative path
 新建文本	New text file
 文件已存在，未覆盖。	The file already exists and was not overwritten.
+不能使用绝对路径，请输入工作区相对路径。	Use a workspace-relative path instead of an absolute path.
 无法在当前工作区新建此文件。	Could not create this file in the current workspace.
 本机 Issue 会话	Local Issue Conversations
 跟踪器，例如 linear	Tracker, e.g. linear

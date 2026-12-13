@@ -1629,6 +1629,11 @@ if (only == "native-inspector-git-folders")
     ChatControlChecks.NativeInspectorGitFolders();
     return 0;
 }
+if (only == "native-workspace-absolute-path")
+{
+    ChatControlChecks.NativeWorkspaceAbsolutePath();
+    return 0;
+}
 if (only == "native-workspace-text-create")
 {
     ChatControlChecks.NativeWorkspaceTextCreation();
