@@ -640,6 +640,7 @@ public sealed partial class MainWindowViewModel
         }
         InspectorSourceViewportReady = false;
         InspectorSelectableSource = null;
+        _reviewSnapshot = null;
         ResetInspectorPdf();
         InspectorStyledDocument = null;
         _liveFileText = "";
@@ -690,6 +691,7 @@ public sealed partial class MainWindowViewModel
         var canEditText = false;
         var sourceViewportReady = false;
         InspectorFileVersion? largeMarkdown = null;
+        ReviewSnapshot? review = null;
         string? selectableSource = null;
         try
         {
@@ -706,7 +708,7 @@ public sealed partial class MainWindowViewModel
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
                 var markdown = IsInspectorMarkdownPath(full);
-                var modified = markdown ? File.GetLastWriteTimeUtc(full) : default;
+                var modified = File.GetLastWriteTimeUtc(full);
                 var preview = await ReadInspectorTextAsync(full);
                 // Discard the result if the reviewed file changed during the read.
                 if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) != identity)
@@ -718,6 +720,8 @@ public sealed partial class MainWindowViewModel
                     text = FormatInspectorText(preview);
                     sourceViewportReady = preview.Failure == InspectorTextFailure.None;
                     if (sourceViewportReady && !preview.Truncated) selectableSource = preview.Text;
+                    if (preview.Digest is { } digest && modified == File.GetLastWriteTimeUtc(full))
+                        review = new(new(full, identity, preview.Bytes, modified), digest);
                     if (markdown && sourceViewportReady &&
                         preview is { Truncated: true, IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
                         modified == File.GetLastWriteTimeUtc(full))
@@ -743,6 +747,7 @@ public sealed partial class MainWindowViewModel
             }
             _liveFileText = text;
             InspectorSelectableSource = selectableSource;
+            _reviewSnapshot = review;
             InspectorSourceViewportReady = sourceViewportReady;
             _largeMarkdownSource = largeMarkdown;
             if (largeMarkdown is not null) OnPropertyChanged(nameof(CanPreviewLargeMarkdown));

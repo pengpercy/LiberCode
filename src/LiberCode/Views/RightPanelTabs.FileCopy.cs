@@ -20,13 +20,15 @@ public partial class RightPanelTabs
             ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
             (selection is null || OwnsSourceSelection(selection));
 
-        await workspace.CopyInspectorContentsAsync(ViewIsCurrent, async text =>
-        {
-            if (!ViewIsCurrent()) return false;
-            if (InspectorClipboardWriter is { } write) return await write(text);
-            if (owner.Clipboard is not { } clipboard) return false;
-            await clipboard.SetTextAsync(text);
-            return true;
-        }, selection?.Text);
+        await workspace.CopyInspectorContentsAsync(ViewIsCurrent,
+            text => ViewIsCurrent() ? WriteInspectorClipboardAsync(owner, text) : Task.FromResult(false), selection?.Text);
+    }
+
+    private async Task<bool> WriteInspectorClipboardAsync(Window owner, string text)
+    {
+        if (InspectorClipboardWriter is { } write) return await write(text);
+        if (owner.Clipboard is not { } clipboard) return false;
+        await clipboard.SetTextAsync(text);
+        return true;
     }
 }

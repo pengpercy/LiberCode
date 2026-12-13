@@ -6,7 +6,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private enum InspectorTextFailure { None, Binary, InvalidEncoding }
-    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0, bool IsUtf8 = true);
+    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0, bool IsUtf8 = true, byte[]? Digest = null);
 
     private static readonly UnicodeEncoding StrictLittleEndianUtf16 = new(false, true, true);
     private static readonly UnicodeEncoding StrictBigEndianUtf16 = new(true, true, true);
@@ -22,7 +22,13 @@ public sealed partial class MainWindowViewModel
         var length = stream.Length;
         var read = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
         var bytes = buffer.AsSpan(0, Math.Min(read, byteLimit));
-        return DecodeInspectorText(bytes, read > byteLimit) with { Bytes = length, IsUtf8 = HasInspectorUtf8Encoding(bytes) };
+        var preview = DecodeInspectorText(bytes, read > byteLimit);
+        return preview with
+        {
+            Bytes = length, IsUtf8 = HasInspectorUtf8Encoding(bytes),
+            Digest = read == length && !preview.Truncated && preview.Failure == InspectorTextFailure.None &&
+                preview.Text.Length is > 0 and <= 65536 ? System.Security.Cryptography.SHA256.HashData(bytes) : null
+        };
     }
 
     private static bool HasInspectorUtf8Encoding(ReadOnlySpan<byte> bytes) =>

@@ -20,6 +20,17 @@ public readonly record struct MarkdownCodeFenceEdit(
     private static MarkdownCodeFenceEdit Create(string text, MarkdownEditorRange selection, ReadOnlySpan<char> selected)
     {
         var (start, end, eol) = selection;
+        var fence = FenceFor(selected);
+        var leading = start > 0 && text[start - 1] is not ('\r' or '\n') ? eol : "";
+        var trailing = end < text.Length && text[end] is not ('\r' or '\n') ? eol : "";
+        var beforeClosing = selected.Length > 0 && selected[^1] is '\r' or '\n' ? "" : eol;
+        var contentStart = start + leading.Length + fence.Length + eol.Length;
+        var replacement = leading + fence + eol + selected.ToString() + beforeClosing + fence + trailing;
+        return new(start, end, replacement, contentStart, contentStart + selected.Length);
+    }
+
+    internal static string FenceFor(ReadOnlySpan<char> selected)
+    {
         var longest = 0;
         var run = 0;
         foreach (var character in selected)
@@ -27,12 +38,6 @@ public readonly record struct MarkdownCodeFenceEdit(
             run = character == '`' ? run + 1 : 0;
             longest = Math.Max(run, longest);
         }
-        var fence = new string('`', Math.Max(3, longest + 1));
-        var leading = start > 0 && text[start - 1] is not ('\r' or '\n') ? eol : "";
-        var trailing = end < text.Length && text[end] is not ('\r' or '\n') ? eol : "";
-        var beforeClosing = selected.Length > 0 && selected[^1] is '\r' or '\n' ? "" : eol;
-        var contentStart = start + leading.Length + fence.Length + eol.Length;
-        var replacement = leading + fence + eol + selected.ToString() + beforeClosing + fence + trailing;
-        return new(start, end, replacement, contentStart, contentStart + selected.Length);
+        return new string('`', Math.Max(3, longest + 1));
     }
 }
