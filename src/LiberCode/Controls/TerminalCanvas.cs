@@ -670,13 +670,32 @@ public sealed partial class TerminalCanvas : Control
             var text = await pendingText.WaitAsync(cancellation);
             if (!_inputAttachment.IsCurrent(owner) || string.IsNullOrEmpty(text)) return;
             ResetScrollbackPosition();
-            var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
+            var normalized = NormalizeClipboardPaste(text);
             if (target.ScreenBuffer.BracketedPasteMode)
                 await target.SendBracketedPasteAsync(normalized, cancellation);
             else if (!await target.TrySendLargePlainPasteAsync(normalized, cancellation) &&
                 _inputAttachment.IsCurrent(owner) && !cancellation.IsCancellationRequested)
                 target.SendText(normalized);
         });
+    }
+
+    private static string NormalizeClipboardPaste(string text)
+    {
+        // Replace pasted C0/DEL controls, including the escape in a paste delimiter.
+        // Keep tabs and the existing CR convention. Ordinary typing does not enter here.
+        var lines = text.Replace("\r\n", "\r").Replace('\n', '\r');
+        foreach (var c in lines)
+        {
+            if (!ReplaceControl(c)) continue;
+            return string.Create(lines.Length, lines, static (output, input) =>
+            {
+                for (var i = 0; i < input.Length; i++)
+                    output[i] = ReplaceControl(input[i]) ? ' ' : input[i];
+            });
+        }
+        return lines;
+
+        static bool ReplaceControl(char value) => value == '\u007f' || value < ' ' && value is not ('\t' or '\r');
     }
 
     private static async Task<string?> ReadClipboardTextAsync(Func<Task<string?>> readText)
