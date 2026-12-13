@@ -54,6 +54,19 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(CanCancelAttachmentImport));
     }
 
+    // Check the captured draft before opening a file or encoding a bitmap. The
+    // final admission check still runs after asynchronous preparation.
+    internal bool HasComposerAttachmentSlot(ComposerImport import)
+    {
+        if (!ReferenceEquals(_composerImport, import)) return false;
+        if (import.Context != ComposerContextId)
+            return import.Context is { } owner &&
+                (!_draftAttachments.TryGetValue(owner, out var files) || files.Length < ComposerAttachment.MaxCount);
+        if (Attachments.Count < ComposerAttachment.MaxCount) return true;
+        AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
+        return false;
+    }
+
     internal void ShowAttachmentPreparation(ComposerImport import)
     {
         if (!ReferenceEquals(_composerImport, import) || _attachmentPreparationStarted) return;

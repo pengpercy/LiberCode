@@ -1174,6 +1174,11 @@ if (only == "native-attachment-send-edits")
     ChatControlChecks.NativeAttachmentSendEdits();
     return 0;
 }
+if (only == "native-attachment-combined-quota")
+{
+    ChatControlChecks.NativeAttachmentQuota();
+    return 0;
+}
 if (only == "native-image-draft-retention")
 {
     ChatControlChecks.T3NativeImageDraftRetention();

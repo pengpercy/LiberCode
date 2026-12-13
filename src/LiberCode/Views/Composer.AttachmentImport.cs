@@ -83,6 +83,7 @@ public partial class Composer
         Bitmap bitmap, string name)
     {
         import.Token.ThrowIfCancellationRequested();
+        if (!workspace.HasComposerAttachmentSlot(import)) return;
         workspace.ShowAttachmentPreparation(import);
         using var buffer = new MemoryStream();
         bitmap.Save(buffer, PngBitmapEncoderOptions.Default);
@@ -202,11 +203,7 @@ public partial class Composer
             foreach (var file in items.OfType<IStorageFile>())
             {
                 import.Token.ThrowIfCancellationRequested();
-                if (import.Context == workspace.ComposerContextId && workspace.Attachments.Count >= ComposerAttachment.MaxCount)
-                {
-                    workspace.AttachmentFeedback = UiText.T("每条消息最多添加 100 个附件。");
-                    break;
-                }
+                if (!workspace.HasComposerAttachmentSlot(import)) break;
                 try
                 {
                     workspace.ShowAttachmentPreparation(import);

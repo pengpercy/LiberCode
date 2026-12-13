@@ -1351,7 +1351,7 @@ f50a4aa86b0372ab	apps/web/src/composer-undo-grouping.test.ts	104	partial_verifie
 0d37546f9464fcba	apps/web/src/composerDraftStore.test.ts	238	gap_confirmed		无浏览器已上传图像就地替换身份。
 cdd140010e4dad77	apps/web/src/composerDraftStore.test.ts	281	verified	T3NativeComposerDraftStoreTests	原生 SQLite 仅持久化描述符，不包含快照的附件字节。
 ad7429a0af5a097f	apps/web/src/composerDraftStore.test.ts	329	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	损坏或缺失提示重附，不保留网页上传中状态。
-5b134511cabd0d80	apps/web/src/composerDraftStore.test.ts	371	gap_confirmed		没有上游跨两种附件更新的联合限额证据。
+5b134511cabd0d80	apps/web/src/composerDraftStore.test.ts	371	verified	native-attachment-combined-quota; native-image-draft-retention; native-draft-svg-retry; native-thread-context-drop; ComposerDraftTests; T3NativeComposerDraftStoreTests	两次原生拖入先接 99 张图，再从 2 个普通文件中仅接第一个，随后的原生剪贴板位图被拒绝且不另写持久快照；图片和文件共享 100 个额度，SQLite 重开保留原草稿、顺序和哈希。仅用本机合成数据，无真实上传或发送。
 7fac4ebb68f967b5	apps/web/src/composerDraftStore.test.ts	397	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	原生损坏附件可重附，无网页替换身份验证。
 7cba7919b6659403	apps/web/src/composerDraftStore.test.ts	427	verified	ChatControlChecks.NativeTerminalInlineReference	真实主窗两次捕获同一终端行的不同文本，分别保留及恢复；Core 另测标记排序。
 5177590bb61ac09a	apps/web/src/composerDraftStore.test.ts	452	verified	ChatControlChecks.NativeTerminalInlineReference	原生终端捕获可在草稿中间及开头按正文位置插入，保存并重开恢复。
