@@ -10,6 +10,14 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    private readonly string _projectImportDataRoot;
+
+    // Filter only the local project picker after the scanner has resolved duplicate session IDs.
+    // Compare normalized paths, not prefixes: a workspace below one of these roots is still valid.
+    private HashSet<string> ReservedLocalImportRoots() =>
+        new[] { ProjectBrowserHome, Path.GetTempPath(), _projectImportDataRoot }
+            .Select(path => NormalizeProjectDirectory(path)).OfType<string>().ToHashSet(ProjectWorkspace.PathComparer);
+
     private async Task<(IReadOnlyList<ImportedProjectChoice> Projects, string? Error)> ScanProjectSessionsAsync(
         ProviderDevice device, CancellationToken cancellation)
     {
@@ -27,8 +35,10 @@ public sealed partial class MainWindowViewModel
             }
         }, token)));
         var local = device.Host.Length == 0;
+        var reserved = local ? ReservedLocalImportRoots() : null;
         var projects = results.SelectMany(item => item.Sessions)
             .GroupBy(item => ImportProjectPath(item.Folder, local), local ? ProjectWorkspace.PathComparer : StringComparer.Ordinal)
+            .Where(group => reserved?.Contains(group.Key) != true)
             .OrderByDescending(group => group.Max(item => item.UpdatedAt))
             .ThenByDescending(group => group.Max(item => item.UpdatedAt) is null ? group.Max(item => item.SourceModifiedAt) : null)
             .ThenBy(group => group.Key, StringComparer.Ordinal)
@@ -52,10 +62,12 @@ public sealed partial class MainWindowViewModel
         var failures = 0;
         var local = device.Host.Length == 0;
         var comparer = local ? ProjectWorkspace.PathComparer : StringComparer.Ordinal;
+        var reserved = local ? ReservedLocalImportRoots() : null;
         foreach (var candidate in selected)
         {
             token.ThrowIfCancellationRequested();
             var location = candidate.Location;
+            if (reserved?.Contains(ImportProjectPath(location, local)) == true) continue;
             var project = Projects.FirstOrDefault(item => (item.Configuration.RemoteHost ?? "") == device.Host &&
                 item.Location.Length > 0 && comparer.Equals(ImportProjectPath(item.Location, local), location));
             var id = project?.Id ?? ImportKey("project", device.Host, local && OperatingSystem.IsWindows() ? location.ToUpperInvariant() : location);
