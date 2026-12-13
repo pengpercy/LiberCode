@@ -46,9 +46,20 @@ public sealed partial class SettingsViewModel
 
     // Avalonia also enumerates failed system font lookups. Probe the collection directly:
     // FontManager may silently resolve an unkeyed name to the application default instead.
-    private static bool CanRenderInterfaceFont(string name) =>
-        FontManager.Current.SystemFonts.TryGetGlyphTypeface(name, FontStyle.Normal,
-            FontWeight.Normal, FontStretch.Normal, out _);
+    private static bool CanRenderInterfaceFont(string name)
+    {
+        var fonts = FontManager.Current.SystemFonts;
+        try
+        {
+            return fonts.TryGetGlyphTypeface(name, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal, out _);
+        }
+        // SKTypeface.GetTableTags throws a plain Exception for a face without readable font tables.
+        catch (Exception error) when (error.GetType() == typeof(Exception) &&
+            error.Message == "Unable to read the tables for the file.")
+        {
+            return false;
+        }
+    }
 
     internal static string[] InstalledInterfaceFonts()
     {
