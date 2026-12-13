@@ -75,6 +75,35 @@ public sealed class GitSelectedCommitTests : IDisposable
     }
 
     [Fact]
+    public async Task SelectedSummaryKeepsLiteralPathsAndTheOriginalFileSnapshot()
+    {
+        await InitializeAsync();
+        const string literal = "selected[1].txt", similar = "selected1.txt";
+        await Put(literal, "literal\n");
+        await Put(similar, "pattern match\n");
+        var before = await File.ReadAllBytesAsync(Index);
+        var head = await Git("rev-parse", "HEAD");
+        var service = new GitSelectedCommit();
+        var draft = Assert.IsType<GitSelectedCommitPlan>((await service.PrepareAsync(Root, "Draft")).Plan);
+        Assert.Null(draft.Select([], "Nothing"));
+        Assert.Null(draft.Select([literal], " \t"));
+        Assert.Null(draft.Select([literal], "invalid\0message"));
+        Assert.Null(draft.Select(["selected*.txt"], "Not a literal candidate"));
+        var preview = Assert.IsType<GitSelectedCommitPlan>(draft.Select([literal], "Add literal path"));
+        Assert.Equal(literal, Assert.Single(preview.Paths));
+        Assert.Equal("Add literal path", preview.Message);
+        Assert.Equal(similar, Assert.Single(draft.Select([similar], "Other")!.Paths));
+        Assert.Equal(literal, Assert.Single(preview.Paths));
+        Assert.Equal("", await Git("diff", "--cached", "--name-only"));
+        Assert.Equal(before, await File.ReadAllBytesAsync(Index));
+
+        await Put(literal, "changed\n");
+        Assert.Equal(GitSelectedCommitStatus.Stale, await service.ExecuteAsync(preview, () => true));
+        Assert.Equal(head, await Git("rev-parse", "HEAD"));
+        Assert.Equal(before, await File.ReadAllBytesAsync(Index));
+    }
+
+    [Fact]
     public async Task SwitchingToSiblingAtSameCommitInvalidatesTheConfirmedSelection()
     {
         await InitializeAsync();
