@@ -606,7 +606,7 @@ public partial class WorkspaceSidebar : UserControl
     {
         if (sender is Button { DataContext: ThreadRow row })
         {
-            Workspace?.SetSettled(row.Thread, true);
+            _ = Workspace?.ParkSidebarThreadAsync(row.Thread);
             args.Handled = true;
         }
     }
@@ -621,9 +621,9 @@ public partial class WorkspaceSidebar : UserControl
         var parent = button.GetVisualAncestors().OfType<Button>().FirstOrDefault(item => item.Classes.Contains("threadRow"));
         parent?.Classes.Add("snoozeOpen");
         menu.Closed += (_, _) => parent?.Classes.Remove("snoozeOpen");
-        Add(menu, "30 分钟", () => workspace.Snooze(thread, DateTimeOffset.Now.AddMinutes(30)));
-        Add(menu, "1 小时", () => workspace.Snooze(thread, DateTimeOffset.Now.AddHours(1)));
-        Add(menu, "明天", () => workspace.Snooze(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+        Add(menu, "30 分钟", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddMinutes(30)));
+        Add(menu, "1 小时", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddHours(1)));
+        Add(menu, "明天", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
         Add(menu, "自定义…", () => ChooseSnooze(thread));
         menu.Open(button);
     }
@@ -756,15 +756,16 @@ public partial class WorkspaceSidebar : UserControl
                     workspace.NewThreadBranch = branch;
                 });
             Add(menu, thread.IsPinned ? "取消置顶" : "置顶", () => workspace.SetPinned(thread, !thread.IsPinned));
-            Add(menu, thread.IsSettled ? "撤销收尾" : "收尾", () => workspace.SetSettled(thread, !thread.IsSettled));
+            if (thread.IsSettled) Add(menu, "撤销收尾", () => workspace.SetSettled(thread, false));
+            else Add(menu, "收尾", () => _ = workspace.ParkSidebarThreadAsync(thread));
             if (workspace.IsSnoozed(thread))
                 Add(menu, "唤醒会话", () => workspace.Snooze(thread, null));
             else if (!row.IsRunning)
             {
                 var snooze = Add(menu, "暂缓");
-                Add(snooze, "30 分钟", () => workspace.Snooze(thread, DateTimeOffset.Now.AddMinutes(30)));
-                Add(snooze, "1 小时", () => workspace.Snooze(thread, DateTimeOffset.Now.AddHours(1)));
-                Add(snooze, "明天", () => workspace.Snooze(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+                Add(snooze, "30 分钟", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddMinutes(30)));
+                Add(snooze, "1 小时", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddHours(1)));
+                Add(snooze, "明天", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
                 Add(snooze, "自定义…", () => ChooseSnooze(thread));
             }
 
@@ -892,6 +893,6 @@ public partial class WorkspaceSidebar : UserControl
         if (TopLevel.GetTopLevel(this) is Window owner && Workspace is { } workspace &&
             await PreviewDialog.AskThreadSnoozeAsync(owner) is { } until &&
             ReferenceEquals(Workspace, workspace) && until > DateTimeOffset.UtcNow)
-            workspace.Snooze(thread, until);
+            await workspace.ParkSidebarThreadAsync(thread, until);
     }
 }

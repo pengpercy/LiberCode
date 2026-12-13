@@ -518,7 +518,7 @@ cfb8ce69e6cc6536	apps/web/src/components/Sidebar.logic.test.ts	206	partial_verif
 ee8a735824ac9ce6	apps/web/src/components/Sidebar.logic.test.ts	371	partial_verified	sidebar-tag-goal; WorkspaceViewModel	按数值槽做中间排序，不用 web 分数键。
 e621403d2d9f0b20	apps/web/src/components/Sidebar.logic.test.ts	390	partial_verified	sidebar-tag-goal; WorkspaceViewModel	显式排序索引优先，无同样的 keyless 创建顺序。
 df12b2f73588710c	apps/web/src/components/Sidebar.logic.test.ts	411	partial_verified	sidebar-tag-goal; WorkspaceViewModel	剔除隐藏选择，无上游扫选时间矩阵。
-2ae003a58eafdbd2	apps/web/src/components/Sidebar.logic.test.ts	418	gap_confirmed		已结算与跳过的原生动作不会使用网页导航。
+2ae003a58eafdbd2	apps/web/src/components/Sidebar.logic.test.ts	418	partial_verified	native-sidebar-park; native-sidebar-delete-fallback; native-sidebar-archive-undo	本机侧栏显式结算或跳过当前会话时，只在同项目有合适可见且空闲的会话、窗口和编辑意图仍有效时前进；保存期间重新标记候选未读或编辑原草稿会取消导航。不覆盖网页搜索与其它导航命令。
 a36e541f6a040167	apps/web/src/components/Sidebar.logic.test.ts	454	partial_verified	sidebar-tag-goal; WorkspaceViewModel	本机父会话汇总活跃子活动，无上游多类型 roster。
 75980f18dbfb1c73	apps/web/src/components/Sidebar.logic.test.ts	526	verified	sidebar-tag-goal	运行/后台等待保留工作区折叠，审批和问题仍在可操作最近列表。
 7b2a822ce0621f2c	apps/web/src/components/Sidebar.logic.test.ts	555	gap_confirmed		不采用九类返回时间排序，而用持久手排。

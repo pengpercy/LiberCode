@@ -229,15 +229,18 @@ public sealed partial class MainWindowViewModel
         UpdateThreadRows();
     }
 
-    public void Snooze(ThreadRecord thread, DateTimeOffset? until)
+    public void Snooze(ThreadRecord thread, DateTimeOffset? until) => TrySnooze(thread, until);
+
+    private bool TrySnooze(ThreadRecord thread, DateTimeOffset? until)
     {
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
-        if (current is null || (until is { } deadline && deadline <= DateTimeOffset.UtcNow)) return;
+        if (current is null || (until is { } deadline && deadline <= DateTimeOffset.UtcNow)) return false;
         var hadSnooze = _snoozes.TryGetValue(current.ThreadId, out var saved);
-        if (hadSnooze ? saved == until : until is null) return;
-        if (!TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { SnoozedUntil = until })) return;
+        if (hadSnooze ? saved == until : until is null) return false;
+        if (!TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { SnoozedUntil = until })) return false;
         ApplySidebarSnooze(current.ThreadId, until);
         UpdateThreadRows();
+        return true;
     }
 
     // A background completion and an explicit "mark unread" have different
@@ -247,6 +250,7 @@ public sealed partial class MainWindowViewModel
 
     internal void SetConversationWindowActive(bool? active)
     {
+        if (_conversationWindowActive != active) ++_sidebarParkForegroundVisit;
         _conversationWindowActive = active;
         if (active != true || _pendingBackgroundVisit is not { } id || ActiveThread?.ThreadId != id ||
             IsRightPanelMaximized || IsOverlayOpen || IsSettingsOpen || _archivedThreads.Contains(id)) return;
@@ -263,6 +267,7 @@ public sealed partial class MainWindowViewModel
 
     public void MarkUnread(ThreadRecord thread)
     {
+        if (_pendingSidebarPark?.TargetId == thread.ThreadId) _pendingSidebarPark = null;
         if (_pendingBackgroundVisit == thread.ThreadId) _pendingBackgroundVisit = null;
         _unreadThreads.Add(thread.ThreadId);
         UpdateThreadRows();
@@ -294,18 +299,21 @@ public sealed partial class MainWindowViewModel
         PublishSidebarThread(index, next);
     }
 
-    public void SetSettled(ThreadRecord thread, bool settled)
+    public void SetSettled(ThreadRecord thread, bool settled) => TrySetSettled(thread, settled);
+
+    private bool TrySetSettled(ThreadRecord thread, bool settled)
     {
         var index = Threads.ToList().FindIndex(item => item.ThreadId == thread.ThreadId);
-        if (index < 0) return;
+        if (index < 0) return false;
         var current = Threads[index];
-        if (current.IsSettled == settled && (!settled || !_snoozes.ContainsKey(current.ThreadId))) return;
+        if (current.IsSettled == settled && (!settled || !_snoozes.ContainsKey(current.ThreadId))) return false;
         var next = current with { IsSettled = settled, IsPinned = settled ? false : current.IsPinned };
         var state = CaptureThreadUiState(next);
-        if (!TryCommitThreadLifecycle(next, settled ? state with { SnoozedUntil = null } : state)) return;
+        if (!TryCommitThreadLifecycle(next, settled ? state with { SnoozedUntil = null } : state)) return false;
         if (settled) ApplySidebarSnooze(current.ThreadId, null);
         PublishSidebarThread(index, next);
         if (settled && !current.IsSettled) RunProjectSettleActions(current);
+        return true;
     }
 
     private bool TryCommitThreadLifecycle(ThreadRecord thread, ThreadUiState state)
