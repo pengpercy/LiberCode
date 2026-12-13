@@ -8,7 +8,8 @@ public sealed partial class GitWorkspaceService
     // Once a single local checkout is ready, preserve its comparison target in Git so a later
     // independent opener does not need the original app's managed-worktree record.
     internal async Task RememberRemoteOnlyWorktreeBaseAsync(string source, string checkout,
-        string branch, string requested, string commit, CancellationToken token)
+        string branch, string requested, string commit, CancellationToken token,
+        Func<string, FileAttributes>? readLockAttributes = null)
     {
         if (_machine.IsRemote || requested.Length is 0 or > 512 || requested.Any(char.IsControl) ||
             IsFullObjectId(requested)) return;
@@ -49,7 +50,7 @@ public sealed partial class GitWorkspaceService
             var stagingDirectory = Path.Combine(common, "libercode-worktree-config-" + Guid.NewGuid().ToString("N"));
             var scratch = Path.Combine(stagingDirectory, "config");
             // Cooperate with ordinary Git writers. Never delete someone else's config.lock.
-            var guard = await TryAcquireComparisonConfigLockAsync(lockPath, token);
+            var guard = await TryAcquireComparisonConfigLockAsync(lockPath, token, readLockAttributes);
             if (guard is null) return;
             try
             {
@@ -134,6 +135,14 @@ public sealed partial class GitWorkspaceService
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    // CreateNew reports the raw EEXIST errno on Unix and a Win32 HRESULT
+    // on Windows. A failed parent lookup is not evidence of a competing writer,
+    // even if the directory reappears before we can inspect the path.
+    private static bool ComparisonLockExists(IOException error) => OperatingSystem.IsWindows()
+        ? unchecked((uint)error.HResult) is 0x80070050 or 0x800700B7 // FILE_EXISTS / ALREADY_EXISTS
+        : (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && error.HResult == 17; // EEXIST
+
     internal static async Task<FileStream?> TryAcquireComparisonConfigLockAsync(string path, CancellationToken token,
         Func<string, FileAttributes>? readLockAttributes = null)
     {
@@ -146,7 +155,7 @@ public sealed partial class GitWorkspaceService
         {
             token.ThrowIfCancellationRequested();
             try { return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
-            catch (IOException)
+            catch (IOException error) when (ComparisonLockExists(error))
             {
                 FileAttributes attributes;
                 try { attributes = (readLockAttributes ?? File.GetAttributes)(path); }

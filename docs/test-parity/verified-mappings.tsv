@@ -9029,7 +9029,7 @@ d9b9d584a6317b96	apps/server/src/vcs/GitVcsDriverCore.test.ts	7559	partial_verif
 f23a80494e03fd06	apps/server/src/vcs/GitVcsDriverCore.test.ts	7588	partial_verified	T3WorktreeKeyedLockTests.RemovesARegisteredWorktreeFromOutsideTheTargetEvenWhenInvokedInsideIt	目标工作树根或子目录可请求移除；命令改在同仓登记验证且位于目标外的检出运行。Linux 真实临时 Git（含裸主仓）断言目录与登记消失、主检出不变，注入不能从目标内移除的执行约束。使用非强制模式，未运行 Windows 实机或 T3 强制模式。
 87d96a96c27ee038	apps/server/src/vcs/GitVcsDriverCore.test.ts	7635	partial_verified	ProjectParityTests.RemovingAMissingManagedCheckoutClearsOnlyItsOwnRegistration	真实 Git 验证缺失的受管工作树只清理自己的陈旧登记，保留分支和其他工作树登记；重复清理无副作用。与上游全仓 prune 的合同不同。
 f69a6667ab0b90e0	apps/server/src/vcs/GitVcsDriverCore.test.ts	7665	partial_verified		GitLocalPublicationPush 处理发布上游；无普通与受限获取配置按需仅追加一个映射及重复设定不变。
-7d91c1561d47c360	apps/server/src/vcs/GitVcsDriverCore.test.ts	7729	gap_confirmed		WorktreeMutationQueue 是进程内排队；无外部配置锁失败后重试并持久化预期值。
+7d91c1561d47c360	apps/server/src/vcs/GitVcsDriverCore.test.ts	7729	verified	native-remote-only-worktree-changes-base; WorktreeComparisonConfigLockTests; ProjectParityTests.RemoteOnlyWorktreeBaseBecomesTheReopenedComparisonRef	真实临时检出中的配置锁令第一次独占创建冲突，释放后同次工作树配置写入重试成功，两键各唯一且重新打开 Changes 读取预期比较内容；非已存在类型不重试。仅验证原生固定工作树配置键和 Linux 本机，不涵盖任意配置 API 或 Mac/Windows 真机。
 9e21a41fbba7b1bd	apps/server/src/vcs/GitVcsDriverCore.test.ts	7801	partial_verified		GitRepositoryKey 规范化配置仓库标识；无跨 SSH/HTTPS 变体复用同一远端、独立 fork 保留且列表无重复。
 55e64b7a9212b561	apps/server/src/vcs/GitVcsDriverCore.test.ts	8098	partial_verified		GitSelectiveStage 按字面操作片段，GitCommitPreparation 只预览暂存；无未跟踪字面路径先隔离预览再按文件提交。
 c7006aecfe670789	apps/server/src/vcs/GitVcsDriverCore.test.ts	8410	partial_verified		GitCommitPreparation 读私有索引副本并重验原索引；不在预览纳入未暂存改动且拒绝拆分索引。
