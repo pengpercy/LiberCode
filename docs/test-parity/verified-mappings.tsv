@@ -1725,7 +1725,7 @@ b6166635c9d9a26f	apps/web/src/state/threads.test.ts	317	partial_verified	-	原�
 c1a716c96adb7c13	apps/web/src/state/threads.test.ts	373	partial_verified	-	能显示运行/审批/待输入，未在背景区分本机详情与远端只读壳。
 ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	verified	T3TerminalCompilerLinkTests.EmbeddedWindowsDiagnosticHitsOnlyTheCompletePathAndLocation	按 Windows 模式逐格验证冻结相对和盘符反斜线路径及确切行号范围，未宣称 Windows 桌面点击。
 89421f9de065884a	apps/web/src/terminal-links.test.ts	29	verified	ChatControlChecks.TerminalCompilerLocation	原生终端识别带空格引号路径内的精确文件及行列，不吞引号和尾标点；Linux 真原生点击和 Windows 词法逐格对照，未做 Windows 实机验收。
-2df055f5b458de70	apps/web/src/terminal-links.test.ts	40	gap_confirmed		无自动检测并排除普通散文。
+2df055f5b458de70	apps/web/src/terminal-links.test.ts	40	verified	native-terminal-prose-address	冻结散文原句的地址不被识别为本地源码；原生 Ctrl 点击不会打开工作区同名文件，显式相对路径和真实源码仍可正常打开。不覆盖 Windows 实机或任意散文语法。
 19964b3a6ec579f2	apps/web/src/terminal-links.test.ts	47	gap_confirmed		无同一行两个链接的自动切分。
 627fa53f81e6cb92	apps/web/src/terminal-links.test.ts	58	gap_confirmed		无 T3 自动去掉尾随标点。
 f6d1f50da6cc3877	apps/web/src/terminal-links.test.ts	76	gap_confirmed		无自动匹配括号和界限。

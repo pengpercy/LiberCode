@@ -752,6 +752,11 @@ if (only == "native-terminal-python-frame")
     ChatControlChecks.TerminalPythonFrame();
     return 0;
 }
+if (only == "native-terminal-prose-address")
+{
+    ChatControlChecks.TerminalCompilerLocation(checkAddress: true);
+    return 0;
+}
 if (only == "native-terminal-compiler-location")
 {
     ChatControlChecks.TerminalCompilerLocation();

@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void TerminalCompilerLocation()
+    internal static void TerminalCompilerLocation(bool checkAddress = false)
     {
         var temp = Directory.CreateTempSubdirectory("libercode-terminal-compiler-location-");
         try
@@ -75,6 +75,37 @@ internal static partial class ChatControlChecks
                 Require(workspace.ActiveInspectorFile is { LineRange: "10", Column: 5 } opened &&
                     opened.FullPath == source && workspace.OpenFiles.Count == 1,
                     "the frozen compiler location opens exactly main.go at 10:5 without including its trailing diagnostic colon");
+
+                if (checkAddress)
+                {
+                    // Frozen terminal-links.test.ts:40. Deliberately put an ordinary local
+                    // file with this name in the checkout: a miss cannot be due to missing data.
+                    const string prose = "see README.md, Node.js v22 on 127.0.0.1:3000";
+                    var local = Path.Combine(root, "127.0.0.1");
+                    File.WriteAllText(local, new string('\n', 2999) + "local marker\n");
+                    tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + prose + "\r\n./127.0.0.1:3000");
+                    Pump(100);
+                    var visible = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(new string(visible.Lines[0].Take(prose.Length).Select(cell => cell.Char).ToArray()) == prose &&
+                        canvas.IsFocused && File.Exists(local), "the complete prose and its local namesake are present");
+
+                    var navigation = typeof(MainWindowViewModel).GetField("_terminalCompilerNavigation", hidden)!;
+                    int Requests() => (int)navigation.GetValue(workspace)!;
+                    var before = Requests();
+                    ClickCell(0, prose.IndexOf("127.", StringComparison.Ordinal) + 1, mod);
+                    if (Requests() != before)
+                        WaitFor(() => workspace.ActiveInspectorFile?.FullPath == local, "an unexpected navigation reached the local namesake");
+                    var openedAddress = workspace.ActiveInspectorFile is { LineRange: "3000" } wrong && wrong.FullPath == local;
+                    Require(Requests() == before && workspace.ActiveInspectorFile?.FullPath == source && workspace.OpenFiles.Count == 1,
+                        $"Prose address: openedNamesake={openedAddress}, tabs={workspace.OpenFiles.Count}");
+
+                    ClickCell(1, 3, mod);
+                    WaitFor(() => workspace.ActiveInspectorFile is { LineRange: "3000" } file && file.FullPath == local,
+                        "an explicit relative path still opens the same local file at its specified line");
+                    Require(workspace.OpenFiles.Count == 2 && canvas.IsFocused && engine.GetThread(conversation.ThreadId)!.Turns.Count == 0,
+                        "only explicit paths opened; the inert terminal retains focus without a send");
+                    return;
+                }
 
                 if (!OperatingSystem.IsWindows())
                 {

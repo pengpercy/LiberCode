@@ -104,7 +104,22 @@ public sealed partial record TerminalCompilerLink(string Path, int Line, int? Co
                 return null;
             column = value;
         }
+        // A bare IPv4:port in terminal prose is not a source location. Keep
+        // explicit paths (./127.0.0.1), line:column and MSBuild positions.
+        if (column is null && line <= ushort.MaxValue && region.Length > path.Length &&
+            region.ValueSpan[path.Length] == ':' && IsBareIPv4(path)) return null;
         return new(path, line, column, region.Index, region.Index + region.Length);
+    }
+
+    private static bool IsBareIPv4(ReadOnlySpan<char> path)
+    {
+        if (path.Length is < 7 or > 15 || !char.IsAsciiDigit(path[0])) return false;
+        Span<Range> octets = stackalloc Range[5];
+        if (path.Split(octets, '.') != 4) return false;
+        foreach (var range in octets[..4])
+            if (path[range].Length > 3 || !byte.TryParse(path[range], NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                return false;
+        return true;
     }
 
     public static TerminalCompilerLink? AtCell(TerminalRenderSnapshot screen, (int Row, int Col) cell) =>
