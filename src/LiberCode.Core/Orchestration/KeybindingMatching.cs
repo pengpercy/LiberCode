@@ -47,6 +47,11 @@ public static class KeybindingMatching
         !IsAltGraphText(input.Key, input.AltGraph, isMac) &&
         ResolveEventKeys(input).Contains(Normalize(key));
 
+    public static bool MatchesThreadPanel(PickerShortcut input, bool alternate, bool isMac) =>
+        input.Key == "b" && MatchesModifiers(input.Modifiers,
+            alternate ? PickerShortcutModifiers.Shift | PickerShortcutModifiers.Alt : PickerShortcutModifiers.Shift,
+            usePrimary: true, isMac);
+
     public static bool IsAltGraphText(string key, bool altGraph, bool isMac) =>
         !isMac && altGraph && !(key.Length == 1 && char.IsAsciiLetterOrDigit(key[0]));
 

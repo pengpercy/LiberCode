@@ -86,6 +86,7 @@ public partial class MainWindow : Window
     private bool _paneFramePending;
     private bool _paneAnimating;
     private Key? _heldSidebarToggle;
+    private Key? _heldThreadPanel;
     private Key? _heldPreviewAddress;
     private Key? _heldArchiveUndo;
     private bool _archiveUndoOwnsEditor;
@@ -131,6 +132,7 @@ public partial class MainWindow : Window
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
             _heldDrawerKeys.Remove(args.Key);
+            if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
             if (args.Key == _heldPreviewAddress || IsSidebarPrimaryKey(args.Key)) _heldPreviewAddress = null;
             if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
             if (args.Key == _heldSidebarToggle || IsSidebarPrimaryKey(args.Key)) _heldSidebarToggle = null;
@@ -141,6 +143,7 @@ public partial class MainWindow : Window
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
             _heldDrawerKeys.Clear();
+            _heldThreadPanel = null;
             _heldPreviewAddress = null;
             _heldArchiveUndo = null;
             Sidebar.SetSidebarShortcutBadges(false);
@@ -1149,6 +1152,21 @@ public partial class MainWindow : Window
                     previewAddress.SelectAll();
                 }
                 args.Handled = true;
+                return;
+            }
+
+            if ((args.KeyModifiers & KeyModifiers.Shift) != 0 && workspace.Settings.MatchesThreadPanelShortcut(args))
+            {
+                if (!IsActive || workspace.ActiveThread is null || workspace.IsOverlayOpen || workspace.IsComposerMenuOpen ||
+                    workspace.IsSearchingThreads || _conversationTitleEdit is not null || _commandPalette is { IsVisible: true } ||
+                    AddPanelButton.Flyout?.IsOpen == true || AppUpdatePill.Flyout?.IsOpen == true ||
+                    !workspace.IsLocalShortcutUnclaimed(args)) return;
+                var button = workspace.IsRightPanelOpen ? SplitPanelDetailsButton : ClosedPanelDetailsButton;
+                if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled) return;
+                args.Handled = true;
+                if (_heldThreadPanel is not null) return;
+                _heldThreadPanel = args.Key;
+                ToggleDetails(button, args);
                 return;
             }
 

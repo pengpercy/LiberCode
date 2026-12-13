@@ -8,21 +8,34 @@ namespace LiberCode.ViewModels;
 public sealed partial class SettingsViewModel
 {
     private const string DrawerShortcutKey = "client.shortcuts.localTerminalDrawer";
-    private PropertyChangedEventHandler? _drawerShortcutBinding;
+    private const string ThreadPanelShortcutKey = "client.shortcuts.threadPanelAlternate";
+    private const string ThreadPanelShortcutLabel = "会话详情使用备用快捷键";
+    private readonly Dictionary<string, PropertyChangedEventHandler> _shortcutSwitchBindings = [];
     internal bool DrawerShortcutsEnabled { get; private set; }
+    private bool _alternateThreadPanelShortcut;
 
-    // This local preference is independent of picker profile import and undo.
-    private void BindDrawerShortcuts(Func<string, string?> read, Action<string, string> write)
+    // Local shortcut switches are independent of picker profile import and undo.
+    private void BindLocalShortcutSwitches(Func<string, string?> read, Action<string, string> write)
     {
-        const string key = DrawerShortcutKey;
-        var row = FindDeviceRow("Keybindings", "本机终端快捷键");
-        row.PropertyChanged -= _drawerShortcutBinding;
-        row.IsEnabled = DrawerShortcutsEnabled = read(key) == "true";
+        BindShortcutSwitch(DrawerShortcutKey, "本机终端快捷键", "无法保存终端快捷键，仍使用上次保存的设置。",
+            enabled => DrawerShortcutsEnabled = enabled, read, write);
+        BindShortcutSwitch(ThreadPanelShortcutKey, ThreadPanelShortcutLabel, "无法保存快捷键；上次有效绑定仍然生效。",
+            enabled => _alternateThreadPanelShortcut = enabled, read, write);
+    }
+
+    private void BindShortcutSwitch(string key, string label, string error, Action<bool> apply,
+        Func<string, string?> read, Action<string, string> write)
+    {
+        var row = FindDeviceRow("Keybindings", label);
+        var committed = read(key) == "true";
+        if (_shortcutSwitchBindings.Remove(key, out var old)) row.PropertyChanged -= old;
+        row.IsEnabled = committed;
+        apply(committed);
         row.SetInformationalHelpIfChanged(row.Description);
         var reverting = false;
         long revision = 0;
-        _drawerShortcutBinding = Save;
-        row.PropertyChanged += _drawerShortcutBinding;
+        _shortcutSwitchBindings[key] = Save;
+        row.PropertyChanged += Save;
 
         void Save(object? sender, PropertyChangedEventArgs change)
         {
@@ -32,19 +45,19 @@ public sealed partial class SettingsViewModel
             try
             {
                 write(key, desired ? "true" : "false");
-                DrawerShortcutsEnabled = desired;
+                apply(committed = desired);
                 row.SetInformationalHelpIfChanged(row.Description);
             }
             catch (DbException)
             {
-                row.SetInformationalHelpIfChanged("无法保存终端快捷键，仍使用上次保存的设置。");
+                row.SetInformationalHelpIfChanged(error);
                 // Finish the two-way binding's source update before restoring the switch.
                 // A newer click or a new store binding owns its own state.
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (_drawerShortcutBinding != Save || request != revision || row.IsEnabled != desired) return;
+                    if (_shortcutSwitchBindings.GetValueOrDefault(key) != Save || request != revision || row.IsEnabled != desired) return;
                     reverting = true;
-                    try { row.IsEnabled = DrawerShortcutsEnabled; }
+                    try { row.IsEnabled = committed; }
                     finally { reverting = false; }
                 });
             }
@@ -54,6 +67,14 @@ public sealed partial class SettingsViewModel
 
 public sealed partial class MainWindowViewModel
 {
+    internal bool IsLocalShortcutUnclaimed(KeyEventArgs args)
+    {
+        var chord = SettingsViewModel.ProjectChord(args.Key, args.KeyModifiers);
+        return Settings.ResolvePickerShortcut(args, pickerOpen: false) is null &&
+            (CurrentProject is not { } project || !Settings.ActionsFor(project).Any(action =>
+                action?.Shortcut is { } shortcut && SettingsViewModel.ReadProjectChord(shortcut) == chord));
+    }
+
     internal bool OwnsDrawerShortcut(KeyEventArgs args)
     {
         if (!IsTerminalOpen || IsInspectorTerminal || _pendingTerminalWorktree is not null ||
@@ -67,10 +88,7 @@ public sealed partial class MainWindowViewModel
 
         // A duplicate legacy project chord intentionally resolves to no action.
         // Do not reinterpret this as permission to launch a terminal.
-        var chord = SettingsViewModel.ProjectChord(args.Key, args.KeyModifiers);
-        return Settings.ResolvePickerShortcut(args, pickerOpen: false) is null &&
-            !Settings.ActionsFor(project).Any(action => action?.Shortcut is { } shortcut &&
-                SettingsViewModel.ReadProjectChord(shortcut) == chord);
+        return IsLocalShortcutUnclaimed(args);
 
         bool Owned(TerminalTab tab) => tab is { InteractiveRoute.Host: null, RemoteHost: null, LifecycleRoute: null } &&
             Terminals.Contains(tab) && CanShowActionTerminal(tab);

@@ -382,6 +382,9 @@ agent-device 路径	agent-device path
 保存诊断日志的位置。	Location for diagnostic logs.
 允许访客访问共享会话。	Allow guests to access shared conversations.
 全局与局部映射	Global and context shortcuts
+会话详情使用备用快捷键	Use alternate conversation details shortcut
+将 ⌘⇧B 改为 ⌘⌥⇧B。已有快捷键优先。	Replace ⌘⇧B with ⌘⌥⇧B. Existing bindings take priority.
+将 Ctrl+Shift+B 改为 Ctrl+Alt+Shift+B。已有快捷键优先。	Replace Ctrl+Shift+B with Ctrl+Alt+Shift+B. Existing bindings take priority.
 本机终端快捷键	Local terminal shortcuts
 本机终端面板已打开且焦点在面板外时，⌘\ 左右分屏，⌘⇧N 新建终端。已有快捷键优先。	When the local terminal drawer is open but not focused, ⌘\ splits it and ⌘⇧N opens a new terminal. Existing shortcuts take priority.
 本机终端面板已打开且焦点在面板外时，Ctrl+\ 左右分屏，Ctrl+Shift+N 新建终端。已有快捷键优先。	When the local terminal drawer is open but not focused, Ctrl+\ splits it and Ctrl+Shift+N opens a new terminal. Existing shortcuts take priority.

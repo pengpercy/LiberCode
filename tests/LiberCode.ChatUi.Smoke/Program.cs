@@ -522,6 +522,11 @@ if (only == "native-terminal-draft-reference")
     ChatControlChecks.TerminalDraftReference();
     return 0;
 }
+if (only == "native-thread-panel-shortcut")
+{
+    ChatControlChecks.NativeThreadPanelShortcut();
+    return 0;
+}
 if (only == "native-drawer-keybindings")
 {
     ChatControlChecks.NativeDrawerKeybindings();

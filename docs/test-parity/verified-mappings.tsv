@@ -1454,7 +1454,7 @@ ac5d263d8e986111	apps/web/src/keybindings.test.ts	46	verified	native-terminal-wo
 288b2ee99dd87a10	apps/web/src/keybindings.test.ts	218	partial_verified	native-drawer-keybindings	显式开启本机终端快捷键后，已挂载且焦点在外的当前本机终端抽屉处理分屏和新建键。默认关，保留现有快捷键优先和拒写回显；不含通用 when。
 fc15bd607e66da79	apps/web/src/keybindings.test.ts	254	gap_confirmed		没有 Web 线程数字键与标签仲裁。
 af03414dbeec85bd	apps/web/src/keybindings.test.ts	293	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	弹窗关闭不拦截模型数字键；非 Web。
-0cde2d27652cfd3a	apps/web/src/keybindings.test.ts	319	gap_confirmed		没有用户配置网页线程面板捷径。
+0cde2d27652cfd3a	apps/web/src/keybindings.test.ts	319	verified	ThreadPanelShortcutTests.ConfiguredThreadPanelShortcutReplacesDefaultOnMac; native-thread-panel-shortcut	会话详情改绑后只认新键；Core 以 Mac 规则核对 Meta+Alt+Shift+B 与原 Meta+Shift+B，Linux Headless 实按 Ctrl 组合、点选设置、重开 SQLite、恢复默认，验证内联与紧凑弹层。不含 macOS 实机或通用键位导入。
 bc0a1d7cc86b1d1d	apps/web/src/keybindings.test.ts	346	gap_confirmed		没有按 when 与顺序覆盖的通用网页规则。
 654c3e6131a49baa	apps/web/src/keybindings.test.ts	386	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	使用当前项目动作，没有主次环境配置。
 6407a9054d209e13	apps/web/src/keybindings.test.ts	403	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	本机 app 路由，无环境优先级。
