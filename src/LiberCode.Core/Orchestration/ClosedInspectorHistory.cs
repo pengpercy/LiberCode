@@ -9,8 +9,14 @@ public sealed class ClosedInspectorHistory
     private ClosedInspectorHistory(IEnumerable<(string Owner, string Panel)> entries) =>
         _entries = entries.Distinct().Take(Limit).ToArray();
 
-    private static bool Allowed(string owner, string panel) => panel is "Diff" or "Files" &&
-        owner.Length is > 0 and <= 256 && !owner.Any(char.IsControl);
+    // A side entry stores the exact generated child id, not the shared tab label.
+    // Shape is not authority: the live parent/child relationship is checked on reveal.
+    private static bool LocalId(string id) => id.Length == 39 && id.StartsWith("thread:", StringComparison.Ordinal) &&
+        id.AsSpan(7).IndexOfAnyExcept("0123456789abcdef") < 0;
+
+    private static bool Allowed(string owner, string panel) => panel is "Diff" or "Files"
+        ? owner.Length is > 0 and <= 256 && !owner.Any(char.IsControl)
+        : owner != panel && LocalId(owner) && LocalId(panel);
 
     public static ClosedInspectorHistory Read(string? value)
     {
@@ -27,7 +33,8 @@ public sealed class ClosedInspectorHistory
         Allowed(owner, panel) ? new(_entries.Prepend((owner, panel))) : this;
 
     public string? Next(string owner, IReadOnlyCollection<string> open) =>
-        _entries.FirstOrDefault(entry => entry.Owner == owner && !open.Contains(entry.Panel)).Panel;
+        _entries.FirstOrDefault(entry => entry.Owner == owner && !open.Contains(entry.Panel) &&
+            (!LocalId(entry.Panel) || !open.Contains("Side Thread"))).Panel;
 
     public ClosedInspectorHistory Consume(string owner, IReadOnlyCollection<string> open) =>
         new(_entries.Where(entry => entry.Owner != owner || !open.Contains(entry.Panel)));

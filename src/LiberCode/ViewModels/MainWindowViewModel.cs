@@ -315,7 +315,6 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             CloseWorkspaceTextCreation();
             OnPropertyChanged(nameof(CanCreateWorkspaceText));
             Settings.DevicePairing.ScopeChanged();
-            OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
             CloseThreadFind();
             DismissComposerUsage();
             DismissComposerSuggestions();
@@ -354,6 +353,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             (oldValue?.ImportedConversation is null) != (newValue?.ImportedConversation is null))
             NotifyDetailsLocalBranchMismatch();
         RefreshInspector(oldValue?.ThreadId != newValue?.ThreadId);
+        if (oldValue?.ThreadId != newValue?.ThreadId)
+        {
+            // Wait until the departing side draft and approvals no longer gate this owner's offers.
+            _deniedSideHistory.Clear();
+            OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
+        }
         RefreshPendingAction();
         RefreshSideConversationPresentation();
         NotifyFreshComposerContext();

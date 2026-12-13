@@ -26,7 +26,8 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit))]
     private bool _canEditInspectorText;
-    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit), nameof(CanReloadInspectorText))]
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanStartInspectorTextEdit), nameof(CanReloadInspectorText),
+        nameof(CanReopenClosedInspectorTab))]
     private bool _isInspectorTextEditing;
     [ObservableProperty] [NotifyPropertyChangedFor(nameof(CanReloadInspectorText))]
     private bool _isSavingInspectorText;

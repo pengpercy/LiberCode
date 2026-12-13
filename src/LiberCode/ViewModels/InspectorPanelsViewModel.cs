@@ -533,7 +533,7 @@ public sealed partial class MainWindowViewModel
     private void CloseSideChatTab()
     {
         if (InspectorTabs.FirstOrDefault(t => t.Id == "Side Thread") is { } tab)
-            CloseInspectorTab(tab);
+            CloseInspectorTabCommand.Execute(tab);
     }
 
     private async Task LoadStructuredDiffAsync(string root, int request,
