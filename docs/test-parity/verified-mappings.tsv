@@ -562,7 +562,7 @@ d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_c
 f5b27ba095b14a48	apps/web/src/components/ThreadStatusIndicators.test.ts	108	partial_verified	sidebar-title	普通会话不会由标题误附加示例 PR；非跨分支绑定与校验。
 627c129d14e6d173	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	406	verified	native-drawer-terminal-exit-owner	真实本地终端退出滞后送达：快速切换到同 ID 会话后仅关闭原终端；当前终端保留，已移到检查器的原终端输出不被清除。
 a9f636bf6968a1ab	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	425	partial_verified	-	原生支持终端焦点，快捷键优先级窗口契约不同。
-f6a48551e7c6ad66	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	460	gap_confirmed	-	未确认相同环境中的目标路径才激活。
+f6a48551e7c6ad66	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	460	partial_verified	native-terminal-location-hover	本机终端按修饰键悬停时，只对已确认的工作区相对源文件显示手形；释放、切换和过期撤销提示，点击仍独立重验。不包括 URL、远端或目录。
 73034996a78a1bcd	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	565	gap_confirmed	-	没有绑定原进程的分块粘贴。
 40cf95a7fb74bf18	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	587	partial_verified	T3NativeTerminalHiddenProjection	隐藏保留同一个终端视图和内存输出，不覆盖可写进程及分块粘贴。
 25af6699fb668092	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	662	partial_verified	T3NativeTerminalHiddenProjection	保留原生网格和历史，未同等处理重连错误去重。

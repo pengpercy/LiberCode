@@ -19,7 +19,7 @@ namespace LiberCode.Controls;
 /// Supports direct PTY keyboard input (Tab completion, zsh-autosuggestions, arrows, Ctrl+C),
 /// full ANSI 16/256/truecolor rendering tuned for Light and Dark themes, scrollback, and copy/paste.
 /// </summary>
-public sealed class TerminalCanvas : Control
+public sealed partial class TerminalCanvas : Control
 {
     public static readonly StyledProperty<TerminalTab?> SessionProperty =
         AvaloniaProperty.Register<TerminalCanvas, TerminalTab?>(nameof(Session));
@@ -136,7 +136,8 @@ public sealed class TerminalCanvas : Control
         ContextMenu = selectionMenu;
         Focusable = true;
         ClipToBounds = true;
-        Cursor = new Cursor(StandardCursorType.Ibeam);
+        Cursor = _terminalTextCursor;
+        DataContextChanged += RetireCompilerHover;
         MeasureCellMetrics();
     }
 
@@ -181,12 +182,14 @@ public sealed class TerminalCanvas : Control
 
     private void ResetScrollbackPosition()
     {
+        ClearCompilerHover();
         _scrollOffset = 0;
         _wheelRowRemainder = 0;
     }
 
     private void DetachSession()
     {
+        ClearCompilerHover();
         _terminalAttachmentVisit++;
         _compilerPress = null;
         var pointer = _selectionPointer;
@@ -208,6 +211,7 @@ public sealed class TerminalCanvas : Control
         if (Interlocked.Exchange(ref _invalidatePending, 1) != 0) return;
         Dispatcher.UIThread.Post(() =>
         {
+            ClearCompilerHover();
             Interlocked.Exchange(ref _invalidatePending, 0);
             InvalidateVisual();
         }, DispatcherPriority.Render);
@@ -216,6 +220,7 @@ public sealed class TerminalCanvas : Control
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
+        ClearCompilerHover();
         SyncViewportSize();
     }
 
@@ -417,6 +422,7 @@ public sealed class TerminalCanvas : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        ClearCompilerHover();
         base.OnPointerPressed(e);
         Focus();
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
@@ -452,7 +458,12 @@ public sealed class TerminalCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_selecting || !ProjectDraggingSelection()) return;
+        if (!_selecting)
+        {
+            UpdateCompilerHover(e);
+            return;
+        }
+        if (!ProjectDraggingSelection()) return;
         var end = PointToCell(e.GetPosition(this));
         if (_compilerPress is { } press && end != press.Cell) _compilerPress = null;
         if (_clickSpanAnchor is { } anchor)
@@ -511,6 +522,7 @@ public sealed class TerminalCanvas : Control
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
+        ClearCompilerHover();
         base.OnPointerWheelChanged(e);
         if (_boundSession is not { } terminal || e.Delta.Y is 0 || !double.IsFinite(e.Delta.Y)) return;
         // Avalonia normalizes a wheel notch to 1. Keep the existing three-row
