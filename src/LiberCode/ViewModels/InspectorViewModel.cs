@@ -649,6 +649,19 @@ public sealed partial class MainWindowViewModel
             Dispatcher.UIThread.Post(previous.Dispose, DispatcherPriority.Background);
         if (value is not null)
         {
+            // Search locations belong to the verified snapshot, not a second read of the
+            // same pathname. Consume only the exact reference in this synchronous activation.
+            if (_openingContent is { } opening && ReferenceEquals(value, opening.File))
+            {
+                _openingContent = null;
+                _liveFileText = opening.Preview.Numbered;
+                InspectorSelectableSource = opening.Preview.Source;
+                InspectorSourceViewportReady = true;
+                CanEditInspectorText = opening.Preview.IsUtf8;
+                OnPropertyChanged(nameof(InspectorFileText));
+                OnPropertyChanged(nameof(InspectorFileLines));
+                return;
+            }
             if (LocalPdfPreviewSource.IsPdfCandidate(value.FullPath))
             {
                 var scope = CaptureInspectorPdfScope(value);
@@ -852,7 +865,8 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task OpenFileInRightPanelAsync(InlineFileReference file) => OpenFileInRightPanelCoreAsync(file, null);
 
-    private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains)
+    private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains,
+        ContentPreview? searchPreview = null)
     {
         if (ownerRemains?.Invoke() == false) return;
         var request = ++_inspectorOpenFileRequest;
@@ -899,7 +913,18 @@ public sealed partial class MainWindowViewModel
             OpenFiles.Add(file);
         else if (previous != file)
             OpenFiles[OpenFiles.IndexOf(previous)] = file;
-        ActiveInspectorFile = file;
+        if (searchPreview is null) ActiveInspectorFile = file;
+        else
+        {
+            if (request != _inspectorOpenFileRequest || ownerRemains?.Invoke() != true) return;
+            _openingContent = (file, searchPreview);
+            try
+            {
+                if (ActiveInspectorFile == file) ReloadInspectorFilePreview(file);
+                else ActiveInspectorFile = file;
+            }
+            finally { _openingContent = null; }
+        }
         IsViewingInspectorFile = true;
         SelectInspectorTab("Files");
     }

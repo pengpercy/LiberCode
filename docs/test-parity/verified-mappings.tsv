@@ -3515,7 +3515,7 @@ dadbb4d596c38d34	apps/server/src/workspace/WorkspaceEntries.test.ts	195	partial_
 3420c8d8999b8ed4	apps/server/src/workspace/WorkspaceEntries.test.ts	358	gap_confirmed	-	No typed symbolic-link workspace index.
 2232bcbd4e349d5c	apps/server/src/workspace/WorkspaceEntries.test.ts	383	gap_confirmed	-	No glob/exclusion grammar for indexed workspace entries.
 24ca539d958e94c9	apps/server/src/workspace/WorkspaceEntries.test.ts	424	gap_confirmed	-	No short bang query plus linked-path behavior.
-1c70db5fcf3d07bc	apps/server/src/workspace/WorkspaceEntries.test.ts	445	gap_confirmed	-	No workspace content search match ranges and line numbers.
+1c70db5fcf3d07bc	apps/server/src/workspace/WorkspaceEntries.test.ts	445	partial_verified	native-visible-file-contents	本机文件树已展开可见文字文件可显式整词查找，列出文件、行列与 UTF-16 范围；点击保留已核对的预览字节。限本机范围与预算，不含全仓索引。
 d8b77ee166591b35	apps/server/src/workspace/WorkspaceEntries.test.ts	474	gap_confirmed	-	No case/ignore policy for workspace content search.
 5a40bfbb1b36e0c9	apps/server/src/workspace/WorkspaceEntries.test.ts	498	gap_confirmed	-	No invalid-regex recovery in workspace content search.
 c529ad14b69a1a04	apps/server/src/workspace/WorkspaceEntries.test.ts	524	gap_confirmed	-	No async index for slow initial workspace content scan.

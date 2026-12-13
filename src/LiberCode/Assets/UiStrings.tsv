@@ -1596,6 +1596,9 @@ Webhook 地址	Webhook URL
 在对话中引用 (@)	Mention in Chat (@)
 刷新文件树	Refresh File Tree
 搜索文件	Search files
+在可见文件中查找整词	Find whole word in visible files
+（仅部分文件或行）	 (some files or lines omitted)
+文件已更改，请重新搜索。	File changed. Search again.
 全部折叠	Collapse all
 返回文件树	Back to Files
 对比	vs

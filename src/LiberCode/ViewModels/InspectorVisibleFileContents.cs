@@ -1,0 +1,167 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
+using LiberCode.Core.Preview;
+
+namespace LiberCode.ViewModels;
+
+public sealed record VisibleContentHit(string Path, int LineNumber, IReadOnlyList<FileWordRange> MatchRanges)
+{
+    public string Location => $"{Path}:{LineNumber}:{MatchRanges[0].Start + 1}";
+}
+
+public sealed partial class MainWindowViewModel
+{
+    // Read only the current Files projection on explicit submit. Never walk the directory,
+    // persist a content index, or use a displayed relative path as permission to open a file.
+    private const int VisibleContentFileLimit = 64;
+    private const int VisibleContentByteLimit = 64 * 1024;
+    private sealed record ContentOwner(WorkspaceTextCreationOwner Checkout, long Visit);
+    private sealed record ContentTarget(FileTreeNode Node, byte[] Digest);
+    private readonly Dictionary<VisibleContentHit, ContentTarget> _contentTargets = new(ReferenceEqualityComparer.Instance);
+    private sealed record ContentPreview(string Source, string Numbered, bool IsUtf8);
+    private (InlineFileReference File, ContentPreview Preview)? _openingContent;
+    private ContentOwner? _contentOwner;
+    private CancellationTokenSource? _contentRead;
+    [ObservableProperty] private string _visibleContentQuery = "";
+    [ObservableProperty] private string _visibleContentStatus = "";
+    [ObservableProperty] private IReadOnlyList<VisibleContentHit> _visibleContentResults = [];
+
+    private ContentOwner? CurrentContentOwner() =>
+        CurrentWorkspaceTextCreationOwner() is { } scope && scope.Root == _fileTreeLoadedRoot &&
+        (ActiveThread is not { } thread ||
+            !_archivedThreads.Contains(thread.ThreadId) && _delegations.FindByChild(thread.ThreadId) is null)
+            ? new(scope, ComposerDraftVisit) : null;
+
+    partial void OnVisibleContentQueryChanged(string value) => ResetVisibleContents();
+
+    private void ResetVisibleContents(bool clearQuery = false)
+    {
+        var prior = _contentRead;
+        _contentRead = null;
+        prior?.Cancel();
+        _contentOwner = null;
+        _contentTargets.Clear();
+        VisibleContentResults = [];
+        VisibleContentStatus = "";
+        if (clearQuery) VisibleContentQuery = "";
+        else if (VisibleContentQuery.Length > 0) _contentOwner = CurrentContentOwner();
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task FindVisibleContentsAsync()
+    {
+        ResetVisibleContents();
+        var query = VisibleContentQuery;
+        if (CurrentContentOwner() is not { } owner || string.IsNullOrWhiteSpace(query) ||
+            query.Length > VisibleFileContents.MaximumWordLength || query.Any(char.IsControl)) return;
+        _contentOwner = owner;
+        var root = owner.Checkout.Root;
+        var candidates = VisibleFileTreeNodes.Take(513).ToArray();
+        var ignored = _gitignoreNames;
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _contentRead = work;
+        work.CancelAfter(TimeSpan.FromSeconds(5));
+        VisibleContentStatus = UiText.T("正在搜索项目文件…");
+        var targets = new Dictionary<VisibleContentHit, ContentTarget>(ReferenceEqualityComparer.Instance);
+        bool Current() => ReferenceEquals(_contentRead, work) && owner == CurrentContentOwner();
+        try
+        {
+            var partial = await Task.Run(async () =>
+            {
+                var limited = candidates.Length > 512;
+                var files = 0;
+                foreach (var node in candidates.Take(512))
+                {
+                    work.Token.ThrowIfCancellationRequested();
+                    if (node.IsDirectory || node.IsDimmed || node.Name.EndsWith(".env", StringComparison.OrdinalIgnoreCase) ||
+                        node.RelativePath.Split(Path.DirectorySeparatorChar)
+                            .Any(part => part.StartsWith('.') || DefaultDimmedNames.Contains(part) || ignored.Contains(part)) ||
+                        PreviewFileFormat.Classify(node.Name) is not (PreviewFileKind.Text or PreviewFileKind.Markdown or
+                            PreviewFileKind.Html or PreviewFileKind.Mermaid) || DelimitedPreviewReader.DelimiterFor(node.Name) is not null)
+                        continue;
+                    if (++files > VisibleContentFileLimit) return true;
+                    var bytes = await ReadVisibleSourceAsync(node, root, work.Token);
+                    if (bytes is null) { limited = true; continue; }
+                    var decoded = DecodeInspectorText(bytes, truncated: false);
+                    if (decoded.Failure != InspectorTextFailure.None) { limited = true; continue; }
+                    var lines = PreviewTextDecoder.SplitSourceLines(decoded.Text);
+                    // Match the ordinary inspector's addressable rows.
+                    if (lines.Length > 200) limited = true;
+                    ContentTarget? target = null;
+                    for (var i = 0; i < Math.Min(200, lines.Length); i++)
+                    {
+                        work.Token.ThrowIfCancellationRequested();
+                        var ranges = VisibleFileContents.FindWholeWords(lines[i], query, out var clipped);
+                        if (ranges.Count == 0) continue;
+                        if (targets.Count == 100) return true;
+                        limited |= clipped;
+                        target ??= new(node, SHA256.HashData(bytes));
+                        targets.Add(new(node.RelativePath.Replace(Path.DirectorySeparatorChar, '/'), i + 1, ranges), target);
+                    }
+                }
+                return limited;
+            }, work.Token);
+            if (!Current()) return;
+            work.Token.ThrowIfCancellationRequested();
+            foreach (var pair in targets) _contentTargets.Add(pair.Key, pair.Value);
+            VisibleContentResults = targets.Keys.ToArray();
+            VisibleContentStatus = targets.Count.ToString(CultureInfo.CurrentCulture) +
+                (partial ? UiText.T("（仅部分文件或行）") : "");
+        }
+        catch (OperationCanceledException) when (work.IsCancellationRequested)
+        {
+            if (Current()) VisibleContentStatus = UiText.T("查找失败");
+        }
+        finally { if (ReferenceEquals(_contentRead, work)) _contentRead = null; }
+    }
+
+    private static async Task<byte[]?> ReadVisibleSourceAsync(FileTreeNode node, string root, CancellationToken token)
+    {
+        try { return await ReadVerifiedPreviewBytesAsync(node.FullPath, root, [root], VisibleContentByteLimit, token: token); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+            InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception) { return null; }
+    }
+
+    private static async Task<ContentPreview?> PrepareContentPreviewAsync(ContentTarget target, string root, CancellationToken token)
+    {
+        var bytes = await ReadVisibleSourceAsync(target.Node, root, token);
+        if (bytes is null || !SHA256.HashData(bytes).AsSpan().SequenceEqual(target.Digest)) return null;
+        var snapshot = DecodeInspectorText(bytes, truncated: false);
+        return snapshot.Failure == InspectorTextFailure.None
+            ? new(snapshot.Text, FormatInspectorText(snapshot), HasInspectorUtf8Encoding(bytes)) : null;
+    }
+
+    [RelayCommand]
+    private async Task OpenVisibleContentAsync(VisibleContentHit? hit)
+    {
+        if (hit is null || !_contentTargets.TryGetValue(hit, out var target) || _contentOwner is not { } owner) return;
+        bool Current() => _contentTargets.ContainsKey(hit) && owner == CurrentContentOwner() &&
+            VisibleFileTreeNodes.Contains(target.Node) && !_hostLifetime.IsCancellationRequested;
+        if (!Current()) return;
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _contentRead = work;
+        work.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var preview = await Task.Run(() => PrepareContentPreviewAsync(target, owner.Checkout.Root, work.Token), work.Token);
+            if (!Current()) return;
+            if (preview is null)
+            {
+                ResetVisibleContents();
+                VisibleContentStatus = UiText.T("文件已更改，请重新搜索。");
+                return;
+            }
+            work.Token.ThrowIfCancellationRequested();
+            await OpenFileInRightPanelCoreAsync(new InlineFileReference(target.Node.Name, target.Node.FullPath,
+                hit.LineNumber.ToString(CultureInfo.InvariantCulture), "", "", hit.MatchRanges[0].Start + 1), Current, preview);
+        }
+        catch (OperationCanceledException) when (work.IsCancellationRequested)
+        {
+            if (Current()) VisibleContentStatus = UiText.T("查找失败");
+        }
+        finally { if (ReferenceEquals(_contentRead, work)) _contentRead = null; }
+    }
+}

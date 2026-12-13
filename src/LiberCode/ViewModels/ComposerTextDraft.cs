@@ -273,6 +273,7 @@ public sealed partial class MainWindowViewModel
         // after a switch away and back to an identical, restored draft.
         InvalidateComposerVoice();
         _composerDraftVisit++;
+        ResetVisibleContents(clearQuery: true);
         OnPropertyChanged(nameof(ComposerDraftVisit));
         if (context is null)
         {
