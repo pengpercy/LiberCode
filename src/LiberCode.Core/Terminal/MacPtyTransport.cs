@@ -235,10 +235,25 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         finally { _writer.Release(); }
     }
 
-    private static async Task DiscardDiagnosticsAsync(Stream stream)
+    private readonly TaskCompletionSource<int?> _shell = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task<int?> BrokerShellPid => _shell.Task;
+
+    private async Task DiscardDiagnosticsAsync(Stream stream)
     {
-        try { await stream.CopyToAsync(Stream.Null).ConfigureAwait(false); }
+        try
+        {
+            // Never interpret the PTY data channel as control data. Legacy
+            // brokers may remain silent for their entire lifetime.
+            if (_framed is not null && OperatingSystem.IsLinux())
+            {
+                var stamp = new byte[8];
+                await stream.ReadExactlyAsync(stamp).ConfigureAwait(false);
+                _shell.TrySetResult(LinuxForegroundCommand.ShellPid(stamp));
+            }
+            await stream.CopyToAsync(Stream.Null).ConfigureAwait(false);
+        }
         catch (Exception error) when (error is IOException or ObjectDisposedException) { }
+        finally { _shell.TrySetResult(null); }
     }
 
     private async Task<int?> ObserveExitAsync()

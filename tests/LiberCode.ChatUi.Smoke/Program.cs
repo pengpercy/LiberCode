@@ -837,6 +837,11 @@ if (only == "native-selected-commit-review")
     ChatControlChecks.NativeSelectedCommitReview();
     return 0;
 }
+if (only == "native-terminal-foreground-command")
+{
+    ChatControlChecks.NativeForegroundCommand();
+    return 0;
+}
 if (only == "native-drawer-terminal-exit-owner")
 {
     ChatControlChecks.DrawerTerminalExitOwner();

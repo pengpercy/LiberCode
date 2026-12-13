@@ -452,6 +452,30 @@ public sealed class InteractivePtySession : IDisposable
         _ = Task.Run(() => WriteBytesAsync(response));
     }
 
+    private long _outputMark;
+
+    public async Task WatchForegroundCommandAsync(Action<string?> changed, CancellationToken token)
+    {
+        if (Kind != InteractiveTerminalKind.LinuxNativePty || _native is not MacPtyTransport local ||
+            local.RunningBrokerPid is not { } broker || Completion.IsCompleted) return;
+        int? shell;
+        try { shell = await local.BrokerShellPid.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false); }
+        catch (TimeoutException) { return; }
+        if (shell is not { } pid || local.RunningBrokerPid != broker || Completion.IsCompleted) return;
+
+        var monitor = new LinuxForegroundCommand(broker, pid);
+        using var ticks = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        while (!Completion.IsCompleted && await ticks.WaitForNextTickAsync(token).ConfigureAwait(false))
+        {
+            if (Completion.IsCompleted || local.RunningBrokerPid != broker) break;
+            monitor.Tick(Interlocked.Read(ref _outputMark), () => monitor.Observe(token), name =>
+            {
+                if (!token.IsCancellationRequested && !Completion.IsCompleted && local.RunningBrokerPid == broker)
+                    changed(name);
+            });
+        }
+    }
+
     private async Task PumpRawStreamAsync(Stream stream, CancellationToken ct)
     {
         var buffer = new byte[4096];
@@ -461,6 +485,7 @@ public sealed class InteractivePtySession : IDisposable
             {
                 var read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
                 if (read <= 0) break;
+                if (Kind == InteractiveTerminalKind.LinuxNativePty) Interlocked.Increment(ref _outputMark);
                 Buffer.Feed(buffer.AsSpan(0, read));
             }
         }

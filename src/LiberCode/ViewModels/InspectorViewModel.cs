@@ -144,6 +144,14 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         return startup?.WaitAsync(token) ?? Task.CompletedTask;
     }
 
+    internal async Task WatchForegroundCommandAsync(Action<string?> changed, CancellationToken token)
+    {
+        if (_disposed || RemoteHost is not null || LifecycleRoute is not null || _ptySession is not { } startup) return;
+        var pty = await startup.WaitAsync(token);
+        if (!_disposed && pty.Kind == InteractiveTerminalKind.LinuxNativePty)
+            await pty.WatchForegroundCommandAsync(changed, token);
+    }
+
     internal PreviewTerminalOwner? PinLocalPreviewOwner()
     {
         if (_disposed || RemoteHost is not null || LifecycleRoute is not null || WorkingDirectory is null) return null;

@@ -52,6 +52,7 @@ public partial class TerminalDrawer : UserControl
     {
         InitializeComponent();
         if (!OperatingSystem.IsLinux()) return;
+        BindForegroundHint();
         var item = new MenuItem { Name = "OpenLocalLinuxPtyTerminal" };
         var menu = new ContextMenu { Items = { item } };
         menu.Opened += (_, _) => item.Header = UiText.T("新建 Linux PTY 终端…");
