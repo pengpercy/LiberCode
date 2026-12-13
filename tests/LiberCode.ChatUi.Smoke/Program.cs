@@ -747,9 +747,9 @@ if (only == "native-explicit-codex-stop")
     ChatControlChecks.NativeExplicitCodexStop();
     return 0;
 }
-if (only == "native-clone-progress")
+if (only is "native-clone-progress" or "native-clone-parents")
 {
-    ChatControlChecks.NativeCloneProgress();
+    ChatControlChecks.NativeCloneProgress(missingParents: only == "native-clone-parents");
     return 0;
 }
 if (only == "native-desktop-startup-recovery")

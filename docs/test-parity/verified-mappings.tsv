@@ -9341,7 +9341,7 @@ f1d20d735a0a72bd	apps/server/src/ws.test.ts	5195	partial_verified		桌面可追�
 7cf413354c306843	apps/server/src/ws.test.ts	6542	partial_verified		本机线程搜索读取本地内容；无 T3 server 查询从注册表补技能、同时保留客户端显式技能的两种远端搜索。
 f63bd8247fd0b1e3	apps/server/src/ws.test.ts	6805	gap_confirmed		桌面 Git 状态可直接由本机读取；没有 WS vcs.refreshStatus 带 omitResult 时省略完整状态载荷的选项。
 82d7f3d739ad9360	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	131	partial_verified		桌面 GitHub 仓库元数据读取失败不使用不可信响应作为合并证据；未覆盖 T3 的对外仓库查找错误文本合同。
-0e7215ae62d0a1b2	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	141	gap_confirmed		本机项目以已存在 checkout 为主，未找到 T3 根据仓库查找结果克隆并先创建目标父目录入口。
+0e7215ae62d0a1b2	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	141	partial_verified	native-clone-parents; native-clone-progress; GitProjectCloneTests	原生显式提交的绝对本机克隆目标即使缺少多级父目录也可创建：私有暂存完整子树，成功后一次不覆盖晋升，冲突或完成前取消保留既有公有路径。真实本机临时仓库进度、目标 HEAD、SQLite 注册均验证；不覆盖托管平台仓库查找或远端时序。
 612c4a392827fa24	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	189	verified	native-clone-progress; GitProjectCloneTests.GitStderrReportsExactProgressAndSafeFatalDetails	精确 stderr 计数、40/100 和进度说明，保留并脱敏真实 fatal 文本；原生临时本地克隆显示进度、检查检出内容，失败和取消不登记项目、原子不覆盖既有目标。未使用网络。
 17e563b71d521d63	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	477	partial_verified		桌面远端地址解析及诊断有输入检查；未验证 T3 clone 结果返回去掉凭据后的远端 URL。
 5087e85d2c09c4ad	apps/server/src/sourceControl/SourceControlRepositoryService.test.ts	508	gap_confirmed		本机没有 T3 clone 失败时只移除该 Git 进程写入目录的所有权追踪。

@@ -106,7 +106,7 @@ public static class WorkspaceTextCreate
               HasEntry(Path.Combine(walk, "commondir")) || HasEntry(Path.Combine(walk, "gitdir")));
     }
 
-    private static bool OrdinaryName(string name)
+    internal static bool OrdinaryName(string name)
     {
         if (name.Length is 0 or > 255 || name is "." or ".." || name != name.Trim() ||
             name.EndsWith('.') || name.Any(char.IsControl) || name.IndexOfAny([':', '<', '>', '"', '|', '*', '?']) >= 0 ||

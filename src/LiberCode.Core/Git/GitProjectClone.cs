@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using LiberCode.Core.Preview;
 
 namespace LiberCode.Core.Git;
 
@@ -15,30 +16,43 @@ public static class GitProjectClone
         IProgress<GitCloneProgress> progress, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        string? parent;
         try
         {
             if (!TrySource(source, out source, out var local) || !IsLocalAbsolute(destination))
                 return new(null, "请输入本地 Git 仓库路径或不含凭据的 HTTPS 地址，以及新的本地目标文件夹。");
-            destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
-            parent = Path.GetDirectoryName(destination);
-            if (parent is null || !Directory.Exists(parent) || Exists(destination))
-                return new(null, "请选择尚不存在的目标文件夹，且其父文件夹必须已存在。");
+            if (PlanDestination(destination) is not { } plan)
+                return new(null, "请选择尚不存在的本地目标文件夹。");
 
             var id = Guid.NewGuid().ToString("N");
-            var stage = Path.Combine(parent, ".libercode-clone-" + id);
-            if (!GitCloneDirectories.TryCreateStage(stage)) return new(null, "无法准备克隆目标。");
+            var stage = Path.Combine(plan.Parent, ".libercode-clone-" + id);
+            if (!GitCloneDirectories.TryCreateStage(stage) || !PlainRoute(stage))
+                return new(null, "无法准备克隆目标。");
             var marker = Path.Combine(stage, "owner");
             await using (var ownership = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 await ownership.WriteAsync(Encoding.ASCII.GetBytes(id), CancellationToken.None);
-            var temporaryCheckout = Path.Combine(stage, "checkout");
             try
             {
+                // Only the first missing component is published. Its entire subtree stays
+                // private until clone succeeds; no public parent is ever rolled back.
+                var stagedRoot = Path.Combine(stage, "checkout");
+                var temporaryCheckout = stagedRoot;
+                foreach (var segment in plan.Below)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!PlainRoute(Path.GetDirectoryName(temporaryCheckout)!) ||
+                        !GitCloneDirectories.TryCreateStage(temporaryCheckout))
+                        return new(null, "无法准备克隆目标。");
+                    temporaryCheckout = Path.Combine(temporaryCheckout, segment);
+                }
+                var workingDirectory = Path.GetDirectoryName(temporaryCheckout)!;
+                if (!OwnsStage(marker, id) || !PlainRoute(workingDirectory) ||
+                    Exists(temporaryCheckout) || Exists(plan.PublishRoot))
+                    return new(null, "无法准备克隆目标。");
                 token.ThrowIfCancellationRequested();
-                var parser = new GitCloneOutput(source, destination, temporaryCheckout);
+                var parser = new GitCloneOutput(source, destination, temporaryCheckout, workingDirectory, stage);
                 var start = new ProcessStartInfo("git")
                 {
-                    WorkingDirectory = stage, UseShellExecute = false, RedirectStandardError = true,
+                    WorkingDirectory = workingDirectory, UseShellExecute = false, RedirectStandardError = true,
                     RedirectStandardOutput = true, CreateNoWindow = true
                 };
                 foreach (var key in start.Environment.Keys.Where(key => key.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
@@ -62,11 +76,12 @@ public static class GitProjectClone
                 token.ThrowIfCancellationRequested();
                 if (process.ExitCode != 0)
                     return new(null, parser.Error ?? $"Git clone failed (exit {process.ExitCode}).");
-                if (!Directory.Exists(Path.Combine(temporaryCheckout, ".git")) || Exists(destination))
+                if (!OwnsStage(marker, id) || !PlainRoute(Path.Combine(temporaryCheckout, ".git")) ||
+                    Exists(plan.PublishRoot))
                     return new(null, "无法准备克隆目标。");
                 token.ThrowIfCancellationRequested();
-                return GitCloneDirectories.TryPromoteNewCheckout(temporaryCheckout, destination)
-                    ? new(destination, null) : new(null, "无法准备克隆目标。");
+                return GitCloneDirectories.TryPromoteNewCheckout(stagedRoot, plan.PublishRoot)
+                    ? new(plan.Destination, null) : new(null, "无法准备克隆目标。");
             }
             finally { DeleteOwnedStage(stage, marker, id); }
         }
@@ -75,6 +90,51 @@ public static class GitProjectClone
         {
             return new(null, "无法准备克隆目标。");
         }
+    }
+
+    private sealed record ClonePlan(string Destination, string Parent, string PublishRoot, string[] Below);
+
+    // This route is for the absolute destination explicitly submitted in Add Project,
+    // never a repository name, provider-supplied path or suggested checkout.
+    private static ClonePlan? PlanDestination(string destination)
+    {
+        var root = Path.GetPathRoot(destination)!;
+        if (OperatingSystem.IsWindows() && (root.Length != 3 || root[1] != ':')) return null;
+        var names = destination[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+        if (names.Length is 0 or > 128 || names.Any(name => !WorkspaceTextCreate.OrdinaryName(name))) return null;
+
+        destination = Path.TrimEndingDirectorySeparator(LocalMediaPreviewSource.CanonicalMediaPath(destination));
+        if (!LocalPdfPreviewSource.IsLocalMount(destination)) return null;
+        var parent = Path.GetPathRoot(destination)!;
+        if (!PlainDirectory(parent)) return null;
+        var parts = destination[parent.Length..].Split(Path.DirectorySeparatorChar);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var next = Path.Combine(parent, parts[i]);
+            if (!Exists(next))
+                return parts.Length - i <= 32 && PlainRoute(parent)
+                    ? new(destination, parent, next, parts[(i + 1)..]) : null;
+            if (!PlainDirectory(next)) return null;
+            parent = next;
+        }
+        return null; // Even an existing empty destination belongs to the user.
+    }
+
+    private static bool PlainDirectory(string path) =>
+        (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.Device | FileAttributes.ReparsePoint))
+            == FileAttributes.Directory;
+
+    private static bool PlainRoute(string path)
+    {
+        var parent = Path.GetPathRoot(path)!;
+        if (!PlainDirectory(parent)) return false;
+        foreach (var part in path[parent.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            parent = Path.Combine(parent, part);
+            if (!PlainDirectory(parent)) return false;
+        }
+        return true;
     }
 
     private static bool TrySource(string input, out string source, out bool local)
@@ -104,13 +164,15 @@ public static class GitProjectClone
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
+    private static bool OwnsStage(string marker, string id) =>
+        LocalPdfPreviewSource.HasOrdinaryComponents(marker) &&
+        new FileInfo(marker).Length == id.Length && File.ReadAllText(marker) == id;
+
     private static void DeleteOwnedStage(string stage, string marker, string id)
     {
         try
         {
-            if ((File.GetAttributes(stage) & FileAttributes.ReparsePoint) != 0 ||
-                (File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0 ||
-                new FileInfo(marker).Length != id.Length || File.ReadAllText(marker) != id) return;
+            if (!OwnsStage(marker, id)) return;
             Directory.Delete(stage, recursive: true);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
