@@ -289,5 +289,15 @@
                 </ItemsControl>
             </Grid>
         </local:SmoothDisclosure>
+        <ContentControl Content="{Binding CollapsedWatchReply}" IsVisible="{Binding !!CollapsedWatchReply}"
+                        HorizontalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+                <DataTemplate x:DataType="vm:TurnProgressViewModel" DataType="vm:TurnProgressViewModel">
+                    <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" Turn="{Binding Turn}"
+                                        SourceText="{Binding Markdown}" FontSize="14"
+                                        FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
     </StackPanel>
 </UserControl>

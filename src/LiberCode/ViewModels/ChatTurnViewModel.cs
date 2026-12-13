@@ -481,6 +481,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         else if (value && !IsPreparingWorkRows)
             _hasPresentedWork = true;
         OnPropertyChanged(nameof(IsWorkDisclosureOpen));
+        if (_watchReply is not null) OnPropertyChanged(nameof(CollapsedWatchReply));
     }
     partial void OnIsLiveChanged(bool value)
     {
@@ -768,6 +769,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         OnPropertyChanged(nameof(CodexAsyncQuestionCards));
         OnPropertyChanged(nameof(HasCodexAsyncQuestionCards));
         RebuildWorkRows(record.WorkLog?.ProgressMessages ?? []);
+        SettleWatchReply(record);
         _liveProgress.Clear();
         _keyedReply = new();
         OnPropertyChanged(nameof(Record));

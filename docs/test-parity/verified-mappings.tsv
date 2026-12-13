@@ -655,7 +655,7 @@ d95e3c4aa9f654c5	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	582
 0bc6a0a0ba805079	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1058	gap_confirmed		本机生成图附件不等价于智能体主动查看图的工具行。
 98e01121045da94d	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1167	partial_verified	live-work	原生状态和最新工具不重复，但不是同一上游行对象复用。
 77a21d04de47fdbb	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1245	verified	work	原生默认折叠活动并把已工作时长置顶。
-157ad645af0db4b2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1435	gap_confirmed		无区分收尾 housekeeping 的最后回复选择。
+157ad645af0db4b2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1435	partial_verified	native-watch-signoff; native-feed-progress-disclosure; native-hide-successful-tools; live-work; KeyedReplyProjectionTests; ToolActivityProjectionTests	当前已结束的本机 Codex 轮次中，明确答复与最终收尾若只隔同一轮的明确成功 PR 观察工具，可在折叠时同时保留；展开仍按原工作顺序，未改存储。仅合成结构化回放，不覆盖重启历史、网页 Zen 或实际 PR 监控。
 32a76be69781a813	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1453	partial_verified	ChatControlChecks.NativeHideSuccessfulTools	本机对话偏好可隐藏成功完成的工具项，默认关闭且不隐藏失败、等待或正文；显式引用可临时定位。不等价于 hideAll 或 zen。
 3577357c8a7b8c17	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1576	gap_confirmed		无被取代尝试的独立时间线子图。
 e5ad2dc178710670	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	1905	gap_confirmed		无按消息渠道和阶段组合后的网页时间遮罩。

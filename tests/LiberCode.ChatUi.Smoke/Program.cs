@@ -717,6 +717,11 @@ if (only == "native-codex-async-choice")
     ChatControlChecks.NativeCodexAsyncChoice();
     return 0;
 }
+if (only == "native-watch-signoff")
+{
+    ChatControlChecks.NativeWatchSignoff();
+    return 0;
+}
 if (only == "native-hide-successful-tools")
 {
     ChatControlChecks.NativeHideSuccessfulTools();

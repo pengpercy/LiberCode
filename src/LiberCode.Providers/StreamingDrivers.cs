@@ -64,6 +64,8 @@ public sealed record ProviderStreamEvent(
     public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }
     public CodexMcpStartupNotice? CodexMcpStartup { get; init; }
     public CodexAsyncQuestion? CodexAsyncQuestion { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public CodexWatchReply? CodexWatchReply { get; internal init; }
 }
 
 public sealed record CodexMcpStartupNotice(string Server, bool RequiresSignIn);

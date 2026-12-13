@@ -1189,6 +1189,8 @@ public sealed partial class MainWindowViewModel
                             model.AppendReply(evt.Text, evt.StartsMessage);
                         break;
                     case ProviderStreamEventKind.Completed:
+                        if (selection.Driver == ProviderDriverKind.Codex && evt.CodexWatchReply is not null)
+                            model.ObserveWatchReply(toolActivities, evt);
                         model.StopActivityClock();
                         model.SetLivePauseLabel("提供方已完成，正在收尾。");
                         _activeProviderExecutions.Remove(id);
