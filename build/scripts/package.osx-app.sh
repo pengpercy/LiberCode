@@ -63,7 +63,21 @@ trap 'rm -rf "$DMG_SOURCE"' EXIT
 cp -R "LiberCode.app" "$DMG_SOURCE/"
 ln -s /Applications "$DMG_SOURCE/Applications"
 
-hdiutil create -volname "LiberCode" -srcfolder "$DMG_SOURCE" -ov -format ULMO "$DMG_NAME"
+hdiutil_attempt=1
+hdiutil_max_attempts=5
+while true; do
+    rm -f "$DMG_NAME"
+    if hdiutil create -volname "LiberCode" -srcfolder "$DMG_SOURCE" -ov -format ULMO "$DMG_NAME"; then
+        break
+    fi
+    if (( hdiutil_attempt >= hdiutil_max_attempts )); then
+        echo "hdiutil create failed after $hdiutil_max_attempts attempts" >&2
+        exit 1
+    fi
+    echo "hdiutil create failed (attempt $hdiutil_attempt/$hdiutil_max_attempts); retrying in $((hdiutil_attempt * 3))s..." >&2
+    sleep $((hdiutil_attempt * 3))
+    hdiutil_attempt=$((hdiutil_attempt + 1))
+done
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
     codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$DMG_NAME"
 fi
