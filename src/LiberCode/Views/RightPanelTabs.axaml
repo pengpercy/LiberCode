@@ -5,7 +5,7 @@
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
              Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
     <UserControl.Styles>
-        <Style Selector="SelectableTextBlock.selectedSourceRow">
+        <Style Selector=":is(SelectableTextBlock).selectedSourceRow">
             <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
         </Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
@@ -602,6 +602,17 @@
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                            <Grid x:Name="InspectorSourceFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
+                                  ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
+                                <TextBox x:Name="InspectorSourceFind" MaxLength="160"
+                                         AutomationProperties.Name="{local:UiString '在预览行中查找'}"
+                                         PlaceholderText="{local:UiString '在预览行中查找'}" />
+                                <ToggleButton x:Name="InspectorSourceFindCase" Grid.Column="1" Classes="ghost tool"
+                                              Width="28" Height="26" Content="Aa" Focusable="True" IsChecked="False"
+                                              AutomationProperties.Name="{local:UiString '区分大小写'}" />
+                                <TextBlock x:Name="InspectorSourceFindStatus" Grid.Column="2" VerticalAlignment="Center"
+                                           Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                            </Grid>
                             <Grid x:Name="InspectorMarkdownFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
                                   ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0">
                                 <TextBox x:Name="InspectorMarkdownFind" MaxLength="160"
@@ -774,7 +785,7 @@
                                                     <Grid ColumnDefinitions="37,*" MinHeight="20" Background="Transparent">
                                                         <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
                                                         <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
-                                                        <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                        <local:FindTextBlock Grid.Column="1" Classes="mono" IsSourceLine="True" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>

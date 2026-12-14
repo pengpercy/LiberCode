@@ -37,6 +37,17 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     public FindTextBlock() => ContextRequested += ShowTextMenu;
 
+    // File lines keep native selection, keyboard and context-menu behavior. The preview
+    // supplies a single literal range in display coordinates, without chat text folding.
+    public bool IsSourceLine { get; set; }
+
+    internal void MarkPreviewSpan(string? query, int offset = 0)
+    {
+        FindQuery = query;
+        MarkActiveFindOffset(query is null ? null : offset);
+        _findSpans = query is null ? null : [(offset, query.Length)];
+    }
+
     internal MarkdownBody? SelectionOwner { get; init; }
     internal string SelectionSeparator { get; set; } = "\n\n";
     internal string? SelectionListMarker { get; set; }
@@ -60,6 +71,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     internal (int Offset, int Length)[] FindSpans()
     {
         if (_findSpans is not null) return _findSpans;
+        if (IsSourceLine) return [];
         var query = FindQuery?.Trim();
         if (string.IsNullOrEmpty(query)) return [];
         // A native follow-up's formatting spans are text, not an embedded
@@ -163,7 +175,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     {
         _dragStart = null;
         // Right-click opens the text menu without moving the selection.
-        if (e.InitialPressMouseButton == MouseButton.Right && e.Pointer.Captured == this)
+        if (!IsSourceLine && e.InitialPressMouseButton == MouseButton.Right && e.Pointer.Captured == this)
             e.Pointer.Capture(null);
         base.OnPointerReleased(e);
     }
@@ -182,6 +194,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (IsSourceLine) { base.OnKeyDown(e); return; }
         var shortcuts = Application.Current?.PlatformSettings?.HotkeyConfiguration;
         if (shortcuts?.Copy.Any(gesture => gesture.Matches(e)) == true)
         {
@@ -199,7 +212,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     private void ShowTextMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (e.Source != this || TextLength == 0 && CopyTableCsv is null) return;
+        if (IsSourceLine || e.Source != this || TextLength == 0 && CopyTableCsv is null) return;
         if (ContextMenu is null)
         {
             var selectAllGesture = Application.Current?.PlatformSettings?.HotkeyConfiguration.SelectAll.FirstOrDefault();
@@ -315,7 +328,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     protected override void RenderTextLayout(DrawingContext context, Point origin)
     {
-        var query = FindQuery?.Trim();
+        if (IsSourceLine && _findSpans is null) { base.RenderTextLayout(context, origin); return; }
+        var query = IsSourceLine ? FindQuery : FindQuery?.Trim();
         if (query is { Length: > 0 } &&
             this.TryFindResource("WarningSurfaceBrush", out var resource) && resource is IBrush brush)
         {

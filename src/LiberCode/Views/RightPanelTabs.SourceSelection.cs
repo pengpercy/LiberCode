@@ -51,6 +51,13 @@ public partial class RightPanelTabs
                 row.Classes.Set("selectedSourceRow", selected);
     }
 
+    private void SelectWholeSource(SelectableTextBlock row, InlineFileReference file, string text)
+    {
+        row.ClearSelection();
+        _sourceSelection = new(file, text, row);
+        SetSourceHighlight(true);
+    }
+
     private async void SourceSelectionKey(object? sender, KeyEventArgs args)
     {
         if (args.Handled || args.Source is not SelectableTextBlock { IsFocused: true } row ||
@@ -61,9 +68,7 @@ public partial class RightPanelTabs
         if (args.KeyModifiers == primary && args.Key == Key.A)
         {
             args.Handled = true;
-            row.ClearSelection();
-            _sourceSelection = new(active.File, text, row);
-            SetSourceHighlight(true);
+            SelectWholeSource(row, active.File, text);
         }
         else if (args.KeyModifiers == primary && args.Key == Key.C &&
             _sourceSelection is { } selection && OwnsSourceSelection(selection))

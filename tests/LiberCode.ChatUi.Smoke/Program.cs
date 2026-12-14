@@ -707,6 +707,16 @@ if (only == "native-pending-file-copy")
     ChatControlChecks.NativePendingFileCopy();
     return 0;
 }
+if (only == "native-inspector-source-find")
+{
+    ChatControlChecks.NativeInspectorSourceFind();
+    return 0;
+}
+if (only == "native-inspector-source-find-case")
+{
+    ChatControlChecks.NativeInspectorSourceFindCase();
+    return 0;
+}
 if (only == "native-inspector-source-selection")
 {
     ChatControlChecks.NativeInspectorSourceSelection();
