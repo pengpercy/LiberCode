@@ -4792,7 +4792,7 @@ b7da1e717813d6b6	apps/web/src/components/pullRequest/pullRequestProjectAssignmen
 2380805fc55212f9	apps/server/src/provider/CodexManagedErrors.test.ts	3	partial_verified	-	Native exact managed limit tags produce safe label without guessing retry time, not complete error policy.
 fa60fbaaee0f88e9	apps/server/src/provider/CodexManagedErrors.test.ts	34	partial_verified	-	Native exact managed limit tags produce safe label without guessing retry time, not complete error policy.
 5b35537f255c7f06	apps/server/src/provider/CodexManagedErrors.test.ts	52	partial_verified	T3CodexManagedErrorPresentationTests	Native exact managed limit tags produce safe label without guessing retry time, not complete error policy.
-01415e50b05f00ad	packages/shared/src/codexArtifactTemplates.test.ts	51	gap_confirmed	-	Native artifact is inert, no template draft append.
+01415e50b05f00ad	packages/shared/src/codexArtifactTemplates.test.ts	51	verified	native-codex-artifact-template-draft; CodexArtifactTemplateDraftTests.AppendsWithOneBoundaryWithoutChangingAuthoredPrefix	Linux Headless：真实本机 Codex 模板卡点击将冻结模板提示原样追加到已有草稿，聚焦输入框；SQLite 原附件与元数据未变，不发送、不排队、不访问模板目录或执行技能。
 5b939113f90ce848	apps/server/src/provider/acp/AntigravityEditLocation.test.ts	17	gap_confirmed	-	No exact pre-edit location and multi-replacement line shifting in native read-only presentation.
 fcaa227b9fcbbaa9	apps/server/src/provider/acp/AntigravityEditLocation.test.ts	70	gap_confirmed	-	No exact pre-edit location and multi-replacement line shifting in native read-only presentation.
 34a442ff61024aa8	apps/server/src/provider/acp/AntigravityEditLocation.test.ts	106	gap_confirmed	-	No exact pre-edit location and multi-replacement line shifting in native read-only presentation.

@@ -2402,6 +2402,9 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 分钟（1–10080）	Minutes (1–10080)
 恢复默认	Restore defaults
 请输入有效的分钟数或 HH:mm 时间。	Enter valid minutes or an HH:mm time.
+在输入框中使用模板	Use template in composer
+草稿已变更或暂不可用；未加入模板。	The draft changed or is unavailable. The template was not added.
+草稿太长，未加入模板。	The draft is too long. The template was not added.
 在图片上绘制	Draw on image
 画笔	Pen
 擦除笔画	Erase a stroke

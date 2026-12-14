@@ -35,6 +35,15 @@ public sealed partial class MarkdownBody : ContentControl
     public static readonly StyledProperty<bool> RouteConversationIssueLinksProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(RouteConversationIssueLinks));
 
+    public static readonly StyledProperty<bool> OfferCodexArtifactTemplatesProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OfferCodexArtifactTemplates));
+
+    public bool OfferCodexArtifactTemplates
+    {
+        get => GetValue(OfferCodexArtifactTemplatesProperty);
+        set => SetValue(OfferCodexArtifactTemplatesProperty, value);
+    }
+
     public static readonly StyledProperty<bool> PreviewMarkdownFencesProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(PreviewMarkdownFences));
 
@@ -69,6 +78,8 @@ public sealed partial class MarkdownBody : ContentControl
     private bool _renderedOpenExternally;
     private bool _renderedPreviewMarkdownFences;
     private bool _renderedStreamingReply;
+    private bool _renderedArtifactTemplates;
+    private int _firstArtifactActionBlock = -1;
     private ChatTurnViewModel? _renderedTurn;
     private IEnumerable<ProviderInstanceInfo>? _renderedModelProviders;
     private bool _renderDirty;
@@ -265,7 +276,7 @@ public sealed partial class MarkdownBody : ContentControl
         }
         else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
-            change.Property == IsStreamingReplyProperty)
+            change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -306,7 +317,8 @@ public sealed partial class MarkdownBody : ContentControl
             ReferenceEquals(_renderedFiles, files) &&
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
-            _renderedStreamingReply == IsStreamingReply && (!IsStreamingReply || ReferenceEquals(_renderedTurn, turn)) &&
+            _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
+            (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
             (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
                 !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal) &&
                 !source.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal)))
@@ -331,6 +343,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedTurn = turn;
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
+        _renderedArtifactTemplates = OfferCodexArtifactTemplates;
         Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
         if (held is not null) RestoreLiveSelection(held);
     }
@@ -345,6 +358,10 @@ public sealed partial class MarkdownBody : ContentControl
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
         var lines = SplitLines(maskedSource);
         var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
+        // An enabled template button is bound to the exact authored reply.
+        // Keep the unrelated prefix, but never retain an action across a reply revision.
+        if (_firstArtifactActionBlock >= 0) keep = Math.Min(keep, _firstArtifactActionBlock);
+        _firstArtifactActionBlock = -1;
         while (keep > 0 && _renderedBlocks[keep - 1].NextLine >= _renderedLineCount - 1)
             keep--;
         if (keep > 0)
@@ -432,17 +449,7 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadCodexArtifactCard(lines[lineIndex], 0, out var template))
             {
-                var preview = new FindTextBlock
-                {
-                    Text = template.CopyLabel, SelectionOwner = this, FindQuery = FindQuery,
-                    FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
-                    Classes = { "codexArtifactTemplateLabel" },
-                };
-                _findBlocks.Add(preview);
-                var card = new Border { Child = preview, CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(9, 5), BorderThickness = new Thickness(1) };
-                card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
-                body.Children.Add(card);
+                body.Children.Add(BuildCodexArtifactTemplate(template, source));
                 lineIndex++;
             }
             else if (ReadInsight(lines, ref lineIndex) is { } insight)

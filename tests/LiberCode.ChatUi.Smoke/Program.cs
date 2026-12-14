@@ -1444,6 +1444,11 @@ if (only == "native-expanded-image")
     ChatControlChecks.T3NativeExpandedImage();
     return 0;
 }
+if (only == "native-codex-artifact-template-draft")
+{
+    ChatControlChecks.NativeCodexArtifactTemplateDraft();
+    return 0;
+}
 if (only == "native-draft-image-ink")
 {
     ChatControlChecks.NativeDraftImageInk();
@@ -2552,6 +2557,7 @@ if (only is null or "work")
 }
 if (only is null or "live-work") ChatControlChecks.LiveWorkDisclosure();
 if (only is null or "streaming-copy") await ChatControlChecks.StreamingCopyBoundary();
+if (only is null) ChatControlChecks.NativeCodexArtifactTemplateDraft();
 if (only is null or "touch-actions") await ChatControlChecks.MessageActionsTouch();
 if (only is null or "attachments") ChatControlChecks.SentAttachmentCards();
 if (only is null or "tool-citation") ChatControlChecks.ToolCitation();
