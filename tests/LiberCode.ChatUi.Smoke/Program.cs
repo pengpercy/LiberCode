@@ -24,6 +24,11 @@ if (only == "native-list-code-selection")
     await ChatControlChecks.NativeListCodeSelection();
     return 0;
 }
+if (only == "native-sidebar-multi-click")
+{
+    ChatControlChecks.NativeSidebarMultiClick();
+    return 0;
+}
 if (only == "native-sidebar-own-shift")
 {
     ChatControlChecks.NativeSidebarOwnShift();

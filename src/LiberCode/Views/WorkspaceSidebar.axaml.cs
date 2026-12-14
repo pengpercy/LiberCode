@@ -650,6 +650,17 @@ public partial class WorkspaceSidebar : UserControl
             return;
         }
 
+        // A platform may count nearby presses even when they land on different
+        // rows. Ignore only a plain repeated press on the current conversation.
+        if (args.ClickCount > 1 && args.KeyModifiers == KeyModifiers.None &&
+            Workspace?.ActiveThread?.ThreadId == row.Thread.ThreadId)
+        {
+            _dragStart = null;
+            _draftPress = null;
+            args.Handled = true;
+            return;
+        }
+
         _dragStart = !row.IsRunning && !row.Thread.IsSettled ? args : null;
         _draftPress = _dragStart is not null && Workspace is { } owner
             ? new(owner, owner.ComposerDraftVisit, owner.ComposerContextId, row.Thread.ThreadId) : null;
