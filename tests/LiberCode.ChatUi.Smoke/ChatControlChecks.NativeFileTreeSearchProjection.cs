@@ -72,12 +72,27 @@ internal static partial class ChatControlChecks
             Require(Rows().SequenceEqual(["0:root", "1:root/b"]), "a matched directory does not implicitly admit its descendants");
             Require(vm.VisibleFileTreeNodes.Single(node => node.Name == "b").IsSelected,
                 "a selected directory still owns the highlight when the filter replaces its visible row");
+            var phases = new List<string>();
+            vm.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == "FileTreeSearchStatus" &&
+                    typeof(MainWindowViewModel).GetProperty(args.PropertyName)?.GetValue(vm) is string status)
+                    phases.Add(status);
+            };
             Query("this-does-not-exist");
             for (var tick = 0; tick < 60 && Rows().Length > 0; tick++) Pump(15);
             Require(Rows().Length == 0, "an empty result shows no ancestors");
             Require(typeof(MainWindowViewModel).GetField("_selectedFileTreeNode", hidden)!.GetValue(vm) is null,
                 "an absent row cannot remain the selected directory for subsequent file actions");
+            TextBlock? Status() => inspector.GetVisualDescendants().OfType<TextBlock>()
+                .FirstOrDefault(item => item.Name == "FileTreeSearchStatusLabel" && item.IsEffectivelyVisible);
+            WaitFor(() => Status()?.Text is "没有匹配的文件。" or "No matching files.",
+                "an exhausted native file search explicitly reports no matching files");
+            Require(phases.Count >= 2 && (phases[^2] is "正在搜索文件…" or "Searching files…") &&
+                (phases[^1] is "没有匹配的文件。" or "No matching files."),
+                "the pending state precedes the exact query's empty result");
             Query("");
+            Require(Status() is null, "clearing the native file query also clears its empty state");
             Require(Rows().SequenceEqual(expanded), "clearing native search restores all user disclosure exactly");
             vm.CollapseAllFileTreeFoldersCommand.Execute(null);
             Query("findme");

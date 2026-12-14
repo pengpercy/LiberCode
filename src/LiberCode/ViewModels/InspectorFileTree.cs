@@ -86,6 +86,12 @@ public sealed partial class MainWindowViewModel
     private bool _fileTreeSearchHasMoreMatches;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFileTreeSearchStatus))]
+    private string _fileTreeSearchStatus = "";
+
+    public bool HasFileTreeSearchStatus => FileTreeSearchStatus.Length != 0;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFileTreeVisible), nameof(IsFileViewerVisible))]
     private bool _isViewingInspectorFile;
 
@@ -97,6 +103,7 @@ public sealed partial class MainWindowViewModel
     partial void OnFileTreeSearchQueryChanged(string value)
     {
         FileTreeSearchHasMoreMatches = false;
+        FileTreeSearchStatus = "";
         ResetVisibleContents();
         var version = _fileSearchOwner.Advance();
         if (string.IsNullOrWhiteSpace(value))
@@ -116,6 +123,8 @@ public sealed partial class MainWindowViewModel
                 VisibleFileTreeNodes.Add(new FileTreeNode(file.FileName, file.FullPath, file.FullPath, false, 0, false));
             }
             RestoreVisibleFileTreeSelection();
+            if (VisibleFileTreeNodes.Count == 0)
+                FileTreeSearchStatus = UiText.T("没有匹配的文件。");
             return;
         }
 
@@ -125,6 +134,7 @@ public sealed partial class MainWindowViewModel
             SelectFileTreeNode(null);
             return;
         }
+        FileTreeSearchStatus = UiText.T("正在搜索文件…");
         var ignoredNames = _gitignoreNames;
         _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version));
     }
@@ -301,6 +311,7 @@ public sealed partial class MainWindowViewModel
             foreach (var item in projection) VisibleFileTreeNodes.Add(item);
             RestoreVisibleFileTreeSelection();
             FileTreeSearchHasMoreMatches = truncated;
+            FileTreeSearchStatus = projection.Count == 0 ? UiText.T("没有匹配的文件。") : "";
         });
 
         bool IsDimmed(string name) => DefaultDimmedNames.Contains(name) || ignoredNames.Contains(name);

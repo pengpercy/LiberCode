@@ -496,10 +496,14 @@
                                     Classes="ghost tool" Command="{Binding OpenWorkspaceTextCreationCommand}"
                                     IsVisible="{Binding CanCreateWorkspaceText}"
                                     Content="{local:UiString '新建文本'}" />
-                            <TextBlock Grid.Row="1" Grid.ColumnSpan="4" x:Name="FileTreeSearchLimitHint"
-                                       Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
-                                       IsVisible="{Binding FileTreeSearchHasMoreMatches}" AutomationProperties.LiveSetting="Polite"
-                                       Text="{local:UiString '还有更多匹配项，请缩小搜索范围。'}" />
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="4">
+                                <TextBlock x:Name="FileTreeSearchLimitHint" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
+                                           IsVisible="{Binding FileTreeSearchHasMoreMatches}" AutomationProperties.LiveSetting="Polite"
+                                           Text="{local:UiString '还有更多匹配项，请缩小搜索范围。'}" />
+                                <TextBlock x:Name="FileTreeSearchStatusLabel" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
+                                           IsVisible="{Binding HasFileTreeSearchStatus}" AutomationProperties.LiveSetting="Polite"
+                                           Text="{Binding FileTreeSearchStatus}" />
+                            </StackPanel>
                         </Grid>
                     </Border>
                     <StackPanel Grid.Row="1" Margin="8" Spacing="6" IsVisible="{Binding IsWorkspaceTextCreationOpen}">
