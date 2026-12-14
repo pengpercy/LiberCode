@@ -33,10 +33,12 @@ internal static partial class ChatControlChecks
             var head = Git("rev-parse", "HEAD");
             Git("remote", "add", "upstream", Path.Combine(root.FullName, "offline-upstream"));
             Git("remote", "add", "origin", Path.Combine(root.FullName, "offline-origin"));
-            Git("update-ref", "refs/remotes/upstream/feature", head);
-            Git("update-ref", "refs/remotes/origin/feature", head);
+            // Only the picker fixture needs feature/… refs alongside the existing branch.
+            var existingBranch = duplicatePickerOnly ? "feature/base" : "feature";
+            Git("update-ref", $"refs/remotes/upstream/{existingBranch}", head);
+            Git("update-ref", $"refs/remotes/origin/{existingBranch}", head);
             Git("update-ref", "refs/remotes/upstream/new-topic", head);
-            Git("switch", "-qc", "feature");
+            Git("switch", "-qc", existingBranch);
             Git("commit", "--allow-empty", "-qm", "local feature work");
             var local = Git("rev-parse", "HEAD");
             Git("switch", "-q", "main");
@@ -54,7 +56,7 @@ internal static partial class ChatControlChecks
             var details = new ThreadDetails { DataContext = vm };
             window = new Window { Width = 450, Height = 620, Content = details };
             window.Show();
-            Wait(() => vm.IsDetailsGitAvailable && vm.DetailsBranchName == "main" && vm.DetailsBranches.Contains("feature"),
+            Wait(() => vm.IsDetailsGitAvailable && vm.DetailsBranchName == "main" && vm.DetailsBranches.Contains(existingBranch),
                 "the native picker sees the real local checkout and its existing feature");
             var picker = details.FindControl<Button>("BranchDropdownButton")!;
             var flyout = (Flyout)picker.Flyout!;
@@ -71,6 +73,14 @@ internal static partial class ChatControlChecks
                 // Case-only differences live in distinct refs/heads and refs/remotes directories.
                 Git("branch", "review/Casing", head);
                 Git("update-ref", "refs/remotes/origin/review/casing", head);
+                Git("branch", "review/demo-topic", head);
+                Git("branch", "review/demo\u00a0topic", head);
+                Git("branch", "feature/ΟΣΑ", head);
+                foreach (var branch in new[] { "review/demo-topic", "feature/ΟΣΑ" })
+                {
+                    Git("update-ref", $"refs/remotes/origin/{branch}", head);
+                    Git("update-ref", $"refs/remotes/upstream/{branch}", head);
+                }
                 var refs = Git("for-each-ref", "--format=%(refname):%(objectname)");
                 var initialIndex = File.ReadAllBytes(index);
 
@@ -92,6 +102,29 @@ internal static partial class ChatControlChecks
                 search.Text = "origin/review/casing";
                 Wait(() => HasVisibleChoice("origin/review/casing"),
                     "search still finds the independent remote ref whose local counterpart differs by case");
+
+                // The creation suggestion is intentionally hidden on an exact collision.
+                // The already-existing choice must remain reachable under the same input.
+                search.Text = "  review/demo   topic  ";
+                Wait(() => vm.DetailsBranchSearch == search.Text && !HasVisibleChoice("origin/review/casing") &&
+                    HasVisibleChoice("review/demo-topic") && HasVisibleChoice("upstream/review/demo-topic") &&
+                    !HasVisibleChoice("origin/review/demo-topic") && !HasVisibleChoice("review/demo\u00a0topic") &&
+                    !vm.CanCreateDetailsLocalBranch,
+                    "a spaced branch query reveals the existing dashed local and remote refs instead of an empty picker");
+                search.Text = "UPSTREAM/REVIEW/demo   top";
+                Wait(() => HasVisibleChoice("upstream/review/demo-topic") && !HasVisibleChoice("review/demo-topic"),
+                    "a normalized remote-only prefix still searches the entire qualified ref");
+                search.Text = "review/demo\u00a0";
+                Wait(() => HasVisibleChoice("review/demo\u00a0topic") && !HasVisibleChoice("review/demo-topic") &&
+                    !HasVisibleChoice("review/demo"), "a trailing nonbreaking space is a literal part of the Git search");
+                foreach (var query in new[] { "feature/ος", "feature/οσ" })
+                {
+                    search.Text = query;
+                    Wait(() => vm.DetailsBranchSearch == query && HasVisibleChoice("feature/ΟΣΑ") &&
+                        HasVisibleChoice("upstream/feature/ΟΣΑ") && !HasVisibleChoice("origin/feature/ΟΣΑ") &&
+                        !HasVisibleChoice("review/demo\u00a0topic"),
+                        "both Greek sigma forms preserve original local and remote labels and exact origin deduplication");
+                }
 
                 flyout.Hide();
                 Wait(() => !flyout.IsOpen, "the previous branch picker closes");

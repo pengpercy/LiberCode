@@ -21,12 +21,21 @@ public sealed partial class MainWindowViewModel
     private int _detailsBranchPickerVersion;
     [ObservableProperty] private string _detailsRecordedBranchTotals = "";
 
+    // Git rejects ASCII whitespace in refs. Search the dashed spelling that
+    // creation suggests, without trimming valid ref characters such as NBSP
+    // or changing the original names used for deduplication and checkout.
+    private static readonly char[] BranchQueryWhitespace = [' ', '\t', '\r', '\n', '\f', '\v'];
+
+    private static string BranchPickerQuery(string text) => text.IndexOfAny(BranchQueryWhitespace) < 0
+        ? text
+        : string.Join('-', text.Split(BranchQueryWhitespace, StringSplitOptions.RemoveEmptyEntries));
+
     public ObservableCollection<string> DetailsBranches { get; } = [];
     public IReadOnlyList<string> VisibleDetailsBranches
     {
         get
         {
-            var query = DetailsBranchSearch.Trim();
+            var query = BranchPickerQuery(DetailsBranchSearch);
             return DetailsBranches.Where(branch => branch.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         }
     }
@@ -39,7 +48,7 @@ public sealed partial class MainWindowViewModel
         {
             if (_detailsRemoteBranches.Count == 0) return [];
             var localNames = DetailsBranches.ToHashSet(StringComparer.Ordinal);
-            var query = DetailsBranchSearch.Trim();
+            var query = BranchPickerQuery(DetailsBranchSearch);
             return _detailsRemoteBranches.Where(choice =>
                 // Only the exact origin counterpart is redundant. Git refs are
                 // case-sensitive and another remote remains a different choice.

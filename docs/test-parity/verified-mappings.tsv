@@ -364,7 +364,7 @@ d314e8e42eadf829	apps/web/src/components/BranchToolbar.logic.test.ts	111	gap_con
 4ef5e2668a7a44fc	apps/web/src/components/BranchToolbar.logic.test.ts	142	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 75bf645b58b42a27	apps/web/src/components/BranchToolbar.logic.test.ts	172	partial_verified	-	本机展示当前检出，缺少完整三路回退与目标规划。
 6f1034c10e548a1a	apps/web/src/components/BranchToolbar.logic.test.ts	200	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
-e8430547d43855bf	apps/web/src/components/BranchToolbar.logic.test.ts	220	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
+e8430547d43855bf	apps/web/src/components/BranchToolbar.logic.test.ts	220	verified	native-origin-branch-deduplication; native-live-branch-picker-refresh	真实原生 Git 分支选择器按 feature/ος 和 feature/οσ 均显示原名 feature/ΟΣΑ；本地与其他远端匹配，精确 origin 副本仍去重。另覆盖输入连续空格查找已有短横线分支，保留不换行空格。
 4f5d4e992274ed27	apps/web/src/components/BranchToolbar.logic.test.ts	243	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 6f59823124498f8a	apps/web/src/components/BranchToolbar.logic.test.ts	247	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 7f04c653711e6e24	apps/web/src/components/BranchToolbar.logic.test.ts	255	verified	native-create-local-branch	Linux 原生输入 new   branch 先显示规范名 new-branch，确认才创建本地引用；重复和无效名拒绝，HEAD、索引与工作区不变。只验证冻结的空白归并规则。
