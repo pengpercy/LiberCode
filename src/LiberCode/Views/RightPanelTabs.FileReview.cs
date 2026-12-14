@@ -83,6 +83,13 @@ public partial class RightPanelTabs
                             new TextBlock { Text = $"/ {source.Rows}", VerticalAlignment = VerticalAlignment.Center }
                         }
                     },
+                    new TextBlock
+                    {
+                        IsVisible = source.Rows > FileReviewComment.MaximumSelectedLines,
+                        Text = UiText.IsEnglish
+                            ? $"Select up to {FileReviewComment.MaximumSelectedLines} lines from the full file."
+                            : $"可从完整文件中选取最多 {FileReviewComment.MaximumSelectedLines} 行。"
+                    },
                     note, status,
                     new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                         Spacing = 8, Children = { cancel, copy } }

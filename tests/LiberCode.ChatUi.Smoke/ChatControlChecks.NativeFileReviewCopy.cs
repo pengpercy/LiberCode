@@ -31,7 +31,11 @@ internal static partial class ChatControlChecks
             var large = Path.Combine(src.FullName, "long.ts");
             File.WriteAllText(path, source);
             File.WriteAllText(other, "skip\rsecond\r\nthird\rskip");
-            File.WriteAllText(large, string.Concat(Enumerable.Repeat("line\n", 201)));
+            var oversized = Path.Combine(src.FullName, "oversized.ts");
+            var longLines = Enumerable.Range(1, 402).Select(i => FormattableString.Invariant($"row-{i:D3}")).ToArray();
+            var longSource = string.Join("\r\n", longLines);
+            File.WriteAllText(large, longSource);
+            File.WriteAllText(oversized, string.Concat(Enumerable.Repeat("line\n", 201)) + new string('x', 65536));
             using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "fixture.db"));
             store.WriteSetting("providers.enableUpdateChecks", "false");
             store.WriteSetting("project.location:review", root.FullName);
@@ -103,11 +107,40 @@ internal static partial class ChatControlChecks
                     "a stale dialog cannot occupy the new file's clipboard gate or clear its feedback");
                 dialog.Close();
                 Pump(80);
+                // The viewport still has 200 numbered rows and the truncation marker.
+                // The review dialog addresses the separately pinned complete source.
                 Show(large, 201);
+                action = Action(OpenMenu());
+                Require(action is { IsEffectivelyEnabled: true },
+                    "a complete pinned source beyond the first 200 displayed rows must allow range review");
+                dialog = OpenDialog(action!);
+                Require(Field(dialog, "ReviewStartLine").Text == "1" && Field(dialog, "ReviewEndLine").Text == "1" &&
+                    dialog.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "/ 402" && t.IsEffectivelyVisible),
+                    "the dialog reports the real total without implicitly selecting the whole file");
+                Fill(dialog, "202", "402");
+                Submit(dialog);
+                Refused(dialog, 2, "a 201-line range stays open and cannot be silently shortened");
+                Field(dialog, "ReviewEndLine").Text = "401";
+                Submit(dialog);
+                Wait(() => !dialog.IsVisible && copies.Count == 3, "an explicit 200-line range after row 200 copies once");
+                var selected = string.Join("\n", longLines.Skip(201).Take(200));
+                Require(copies[2] == "```text\nsrc/long.ts L202 to L401\n" + note + "\n```\n\n```ts\n" + selected + "\n```",
+                    "the copy uses only the selected rows, not viewport numbers, neighbors or the truncation marker");
+
+                dialog = OpenDialog(Action(OpenMenu())!);
+                Fill(dialog, "401", "402");
+                var longModified = File.GetLastWriteTimeUtc(large);
+                File.WriteAllText(large, longSource.Replace("row-001", "changed", StringComparison.Ordinal));
+                File.SetLastWriteTimeUtc(large, longModified);
+                Submit(dialog);
+                Refused(dialog, 3, "a same-size edit outside the range must invalidate the complete source digest");
+                dialog.Close();
+                Pump(80);
+                Show(oversized, 201);
                 menu = OpenMenu();
-                Require(Action(menu) is not { IsEffectivelyEnabled: true }, "the truncated Files preview is ineligible");
+                Require(Action(menu) is not { IsEffectivelyEnabled: true }, "a source over the review character limit is ineligible");
                 menu.Close();
-                Require(copies.Count == 2 && store.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                Require(copies.Count == 3 && store.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
                     store.ReadComposerQueue().Count == 0 && vm.ComposerText.Length == 0,
                     "the action only exports selected text, without changing the chat or dispatching a turn");
             }
