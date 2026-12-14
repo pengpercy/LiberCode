@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
@@ -19,6 +20,47 @@ public static partial class ModelPickerSearch
             return (Item: item, Score: Score(searchable, tokens), searchable.Favorite);
         }).Where(result => result.Score is not null).OrderBy(result => result.Score)
             .ThenByDescending(result => result.Favorite).Select(result => result.Item);
+    }
+
+    // Unlike the full picker, @ shares its result list with files. Every
+    // search term must start a word in a displayed name or provider field.
+    public static IReadOnlyList<T> RankMentions<T>(IEnumerable<T> items, string query, Func<T, Fields> fields)
+    {
+        if (query.Length > 256) return [];
+        var spaced = Normalize(query).Replace(':', ' ').Replace('/', ' ').Trim();
+        var split = spaced.Replace('-', ' ').Trim();
+        if (split.Count(ch => !char.IsWhiteSpace(ch)) < 2) return [];
+
+        var candidates = items.Select(item => (Item: item, Fields: fields(item))).ToArray();
+        var matches = Search(spaced);
+        return matches.Length > 0 || spaced == split ? matches : Search(split);
+
+        T[] Search(string words)
+        {
+            var terms = Tokens(words);
+            var literal = candidates.Where(candidate =>
+            {
+                var value = candidate.Fields;
+                var haystack = Normalize(string.Join(' ', value.Name, value.ShortName, value.SubProvider,
+                    value.Driver, value.Provider));
+                return terms.All(term => StartsWord(haystack, term));
+            });
+            return Rank(literal, words, candidate => candidate.Fields).Take(8).Select(row => row.Item).ToArray();
+        }
+
+        static bool StartsWord(string text, string term)
+        {
+            var boundary = true;
+            var offset = 0;
+            foreach (var rune in text.EnumerateRunes())
+            {
+                if (boundary && text.AsSpan(offset).StartsWith(term, StringComparison.Ordinal)) return true;
+                boundary = !Rune.IsLetter(rune) && !Rune.IsNumber(rune) && Rune.GetUnicodeCategory(rune) is not
+                    (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark);
+                offset += rune.Utf16SequenceLength;
+            }
+            return false;
+        }
     }
 
     public static string DriverId(ProviderDriverKind driver) => driver switch

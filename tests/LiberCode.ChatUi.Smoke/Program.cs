@@ -1659,6 +1659,11 @@ if (only == "composer-slash")
     ChatControlChecks.ComposerSlashMenu();
     return 0;
 }
+if (only == "native-composer-model-mentions")
+{
+    ChatControlChecks.NativeComposerModelMentions();
+    return 0;
+}
 if (only == "native-composer-path-search")
 {
     ChatControlChecks.NativeComposerPathSearch();

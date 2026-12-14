@@ -4391,11 +4391,11 @@ ec515e9f1be13db8	apps/web/src/components/preview/PreviewPanelShell.browser.test.
 8ddada252b0514af	apps/mobile/src/lib/modelOptions.test.ts	305	gap_confirmed	-	Native unavailable placeholder but no T3 configured project/organization policy reason.
 35d084e284ebc44b	apps/mobile/src/lib/modelOptions.test.ts	459	gap_confirmed	-	Native unavailable placeholder but no T3 configured project/organization policy reason.
 bcc91249c5e24f3e	apps/mobile/src/lib/modelOptions.test.ts	465	partial_verified	-	Native unavailable placeholder but no T3 configured project/organization policy reason.
-76c0a816bcaea9c6	packages/client-runtime/src/composerModelMentions.test.ts	38	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
-0969dcf33006942a	packages/client-runtime/src/composerModelMentions.test.ts	42	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
-83749b1a5c52866d	packages/client-runtime/src/composerModelMentions.test.ts	46	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
-5bee523a6a392fec	packages/client-runtime/src/composerModelMentions.test.ts	58	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
-960e53a4320f14cc	packages/client-runtime/src/composerModelMentions.test.ts	64	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
+76c0a816bcaea9c6	packages/client-runtime/src/composerModelMentions.test.ts	38	verified	native-composer-model-mentions; ComposerModelMentionTests	已加载的本机会话模型目录中，单独输入 @ 不显示模型；项目文件仍可选择。
+0969dcf33006942a	packages/client-runtime/src/composerModelMentions.test.ts	42	verified	native-composer-model-mentions; ComposerModelMentionTests	原生 @gpt 按实例列出同名模型，保留文件结果。选择插入实例和模型标识，不切换回复模型或发送。
+83749b1a5c52866d	packages/client-runtime/src/composerModelMentions.test.ts	46	verified	native-composer-model-mentions; ComposerModelMentionTests	原生 @ 模型名称按 NFC 匹配重音；组合标记不构成新的词首。覆盖 Café 与 X 加组合分音符。
+5bee523a6a392fec	packages/client-runtime/src/composerModelMentions.test.ts	58	verified	native-composer-model-mentions; ComposerModelMentionTests	原生 @ 菜单使用冒号、斜杠或连字符组合提供方和模型关键词，Tab 只替换触发段并保留后文和光标。
+960e53a4320f14cc	packages/client-runtime/src/composerModelMentions.test.ts	64	verified	native-composer-model-mentions; ComposerModelMentionTests	单字母 g 和词中片段 pus 均不触发模型建议，文件候选仍可用。
 097d0ac9482a5b7b	packages/client-runtime/src/composerModelMentions.test.ts	70	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
 0549babb5907d188	packages/client-runtime/src/composerModelMentions.test.ts	84	gap_confirmed	-	Native composer @ only files; standalone model picker not typed composer model mention.
 498ca91dc5cad5f5	apps/server/src/orchestration-v2/modelSwitch.test.ts	37	gap_confirmed	-	Native Started and previous state drive divider, no exact T3 pre-start or fork seed contract.
