@@ -1,5 +1,97 @@
 # Changelog
 
+## 0.1.47
+
+### 中文
+
+#### 检查器、文件搜索、预览与 Pull Request
+
+- 只读源码预览支持页内文本查找与区分大小写切换，并高亮定位匹配行。
+- 右键点击检查器源码文件标题栏可复制带相对路径、行号范围与动态代码块围栏的字面 Review 评论，复制前自动校验磁盘文件未发生变更。
+- 当新的剪贴板写入开始时自动取消挂起中的文件复制任务，避免旧内容延迟覆盖剪贴板。
+- 检查器可见文件搜索新增「区分大小写」与「全词匹配」选项，并在不扩大可见搜索范围的前提下显示各文件的匹配计数。
+- 文件预览刷新后自动重新绑定可见的 Markdown 任务复选框；在工作区外创建文件被拒绝时给出明确原因说明，且不丢失当前编辑草稿。
+- 支持使用 `Cmd/Ctrl+L` 快速聚焦内置预览地址栏；应用更新重启前保护处于活动状态的检查器文件编辑，防止未落盘或冲突草稿丢失。
+- 当前 Pull Request 列表支持多关键词组合过滤，并按匹配相关性进行排序。
+
+#### Git、工作树与分支管理
+
+- 本地分支重命名在遇到名称冲突或重试时保留用户显式输入的分支名，并在改名前后执行工作树、占用状态与引用安全校验。
+- 「变更」面板提交操作仅提交当前勾选的字面路径。
+- 分支变更预览使用已记录的基准分支，提供稳定的差异统计结果；本地 Git 诊断输出严格遵守显式字节预算上限。
+- 将后台 Git 读取与前台分支选择器操作隔离到独立读取通道，避免界面交互被后台刷新阻塞。
+- 当分支被其他工作树占用时展示已记录的占用工作树名称；跨本地目录别名（如符号链接）同步刷新已注册工作树的分支标签。
+- 克隆仓库输入框支持将 GitHub `owner/repo` 简写实时预览为显式 HTTPS 克隆地址。
+
+#### 输入框、Markdown 与会话展示
+
+- 输入框 `@` 文件引用与当前本地文件搜索结果保持一致解析。
+- 增强输入框 Markdown 列表与代码块编辑：支持有序与无序列表缩进往返编辑；在有序列表项后续段落开头按 `Backspace` 可合并回该列表项；在代码块内连续第三次按回车自动退出代码块。
+- 纯阿拉伯语草稿换行后保持下一行右对齐。
+- 将安全的双行 Markdown 折叠标记渲染为原生折叠控件；在已展开可见的紧凑推理摘要中支持渲染行内数学公式。
+- 截断超长已记录 Codex 命令输出时保留末尾有效内容，避免丢失关键结果。
+
+#### 内置终端
+
+- 优化原生终端光标闪烁与反色块渲染，消除光标切换时的残影像素。
+- 终端剪贴板粘贴时自动清洗 C0/DEL 控制字节（保留制表符与回车），防止异常控制序列注入。
+- 降低空闲状态下 Linux 原生终端前景进程轮询频率，减少不必要的 CPU 唤醒。
+- 为终端子进程补充 UTF-8 locale 默认环境变量，改善从桌面启动器启动时的本地化与字符编码表现。
+
+#### 侧栏、命令面板、快捷键与系统集成
+
+- 命令面板本地保留有界的标题打开历史，在同级匹配结果中优化排序权重。
+- 侧栏可见会话相对时间按每行各自的真实跳变边界精确刷新，侧栏隐藏或无可见行时自动停止计时器。
+- 窗口重新激活时仅在通过鼠标选中会话后恢复输入框焦点，避免意外抢占焦点。
+- 支持在设置中重新绑定原生会话详情面板快捷键（`Cmd/Ctrl+Shift+B` 备选槽位）。
+- 在原生外部编辑器选择器中识别已安装的版本化 WebStorm 应用包；在缓存窗口内复用仍然有效的 Linux 外部编辑器发现结果。
+- 扫描导入本地项目时自动排除主目录、临时目录及应用配置根目录；本地定时任务编辑器保留小数分钟间隔；界面字体枚举自动跳过无法读取原生字体表的异常字体。
+
+### English
+
+#### Inspector, file search, preview, and pull requests
+
+- Added in-page text find with case-sensitivity toggle to loaded read-only source previews.
+- Added copying literal file review comments (path, line range, note, and fenced source excerpt) from the native file title context menu with on-disk revalidation.
+- Cancel pending file copy operations when a newer clipboard write begins so stale reads cannot overwrite the clipboard.
+- Added case-sensitive and whole-word options to visible file search, and display per-file match counts without expanding the visible search scope.
+- Rebind visible Markdown task checkboxes after file preview refreshes, and explain rejected file creation outside the workspace without losing edits.
+- Focus the native preview address bar on `Cmd/Ctrl+L`, and guard active inspector file edits before application update restarts.
+- Support multi-term filtering and relevance ranking for the current pull request list.
+
+#### Git, worktrees, and branches
+
+- Keep explicit local branch rename targets on conflict and retry, with preflight and lease-backed worktree/ref safety checks.
+- Commit only the explicitly selected literal change paths.
+- Use the recorded base branch for stable branch changes previews, and honor explicit byte budgets for local Git diagnostics.
+- Separate background Git reads from foreground branch picker reads to avoid contention.
+- Display recorded worktree names occupying a branch, and refresh registered worktree branch labels across local directory aliases.
+- Preview GitHub `owner/repo` clone shorthand as an explicit HTTPS URL.
+
+#### Composer, Markdown, and conversation display
+
+- Resolve composer `@` file mentions against the current local search.
+- Improved composer Markdown editing: round-trip ordered and bullet list indentation, join a following paragraph back to its ordered list item on `Backspace`, and exit code fences on a third `Enter`.
+- Keep the next line of a pure Arabic draft right-aligned.
+- Render safe two-line Markdown disclosure markers as native controls, and render inline math formulas in already-visible compact reasoning summaries.
+- Retain the useful tail of recorded Codex command output when truncating long outputs.
+
+#### Integrated terminal
+
+- Render native terminal cursor blinking and inverse block glyphs without stale pixels.
+- Sanitize C0/DEL control bytes (while keeping tabs and carriage returns) during native terminal clipboard paste.
+- Reduce idle polling of the native terminal foreground process on Linux.
+- Supply UTF-8 terminal locale defaults to child processes when launched without a locale.
+
+#### Sidebar, command palette, shortcuts, and system integration
+
+- Retain bounded local title-open history to refine command palette tie-breaking.
+- Refresh visible sidebar session ages at their own elapsed-time boundaries and stop timers when hidden.
+- Restore composer focus on window reactivation only after a mouse-selected conversation.
+- Allow rebinding the native conversation details shortcut in Settings.
+- Detect installed versioned WebStorm bundles in the native editor chooser, and reuse still-valid Linux editor discovery results within their cache window.
+- Exclude home, temporary, and configuration roots from scanned local projects, preserve fractional minutes in the local scheduled task editor, and skip interface fonts whose native tables cannot be read.
+
 ## 0.1.46
 
 ### 中文
