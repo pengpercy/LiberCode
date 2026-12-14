@@ -14,7 +14,8 @@
         <Style Selector="Border.searchField:focus-within">
             <Setter Property="BorderBrush" Value="{DynamicResource SelectionFocusBrush}" />
         </Style>
-        <Style Selector="Grid.settled:pointerover TextBlock.settledAge"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Grid.settled:pointerover Panel.parkedCaption"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="Button.undoSettle"><Setter Property="IsVisible" Value="False" /></Style>
         <Style Selector="Grid.settled:pointerover Button.undoSettle"><Setter Property="IsVisible" Value="True" /></Style>
         <Style Selector="TextBlock.settledAge"><Setter Property="Foreground" Value="{DynamicResource TertiaryTextBrush}" /></Style>
         <Style Selector="Button.drag-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
@@ -230,7 +231,7 @@
                      IsVisible="False" KeyDown="RenameKey" LostFocus="EndRename" />
             </Grid>
         </DataTemplate>
-        <DataTemplate x:Key="SettledRow" x:DataType="vm:ThreadRow">
+        <DataTemplate x:Key="ParkedRow" x:DataType="vm:ThreadRow">
             <Grid Classes="settled" ColumnDefinitions="*,Auto" Margin="0,0,0,1">
                 <Button Grid.ColumnSpan="2" Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}"
                         Classes.batch="{Binding IsBatchSelected}" Height="36"
@@ -242,21 +243,23 @@
                                    Foreground="{DynamicResource SecondaryTextBrush}"
                                    VerticalAlignment="Center" Margin="35,0,58,0"
                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
-                        <local:ThreadAgeTextBlock Timestamp="{Binding Thread.LastActivityAt}" Fallback="{Binding Status}"
-                                   Classes="settledAge" FontSize="12" LineHeight="18" HorizontalAlignment="Right"
-                                   VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="{Binding !HasStatusCaption}" />
-                        <TextBlock Classes="settledAge runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
-                                   HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
-                                   Foreground="{DynamicResource SecondaryTextBrush}" IsVisible="{Binding HasStatusCaption}" />
-                    <Border Classes="sidebarShortcutBadge" IsVisible="False" IsHitTestVisible="False"
-                            HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
-                            Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="4" Padding="4,1">
-                        <TextBlock Classes="muted" FontSize="11" />
-                    </Border>
+                        <Panel Classes="parkedCaption" IsHitTestVisible="False">
+                            <local:ThreadAgeTextBlock Timestamp="{Binding Thread.LastActivityAt}" Fallback="{Binding Status}"
+                                       Classes="settledAge" FontSize="12" LineHeight="18" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="{Binding !HasStatusCaption}" />
+                            <TextBlock Classes="settledAge runningStatus" Text="{Binding Status}" FontSize="12" LineHeight="18"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" IsVisible="{Binding HasStatusCaption}" />
+                            <Border Classes="sidebarShortcutBadge" IsVisible="False" IsHitTestVisible="False"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                                    Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="4" Padding="4,1">
+                                <TextBlock Classes="muted" FontSize="11" />
+                            </Border>
+                        </Panel>
                     </Grid>
                 </Button>
                 <Button Grid.Column="1" Classes="ghost tool undoSettle" Width="35" Height="27" Margin="0,0,3,0"
-                        FontSize="12" ToolTip.Tip="{local:UiString '撤销收尾'}" AutomationProperties.Name="{local:UiString '撤销收尾'}" IsVisible="False" Click="UndoSettle">
+                        FontSize="12" ToolTip.Tip="{Binding RestoreAction}" AutomationProperties.Name="{Binding RestoreAction}" Click="RestoreParkedRow">
                     <local:SymbolIcon Classes="icon" IconKey="UndoIcon" />
                 </Button>
                 <TextBox Grid.ColumnSpan="2" Classes="compact" Text="{Binding Title, Mode=OneWay}" IsVisible="False"
@@ -376,7 +379,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <ItemsControl ItemsSource="{Binding RecentThreads}" ItemTemplate="{StaticResource SessionRow}" />
+                    <ItemsControl ItemsSource="{Binding VisibleRecentThreads}" ItemTemplate="{StaticResource SessionRow}" />
                 </StackPanel>
             </ScrollViewer>
 
@@ -396,7 +399,7 @@
                         </Panel>
                     </Grid>
                 </ToggleButton>
-                <ScrollViewer MaxHeight="155">
+                <ScrollViewer x:Name="RunningViewport">
                     <ItemsControl x:Name="RunningShelfRows" ItemsSource="{Binding VisibleRunningThreads}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ThreadRow">
@@ -418,6 +421,37 @@
                             IsVisible="{Binding CanShowMoreRunning}" Command="{Binding ShowMoreRunningCommand}"
                             Content="{Binding RunningMoreLabel}" ContentTemplate="{StaticResource ShelfMoreContent}" />
                 </local:AnimatedDisclosure>
+                <ToggleButton x:Name="SnoozedShelfHeader" IsVisible="{Binding HasSnoozedThreads}" Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
+                              Height="32" Margin="2,0" HorizontalAlignment="Stretch"
+                              IsChecked="{Binding IsSnoozedSectionOpen}">
+                    <Grid ColumnDefinitions="174,34,*">
+                        <TextBlock Text="{local:UiString '已暂缓'}" FontSize="12" LineHeight="18"
+                                   FontWeight="Medium" Foreground="{DynamicResource SecondaryTextBrush}" Margin="8,0,0,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding SnoozedThreads.Count}" FontSize="12" LineHeight="18"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" />
+                        <Panel Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,9,0">
+                            <local:SymbolIcon Classes="icon" Width="8" Height="4" IconKey="DownIcon" IsVisible="{Binding IsSnoozedSectionOpen}" />
+                            <local:SymbolIcon Classes="icon" Width="4" Height="8" IconKey="ChevronIcon" IsVisible="{Binding !IsSnoozedSectionOpen}" />
+                        </Panel>
+                    </Grid>
+                </ToggleButton>
+                <ScrollViewer x:Name="SnoozedViewport">
+                    <ItemsControl x:Name="SnoozedShelfRows" ItemsSource="{Binding SnoozedThreads}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ThreadRow">
+                                <local:AnimatedDisclosure>
+                                    <local:AnimatedDisclosure.IsExpanded>
+                                        <MultiBinding Converter="{x:Static converters:BoolConverters.Or}">
+                                            <Binding Path="IsSelected" />
+                                            <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsSnoozedSectionOpen" />
+                                        </MultiBinding>
+                                    </local:AnimatedDisclosure.IsExpanded>
+                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ParkedRow}" />
+                                </local:AnimatedDisclosure>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
                 <ToggleButton x:Name="SettledShelfHeader" Classes="shelfDisclosure" Theme="{StaticResource ShelfDisclosureTheme}"
                               Height="32" Margin="2,0" HorizontalAlignment="Stretch"
                               IsChecked="{Binding IsSettledSectionOpen}">
@@ -432,7 +466,7 @@
                         </Panel>
                     </Grid>
                 </ToggleButton>
-                <ScrollViewer MaxHeight="198">
+                <ScrollViewer x:Name="SettledViewport">
                     <ItemsControl x:Name="SettledShelfRows" ItemsSource="{Binding VisibleSettledThreads}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ThreadRow">
@@ -443,7 +477,7 @@
                                             <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).IsSettledSectionOpen" />
                                         </MultiBinding>
                                     </local:AnimatedDisclosure.IsExpanded>
-                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SettledRow}" />
+                                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ParkedRow}" />
                                 </local:AnimatedDisclosure>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -456,7 +490,7 @@
                 </local:AnimatedDisclosure>
             </StackPanel>
 
-            <StackPanel Grid.Row="3">
+            <StackPanel x:Name="ShelfNotices" Grid.Row="3">
                 <Border HorizontalAlignment="Stretch" Margin="10,3,10,7" Padding="8,4"
                         Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="5"
                         IsVisible="{Binding HasSidebarArchiveUndo}">

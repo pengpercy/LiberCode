@@ -1,9 +1,11 @@
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
@@ -91,6 +93,147 @@ internal static partial class ChatControlChecks
                 window.KeyPress(key, RawInputModifiers.None, default, null);
                 window.KeyRelease(key, RawInputModifiers.None, default, null);
                 Pump(250);
+            }
+        }
+        finally
+        {
+            window.Close();
+            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(vm, null);
+        }
+        NativeSidebarSnoozedShelf();
+    }
+
+    // Frozen threadListV2.test.ts:360. Read the rendered positions, not just the model order.
+    private static void NativeSidebarSnoozedShelf()
+    {
+        var seed = new InMemoryOrchestrationEngine().CreateThread("local", "Fixture", "Active", Selection);
+        var active = seed with { ThreadId = "active" };
+        var later = seed with { ThreadId = "later", Title = "Wakes later" };
+        var sooner = seed with { ThreadId = "sooner", Title = "Wakes sooner" };
+        var settled = seed with { ThreadId = "settled", Title = "Settled", IsSettled = true };
+        var store = new InMemoryOrchestrationEngine([active, settled, later, sooner]);
+        var vm = new MainWindowViewModel(store, staticPreview: true)
+        {
+            ActiveThread = active, IsSettledSectionOpen = true, ComposerText = "Unsent"
+        };
+        // In-memory enumeration is unordered. Force the opposite of wake order.
+        vm.Threads.Move(vm.Threads.IndexOf(later), 0);
+        var now = DateTimeOffset.UtcNow;
+        vm.Snooze(later, now.AddDays(2));
+        vm.Snooze(sooner, now.AddDays(1));
+        var sidebar = new WorkspaceSidebar { DataContext = vm };
+        var window = new Window { Width = 390, Height = 790, Content = sidebar };
+        try
+        {
+            window.Show();
+            Pump(260);
+            var header = sidebar.FindControl<ToggleButton>("SnoozedShelfHeader");
+            Require(header is { IsEffectivelyVisible: true, IsChecked: false } &&
+                Ids().SequenceEqual(["active", "settled"]),
+                "native sidebar folds future snoozes out of active rows without hiding settled rows");
+            var toggle = header!;
+            Click(window, toggle, 260);
+            var shelf = sidebar.FindControl<ItemsControl>("SnoozedShelfRows")!;
+            var rows = Rows();
+            Require(toggle.IsChecked == true && Ids().SequenceEqual(["active", "sooner", "later", "settled"]) &&
+                rows.Select(row => shelf.IsVisualAncestorOf(row)).SequenceEqual([false, true, true, false]) &&
+                rows.Count(row => Center(row, window).Y < Center(toggle, window).Y) == 1 &&
+                toggle.GetVisualDescendants().OfType<TextBlock>().Any(text => text.IsEffectivelyVisible && text.Text == "2"),
+                "expanded Snoozed appears at index one and contains exactly two rows in increasing wake order");
+            Require(toggle.Focus(NavigationMethod.Tab), "Snoozed header takes keyboard focus");
+            Press(Key.Right);
+            Require(Rows()[1].IsFocused, "Right enters the earliest wake");
+            Press(Key.Left);
+            Require(toggle.IsFocused && vm.ActiveThread?.ThreadId == active.ThreadId && vm.ComposerText == "Unsent",
+                "Left returns to the Snoozed header without navigating or discarding a draft");
+            Click(window, Rows()[1], 260);
+            Require(vm.ActiveThread?.ThreadId == sooner.ThreadId && vm.IsSnoozed(sooner),
+                "opening the earlier snooze does not implicitly wake it");
+            Click(window, toggle, 260);
+            Require(toggle.IsChecked == false && Ids().SequenceEqual(["active", "sooner", "settled"]),
+                "the open conversation remains reachable in the folded shelf");
+            var selected = Rows().Single(button => Id(button) == "sooner");
+            var wake = selected.GetVisualAncestors().OfType<Grid>().First(grid => grid.Classes.Contains("settled"))
+                .Children.OfType<Button>().Single(button => button.Classes.Contains("undoSettle"));
+            bool CaptionVisible() => selected.GetVisualDescendants().OfType<TextBlock>()
+                .Any(block => block.Classes.Contains("settledAge") && block.IsEffectivelyVisible);
+            Require(!wake.IsEffectivelyVisible && CaptionVisible(), "the resting row shows its caption instead of Wake");
+            wake.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(vm.IsSnoozed(sooner), "a hidden action cannot wake the selected snooze");
+            window.MouseMove(Center(selected, window));
+            WaitFor(() => wake.IsEffectivelyVisible && wake.Bounds.Width > 0 && !CaptionVisible() &&
+                window.InputHitTest(Center(wake, window)) is Visual hit && (hit == wake || wake.IsVisualAncestorOf(hit)),
+                "the folded selection offers a hit-testable Wake instead of an overlapping caption");
+            var owner = (ThreadRow)wake.DataContext!;
+            wake.DataContext = null;
+            wake.DataContext = owner with { };
+            Require(wake.IsEffectivelyVisible && Equals(wake.DataContext, owner) && !ReferenceEquals(wake.DataContext, owner),
+                "the stale action has a distinct but value-equal row");
+            wake.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(vm.IsSnoozed(sooner), "a value-equal recycled row cannot wake the mounted conversation");
+            wake.DataContext = null;
+            wake.ClearValue(StyledElement.DataContextProperty);
+            Require(ReferenceEquals(wake.DataContext, owner), "the exact mounted owner is restored");
+            Click(window, wake, 250);
+            Require(!vm.IsSnoozed(sooner) && vm.IsSnoozed(later) &&
+                !shelf.IsVisualAncestorOf(Rows().Single(button => Id(button) == "sooner")),
+                "waking one moves only that conversation out of the shelf");
+
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var deadlines = (Dictionary<string, DateTimeOffset>)typeof(MainWindowViewModel)
+                .GetField("_snoozes", hidden)!.GetValue(vm)!;
+            deadlines[later.ThreadId] = now.AddMinutes(-1);
+            typeof(MainWindowViewModel).GetMethod("ExpireThreadSnoozes", hidden)!.Invoke(vm, null);
+            Pump(250);
+            Require(!toggle.IsEffectivelyVisible && Ids().Order().SequenceEqual(["active", "later", "settled", "sooner"]) &&
+                vm.ActiveThread?.ThreadId == sooner.ThreadId && store.ListThreads().All(t => t.Turns.Count == 0),
+                "expiry removes the empty header and returns the last row exactly once without sending or navigating");
+
+            // Even with all three shelves populated, the recent list must keep a clickable row.
+            sidebar.Height = 520;
+            vm.Threads.Move(vm.Threads.IndexOf(active), 0);
+            for (var i = 0; i < 12; i++)
+            {
+                vm.Threads.Add(active with { ThreadId = $"running-{i}", Status = ThreadStatus.Running });
+                vm.Threads.Add(settled with { ThreadId = $"done-{i}" });
+            }
+            vm.Snooze(later, now.AddDays(1));
+            vm.Snooze(sooner, now.AddDays(2));
+            Pump(260);
+            Click(window, toggle, 260);
+            var recent = sidebar.FindControl<ScrollViewer>("RecentThreadScroll")!;
+            var running = sidebar.FindControl<ItemsControl>("RunningShelfRows")!.FindAncestorOfType<ScrollViewer>()!;
+            var done = sidebar.FindControl<ItemsControl>("SettledShelfRows")!.FindAncestorOfType<ScrollViewer>()!;
+            bool Reachable()
+            {
+                var card = Rows().Single(row => Id(row) == "active");
+                return recent.Bounds.Height >= card.Bounds.Height && card.Bounds.Height > 0 &&
+                    window.InputHitTest(Center(card, window)) is Visual hit && (hit == card || card.IsVisualAncestorOf(hit));
+            }
+            Require(toggle.IsChecked == true && vm.CanShowMoreRunning && vm.CanShowMoreSettled &&
+                sidebar.Bounds.Height == 520 && Reachable(),
+                "a short native sidebar keeps an active conversation reachable above three populated shelves");
+            vm.Snooze(later, null);
+            vm.Snooze(sooner, null);
+            Pump(260);
+            Require(!toggle.IsEffectivelyVisible && running.Bounds.Height >= 78 && done.Bounds.Height >= 37 && Reachable(),
+                "after the last wake a dense working and settled shelf cannot starve the active list");
+            sidebar.Height = 790;
+            Pump(260);
+            Require(running.Bounds.Height == 155 && done.Bounds.Height == 198 && Reachable(),
+                "tall windows without snoozes restore the normal working and settled viewport sizes");
+
+            Button[] Rows() => sidebar.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("threadRow") && b.DataContext is ThreadRow)
+                .OrderBy(b => Center(b, window).Y).ToArray();
+            static string Id(Button b) => ((ThreadRow)b.DataContext!).Thread.ThreadId;
+            string[] Ids() => Rows().Select(Id).ToArray();
+            void Press(Key key)
+            {
+                window.KeyPress(key, RawInputModifiers.None, default, null);
+                window.KeyRelease(key, RawInputModifiers.None, default, null);
+                Pump(150);
             }
         }
         finally

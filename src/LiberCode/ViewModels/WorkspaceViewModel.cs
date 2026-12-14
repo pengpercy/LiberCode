@@ -56,6 +56,8 @@ public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Stat
         ? "#42  " + UiText.T("改进差异视图中的键盘焦点")
         : null;
     public bool HasWideHoverCard => Worktree is not null || HasBranchMismatch;
+    public DateTimeOffset? SnoozedUntil { get; init; }
+    public string RestoreAction => UiText.T(SnoozedUntil is null ? "撤销收尾" : "唤醒会话");
     public bool IsUnread { get; init; }
     public bool HasPlanReady { get; init; }
     public int RunningSubagentCount { get; init; }
@@ -90,7 +92,11 @@ public sealed partial class MainWindowViewModel
 
     public ObservableCollection<ThreadRecord> Threads { get; } = [];
     public ObservableCollection<ProjectOption> Projects { get; } = [];
+    // Keep the original relative order available to pending park/advance requests.
     public ObservableCollection<ThreadRow> RecentThreads { get; } = [];
+    public ObservableCollection<ThreadRow> VisibleRecentThreads { get; } = [];
+    public ObservableCollection<ThreadRow> SnoozedThreads { get; } = [];
+    public bool HasSnoozedThreads => SnoozedThreads.Count > 0;
     public ObservableCollection<ThreadRow> RunningThreads { get; } = [];
     public ObservableCollection<ThreadRow> SettledThreads { get; } = [];
 
@@ -108,6 +114,9 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     private bool _isRunningSectionOpen = true;
+
+    [ObservableProperty]
+    private bool _isSnoozedSectionOpen;
 
     [ObservableProperty]
     private bool _isSettledSectionOpen = true;
@@ -227,6 +236,14 @@ public sealed partial class MainWindowViewModel
         if (enabled) _autoSettleDisabled.Remove(current.ThreadId);
         else _autoSettleDisabled.Add(current.ThreadId);
         UpdateThreadRows();
+    }
+
+    internal void WakeSidebarRow(ThreadRow row)
+    {
+        if (row.SnoozedUntil is { } wake && wake > DateTimeOffset.UtcNow &&
+            _snoozes.GetValueOrDefault(row.Thread.ThreadId) == wake &&
+            SnoozedThreads.Any(candidate => ReferenceEquals(candidate, row)) &&
+            (IsSnoozedSectionOpen || row.IsSelected)) TrySnooze(row.Thread, null);
     }
 
     public void Snooze(ThreadRecord thread, DateTimeOffset? until) => TrySnooze(thread, until);
@@ -1208,10 +1225,10 @@ public sealed partial class MainWindowViewModel
         // Navigation leaves scope and ordering intact. Reuse each row's activity
         // projection and clear the status caption if opening it marks it as read.
         var activeId = ActiveThread?.ThreadId;
-        UpdateSelection(RecentThreads);
+        var recentChanged = UpdateSelection(RecentThreads);
         var runningChanged = UpdateSelection(RunningThreads);
         var settledChanged = UpdateSelection(SettledThreads);
-        if (runningChanged || settledChanged) RefreshShelves();
+        if (recentChanged || runningChanged || settledChanged) RefreshShelves();
         OnPropertyChanged(nameof(IsBatchSelection));
 
         bool UpdateSelection(ObservableCollection<ThreadRow> rows)
@@ -1256,6 +1273,7 @@ public sealed partial class MainWindowViewModel
         if (HasSidebarTagScope)
             _batchSelection.RemoveWhere(id => !IsInSidebarTagScope(id) ||
                 !Threads.Any(thread => thread.ThreadId == id && IsInSidebarProjectAndArchiveScope(thread)));
+        var now = DateTimeOffset.UtcNow;
         var recent = new List<ThreadRow>();
         var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();
@@ -1269,6 +1287,8 @@ public sealed partial class MainWindowViewModel
             if (row.HasPendingTitleInput) recent.Add(row);
             else if (row.IsRunning && !thread.IsPinned) running.Add(row);
             else if (thread.IsSettled) settled.Add(row);
+            else if (!row.IsRunning && _snoozes.TryGetValue(thread.ThreadId, out var wake) && wake > now)
+                recent.Add(row with { SnoozedUntil = wake });
             else recent.Add(row);
         }
 
@@ -1301,6 +1321,11 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshShelves(bool refreshLabels = false)
     {
+        var hadSnoozes = HasSnoozedThreads;
+        SyncVisibleRows(VisibleRecentThreads, RecentThreads.Where(row => row.SnoozedUntil is null), refreshLabels);
+        SyncVisibleRows(SnoozedThreads, RecentThreads.Where(row => row.SnoozedUntil is not null)
+            .OrderBy(row => row.SnoozedUntil), refreshLabels);
+        if (hadSnoozes != HasSnoozedThreads) OnPropertyChanged(nameof(HasSnoozedThreads));
         // The open conversation remains reachable even when it falls outside the visible page.
         SyncVisibleRows(VisibleRunningThreads, RunningThreads.Where((row, index) => row.IsSelected || index < _runningLimit), refreshLabels);
         SyncVisibleRows(VisibleSettledThreads, SettledThreads.Where((row, index) => row.IsSelected || index < _settledLimit), refreshLabels);
