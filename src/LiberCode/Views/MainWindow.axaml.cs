@@ -1132,8 +1132,13 @@ public partial class MainWindow : Window
             var composingText = args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
                 input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true;
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
-            if (args.Handled || terminalFocused || composingText ||
-                Sidebar.IsSearchFocused || workspace.IsSettingsOpen || workspace.IsThreadFindOpen) return;
+            if (args.Handled || terminalFocused || composingText) return;
+            if (args.Key == Key.F6 && TryCycleWorkspaceFocus(workspace, args))
+            {
+                args.Handled = true;
+                return;
+            }
+            if (Sidebar.IsSearchFocused || workspace.IsSettingsOpen || workspace.IsThreadFindOpen) return;
 
             if (TryHandleDrawerShortcut(workspace, args))
             {
