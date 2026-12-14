@@ -116,6 +116,24 @@ internal static partial class ChatControlChecks
             Query("findme");
             WaitFor(() => Rows().Length == 4, "the original ancestor projection can be restored");
 
+            if (OperatingSystem.IsLinux())
+            {
+                var savedMode = File.GetUnixFileMode(workspace);
+                Button? Retry() => inspector.GetVisualDescendants().OfType<Button>()
+                    .FirstOrDefault(item => item.Name == "FileTreeSearchRetryButton" && item.IsEffectivelyVisible);
+                try
+                {
+                    File.SetUnixFileMode(workspace, UnixFileMode.None);
+                    Query("match-findme");
+                    WaitFor(() => Retry() is not null, "a failed root listing exposes a real native retry button");
+                    Require(Status()?.Text is "无法搜索文件。点击重试。" or "Could not search files. Click to retry." ||
+                        Status() is null, "an unreadable root is not reported as an empty result");
+                }
+                finally { File.SetUnixFileMode(workspace, savedMode); }
+                Click(window, Retry()!);
+                WaitFor(() => Retry() is null && Rows().SequenceEqual(["0:root", "1:root/b", "2:root/b/match-findme.txt"]),
+                    "the native retry reruns the same query after the root is readable again");
+            }
             Click(window, Row("root/b/match-findme.txt"));
             for (var tick = 0; tick < 60 && !vm.IsFileViewerVisible; tick++) Pump(15);
             Require(vm.IsFileViewerVisible && vm.ActiveInspectorFile?.FullPath == Path.Combine(workspace, "root/b/match-findme.txt"),

@@ -503,6 +503,10 @@
                                 <TextBlock x:Name="FileTreeSearchStatusLabel" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding HasFileTreeSearchStatus}" AutomationProperties.LiveSetting="Polite"
                                            Text="{Binding FileTreeSearchStatus}" />
+                                <Button x:Name="FileTreeSearchRetryButton" Classes="ghost" HorizontalAlignment="Left"
+                                        IsVisible="{Binding FileTreeSearchFailed}" Command="{Binding RefreshFileTreeCommand}"
+                                        Foreground="{DynamicResource SecondaryTextBrush}"
+                                        Content="{local:UiString '无法搜索文件。点击重试。'}" />
                             </StackPanel>
                         </Grid>
                     </Border>
