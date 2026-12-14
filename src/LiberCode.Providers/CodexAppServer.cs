@@ -796,6 +796,9 @@ public sealed partial class CodexCliDriver
                     if (item.NativeFileChange is not null && (eventTurn != turnId || !HasCurrentAuth() ||
                         request.Launch?.Remote is not null || request.IsDelegated))
                         item = item with { NativeFileChange = null };
+                    if (item.Activity == ActivityKind.FileEdit)
+                        item = BindOwnedRecordedEdit(item, body.Text("threadId"), eventTurn, threadId, turnId,
+                            !stopping && HasCurrentAuth() && request.Launch?.Remote is null && !request.IsDelegated);
                     yield return declinedReviewReason is null ? item : item with { Detail = declinedReviewReason };
                 }
             }
@@ -1479,6 +1482,18 @@ public sealed partial class CodexCliDriver
             ? new(file, null, content, null) { Operation = ProviderNativeFileOperation.Add }
             : new(file, content, null, null) { Operation = ProviderNativeFileOperation.Delete };
     }
+
+    internal static ProviderStreamEvent BindOwnedRecordedEdit(ProviderStreamEvent item, string? sourceThread,
+        string? sourceTurn, string activeThread, string activeTurn, bool ownsLocalExecution) =>
+        item with
+        {
+            // Missing native identity can still display a legacy activity label,
+            // but it can never acquire a selectable live review target.
+            IsOwnedCodexRecordedEdit = ownsLocalExecution && sourceThread is { Length: > 0 } &&
+                sourceThread == activeThread && sourceTurn is { Length: > 0 } && sourceTurn == activeTurn &&
+                item is { Activity: ActivityKind.FileEdit, ToolName: "file_change",
+                    Kind: ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.ToolCallCompleted }
+        };
 
     internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {

@@ -140,6 +140,21 @@
                 </StackPanel>
             </Grid>
 
+            <ContentControl Grid.Row="1" Content="{Binding PendingRecordedReview}" IsVisible="{Binding !!PendingRecordedReview}"
+                            HorizontalContentAlignment="Stretch">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:PendingRecordedEditReview">
+                        <StackPanel Margin="10,7" Spacing="8">
+                            <Button Name="ReturnFromPendingRecordedEditButton" Classes="ghost" HorizontalAlignment="Left"
+                                    Click="ReturnFromPendingRecordedEdit" Content="{local:UiString '返回 Git 改动'}" />
+                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Name="PendingRecordedEditStatus" Classes="muted" AutomationProperties.LiveSetting="Polite"
+                                       Text="{local:UiString '等待工具完成'}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
             <!-- A tool edit is read-only, not a row in the mutable Git diff. -->
             <ContentControl Grid.Row="1" Content="{Binding RecordedReview}" IsVisible="{Binding !!RecordedReview}"
                             HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">

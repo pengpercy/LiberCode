@@ -14,8 +14,9 @@ namespace LiberCode.ViewModels;
 public sealed partial class RecordedEditReview : ObservableObject
 {
     internal RecordedEditReview(ChatTurnViewModel turn, TurnActivityViewModel row, RecordedEditSource source,
-        string threadId, string projectId, long visit)
+        string threadId, string projectId, long visit, LiveRecordedEditTarget? completionTarget = null)
     {
+        CompletionTarget = completionTarget;
         Turn = turn;
         Row = row;
         Source = source;
@@ -35,6 +36,7 @@ public sealed partial class RecordedEditReview : ObservableObject
     internal string ProjectId { get; }
     internal long Visit { get; }
     internal int Revision { get; }
+    internal LiveRecordedEditTarget? CompletionTarget { get; }
     internal InlineFileReference? Reference { get; }
     public string Label => Source.Label;
     public string Caption => Row.RecordedEditLabel;
@@ -54,7 +56,7 @@ public sealed partial class MainWindowViewModel
 {
     private RecordedEditReview? _recordedReview;
     public RecordedEditReview? RecordedReview => _recordedReview;
-    public bool ShowsWorkspaceDiff => IsDiffTab && RecordedReview is null;
+    public bool ShowsWorkspaceDiff => IsDiffTab && RecordedReview is null && PendingRecordedReview is null;
 
     private bool OwnsRecordedEdit(RecordedEditReview review) =>
         !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested &&
@@ -85,6 +87,7 @@ public sealed partial class MainWindowViewModel
 
     private void SetRecordedReview(RecordedEditReview? review)
     {
+        SetPendingRecordedReview(null);
         if (ReferenceEquals(_recordedReview, review)) return;
         if (_recordedReview is { } previous)
         {
@@ -114,6 +117,8 @@ public sealed partial class MainWindowViewModel
 
     private void RevalidateRecordedEdit()
     {
+        if (PendingRecordedReview is { } pending && (!IsRightPanelOpen || !IsDiffTab || !OwnsPendingRecordedScope(pending)))
+            SetPendingRecordedReview(null);
         if (RecordedReview is { } review && (!IsRightPanelOpen || !IsDiffTab || !OwnsRecordedEdit(review)))
             SetRecordedReview(null);
     }

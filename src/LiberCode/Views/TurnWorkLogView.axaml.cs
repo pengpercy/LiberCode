@@ -32,6 +32,18 @@ public partial class TurnWorkLogView : UserControl
         };
     }
 
+    private async void AwaitRecordedEdit(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: TurnActivityViewModel row, IsEffectivelyEnabled: true } button ||
+            DataContext is not ChatTurnViewModel turn || TopLevel.GetTopLevel(button) is not Window window ||
+            this.FindAncestorOfType<MessagesTimeline>() is not { DataContext: MainWindowViewModel owner } timeline) return;
+        bool Mounted() => ReferenceEquals(DataContext, turn) && ReferenceEquals(button.DataContext, row) &&
+            ReferenceEquals(timeline.DataContext, owner) && ReferenceEquals(TopLevel.GetTopLevel(button), window) &&
+            timeline.IsVisualAncestorOf(this) && this.IsVisualAncestorOf(button) && button.IsEffectivelyVisible;
+        e.Handled = true;
+        await owner.AwaitRecordedEditAsync(turn, row, Mounted);
+    }
+
     private async void ReviewRecordedEdit(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: TurnActivityViewModel row, IsEffectivelyEnabled: true } button ||

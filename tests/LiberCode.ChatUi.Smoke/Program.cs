@@ -74,6 +74,11 @@ if (only == "native-recorded-file-diff")
     ChatControlChecks.NativeRecordedFileDiff();
     return 0;
 }
+if (only == "native-live-recorded-edit")
+{
+    ChatControlChecks.NativeLiveRecordedEdit();
+    return 0;
+}
 if (only == "native-recorded-edit-review")
 {
     ChatControlChecks.NativeRecordedEditReview();

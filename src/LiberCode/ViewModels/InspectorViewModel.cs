@@ -828,7 +828,7 @@ public sealed partial class MainWindowViewModel
             IsRightPanelMaximized = !IsRightPanelMaximized;
     }
 
-    internal async Task SelectInspectorTabFromUserAsync(string tab)
+    internal async Task<bool> SelectInspectorTabFromUserAsync(string tab)
     {
         var request = ++_inspectorOpenFileRequest;
         if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
@@ -837,10 +837,11 @@ public sealed partial class MainWindowViewModel
             var key = CaptureInspectorEditKey();
             if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
                 key != CaptureInspectorEditKey() || active != ActiveInspectorFile || !IsFilesTab || !IsRightPanelOpen)
-                return;
+                return false;
             if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
         }
         SelectInspectorTab(tab);
+        return true;
     }
 
     [RelayCommand]

@@ -125,6 +125,9 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
+                                        <Button Name="AwaitRecordedEditButton" Classes="ghost" HorizontalAlignment="Left"
+                                                FontSize="11.5" Padding="5,2" IsVisible="{Binding CanAwaitRecordedEdit}"
+                                                Content="{local:UiString '查看本次编辑'}" Click="AwaitRecordedEdit" />
                                         <StackPanel IsVisible="{Binding HasRecordedEdit}" Spacing="4">
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                 <TextBlock Classes="muted" Text="{Binding RecordedEditLabel}" FontSize="11"

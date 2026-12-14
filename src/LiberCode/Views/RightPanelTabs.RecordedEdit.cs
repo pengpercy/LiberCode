@@ -7,6 +7,14 @@ namespace LiberCode.Views;
 
 public partial class RightPanelTabs
 {
+    private void ReturnFromPendingRecordedEdit(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: PendingRecordedEditReview pending, IsEffectivelyVisible: true } button ||
+            !this.IsVisualAncestorOf(button)) return;
+        e.Handled = true;
+        _workspace?.ReturnFromPendingRecordedEdit(pending);
+    }
+
     private void ReturnToGitDiff(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: RecordedEditReview review, IsEffectivelyVisible: true } button ||
