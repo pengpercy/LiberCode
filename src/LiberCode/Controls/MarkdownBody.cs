@@ -728,6 +728,8 @@ public sealed partial class MarkdownBody : ContentControl
         var separators = SplitCells(lines[index + 1]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
+        var wrapText = Turn is not null && OpenChatLinksExternally && !InertAttachment;
+        var wrappingCells = new List<Border>();
         var copying = false;
         Func<Task> copyPng = CopyPng;
         Func<bool> canCopyPng = () => !copying && TablePngSize(table, out _, out _);
@@ -738,7 +740,20 @@ public sealed partial class MarkdownBody : ContentControl
             AddRow(cells, isHeader: false);
             index++;
         }
-        return HorizontalScroller(table);
+        var scroller = HorizontalScroller(table);
+        if (wrappingCells.Count > 0)
+        {
+            scroller.SizeChanged += (_, change) =>
+            {
+                if (change.PreviousSize.Width == change.NewSize.Width || !double.IsFinite(change.NewSize.Width)
+                    || change.NewSize.Width <= 0) return;
+                // Auto columns keep their natural short widths. The scroll viewer still owns
+                // tables whose minimum column widths exceed the chat lane.
+                var width = Math.Clamp(Math.Floor(change.NewSize.Width / columns.Length), 72, 384);
+                foreach (var cell in wrappingCells) cell.MaxWidth = width;
+            };
+        }
+        return scroller;
 
         void AddRow(string[] cells, bool isHeader)
         {
@@ -767,6 +782,15 @@ public sealed partial class MarkdownBody : ContentControl
                     Padding = new Thickness(8, 6),
                     BorderThickness = new Thickness(0, 0, 0, 1)
                 };
+                // The native text layout also supplies the pixels to Copy table as PNG.
+                // Keep embedded controls at their natural width instead of clipping them.
+                if (wrapText && (text.Inlines is not { } inlines || !inlines.Any(inline => inline is InlineUIContainer)))
+                {
+                    text.TextWrapping = TextWrapping.Wrap;
+                    text.VerticalAlignment = VerticalAlignment.Top;
+                    cell.MaxWidth = 384;
+                    wrappingCells.Add(cell);
+                }
                 cell[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
                 Grid.SetColumn(cell, column);
                 Grid.SetRow(cell, row);
