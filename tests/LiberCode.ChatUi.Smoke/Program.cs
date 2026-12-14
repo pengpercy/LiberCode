@@ -722,6 +722,11 @@ if (only == "native-inspector-source-find-case")
     ChatControlChecks.NativeInspectorSourceFindCase();
     return 0;
 }
+if (only == "native-inspector-source-find-navigation")
+{
+    ChatControlChecks.NativeInspectorSourceFindNavigation();
+    return 0;
+}
 if (only == "native-inspector-source-selection")
 {
     ChatControlChecks.NativeInspectorSourceSelection();

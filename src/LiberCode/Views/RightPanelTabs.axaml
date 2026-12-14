@@ -603,14 +603,16 @@
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                             <Grid x:Name="InspectorSourceFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
-                                  ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
+                                  ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
                                 <TextBox x:Name="InspectorSourceFind" MaxLength="160"
                                          AutomationProperties.Name="{local:UiString '在预览行中查找'}"
                                          PlaceholderText="{local:UiString '在预览行中查找'}" />
                                 <ToggleButton x:Name="InspectorSourceFindCase" Grid.Column="1" Classes="ghost tool"
                                               Width="28" Height="26" Content="Aa" Focusable="True" IsChecked="False"
                                               AutomationProperties.Name="{local:UiString '区分大小写'}" />
-                                <TextBlock x:Name="InspectorSourceFindStatus" Grid.Column="2" VerticalAlignment="Center"
+                                <TextBlock x:Name="InspectorSourceFindCount" Grid.Column="2" VerticalAlignment="Center"
+                                           Classes="muted mono" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock x:Name="InspectorSourceFindStatus" Grid.Column="3" VerticalAlignment="Center"
                                            Classes="muted" AutomationProperties.LiveSetting="Polite" />
                             </Grid>
                             <Grid x:Name="InspectorMarkdownFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
