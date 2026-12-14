@@ -198,6 +198,17 @@ internal static partial class ChatControlChecks
                 "智能体拒绝了本次引导，草稿已保留。" or "The assistant declined this guidance. Your draft was kept.",
                 "the native composer visibly reports a rejected queued follow-up");
 
+            receipt = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Click(window, ActionFor(rejected, "QueueSendNowButton"), 100);
+            WaitFor(() => seen.Count == 5 && seen.Last() == rejected.Text && store.ReadComposerQueue().Single().Claimed,
+                "retry offers only the previously rejected row");
+            receipt.SetResult(new(identity.NativeTurnId));
+            WaitFor(() => queue.Count == 0 && store.ReadComposerQueue().Count == 0 && workspace.CanSteer,
+                "retry receives an acknowledgement and removes only the retried message");
+            Require(!notice.IsEffectivelyVisible && workspace.AttachmentFeedback.Length == 0 &&
+                ordinary.Text == uncertain.Text && workspace.ComposerText == uncertain.Text,
+                "successful retry clears its stale rejection notice without touching the independent draft");
+
             Button ActionFor(QueuedPrompt row, string name) => editor.GetVisualDescendants().OfType<Button>()
                 .Single(x => x.Name == name && x.IsEffectivelyVisible && ReferenceEquals(x.DataContext, row));
             void FireEnter(RawInputModifiers keys)

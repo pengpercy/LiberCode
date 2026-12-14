@@ -10,6 +10,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private (string ThreadId, Guid PromptId)? _guidingQueuePrompt;
+    private (string ThreadId, Guid PromptId, long Visit, string Text)? _queueGuideRejection;
     public QueuedPrompt? EditingQueuedPrompt => IsEditingQueuedPrompt ? _queueEdit?.Prompt : null;
 
     private bool IsGuideReserved(QueuedPrompt prompt) =>
@@ -154,8 +155,21 @@ public sealed partial class MainWindowViewModel
                 try { settled = store.FinishComposerPromptGuide(expected, accepted ? turn : null); }
                 catch (DbException) { settled = false; }
             }
-            if (settled && outcome == NativeSteerOutcome.Rejected && OwnsRow())
-                AttachmentFeedback = UiText.T("智能体拒绝了本次引导，草稿已保留。");
+            if (settled && OwnsRow())
+            {
+                if (outcome == NativeSteerOutcome.Rejected)
+                {
+                    var text = UiText.T("智能体拒绝了本次引导，草稿已保留。");
+                    _queueGuideRejection = (threadId, prompt.Id, visit, text);
+                    AttachmentFeedback = text;
+                }
+                else if (accepted && _queueGuideRejection is { } notice &&
+                    notice.ThreadId == threadId && notice.PromptId == prompt.Id && notice.Visit == visit)
+                {
+                    _queueGuideRejection = null;
+                    if (AttachmentFeedback == notice.Text) AttachmentFeedback = "";
+                }
+            }
             if (queue.IndexOf(prompt) is var index && index >= 0 && ReferenceEquals(queue[index], prompt))
             {
                 if (settled && accepted) queue.RemoveAt(index);
