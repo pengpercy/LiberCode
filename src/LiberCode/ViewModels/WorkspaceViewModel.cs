@@ -720,7 +720,8 @@ public sealed partial class MainWindowViewModel
             var id = Guid.NewGuid().ToString("N");
             try
             {
-                PersistentEngine?.WriteSetting($"project.location:{id}", location);
+                if (PersistentEngine is { } store && !store.TryRegisterLocalProject(id, location, out var conflict))
+                    return conflict is not null ? "此文件夹已由其他窗口添加。请重新打开工作区。" : "无法保存项目。请重试。";
             }
             catch (System.Data.Common.DbException)
             {

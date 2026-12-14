@@ -887,6 +887,11 @@ if (only == "native-explicit-codex-stop")
     ChatControlChecks.NativeExplicitCodexStop();
     return 0;
 }
+if (only == "native-local-project-conflict")
+{
+    ChatControlChecks.NativeLocalProjectConflict();
+    return 0;
+}
 if (only is "native-clone-shorthand" or "native-clone-shorthand-trim")
 {
     ChatControlChecks.NativeCloneShorthand(padded: only == "native-clone-shorthand-trim");

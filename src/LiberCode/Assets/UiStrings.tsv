@@ -143,6 +143,7 @@ Esc 关闭	Esc to close
 请输入文件夹路径。	Enter a folder path.
 请选择一个现有的本地文件夹。	Choose an existing local folder.
 无法保存项目。请重试。	Could not save the project. Try again.
+此文件夹已由其他窗口添加。请重新打开工作区。	Another window already added this folder. Reopen the workspace.
 无法打开目录选择器。	Could not open the folder picker.
 ↑↓ 导航 · Tab 补全 · Enter 选择 · Esc 关闭	↑↓ Navigate · Tab Complete · Enter Select · Esc Close
 文件夹路径或仓库地址	Folder path or repository address
