@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+using Avalonia.Media.TextFormatting.Unicode;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Input;
@@ -232,29 +235,48 @@ public partial class RightPanelTabs : UserControl
 
     private void HandleLauncherShortcut(object? sender, KeyEventArgs args)
     {
-        if (_workspace is not { } workspace ||
-            ClassifyLauncherKey(workspace.IsInspectorGuide, args.Key, args.KeyModifiers, args.KeySymbol) is not { } tab)
-            return;
+        if (_workspace is not { IsInspectorGuide: true, IsRightPanelOpen: true, IsOverlayOpen: false,
+                IsSettingsOpen: false, IsModelPickerOpen: false } workspace ||
+            !LauncherRows.IsKeyboardFocusWithin || LauncherShortcut(args) is not { } tab ||
+            !LauncherRows.Children.OfType<Button>().Any(button => button.CommandParameter is string id &&
+                id == tab && button.IsEffectivelyVisible && button.IsEffectivelyEnabled)) return;
         workspace.SelectInspectorTabCommand.Execute(tab);
         args.Handled = true;
     }
 
+    internal static string? LauncherShortcut(KeyEventArgs args)
+    {
+        if (args.Handled || args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) ||
+            args.ConsumedModifiers is { } consumed && (consumed & (KeyModifiers.Control | KeyModifiers.Alt)) != 0 ||
+            args.Key != Key.None && args.Key is < Key.A or > Key.Z) return null;
+
+        var symbol = args.KeySymbol;
+        if (!string.IsNullOrEmpty(symbol) && !(symbol.Length == 1 && char.IsAsciiLetter(symbol[0])))
+        {
+            // Unlike general command chords, surface keys never fall back for Latin
+            // layout text, punctuation or dead keys. A mark or a multi-rune Arabic
+            // letter sequence can still represent one physical press.
+            foreach (var rune in symbol.EnumerateRunes())
+            {
+                if (new Codepoint((uint)rune.Value).Script == Script.Latin ||
+                    !Rune.IsLetter(rune) && Rune.GetUnicodeCategory(rune) is not
+                        (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark))
+                    return null;
+            }
+            symbol = args.PhysicalKey.ToString();
+        }
+        return ClassifyLauncherKey(true, args.Key, args.KeyModifiers, symbol);
+    }
+
     internal static string? ClassifyLauncherKey(bool isGuide, Key key, KeyModifiers modifiers, string? symbol)
     {
-        if (!isGuide || modifiers is not (KeyModifiers.None or KeyModifiers.Shift))
-            return null;
-        if (modifiers == KeyModifiers.Shift)
+        if (!isGuide || modifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return null;
+        if (string.IsNullOrEmpty(symbol) && modifiers == KeyModifiers.None) symbol = key.ToString();
+        if (symbol is not [var letter] || !char.IsAsciiLetter(letter)) return null;
+        return char.ToUpperInvariant(letter) switch
         {
-            // Only a shifted ASCII letter qualifies; don't capture punctuation or layout text.
-            if (symbol is not { Length: 1 } || !char.IsAsciiLetterUpper(symbol[0]) ||
-                !string.Equals(key.ToString(), symbol, StringComparison.Ordinal))
-                return null;
-        }
-
-        return key switch
-        {
-            Key.B => "Preview", Key.T => "Terminal", Key.F => "Files", Key.D => "Diff",
-            Key.P => "PR", Key.L => "Linked", Key.G => "GitLab", Key.M => "Devices", Key.S => "Side Thread", _ => null
+            'B' => "Preview", 'T' => "Terminal", 'F' => "Files", 'D' => "Diff", 'P' => "PR",
+            'L' => "Linked", 'G' => "GitLab", 'M' => "Devices", 'S' => "Side Thread", _ => null
         };
     }
 

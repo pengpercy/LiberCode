@@ -1340,6 +1340,11 @@ if (only == "native-launcher-typing")
     ChatControlChecks.NativeLauncherTyping();
     return 0;
 }
+if (only == "native-inspector-surface-keys")
+{
+    ChatControlChecks.NativeInspectorSurfaceKeys();
+    return 0;
+}
 if (only == "native-inspector-add-keys")
 {
     ChatControlChecks.NativeInspectorAddKeys();

@@ -45,7 +45,7 @@
         <Grid RowDefinitions="0,*">
             <!-- Launcher: 294 px column, 33 px rows, 3 px apart, shortcut chips on the right. -->
             <Grid Grid.Row="1" RowDefinitions="*,Auto,*" IsVisible="{Binding IsInspectorGuide}">
-                <StackPanel Grid.Row="1" Width="294" HorizontalAlignment="Center" Spacing="3">
+                <StackPanel x:Name="LauncherRows" Grid.Row="1" Width="294" HorizontalAlignment="Center" Spacing="3">
                     <TextBlock Text="{local:UiString '打开面板'}" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center"
                                FontWeight="SemiBold" FontSize="14" Margin="0,0,0,14" />
                     <Button x:Name="ReopenClosedInspectorTabButton" Classes="ghost launcher-row"

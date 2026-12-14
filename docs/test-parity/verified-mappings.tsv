@@ -5131,7 +5131,7 @@ f66adbe80a35c107	apps/mobile-nitro/src/navigation/splitView.test.ts	51	platform_
 5c4a8a7b6430dd59	apps/web/src/components/RightPanelTabs.browser.test.tsx	105	gap_confirmed	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
 37047335135131ff	apps/web/src/components/RightPanelTabs.browser.test.tsx	138	verified	native-inspector-add-keys	实际 Mod+T 打开项目面板菜单，再按一次保持相同菜单及焦点。F 只打开一次 Files 并关闭菜单，未发送草稿不变；仅此冻结交互。
 a8b43261ba06e6ce	apps/web/src/components/RightPanelTabs.browser.test.tsx	176	gap_confirmed	-	Native guide keyboard and panel tab state, no browser navigation stack or temporary pinning.
-36ea339922cfb276	apps/web/src/components/RightPanelTabs.test.tsx	28	gap_confirmed	-	No physical-key fallback on native panel shortcut layer.
+36ea339922cfb276	apps/web/src/components/RightPanelTabs.test.tsx	28	verified	native-inspector-surface-keys	原生 Mod+T 添加面板菜单：物理 B 输入乌克兰语 и、希腊语 β、泰文组合符 ิ、阿拉伯语 لا 均仅打开一次本地静态预览，物理 D 输入 в 不打开已禁用的差异项；引导页共用判定。以 Linux 无头真实键盘事件验证，非实体键盘或外部网页。
 f18ece005695462f	apps/web/src/lib/assistantCitationNavigation.test.ts	70	partial_verified	ChatControlChecks.NativeSideCitation	真实点击同一本机父会话的已确认侧聊链接，在父内打开现有子面板，拒绝失效归属或待保存稿；普通 fork 单独打开。不是浏览器跨环境或旧回复锚点。
 2629fc82d47e2cf1	apps/server/src/provider/acp/AntigravityChildWork.test.ts	140	gap_confirmed	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
 730f7e6b1720fc3c	apps/server/src/provider/acp/AntigravityChildWork.test.ts	162	gap_confirmed	-	Native owned child summary and local terminal state, not detached transcript routing and bounded wake decoding.
