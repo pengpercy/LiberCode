@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.1.48
+
+### 中文
+
+#### 输入框、待发送队列与 Markdown
+
+- 在输入框上方展示可操作的待发送队列消息，支持对队列中的消息直接引导发送、编辑或删除，并在本地持久化事务中校验发送顺序与当前运行状态。
+- 队列引导被智能体拒绝时明确提示且不改动当前草稿；重试引导成功后自动清除先前的拒绝提示。
+- 在 Markdown 未勾选任务列表项的文本开头按回车拆分时，自动延续生成未勾选任务项。
+- 流式输出 Markdown `<details>` 折叠块时，在闭合标签到达之前即可折叠渲染，避免流式过程中大段内容闪现。
+
+#### 检查器、文件树、搜索与预览
+
+- 只读源码预览的页内查找支持 `Enter` / `Shift+Enter` 在全部匹配项间循环跳转，同时显示匹配序号与总数（含 IME 预编辑守卫与无障碍播报）。
+- 文件标题右键复制 Review 评论改为限制**选中行跨度**（最多 200 行）而非限制整文件总行数，大文件同样可用并在弹窗内提示最大可选行数。
+- 文件树刷新或切换搜索结果时自动保持匹配节点的选中状态；聚焦文件名筛选框时按 `Escape` 可快速清空筛选。
+- 完善原生文件树搜索反馈：结果达到上限被截断时提示缩小范围；明确区分「正在搜索文件…」与「没有匹配的文件。」；当搜索根目录不可用时提供一键重试按钮。
+- 检查器文件正则搜索完整支持「区分大小写」与「全词匹配」选项，并正确处理标点符号与 Unicode 词边界。
+
+#### 侧栏、项目与分支选择器
+
+- 侧栏将已休眠（Snoozed）的会话按唤醒时间分组展示。
+- 在数据库写事务层拦截跨窗口重复注册同一本地项目目录，同时保留远程项目同名路径的合法性。
+- 忽略对侧栏当前已激活会话的重复激活操作，减少不必要的状态重置。
+- 分支选择器支持使用含空格的查询词匹配已有的本地和远程分支。
+
+#### 内置终端
+
+- 终端括号粘贴（Bracketed Paste）在写入前等待已持有的启动输入排空，严格保持启动输入与粘贴内容的先后顺序。
+- 当终端括号粘贴的起始序列已发出但未正常闭合时，准确报告投递状态不确定，避免误判为未写入。
+
+### English
+
+#### Composer, pending message queue, and Markdown
+
+- Display actionable pending queued messages above the composer, supporting direct steering/sending, editing, and removal with transactional ordering and startup-fence checks.
+- Report rejected queued follow-up steers clearly without touching active drafts, and clear stale rejection notices after a successful retry.
+- Continue unchecked Markdown task items when splitting at the start of a task item's text.
+- Fold streamed Markdown `<details>` disclosures before the closing tag arrives.
+
+#### Inspector, file tree, search, and preview
+
+- Navigate across all read-only source Find matches with `Enter` / `Shift+Enter`, displaying match index and total count (with IME preedit guard and accessibility announcements).
+- Cap file Review comments by selected row span (up to 200 lines) rather than whole-file length, allowing large files to use Review copy with an inline range hint.
+- Keep file tree selection on matching replacement rows during refreshes and searches, and clear the focused file-name filter on `Escape`.
+- Improved native file-name search states: indicate when results are truncated, distinguish pending searches from empty results, and offer a one-click retry when the search root is unavailable.
+- Honor case-sensitivity and whole-word options in native file regex search, respecting punctuation and Unicode word boundaries.
+
+#### Sidebar, projects, and branch picker
+
+- Group snoozed conversations by wake time in the native sidebar.
+- Reject duplicate local project registration across windows inside the SQLite writer transaction while still permitting remote projects with matching paths.
+- Ignore repeated activation of the currently active sidebar conversation.
+- Match existing local and remote branches from space-separated branch picker queries.
+
+#### Integrated terminal
+
+- Wait for owned startup input to drain before sending bracketed paste so startup input and paste order are preserved.
+- Report uncertain terminal paste delivery when a bracketed paste opener was acknowledged without a matching closer.
+
 ## 0.1.47
 
 ### 中文
