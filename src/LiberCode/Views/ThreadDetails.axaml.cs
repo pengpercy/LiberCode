@@ -4,6 +4,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Git;
 using LiberCode.ViewModels;
@@ -150,6 +151,24 @@ public partial class ThreadDetails : UserControl
                     ReferenceEquals(PublicationOwner(), owner));
         }
         finally { BranchDropdownButton.IsEnabled = true; }
+    }
+
+    private async void OpenWorktreeThreadClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true, DataContext: string branch } button ||
+            DataContext is not MainWindowViewModel workspace ||
+            BranchDropdownButton.Flyout is not Flyout { IsOpen: true } flyout) return;
+        var visit = _branchCreationFlyoutVisit;
+        button.IsEnabled = false;
+        try
+        {
+            if (await workspace.OpenDetailsWorktreeThreadAsync(branch, () => visit == _branchCreationFlyoutVisit &&
+                flyout.IsOpen && IsEffectivelyVisible && button.IsAttachedToVisualTree() && button.IsEffectivelyVisible &&
+                button.DataContext is string current && current == branch &&
+                ReferenceEquals(DataContext, workspace)) && visit == _branchCreationFlyoutVisit)
+                flyout.Hide();
+        }
+        finally { button.IsEnabled = true; }
     }
 
     private void SelectBranchClick(object? sender, RoutedEventArgs args)

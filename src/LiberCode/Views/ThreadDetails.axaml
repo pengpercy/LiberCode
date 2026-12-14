@@ -221,6 +221,16 @@
                                                             </MultiBinding>
                                                         </TextBlock.Text>
                                                     </TextBlock>
+                                                    <Button Name="OpenDetailsWorktreeThread" Classes="ghost row"
+                                                            HorizontalAlignment="Left" Height="24" Padding="8,0" FontSize="12"
+                                                            Content="{local:UiString '打开工作树会话'}" Click="OpenWorktreeThreadClick">
+                                                        <Button.IsVisible>
+                                                            <MultiBinding Converter="{StaticResource DetailsBranchOccupancy}" ConverterParameter="HasThread">
+                                                                <Binding />
+                                                                <Binding Path="$parent[UserControl].((vm:MainWindowViewModel)DataContext).DetailsLocalBranchOccupancy" />
+                                                            </MultiBinding>
+                                                        </Button.IsVisible>
+                                                    </Button>
                                                 </StackPanel>
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
