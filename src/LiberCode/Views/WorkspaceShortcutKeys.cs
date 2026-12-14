@@ -19,11 +19,11 @@ internal static class WorkspaceShortcutKeys
             text is { Length: 1 } && !char.IsControl(text[0]) ? text : null;
     }
 
-    internal static bool MatchesPrimary(KeyEventArgs args, string key, bool shift = false)
+    internal static bool MatchesPrimary(KeyEventArgs args, string key, bool shift = false, bool? macPrimary = null)
     {
         const KeyModifiers known = KeyModifiers.Control | KeyModifiers.Meta | KeyModifiers.Shift | KeyModifiers.Alt;
         if ((args.KeyModifiers & ~known) != 0) return false;
-        var isMac = OperatingSystem.IsMacOS();
+        var isMac = macPrimary ?? OperatingSystem.IsMacOS();
         var modifiers = PickerShortcutModifiers.None;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Control)) modifiers |= PickerShortcutModifiers.Control;
         if (args.KeyModifiers.HasFlag(KeyModifiers.Meta)) modifiers |= PickerShortcutModifiers.Meta;

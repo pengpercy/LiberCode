@@ -102,8 +102,13 @@ public partial class MainWindow : Window
         }
     }
 
-    public MainWindow()
+    private readonly bool _macSidebarShortcuts;
+
+    public MainWindow() : this(OperatingSystem.IsMacOS()) { }
+
+    internal MainWindow(bool macSidebarShortcuts)
     {
+        _macSidebarShortcuts = macSidebarShortcuts;
         InitializeComponent();
         WireConversationTitleRename();
         WireSidebarWindowReturn();
@@ -1132,7 +1137,19 @@ public partial class MainWindow : Window
             var composingText = args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
                 input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true;
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
-            if (args.Handled || terminalFocused || composingText) return;
+            if (args.Handled || composingText) return;
+            if (terminalFocused)
+            {
+                // Only an owned, focused canvas can route Cmd+B through the terminal guard.
+                // Ctrl+B, F6 and all other terminal input keep their original routing.
+                if (_macSidebarShortcuts && IsActive && args.KeyModifiers == KeyModifiers.Meta &&
+                    !Sidebar.IsSearchFocused && !workspace.IsSettingsOpen && !workspace.IsThreadFindOpen &&
+                    origin is TerminalCanvas { IsFocused: true, IsEffectivelyVisible: true, IsEffectivelyEnabled: true, Session: { } tab } &&
+                    (ReferenceEquals(tab, workspace.ActiveTerminal) || ReferenceEquals(tab, workspace.SecondaryTerminal)) &&
+                    WorkspaceShortcutKeys.MatchesPrimary(args, "b", macPrimary: _macSidebarShortcuts))
+                    ToggleSidebar();
+                return;
+            }
             if (args.Key == Key.F6 && TryCycleWorkspaceFocus(workspace, args))
             {
                 args.Handled = true;
@@ -1180,7 +1197,13 @@ public partial class MainWindow : Window
             // Configured picker and project chords already had first refusal.
             // A text selection belongs to the editor; do not hide its host.
             // Check before visibility so the same chord can reopen the sidebar.
-            if (WorkspaceShortcutKeys.MatchesPrimary(args, "b"))
+            if (WorkspaceShortcutKeys.MatchesPrimary(args, "b", macPrimary: _macSidebarShortcuts))
+            {
+                ToggleSidebar();
+                return;
+            }
+
+            void ToggleSidebar()
             {
                 if (workspace.IsOverlayOpen || workspace.IsComposerMenuOpen || workspace.IsSearchingThreads ||
                     DetailsPopup.IsOpen || _commandPalette is { IsVisible: true } || _sidebarResizeActive ||
@@ -1191,8 +1214,8 @@ public partial class MainWindow : Window
                 if (_heldSidebarToggle is not null) return;
                 _heldSidebarToggle = args.Key;
                 workspace.ToggleSidebarCommand.Execute(null);
-                return;
             }
+
             if (!Sidebar.IsEffectivelyVisible) return;
             var rows = workspace.VisibleSidebarNavigation();
             int index;
@@ -1211,7 +1234,7 @@ public partial class MainWindow : Window
             _ = workspace.NavigateSidebarTargetAsync(rows[index], fromKeyboard: true);
         }
     }
-    private static bool IsSidebarPrimaryKey(Key key) => OperatingSystem.IsMacOS()
+    private bool IsSidebarPrimaryKey(Key key) => _macSidebarShortcuts
         ? key is Key.LWin or Key.RWin
         : key is Key.LeftCtrl or Key.RightCtrl;
 
