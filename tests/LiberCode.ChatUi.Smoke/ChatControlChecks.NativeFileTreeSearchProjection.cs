@@ -134,6 +134,21 @@ internal static partial class ChatControlChecks
                 WaitFor(() => Retry() is null && Rows().SequenceEqual(["0:root", "1:root/b", "2:root/b/match-findme.txt"]),
                     "the native retry reruns the same query after the root is readable again");
             }
+            vm.OpenThreadFindCommand.Execute(null);
+            var threadFind = window.FindControl<MessagesTimeline>("Timeline")!.FindControl<TextBox>("ThreadFindField")!;
+            WaitFor(() => vm.IsThreadFindOpen && threadFind.IsFocused, "conversation Find has applied its deferred focus request");
+            Require(search.Focus() && search.Text?.Length > 0, "the Files query has keyboard focus before Escape");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Pump(60);
+            Require(search.IsFocused && string.IsNullOrEmpty(search.Text) && vm.FileTreeSearchQuery == "" &&
+                vm.IsThreadFindOpen, "Escape clears its focused file search without closing conversation Find");
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Pump(40);
+            Require(vm.IsThreadFindOpen, "a held Escape still belongs to the file search");
+            window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            vm.CloseThreadFindCommand.Execute(null);
+            Query("findme");
+            WaitFor(() => Rows().Length == 4, "returning to the query restores the filtered file rows");
             Click(window, Row("root/b/match-findme.txt"));
             for (var tick = 0; tick < 60 && !vm.IsFileViewerVisible; tick++) Pump(15);
             Require(vm.IsFileViewerVisible && vm.ActiveInspectorFile?.FullPath == Path.Combine(workspace, "root/b/match-findme.txt"),
