@@ -777,6 +777,14 @@
                                             <TextBox Grid.Row="1" Grid.Column="1" Classes="compact" Text="{Binding ProviderNodeExtraCaCerts}" AutomationProperties.Name="NODE_EXTRA_CA_CERTS" />
                                         </Grid>
                                     </StackPanel>
+                                    <StackPanel Spacing="5" IsVisible="{Binding ShowProviderAutoCompactWindow}">
+                                        <TextBlock Classes="fieldLabel" Text="{local:UiString '自动压缩阈值'}" />
+                                        <TextBox x:Name="ClaudeAutoCompactWindowField" Classes="compact"
+                                                 Text="{Binding ProviderAutoCompactWindow}" PlaceholderText="300000"
+                                                 AutomationProperties.Name="{local:UiString '自动压缩阈值'}" />
+                                        <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                                                   Text="{local:UiString '输入 100000 到 1000000 之间的 token 数。留空使用 Claude 默认值。'}" />
+                                    </StackPanel>
                                     <TextBlock Classes="fieldLabel" Text="{local:UiString '启动参数'}" />
                                     <TextBox Classes="compact" Text="{Binding ProviderArguments}" AutomationProperties.Name="{local:UiString '启动参数'}" />
                                     <StackPanel Spacing="5" IsVisible="{Binding ShowProviderRegistryId}">

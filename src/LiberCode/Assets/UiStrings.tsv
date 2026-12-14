@@ -2358,3 +2358,6 @@ Mermaid 图表	Mermaid diagram
 从队列中移除	Remove from queue
 显示全部 {0} 条排队消息	Show all {0} queued
 第 {0} 条排队消息，共 {1} 条，未发送	Queued message {0} of {1}, not sent
+自动压缩阈值	Auto-compact after
+输入 100000 到 1000000 之间的 token 数。留空使用 Claude 默认值。	Enter 100,000 to 1,000,000 tokens. Leave blank to use Claude’s default.
+Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Enter a whole number from 100,000 to 1,000,000 for Claude auto-compaction, or leave it blank.

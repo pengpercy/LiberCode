@@ -1924,6 +1924,11 @@ if (only == "native-citation-history-seek")
     ChatControlChecks.T3NativeCitationHistorySeek();
     return 0;
 }
+if (only == "native-claude-auto-compact-window")
+{
+    ChatControlChecks.NativeClaudeAutoCompactWindow();
+    return 0;
+}
 if (only == "native-provider-form-projection")
 {
     ChatControlChecks.T3ProviderFormDraftProjection();

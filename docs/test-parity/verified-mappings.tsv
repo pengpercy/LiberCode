@@ -1119,7 +1119,7 @@ b4880414ba27ebb9	apps/web/src/components/settings/ProviderInstanceCard.test.ts	4
 767a600874f4f4d7	apps/web/src/components/settings/ProviderModelsSection.browser.test.tsx	33	partial_verified	ProviderSettingsViewModel.cs	原生批量文本失败后保留，非网页独立模型行的异步代次及名称重试。
 50e6d245696475f4	apps/web/src/components/settings/ProviderSettingsForm.test.ts	19	partial_verified	ProviderSettingsViewModel.cs	原生专用密钥栏屏蔽显示，不实现按模式的隐藏字段与引用定义。
 6f5f06b08da46f03	apps/web/src/components/settings/ProviderSettingsForm.test.ts	37	partial_verified	native-provider-form-projection	原生地址去空白并保留同组字段，无任意未知配置键与空字段省略。
-bd51935bc186370c	apps/web/src/components/settings/ProviderSettingsForm.test.ts	55	gap_confirmed	-	原生不存在该 Claude 字段的配置模式拒绝类型。
+bd51935bc186370c	apps/web/src/components/settings/ProviderSettingsForm.test.ts	55	verified	native-claude-auto-compact-window; ClaudeAutoCompactWindowTests	原生 Claude 实例设置拒绝 300k 和 50000，不覆盖 --x；300000 可保存至 SQLite 并重新载入，清空后恢复默认。仅以隔离的本地进程验证启动环境，未连接 Claude 或 SSH。
 1572a31b9acbf530	apps/web/src/components/settings/ProviderSettingsForm.test.ts	81	gap_confirmed	-	原生逗号分隔自定义模型行无网页发布回显后的行身份映射。
 f4dce7186c5b59f0	apps/web/src/components/settings/ProviderSettingsForm.test.ts	91	gap_confirmed	-	原生无按外部发布值重置网页编辑行身份。
 37bfd5b81a000851	apps/web/src/components/settings/ProviderSettingsPanel.environment.browser.test.tsx	252	partial_verified	ProviderSettingsViewModel.cs	原生按精确 ID 查找且缺失不替换其他账号，未呈现对应的不可用网页状态。

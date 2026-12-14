@@ -116,7 +116,9 @@ public sealed record ProviderConfiguration(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     bool AcpV2Preview = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ProviderLocalPaths? LocalPaths = null);
+    ProviderLocalPaths? LocalPaths = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? AutoCompactWindow = null);
 
 // Only known filesystem settings cross this boundary; no arbitrary names or secret values.
 public sealed record ProviderLocalPaths(string PiAgentDirectory = "", string SslCertFile = "", string NodeExtraCaCerts = "");
