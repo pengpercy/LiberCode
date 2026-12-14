@@ -2090,7 +2090,7 @@ b4363a57bbfb8812	packages/client-runtime/src/state/threadSearch.test.ts	144	veri
 795ee7fe041bf50f	packages/client-runtime/src/state/threadSearch.test.ts	166	verified	T3SidebarThreadSearchTests.RanksWordStartsAndKeepsOverflowMessageMatches	生产排序及合并调用验证同一会话不重复、超过标题上限仍保留命中的对话内容；实际侧栏验收。
 2603961b3e13fd6b	packages/client-runtime/src/state/threadSearch.test.ts	175	partial_verified	ChatControlChecks.T3SidebarSearch	原生排除归档、委派子会话；未模拟 T3 其余远端、自动步骤和离开状态。
 07b4db0738f468d3	packages/client-runtime/src/state/threadSearch.test.ts	234	partial_verified	ChatControlChecks.T3SidebarSearch	实际本机项目隔离；不是跨环境项目 RPC。
-d3900d8fc6108207	packages/client-runtime/src/state/threadSearch.test.ts	266	gap_confirmed		未实现多来源结果到齐前自由重排、到齐后锁序。
+d3900d8fc6108207	packages/client-runtime/src/state/threadSearch.test.ts	266	verified	SidebarMessageOrderTests; native-sidebar-search-order	Exact rust ranking: unlocked leaders and reference reuse, then ten held keys before c0. Native same-query refresh keeps authorized older and ordinary message targets through Enter; local ranking only, no multi-environment transport.
 7d48a02125b76df6	packages/client-runtime/src/state/threadSearch.test.ts	287	partial_verified	T3SidebarThreadSearchTests.DeprioritizesOnlyANativeWakeWithoutAnyUserAuthoredPrompt	本机无人值守唤醒与置顶/settled 词义相近但不等同于 T3 服务端打开次数和时间戳。
 24daf13e8bbae48d	packages/client-runtime/src/state/threadShell.test.ts	73	partial_verified	sidebar-title; WorkspaceViewModel.cs	本机按项目/检出分组，非独立机器配置开关。
 4961064f92a96992	packages/client-runtime/src/state/threadShell.test.ts	97	gap_confirmed		无上游 per-environment shell 重连快照。

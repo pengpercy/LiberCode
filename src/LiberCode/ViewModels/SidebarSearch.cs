@@ -27,6 +27,8 @@ public sealed partial class MainWindowViewModel
     private CancellationTokenSource? _sidebarSearch;
     private ThreadSearchEntry[] _lastSearchEntries = [];
     private string? _highlightedSearchThread;
+    private SidebarMessageOrder? _messageOrder;
+    private (string[] Projects, string? Tag, string[] Hidden)? _messageScope;
 
     internal event Action? SidebarSearchFocusRequested;
     public ObservableCollection<SidebarSearchRow> SearchResults { get; } = [];
@@ -65,17 +67,35 @@ public sealed partial class MainWindowViewModel
         {
             CancelSidebarSearch();
             _lastSearchEntries = [];
+            _messageOrder = null;
+            _messageScope = null;
             SearchResults.Clear();
             IsSearchingMessages = false;
             OnPropertyChanged(nameof(ShowSearchStatus));
             return;
         }
+        // These filter arrays are replaced, never mutated, on a scope change.
+        var scope = (_projectFilter, _sidebarTagFilter, _sidebarHiddenTags);
+        var keep = !reset && _messageScope == scope;
+        var mounted = new Dictionary<string, SidebarSearchRow>(StringComparer.Ordinal);
+        if (keep)
+            foreach (var row in SearchResults) mounted.TryAdd(row.Row.Thread.ThreadId, row);
+        var samePresentation = true;
         var entries = Threads.Where(IsInSidebarSearchScope).Select(thread =>
         {
             var row = ToThreadRow(thread);
+            if (mounted.TryGetValue(thread.ThreadId, out var old) && !SameSearchPresentation(old.Row, row))
+                samePresentation = false;
             return new ThreadSearchEntry(thread, row.Title, row.Project.Name, row.Branch, row.PullRequestLabel);
         }).ToArray();
-        if (!reset && _lastSearchEntries.SequenceEqual(entries)) return;
+        if (!keep)
+        {
+            _messageScope = scope;
+            _messageOrder = null;
+            _highlightedSearchThread = null;
+        }
+        else if (samePresentation && _lastSearchEntries.SequenceEqual(entries) &&
+            _lastSearchEntries.Zip(entries).All(pair => ReferenceEquals(pair.First.Thread, pair.Second.Thread))) return;
         _lastSearchEntries = entries;
         CancelSidebarSearch();
 
@@ -90,15 +110,40 @@ public sealed partial class MainWindowViewModel
         var olderTitles = query.RankMetadata(entries.Where(entry => olderSettled.Contains(entry.Thread.ThreadId) &&
                 !matched.Contains(entry.Thread.ThreadId)).ToArray()).Where(hit => hit.Field == ThreadSearchField.Title)
             .Take(OlderSettledSearchLimit).ToArray();
-        SearchResults.Clear();
+        var rows = new List<SidebarSearchRow>();
         foreach (var hit in metadata.Concat(olderTitles))
         {
             matched.Add(hit.Entry.Thread.ThreadId);
-            SearchResults.Add(new(ToThreadRow(hit.Entry.Thread), FieldLabel(hit.Field),
-                hit.Field == ThreadSearchField.Title ? "" : hit.Text, query));
+            var row = ToThreadRow(hit.Entry.Thread);
+            var hint = FieldLabel(hit.Field);
+            var text = hit.Field == ThreadSearchField.Title ? "" : hit.Text;
+            rows.Add(mounted.TryGetValue(row.Thread.ThreadId, out var old) && old.Message is null &&
+                old.Hint == hint && old.HintText == text && SameSearchPresentation(old.Row, row)
+                ? old : new(row, hint, text, query));
         }
 
         IsSearchingMessages = query.CanSearchMessages && matched.Count < entries.Length;
+        if (!IsSearchingMessages) _messageOrder = null;
+        if (_messageOrder is not null)
+        {
+            // Retain only still-mounted message hits for these same loaded
+            // records. No synchronous transcript search or extra disk read.
+            var owners = SearchOwners();
+            var retained = SearchResults.Where(r => r.Message is not null && !matched.Contains(r.Row.Thread.ThreadId) &&
+                OwnsSearchRow(r.Row, owners)).ToArray();
+            var reserved = Math.Min(OlderSettledSearchLimit - olderTitles.Length,
+                retained.Count(r => olderSettled.Contains(r.Row.Thread.ThreadId)));
+            foreach (var result in retained.Take(SidebarMessageSearchLimit + SidebarMessageOrder.LateRoom + reserved))
+            {
+                // Branch and worktree metadata can change even on the same
+                // transcript object. Do not leave a stale hover card mounted.
+                var prior = result.Row;
+                var current = ToThreadRow(prior.Thread);
+                rows.Add(SameSearchPresentation(prior, current) ? result :
+                    new(current, result.Hint, result.HintText, query, result.Message));
+            }
+        }
+        SyncVisibleRows(SearchResults, rows);
         if (IsSearchingMessages)
         {
             var source = new CancellationTokenSource();
@@ -148,19 +193,38 @@ public sealed partial class MainWindowViewModel
                     .ThenBy(result => ThreadSearchQuery.IsUntouchedAutomation(result.Entry.Thread))
                     .ThenByDescending(result => result.Count).ToArray(), token);
                 if (_sidebarSearch != source) return;
-                bool IsOlder(ThreadSearchEntry entry) => olderSettled.Contains(entry.Thread.ThreadId);
-                var supplementalMessages = matches.Where(result => IsOlder(result.Entry)).Take(olderMessageLimit).ToArray();
-                var used = supplementalMessages.Select(result => result.Entry.Thread.ThreadId).ToHashSet(StringComparer.Ordinal);
-                // Keep exact same-scope transcript matching. Those not in the
-                // supplemental slice can still fill the ordinary message quota.
-                var ordinaryMessages = matches.Where(result => !used.Contains(result.Entry.Thread.ThreadId))
-                    .Take(SidebarMessageSearchLimit);
-                foreach (var (entry, hit, _) in supplementalMessages.Concat(ordinaryMessages))
+                var owners = SearchOwners();
+                var previous = SearchResults.Where(r => r.Message is not null && OwnsSearchRow(r.Row, owners))
+                    .ToDictionary(r => r.Row.Thread.ThreadId, StringComparer.Ordinal);
+                var rows = SearchResults.Where(r => r.Message is null).ToList();
+                var supplemental = matches.Where(m => olderSettled.Contains(m.Entry.Thread.ThreadId))
+                    .Take(olderMessageLimit).ToArray();
+                var used = supplemental.Select(m => m.Entry.Thread.ThreadId).ToHashSet(StringComparer.Ordinal);
+                // Preserve the existing older-settled admission quota but lock
+                // both groups together. A new older hit must not push an
+                // already shown ordinary (or older) target out of place.
+                var ordinary = matches.Where(m => !used.Contains(m.Entry.Thread.ThreadId))
+                    .Where((m, index) => index < SidebarMessageSearchLimit + SidebarMessageOrder.LateRoom ||
+                        previous.ContainsKey(m.Entry.Thread.ThreadId));
+                var candidates = supplemental.Concat(ordinary)
+                    .Where(m => ReferenceEquals(owners.GetValueOrDefault(m.Entry.Thread.ThreadId), m.Entry.Thread) &&
+                        IsInSidebarSearchScope(m.Entry.Thread)).ToArray();
+                var ranked = candidates.Select(m => m.Entry.Thread.ThreadId).ToArray();
+                // Native search has one transcript batch; its first complete
+                // ranking settles immediately. Later same-query refreshes lock.
+                var limit = SidebarMessageSearchLimit + ranked.Count(used.Contains);
+                var order = SidebarMessageOrder.Next(_messageOrder, SearchQuery, ranked, limit,
+                    locked: _messageOrder is not null, stillVisible: previous.Keys.ToHashSet(StringComparer.Ordinal));
+                _messageOrder = order;
+                var byId = candidates.ToDictionary(m => m.Entry.Thread.ThreadId, StringComparer.Ordinal);
+                foreach (var key in order.Keys.Take(order.Shown))
                 {
-                    if (!IsInSidebarSearchScope(entry.Thread)) continue;
-                    SearchResults.Add(new(ToThreadRow(entry.Thread), UiText.T(hit!.AttachmentIndex is not null ? "文件" :
-                        hit.IsUser ? "你" : "智能体"), hit.Snippet, query, hit));
+                    var hit = byId[key].Hit!;
+                    rows.Add(previous.TryGetValue(key, out var old) && old.Message == hit ? old :
+                        new(ToThreadRow(byId[key].Entry.Thread), UiText.T(hit.AttachmentIndex is not null ? "文件" :
+                            hit.IsUser ? "你" : "智能体"), hit.Snippet, query, hit));
                 }
+                SyncVisibleRows(SearchResults, rows);
                 KeepSearchHighlight();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -175,6 +239,24 @@ public sealed partial class MainWindowViewModel
             }
         }
     }
+
+    private static bool SameSearchPresentation(ThreadRow prior, ThreadRow current) =>
+        ReferenceEquals(prior.Thread, current.Thread) && ReferenceEquals(prior.Project, current.Project) &&
+        prior.Branch == current.Branch && prior.Worktree == current.Worktree &&
+        prior.CheckoutMissing == current.CheckoutMissing && prior.ProjectLabel == current.ProjectLabel;
+
+    private Dictionary<string, ThreadRecord?> SearchOwners()
+    {
+        var owners = new Dictionary<string, ThreadRecord?>(Threads.Count, StringComparer.Ordinal);
+        foreach (var thread in Threads)
+            if (!owners.TryAdd(thread.ThreadId, thread)) owners[thread.ThreadId] = null;
+        return owners;
+    }
+
+    private bool OwnsSearchRow(ThreadRow row, Dictionary<string, ThreadRecord?> owners) =>
+        ReferenceEquals(owners.GetValueOrDefault(row.Thread.ThreadId), row.Thread) &&
+        ReferenceEquals(Projects.FirstOrDefault(p => p.Id == row.Thread.ProjectId), row.Project) &&
+        IsInSidebarSearchScope(row.Thread);
 
     private void CancelSidebarSearch()
     {
@@ -230,10 +312,13 @@ public sealed partial class MainWindowViewModel
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task OpenSearchResultAsync(SidebarSearchRow result)
     {
-        if (!SearchResults.Contains(result) || !IsInSidebarSearchScope(result.Row.Thread)) return;
-        HighlightSearchResult(result);
         var query = SearchQuery;
-        if (!await SelectSidebarThread(result.Row)) return;
+        bool Current() => !IsOrchestrationClosing && SearchQuery == query && SearchResults.Contains(result) &&
+            OwnsSearchRow(result.Row, SearchOwners());
+        if (!Current()) return;
+        HighlightSearchResult(result);
+        if (!await SelectThreadAfterDraftAsync(result.Row.Thread, fromSidebar: true, stillAvailable: Current) ||
+            ActiveThread?.ThreadId != result.Row.Thread.ThreadId || !Current()) return;
         if (result.Message is { } match)
             OpenThreadFindAt(query, match, result.Query.LiteralQuery);
     }
