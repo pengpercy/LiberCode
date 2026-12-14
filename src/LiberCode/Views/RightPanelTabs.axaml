@@ -530,12 +530,12 @@
                                      PlaceholderText="{Binding VisibleContentHint}" AutomationProperties.Name="{Binding VisibleContentHint}"
                                      Text="{Binding VisibleContentQuery, Mode=TwoWay}" />
                             <ToggleButton x:Name="VisibleContentCaseToggle" Grid.Column="1" Classes="ghost tool"
-                                          Width="28" Height="26" Content="Aa" IsEnabled="{Binding !VisibleContentUseRegex}"
+                                          Width="28" Height="26" Content="Aa"
                                           IsChecked="{Binding VisibleContentMatchCase, Mode=TwoWay}"
                                           AutomationProperties.Name="{local:UiString '区分大小写'}"
                                           ToolTip.Tip="{local:UiString '区分大小写'}" />
                             <ToggleButton x:Name="VisibleContentWordToggle" Grid.Column="2" Classes="ghost tool"
-                                          Width="28" Height="26" Content="|ab|" IsEnabled="{Binding !VisibleContentUseRegex}"
+                                          Width="28" Height="26" Content="|ab|"
                                           IsChecked="{Binding VisibleContentWholeWord, Mode=TwoWay}"
                                           AutomationProperties.Name="{local:UiString '整词匹配'}"
                                           ToolTip.Tip="{local:UiString '整词匹配'}" />

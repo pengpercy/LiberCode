@@ -94,4 +94,17 @@ public sealed class VisibleFileContentsTests
             Assert.Throws<OperationCanceledException>(() => pattern.Find("call(Foo(bar));", out _, cancelled));
         }
     }
+
+    [Fact]
+    public void RegexOptionsApplyBeforeResultLimitAndToLiteralFallback()
+    {
+        var exact = new VisibleFilePattern("get[U]ser", wholeWord: true, matchCase: true);
+        var line = string.Concat(Enumerable.Repeat("getUserName ", 110)) + "getUser getuser égetUser";
+        Assert.Equal([new FileWordRange(1320, 1327)], exact.Find(line, out var clipped));
+        Assert.False(clipped);
+        var fallback = new VisibleFilePattern("getUser(", wholeWord: true, matchCase: true);
+        Assert.True(fallback.IsLiteralFallback);
+        Assert.Equal([new FileWordRange(24, 32)], fallback.Find("getUser(Name getuser( ) getUser( ", out clipped));
+        Assert.False(clipped);
+    }
 }

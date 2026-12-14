@@ -28,12 +28,7 @@ public static class VisibleFileContents
             if (next < 0) break;
             var end = next + word.Length;
             offset = next + 1;
-            if (wholeWord)
-            {
-                Rune.DecodeLastFromUtf16(line.AsSpan(0, next), out var previous, out _);
-                Rune.DecodeFromUtf16(line.AsSpan(end), out var following, out _);
-                if (InWord(previous) || InWord(following)) continue;
-            }
+            if (wholeWord && !HasWordBoundaries(line, next, end)) continue;
             if (ranges?.Count == MaximumRanges)
             {
                 truncated = true;
@@ -43,6 +38,13 @@ public static class VisibleFileContents
             offset = end;
         }
         return ranges ?? [];
+    }
+
+    internal static bool HasWordBoundaries(string line, int start, int end)
+    {
+        Rune.DecodeLastFromUtf16(line.AsSpan(0, start), out var previous, out _);
+        Rune.DecodeFromUtf16(line.AsSpan(end), out var following, out _);
+        return !InWord(previous) && !InWord(following);
     }
 
     private static bool InWord(Rune rune) => rune.Value == '_' || Rune.IsLetterOrDigit(rune) ||
@@ -56,15 +58,21 @@ public sealed class VisibleFilePattern
     private readonly string _query;
     private readonly Regex? _regex;
 
-    public VisibleFilePattern(string query)
+    private readonly bool _wholeWord;
+    private readonly bool _matchCase;
+
+    public VisibleFilePattern(string query, bool wholeWord = false, bool matchCase = false)
     {
         if (string.IsNullOrWhiteSpace(query) || query.Length > VisibleFileContents.MaximumWordLength ||
             query.Any(char.IsControl)) throw new ArgumentException("Invalid visible file query.", nameof(query));
         _query = query;
+        _wholeWord = wholeWord;
+        _matchCase = matchCase;
         try
         {
-            _regex = new Regex(query, RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(100));
+            var options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
+            if (!matchCase) options |= RegexOptions.IgnoreCase;
+            _regex = new Regex(query, options, TimeSpan.FromMilliseconds(100));
         }
         catch (RegexParseException) { _regex = null; }
     }
@@ -74,7 +82,7 @@ public sealed class VisibleFilePattern
     public IReadOnlyList<FileWordRange> Find(string line, out bool truncated, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        if (_regex is null) return VisibleFileContents.FindLiteral(line, _query, wholeWord: false, matchCase: false, out truncated);
+        if (_regex is null) return VisibleFileContents.FindLiteral(line, _query, _wholeWord, _matchCase, out truncated);
 
         truncated = false;
         List<FileWordRange>? ranges = null;
@@ -82,6 +90,7 @@ public sealed class VisibleFilePattern
         {
             token.ThrowIfCancellationRequested();
             if (match.Length == 0) continue; // No source span to open. EnumerateMatches advances past empty matches.
+            if (_wholeWord && !VisibleFileContents.HasWordBoundaries(line, match.Index, match.Index + match.Length)) continue;
             if (ranges?.Count == VisibleFileContents.MaximumRanges)
             {
                 truncated = true;

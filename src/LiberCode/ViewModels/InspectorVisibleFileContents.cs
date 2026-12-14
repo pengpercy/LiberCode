@@ -91,7 +91,7 @@ public sealed partial class MainWindowViewModel
         {
             var partial = await Task.Run(async () =>
             {
-                var pattern = useRegex ? new VisibleFilePattern(query) : null;
+                var pattern = useRegex ? new VisibleFilePattern(query, wholeWord, matchCase) : null;
                 literalFallback = pattern?.IsLiteralFallback == true;
                 var limited = candidates.Length > 512;
                 var files = 0;
