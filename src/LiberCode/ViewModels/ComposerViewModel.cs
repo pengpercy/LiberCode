@@ -1269,6 +1269,13 @@ public sealed partial class MainWindowViewModel
             OpenQueuedPromptEditor(thread.ThreadId, prompt);
             return;
         }
+        // Retrieving an uncertain delivery is not permission to enqueue
+        // (and later auto-send) the unrelated text already in the composer.
+        if (prompt.NeedsReview && (!string.IsNullOrEmpty(ComposerText) || Attachments.Count > 0 || ReplyDraft is not null))
+        {
+            AttachmentFeedback = UiText.T("此消息发送结果未知。请先处理当前草稿，再取回核对。");
+            return;
+        }
         using var operation = TryBeginComposerQueueOperation();
         if (operation is null) return;
         var visit = _composerDraftVisit;
@@ -1339,6 +1346,7 @@ public sealed partial class MainWindowViewModel
         if (PersistentEngine is null && prompt.Submission.ThreadDelivery is { } delivery)
             _threadMailbox.Promote(delivery.RunId);
         QueuedPrompts.Move(index, to);
+        NotifyQueue();
     }
 
     [RelayCommand]

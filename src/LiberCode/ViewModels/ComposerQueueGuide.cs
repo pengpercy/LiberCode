@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using System.Data.Common;
+using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 
@@ -6,52 +9,139 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private (string ThreadId, Guid PromptId)? _guidingQueueHead;
+    private (string ThreadId, Guid PromptId)? _guidingQueuePrompt;
+    public QueuedPrompt? EditingQueuedPrompt => IsEditingQueuedPrompt ? _queueEdit?.Prompt : null;
 
     private bool IsGuideReserved(QueuedPrompt prompt) =>
-        _guidingQueueHead == (ActiveThread?.ThreadId, prompt.Id);
+        _guidingQueuePrompt == (ActiveThread?.ThreadId, prompt.Id);
 
-    // The queued chord owns a queue head even if the selected row or running
-    // provider cannot send it. It must never fall through to the ordinary draft.
-    internal bool TryGuideQueuedHeadShortcut(bool repeat)
+    private void OnQueueGuidePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (ActiveThread is not { } thread || QueuedPrompts.FirstOrDefault() is not { } prompt) return false;
-        if (!repeat && _guidingQueueHead is null && CanSteer && !IsStaticPreview && !IsSavingCurrentComposerQueue &&
-            !ComposerImportInProgress() && !IsComposerMenuOpen && CanWriteMainConversation &&
-            !prompt.RequiresManualStart && !prompt.NeedsReview && !prompt.NeedsContentReview &&
-            prompt is { Submission: { ThreadDelivery: null, FreshContextRequested: false, ReplyTo: null, Attachments.Count: 0 } } &&
-            !IsProjectProviderDisabled(thread.ProjectId, prompt.Selection.InstanceId) &&
-            _queueEdit?.Prompt.Id != prompt.Id)
-            _ = GuideQueuedHeadAsync(thread.ThreadId, prompt);
+        if (e.PropertyName is nameof(ComposerText) or nameof(ReplyDraft)) NotifyQueueShortcut();
+        if (e.PropertyName == nameof(IsEditingQueuedPrompt)) OnPropertyChanged(nameof(EditingQueuedPrompt));
+        if (e.PropertyName is nameof(IsEditingQueuedPrompt) or nameof(QueuedPrompts)) NotifyQueueProjection();
+        if (e.PropertyName is nameof(CanSteer) or nameof(ActiveThread) or nameof(ComposerDraftVisit)
+            or nameof(IsEditingQueuedPrompt) or nameof(QueuedPrompts) or nameof(IsAttachmentImporting)
+            or nameof(IsComposerMenuOpen) or nameof(IsMultiModel) or nameof(HasPendingPreviewAction)
+            or nameof(HasAgentLineage) or nameof(SessionProviders) or nameof(AvailableProjects))
+            SendQueuedPromptNowCommand.NotifyCanExecuteChanged();
+    }
+
+    // Only the in-memory owner of this run may present its receipt. A
+    // database lookup on its own is not proof that this window owns it.
+    private bool TryGetQueueGuideStartup(string threadId, out ProviderStartupReceipt? accepted)
+    {
+        accepted = null;
+        if (!_directStartupOwners.TryGetValue(threadId, out var direct)) return true;
+        if (_nativeFollowUps.GetValueOrDefault(threadId) is not { } owner || !ReferenceEquals(direct.Run, owner.Run) ||
+            !OwnsProviderRun(threadId, direct.Run) || direct.Run.IsCancellationRequested ||
+            direct.Startup.AcceptedForGuide is not { } receipt || receipt.ThreadId != threadId ||
+            receipt.RunId != owner.TurnId.ToString("N") ||
+            _activeProviderExecutions.GetValueOrDefault(threadId) is not { Selection.Driver: ProviderDriverKind.Codex } execution ||
+            execution.NativeSessionScope != receipt.Route)
+            return false;
+        accepted = receipt;
         return true;
     }
 
-    private async Task GuideQueuedHeadAsync(string threadId, QueuedPrompt prompt)
+    // This is a guide to the current local turn, not Stop + Start. The normal
+    // idle queue still owns manual recovery, attachments and next-turn sends.
+    public bool CanSendQueuedPromptNow(QueuedPrompt? prompt)
     {
-        if (!_queues.TryGetValue(threadId, out var queue)) return;
+        if (prompt is null || _guidingQueuePrompt is not null || ActiveThread is not { } thread ||
+            !CanSteer || IsStaticPreview || IsScheduledWorker || IsOrchestrationClosing || !CanWriteMainConversation ||
+            IsSavingCurrentComposerQueue || ComposerImportInProgress() || IsComposerMenuOpen || IsMultiModel ||
+            _archivedThreads.Contains(thread.ThreadId) || _pendingActions.ContainsKey(thread.ThreadId) ||
+            _queueEdit?.Prompt.Id == prompt.Id || prompt.RequiresManualStart || prompt.NeedsReview || prompt.NeedsContentReview ||
+            prompt.SavedQueueReplyKey is not null || prompt.Id == Guid.Empty ||
+            prompt.Submission is not { ThreadDelivery: null, FreshContextRequested: false, ReplyTo: null,
+                Attachments.Count: 0, IsAgentWake: false, ScheduledPrompt: null, ReviewSnapshot: null } ||
+            prompt.Submission.ProviderId != prompt.Selection.InstanceId ||
+            PersistentEngine is not null && prompt.Submission.ComposerQueueId != prompt.Id ||
+            prompt.Text.Length > 32_000 || string.IsNullOrWhiteSpace(prompt.Text) ||
+            StoredComposerPrompt.RequiresCommandReview(prompt.Text.TrimStart()) ||
+            prompt.Selection.Driver is not (ProviderDriverKind.Codex or ProviderDriverKind.Claude or ProviderDriverKind.Antigravity))
+            return false;
+
+        var id = thread.ThreadId;
+        if (!_queues.TryGetValue(id, out var queue) ||
+            _activeProviderExecutions.GetValueOrDefault(id) is not { IsLocal: true, IsDirectComposerTurn: true } active ||
+            active.Selection != prompt.Selection || active.RuntimeMode != prompt.Submission.RuntimeCeiling ||
+            active.InteractionMode != prompt.Submission.InteractionCeiling ||
+            _nativeFollowUps.GetValueOrDefault(id) is not { Registration: { PiCompactScope: null } registration } owner ||
+            owner.UncertainText == prompt.Text || !TryGetQueueGuideStartup(id, out _) ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } project || project.Id != thread.ProjectId ||
+            project.Configuration.IsProviderDisabled(prompt.Selection.InstanceId) ||
+            _delegations.ListByParent(id).Any(task => task.IsActive))
+            return false;
+
+        // An explicit compact-only turn has no safe force-skip operation. An
+        // automatic maintenance notice does not change an ordinary turn's lease.
+        if (ComposerSlashCommands.TryParseLeading(owner.Model.Record.UserMessage.TrimStart(), out var command) &&
+            command.Name.Equals("compact", StringComparison.OrdinalIgnoreCase)) return false;
+        if (registration.ClaudeNeedsOwnTurn?.Invoke(prompt.Text) == true) return false;
+        foreach (var row in queue)
+        {
+            if (ReferenceEquals(row, prompt)) return true;
+            if (row.Submission.ThreadDelivery is not null || row.RequiresManualStart || row.NeedsReview || row.NeedsContentReview)
+                return false;
+        }
+        return false;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSendQueuedPromptNow))]
+    private Task SendQueuedPromptNowAsync(QueuedPrompt? prompt) =>
+        prompt is not null && CanSendQueuedPromptNow(prompt)
+            ? GuideQueuedPromptAsync(ActiveThread!.ThreadId, prompt, requireHead: false)
+            : Task.CompletedTask;
+
+    // A queued chord owns the head even when it cannot steer. Never let it
+    // fall through to the separate main draft or a different pending row.
+    internal bool TryGuideQueuedHeadShortcut(bool repeat)
+    {
+        if (ActiveThread is not { } thread || QueuedPrompts.FirstOrDefault() is not { } prompt) return false;
+        if (!repeat && CanSendQueuedPromptNow(prompt))
+            _ = GuideQueuedPromptAsync(thread.ThreadId, prompt, requireHead: true);
+        return true;
+    }
+
+    private async Task GuideQueuedPromptAsync(string threadId, QueuedPrompt prompt, bool requireHead)
+    {
+        if (!_queues.TryGetValue(threadId, out var queue) || ActiveThread is not { } thread) return;
         var store = PersistentEngine;
-        var expected = store is null ? null : prompt.Submission.ComposerQueueId is { } id
-            ? ToStoredPrompt(threadId, prompt) with { Id = id } : null;
-        if (store is not null && expected is null) return;
+        var expected = store is null ? null : ToStoredPrompt(threadId, prompt);
+        var previous = queue.TakeWhile(row => !ReferenceEquals(row, prompt)).Select(row => row.Id).ToArray();
+        if (requireHead && previous.Length != 0) return;
+        var visit = _composerDraftVisit;
         var identity = (threadId, prompt.Id);
-        _guidingQueueHead = identity;
+        _guidingQueuePrompt = identity;
         try
         {
-            await DispatchNativeFollowUpAsync(prompt.Submission, prompt.Selection, () => false, Reserve, Complete, OwnsHead);
+            await DispatchNativeFollowUpAsync(prompt.Submission, prompt.Selection, () => false, Reserve, Complete, OwnsRow);
         }
         finally
         {
-            if (_guidingQueueHead == identity) _guidingQueueHead = null;
+            if (_guidingQueuePrompt == identity) _guidingQueuePrompt = null;
+            SendQueuedPromptNowCommand.NotifyCanExecuteChanged();
         }
 
-        bool OwnsHead() => _guidingQueueHead == identity && ActiveThread?.ThreadId == threadId &&
-            ReferenceEquals(queue.FirstOrDefault(), prompt) && _queueEdit?.Prompt.Id != prompt.Id;
+        bool OwnsRow() => _guidingQueuePrompt == identity && ActiveThread?.ThreadId == threadId &&
+            visit == _composerDraftVisit && _queues.GetValueOrDefault(threadId) == queue &&
+            (requireHead ? ReferenceEquals(queue.FirstOrDefault(), prompt) : queue.Any(row => ReferenceEquals(row, prompt))) &&
+            _queueEdit?.Prompt.Id != prompt.Id;
 
         bool Reserve()
         {
-            if (!OwnsHead()) return false;
-            if (store is null || expected is null) return true;
-            try { return store.ClaimComposerPromptForGuide(expected) == ComposerQueueClaim.Claimed; }
+            if (!OwnsRow()) return false;
+            try
+            {
+                // Re-read the persisted project policy once per explicit send, not per UI refresh.
+                if (IsProjectProviderDisabled(thread.ProjectId, prompt.Selection.InstanceId)) return false;
+                if (store is null || expected is null) return true;
+                if (!TryGetQueueGuideStartup(threadId, out var accepted)) return false;
+                return (requireHead && accepted is null ? store.ClaimComposerPromptForGuide(expected)
+                    : store.ClaimSelectedComposerPromptForGuide(expected, previous, accepted)) == ComposerQueueClaim.Claimed;
+            }
             catch (DbException) { return false; }
         }
 
@@ -64,7 +154,7 @@ public sealed partial class MainWindowViewModel
                 try { settled = store.FinishComposerPromptGuide(expected, accepted ? turn : null); }
                 catch (DbException) { settled = false; }
             }
-            if (queue.IndexOf(prompt) is var index && index >= 0)
+            if (queue.IndexOf(prompt) is var index && index >= 0 && ReferenceEquals(queue[index], prompt))
             {
                 if (settled && accepted) queue.RemoveAt(index);
                 else if (!settled) queue[index] = prompt with { RequiresManualStart = true, NeedsReview = true };

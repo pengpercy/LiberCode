@@ -58,14 +58,10 @@ internal static partial class ChatControlChecks
                         $"queue={workspace.QueuedPrompts.Count}; persisted={store.ReadComposerDraft(a.ThreadId)}; " +
                         $"persistedQueue={store.ReadComposerQueue().Count}", error);
                 }
-                var header = composer.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.IsEffectivelyVisible &&
-                    x.Classes.Contains("quietToggle") &&
-                    x.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Text == workspace.QueueHeaderLabel));
-                if (header.IsChecked != true)
-                {
-                    Click(window, header);
-                    Pump(230); // Real disclosure clipping must finish before pointer testing the row.
-                }
+                Await(() => composer.GetVisualDescendants().OfType<Button>().Any(x => x.IsEffectivelyVisible &&
+                    x.Name == "QueueEditButton" && x.DataContext is QueuedPrompt row && row.Id == id) &&
+                    !composer.GetVisualDescendants().OfType<ToggleButton>().Any(x => x.Name == "QueueDisclosure" && x.IsEffectivelyVisible),
+                    "short queues expose the exact edit action without a disclosure");
                 Await(() => EditButton() is { IsEffectivelyEnabled: true, IsEffectivelyVisible: true }, "queue Edit is available");
                 Click(window, EditButton()!);
                 Await(() => editor.IsEffectivelyVisible && editor.IsFocused && editor.Text == original,

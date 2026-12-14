@@ -577,6 +577,11 @@ if (only == "native-side-chat-inheritance")
     ChatControlChecks.SideChatInheritance();
     return 0;
 }
+if (only == "native-queue-bubble")
+{
+    ChatControlChecks.NativeQueueBubble();
+    return 0;
+}
 if (only == "native-queue-guide")
 {
     ChatControlChecks.NativeQueueGuide();

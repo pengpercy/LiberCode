@@ -34,10 +34,10 @@ internal static partial class ChatControlChecks
         try
         {
             Pump(320);
-            var edit = composer.GetVisualDescendants().OfType<Button>().Single(button =>
-                button.Content is SymbolIcon { IconKey: "WorkSquarePenIcon" } && ReferenceEquals(button.DataContext, original));
+            Button Edit() => composer.GetVisualDescendants().OfType<Button>().Single(button =>
+                button.IsEffectivelyVisible && button.Name == "QueueEditButton" && button.Content is SymbolIcon { IconKey: "PenIcon" } && ReferenceEquals(button.DataContext, original));
             var input = composer.FindControl<TextBox>("QueuedEditInput")!;
-            Click(window, edit, 150);
+            Click(window, Edit(), 150);
             Require(input.IsEffectivelyVisible && input.Text == "original" && input.IsFocused,
                 "the real queue edit button opens a separate focused text box");
             input.Text = "discard this";
@@ -46,7 +46,7 @@ internal static partial class ChatControlChecks
             Require(!input.IsEffectivelyVisible && vm.QueuedPrompts.Single() == original &&
                 vm.ComposerText == "separate native draft", "cancel discards only the separate queue edit");
 
-            Click(window, edit, 120);
+            Click(window, Edit(), 120);
             input.Text = "\n" + fragment + "\n";
             Pump(50);
             Click(window, Action(vm.SaveQueuedPromptEditCommand), 120);
@@ -61,7 +61,7 @@ internal static partial class ChatControlChecks
         T3QueuedComposerEditStash();
 
         Button Action(System.Windows.Input.ICommand command) => composer.GetVisualDescendants().OfType<Button>()
-            .Single(button => ReferenceEquals(button.Command, command));
+            .Single(button => button.IsEffectivelyVisible && ReferenceEquals(button.Command, command));
     }
     // T3 15a3ce8 useComposerStash.browser.test.tsx:77.
     private static void T3QueuedComposerEditStash()
@@ -89,7 +89,7 @@ internal static partial class ChatControlChecks
             {
                 Pump(320);
                 var edit = composer.GetVisualDescendants().OfType<Button>().Single(button =>
-                    button.Content is SymbolIcon { IconKey: "WorkSquarePenIcon" } && ReferenceEquals(button.DataContext, original));
+                    button.IsEffectivelyVisible && button.Name == "QueueEditButton" && button.Content is SymbolIcon { IconKey: "PenIcon" } && ReferenceEquals(button.DataContext, original));
                 var input = composer.FindControl<TextBox>("QueuedEditInput")!;
                 Click(window, edit, 150);
                 Require(input.IsFocused, "the real queue edit button focuses the queued editor");

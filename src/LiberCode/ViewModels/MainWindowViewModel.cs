@@ -232,7 +232,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(VisibleInspectorPullRequests));
             OnPropertyChanged(nameof(NoMatchingPullRequests));
         };
-        Attachments.CollectionChanged += (_, _) => AdoptComposerDraftMetadataChange();
+        PropertyChanged += OnQueueGuidePropertyChanged;
+        Attachments.CollectionChanged += (_, _) =>
+        {
+            AdoptComposerDraftMetadataChange();
+            NotifyQueueShortcut();
+        };
         InitializePicker();
         LoadWorkspace();
         ObserveClaudeResumeContext();

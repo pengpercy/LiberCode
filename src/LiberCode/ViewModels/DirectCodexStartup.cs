@@ -58,6 +58,15 @@ public sealed partial class MainWindowViewModel
             { AppDiagnostics.Event("conversation.startup_release_receipt_failed", error); }
         }
 
+        internal ProviderStartupReceipt? AcceptedForGuide
+        {
+            get
+            {
+                lock (_sync)
+                    return !WasStopRequested && _current.Phase == ProviderStartupPhase.Accepted ? _current : null;
+            }
+        }
+
         internal bool IsDeliveryUnknown
         {
             get { lock (_sync) return _current.Phase == ProviderStartupPhase.WriteMayHaveStarted; }
