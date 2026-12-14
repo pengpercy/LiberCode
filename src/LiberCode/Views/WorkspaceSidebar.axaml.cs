@@ -670,9 +670,8 @@ public partial class WorkspaceSidebar : UserControl
         var parent = button.GetVisualAncestors().OfType<Button>().FirstOrDefault(item => item.Classes.Contains("threadRow"));
         parent?.Classes.Add("snoozeOpen");
         menu.Closed += (_, _) => parent?.Classes.Remove("snoozeOpen");
-        Add(menu, "30 分钟", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddMinutes(30)));
-        Add(menu, "1 小时", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddHours(1)));
-        Add(menu, "明天", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+        bool Owns() => StillOwnsSingleSnooze(workspace, button, row, row);
+        AddSnoozePresets(menu, workspace, button, Owns, until => _ = workspace.ParkSidebarThreadAsync(thread, until), manage: true, single: thread);
         Add(menu, "自定义…", () => ChooseSnooze(thread));
         menu.Open(button);
     }
@@ -819,14 +818,10 @@ public partial class WorkspaceSidebar : UserControl
             if (workspace.CaptureBulkSnooze(batch) is { } apply)
             {
                 var snooze = Add(menu, "暂缓");
-                Add(snooze, "30 分钟", () => Schedule(DateTimeOffset.Now.AddMinutes(30)));
-                Add(snooze, "1 小时", () => Schedule(DateTimeOffset.Now.AddHours(1)));
-                Add(snooze, "明天", () => Schedule(DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
-                void Schedule(DateTimeOffset until)
-                {
-                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
-                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, row)) apply(until);
-                }
+                var context = button.DataContext;
+                AddSnoozePresets(snooze, workspace, button, () =>
+                    ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                    button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context), apply, manage: false);
             }
             Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
             Add(menu, "撤销收尾", () => { foreach (var item in batch) workspace.SetSettled(item, false); });
@@ -852,9 +847,9 @@ public partial class WorkspaceSidebar : UserControl
             else if (!row.IsRunning)
             {
                 var snooze = Add(menu, "暂缓");
-                Add(snooze, "30 分钟", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddMinutes(30)));
-                Add(snooze, "1 小时", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.AddHours(1)));
-                Add(snooze, "明天", () => _ = workspace.ParkSidebarThreadAsync(thread, DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+                var context = button.DataContext;
+                AddSnoozePresets(snooze, workspace, button, () => StillOwnsSingleSnooze(workspace, button, context, row),
+                    until => _ = workspace.ParkSidebarThreadAsync(thread, until), manage: true, single: thread);
                 Add(snooze, "自定义…", () => ChooseSnooze(thread));
             }
 

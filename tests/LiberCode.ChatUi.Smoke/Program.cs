@@ -692,6 +692,11 @@ if (only == "native-sidebar-bulk-snooze")
     ChatControlChecks.NativeSidebarBulkSnooze();
     return 0;
 }
+if (only == "native-sidebar-snooze-presets")
+{
+    ChatControlChecks.NativeSidebarSnoozePresets();
+    return 0;
+}
 if (only == "native-sidebar-archive-undo")
 {
     ChatControlChecks.NativeSidebarArchiveUndo();

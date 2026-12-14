@@ -64,10 +64,11 @@ internal static partial class PreviewDialog
         return dialog.ShowDialog<bool>(owner);
     }
 
-    private static Window Create(string title, string confirm, out StackPanel body, out Button accept, out Button cancel)
+    private static Window Create(string title, string confirm, out StackPanel body, out Button accept, out Button cancel,
+        string? dialogName = null, string? acceptName = null, string? cancelName = null)
     {
-        accept = new Button { Content = UiText.T(confirm), IsDefault = true, Classes = { "primary" } };
-        cancel = new Button { Content = UiText.T("取消"), IsCancel = true, Classes = { "soft" } };
+        accept = new Button { Name = acceptName, Content = UiText.T(confirm), IsDefault = true, Classes = { "primary" } };
+        cancel = new Button { Name = cancelName, Content = UiText.T("取消"), IsCancel = true, Classes = { "soft" } };
         body = new StackPanel
         {
             Margin = new Thickness(18),
@@ -84,6 +85,7 @@ internal static partial class PreviewDialog
         };
         return new Window
         {
+            Name = dialogName,
             Title = UiText.T(title), Width = 340, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen, CanResize = false, Content = body
         };

@@ -11,7 +11,8 @@ public sealed partial class MainWindowViewModel
 
     // Only explicit, single-row actions may advance. Choose from the original
     // visible order before settling moves the source to the lower shelf.
-    internal async Task ParkSidebarThreadAsync(ThreadRecord source, DateTimeOffset? snoozeUntil = null)
+    internal async Task ParkSidebarThreadAsync(ThreadRecord source, DateTimeOffset? snoozeUntil = null,
+        Func<bool>? tryCommitSnooze = null)
     {
         var foreground = _sidebarParkForegroundVisit;
         var visit = ComposerDraftVisit;
@@ -24,7 +25,8 @@ public sealed partial class MainWindowViewModel
 
         // Preserve the original write and project actions, including for
         // background rows; a rejected or redundant write grants no selection.
-        var changed = snoozeUntil is null ? TrySetSettled(source, true) : TrySnooze(source, snoozeUntil);
+        var changed = snoozeUntil is null ? TrySetSettled(source, true) :
+            tryCommitSnooze?.Invoke() ?? TrySnooze(source, snoozeUntil);
         if (!changed || target is null || selection != _threadSelectionRequest || !OwnsForeground() ||
             PersistentEngine is not { } store || _threadUiStates.GetValueOrDefault(source.ThreadId) is not { } state ||
             ActiveThread is not { } parked || parked != (snoozeUntil is null

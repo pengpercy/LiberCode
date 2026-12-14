@@ -2378,3 +2378,21 @@ Mermaid 图表	Mermaid diagram
 自动压缩阈值	Auto-compact after
 输入 100000 到 1000000 之间的 token 数。留空使用 Claude 默认值。	Enter 100,000 to 1,000,000 tokens. Leave blank to use Claude’s default.
 Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Enter a whole number from 100,000 to 1,000,000 for Claude auto-compaction, or leave it blank.
+管理暂缓预设	Manage snooze presets
+管理暂缓预设…	Manage snooze presets…
+无法保存暂缓预设。	Could not save snooze presets.
+暂缓预设已在另一窗口更改。请关闭并重新打开。	Snooze presets changed in another window. Close and reopen this editor.
+未使用	Unused
+分钟后	Minutes from now
+周日	Sunday
+周一	Monday
+周二	Tuesday
+周三	Wednesday
+周四	Thursday
+周五	Friday
+周六	Saturday
+预设 {0} 类型	Preset {0} type
+预设 {0} 时间	Preset {0} time
+分钟（1–10080）	Minutes (1–10080)
+恢复默认	Restore defaults
+请输入有效的分钟数或 HH:mm 时间。	Enter valid minutes or an HH:mm time.
