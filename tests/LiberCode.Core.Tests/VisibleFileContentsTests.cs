@@ -104,7 +104,44 @@ public sealed class VisibleFileContentsTests
         Assert.False(clipped);
         var fallback = new VisibleFilePattern("getUser(", wholeWord: true, matchCase: true);
         Assert.True(fallback.IsLiteralFallback);
-        Assert.Equal([new FileWordRange(24, 32)], fallback.Find("getUser(Name getuser( ) getUser( ", out clipped));
+        Assert.Equal([new FileWordRange(0, 8), new FileWordRange(24, 32)],
+            fallback.Find("getUser(Name getuser( ) getUser( ", out clipped));
         Assert.False(clipped);
+    }
+
+    [Fact]
+    public void WholeRegexAcceptsPunctuationAtEitherEdgeWithoutChangingPlainLiteralSearch()
+    {
+        const string line = "call(Foo(bar));";
+        Assert.Empty(VisibleFileContents.FindWholeWords(line, "foo(", out _));
+        foreach (var query in new[] { @"foo\(", "foo(" })
+        {
+            var pattern = new VisibleFilePattern(query, wholeWord: true);
+            Assert.Equal(query == "foo(", pattern.IsLiteralFallback);
+            Assert.Equal([new FileWordRange(5, 9)], pattern.Find(line, out _));
+            Assert.Empty(pattern.Find("xFoo(bar)", out _));
+            Assert.Empty(new VisibleFilePattern(query, wholeWord: true, matchCase: true).Find(line, out _));
+        }
+        var leading = new VisibleFilePattern(@"\(bar", wholeWord: true);
+        Assert.Equal([new FileWordRange(8, 12)], leading.Find(line, out _));
+        Assert.Empty(leading.Find("Foo(bars)", out _));
+        Assert.Equal([new FileWordRange(4, 5), new FileWordRange(8, 9)],
+            new VisibleFilePattern(@"\(", wholeWord: true).Find(line, out _));
+    }
+
+    [Fact]
+    public void WholeRegexRejectsUnicodeWordNeighborsBeforeApplyingTheRangeCap()
+    {
+        var pattern = new VisibleFilePattern("ta[g]", wholeWord: true);
+        foreach (var word in new[] { "_", "é", "𐐀", "9", "²", "Ⅷ", "\u0301", "\u0903", "\u20DD", "𝟘" })
+        {
+            Assert.Empty(pattern.Find(word + "tag", out _));
+            Assert.Empty(pattern.Find("tag" + word, out _));
+            Assert.Empty(new VisibleFilePattern("tag(", wholeWord: true).Find(word + "tag(x)", out _));
+        }
+        var prefix = string.Concat(Enumerable.Repeat("²tag ", VisibleFileContents.MaximumRanges + 1)) + "👋";
+        Assert.Equal([new FileWordRange(prefix.Length, prefix.Length + 3)], pattern.Find(prefix + "tag", out var clipped));
+        Assert.False(clipped);
+        Assert.Empty(new VisibleFilePattern(".", wholeWord: true).Find("𐐀", out _));
     }
 }
