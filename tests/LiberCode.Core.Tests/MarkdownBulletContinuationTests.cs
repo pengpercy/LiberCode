@@ -14,6 +14,29 @@ public sealed class MarkdownBulletContinuationTests
         Assert.Equal(added, MarkdownBulletContinuation.NewLine(before, before.Length, "\n"));
 
     [Theory]
+    [InlineData("-   [x] task|\r\nnext", "\r\n- [ ] ")]
+    [InlineData("-\t\t[x] task|", "\n- [ ] ")]
+    [InlineData("-\t\t[x] |task", "\n- [ ] ")]
+    [InlineData("-\t\t[x|] task", null)]
+    [InlineData("- [x] |done", "\n- [ ] ")]
+    [InlineData("  * [X]\t|任务\r\nnext", "\r\n  * [ ] ")]
+    [InlineData("+ [ ] do|ne", "\n+ [ ] ")]
+    [InlineData("- [x]|", null)]
+    [InlineData("- [x] |", null)]
+    [InlineData("- [ ]|", null)]
+    [InlineData("- [x|] done", null)]
+    [InlineData("- [ ]| task", null)]
+    [InlineData("- [x] | task", null)]
+    [InlineData("- [x] |\nnext", null)]
+    [InlineData("- [x] e|\u0301nd", null)]
+    [InlineData("```md\n- [x] |literal", null)]
+    public void RecognizesTheWholeCheckboxBeforeSplittingTheTask(string marked, string? added)
+    {
+        var caret = marked.IndexOf('|');
+        Assert.Equal(added, MarkdownBulletContinuation.NewLine(marked.Remove(caret, 1), caret, "\n"));
+    }
+
+    [Theory]
     [InlineData("ordinary prose")]
     [InlineData("- ")]
     [InlineData("- [ ] ")]

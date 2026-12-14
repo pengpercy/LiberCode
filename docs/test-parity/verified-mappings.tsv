@@ -1283,7 +1283,7 @@ d2d2e7c992bc817a	apps/web/src/composer-editor-mentions.test.ts	40	partial_verifi
 d99a023c165fa0d3	apps/web/src/composer-editor-mentions.test.ts	101	gap_confirmed		无富文本提及空白边界的选区规则。
 1ebceb2196c36a58	apps/web/src/composer-editor-mentions.test.ts	111	gap_confirmed		无从芯片位置区分选区空白的富文本节点。
 380774453d7c6341	apps/web/src/composer-list-continuation.test.ts	15	verified	native-composer-bullet-newline	原生 Markdown 非空列表中按 Enter 保留原项目符号和缩进。实测普通和缩进项、撤销、草稿持久化及不发送；原有代码围栏和输入优先级不变。
-aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirmed		无继续未选 task 项。
+aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	verified	native-composer-bullet-newline; MarkdownBulletContinuationTests	原生输入框在已勾选任务末尾按 Enter 换行，准确续写未勾选项。覆盖正文开头拆分、勾选框内不插入项目符号、一次撤销和 SQLite 草稿不发送。
 8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	verified	native-composer-ordered-newline	实际原生编号项中间按 Enter 可拆开当前项，续号且修正同级，草稿持久保留和一次撤销，不发送。
 47aef190a7dfc242	apps/web/src/composer-list-continuation.test.ts	32	partial_verified	Composer native editor source	原生保留十位数字前缀的字面文字，但不识别其他列表模式。
 cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	verified	native-composer-list-exit	启用 Enter 换行时，实际原生输入框在六种空列表标记上退出列表；原草稿保留且不发送。

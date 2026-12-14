@@ -18,15 +18,26 @@ public static class MarkdownBulletContinuation
         if (marker + 2 >= prefix.Length || prefix[marker] is not ('-' or '*' or '+') ||
             prefix[marker + 1] is not (' ' or '\t'))
             return null;
-        var body = prefix[(marker + 1)..].TrimStart();
-        if (body.IsEmpty) return null;
-
         var bullet = prefix[marker];
         if (bullet is '-' or '*' && IsThematicBreak())
             return null;
+
+        // A prefix alone cannot distinguish a split inside the checkbox from a
+        // split at the start of its text. Inspect only this physical line.
+        var body = text.AsSpan(start + marker + 2);
+        var boundary = body.IndexOfAny('\r', '\n');
+        if (boundary >= 0) body = body[..boundary];
+        var lineEnd = start + marker + 2 + body.Length;
+        body = body.TrimStart();
         var task = body.Length >= 3 && body[0] == '[' && body[1] is ' ' or 'x' or 'X' && body[2] == ']' &&
             (body.Length == 3 || char.IsWhiteSpace(body[3]));
-        if (task && body[3..].Trim().IsEmpty) return null;
+        if (task)
+        {
+            var content = body[3..].TrimStart();
+            if (content.IsEmpty || caret < lineEnd - content.Length) return null;
+        }
+        else if (prefix[(marker + 1)..].TrimStart().IsEmpty) return null;
+
         var range = MarkdownEditorRange.Create(text, caret, caret, defaultNewLine);
         if (range.Start != caret || range.End != caret) return null;
         return range.NewLine + prefix[..marker].ToString() + bullet + (task ? " [ ] " : " ");
