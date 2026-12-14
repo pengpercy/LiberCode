@@ -26,8 +26,10 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     internal string? BaselineObject { get; }
     internal string? CheckoutRoot { get; }
     internal string? FullVersionPath { get; }
+    internal string? FullVersionPreviousPath { get; }
     public bool OffersFullVersions => FullVersionPath is not null && BaselineObject is not null && CheckoutRoot is not null &&
-        !IsBinary && (Status is "A" or "D" || Status == "M" && (AddedLines > 0 || RemovedLines > 0));
+        !IsBinary && (Status is "A" or "D" || Status == "M" && (AddedLines > 0 || RemovedLines > 0) ||
+            Status == "R" && CanVerifyFullVersionSource);
     public bool ShowsFullVersionsControl => OffersFullVersions && IsExpanded;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsFullVersions))]
@@ -82,7 +84,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     private bool _isExpanded;
 
     public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null,
-        string? checkoutRoot = null, string? baselineObject = null, string? fullVersionPath = null)
+        string? checkoutRoot = null, string? baselineObject = null, string? fullVersionPath = null,
+        string? fullVersionPreviousPath = null)
     {
         Status = entry.Status;
         IsBinary = entry.IsBinary;
@@ -94,6 +97,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         CheckoutRoot = checkoutRoot;
         BaselineObject = baselineObject;
         FullVersionPath = fullVersionPath;
+        FullVersionPreviousPath = fullVersionPreviousPath;
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
@@ -101,8 +105,10 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
         ReviewEntry = entry;
-        CanVerifyFullVersionSource = entry.Status == "M" && !entry.IsBinary &&
-            entry.AddedLines + entry.RemovedLines > 0 &&
+        CanVerifyFullVersionSource = !entry.IsBinary &&
+            (entry.Status == "M" && (entry.AddedLines > 0 || entry.RemovedLines > 0) ||
+             entry.Status == "R" && FullVersionPreviousPath is not null &&
+                !entry.OmitsDisplayedLines && !entry.LineCountsUnavailable) &&
             entry.Lines.Count(line => line.Marker == "+") == entry.AddedLines &&
             entry.Lines.Count(line => line.Marker == "-") == entry.RemovedLines;
         _isExpanded = expanded;

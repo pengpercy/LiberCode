@@ -79,12 +79,14 @@ public sealed partial class GitWorkspaceService
     /// <summary>Reads the present sides of the pinned diff without opening the absent side or writing the index.</summary>
     public async Task<GitDiffFileVersions?> ReadWorkspaceDiffFileVersionsAsync(string directory, string checkoutRoot,
         string baselineObject, string relativePath, CancellationToken token = default,
-        GitDiffVersionSides sides = GitDiffVersionSides.Both)
+        GitDiffVersionSides sides = GitDiffVersionSides.Both, string? previousPath = null)
     {
         if (!_machine.SupportsLosslessLocalOutput || !IsFullObjectId(baselineObject) ||
             sides is not (GitDiffVersionSides.Both or GitDiffVersionSides.Added or GitDiffVersionSides.Deleted) ||
-            string.IsNullOrEmpty(relativePath) || relativePath.Split('/').Any(part => part is "" or "." or ".." ||
-                part.Contains('\\') || part.Any(char.IsControl)) ||
+            !IsReviewGitPath(relativePath) ||
+            previousPath is not null && (sides != GitDiffVersionSides.Both ||
+                string.Equals(previousPath, relativePath, StringComparison.Ordinal) || !IsReviewGitPath(previousPath) ||
+                WorkspaceFilePreviewRoute.Resolve(previousPath, checkoutRoot, [directory]).Kind != WorkspaceFilePreviewKind.File) ||
             await GetRepositoryRootAsync(directory, token) is not { } actualRoot ||
             !_machine.SamePath(checkoutRoot, actualRoot) ||
             WorkspaceFilePreviewRoute.Resolve(relativePath, checkoutRoot, [directory]) is not
@@ -100,7 +102,8 @@ public sealed partial class GitWorkspaceService
             var oldText = "";
             if (sides != GitDiffVersionSides.Added)
             {
-                var old = await ReadReviewBaseBlobAsync(checkoutRoot, baselineObject, relativePath, token);
+                // A rename's previous name belongs to the pinned tree, never the current disk.
+                var old = await ReadReviewBaseBlobAsync(checkoutRoot, baselineObject, previousPath ?? relativePath, token);
                 if (old is null) return null;
                 oldText = PreviewTextDecoder.Decode(old).Text;
             }
@@ -117,6 +120,9 @@ public sealed partial class GitWorkspaceService
         }
         catch (InvalidDataException) { return null; }
     }
+
+    private static bool IsReviewGitPath(string path) => !string.IsNullOrEmpty(path) && !Path.IsPathRooted(path) &&
+        !path.Split('/').Any(part => part is "" or "." or ".." || part.Contains('\\') || part.Any(char.IsControl));
 
     private async Task<byte[]?> ReadReviewBaseBlobAsync(string checkoutRoot, string baselineObject,
         string relativePath, CancellationToken token)

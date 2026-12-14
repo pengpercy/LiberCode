@@ -487,6 +487,11 @@ if (only == "native-diff-line-clipping")
     ChatControlChecks.NativeDiffLineClipping();
     return 0;
 }
+if (only == "native-rename-diff-full-source")
+{
+    ChatControlChecks.NativeRenameDiffFullSource();
+    return 0;
+}
 if (only == "native-stale-diff-full-source")
 {
     ChatControlChecks.NativeStaleDiffFullSource();

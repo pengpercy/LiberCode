@@ -83,6 +83,7 @@ public sealed partial class MainWindowViewModel
         bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest && _diffProjectionScope == scope &&
             ComposerContextId == scope.Conversation && ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
             InspectorDiffFiles.Contains(row) && row.IsExpanded &&
+            (row.Status != "R" || OwnsDiffContent(row)) &&
             (offer is null || OwnsDiffContent(row) && row.OffersContext(offer) && mounted?.Invoke() == true);
         if (!StillCurrent()) return;
         if (offer is null && row.FullVersions is not null)
@@ -105,7 +106,8 @@ public sealed partial class MainWindowViewModel
                 _ => GitDiffVersionSides.Both
             };
             var versions = await _gitWorkspace.ReadWorkspaceDiffFileVersionsAsync(scope.Directory, checkout, baseline,
-                file, timeout.Token, sides);
+                file, timeout.Token, sides, row.FullVersionPreviousPath);
+            if (row.Status == "R") timeout.Token.ThrowIfCancellationRequested();
             if (StillCurrent())
             {
                 if (versions is null) RejectRead(stale: false);
@@ -115,8 +117,7 @@ public sealed partial class MainWindowViewModel
                         row.RevealContext(offer, context);
                     else RejectRead(stale: true);
                 }
-                else if (row.CanVerifyFullVersionSource && !GitDiffFullSourceIdentity.Matches(versions, row.ReviewSourceRows,
-                             row.RemovedLines, row.AddedLines))
+                else if (row.CanVerifyFullVersionSource && !MatchesReviewedSource(versions))
                     RejectRead(stale: true);
                 else row.FullVersions = versions;
             }
@@ -126,6 +127,11 @@ public sealed partial class MainWindowViewModel
             if (StillCurrent()) RejectRead(stale: false);
         }
         finally { row.IsReadingFullVersions = false; }
+
+        bool MatchesReviewedSource(GitDiffFileVersions versions) =>
+            row.Status == "R" && row is { RemovedLines: 0, AddedLines: 0 }
+                ? string.Equals(versions.OldContents, versions.NewContents, StringComparison.Ordinal)
+                : GitDiffFullSourceIdentity.Matches(versions, row.ReviewSourceRows, row.RemovedLines, row.AddedLines);
 
         void RejectRead(bool stale)
         {
@@ -191,6 +197,13 @@ public sealed partial class MainWindowViewModel
             var previewPath = entry.Status == "D" ? null : scopedPath;
             var versionPath = scopedPath is not null && checkoutRoot is not null
                 ? Path.GetRelativePath(checkoutRoot, scopedPath).Replace(Path.DirectorySeparatorChar, '/') : null;
+            // Both names must lie in this project. The old name is looked up
+            // only in the pinned Git tree, not in today's working directory.
+            var previousVersionPath = entry is { Status: "R", PathIsWorkingDirectoryRelative: false, IsGitLink: false,
+                    PreviousPath: { Length: > 0 } oldPath } && versionPath is not null && checkoutRoot is not null &&
+                !string.Equals(oldPath, entry.RelativePath, StringComparison.Ordinal) &&
+                WorkspaceFilePreviewRoute.Resolve(oldPath, checkoutRoot, [directory]).Kind == WorkspaceFilePreviewKind.File
+                    ? oldPath : null;
             var key = (entry.RelativePath, entry.PathIsWorkingDirectoryRelative);
             var previous = existing.TryGetValue(key, out var matching) && matching.TryDequeue(out var row)
                 ? row
@@ -204,11 +217,11 @@ public sealed partial class MainWindowViewModel
             var expanded = previous?.IsExpanded ??
                 (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
-            desired[i] = previous is not null && Matches(previous, entry, previewPath, checkoutRoot, baselineObject, versionPath)
+            desired[i] = previous is not null && Matches(previous, entry, previewPath, checkoutRoot, baselineObject, versionPath, previousVersionPath)
                 ? previous
                 : new DiffFileGroupViewModel(entry, expanded, previewPath,
                     previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'),
-                    checkoutRoot, baselineObject, versionPath);
+                    checkoutRoot, baselineObject, versionPath, previousVersionPath);
         }
 
         var keep = desired.ToHashSet();
@@ -297,13 +310,14 @@ public sealed partial class MainWindowViewModel
     }
 
     private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath,
-        string? checkoutRoot, string? baselineObject, string? versionPath)
+        string? checkoutRoot, string? baselineObject, string? versionPath, string? previousVersionPath)
     {
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
             row.LineCountsUnavailable != entry.LineCountsUnavailable ||
             row.ReviewEntry.OmitsDisplayedLines != entry.OmitsDisplayedLines || row.ReviewEntry.IsGitLink != entry.IsGitLink ||
             row.IsNowExecutable != entry.IsNowExecutable || row.BaselineObject != baselineObject ||
             !ProjectWorkspace.PathComparer.Equals(row.FullVersionPath, versionPath) ||
+            !string.Equals(row.FullVersionPreviousPath, previousVersionPath, StringComparison.Ordinal) ||
             !ProjectWorkspace.PathComparer.Equals(row.CheckoutRoot, checkoutRoot) ||
             !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
             row.AddedLines != entry.AddedLines ||
