@@ -174,6 +174,18 @@ int main(int argc, char **argv) {
         return 125;
     }
 
+#if defined(__linux__)
+    // Optional, fixed-size diagnostic on the broker's own pipe only.
+    // forkpty has already redirected all three child descriptors to the slave.
+    if (framed) {
+        uint32_t pid = (uint32_t)child;
+        unsigned char record[8] = { 'L', 'C', 'S', '1', (unsigned char)(pid >> 24),
+            (unsigned char)(pid >> 16), (unsigned char)(pid >> 8), (unsigned char)pid };
+        ssize_t sent = write(STDERR_FILENO, record, sizeof record);
+        (void)sent; /* No usable stamp just means no foreground hint. */
+    }
+#endif
+
     unsigned char header[5], input[INPUT_CAPACITY], output[OUTPUT_CAPACITY + 5];
     size_t h_have = 0, i_wanted = 0, i_have = 0, i_sent = 0;
     size_t o_have = 0, o_sent = 0;

@@ -105,6 +105,9 @@
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                             Content="IntelliJ IDEA" IsVisible="{Binding IsDetailsRemoteEditor}" Click="SelectEditor" />
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Rider" IsVisible="{Binding !IsDetailsRemoteEditor}" Click="SelectEditor" />
+                                    <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            Content="WebStorm" IsVisible="{Binding CanChooseWebStorm}" Click="SelectEditor" />
                                     <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Finder" IsVisible="{Binding !IsDetailsRemoteEditor}" Click="SelectEditor" />
                                 </StackPanel>
                             </Flyout>
@@ -190,6 +193,9 @@
                                             Content="{Binding DetailsNewBranchLabel}"
                                             AutomationProperties.Name="{Binding DetailsNewBranchLabel}"
                                             ToolTip.Tip="{Binding DetailsNewBranchLabel}" HorizontalAlignment="Stretch" />
+                                    <Button x:Name="RenameDetailsLocalBranchButton" Classes="ghost row" HorizontalAlignment="Stretch"
+                                            IsVisible="{Binding CanRenameDetailsLocalBranch}" Click="RenameLocalBranchClick"
+                                            Content="{Binding DetailsRenameBranchLabel}" AutomationProperties.Name="{Binding DetailsRenameBranchLabel}" />
                                     <TextBlock Classes="muted" Margin="8,2" TextWrapping="Wrap"
                                                Text="{Binding DetailsGitFeedback}" IsVisible="{Binding !!DetailsGitFeedback}"/>
                                     <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
@@ -233,6 +239,9 @@
                                             </ItemsControl>
                                         </ScrollViewer>
                                     </StackPanel>
+                                    <TextBlock x:Name="RecordedBranchTotals" Classes="muted" Margin="8,2" FontSize="11.5"
+                                               TextWrapping="Wrap" IsVisible="{Binding !!DetailsRecordedBranchTotals}"
+                                               Text="{Binding DetailsRecordedBranchTotals}" />
                                 </StackPanel>
                             </Flyout>
                         </Button.Flyout>
@@ -318,22 +327,22 @@
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
                                     <StackPanel Width="202" Spacing="1">
-                                        <Button x:Name="DetailsSelectedCommitButton" Classes="ghost row" Height="28" Padding="8,0"
+                                        <Button x:Name="DetailsSelectedCommitButton" IsEnabled="{Binding DetailsPublicationReady}" Classes="ghost row" Height="28" Padding="8,0"
                                                 CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '仅提交选中文件'}" Click="RunSelectedCommitClick" />
-                                        <Button x:Name="DetailsInitialCommitButton" Classes="ghost row" Height="28" Padding="8,0"
+                                        <Button x:Name="DetailsInitialCommitButton" IsEnabled="{Binding DetailsPublicationReady}" Classes="ghost row" Height="28" Padding="8,0"
                                                 CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '创建首次本地提交'}" Click="RunInitialCommitClick" />
                                         <Button Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 x:Name="DetailsPushOnlyButton" IsEnabled="{Binding DetailsCanPush}"
                                                 ToolTip.Tip="{Binding DetailsPushDisabledReason}" ToolTip.ShowOnDisabled="True"
                                                 Content="{local:UiString '推送到远端'}" Click="RunGitPushClick" />
-                                        <Button x:Name="DetailsResumePushButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                        <Button x:Name="DetailsResumePushButton" IsEnabled="{Binding DetailsPublicationReady}" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitResumePushLabel}" Click="RunGitResumeClick" />
                                         <Button x:Name="DetailsPreviewPullRequestDraftButton" Classes="ghost row" Height="28" Padding="8,0"
                                                 CornerRadius="6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                 Content="{local:UiString '预览拉取请求草稿'}" Click="RunGitPullRequestDraftPreviewClick" />
-                                        <Button x:Name="DetailsCreatePullRequestButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
+                                        <Button x:Name="DetailsCreatePullRequestButton" IsEnabled="{Binding DetailsPublicationReady}" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="{Binding GitCreatePullRequestLabel}" Click="RunGitPullRequestClick" />
                                         <Button x:Name="DetailsFetchTrackingButton" Classes="ghost row" Height="28" Padding="8,0" CornerRadius="6"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"

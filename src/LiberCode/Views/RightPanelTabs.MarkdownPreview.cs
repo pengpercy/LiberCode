@@ -16,8 +16,20 @@ public partial class RightPanelTabs
         RefreshInspectorMarkdown(reset: false);
     }
 
+    private (CancellationToken Visit, long File)? _previewTaskScope;
+
     private void RefreshInspectorMarkdown(bool reset)
     {
+        if (!reset && InspectorMarkdownHost.Child is MarkdownBody { ApplyingLocalTask: true } applying)
+        {
+            // Do not move a button during its own routed Click. The draft already
+            // changed synchronously; its old callback no longer owns this revision.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(InspectorMarkdownHost.Child, applying)) RefreshInspectorMarkdown(reset: false);
+            });
+            return;
+        }
         var workspace = _workspace;
         var large = workspace?.CanPreviewLargeMarkdown == true;
         var available = large || workspace?.CanPreviewInspectorMarkdown == true;
@@ -31,8 +43,13 @@ public partial class RightPanelTabs
         else if (!readOnly && InspectorReadOnlyMarkdown.IsVisible)
             CloseReadOnlyMarkdown();
         InspectorMarkdownHost.IsVisible = preview && !large;
-        InspectorMarkdownHost.Child = preview && !large && workspace is not null
-            ? CreateLocalMarkdownBody(workspace) : null;
+        var body = preview && !large && workspace is not null ? CreateLocalMarkdownBody(workspace) : null;
+        var scope = body is null ? null : workspace?.InspectorTaskScope;
+        if (!reset && body is not null && scope is not null && scope == _previewTaskScope &&
+            InspectorMarkdownHost.Child is MarkdownBody previous)
+            body.AdoptUnchangedTasks(previous);
+        _previewTaskScope = scope;
+        InspectorMarkdownHost.Child = body;
     }
 
     private static MarkdownBody CreateLocalMarkdownBody(MainWindowViewModel workspace)

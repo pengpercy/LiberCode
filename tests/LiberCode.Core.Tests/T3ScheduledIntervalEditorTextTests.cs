@@ -19,9 +19,10 @@ public sealed class T3ScheduledIntervalEditorTextTests
     [InlineData(0L, "0")]
     [InlineData(-60_000L, "-1")]
     [InlineData(60_000L, "1")]
-    [InlineData(90_000L, "1")]
+    [InlineData(60_001L, "1.0000166666666668")]
+    [InlineData(90_000L, "1.5")]
     [InlineData(120_000L, "2")]
-    public void OtherIntervalsKeepTheExistingEditorRepresentation(long? duration, string expected)
+    public void IntervalsDisplayInvariantMinutesWithoutTruncation(long? duration, string expected)
     {
         Assert.Equal(expected, ScheduledIntervalEditorText.Format(duration));
     }

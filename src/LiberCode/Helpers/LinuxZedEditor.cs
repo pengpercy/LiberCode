@@ -6,7 +6,7 @@ namespace LiberCode.Helpers;
 
 internal static class LinuxZedEditor
 {
-    public static async Task<string?> FindAsync(CancellationToken token)
+    public static async Task<string?> FindAsync(LinuxZedDiscovery discovery, CancellationToken token)
     {
         if (!OperatingSystem.IsLinux()) return null;
         using var scan = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -14,22 +14,10 @@ internal static class LinuxZedEditor
         var environment = NewStart().Environment;
         var path = environment.TryGetValue("PATH", out var inherited) ? inherited : null;
         var home = environment.TryGetValue("HOME", out var directory) ? directory : null;
-        IEnumerable<string> candidates = (path ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries);
-        if (home is not null && Path.IsPathFullyQualified(home))
-            candidates = candidates.Prepend(Path.Combine(home, ".local", "bin"));
-        foreach (var bin in candidates.Where(Path.IsPathFullyQualified).Distinct(StringComparer.Ordinal).Take(32))
-        {
-            foreach (var name in new[] { "zed", "zeditor" })
-            {
-                if (scan.IsCancellationRequested) return null;
-                var executable = Path.Combine(bin, name);
-                if (await IsZedAsync(executable, scan.Token).ConfigureAwait(false)) return executable;
-            }
-        }
-        return null;
+        return await discovery.FindAsync(home, path, scan.Token).ConfigureAwait(false);
     }
 
-    private static async Task<bool> IsZedAsync(string executable, CancellationToken token)
+    internal static async Task<bool> IsZedAsync(string executable, CancellationToken token)
     {
         if (!OperatingSystem.IsLinux()) return false;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);

@@ -52,6 +52,9 @@
                     BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
                     CornerRadius="8" BoxShadow="0 1 3 0 #1A000000, 0 1 2 -1 #1A000000" Padding="2">
                 <StackPanel Orientation="Horizontal" Spacing="0">
+                    <TextBlock x:Name="ForegroundCommandHint" IsVisible="False" IsHitTestVisible="False"
+                               Classes="muted" FontSize="11" VerticalAlignment="Center" Margin="6,0"
+                               MaxWidth="98" TextTrimming="CharacterEllipsis" />
                     <Button Classes="ghost tool" Width="28" Height="26" CornerRadius="6"
                             ToolTip.Tip="{local:UiString '左右分屏终端'}" AutomationProperties.Name="{local:UiString '左右分屏终端'}"
                             Command="{Binding SplitTerminalRightCommand}">

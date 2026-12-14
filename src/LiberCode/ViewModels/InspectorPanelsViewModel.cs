@@ -281,15 +281,30 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<DiffFileGroupViewModel> InspectorDiffFiles { get; } = [];
     public ObservableCollection<PullRequestItemViewModel> InspectorRecentPullRequests { get; } = [];
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingCheckRows))]
+    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingPullRequests))]
     private bool _onlyPassingOrUnknownChecks;
 
-    public IReadOnlyList<PullRequestItemViewModel> VisibleInspectorPullRequests => OnlyPassingOrUnknownChecks
-        ? InspectorRecentPullRequests.Where(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model)).ToArray()
-        : InspectorRecentPullRequests;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingPullRequests))]
+    private string _pullRequestQuery = "";
 
-    public bool NoMatchingCheckRows => OnlyPassingOrUnknownChecks && InspectorRecentPullRequests.Count > 0 &&
-        !InspectorRecentPullRequests.Any(row => PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model));
+    private bool HasPullRequestFilter => OnlyPassingOrUnknownChecks || !string.IsNullOrWhiteSpace(PullRequestQuery);
+
+    public IReadOnlyList<PullRequestItemViewModel> VisibleInspectorPullRequests
+    {
+        get
+        {
+            if (!HasPullRequestFilter) return InspectorRecentPullRequests;
+            var query = new PullRequestListQuery(PullRequestQuery);
+            var visible = InspectorRecentPullRequests.Where(row =>
+                (!OnlyPassingOrUnknownChecks || PullRequestListProjection.MatchesPassingOrUnknownChecks(row.Model)) &&
+                query.Matches(row.Model));
+            return query.RankMatches(visible, row => row.Model);
+        }
+    }
+
+    public bool NoMatchingPullRequests => HasPullRequestFilter && InspectorRecentPullRequests.Count > 0 &&
+        VisibleInspectorPullRequests.Count == 0;
 
     private bool _showingOfflinePullRequestList;
     private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
@@ -307,6 +322,7 @@ public sealed partial class MainWindowViewModel
         InvalidateOpenPullRequestLocalBranch();
         _richPullRequestScope = scope;
         OnlyPassingOrUnknownChecks = false;
+        PullRequestQuery = "";
         _showingOfflinePullRequestList = false;
         SelectedPullRequest = null;
         InspectorRecentPullRequests.Clear();
@@ -690,7 +706,7 @@ public sealed partial class MainWindowViewModel
                     : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (error is null && surface == "PR" && !OnlyPassingOrUnknownChecks && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && !HasPullRequestFilter && SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??
@@ -728,7 +744,7 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void OpenActiveInspectorFileInEditor()
+    private async Task OpenActiveInspectorFileInEditorAsync()
     {
         if (!IsFileViewerVisible || IsInspectorTextEditing || CurrentProject?.IsRemote == true ||
             ActiveInspectorFile is not { } file || !CanOpenChatCitation(file)) return;
@@ -737,12 +753,23 @@ public sealed partial class MainWindowViewModel
         if (end >= 0) range = range[..end];
         var line = int.TryParse(range, System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0 ? number : (int?)null;
+        if (DetailsEditor == "WebStorm")
+        {
+            if (CaptureInspectorCopyScope() is not { } source || !string.IsNullOrEmpty(file.LineRange) && line is null) return;
+            await OpenWebStormAsync(file.FullPath, line, file.Column, source);
+            return;
+        }
         OpenPathInConfiguredEditor(file.FullPath, line, file.Column);
     }
 
     public void OpenPathInConfiguredEditor(string fullPath, int? line = null, int? column = null)
     {
         if (string.IsNullOrWhiteSpace(fullPath)) return;
+        if (DetailsEditor == "WebStorm")
+        {
+            _ = OpenWebStormAsync(fullPath, line, column, null);
+            return;
+        }
         try
         {
             if (OperatingSystem.IsMacOS())

@@ -43,3 +43,51 @@ public static class PullRequestListProjection
     private static long ChangedLines(PullRequestDetail item) =>
         (long)Math.Max(0, item.Additions) + Math.Max(0, item.Deletions);
 }
+
+/// <summary>Filters visible fields locally; ranking itself never removes or replaces an input row.</summary>
+public sealed class PullRequestListQuery
+{
+    private readonly string _needle;
+    private readonly string[] _terms;
+
+    public PullRequestListQuery(string? query)
+    {
+        _needle = Fold(query?.Trim());
+        _terms = _needle.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    public bool Matches(PullRequestDetail row)
+    {
+        if (_terms.Length == 0) return true;
+        // The display fallback for a missing author is not a login.
+        var text = Fold($"#{row.Number} {row.Title} {row.Repository} {row.HeadRefName} {row.Author}");
+        return _terms.All(term => text.Contains(term, StringComparison.Ordinal));
+    }
+
+    // Sort the actual row objects, not a second projection keyed by possibly ambiguous PR numbers.
+    public IReadOnlyList<T> RankMatches<T>(IEnumerable<T> rows, Func<T, PullRequestDetail> model) =>
+        _terms.Length == 0 ? rows.ToArray() :
+            rows.OrderByDescending(row => Score(model(row))).ThenByDescending(row => model(row).UpdatedAt).ToArray();
+
+    private int Score(PullRequestDetail row)
+    {
+        var number = _needle[0] == '#' ? _needle.AsSpan(1) : _needle.AsSpan();
+        if (number.SequenceEqual(row.Number.ToString(System.Globalization.CultureInfo.InvariantCulture))) return 100;
+        var title = Fold(row.Title);
+        if (title == _needle) return 90;
+        if (title.Contains(_needle, StringComparison.Ordinal)) return 80;
+        if (_terms.Length > 1 && _terms.All(term => title.Contains(term, StringComparison.Ordinal))) return 70;
+        if (Fold(row.HeadRefName).Contains(_needle, StringComparison.Ordinal)) return 60;
+        if (Fold(row.Author).Contains(_needle, StringComparison.Ordinal)) return 50;
+        if (Fold(row.Repository).Contains(_needle, StringComparison.Ordinal)) return 40;
+        return _terms.Any(term => title.Contains(term, StringComparison.Ordinal)) ? 30 : 10;
+    }
+
+    private static string Fold(string? value)
+    {
+        var folded = (value ?? "").Replace('\u0130', 'i').ToLowerInvariant().Replace("i\u0307", "i", StringComparison.Ordinal)
+            .Replace('ς', 'σ');
+        try { return folded.Normalize(); }
+        catch (ArgumentException) { return folded; } // Text edits can temporarily split a surrogate pair.
+    }
+}

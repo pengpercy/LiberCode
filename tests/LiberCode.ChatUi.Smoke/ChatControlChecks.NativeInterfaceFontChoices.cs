@@ -44,14 +44,10 @@ internal static partial class ChatControlChecks
                     b.IsEffectivelyVisible && b.Name == "ChooseInterfaceFontButton")
                     ?? throw new InvalidOperationException("Appearance must offer searchable installed interface font choices.");
                 var original = main.FontFamily;
-                var families = FontManager.Current.SystemFonts.Select(x => x.Name)
+                static string[] CandidateNames() => FontManager.Current.SystemFonts.Select(x => x.Name)
                     .Where(x => x.Length is > 0 and <= 128 && !x.Any(char.IsControl) && x.Trim() == x &&
                         x.IndexOfAny([':', '#', ',', '/', '\\']) < 0)
-                    .Where(x => FontManager.Current.SystemFonts.TryGetGlyphTypeface(x, FontStyle.Normal,
-                        FontWeight.Normal, FontStretch.Normal, out _))
                     .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
-                var face = families.First(x => x != original.Name && x.Length > 3 &&
-                    !families.Any(y => y != x && y.Contains(x, StringComparison.OrdinalIgnoreCase)));
                 using var probe = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
                 probe.Open();
                 using var command = probe.CreateCommand();
@@ -64,9 +60,9 @@ internal static partial class ChatControlChecks
                 command.ExecuteNonQuery();
                 command.CommandText = "SELECT COUNT(*) FROM font_writes;";
                 long Writes() => (long)command.ExecuteScalar()!;
-
                 trigger.BringIntoView();
                 Pump(80);
+                var candidates = CandidateNames();
                 Click(settings, trigger, 200);
                 var menu = (Flyout)trigger.Flyout!;
                 var panel = (StackPanel)menu.Content!;
@@ -74,6 +70,25 @@ internal static partial class ChatControlChecks
                 var list = panel.Children.OfType<ListBox>().Single();
                 string[] Rows() => list.Items.Cast<string>().ToArray();
                 Require(menu.IsOpen && search.IsFocused, "opening the popup focuses the search field");
+                // Run the production picker first. Then derive an independent oracle from the pre-click snapshot.
+                var unreadable = new List<string>();
+                var fonts = FontManager.Current.SystemFonts;
+                string[] Usable(string[] snapshot) => snapshot.Where(name =>
+                {
+                    try
+                    {
+                        return fonts.TryGetGlyphTypeface(name, FontStyle.Normal, FontWeight.Normal, FontStretch.Normal, out _);
+                    }
+                    catch (Exception error) when (error.GetType() == typeof(Exception) &&
+                        error.Message == "Unable to read the tables for the file.")
+                    {
+                        unreadable.Add(name);
+                        return false;
+                    }
+                }).ToArray();
+                var families = Usable(candidates);
+                var face = families.First(x => x != original.Name && x.Length > 3 &&
+                    !families.Any(y => y != x && y.Contains(x, StringComparison.OrdinalIgnoreCase)));
                 Require(missing is null || !Rows().Contains(missing),
                     "an unresolved system font cache entry must not be offered for selection");
                 Require(Rows().SequenceEqual(families),
@@ -92,9 +107,22 @@ internal static partial class ChatControlChecks
                 settings.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
                 Pump(120);
                 Require(!menu.IsOpen && settings.IsVisible && Writes() == 0, "Escape dismisses only the choices");
+                // Looking up a face can register additional localized names in Avalonia's system collection.
+                var nextCandidates = CandidateNames();
                 Click(settings, trigger, 200);
-                Require(menu.IsOpen && search.IsFocused && string.IsNullOrEmpty(search.Text) && Rows().SequenceEqual(families),
-                    "reopening starts unfiltered without touching the editor");
+                Require(menu.IsOpen, "the same button reopens the font menu");
+                Require(search.IsFocused, "reopening focuses the font search");
+                Require(string.IsNullOrEmpty(search.Text), "reopening clears the previous query");
+                Require(Writes() == 0 && observer.ReadSetting(key) is null && string.IsNullOrEmpty(input.Text) &&
+                    main.FontFamily.Equals(original), "reopening leaves the draft and saved font untouched");
+                var nextFamilies = Usable(nextCandidates);
+                var reopenedRows = Rows();
+                Console.WriteLine($"Font picker snapshots: first={families.Length}, next={nextFamilies.Length}, actual={reopenedRows.Length}.");
+                Require(!families.Except(reopenedRows, StringComparer.Ordinal).Any(),
+                    "reopening retains all initially usable font names");
+                Require(missing is null || !reopenedRows.Contains(missing), "reopening excludes cached misses");
+                Require(reopenedRows.SequenceEqual(nextFamilies),
+                    $"reopening lists exactly the current usable names: first={families.Length}, expected={nextFamilies.Length}, actual={reopenedRows.Length}");
                 Filter(face.ToLowerInvariant());
                 var choice = list.GetVisualDescendants().OfType<Button>().Single(x =>
                     x.IsEffectivelyVisible && x.Name == "InterfaceFontChoice" && Equals(x.Content, face));
@@ -169,6 +197,45 @@ internal static partial class ChatControlChecks
                         "an unowned window does not retain the previous owner's font or write settings");
                 }
                 finally { dialog.Close(); }
+
+                if (unreadable.Count > 0)
+                {
+                    settings.Activate();
+                    input.BringIntoView();
+                    input.Focus();
+                    Pump(60);
+                    input.SelectAll();
+                    settings.KeyTextInput(unreadable[0]);
+                    Pump(40);
+                    Require(input.IsFocused && input.Text == unreadable[0], "the manual field receives the unreadable family");
+                    settings.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    settings.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    Pump(100);
+                    Require(input.Text == unreadable[0] && workspace.Settings.HasInterfaceFontError && Writes() == 3 &&
+                        observer.ReadSetting(key) == face && main.FontFamily.Name == face && settings.FontFamily.Name == face,
+                        "a face with unreadable tables cannot replace a working font by manual input");
+
+                    database.WriteSetting(key, unreadable[0]);
+                    var recovered = new MainWindowViewModel(observer);
+                    try
+                    {
+                        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .Invoke(recovered.Settings, null);
+                        var restored = new MainWindow { DataContext = recovered };
+                        try
+                        {
+                            restored.Show();
+                            Pump(100);
+                            Require(restored.FontFamily.Equals(original) && recovered.Settings.HasInterfaceFontError &&
+                                recovered.Settings.CanResetInterfaceFont && recovered.Settings.InterfaceFontDraft == unreadable[0] &&
+                                observer.ReadSetting(key) == unreadable[0] && Writes() == 4,
+                                "a persisted unreadable face keeps the default and stays recoverable without a rewrite");
+                        }
+                        finally { restored.Close(); }
+                    }
+                    finally { Close(recovered); }
+                    Console.WriteLine("Unreadable Skia tables: picker, manual input and cold restoration protected.");
+                }
 
                 void Filter(string query)
                 {

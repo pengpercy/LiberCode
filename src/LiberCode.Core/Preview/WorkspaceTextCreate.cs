@@ -4,7 +4,7 @@ using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Preview;
 
-public enum WorkspaceTextCreateStatus { Created, Exists, Unavailable }
+public enum WorkspaceTextCreateStatus { Created, Exists, Unavailable, OutsideRoot }
 public sealed record WorkspaceTextCreateResult(WorkspaceTextCreateStatus Status, string? Path = null);
 
 public static class WorkspaceTextCreate
@@ -19,6 +19,9 @@ public static class WorkspaceTextCreate
         if (!Path.IsPathFullyQualified(root) || root.StartsWith("//", StringComparison.Ordinal) ||
             root.StartsWith(@"\\", StringComparison.Ordinal) || relativePath.Length is 0 or > 1024 ||
             text.Length > MaximumBytes || text.Contains('\0')) return unavailable;
+        // Even a path naming a file under root must be supplied as a relative path.
+        // Reject the spelling itself; never resolve or probe an absolute destination.
+        if (Path.IsPathFullyQualified(relativePath)) return new(WorkspaceTextCreateStatus.OutsideRoot);
         var parts = relativePath.Split(['/', '\\']);
         // Check all components before creating even the first missing directory.
         if (parts.Length > 32 || parts.Any(part => !OrdinaryName(part) || ReservedGitName(part))) return unavailable;

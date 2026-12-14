@@ -50,7 +50,7 @@
             <Grid ColumnDefinitions="16,*,Auto,Auto,Auto,Auto,10" ColumnSpacing="6">
                 <local:SymbolIcon Classes="icon" IconKey="{Binding Icon}" Width="13" Height="13" />
                 <Panel Grid.Column="1">
-                    <TextBlock Text="{Binding RowLabel}" IsVisible="{Binding !HasRunningProgram}" Classes="muted"
+                    <local:WorkCaption Caption="{Binding RowCaption}" IsVisible="{Binding !HasRunningProgram}" Classes="muted"
                                Classes.workStepFailed="{Binding IsToolFailed}" FontSize="13" VerticalAlignment="Center"
                                TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
                     <Grid IsVisible="{Binding HasRunningProgram}" ColumnDefinitions="Auto,*" ColumnSpacing="4" VerticalAlignment="Center">
@@ -244,7 +244,7 @@
                                     <Grid ColumnDefinitions="16,*,Auto,10" ColumnSpacing="6">
                                         <local:SymbolIcon Classes="icon" IconKey="{Binding HeaderIcon}" Width="13" Height="13" />
                                         <Panel Grid.Column="1">
-                                            <TextBlock Text="{Binding HeaderLabel}" IsVisible="{Binding !HasRunningProgram}" Classes="muted"
+                                            <local:WorkCaption Caption="{Binding HeaderCaption}" IsVisible="{Binding !HasRunningProgram}" Classes="muted"
                                                        Classes.workStepFailed="{Binding HeaderFailed}" FontSize="13" VerticalAlignment="Center"
                                                        TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis" />
                                             <Grid IsVisible="{Binding HasRunningProgram}" VerticalAlignment="Center" ColumnDefinitions="Auto,*" ColumnSpacing="4">

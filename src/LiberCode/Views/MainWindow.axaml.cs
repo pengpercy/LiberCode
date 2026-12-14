@@ -86,6 +86,8 @@ public partial class MainWindow : Window
     private bool _paneFramePending;
     private bool _paneAnimating;
     private Key? _heldSidebarToggle;
+    private Key? _heldThreadPanel;
+    private Key? _heldPreviewAddress;
     private Key? _heldArchiveUndo;
     private bool _archiveUndoOwnsEditor;
 
@@ -104,6 +106,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         WireConversationTitleRename();
+        WireSidebarWindowReturn();
         WireInspectorAddMenuKeys();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
@@ -129,6 +132,8 @@ public partial class MainWindow : Window
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
             _heldDrawerKeys.Remove(args.Key);
+            if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
+            if (args.Key == _heldPreviewAddress || IsSidebarPrimaryKey(args.Key)) _heldPreviewAddress = null;
             if (IsSidebarPrimaryKey(args.Key)) Sidebar.SetSidebarShortcutBadges(false);
             if (args.Key == _heldSidebarToggle || IsSidebarPrimaryKey(args.Key)) _heldSidebarToggle = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -138,6 +143,8 @@ public partial class MainWindow : Window
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
             _heldDrawerKeys.Clear();
+            _heldThreadPanel = null;
+            _heldPreviewAddress = null;
             _heldArchiveUndo = null;
             Sidebar.SetSidebarShortcutBadges(false);
         };
@@ -244,6 +251,7 @@ public partial class MainWindow : Window
             _pendingInspectorClose = null;
             _archiveUndoOwnsEditor = false;
             _heldArchiveUndo = null;
+            _sidebarReturn = null;
             FinishConversationTitleRename(commit: false, focusHeader: false);
             _drawerFocusByThread.Clear();
             _drawerFocusThread = workspace?.ActiveThread?.ThreadId;
@@ -322,6 +330,10 @@ public partial class MainWindow : Window
         if (sender is not MainWindowViewModel workspace)
             return;
 
+        if (args.PropertyName is nameof(MainWindowViewModel.ComposerDraftVisit) or nameof(MainWindowViewModel.ComposerText)
+            or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen)
+            or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsComposerMenuOpen))
+            _sidebarReturn = null;
         if (args.PropertyName is nameof(MainWindowViewModel.ActiveTerminal) or nameof(MainWindowViewModel.IsTerminalOpen)
             or nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
             CancelManualDrawerFocus();
@@ -979,6 +991,15 @@ public partial class MainWindow : Window
         if (_workspace is not { } workspace)
             return;
 
+        var previewAddress = workspace.IsRightPanelOpen && workspace.IsPreviewTab && IsActive &&
+            ReferenceEquals(Inspector.DataContext, workspace) && args.Source is InputElement { IsFocused: true }
+            ? Inspector.PreviewShortcutAddress : null;
+        // Processed keys can still carry a physical picker chord. Leave them and
+        // any active preedit to the address editor before resolving shortcuts.
+        if (previewAddress is { IsFocused: true } && (args.Key is Key.ImeProcessed or Key.DeadCharProcessed ||
+            previewAddress.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 })))
+            return;
+
         // A held undo must not undo the draft revealed by its first press.
         if (_heldArchiveUndo == args.Key)
         {
@@ -1007,6 +1028,7 @@ public partial class MainWindow : Window
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
+
         if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
         {
@@ -1114,6 +1136,37 @@ public partial class MainWindow : Window
             if (TryHandleDrawerShortcut(workspace, args))
             {
                 args.Handled = true;
+                return;
+            }
+
+            // Focus only: never validate, navigate, or replace the current unsubmitted address.
+            if (previewAddress is not null && WorkspaceShortcutKeys.MatchesPrimary(args, "l") &&
+                !workspace.IsOverlayOpen && !workspace.IsComposerMenuOpen &&
+                !workspace.IsSearchingThreads && !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+                AddPanelButton.Flyout?.IsOpen != true)
+            {
+                if (_heldPreviewAddress is null)
+                {
+                    if (!previewAddress.IsFocused && !previewAddress.Focus()) return;
+                    _heldPreviewAddress = args.Key;
+                    previewAddress.SelectAll();
+                }
+                args.Handled = true;
+                return;
+            }
+
+            if ((args.KeyModifiers & KeyModifiers.Shift) != 0 && workspace.Settings.MatchesThreadPanelShortcut(args))
+            {
+                if (!IsActive || workspace.ActiveThread is null || workspace.IsOverlayOpen || workspace.IsComposerMenuOpen ||
+                    workspace.IsSearchingThreads || _conversationTitleEdit is not null || _commandPalette is { IsVisible: true } ||
+                    AddPanelButton.Flyout?.IsOpen == true || AppUpdatePill.Flyout?.IsOpen == true ||
+                    !workspace.IsLocalShortcutUnclaimed(args)) return;
+                var button = workspace.IsRightPanelOpen ? SplitPanelDetailsButton : ClosedPanelDetailsButton;
+                if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled) return;
+                args.Handled = true;
+                if (_heldThreadPanel is not null) return;
+                _heldThreadPanel = args.Key;
+                ToggleDetails(button, args);
                 return;
             }
 

@@ -245,6 +245,8 @@ internal static partial class ChatControlChecks
                 finally { vm.PropertyChanged -= WatchTab; }
                 Require(savedAtSwitch, "clicking another inspector tab writes the pending draft before hiding Files");
                 Require(File.ReadAllText(neighbor) == "untouched", "switching tabs never changes the adjacent file");
+                Require(vm.IsDiffTab && engine.ReadSetting("palette.thread-picks.v1") is null,
+                    "a local inspector tab change is not a palette open");
                 return;
             }
 
@@ -280,6 +282,10 @@ internal static partial class ChatControlChecks
                     Require(vm.ActiveThread?.ThreadId == thread.ThreadId && File.ReadAllText(target) == original,
                         "selection stays in the old conversation until the file write finishes");
                     Select(sidebarReselect ? thread : latestDestination!);
+                    if (paletteNavigation)
+                        Require(engine.ReadSetting("palette.thread-picks.v1") is null &&
+                            vm.ActiveThread?.ThreadId == thread.ThreadId && editor.IsEffectivelyVisible,
+                            "neither pending palette selection can record an open before the guarded save");
                     if (sidebarConflict) File.WriteAllText(target, external, utf8Bom);
                     release.SetResult();
 
@@ -306,6 +312,17 @@ internal static partial class ChatControlChecks
                         Await(() => destinations.Count > 0, "a queued sidebar destination becomes active");
                         Require(destinations.SequenceEqual(new[] { latestDestination!.ThreadId }) && writes == 1,
                             "only the most recent sidebar click wins, with a single file write");
+                        if (paletteNavigation)
+                        {
+                            Await(() => engine.ReadSetting("palette.thread-picks.v1") is not null,
+                                "only a committed destination may persist a palette open");
+                            var saved = engine.ReadPaletteThreadPicks(DateTimeOffset.UtcNow);
+                            Require(saved.Count == 1 && saved[0].ThreadId == latestDestination!.ThreadId &&
+                                saved[0].Query == "LATEST DESTINATION" && saved[0].Score == 1 &&
+                                saved[0].ScoredAt is null && File.ReadAllText(neighbor) == "untouched",
+                                "the losing request creates neither a pick nor an extra counted open");
+                            Console.WriteLine("Palette open history: pending edits saved once, only latest owner recorded.");
+                        }
                     }
                 }
                 finally

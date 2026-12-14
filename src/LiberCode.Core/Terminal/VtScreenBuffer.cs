@@ -26,7 +26,11 @@ public sealed record TerminalRenderSnapshot(
     int CursorRow,
     bool CursorVisible,
     int ScrollbackCount,
-    TerminalCell[][] Lines);
+    TerminalCell[][] Lines)
+{
+    public bool CursorBlock { get; init; }
+    public bool CursorBlinking { get; init; }
+}
 
 /// <summary>
 /// NativeAOT-safe VT100 / xterm-256color / truecolor terminal screen buffer.
@@ -70,6 +74,8 @@ public sealed class VtScreenBuffer
     private int _scrollBottom;
     private bool _pendingWrap;
     private bool _cursorVisible = true;
+    private bool _cursorBlock;
+    private bool _cursorBlinking;
     private bool _applicationCursorKeys;
     private bool _bracketedPasteMode;
     private bool _focusReportingMode;
@@ -267,7 +273,7 @@ public sealed class VtScreenBuffer
             return new TerminalRenderSnapshot(
                 _cols, _rows, _cursorCol, cursorRow,
                 _cursorVisible && clampedOffset == 0,
-                totalScrollback, lines);
+                totalScrollback, lines) { CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking };
         }
     }
 
@@ -516,6 +522,7 @@ public sealed class VtScreenBuffer
                 _state = ParseState.Ground;
                 return;
             case 'c':
+                _cursorBlock = _cursorBlinking = false;
                 _focusReportingMode = false;
                 _dragSurface++;
                 _screen = AllocateScreen(_rows, _cols);
@@ -550,6 +557,20 @@ public sealed class VtScreenBuffer
     private void ExecuteCsi(char final, ref List<byte[]>? responses)
     {
         var raw = _csiBuf.ToString();
+        if (final == 'q')
+        {
+            // DECSCUSR requires the space intermediate. Do not interpret private or
+            // malformed parameters as style requests through the permissive CSI parser.
+            (_cursorBlock, _cursorBlinking) = raw switch
+            {
+                "1 " => (true, true),
+                "2 " => (true, false),
+                "5 " => (false, true),
+                "6 " or "0 " or " " => (false, false), // Native default: steady bar.
+                _ => (_cursorBlock, _cursorBlinking)
+            };
+            return;
+        }
         var isPrivate = raw.Length > 0 && raw[0] == '?';
         var paramStr = isPrivate ? raw[1..] : raw;
         var args = ParseParams(paramStr);

@@ -382,6 +382,9 @@ agent-device 路径	agent-device path
 保存诊断日志的位置。	Location for diagnostic logs.
 允许访客访问共享会话。	Allow guests to access shared conversations.
 全局与局部映射	Global and context shortcuts
+会话详情使用备用快捷键	Use alternate conversation details shortcut
+将 ⌘⇧B 改为 ⌘⌥⇧B。已有快捷键优先。	Replace ⌘⇧B with ⌘⌥⇧B. Existing bindings take priority.
+将 Ctrl+Shift+B 改为 Ctrl+Alt+Shift+B。已有快捷键优先。	Replace Ctrl+Shift+B with Ctrl+Alt+Shift+B. Existing bindings take priority.
 本机终端快捷键	Local terminal shortcuts
 本机终端面板已打开且焦点在面板外时，⌘\ 左右分屏，⌘⇧N 新建终端。已有快捷键优先。	When the local terminal drawer is open but not focused, ⌘\ splits it and ⌘⇧N opens a new terminal. Existing shortcuts take priority.
 本机终端面板已打开且焦点在面板外时，Ctrl+\ 左右分屏，Ctrl+Shift+N 新建终端。已有快捷键优先。	When the local terminal drawer is open but not focused, Ctrl+\ splits it and Ctrl+Shift+N opens a new terminal. Existing shortcuts take priority.
@@ -1608,6 +1611,9 @@ Webhook 地址	Webhook URL
 刷新文件树	Refresh File Tree
 搜索文件	Search files
 在可见文件中查找整词	Find whole word in visible files
+在可见文件中查找文本	Find text in visible files
+区分大小写	Match case
+整词匹配	Match whole word
 在可见文件中查找正则表达式	Find regex in visible files
 使用正则表达式	Use regular expression
 正则表达式无效，已按字面文本搜索。	Invalid regular expression. Searched as literal text.
@@ -1629,7 +1635,8 @@ Webhook 地址	Webhook URL
 代码	Code
 未报告任何检查	No checks reported
 仅显示检查通过或状态未知的 PR	Only PRs with passing or unknown checks
-没有符合当前检查筛选条件的 PR。	No pull requests match this checks filter.
+搜索已加载的 PR	Search loaded pull requests
+没有符合当前筛选条件的 PR。	No pull requests match the current filters.
 描述	Description
 添加到对话	Add to conversation
 清空草稿	Clear draft
@@ -2111,6 +2118,7 @@ GitLab 未接受身份验证。请提供有效的只读令牌再试。	GitLab di
 工作区相对路径	Workspace-relative path
 新建文本	New text file
 文件已存在，未覆盖。	The file already exists and was not overwritten.
+不能使用绝对路径，请输入工作区相对路径。	Use a workspace-relative path instead of an absolute path.
 无法在当前工作区新建此文件。	Could not create this file in the current workspace.
 本机 Issue 会话	Local Issue Conversations
 跟踪器，例如 linear	Tracker, e.g. linear
@@ -2175,6 +2183,7 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 请选择尚不存在的本地目标文件夹。	Choose a local destination folder that does not yet exist.
 无法准备克隆目标。	Could not prepare the clone destination.
 正在接收对象：{0}%	Receiving objects: {0}%
+请核对 GitHub 地址，再点击克隆。	Check the GitHub URL, then click Clone.
 正在统计 Git 对象…	Counting Git objects…
 克隆已取消。	Clone canceled.
 无法打开工作区	Could not open the workspace
@@ -2197,6 +2206,8 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 显示 Markdown 源码	Show Markdown source
 显示渲染后的 Markdown	Show rendered Markdown
 在文件中查找	Find in file
+在预览行中查找	Find in preview lines
+无匹配项	No matches
 仅列出根提交文件	List root commit files only
 无法列出根提交文件。请输入本机根提交的完整 ID。	To list root commit files, enter a full local root commit ID.
 会话标题	Conversation title

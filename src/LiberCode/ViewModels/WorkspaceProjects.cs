@@ -112,9 +112,12 @@ public sealed partial class MainWindowViewModel
             if (NewThreadProject == project && NewThreadWorktreeOptions is { } options) _ = options.LoadAsync(_hostLifetime.Token);
         }
         SyncPreviewProject();
+        if (changedFolders && (CurrentProject == project || ReferenceEquals(_composerFiles?.Owner, project)))
+            _composerFiles = null;
         if (changedFolders && CurrentProject == project)
         {
-            _composerFiles = null;
+            if (!project.IsRemote && IsComposerMenuOpen && _composerTrigger is { Prefix: '@' })
+                DismissComposerSuggestions();
             RefreshLiveInspector();
         }
     }

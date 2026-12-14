@@ -1,0 +1,170 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using LiberCode.Core.Preview;
+using LiberCode.ViewModels;
+
+namespace LiberCode.Views;
+
+public partial class RightPanelTabs
+{
+    private long _reviewViewGeneration;
+
+    private void WireFileReviewCopy()
+    {
+        if (InspectorFileTitle.ContextMenu is not { } menu) return;
+        var action = new MenuItem { Name = "CopyFileReview" };
+        menu.Items.Add(action);
+        MainWindowViewModel.ReviewCopySource? offered = null;
+        long visit = 0;
+        DetachedFromVisualTree += (_, _) => { ++_reviewViewGeneration; offered = null; };
+        DataContextChanged += (_, _) => { ++_reviewViewGeneration; offered = null; };
+        menu.Opening += (_, _) =>
+        {
+            action.Header = UiText.IsEnglish ? "Copy file review…" : "复制代码评审备注…";
+            visit = _reviewViewGeneration;
+            offered = FileLines.IsEffectivelyVisible ? _workspace?.CaptureFileReview() : null;
+            action.IsEnabled = offered is not null;
+        };
+        menu.Closed += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!menu.IsOpen) offered = null;
+        });
+        action.Click += async (_, _) =>
+        {
+            if (offered is not { } source || TopLevel.GetTopLevel(this) is not Window owner) return;
+            offered = null;
+            await ShowFileReviewAsync(owner, source, visit);
+        };
+    }
+
+    private async Task ShowFileReviewAsync(Window owner, MainWindowViewModel.ReviewCopySource source, long visit)
+    {
+        var workspace = source.Workspace;
+        bool OwnsSource() => ReferenceEquals(_workspace, workspace) && ReferenceEquals(DataContext, workspace) &&
+            visit == _reviewViewGeneration &&
+            owner.IsVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
+            FileLines.IsEffectivelyVisible && InspectorFileTitle.IsEffectivelyVisible && source.Current();
+        if (!OwnsSource() || workspace.CopyingInspectorContents) return;
+
+        var first = new TextBox { Name = "ReviewStartLine", Width = 64, MaxLength = 10, Text = "1" };
+        var last = new TextBox { Name = "ReviewEndLine", Width = 64, MaxLength = 10, Text = "1" };
+        var note = new TextBox
+        {
+            Name = "FileReviewNote", PlaceholderText = UiText.T("撰写审查备注"), MaxLength = 4000,
+            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 100
+        };
+        AutomationProperties.SetName(first, UiText.IsEnglish ? "First line" : "起始行");
+        AutomationProperties.SetName(last, UiText.IsEnglish ? "Last line" : "结束行");
+        AutomationProperties.SetName(note, UiText.T("撰写审查备注"));
+        var status = new TextBlock { Name = "FileReviewStatus", TextWrapping = TextWrapping.Wrap };
+        var copy = new Button { Name = "ConfirmFileReviewCopy", Content = UiText.T("复制"), Classes = { "primary" } };
+        var cancel = new Button { Content = UiText.T("取消") };
+        var dialog = new Window
+        {
+            Title = UiText.IsEnglish ? "Copy file review" : "复制代码评审备注", Width = 470,
+            SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(18), Spacing = 10, Children =
+                {
+                    new TextBlock { Text = source.RelativePath, TextTrimming = TextTrimming.CharacterEllipsis },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal, Spacing = 8, Children =
+                        {
+                            new TextBlock { Text = UiText.IsEnglish ? "Lines" : "行号", VerticalAlignment = VerticalAlignment.Center },
+                            first, new TextBlock { Text = "–", VerticalAlignment = VerticalAlignment.Center }, last,
+                            new TextBlock { Text = $"/ {source.Rows}", VerticalAlignment = VerticalAlignment.Center }
+                        }
+                    },
+                    note, status,
+                    new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8, Children = { cancel, copy } }
+                }
+            }
+        };
+        using var lifetime = new CancellationTokenSource();
+        var token = lifetime.Token;
+        bool DialogOpen() => dialog.IsVisible && !token.IsCancellationRequested;
+        bool MaySubmit()
+        {
+            if (!DialogOpen()) return false;
+            if (OwnsSource()) return true;
+            status.Text = UiText.IsEnglish ? "File changed. Reopen the source to copy." : "文件已变更，请重新打开后再复制。";
+            return false;
+        }
+        void ReportFailure(bool submitted)
+        {
+            var message = UiText.T("无法复制文件内容。");
+            if (DialogOpen()) status.Text = message;
+            // Escape dismisses the dialog, not an outstanding platform write.
+            else if (submitted && OwnsSource()) workspace.InspectorCopyFeedback = message;
+        }
+        dialog.Closed += (_, _) => lifetime.Cancel();
+        cancel.Click += (_, _) => dialog.Close();
+        dialog.KeyDown += (_, args) => { if (args.Key == Key.Escape) { args.Handled = true; dialog.Close(); } };
+        dialog.Opened += (_, _) => note.Focus();
+        copy.Click += async (_, _) =>
+        {
+            if (!copy.IsEnabled || !MaySubmit()) return;
+            if (!int.TryParse(first.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var start) ||
+                !int.TryParse(last.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var end) ||
+                FileReviewComment.Create(source.RelativePath, source.Source, start, end, note.Text ?? "") is not { } comment)
+            {
+                status.Text = UiText.IsEnglish ? "Enter a valid line range and a note." : "请输入有效行号范围和备注。";
+                return;
+            }
+            if (!workspace.TryBeginInspectorCopy())
+            {
+                status.Text = UiText.IsEnglish ? "Another copy is in progress." : "正在复制其他内容。";
+                return;
+            }
+            var submitted = false;
+            try
+            {
+                if (!MaySubmit()) return;
+                cancel.Focus();
+                copy.IsEnabled = false;
+                first.IsReadOnly = last.IsReadOnly = note.IsReadOnly = true;
+                status.Text = "";
+                if (!MaySubmit()) return;
+                workspace.InspectorCopyFeedback = "";
+                if (!await source.Revalidate(token))
+                {
+                    if (DialogOpen())
+                        status.Text = UiText.IsEnglish ? "File changed. Reopen the source to copy." : "文件已变更，请重新打开后再复制。";
+                    return;
+                }
+                // Closing after handoff only dismisses the dialog, not the write.
+                cancel.Content = UiText.T("关闭");
+                status.Text = UiText.IsEnglish ? "Copying…" : "正在复制…";
+                var markdown = comment.ToMarkdown();
+                if (!MaySubmit()) return;
+                submitted = true;
+                if (await WriteInspectorClipboardAsync(owner, markdown))
+                {
+                    if (dialog.IsVisible) dialog.Close();
+                }
+                else ReportFailure(submitted);
+            }
+            catch (Exception) { ReportFailure(submitted); }
+            finally
+            {
+                workspace.CopyingInspectorContents = false;
+                if (dialog.IsVisible)
+                {
+                    cancel.Content = UiText.T("取消");
+                    first.IsReadOnly = last.IsReadOnly = note.IsReadOnly = false;
+                    copy.IsEnabled = true;
+                }
+            }
+        };
+        await dialog.ShowDialog(owner);
+    }
+}

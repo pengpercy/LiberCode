@@ -77,6 +77,8 @@ public sealed partial class TerminalCanvas : Control
     private int _scrollOffset;
     private double _wheelRowRemainder;
     private int _invalidatePending;
+    private DispatcherTimer? _cursorTimer;
+    private bool _cursorOff;
     private double _cellWidth = 7.8;
     private double _cellHeight = 20.0;
 
@@ -183,12 +185,18 @@ public sealed partial class TerminalCanvas : Control
     private void ResetScrollbackPosition()
     {
         ClearCompilerHover();
-        _scrollOffset = 0;
         _wheelRowRemainder = 0;
+        if (_scrollOffset == 0) return;
+        _scrollOffset = 0;
+        // Input need not produce any echo to repaint the live viewport or restart its cursor.
+        InvalidateVisual();
     }
 
     private void DetachSession()
     {
+        StopCursorBlink();
+        if (_cursorTimer is not null) _cursorTimer.Tick -= BlinkCursor;
+        _cursorTimer = null;
         ClearCompilerHover();
         _terminalAttachmentVisit++;
         _compilerPress = null;
@@ -213,6 +221,7 @@ public sealed partial class TerminalCanvas : Control
         {
             ClearCompilerHover();
             Interlocked.Exchange(ref _invalidatePending, 0);
+            StopCursorBlink();
             InvalidateVisual();
         }, DispatcherPriority.Render);
     }
@@ -235,6 +244,39 @@ public sealed partial class TerminalCanvas : Control
         _boundSession.Resize(cols, rows);
     }
 
+    private void StopCursorBlink()
+    {
+        _cursorTimer?.Stop();
+        _cursorOff = false;
+    }
+
+    private bool CanBlinkCursor => IsFocused && IsEffectivelyVisible && Bounds.Width > 0 && Bounds.Height > 0 &&
+        _boundSession is not null && TopLevel.GetTopLevel(this) is not null && !DesktopWindowChrome.PrefersReducedMotion();
+
+    private void BlinkCursor(object? sender, EventArgs e)
+    {
+        if (_cursorTimer is not { IsEnabled: true } timer || !ReferenceEquals(timer, sender)) return;
+        if (CanBlinkCursor) _cursorOff = !_cursorOff;
+        else StopCursorBlink();
+        InvalidateVisual();
+    }
+
+    private bool CursorOn(TerminalRenderSnapshot snap)
+    {
+        if (!snap.CursorVisible || !snap.CursorBlinking || !CanBlinkCursor)
+            StopCursorBlink();
+        else
+        {
+            if (_cursorTimer is null)
+            {
+                _cursorTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
+                _cursorTimer.Tick += BlinkCursor;
+            }
+            if (!_cursorTimer.IsEnabled) _cursorTimer.Start();
+        }
+        return snap.CursorVisible && !_cursorOff;
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -249,6 +291,7 @@ public sealed partial class TerminalCanvas : Control
 
         var snap = _boundSession.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, _dragStartRow, _dragEndRow,
             out var startRow, out var endRow);
+        var cursorOn = CursorOn(snap);
         var palette = isDark ? DarkAnsi16 : LightAnsi16;
         var hasSelection = TryGetOrderedSelection(startRow, endRow, out var sr, out var sc, out var er, out var ec);
 
@@ -277,6 +320,17 @@ public sealed partial class TerminalCanvas : Control
                     context.FillRectangle(new SolidColorBrush(selectionColor), new Rect(x, y, _cellWidth + 0.5, _cellHeight));
             }
 
+            // A filled cursor belongs behind the glyph, not over its ink.
+            var cursorRow = cursorOn && r == snap.CursorRow && (uint)snap.CursorCol < (uint)snap.Columns;
+            var block = cursorRow && IsFocused && snap.CursorBlock ? snap.CursorCol : -1;
+            if (block >= 0)
+            {
+                if (block > 0 && (row[block].Flags & TerminalCellFlags.WideContinuation) != 0) block--;
+                var wide = block + 1 < row.Length && (row[block + 1].Flags & TerminalCellFlags.WideContinuation) != 0;
+                context.FillRectangle(new SolidColorBrush(cursorColor),
+                    new Rect(PaddingX + block * _cellWidth, y + 1, wide ? 2 * _cellWidth : _cellWidth, _cellHeight - 2));
+            }
+
             // 2. Batched text runs by style for crisp rendering & high performance
             var cIdx = 0;
             while (cIdx < snap.Columns)
@@ -301,6 +355,7 @@ public sealed partial class TerminalCanvas : Control
                 var flags = cell.Flags & ~TerminalCellFlags.WideContinuation;
                 var sb = new StringBuilder();
                 var spanCols = 0;
+                var cursorInk = -1;
 
                 while (cIdx < snap.Columns)
                 {
@@ -314,6 +369,7 @@ public sealed partial class TerminalCanvas : Control
                     var curFlags = cur.Flags & ~TerminalCellFlags.WideContinuation;
                     if (cur.Fg != fgVal || cur.Bg != bgVal || curFlags != flags || cur.Char == '\0')
                         break;
+                    if (cIdx == block && cur.Char != ' ') cursorInk = sb.Length;
                     sb.Append(cur.Char);
                     cIdx++;
                     spanCols++;
@@ -328,6 +384,12 @@ public sealed partial class TerminalCanvas : Control
                 var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                     new Typeface(MonoFont, style, weight), FontSize, new SolidColorBrush(fgColor));
 
+                if (cursorInk >= 0)
+                {
+                    if (cursorInk > 0 && char.IsSurrogatePair(text, cursorInk - 1)) cursorInk--;
+                    ft.SetForegroundBrush(bgBrush, cursorInk, char.IsSurrogatePair(text, cursorInk) ? 2 : 1);
+                }
+
                 var drawX = PaddingX + startCol * _cellWidth;
                 context.DrawText(ft, new Point(drawX, y + 1));
 
@@ -339,8 +401,8 @@ public sealed partial class TerminalCanvas : Control
                 }
             }
 
-            // 3. Cursor
-            if (snap.CursorVisible && r == snap.CursorRow && snap.CursorCol >= 0 && snap.CursorCol < snap.Columns)
+            // 3. Bar or unfocused outline.
+            if (cursorRow && block < 0)
             {
                 var cx = PaddingX + snap.CursorCol * _cellWidth;
                 if (IsFocused)
@@ -397,13 +459,22 @@ public sealed partial class TerminalCanvas : Control
     protected override void OnGotFocus(FocusChangedEventArgs e)
     {
         base.OnGotFocus(e);
-        if (ReferenceEquals(e.Source, this)) ReportTerminalFocus(focused: true);
+        if (ReferenceEquals(e.Source, this))
+        {
+            ReportTerminalFocus(focused: true);
+            InvalidateVisual();
+        }
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
     {
         base.OnLostFocus(e);
-        if (ReferenceEquals(e.Source, this)) ReportTerminalFocus(focused: false);
+        if (ReferenceEquals(e.Source, this))
+        {
+            StopCursorBlink();
+            ReportTerminalFocus(focused: false);
+            InvalidateVisual();
+        }
     }
 
     private void ReportTerminalFocus(bool focused)
@@ -670,13 +741,32 @@ public sealed partial class TerminalCanvas : Control
             var text = await pendingText.WaitAsync(cancellation);
             if (!_inputAttachment.IsCurrent(owner) || string.IsNullOrEmpty(text)) return;
             ResetScrollbackPosition();
-            var normalized = text.Replace("\r\n", "\r").Replace('\n', '\r');
+            var normalized = NormalizeClipboardPaste(text);
             if (target.ScreenBuffer.BracketedPasteMode)
                 await target.SendBracketedPasteAsync(normalized, cancellation);
             else if (!await target.TrySendLargePlainPasteAsync(normalized, cancellation) &&
                 _inputAttachment.IsCurrent(owner) && !cancellation.IsCancellationRequested)
                 target.SendText(normalized);
         });
+    }
+
+    private static string NormalizeClipboardPaste(string text)
+    {
+        // Replace pasted C0/DEL controls, including the escape in a paste delimiter.
+        // Keep tabs and the existing CR convention. Ordinary typing does not enter here.
+        var lines = text.Replace("\r\n", "\r").Replace('\n', '\r');
+        foreach (var c in lines)
+        {
+            if (!ReplaceControl(c)) continue;
+            return string.Create(lines.Length, lines, static (output, input) =>
+            {
+                for (var i = 0; i < input.Length; i++)
+                    output[i] = ReplaceControl(input[i]) ? ' ' : input[i];
+            });
+        }
+        return lines;
+
+        static bool ReplaceControl(char value) => value == '\u007f' || value < ' ' && value is not ('\t' or '\r');
     }
 
     private static async Task<string?> ReadClipboardTextAsync(Func<Task<string?>> readText)

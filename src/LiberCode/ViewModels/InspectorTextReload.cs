@@ -38,6 +38,8 @@ public sealed partial class MainWindowViewModel
 
             StopInspectorTextAutosave();
             StopInspectorWriteAccessWatch();
+            var replaced = current.Identity != saved.Identity;
+            if (replaced) _taskFileGeneration++;
             _inspectorEditSnapshot = current;
             _inspectorEditDrafts.Remove(key);
             HasInspectorTextSaveFailure = false;
@@ -48,6 +50,12 @@ public sealed partial class MainWindowViewModel
                 InspectorTextReloadVersion++;
                 OnPropertyChanged(nameof(InspectorTextReloadVersion));
                 InspectorTextDraft = current.Text;
+            }
+            else if (replaced && CanPreviewInspectorMarkdown)
+            {
+                // The bytes can be identical after replacement. Rebind the preview
+                // without treating the same text as a user edit or an undo reset.
+                OnPropertyChanged(nameof(InspectorTextDraft));
             }
             InspectorTextSaveStatus = GitPublicationText("已从磁盘重新加载。", "Reloaded from disk.");
         }

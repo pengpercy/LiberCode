@@ -12,6 +12,25 @@ public sealed record GitProjectCloneResult(string? Directory, string? Error);
 /// <summary>Streams a single explicit clone into owned staging, then promotes it to a new destination.</summary>
 public static class GitProjectClone
 {
+    // A suggestion for explicit review in Add Project, not a new source accepted by RunAsync.
+    public static string? ExpandGitHubShorthand(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return null;
+        var value = input.Trim();
+        var slash = value.IndexOf('/');
+        if (slash is < 1 or > 39 || !char.IsAsciiLetterOrDigit(value[0])) return null;
+        foreach (var ch in value.AsSpan(1, slash - 1))
+            if (!char.IsAsciiLetterOrDigit(ch) && ch != '-') return null;
+
+        var repository = value.AsSpan(slash + 1);
+        var hasSuffix = value.EndsWith(".git", StringComparison.Ordinal);
+        if (hasSuffix) repository = repository[..^4];
+        if (repository.IsEmpty || repository is "." or "..") return null;
+        foreach (var ch in repository)
+            if (!char.IsAsciiLetterOrDigit(ch) && ch is not ('.' or '_' or '-')) return null;
+        return "https://github.com/" + value + (hasSuffix ? "" : ".git");
+    }
+
     public static async Task<GitProjectCloneResult> RunAsync(string source, string destination,
         IProgress<GitCloneProgress> progress, CancellationToken token)
     {

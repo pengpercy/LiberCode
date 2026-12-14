@@ -31,7 +31,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         {
             ShowRecordedEdit(null);
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
-                         nameof(Icon), nameof(RowLabel), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
+                         nameof(Icon), nameof(RowLabel), nameof(RowCaption), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
                          nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
                          nameof(HasDetailText), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan) })
                 OnPropertyChanged(property);
@@ -92,6 +92,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
             if (_isStandalone == value) return;
             _isStandalone = value;
             OnPropertyChanged(nameof(RowLabel));
+            OnPropertyChanged(nameof(RowCaption));
         }
     }
     public string? RunningProgram => IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
@@ -103,9 +104,14 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         if (_compactionLabel == key) return;
         _compactionLabel = key;
         OnPropertyChanged(nameof(RowLabel));
+        OnPropertyChanged(nameof(RowCaption));
     }
 
-    public string RowLabel => _compactionLabel is { } key ? UiText.T(key)
+    public string RowLabel => RowCaption.Text;
+    public ReasoningActivityProjection.Caption RowCaption => IsReasoning && !IsExpanded && _compactionLabel is null
+        ? ReasoningActivityProjection.Decorate(Item.Detail, Title)
+        : new(PlainRowLabel);
+    private string PlainRowLabel => _compactionLabel is { } key ? UiText.T(key)
         : IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
         : IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
@@ -132,6 +138,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     partial void OnIsExpandedChanged(bool value)
     {
         OnPropertyChanged(nameof(RowLabel));
+        OnPropertyChanged(nameof(RowCaption));
         NotifyDetailVisibility();
         if (!value || _hasOpenedDetails) return;
         _hasOpenedDetails = true;
@@ -160,6 +167,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(RowLabel));
+        OnPropertyChanged(nameof(RowCaption));
         OnPropertyChanged(nameof(Detail));
         OnPropertyChanged(nameof(RecordedEditLabel));
     }

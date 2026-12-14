@@ -149,7 +149,7 @@ public sealed partial class MainWindowViewModel
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) : null;
 
     private bool HasWorkBlockingUpdate => _liveRuns.Count != 0 || _simulatedRuns.Count != 0 ||
-        _creatingThread || _composerDraftOperations.HasOutstandingExclusive;
+        _creatingThread || _composerDraftOperations.HasOutstandingExclusive || NeedsInspectorCloseFlush;
 
     public bool CanChangeAutomaticUpdatePreference => !_appUpdatesDisabled;
 

@@ -51,6 +51,8 @@ internal static partial class ChatControlChecks
             Press(primary | RawInputModifiers.Shift);
             Require(vm.IsSidebarOpen && editor.IsFocused && editor.SelectionStart == editor.SelectionEnd,
                 "an extra modified chord does not toggle the sidebar");
+            // This chord now opens details; dismiss it before testing the sidebar outside a popup.
+            Press(primary | RawInputModifiers.Shift);
             Down(primary);
             Pump(260);
             Require(!vm.IsSidebarOpen && !sidebar.IsEffectivelyVisible && Width() == 0,

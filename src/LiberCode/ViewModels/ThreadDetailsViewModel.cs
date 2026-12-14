@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel
     private readonly HashSet<string> _detailsPullCheckouts = new(ProjectWorkspace.PathComparer);
     private readonly HashSet<string> _detailsSwitchCheckouts = new(ProjectWorkspace.PathComparer);
     private int _detailsBranchPickerVersion;
+    [ObservableProperty] private string _detailsRecordedBranchTotals = "";
 
     public ObservableCollection<string> DetailsBranches { get; } = [];
     public IReadOnlyList<string> VisibleDetailsBranches
@@ -136,11 +137,13 @@ public sealed partial class MainWindowViewModel
 
     internal bool DetailsOfferDraftPreview => _syncedDraft is { Clean: true } draft &&
         draft.Snapshot.Branch == DetailsBranchName && CurrentDetailsBranchPullRequest is null;
-    public bool DetailsCanPush => !DetailsBranchBehindUpstream && _syncedDraft is null;
+    public bool DetailsCanPush => DetailsPublicationReady && !DetailsBranchBehindUpstream && _syncedDraft is null;
     private GitDefaultPublication? _defaultPublication;
-    public bool DetailsCanInvokePrimaryPublication => DetailsOfferLocalCommit ||
-        !DetailsBranchBehindUpstream && (_defaultPublication is null || _defaultPublication.HasChanges == true);
-    public string? DetailsPushDisabledReason => DetailsCanPush ? null : DetailsBranchBehindUpstream ? GitPublicationText(
+    public bool DetailsCanInvokePrimaryPublication => DetailsPublicationReady && (DetailsOfferLocalCommit ||
+        !DetailsBranchBehindUpstream && (_defaultPublication is null || _defaultPublication.HasChanges == true));
+    public string? DetailsPushDisabledReason => DetailsCanPush ? null : !DetailsPublicationReady ?
+        GitPublicationText("请先重新打开分支列表，确认当前分支。", "Reopen the branch picker to verify the current branch.") :
+        DetailsBranchBehindUpstream ? GitPublicationText(
         "分支落后于上游。推送前请先拉取或变基。", "Branch is behind upstream. Pull or rebase before pushing.") :
         GitPublicationText("没有可推送的本地提交。", "No local commits to push.");
     public string DetailsPrimaryPublicationLabel => DetailsOfferDraftPreview ? UiText.T("预览拉取请求草稿") :
@@ -246,6 +249,7 @@ public sealed partial class MainWindowViewModel
             ? null : InspectorWorkingDirectory;
         if (ProjectWorkspace.PathComparer.Equals(_detailsGitFeedbackCheckout, checkout)) return;
         _detailsGitFeedbackCheckout = checkout;
+        if (_pendingRenameCheckouts.Count != 0) NotifyRenameReadiness();
         // Never show branch actions or PRs from the previous repository while
         // a different checkout is loading, even before its refresh is queued.
         _detailsRefreshVersion++;
@@ -260,6 +264,7 @@ public sealed partial class MainWindowViewModel
         SetSyncedDraft(null);
         RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
         var version = ++_detailsRefreshVersion;
+        DetailsRecordedBranchTotals = "";
         ClearDetailsOccupancyOnCheckoutChange();
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
@@ -275,6 +280,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        _renameRecovery = CaptureRenameRecovery(root) is { } recover ? new(version, recover) : null;
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         _ = Task.Run(() => LoadThreadDetailsGitAndPrAsync(root, version, worktreeBranches));
     }
@@ -298,6 +304,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(VisibleDetailsBranches));
         SetDetailsRemoteBranches(null, []);
         DetailsTrackingStatusLabel = "";
+        DetailsRecordedBranchTotals = "";
         ApplyDetailsPublicationActions(null, false, false);
         DetailsRepositoryDefaultStatusLabel = "";
         DetailsCompareRefLabel = "";
@@ -313,40 +320,44 @@ public sealed partial class MainWindowViewModel
     private async Task LoadThreadDetailsGitAndPrAsync(string root, int version,
         IReadOnlyList<KeyValuePair<string, ThreadUiState>> worktreeBranches)
     {
+        var recoverRename = _renameRecovery is { } held && held.Version == version ? held.Release : null;
         var pickerVersion = Volatile.Read(ref _detailsBranchPickerVersion);
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
+            Task<T> Read<T>(Func<CancellationToken, Task<T>> start) => GitDetailsReadLane.Background.RunAsync(start, timeout.Token);
+
+            var branch = await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct));
             if (string.IsNullOrWhiteSpace(branch))
             {
                 Dispatcher.UIThread.Post(() => TryPublishThreadDetailsGitAvailability(version, false));
                 return;
             }
 
-            var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
-            var diffs = await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token);
+            var branches = await Read(ct => _gitWorkspace.ListLocalBranchesAsync(root, ct));
+            var diffs = await Read(ct => _gitWorkspace.GetWorkspaceFileDiffsAsync(root, ct));
             var detached = branch == "HEAD";
             // Do not scan the entire ref inventory on ordinary branch refresh.
             // Only detached presentation needs the exact checkout observation.
-            var observed = detached ? await _gitWorkspace.ReadRefStatusPollAsync(root, timeout.Token) : null;
+            var observed = detached ? await Read(ct => _gitWorkspace.ReadRefStatusPollAsync(root, ct)) : null;
             if (detached && observed?.Snapshot.HeadRef is not null) return;
-            var trackingBranch = detached ? null : await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var trackingBranch = detached ? null : await Read(ct => _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, ct));
             var defaultDelta = !detached && trackingBranch is null
-                ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, ct)) : null;
             var repositoryDefault = trackingBranch is { Ahead: not null, Behind: not null }
-                ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, ct)) : null;
             var cleanAhead = diffs.Count == 0 &&
-                await _gitWorkspace.IsCleanAheadForPushAsync(root, branch, trackingBranch, timeout.Token);
+                await Read(ct => _gitWorkspace.IsCleanAheadForPushAsync(root, branch, trackingBranch, ct));
             // Reuse the branch observation needed by the PR lookup, without
             // waiting for a hosting request before exposing the local action.
             var synced = trackingBranch is { Ahead: 0, Behind: 0 };
-            var shipping = synced ? await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token) : null;
-            var defaultPublication = await GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, trackingBranch, timeout.Token);
+            var shipping = synced ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
+            var defaultPublication = await Read(ct => GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, trackingBranch, ct));
             var missingCounts = diffs.Any(d => d.LineCountsUnavailable);
             var added = diffs.Sum(d => d.AddedLines);
             var removed = diffs.Sum(d => d.RemovedLines);
-            var canUpdateWorktree = !detached && await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
+            if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
+            var canUpdateWorktree = !detached && await Read(ct => IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, ct));
 
             Dispatcher.UIThread.Post(() =>
             {
@@ -358,13 +369,14 @@ public sealed partial class MainWindowViewModel
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta, repositoryDefault);
                     ApplyDetailsPublicationActions(trackingBranch, diffs.Count > 0, cleanAhead, defaultPublication);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
+                    recoverRename?.Invoke(branch);
                 }
                 DetailsAddedLabel = missingCounts ? UiText.T("统计不全") : $"+{added:N0}";
                 DetailsRemovedLabel = missingCounts ? "" : $"-{removed:N0}";
             });
 
             if (detached) return;
-            if (!synced) shipping = await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token);
+            if (!synced) shipping = await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct));
             if (shipping is not { CanLookUpBranchPullRequest: true })
             {
                 Dispatcher.UIThread.Post(() =>
@@ -383,11 +395,11 @@ public sealed partial class MainWindowViewModel
                     shipping.DefaultBranch, prs, timeout.Token) is { } mergedTip)
             {
                 var exactTip = string.Equals(mergedTip, shipping.Tip, StringComparison.OrdinalIgnoreCase);
-                if (exactTip || await _gitWorkspace.IsPastShippingTipAsync(root, mergedTip, shipping.Tip, timeout.Token))
+                if (exactTip || await Read(ct => _gitWorkspace.IsPastShippingTipAsync(root, mergedTip, shipping.Tip, ct)))
                 {
                     // The provider response was asynchronous. Never use it for another
                     // branch, default, or upstream snapshot after the observed refs changed.
-                    if (shipping == await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token))
+                    if (shipping == await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)))
                     {
                         shippingLabel = DescribeShipping(shipping, exactTip);
                         isExactMergedTip = exactTip;
@@ -396,10 +408,10 @@ public sealed partial class MainWindowViewModel
             }
             SyncedDraftScope? offer = null;
             if (repository is not null && prs.Count == 0 && shipping is not null && shipping.Tracking == trackingBranch &&
-                await _gitWorkspace.ObserveSyncedDraftAsync(root, shipping, timeout.Token) is { } clean &&
+                await Read(ct => _gitWorkspace.ObserveSyncedDraftAsync(root, shipping, ct)) is { } clean &&
                 await _inspectorGitHub.MatchesBranchFetchRepositoryAsync(root, shipping.Remote, repository, timeout.Token))
                 offer = new(root, repository, shipping, clean);
-            if (shipping != await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token)) return;
+            if (shipping != await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct))) return;
             Dispatcher.UIThread.Post(() =>
             {
                 if (version != _detailsRefreshVersion || pickerVersion != _detailsBranchPickerVersion || DetailsBranchName != branch)
@@ -418,8 +430,12 @@ public sealed partial class MainWindowViewModel
         catch { }
     }
 
-    internal async Task RefreshDetailsBranchPickerAsync()
+    internal Task RefreshDetailsBranchPickerAsync() => LoadDetailsBranchPickerAsync(null, default);
+
+    internal async Task LoadDetailsBranchPickerAsync(Func<bool>? stillOpen, CancellationToken dismissed)
     {
+        DetailsRecordedBranchTotals = "";
+        var visit = ComposerDraftVisit;
         if (IsStaticPreview || CurrentProject is not { IsRemote: false } project) return;
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
@@ -428,36 +444,56 @@ public sealed partial class MainWindowViewModel
         ShowDetailsLocalBranchOccupancy();
         SetDetailsRemoteBranches(null, []);
         var detailsVersion = _detailsRefreshVersion;
+        var recoverRename = CaptureRenameRecovery(root);
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
-            var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
+            Task<T> Read<T>(Func<CancellationToken, Task<T>> start) => GitDetailsReadLane.Picker.RunAsync(start, timeout.Token);
+
+            var branch = await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct));
             if (string.IsNullOrWhiteSpace(branch)) return;
-            var branches = await _gitWorkspace.ListLocalBranchesAsync(root, timeout.Token);
-            var remoteBranches = await _gitWorkspace.ListRemoteSwitchBranchesAsync(root, timeout.Token);
-            var occupancy = await ReadDetailsLocalBranchOccupancyAsync(root, branch, timeout.Token);
-            var upstream = await _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, timeout.Token);
+            var branches = await Read(ct => _gitWorkspace.ListLocalBranchesAsync(root, ct));
+            var remoteBranches = await Read(ct => _gitWorkspace.ListRemoteSwitchBranchesAsync(root, ct));
+            var occupancy = await Read(ct => ReadDetailsLocalBranchOccupancyAsync(root, branch, ct));
+            var upstream = await Read(ct => _gitWorkspace.GetTrackingBranchStatusAsync(root, branch, ct));
             var defaultDelta = upstream is null
-                ? await _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, ct)) : null;
             var repositoryDefault = upstream is { Ahead: not null, Behind: not null }
-                ? await _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, timeout.Token) : null;
+                ? await Read(ct => _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, ct)) : null;
             var behindWithLocalChanges = upstream?.Behind > 0 &&
-                (await _gitWorkspace.GetWorkspaceFileDiffsAsync(root, timeout.Token)).Count > 0;
-            var cleanAhead = await _gitWorkspace.IsCleanAheadForPushAsync(root, branch, upstream, timeout.Token);
+                (await Read(ct => _gitWorkspace.GetWorkspaceFileDiffsAsync(root, ct))).Count > 0;
+            var cleanAhead = await Read(ct => _gitWorkspace.IsCleanAheadForPushAsync(root, branch, upstream, ct));
             var shipping = upstream is { Ahead: 0, Behind: 0 }
-                ? await _gitWorkspace.ObserveShippingBranchAsync(root, branch, timeout.Token) : null;
-            var defaultPublication = await GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, upstream, timeout.Token);
-            var canUpdateWorktree = await IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, timeout.Token);
+                ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
+            var defaultPublication = await Read(ct => GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, upstream, ct));
+            if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
+            var canUpdateWorktree = await Read(ct => IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, ct));
             if (version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
                 ReferenceEquals(CurrentProject, project) && ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory))
             {
                 if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                 ApplyDetailsBranchSnapshot(branch, branches, upstream, defaultDelta, repositoryDefault);
                 ApplyDetailsPublicationActions(upstream, behindWithLocalChanges, cleanAhead, defaultPublication);
+                recoverRename?.Invoke(branch);
                 SetDetailsRemoteBranches(root, remoteBranches);
                 ShowDetailsLocalBranchOccupancy(root, occupancy);
+
+                // Do not delay the existing choices or run this comparison on
+                // passive refreshes, after fetch, or after branch creation.
+                bool OwnsPicker() => stillOpen?.Invoke() == true && visit == ComposerDraftVisit &&
+                    version == _detailsBranchPickerVersion && detailsVersion == _detailsRefreshVersion &&
+                    DetailsBranchName == branch && ReferenceEquals(CurrentProject, project) &&
+                    ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
+                if (defaultDelta is not { AheadOfDefaultCount: > 0 } || !OwnsPicker()) return;
+                using var read = CancellationTokenSource.CreateLinkedTokenSource(dismissed, _hostLifetime.Token);
+                if (await GitDetailsReadLane.Picker.RunAsync(ct =>
+                    _gitWorkspace.GetRecordedBranchTotalsAsync(root, branch, defaultDelta, ct), read.Token) is { } totals &&
+                    !read.IsCancellationRequested && OwnsPicker())
+                    DetailsRecordedBranchTotals = string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                        GitPublicationText("已提交 · 对比 {0} · +{1:N0} -{2:N0}", "Committed vs {0} · +{1:N0} -{2:N0}"),
+                        totals.BaseLabel, totals.Insertions, totals.Deletions);
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or System.ComponentModel.Win32Exception)
@@ -466,41 +502,84 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private KeyValuePair<string, ThreadUiState>[] CaptureDetailsWorktreeBranches(string root)
+    private sealed class ObservedBranchRows(Func<bool> ownsVisit, string projectId, string owner, string checkout,
+        GitWorkspaceService.BranchLabelAliases? aliases)
+        : List<KeyValuePair<string, ThreadUiState>>
+    {
+        public string ProjectId => projectId;
+        public GitWorkspaceService.BranchLabelAliases? Aliases => aliases;
+        public (string Project, string Owner, string Checkout, Func<bool> StillBound)? Binding(string path) =>
+            aliases is { } evidence && evidence.Contains(path)
+                ? (ProjectId, owner, checkout, () => evidence.StillMatches(path)) : null;
+        public bool OwnsVisit() => ownsVisit();
+        public bool StillMatches(string path) =>
+            aliases is null || !aliases.Contains(path) || aliases.StillMatches(path);
+    }
+
+    private IReadOnlyList<KeyValuePair<string, ThreadUiState>> CaptureDetailsWorktreeBranches(string root)
     {
         // Root checkout threads have no owned worktree path. Never copy the
         // current branch into them or into an unrelated registered checkout.
-        if (ActiveThread is not { } active || !File.Exists(Path.Combine(root, ".git")) ||
+        if (ActiveThread is not { } active || CurrentProject is not { IsRemote: false } project ||
+            !File.Exists(Path.Combine(root, ".git")) ||
             _threadUiStates.GetValueOrDefault(active.ThreadId)?.WorktreePath is not { } activePath ||
             !ProjectMachine.Local.SamePath(activePath, root))
             return [];
 
-        return Threads.Where(thread => thread.ProjectId == active.ProjectId)
+        var visit = _composerDraftVisit;
+        bool OwnsVisit() => !IsOrchestrationClosing && ReferenceEquals(CurrentProject, project) && !project.IsRemote &&
+            !project.IsArchived && ActiveThread?.ThreadId == active.ThreadId && visit == _composerDraftVisit &&
+            _threadUiStates.GetValueOrDefault(active.ThreadId)?.WorktreePath == activePath &&
+            InspectorWorkingDirectory == root;
+
+        var peers = Threads.Where(thread => thread.ProjectId == active.ProjectId)
             .Select(thread => KeyValuePair.Create(thread.ThreadId, _threadUiStates.GetValueOrDefault(thread.ThreadId)))
-            .Where(item => item.Value?.WorktreePath is { Length: > 0 } path &&
-                Path.IsPathFullyQualified(path) && ProjectMachine.Local.SamePath(path, root))
+            .Where(item => item.Value?.WorktreePath is { Length: > 0 } path && Path.IsPathFullyQualified(path))
             .Select(item => KeyValuePair.Create(item.Key, item.Value!)).ToArray();
+        var aliases = activePath == root && !project.IsArchived && PersistentEngine is not null &&
+            active.ImportedConversation is null && _delegations.FindByChild(active.ThreadId) is null
+            ? GitWorkspaceService.BranchLabelAliases.Capture(root, project.Location,
+                peers.Select(row => row.Value.WorktreePath!).Where(path => path != root).Distinct(StringComparer.Ordinal),
+                _hostLifetime.Token)
+            : null;
+        var rows = new ObservedBranchRows(OwnsVisit, active.ProjectId, active.ThreadId, root, aliases);
+        var aliasBudget = 64;
+        foreach (var item in peers)
+        {
+            var path = item.Value.WorktreePath!;
+            if (ProjectMachine.Local.SamePath(path, root)) rows.Add(item);
+            else if (aliasBudget > 0 && aliases?.Contains(path) == true)
+            {
+                rows.Add(item);
+                aliasBudget--;
+            }
+        }
+        return rows;
     }
 
     private async Task<bool> IsCurrentWorktreeBranchObservationAsync(string root, string branch,
         IReadOnlyList<KeyValuePair<string, ThreadUiState>> captured, CancellationToken token)
     {
+        if (branch == "HEAD" || !captured.Any(row => row.Value.Branch != branch)) return false;
+        if (captured is ObservedBranchRows { Aliases: { } aliases } &&
+            captured.Any(row => row.Value.Branch != branch && aliases.Contains(row.Value.WorktreePath!)))
+            await aliases.ConfirmAsync(_gitWorkspace, branch, token);
         // Read again after the slower diff/ref queries. SQLite's compare-and-set
         // covers metadata races, not Git changes since the first branch read.
         // This narrows the window; it does not lock the Git worktree.
-        return branch != "HEAD" && captured.Any(row => row.Value.Branch != branch) &&
-            await _gitWorkspace.GetCurrentBranchAsync(root, token) == branch;
+        return await _gitWorkspace.GetCurrentBranchAsync(root, token) == branch;
     }
 
     private void ApplyDetailsWorktreeBranches(IReadOnlyList<KeyValuePair<string, ThreadUiState>> captured, string branch)
     {
-        if (branch == "HEAD") return; // rev-parse --abbrev-ref names a detached checkout HEAD.
+        if (branch == "HEAD" || captured is not ObservedBranchRows rows || !rows.OwnsVisit()) return;
+        var existing = Threads.Where(t => t.ProjectId == rows.ProjectId).Select(t => t.ThreadId).ToHashSet(StringComparer.Ordinal);
         var changed = false;
-        foreach (var (id, expected) in captured)
+        foreach (var (id, expected) in rows)
         {
             if (expected.WorktreePath is not { } worktree || !_threadUiStates.TryGetValue(id, out var current) ||
                 current.WorktreePath != worktree || current.Branch != expected.Branch || current.Branch == branch ||
-                !Threads.Any(thread => thread.ThreadId == id))
+                !existing.Contains(id) || !rows.StillMatches(worktree))
                 continue;
 
             try
@@ -508,7 +587,7 @@ public sealed partial class MainWindowViewModel
                 // A stale observation cannot move a thread which changed
                 // worktree or branch in the meantime, nor reset any preference.
                 if (PersistentEngine is { } engine &&
-                    !engine.TryUpdateObservedWorktreeBranch(id, worktree, expected.Branch, branch))
+                    !engine.TryUpdateObservedWorktreeBranch(id, worktree, expected.Branch, branch, rows.Binding(worktree)))
                     continue;
             }
             catch (System.Data.Common.DbException error)
@@ -727,12 +806,18 @@ public sealed partial class MainWindowViewModel
     private async Task SwitchDetailsBranchCoreAsync(string? branch, GitRemoteBranchChoice? remote)
     {
         if (string.IsNullOrWhiteSpace(branch) || remote is null && branch == DetailsBranchName || IsStaticPreview ||
-            CurrentProject is not { IsRemote: false }) return;
+            CurrentProject is not { IsRemote: false } project) return;
         var root = InspectorWorkingDirectory;
         if (!Directory.Exists(root)) return;
+        var threadId = ActiveThread?.ThreadId;
+        var visit = _composerDraftVisit;
         DetailsGitFeedback = "";
 
+        // Two conversations can share a checkout. Returning to the same conversation
+        // after a visit elsewhere must not authorize its previous local switch.
         bool MatchesView() => CurrentProject is { IsRemote: false } &&
+            (remote is not null || !IsOrchestrationClosing && ReferenceEquals(CurrentProject, project) &&
+                ActiveThread?.ThreadId == threadId && _composerDraftVisit == visit) &&
             LiberCode.Core.Projects.ProjectMachine.Local.SamePath(root, InspectorWorkingDirectory);
 
         string? checkout = null;
@@ -740,6 +825,7 @@ public sealed partial class MainWindowViewModel
         try
         {
             checkout = await _gitWorkspace.GetRepositoryRootAsync(root, _hostLifetime.Token);
+            if (remote is null && !MatchesView()) return;
             bool PullInProgress() => checkout is not null && _detailsPullCheckouts.Contains(checkout);
             bool CanSwitch() => MatchesView() && !PullInProgress();
             if (checkout is not null && !PullInProgress())
@@ -765,7 +851,11 @@ public sealed partial class MainWindowViewModel
             }
             else if (result.BlockingThreadTitle is { } title)
             {
-                DetailsGitFeedback = string.Format(UiText.T("线程“{0}”仍在此工作区运行，未切换分支。"), title);
+                DetailsGitFeedback = result.SecondBlockingThreadTitle is { } second
+                    ? string.Format(GitPublicationText("线程“{0}”和“{1}”仍在此工作区运行，未切换分支。请等待任务结束，或使用独立工作树。",
+                        "'{0}' and '{1}' are still working in this checkout. Wait for them to finish, or use a worktree for a separate branch."),
+                        title, second)
+                    : string.Format(UiText.T("线程“{0}”仍在此工作区运行，未切换分支。"), title);
             }
             else if (result.WorkspaceChanged)
             {
@@ -807,19 +897,19 @@ public sealed partial class MainWindowViewModel
             if (Projects.FirstOrDefault(project => project.Id == thread.ProjectId && !project.IsRemote)
                 is not { } project) continue;
             var directory = ComposerDirectory(thread);
-            busy.Add(new(directory, thread.Title));
+            busy.Add(new(directory, thread.Title) { ThreadId = thread.ThreadId });
             // Tracked folders belong to the base checkout, not to a
             // thread working in its own isolated worktree.
             if (LiberCode.Core.Projects.ProjectMachine.Local.SamePath(directory, project.Location))
                 foreach (var folder in project.Configuration.Folders.Take(LiberCode.Core.Projects.ProjectWorkspace.MaximumTrackedFolders))
                     if (LiberCode.Core.Projects.ProjectWorkspace.ResolveFolder(project.Location, folder.Path) is { } path && Directory.Exists(path))
-                        busy.Add(new(path, thread.Title));
+                        busy.Add(new(path, thread.Title) { ThreadId = thread.ThreadId });
             // A task container can own several checkouts without itself
             // being a Git checkout. Use its registered paths, not a
             // broader path prefix that would include unrelated repos.
             if (PersistentEngine?.ReadManagedWorktree(directory) is { Host: null or "" } task)
                 foreach (var checkout in task.Checkouts)
-                    busy.Add(new(checkout.Path, thread.Title));
+                    busy.Add(new(checkout.Path, thread.Title) { ThreadId = thread.ThreadId });
         }
         return busy;
     }
@@ -831,7 +921,7 @@ public sealed partial class MainWindowViewModel
     internal async Task PublishDetailsAsync(bool includeCommit, Func<GitQuickPublicationPlan, Task<bool>> confirm,
         Func<bool> viewIsCurrent)
     {
-        if (_detailsPublicationPending || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
+        if (DetailsPublicationBlocked || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
             !viewIsCurrent() || !Directory.Exists(InspectorWorkingDirectory)) return;
         var checkout = InspectorWorkingDirectory;
         var checkoutThread = ActiveThread?.ThreadId;
@@ -910,7 +1000,7 @@ public sealed partial class MainWindowViewModel
     internal async Task ContinueDetailsPublicationAsync(bool pullRequest, Func<GitQuickPublicationReceipt, Task<bool>> reviewPush,
         Func<GitPullRequestReview, Task<bool>> reviewPullRequest, Func<bool> viewIsCurrent)
     {
-        if (_detailsPublicationPending || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
+        if (DetailsPublicationBlocked || IsStaticPreview || CurrentProject is not { IsRemote: false, Location.Length: > 0 } ||
             !viewIsCurrent() || !Directory.Exists(InspectorWorkingDirectory)) return;
         var checkout = InspectorWorkingDirectory;
         var checkoutThread = ActiveThread?.ThreadId;

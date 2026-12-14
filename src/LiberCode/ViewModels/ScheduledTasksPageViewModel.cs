@@ -331,7 +331,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                 var live = running(t.TaskId);
                 var summary = t.TriggerKind switch
                 {
-                    ScheduleTriggerKind.Interval => Format("每 {0} 分钟", (t.IntervalMs ?? 0) / 60_000),
+                    ScheduleTriggerKind.Interval => Format("每 {0} 分钟", ScheduledIntervalEditorText.Format(t.IntervalMs ?? 0)),
                     ScheduleTriggerKind.Once => Format("仅一次：{0}", DateLabel(t.RunAt)),
                     _ => Format("{0} · {1}", WeekdayLabel(t.WeekdayMask), t.TimeOfDay ?? "")
                 };
@@ -563,9 +563,8 @@ public sealed partial class ScheduledTasksPageViewModel(
             DateTimeOffset? once = null;
             int? days = null;
             var entered = ScheduleValue.Trim();
-            if (Trigger == ScheduleTriggerKind.Interval &&
-                int.TryParse(entered, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) && minutes >= 1)
-                interval = minutes * 60_000L;
+            if (Trigger == ScheduleTriggerKind.Interval)
+                interval = ScheduledIntervalEditorText.ParseMilliseconds(entered);
             if (Trigger == ScheduleTriggerKind.FixedTime && TimeOnly.TryParseExact(entered, ["H:mm", "HH:mm"],
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out var tod))
             {

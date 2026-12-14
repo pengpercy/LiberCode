@@ -13,6 +13,10 @@ public sealed record GitDefaultBranchDelta(string BaseLabel, bool IsDefaultBranc
     public bool HasUpstream => false;
     public int BehindCount => 0;
     public int AheadOfDefaultCount => IsDefaultBranch ? 0 : AheadCount;
+
+    // Retain the actual ref chosen by ResolveConfiguredBaseAsync, never reconstruct
+    // it from a display label or substitute a guessed default for a recorded base.
+    internal (string Local, string Reference)? RecordedTrackingBase { get; init; }
 }
 
 public sealed record GitDiffSummary(int AddedLines, int RemovedLines, IReadOnlyList<GitChangedFile> Files);
@@ -57,7 +61,10 @@ public sealed record GitTrackingBranchStatus(string Label, int? Ahead, int? Behi
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
 public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
-public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle);
+public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle)
+{
+    public string? ThreadId { get; init; }
+}
 public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, string? BlockingThreadTitle = null,
     bool WorkspaceChanged = false, bool LocalChangesWouldBeOverwritten = false)
 {
@@ -65,6 +72,7 @@ public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, 
     public int? StandardErrorByteLength { get; init; }
     public bool UntrackedFilesWouldBeOverwritten { get; init; }
     public bool RemoteBranchCollision { get; init; }
+    public string? SecondBlockingThreadTitle { get; init; }
 }
 
 public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
@@ -112,13 +120,39 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         if (await GetRepositoryRootAsync(directory, ct) is not { } checkout)
             return new(false);
         var busy = readBusy().ToArray();
-        foreach (var thread in busy)
+        async Task<bool> SharesCheckout(string path, CancellationToken token) =>
+            _machine.IsAbsolute(path) && (_machine.SamePath(checkout, path) ||
+                await GetRepositoryRootAsync(path, token) is { } root && _machine.SamePath(checkout, root));
+
+        for (var i = 0; i < busy.Length; i++)
         {
-            if (!_machine.IsAbsolute(thread.WorkingDirectory)) continue;
-            if (_machine.SamePath(checkout, thread.WorkingDirectory) ||
-                await GetRepositoryRootAsync(thread.WorkingDirectory, ct) is { } threadCheckout &&
-                _machine.SamePath(checkout, threadCheckout))
-                return new(false, BlockingThreadTitle: thread.ThreadTitle);
+            var owner = busy[i];
+            if (!await SharesCheckout(owner.WorkingDirectory, ct)) continue;
+            var refusal = new GitBranchSwitchResult(false, BlockingThreadTitle: owner.ThreadTitle);
+            if (remote is not null || beforeSwitch is not null || _machine.IsRemote || string.IsNullOrEmpty(owner.ThreadId))
+                return refusal;
+
+            // A single owner already blocks the switch. Spend only a bounded extra read budget
+            // to name a second owner, not a second folder of the same thread.
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(TimeSpan.FromSeconds(1));
+            var remaining = 16;
+            try
+            {
+                for (var j = i + 1; j < busy.Length && remaining > 0; j++)
+                {
+                    var other = busy[j];
+                    if (string.IsNullOrEmpty(other.ThreadId) || other.ThreadId == owner.ThreadId) continue;
+                    remaining--;
+                    if (!await SharesCheckout(other.WorkingDirectory, budget.Token)) continue;
+                    refusal = refusal with { SecondBlockingThreadTitle = other.ThreadTitle };
+                    break;
+                }
+            }
+            catch (OperationCanceledException) when (budget.IsCancellationRequested && !ct.IsCancellationRequested) { }
+            catch (Exception probeError) when (probeError is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+            ct.ThrowIfCancellationRequested();
+            return stillSelected() && busy.SequenceEqual(readBusy()) ? refusal : new(false, WorkspaceChanged: true);
         }
         // checkout also accepts paths. After a branch disappears from the
         // dropdown, the same string must never restore an edited file.
@@ -235,7 +269,12 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             ["rev-list", "--count", "--end-of-options", baseRef + ".." + current, "--"], ct);
         if (count.ExitCode != 0 || !int.TryParse(count.StdOut.Trim(), System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var ahead)) return null;
-        return new(basis.Label, false, ahead);
+        return new(basis.Label, false, ahead)
+        {
+            RecordedTrackingBase = config is [("t3-merge-base", var local)] && !local.Contains('/') &&
+                recorded?.FullName is { } exact && exact.StartsWith("refs/remotes/", StringComparison.Ordinal)
+                ? (local, exact) : null
+        };
     }
 
     public async Task<GitDiffBaseReference?> GetConfiguredChangesBaseAsync(string directory, CancellationToken token = default)

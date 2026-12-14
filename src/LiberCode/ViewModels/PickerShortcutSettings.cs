@@ -62,7 +62,8 @@ public sealed partial class SettingsViewModel
         {
             store.WriteSettings(ModelPickerShortcuts.LocalBindings
                 .Select(binding => ("keybindings:" + binding.Command, binding.Default))
-                .Prepend((DrawerShortcutKey, "false")));
+                .Prepend((DrawerShortcutKey, "false"))
+                .Prepend((ThreadPanelShortcutKey, "false")));
         }
         catch (DbException)
         {
@@ -74,7 +75,7 @@ public sealed partial class SettingsViewModel
         CancelPickerShortcutFilePreview();
         try
         {
-            BindDrawerShortcuts(store.ReadSetting, store.WriteSetting);
+            BindLocalShortcutSwitches(store.ReadSetting, store.WriteSetting);
             ReloadPickerShortcuts();
             PickerShortcutsChanged?.Invoke();
         }
@@ -90,7 +91,7 @@ public sealed partial class SettingsViewModel
     {
         var generation = ++_pickerBindingGeneration;
         _retryPickerRecording.Clear();
-        BindDrawerShortcuts(read, write);
+        BindLocalShortcutSwitches(read, write);
         _readPickerShortcut = read;
         _pickerShortcutStore = store;
         ReloadPickerShortcuts();
@@ -206,6 +207,9 @@ public sealed partial class SettingsViewModel
         if (LiberCode.Views.WorkspaceShortcutKeys.IsAltGraphText(args)) return null;
         return PickerShortcuts.Resolve(ReadPickerShortcutEvent(args), pickerOpen, terminalFocus, composing);
     }
+
+    internal bool MatchesThreadPanelShortcut(KeyEventArgs args) =>
+        KeybindingMatching.MatchesThreadPanel(ReadPickerShortcutEvent(args), _alternateThreadPanelShortcut, OperatingSystem.IsMacOS());
 
     private static PickerShortcut ReadPickerShortcutEvent(KeyEventArgs args)
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using LiberCode.Contracts;
+using LiberCode.Core.Persistence;
 
 namespace LiberCode.Core.Orchestration;
 
@@ -41,6 +42,23 @@ public sealed partial class ThreadSearchQuery
             if (key.Length <= 32) return key;
             return key[..(char.IsHighSurrogate(key[31]) ? 31 : 32)].TrimEnd();
         }
+    }
+
+    /// <summary>Usage can break a title tie, not create a match or change group quality.</summary>
+    public double? ScorePaletteTitle(string title, DateTimeOffset? activityAt, DateTimeOffset now,
+        PaletteThreadPick? open, bool pinned = false, bool settled = false)
+    {
+        if (PalettePickKey.Length < 3) return null;
+        // The palette has already ranked its integer match tiers. Within a tied
+        // tier a whole title word contributes one unit, not the native sort key.
+        var tier = ScorePaletteTerm(title);
+        if (tier < 8) return null;
+        var quality = tier >= 12 ? 1d : 0.7;
+        var activity = activityAt is { } at ? PaletteThreadPick.Decay(now, at) : 0;
+        var count = open is not null && open.HasOpenScore(now)
+            ? open.Score!.Value * PaletteThreadPick.Decay(now, open.ScoredAt ?? open.At) : 0;
+        var lifecycle = (pinned ? 0.15 : 0) - (settled ? 0.15 : 0);
+        return quality * Math.Min(2.5, 1 + activity + 0.5 * Math.Log2(1 + count) + lifecycle);
     }
 
     public bool IsPaletteWholeName(string text) =>

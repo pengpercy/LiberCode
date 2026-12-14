@@ -12,17 +12,19 @@ public static class VisibleFileContents
     public const int MaximumRanges = 64;
 
     public static IReadOnlyList<FileWordRange> FindWholeWords(string line, string word, out bool truncated) =>
-        FindLiteral(line, word, wholeWord: true, out truncated);
+        FindLiteral(line, word, wholeWord: true, matchCase: false, out truncated);
 
-    internal static IReadOnlyList<FileWordRange> FindLiteral(string line, string word, bool wholeWord, out bool truncated)
+    public static IReadOnlyList<FileWordRange> FindLiteral(
+        string line, string word, bool wholeWord, bool matchCase, out bool truncated)
     {
         truncated = false;
         if (string.IsNullOrWhiteSpace(word) || word.Length > MaximumWordLength) return [];
         List<FileWordRange>? ranges = null;
+        var comparison = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         var offset = 0;
         while (offset <= line.Length - word.Length)
         {
-            var next = line.IndexOf(word, offset, StringComparison.OrdinalIgnoreCase);
+            var next = line.IndexOf(word, offset, comparison);
             if (next < 0) break;
             var end = next + word.Length;
             offset = next + 1;
@@ -72,7 +74,7 @@ public sealed class VisibleFilePattern
     public IReadOnlyList<FileWordRange> Find(string line, out bool truncated, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        if (_regex is null) return VisibleFileContents.FindLiteral(line, _query, wholeWord: false, out truncated);
+        if (_regex is null) return VisibleFileContents.FindLiteral(line, _query, wholeWord: false, matchCase: false, out truncated);
 
         truncated = false;
         List<FileWordRange>? ranges = null;

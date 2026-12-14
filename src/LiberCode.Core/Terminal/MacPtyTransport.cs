@@ -61,7 +61,7 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         _resizePump = PumpSizesAsync();
     }
 
-    public static ProcessStartInfo CreateLoginStartInfo(string workingDirectory)
+    public static ProcessStartInfo CreateLoginStartInfo(string workingDirectory, int cols = 110, int rows = 32)
     {
         // Accept only the path of an executable. The broker receives it as
         // a single filename, never a shell command.
@@ -72,6 +72,14 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
             : InteractivePtySession.IsExecutableUnixShell("/bin/zsh") ? "/bin/zsh" : "/bin/sh");
         var start = new ProcessStartInfo(shell) { WorkingDirectory = workingDirectory };
         start.Environment["SHELL"] = shell;
+        InteractivePtySession.ApplyTerminalDefaults(start, cols, rows);
+
+        // GUI launches via launchd can lack a locale. Give terminal tools UTF-8
+        // text without changing number formatting, collation or a user locale.
+        bool Missing(string key) => !start.Environment.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value);
+        if (Missing("LANG") && Missing("LC_ALL") && Missing("LC_CTYPE"))
+            start.Environment["LC_CTYPE"] = "en_US.UTF-8";
+
         var executableName = Path.GetFileName(shell);
         // The ambient login shell keeps its original startup contract. An
         // override may instead be a wrapper with no shell-style flags.
@@ -227,10 +235,25 @@ internal sealed class MacPtyTransport : ITerminalPtyTransport
         finally { _writer.Release(); }
     }
 
-    private static async Task DiscardDiagnosticsAsync(Stream stream)
+    private readonly TaskCompletionSource<int?> _shell = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task<int?> BrokerShellPid => _shell.Task;
+
+    private async Task DiscardDiagnosticsAsync(Stream stream)
     {
-        try { await stream.CopyToAsync(Stream.Null).ConfigureAwait(false); }
+        try
+        {
+            // Never interpret the PTY data channel as control data. Legacy
+            // brokers may remain silent for their entire lifetime.
+            if (_framed is not null && OperatingSystem.IsLinux())
+            {
+                var stamp = new byte[8];
+                await stream.ReadExactlyAsync(stamp).ConfigureAwait(false);
+                _shell.TrySetResult(LinuxForegroundCommand.ShellPid(stamp));
+            }
+            await stream.CopyToAsync(Stream.Null).ConfigureAwait(false);
+        }
         catch (Exception error) when (error is IOException or ObjectDisposedException) { }
+        finally { _shell.TrySetResult(null); }
     }
 
     private async Task<int?> ObserveExitAsync()

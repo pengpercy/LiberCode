@@ -36,6 +36,15 @@ public sealed partial class MainWindowViewModel
         ProjectWorkspace.PathComparer.Equals(captured.Path, current.Path) &&
         captured.Roots.SequenceEqual(current.Roots, ProjectWorkspace.PathComparer);
 
+    // Both Files copy actions run on the dispatcher. Hold this workspace-local
+    // claim across validation and the entire (non-cancelable) platform write.
+    internal bool TryBeginInspectorCopy()
+    {
+        if (CopyingInspectorContents) return false;
+        CopyingInspectorContents = true;
+        return true;
+    }
+
     internal async Task CopyInspectorContentsAsync(Func<bool> viewIsCurrent, Func<string, Task<bool>> writeClipboard,
         string? selectedSource = null)
     {
@@ -56,7 +65,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
-        CopyingInspectorContents = true;
+        if (!TryBeginInspectorCopy()) return;
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));

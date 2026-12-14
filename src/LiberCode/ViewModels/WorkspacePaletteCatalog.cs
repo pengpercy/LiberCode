@@ -62,11 +62,16 @@ public sealed partial class MainWindowViewModel
             OpenThreadFindAt(query, hit, new ThreadSearchQuery(query).LiteralQuery);
     }
 
-    internal async Task OpenPaletteThreadFromQueryAsync(string id, string query)
+    internal async Task OpenPaletteThreadFromQueryAsync(PalettePickOrigin origin, ThreadSearchQuery? source)
     {
-        if (!await OpenPaletteDestinationAsync(id) || query.Length == 0) return;
+        // Navigation is still by explicit destination. A stale ranking receipt,
+        // however, cannot become a metadata-only write after a pending save.
+        if (!await OpenPaletteDestinationAsync(origin.ThreadId) || source is null ||
+            FindPaletteThread(origin.ThreadId) is not { } current || current.ProjectId != origin.ProjectId ||
+            current.ProjectName != origin.ProjectName || current.Title != origin.Title ||
+            PaletteBranchTerm(current) != origin.Branch) return;
 
-        try { PersistentEngine?.RecordPaletteThreadPick(id, query, DateTimeOffset.UtcNow); }
+        try { PersistentEngine?.RecordPaletteThreadPick(origin, source, DateTimeOffset.UtcNow); }
         catch (System.Data.Common.DbException) { /* Opening the thread does not depend on the optional ranking memory. */ }
     }
 }

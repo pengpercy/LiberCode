@@ -33,6 +33,12 @@ public partial class WorkspaceFlyout : UserControl
             if (args.Property == IsVisibleProperty)
                 UpdateProjectPalette();
         };
+        CloneRepositoryInput.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == TextBox.TextProperty && _projectClone is null &&
+                CloneRepositoryProgress.Text == UiText.T(CloneReviewHint))
+                CloneRepositoryProgress.Text = "";
+        };
         ProjectPathField.PastingFromClipboard += PasteProjectPath;
         ProjectPalette.AddHandler(KeyDownEvent, HandleProjectKeys, RoutingStrategies.Tunnel);
         ProjectFolderList.AddHandler(PointerReleasedEvent, OpenFolderRow, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -137,10 +143,25 @@ public partial class WorkspaceFlyout : UserControl
 
     private void CancelProjectClone(object? sender, RoutedEventArgs args) => _projectClone?.Cancel();
 
+    private const string CloneReviewHint = "请核对 GitHub 地址，再点击克隆。";
+
     private async void SubmitProjectClone(object? sender, RoutedEventArgs args)
     {
         if (_projectClone is not null || Workspace is not { IsAddProjectOpen: true } workspace ||
             !ProjectClone.IsEffectivelyVisible) return;
+        // Show the resolved host before allocating an operation. The next click reads
+        // the current fields afresh, through the ordinary source and destination checks.
+        if (GitProjectClone.ExpandGitHubShorthand(CloneRepositoryInput.Text) is { } url &&
+            url.Length <= CloneRepositoryInput.MaxLength)
+        {
+            CloneRepositoryInput.Text = url;
+            CloneRepositoryInput.CaretIndex = 0;
+            CloneRepositoryError.IsVisible = false;
+            CloneRepositoryProgress.Text = UiText.T(CloneReviewHint);
+            CloneRepositoryInput.Focus();
+            return;
+        }
+
         var session = _projectSession;
         using var owner = new CancellationTokenSource();
         _projectClone = owner;

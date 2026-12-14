@@ -74,8 +74,7 @@ public sealed class InteractivePtySession : IDisposable
             }
             if (customLaunch is null && OperatingSystem.IsMacOS())
             {
-                var nativeStart = MacPtyTransport.CreateLoginStartInfo(WorkingDirectory);
-                ApplyTerminalEnvironment(nativeStart, cols, rows);
+                var nativeStart = MacPtyTransport.CreateLoginStartInfo(WorkingDirectory, cols, rows);
                 _native = MacPtyTransport.Start(nativeStart, cols, rows);
                 Kind = InteractiveTerminalKind.MacPty;
                 Completion = ObserveNativeExitAsync(_native, _cts.Token);
@@ -251,6 +250,13 @@ public sealed class InteractivePtySession : IDisposable
 
     internal static void ApplyTerminalEnvironment(ProcessStartInfo psi, int cols, int rows)
     {
+        ApplyTerminalDefaults(psi, cols, rows);
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LANG")))
+            psi.Environment["LANG"] = "en_US.UTF-8";
+    }
+
+    internal static void ApplyTerminalDefaults(ProcessStartInfo psi, int cols, int rows)
+    {
         AppImageChildEnvironment.StripInherited(psi.Environment, OperatingSystem.IsLinux());
         // This PTY is independent of whichever multiplexer launched the GUI.
         // Keep ordinary user configuration, but do not claim an unrelated session.
@@ -262,8 +268,6 @@ public sealed class InteractivePtySession : IDisposable
         psi.Environment["PROMPT_EOL_MARK"] = "";
         psi.Environment["COLUMNS"] = cols.ToString();
         psi.Environment["LINES"] = rows.ToString();
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LANG")))
-            psi.Environment["LANG"] = "en_US.UTF-8";
     }
 
     public void Resize(int cols, int rows)
@@ -448,6 +452,30 @@ public sealed class InteractivePtySession : IDisposable
         _ = Task.Run(() => WriteBytesAsync(response));
     }
 
+    private long _outputMark;
+
+    public async Task WatchForegroundCommandAsync(Action<string?> changed, CancellationToken token)
+    {
+        if (Kind != InteractiveTerminalKind.LinuxNativePty || _native is not MacPtyTransport local ||
+            local.RunningBrokerPid is not { } broker || Completion.IsCompleted) return;
+        int? shell;
+        try { shell = await local.BrokerShellPid.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false); }
+        catch (TimeoutException) { return; }
+        if (shell is not { } pid || local.RunningBrokerPid != broker || Completion.IsCompleted) return;
+
+        var monitor = new LinuxForegroundCommand(broker, pid);
+        using var ticks = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        while (!Completion.IsCompleted && await ticks.WaitForNextTickAsync(token).ConfigureAwait(false))
+        {
+            if (Completion.IsCompleted || local.RunningBrokerPid != broker) break;
+            monitor.Tick(Interlocked.Read(ref _outputMark), () => monitor.Observe(token), name =>
+            {
+                if (!token.IsCancellationRequested && !Completion.IsCompleted && local.RunningBrokerPid == broker)
+                    changed(name);
+            });
+        }
+    }
+
     private async Task PumpRawStreamAsync(Stream stream, CancellationToken ct)
     {
         var buffer = new byte[4096];
@@ -457,6 +485,7 @@ public sealed class InteractivePtySession : IDisposable
             {
                 var read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
                 if (read <= 0) break;
+                if (Kind == InteractiveTerminalKind.LinuxNativePty) Interlocked.Increment(ref _outputMark);
                 Buffer.Feed(buffer.AsSpan(0, read));
             }
         }

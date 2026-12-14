@@ -111,6 +111,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var providerData = staticPreview
             ? Path.Combine(Path.GetTempPath(), $"libercode-providers-{Environment.ProcessId}")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode");
+        _projectImportDataRoot = providerData;
         _providerSetup = new ProviderSetup(providerData)
         {
             EnableCodexSkillsAppServerReuse = !staticPreview,
@@ -227,9 +228,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         }
         InspectorRecentPullRequests.CollectionChanged += (_, _) =>
         {
-            if (!OnlyPassingOrUnknownChecks) return;
+            if (!HasPullRequestFilter) return;
             OnPropertyChanged(nameof(VisibleInspectorPullRequests));
-            OnPropertyChanged(nameof(NoMatchingCheckRows));
+            OnPropertyChanged(nameof(NoMatchingPullRequests));
         };
         Attachments.CollectionChanged += (_, _) => AdoptComposerDraftMetadataChange();
         InitializePicker();

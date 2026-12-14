@@ -9,14 +9,17 @@ namespace LiberCode.Controls;
 internal static partial class PreviewDialog
 {
     internal static Task<GitInitialCommitPlan?> ConfirmGitInitialCommitAsync(Window owner, GitInitialCommitPlan plan) =>
-        ConfirmGitFileCommitAsync(owner, plan.Branch, plan.Message, plan.Paths, plan.Select, first: true);
+        ConfirmGitFileCommitAsync(owner, plan.Branch, plan.Message, plan.Paths, plan.Select);
 
     internal static Task<GitSelectedCommitPlan?> ConfirmGitSelectedCommitAsync(Window owner, GitSelectedCommitPlan plan) =>
-        ConfirmGitFileCommitAsync(owner, plan.Branch, plan.Message, plan.Paths, plan.Select, first: false);
+        ConfirmGitFileCommitAsync<GitSelectedCommitPlan>(owner, plan.Branch, plan.Message, plan.Paths, plan.Select,
+            static selected => selected.Paths);
 
     private static async Task<TPlan?> ConfirmGitFileCommitAsync<TPlan>(Window owner, string branch, string initialMessage,
-        IReadOnlyList<string> choices, Func<IReadOnlyList<string>, string, TPlan?> select, bool first) where TPlan : class
+        IReadOnlyList<string> choices, Func<IReadOnlyList<string>, string, TPlan?> select,
+        Func<TPlan, IReadOnlyList<string>>? summaryPaths = null) where TPlan : class
     {
+        var first = summaryPaths is null;
         static string L(string cn, string en) => MainWindowViewModel.GitPublicationText(cn, en);
         var dialog = Create(first ? L("首次本地提交", "First Local Commit") : L("仅提交选中文件", "Commit Selected Files"),
             L("仅提交到本地", "Commit Locally"),
@@ -44,12 +47,56 @@ internal static partial class PreviewDialog
         });
         body.Children.Insert(1, details);
         TPlan? selected = null;
-        accept.Click += (_, _) =>
+        string[] CheckedPaths() => choices.Where((_, i) => files[i].IsChecked == true).ToArray();
+        if (summaryPaths is null)
         {
-            var paths = choices.Where((_, i) => files[i].IsChecked == true).ToArray();
-            selected = select(paths, message.Text ?? "");
-            if (selected is not null) dialog.Close(true);
-        };
+            accept.Click += (_, _) =>
+            {
+                selected = select(CheckedPaths(), message.Text ?? "");
+                if (selected is not null) dialog.Close(true);
+            };
+        }
+        else
+        {
+            // Review only the bounded snapshot. Never stage or refresh Git to preview a checkbox change.
+            var heading = new TextBlock { FontWeight = FontWeight.SemiBold };
+            var summary = new TextBlock { Name = "SelectedCommitSummary", TextWrapping = TextWrapping.Wrap };
+            var scroll = new ScrollViewer { Content = summary, MaxHeight = 88 };
+            details.Children.Insert(3, heading);
+            details.Children.Insert(4, scroll);
+            string[] paths = [];
+            string reviewedMessage = "";
+            TPlan? preview = null;
+            void Review(bool selectionChanged)
+            {
+                if (selectionChanged) paths = CheckedPaths();
+                reviewedMessage = message.Text ?? "";
+                var wasValid = preview is not null;
+                preview = select(paths, reviewedMessage);
+                accept.IsEnabled = preview is not null;
+                if (!selectionChanged && wasValid == (preview is not null)) return;
+                heading.Text = preview is not null ? L("本次提交的文件", "Files in this commit") :
+                    paths.Length == 0 ? L("请选择要提交的文件", "Select files to commit") :
+                    L("请输入有效的提交说明", "Enter a valid commit message");
+                summary.Text = preview is null ? "" : string.Join("\n", summaryPaths(preview).Select(DisplayGitValue));
+                scroll.IsVisible = preview is not null;
+                scroll.Offset = default;
+            }
+
+            foreach (var file in files) file.IsCheckedChanged += (_, _) => Review(selectionChanged: true);
+            message.PropertyChanged += (_, change) =>
+            {
+                if (change.Property == TextBox.TextProperty) Review(selectionChanged: false);
+            };
+            Review(selectionChanged: true);
+            accept.Click += (_, _) =>
+            {
+                if (preview is null || reviewedMessage != message.Text ||
+                    !paths.SequenceEqual(CheckedPaths(), StringComparer.Ordinal)) return;
+                selected = preview;
+                dialog.Close(true);
+            };
+        }
         cancel.Click += (_, _) => dialog.Close(false);
         dialog.Opened += (_, _) => cancel.Focus();
         return await dialog.ShowDialog<bool>(owner) ? selected : null;

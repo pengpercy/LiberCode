@@ -227,7 +227,9 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
             using var stop = token.Register(StopOwnedProcess);
             output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
                 ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token, maximumOutputBytes);
-            errors = process.StandardError.ReadToEndAsync(token);
+            errors = maximumOutputBytes is int limit && limit >= 0 && stdoutEncoding == Encoding.Latin1 && IsGit(start.FileName)
+                ? ReadGitErrorAsync(process.StandardError.BaseStream, limit, token)
+                : process.StandardError.ReadToEndAsync(token);
             if (input is not null)
             {
                 await process.StandardInput.WriteAsync(input.AsMemory(), token);
@@ -254,6 +256,8 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         }
         catch
         {
+            // The stdout parser can fail before we await a simultaneous stderr overflow.
+            ObserveFailure(errors);
             GitChildDiagnostics.Publish(operation, GitChildStage.Failed, pid, elapsedMicroseconds: GitElapsedMicroseconds());
             throw;
         }
@@ -293,6 +297,47 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         }
     }
 
+    private static async Task<string> ReadGitErrorAsync(Stream stream, int limit, CancellationToken token) =>
+        (await CollectGitErrorAsync(stream, limit, token).ConfigureAwait(false)).RequireComplete();
+
+    internal readonly record struct GitErrorOutput(string Text, int Limit, long? FirstOverflow)
+    {
+        internal bool Truncated => FirstOverflow.HasValue;
+
+        internal string RequireComplete()
+        {
+            if (FirstOverflow is not { } length) return Text;
+            // Keep the exception type handled by existing snapshot/patch callers.
+            // Neither diagnostics nor the exception expose the discarded text.
+            throw new InvalidDataException(FormattableString.Invariant($"Git output exceeded {Limit} bytes and was truncated."))
+            {
+                Data = { ["OutputLength"] = length }
+            };
+        }
+    }
+
+    // The byte limit is per pipe, before UTF-8 decoding. Keep draining after
+    // overflow so an otherwise finite Git command can reach EOF and exit.
+    internal static async Task<GitErrorOutput> CollectGitErrorAsync(Stream stream, int limit, CancellationToken token)
+    {
+        using var bytes = new MemoryStream();
+        var buffer = new byte[4096];
+        long? overflow = null;
+        while (await stream.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false) is var read && read > 0)
+        {
+            if (overflow.HasValue) continue;
+            var end = bytes.Length + read;
+            if (end > limit) overflow = end;
+            bytes.Write(buffer, 0, Math.Min(read, Math.Max(0, limit - (int)bytes.Length)));
+        }
+        token.ThrowIfCancellationRequested();
+        bytes.Position = 0;
+        // Match StandardError's UTF-8 fallback and BOM handling, including a
+        // replacement character for a multibyte sequence cut by the cap.
+        using var reader = new StreamReader(bytes, Encoding.UTF8);
+        return new(reader.ReadToEnd(), limit, overflow);
+    }
+
     private static async Task<string> ReadEncodedOutputAsync(Stream output, Encoding encoding, CancellationToken token,
         int? maximumOutputBytes)
     {
@@ -324,13 +369,18 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         return RunProcessAsync(start, input, token);
     }
 
+    private static bool IsGit(string executable)
+    {
+        var fileName = Path.GetFileName(executable);
+        return fileName.Equals("git", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("git.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static ProcessStartInfo BuildLocalStartInfo(string directory, string executable, IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string>? environment, bool windows)
     {
         var start = new ProcessStartInfo(executable) { WorkingDirectory = directory };
-        var fileName = Path.GetFileName(executable);
-        var git = fileName.Equals("git", StringComparison.OrdinalIgnoreCase) ||
-            fileName.Equals("git.exe", StringComparison.OrdinalIgnoreCase);
+        var git = IsGit(executable);
         if (git) ClearInheritedGitRepositorySelectors(start.Environment);
         foreach (var arg in args) start.ArgumentList.Add(arg);
         if (environment is not null)

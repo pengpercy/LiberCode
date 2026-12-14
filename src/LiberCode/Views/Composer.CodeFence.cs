@@ -132,6 +132,12 @@ public partial class Composer
         if (!CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
             MessageInput.SelectionStart != MessageInput.SelectionEnd) return false;
         var caret = MessageInput.CaretIndex;
+        if (MarkdownFenceExit.AtTrailingBlankLines(text, caret) is { } exit)
+        {
+            var target = exit.Start + exit.Replacement.Length;
+            ApplyMarkdownEdit(exit.Start, exit.End, exit.Replacement, target, target);
+            return true;
+        }
         if (MarkdownCodeIndentation.NewLine(text, caret, MessageInput.NewLine) is not { } insert) return false;
         ApplyMarkdownEdit(caret, caret, insert, caret + insert.Length, caret + insert.Length);
         return true;

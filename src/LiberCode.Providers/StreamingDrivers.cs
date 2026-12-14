@@ -1171,7 +1171,7 @@ public sealed partial class CodexCliDriver : IStreamingProviderDriver
                     return new ProviderStreamEvent(
                         type == "item.started" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
                         cmd.GetString() ?? "", "shell",
-                        TimelineToolOutput.RetainTail(output), ActivityId: Text(item, "id"), Activity: ActivityKind.Command,
+                        TimelineToolOutput.RetainCommandTail(output), ActivityId: Text(item, "id"), Activity: ActivityKind.Command,
                         ToolFailed: type == "item.completed" && (Text(item, "status") == "failed" ||
                             TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
                 }

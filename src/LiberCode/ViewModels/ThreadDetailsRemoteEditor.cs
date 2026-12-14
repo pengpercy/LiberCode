@@ -17,6 +17,11 @@ public sealed partial class MainWindowViewModel
     {
         if (!IsDetailsRemoteEditor)
         {
+            if (editor == "WebStorm")
+            {
+                if (!CanChooseWebStorm) return;
+                _selectedWebStorm = _webStorm;
+            }
             if (editor != "IntelliJ IDEA") DetailsEditor = editor;
             return;
         }
@@ -29,6 +34,7 @@ public sealed partial class MainWindowViewModel
     {
         OnPropertyChanged(nameof(IsDetailsRemoteEditor));
         OnPropertyChanged(nameof(CanChooseDetailsZed));
+        OnPropertyChanged(nameof(CanChooseWebStorm));
         OnPropertyChanged(nameof(DetailsEditorLabel));
     }
 

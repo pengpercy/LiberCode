@@ -18,6 +18,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(DetailsNewBranchName));
         OnPropertyChanged(nameof(CanCreateDetailsLocalBranch));
         OnPropertyChanged(nameof(DetailsNewBranchLabel));
+        OnPropertyChanged(nameof(CanRenameDetailsLocalBranch));
     }
 
     internal async Task CreateDetailsLocalBranchAsync(string name, Func<bool> ownsFlyout)

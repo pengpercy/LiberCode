@@ -17,6 +17,8 @@ public partial class RightPanelTabs
     private void WireInspectorSourceViewport()
     {
         WireSourceSelection();
+        WirePreviewFind();
+        WireFileReviewCopy();
         InspectorFileViewport.ScrollChanged += (_, change) =>
         {
             // Layout changes while switching files are not a user's saved scroll position.
@@ -41,7 +43,9 @@ public partial class RightPanelTabs
 
     private void ClearActiveSourceViewport()
     {
+        ++_reviewViewGeneration;
         ClearSourceSelection();
+        ClearPreviewFind();
         _sourceViewportFile = null;
         _sourceViewportOwner = null;
         _sourceViewportPending = false;
@@ -53,6 +57,7 @@ public partial class RightPanelTabs
             nameof(MainWindowViewModel.DraftProject) or nameof(MainWindowViewModel.IsFileViewerVisible) or
             nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
             nameof(MainWindowViewModel.IsInspectorTextEditing) or nameof(MainWindowViewModel.InspectorFileLines))) return;
+        if (name == nameof(MainWindowViewModel.InspectorFileLines)) ClearPreviewFind();
         if (CurrentSourceViewport() is not { } current || !ReferenceEquals(_sourceViewportFile, current.File) ||
             !MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key))
             ClearActiveSourceViewport();

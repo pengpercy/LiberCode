@@ -45,15 +45,27 @@ public partial class ThreadDetails : UserControl
             };
         if (BranchDropdownButton.Flyout is { } branchFlyout)
         {
-            branchFlyout.Closed += (_, _) => _branchCreationFlyoutVisit++;
-            branchFlyout.Opened += (_, _) =>
+            CancellationTokenSource? totals = null;
+            branchFlyout.Closed += (_, _) =>
             {
                 _branchCreationFlyoutVisit++;
-                if (DataContext is MainWindowViewModel workspace)
+                totals?.Cancel();
+                if (DataContext is MainWindowViewModel workspace) workspace.DetailsRecordedBranchTotals = "";
+            };
+            branchFlyout.Opened += async (_, _) =>
+            {
+                var visit = ++_branchCreationFlyoutVisit;
+                totals?.Cancel();
+                if (DataContext is not MainWindowViewModel workspace) return;
+                workspace.DetailsBranchSearch = "";
+                using var load = new CancellationTokenSource();
+                totals = load;
+                try
                 {
-                    workspace.DetailsBranchSearch = "";
-                    _ = workspace.RefreshDetailsBranchPickerAsync();
+                    await workspace.LoadDetailsBranchPickerAsync(() => visit == _branchCreationFlyoutVisit &&
+                        branchFlyout.IsOpen && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace), load.Token);
                 }
+                finally { if (ReferenceEquals(totals, load)) totals = null; }
             };
         }
         AttachedToVisualTree += (_, _) =>
@@ -117,6 +129,27 @@ public partial class ThreadDetails : UserControl
                 flyout.IsOpen && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace));
         }
         finally { button.IsEnabled = true; }
+    }
+
+    private async void RenameLocalBranchClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } ||
+            DataContext is not MainWindowViewModel { CanRenameDetailsLocalBranch: true } workspace ||
+            BranchDropdownButton.Flyout is not Flyout { IsOpen: true } flyout ||
+            PublicationOwner() is not { } owner || !BranchDropdownButton.IsEnabled) return;
+        var target = workspace.DetailsBranchSearch;
+        flyout.Hide();
+        BranchDropdownButton.IsEnabled = false;
+        try
+        {
+            await workspace.RenameDetailsLocalBranchAsync(target,
+                (oldName, newName) => PreviewDialog.ConfirmAsync(owner,
+                    MainWindowViewModel.GitPublicationText("重命名当前本地分支？", "Rename the current local branch?"),
+                    MainWindowViewModel.GitPublicationText("重命名", "Rename"), $"{oldName} → {newName}", defaultAccept: false),
+                () => owner.IsVisible && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace) &&
+                    ReferenceEquals(PublicationOwner(), owner));
+        }
+        finally { BranchDropdownButton.IsEnabled = true; }
     }
 
     private void SelectBranchClick(object? sender, RoutedEventArgs args)

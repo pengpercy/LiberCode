@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.ViewModels;
 
@@ -68,12 +69,14 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
     public bool HasLiveHeader => _liveHeader is not null;
     public bool HeaderFailed => _liveHeader?.IsToolFailed == true;
     // The live header is a status and a program name, rather than shell arguments.
-    public string HeaderLabel => _liveHeader switch
+    public string HeaderLabel => HeaderCaption.Text;
+    public ReasoningActivityProjection.Caption HeaderCaption => _liveHeader switch
     {
-        { IsCommand: true } command => command.RowLabel,
-        { IsReasoning: true } thought => BoundLiveThought(thought.Title),
-        { } entry => entry.Title,
-        _ => Label,
+        { IsCommand: true } command => command.RowCaption,
+        { IsReasoning: true, IsExpanded: false } thought =>
+            ReasoningActivityProjection.Decorate(thought.Item.Detail, BoundLiveThought(thought.Title)),
+        { } entry => new(entry.Title),
+        _ => new(Label),
     };
 
     private static string BoundLiveThought(string preview)
@@ -107,6 +110,7 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasLiveHeader));
         OnPropertyChanged(nameof(HeaderFailed));
         OnPropertyChanged(nameof(HeaderLabel));
+        OnPropertyChanged(nameof(HeaderCaption));
         OnPropertyChanged(nameof(RunningProgram));
         OnPropertyChanged(nameof(HasRunningProgram));
         OnPropertyChanged(nameof(HeaderTimestamp));
