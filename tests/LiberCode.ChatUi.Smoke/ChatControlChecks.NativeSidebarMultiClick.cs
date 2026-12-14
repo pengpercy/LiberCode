@@ -29,8 +29,20 @@ internal static partial class ChatControlChecks
             Pump(160);
             var first = Row(a.ThreadId);
             var sawCount = 0;
-            sidebar.AddHandler(InputElement.PointerPressedEvent, (_, press) => sawCount = press.ClickCount,
-                RoutingStrategies.Tunnel, handledEventsToo: true);
+            Button? deliverCountTwoTo = null;
+            sidebar.AddHandler(InputElement.PointerPressedEvent, (_, press) =>
+            {
+                if (deliverCountTwoTo is { } expected && press.Source is Avalonia.Visual source &&
+                    ReferenceEquals(source.FindAncestorOfType<Button>(includeSelf: true), expected))
+                {
+                    // Match the upstream synthetic MouseEvent(detail: 2) while
+                    // retaining real native hit-testing, Button and release routing.
+                    typeof(PointerPressedEventArgs).GetField("<ClickCount>k__BackingField",
+                        BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(press, 2);
+                    deliverCountTwoTo = null;
+                }
+                sawCount = press.ClickCount;
+            }, RoutingStrategies.Tunnel, handledEventsToo: true);
             var request = typeof(MainWindowViewModel).GetField("_threadSelectionRequest",
                 BindingFlags.Instance | BindingFlags.NonPublic)!;
             var p = Center(first, window);
@@ -43,11 +55,16 @@ internal static partial class ChatControlChecks
             Require(sawCount == 2, "the second native press carries the platform click count");
             Require((int)request.GetValue(vm)! == afterFirstClick && vm.ActiveThread?.ThreadId == a.ThreadId,
                 "counted repeat on the current sidebar row does not navigate again");
-            var other = Center(Row(b.ThreadId), window);
+            var otherRow = Row(b.ThreadId);
+            var other = Center(otherRow, window);
             window.MouseMove(other);
+            deliverCountTwoTo = otherRow;
             window.MouseDown(other, MouseButton.Left);
             window.MouseUp(other, MouseButton.Left);
-            WaitFor(() => vm.ActiveThread?.ThreadId == b.ThreadId, "another sidebar row is still immediately selectable");
+            Require(deliverCountTwoTo is null && sawCount == 2,
+                "the actual pointer route delivered a counted press to the other button");
+            WaitFor(() => vm.ActiveThread?.ThreadId == b.ThreadId,
+                "a click with count two on a different native row still selects it");
         }
         finally { window.Close(); }
 

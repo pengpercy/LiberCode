@@ -490,7 +490,7 @@ dc18fb6913715e10	apps/web/src/components/Sidebar.browser.test.tsx	111	partial_ve
 74fd727d781dfce0	apps/web/src/components/Sidebar.browser.test.tsx	161	verified	native-sidebar-numbered-draft	原生侧栏真实未发送草稿在会话上方；按住 Ctrl 显示 Ctrl+1/Ctrl+2，Ctrl+Shift+[、Ctrl+2、Ctrl+1 切换验证，SQLite 稳定草稿 ID 和文本原样保留，不发送。
 a5171d923b209dba	apps/web/src/components/Sidebar.browser.test.tsx	232	gap_confirmed	-	原生无网页终端焦点快捷键触发时的渲染计数路径。
 a3afe3bcc32fb36f	apps/web/src/components/Sidebar.browser.test.tsx	302	partial_verified	native-sidebar-selection-rows	合成原生行仅更新原与新选择，批量打标不开会话；无网页 settled 派发与渲染计数。
-621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	partial_verified	native-sidebar-multi-click	Linux 原生连续鼠标按下实际得到点击计数 2，当前会话不再提交重复导航；另一个会话仍可立即单击切换。未验证带同一计数的跨行事件或 macOS 实机。
+621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	verified	native-sidebar-multi-click	Linux 原生 UI：当前行收到计数 2 时不重复导航；不同原生按钮收到模拟平台计数 2 后仍切换。测试与上游一样模拟事件计数，不声称 macOS 物理双击实测。
 6acab0cfa75f7a66	apps/web/src/components/Sidebar.browser.test.tsx	462	gap_confirmed	-	原生本地更多项目入口不包含网页分页失败重试。
 20e673e2616a183f	apps/web/src/components/Sidebar.browser.test.tsx	564	partial_verified	native-sidebar-row-layout	原生两个固定尺寸行已有回归，未复刻网页布局高度组合。
 750f42d60852500b	apps/web/src/components/Sidebar.browser.test.tsx	979	verified	native-sidebar-subagent-count	原生侧栏通过真实运行中的委派事件验证独立子项计数更新、独立运行不显示计数，以及窄侧栏可访问呈现。
