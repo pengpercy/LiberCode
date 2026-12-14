@@ -234,30 +234,12 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private enum ReviewTier { Source, Test, Generated }
-
-    private static ReviewTier TierOf(DiffFileGroupViewModel row)
-    {
-        // Snapshot output ranks with generated files, even though the hide-tests
-        // filter also treats it as mock data. "src/dist.ts" is not a dist directory.
-        if (row.ChangeKind == ChangedFileKind.Generated || row.RelativePath.EndsWith(".snap", StringComparison.Ordinal))
-            return ReviewTier.Generated;
-        var path = row.RelativePath.AsSpan();
-        int slash;
-        while ((slash = path.IndexOf('/')) >= 0)
-        {
-            if (path[..slash] is "dist" or "build" or "vendor" or "__snapshots__") return ReviewTier.Generated;
-            path = path[(slash + 1)..];
-        }
-        return IsDiffTestFile(row) ? ReviewTier.Test : ReviewTier.Source;
-    }
-
     private void RefreshReviewOrder(HashSet<DiffFileGroupViewModel>? keep = null)
     {
         if (_reviewDiffFiles is null) return;
         // Stable ordering preserves e.g. distinct delete/add entries under the same path.
         IReadOnlyList<DiffFileGroupViewModel> rows = SourceFirstDiff
-            ? InspectorDiffFiles.OrderBy(TierOf).ThenBy(row => row.RelativePath, StringComparer.Ordinal).ToArray()
+            ? DiffSourceOrder.Order(InspectorDiffFiles, static row => row.ReviewEntry, static row => row.ChangeKind)
             : InspectorDiffFiles;
         var ordered = DiffReviewOrder.GroupByDirectory(rows, static row => row.RelativePath);
         MoveDiffRows(_reviewDiffFiles, ordered, keep ?? InspectorDiffFiles.ToHashSet());
@@ -283,6 +265,7 @@ public sealed partial class MainWindowViewModel
     {
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
             row.LineCountsUnavailable != entry.LineCountsUnavailable ||
+            row.ReviewEntry.OmitsDisplayedLines != entry.OmitsDisplayedLines || row.ReviewEntry.IsGitLink != entry.IsGitLink ||
             row.IsNowExecutable != entry.IsNowExecutable || row.BaselineObject != baselineObject ||
             !ProjectWorkspace.PathComparer.Equals(row.FullVersionPath, versionPath) ||
             !ProjectWorkspace.PathComparer.Equals(row.CheckoutRoot, checkoutRoot) ||

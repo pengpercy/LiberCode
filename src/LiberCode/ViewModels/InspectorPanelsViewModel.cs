@@ -35,7 +35,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public bool ShowsFullVersions => FullVersions is not null;
     [ObservableProperty] private bool _isReadingFullVersions;
     [ObservableProperty] private bool _isFullVersionSourceStale;
-    internal IReadOnlyList<GitFileDiffLine> ReviewSourceRows { get; }
+    internal GitFileDiffEntry ReviewEntry { get; }
+    internal IReadOnlyList<GitFileDiffLine> ReviewSourceRows => ReviewEntry.Lines;
     internal bool CanVerifyFullVersionSource { get; }
 
     internal bool PathIsWorkingDirectoryRelative { get; }
@@ -99,7 +100,7 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         LineCountsUnavailable = entry.LineCountsUnavailable;
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
-        ReviewSourceRows = entry.Lines;
+        ReviewEntry = entry;
         CanVerifyFullVersionSource = entry.Status == "M" && !entry.IsBinary &&
             entry.AddedLines + entry.RemovedLines > 0 &&
             entry.Lines.Count(line => line.Marker == "+") == entry.AddedLines &&
