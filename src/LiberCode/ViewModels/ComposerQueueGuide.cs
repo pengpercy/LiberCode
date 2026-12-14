@@ -154,6 +154,8 @@ public sealed partial class MainWindowViewModel
                 try { settled = store.FinishComposerPromptGuide(expected, accepted ? turn : null); }
                 catch (DbException) { settled = false; }
             }
+            if (settled && outcome == NativeSteerOutcome.Rejected && OwnsRow())
+                AttachmentFeedback = UiText.T("智能体拒绝了本次引导，草稿已保留。");
             if (queue.IndexOf(prompt) is var index && index >= 0 && ReferenceEquals(queue[index], prompt))
             {
                 if (settled && accepted) queue.RemoveAt(index);

@@ -180,6 +180,24 @@ internal static partial class ChatControlChecks
                 queue.Count == 0 && store.ReadComposerQueue().Count == 0 && store.ReadComposerDraft(thread.ThreadId) == uncertain.Text &&
                 seen.Count == 3, "the empty composer can retrieve the uncertain message without sending it");
 
+            Enqueue("The provider declines this follow-up", 6);
+            var rejected = queue.Single();
+            vmType.GetMethod("NotifyQueue", hidden)!.Invoke(workspace, []);
+            receipt = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            Pump(100);
+            Click(window, ActionFor(rejected, "QueueSendNowButton"), 100);
+            WaitFor(() => seen.Count == 4 && seen.Last() == rejected.Text && store.ReadComposerQueue().Single().Claimed,
+                "the exact queued message reaches the native provider before a rejection");
+            receipt.SetResult(new(null, Rejected: true));
+            WaitFor(() => queue.Single() == rejected && !store.ReadComposerQueue().Single().Claimed && workspace.CanSteer,
+                "a definite rejection releases the exact persisted row safely");
+            Require(ordinary.Text == uncertain.Text && workspace.ComposerText == uncertain.Text,
+                "a rejected queue send never changes the independent composer");
+            var notice = editor.FindControl<TextBlock>("AttachmentFeedbackLabel")!;
+            Require(notice.IsEffectivelyVisible && notice.Text is
+                "智能体拒绝了本次引导，草稿已保留。" or "The assistant declined this guidance. Your draft was kept.",
+                "the native composer visibly reports a rejected queued follow-up");
+
             Button ActionFor(QueuedPrompt row, string name) => editor.GetVisualDescendants().OfType<Button>()
                 .Single(x => x.Name == name && x.IsEffectivelyVisible && ReferenceEquals(x.DataContext, row));
             void FireEnter(RawInputModifiers keys)
