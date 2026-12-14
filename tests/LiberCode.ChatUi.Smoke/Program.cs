@@ -1212,6 +1212,11 @@ if (only == "native-composer-ordered-tab")
     ChatControlChecks.NativeComposerOrderedTab();
     return 0;
 }
+if (only == "native-composer-selection-marks")
+{
+    ChatControlChecks.NativeComposerSelectionMarks();
+    return 0;
+}
 if (only == "native-composer-inline-emphasis")
 {
     ChatControlChecks.NativeComposerInlineEmphasis();
