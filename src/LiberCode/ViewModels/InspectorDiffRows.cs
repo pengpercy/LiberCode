@@ -15,13 +15,15 @@ public sealed partial class MainWindowViewModel
     private DiffDisclosureScope? _diffProjectionScope;
 
     internal bool OwnsDiffLineCopy(DiffFileGroupViewModel file, DiffLine line) =>
+        OwnsDiffContent(file) && file.DisplayRows.Any(item => ReferenceEquals(item, line));
+
+    private bool OwnsDiffContent(DiffFileGroupViewModel file) =>
         DiffEntryStillCurrent() && !IsDiffLoading && !IsImportedPreview && !IsOrchestrationClosing &&
         _diffProjectionScope is { } scope && ComposerContextId == scope.Conversation &&
         ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
         (ActiveThread is not { } thread || !_archivedThreads.Contains(thread.ThreadId) &&
             _delegations.FindByChild(thread.ThreadId) is null) &&
-        file.IsShown && file.IsExpanded && InspectorDiffFiles.Contains(file) &&
-        file.DisplayLines.Any(item => ReferenceEquals(item, line));
+        file.IsShown && file.IsExpanded && InspectorDiffFiles.Contains(file);
 
     // Only projected untracked rows can sleep here; they cannot be acted on
     // until a definitive same-scope scan puts them back in the visible list.
@@ -68,22 +70,29 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private async Task ToggleDiffFileVersionsAsync(DiffFileGroupViewModel? row)
+    private Task ToggleDiffFileVersionsAsync(DiffFileGroupViewModel? row) => ReadDiffSourceAsync(row, null, null);
+
+    internal Task ExpandDiffContextAsync(DiffFileGroupViewModel row, DiffContextOffer offer, Func<bool> mounted) =>
+        ReadDiffSourceAsync(row, offer, mounted);
+
+    private async Task ReadDiffSourceAsync(DiffFileGroupViewModel? row, DiffContextOffer? offer, Func<bool>? mounted)
     {
         if (row is not { OffersFullVersions: true, CheckoutRoot: { } checkout, BaselineObject: { } baseline, FullVersionPath: { } file } ||
             !row.IsExpanded || row.IsReadingFullVersions || _diffProjectionScope is not { } scope) return;
         var request = _diffRowsRequest;
         bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest && _diffProjectionScope == scope &&
             ComposerContextId == scope.Conversation && ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
-            InspectorDiffFiles.Contains(row) && row.IsExpanded;
+            InspectorDiffFiles.Contains(row) && row.IsExpanded &&
+            (offer is null || OwnsDiffContent(row) && row.OffersContext(offer) && mounted?.Invoke() == true);
         if (!StillCurrent()) return;
-        if (row.FullVersions is not null)
+        if (offer is null && row.FullVersions is not null)
         {
             row.FullVersions = null;
             return;
         }
 
         row.IsFullVersionSourceStale = false;
+        row.IsDiffSourceUnavailable = false;
         row.IsReadingFullVersions = true;
         try
         {
@@ -99,18 +108,35 @@ public sealed partial class MainWindowViewModel
                 file, timeout.Token, sides);
             if (StillCurrent())
             {
-                if (versions is null) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+                if (versions is null) RejectRead(stale: false);
+                else if (offer is not null)
+                {
+                    if (offer.Gap.Read(row.ReviewEntry, versions) is { } context)
+                        row.RevealContext(offer, context);
+                    else RejectRead(stale: true);
+                }
                 else if (row.CanVerifyFullVersionSource && !GitDiffFullSourceIdentity.Matches(versions, row.ReviewSourceRows,
                              row.RemovedLines, row.AddedLines))
-                    row.IsFullVersionSourceStale = true;
+                    RejectRead(stale: true);
                 else row.FullVersions = versions;
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
         {
-            if (StillCurrent()) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+            if (StillCurrent()) RejectRead(stale: false);
         }
         finally { row.IsReadingFullVersions = false; }
+
+        void RejectRead(bool stale)
+        {
+            // Losing access is not proof of an edit, but neither case can keep earlier
+            // context or full panes alive on the same owner.
+            row.ResetDiffContext();
+            row.FullVersions = null;
+            row.IsFullVersionSourceStale = stale;
+            row.IsDiffSourceUnavailable = !stale;
+            if (!stale) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+        }
     }
 
     private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
@@ -171,6 +197,7 @@ public sealed partial class MainWindowViewModel
                 : !incomplete && _dormantDiffRows.Remove(key, out var dormant) ? dormant : null;
             if (previous is not null)
             {
+                previous.ResetDiffContext();
                 previous.FullVersions = null;
                 previous.IsFullVersionSourceStale = false;
             }

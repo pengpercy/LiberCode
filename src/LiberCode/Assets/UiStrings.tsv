@@ -2070,6 +2070,7 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 复制内容	Copy contents
 已复制文件内容。	File contents copied.
 …[另有 {0:N0} 个字符]	…[{0:N0} more characters]
+展开 {0} 行未更改的代码	Expand {0} unchanged lines
 复制整行	Copy full line
 本行超过 1 MiB，未复制	Line exceeds 1 MiB. Not copied.
 已复制整行	Line copied

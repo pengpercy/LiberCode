@@ -19,6 +19,33 @@ namespace LiberCode.Views;
 
 public partial class RightPanelTabs : UserControl
 {
+    private void KeepDiffSelection(object? sender, FocusChangingEventArgs args)
+    {
+        // Pointer refresh and inline expansion need not steal the user's native selection.
+        // Keyboard navigation is unaffected; disappearing lines release focus naturally.
+        if (args.NavigationMethod == NavigationMethod.Pointer && ReferenceEquals(sender, args.NewFocusedElement) &&
+            args.OldFocusedElement is SelectableTextBlock { CanCopy: true, DataContext: DiffLine } text &&
+            InspectorDiffScroll.IsVisualAncestorOf(text))
+            args.TryCancel();
+    }
+
+    private async void ExpandDiffContextClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: DiffContextOffer offer, IsEffectivelyEnabled: true } button ||
+            _workspace is not { } owner || button.GetVisualAncestors().OfType<StackPanel>()
+                .FirstOrDefault(parent => parent.Name == "DiffChangeFileRow")?.DataContext is not DiffFileGroupViewModel file)
+            return;
+
+        bool Mounted() => ReferenceEquals(owner, _workspace) && button.IsEffectivelyVisible &&
+            ReferenceEquals(button.DataContext, offer) && this.IsVisualAncestorOf(button) &&
+            TopLevel.GetTopLevel(button) is Window;
+        if (!Mounted() || file.IsReadingFullVersions) return;
+        args.Handled = true;
+        button.IsEnabled = false;
+        try { await owner.ExpandDiffContextAsync(file, offer, Mounted); }
+        finally { button.IsEnabled = true; }
+    }
+
     private MainWindowViewModel? _workspace;
     private bool _fileTreeSearchEscapeHeld;
     private (ToggleButton Toggle, StackPanel Host, MarkdownBody Body)? _gitLabDescription;

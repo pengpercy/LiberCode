@@ -224,7 +224,7 @@
                             </Button>
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '刷新改动'}" AutomationProperties.Name="{local:UiString '刷新改动'}"
-                                    Command="{Binding RefreshDiffFilesCommand}">
+                                    GettingFocus="KeepDiffSelection" Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
                             <ToggleButton x:Name="SourceFirstDiffToggle" Classes="ghost tool" Width="26" Height="26"
@@ -430,6 +430,9 @@
                                         <TextBlock x:Name="DiffFullSourceStaleNotice" Classes="muted" TextWrapping="Wrap"
                                                    IsVisible="{Binding IsFullVersionSourceStale}" AutomationProperties.LiveSetting="Polite"
                                                    Text="{local:UiString '文件在差异加载后已变更。请刷新改动。'}" />
+                                        <TextBlock x:Name="DiffSourceUnavailableNotice" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding IsDiffSourceUnavailable}" AutomationProperties.LiveSetting="Polite"
+                                                   Text="{local:UiString '无法读取当前项目文件'}" />
                                         <Grid IsVisible="{Binding ShowsFullVersions}" ColumnDefinitions="*,*" ColumnSpacing="8">
                                             <StackPanel Spacing="4">
                                                 <TextBlock Classes="muted" Text="{local:UiString '基准版本'}" />
@@ -449,20 +452,27 @@
                                                Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding DisplayLines}" IsVisible="{Binding IsExpanded}">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
-                                            <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21" Loaded="InitializeDiffLine">
-                                                <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
-                                                <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
-                                                <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
-                                                <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
-                                                <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
-                                                           AutomationProperties.Name="{Binding ReviewNumber}"
-                                                           HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
-                                                                     TextWrapping="Wrap" Margin="4,2,10,2" />
-                                            </Grid>
-                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    <ItemsControl ItemsSource="{Binding DisplayRows}" IsVisible="{Binding IsExpanded}">
+                                        <ItemsControl.DataTemplates>
+                                            <DataTemplate x:DataType="vm:DiffContextOffer" DataType="vm:DiffContextOffer">
+                                                <Button x:Name="ExpandDiffContextButton" Classes="ghost" HorizontalAlignment="Stretch"
+                                                        Margin="4,1" Padding="12,3" FontSize="11.5" Content="{Binding Label}"
+                                                        GettingFocus="KeepDiffSelection" Click="ExpandDiffContextClick" />
+                                            </DataTemplate>
+                                            <DataTemplate x:DataType="vm:DiffLine" DataType="vm:DiffLine">
+                                                <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21" Loaded="InitializeDiffLine">
+                                                    <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
+                                                    <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
+                                                    <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
+                                                    <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
+                                                    <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
+                                                               AutomationProperties.Name="{Binding ReviewNumber}"
+                                                               HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                    <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
+                                                                         TextWrapping="Wrap" Margin="4,2,10,2" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.DataTemplates>
                                     </ItemsControl>
                                 </StackPanel>
                             </DataTemplate></ItemsControl.ItemTemplate>
