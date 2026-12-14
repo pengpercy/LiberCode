@@ -1564,6 +1564,11 @@ if (only == "native-composer-dictation-caret")
     ChatControlChecks.NativeComposerDictationCaret();
     return 0;
 }
+if (only == "native-composer-dictation-insertion")
+{
+    ChatControlChecks.NativeComposerDictationInsertion();
+    return 0;
+}
 if (only == "native-composer-dictation-retry")
 {
     ChatControlChecks.NativeComposerDictationRetry();

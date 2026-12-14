@@ -32,6 +32,53 @@ public static class ComposerTranscriptSpacing
         return draft + " " + transcript;
     }
 
+
+    /// <summary>Insert recognized text into an unchanged draft at its original UTF-16 caret.</summary>
+    public static bool TryInsert(string draft, int caret, string transcript, string locale, out string result)
+    {
+        result = draft;
+        if ((uint)caret > (uint)draft.Length ||
+            caret > 0 && caret < draft.Length && char.IsHighSurrogate(draft[caret - 1]) && char.IsLowSurrogate(draft[caret]))
+            return false;
+
+        transcript = transcript.Trim();
+        if (transcript.Length == 0) return false;
+        var separator = locale.AsSpan().IndexOfAny('-', '_');
+        var language = (separator < 0 ? locale : locale[..separator]).ToLowerInvariant();
+        if (language == "auto" && caret == draft.Length)
+        {
+            result = Append(draft, transcript);
+            return true;
+        }
+
+        var left = draft.AsSpan(0, caret);
+        var right = draft.AsSpan(caret);
+        var before = false;
+        var after = false;
+        if (language is not ("ja" or "zh" or "cmn" or "yue" or "th" or "lo" or "km" or "my"))
+        {
+            var auto = language == "auto";
+            before = (right.IsEmpty || char.IsWhiteSpace(right[0])) &&
+                (!auto || StartsWord(transcript)) &&
+                Rune.DecodeLastFromUtf16(left, out var edge, out _) == OperationStatus.Done &&
+                (IsWord(edge) && (!auto || !IsHanOrKana(edge)) || edge.Value is '.' or '!' or '?' or ',' or ':' or ';' or ')' or ']' or '}' or '\'' or '"');
+            after = (left.IsEmpty || char.IsWhiteSpace(left[^1])) &&
+                (!auto || Rune.DecodeLastFromUtf16(transcript, out var last, out _) == OperationStatus.Done &&
+                    IsWord(last) && !IsHanOrKana(last)) &&
+                Rune.DecodeFromUtf16(right, out var first, out _) == OperationStatus.Done &&
+                (IsWord(first) && (!auto || !IsHanOrKana(first)) || first.Value is '(' or '[' or '{' or '\'' or '"');
+        }
+        var insertion = (before ? " " : "") + transcript + (after ? " " : "");
+        result = draft.Insert(caret, insertion);
+        return true;
+    }
+
+    private static bool StartsWord(ReadOnlySpan<char> text) =>
+        Rune.DecodeFromUtf16(text, out var first, out _) == OperationStatus.Done && IsWord(first) && !IsHanOrKana(first);
+
+    private static bool IsWord(Rune value) => Rune.IsLetterOrDigit(value) || Rune.GetUnicodeCategory(value) is
+        UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+
     // Auto-language Chinese/Japanese boundaries are spaceless. This narrow
     // display rule doesn't change explicit spacing (including Korean words).
     private static bool IsHanOrKana(Rune value) => value.Value is

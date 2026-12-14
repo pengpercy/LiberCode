@@ -1906,6 +1906,7 @@ Muse 未确认本轮消息，未自动重发。	Muse did not confirm this turn. 
 屏幕截图权限未授权。	Screen capture permission was denied.
 没有检测到可转写的声音。	No audible input to transcribe.
 本机录音或转写失败。	Local recording or transcription failed.
+草稿在听写期间已更改，转录未插入。请重新录音。	The draft changed during dictation. The transcript was not inserted. Please record again.
 未能截取所选区域。	Could not capture the selected area.
 此平台暂不支持本机语音输入。	Local dictation is not available on this platform.
 查找本机端口	Find local ports

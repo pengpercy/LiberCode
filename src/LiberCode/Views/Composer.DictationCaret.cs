@@ -10,7 +10,7 @@ namespace LiberCode.Views;
 public partial class Composer
 {
     private sealed record DictationCaret(Window Window, MainWindowViewModel Workspace, string Context,
-        long Visit, long Edit, int Position)
+        long Visit, long Edit, int Position, MainWindowViewModel.ComposerVoiceAnchor? VoiceAnchor)
     {
         internal bool Started { get; set; }
     }
@@ -29,7 +29,8 @@ public partial class Composer
                 DataContext is not MainWindowViewModel { IsComposerMediaActive: false, ComposerContextId: { } context } vm ||
                 !CanReturnFromDictation(vm) || vm.ComposerText != (MessageInput.Text ?? "")) return;
             ReleaseDictationCaret();
-            _dictationCaret = new(window, vm, context, vm.ComposerDraftVisit, _structuredEditRevision, MessageInput.CaretIndex);
+            _dictationCaret = new(window, vm, context, vm.ComposerDraftVisit, _structuredEditRevision,
+                MessageInput.CaretIndex, vm.OfferComposerVoiceCaret(MessageInput.CaretIndex));
             window.Deactivated += DictationWindowDeactivated;
             vm.PropertyChanged += DictationSessionChanged;
         };
@@ -57,6 +58,7 @@ public partial class Composer
     {
         if (_dictationCaret is not { } saved) return;
         _dictationCaret = null;
+        saved.Workspace.ReleaseComposerVoiceCaret(saved.VoiceAnchor);
         saved.Window.Deactivated -= DictationWindowDeactivated;
         saved.Workspace.PropertyChanged -= DictationSessionChanged;
     }
