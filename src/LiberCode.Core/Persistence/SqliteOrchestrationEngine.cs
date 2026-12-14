@@ -337,6 +337,8 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         }
         cmd.CommandText = LocalIssueLinkSchema;
         cmd.ExecuteNonQuery();
+        cmd.CommandText = SidebarSnoozeClaimSchema;
+        cmd.ExecuteNonQuery();
         cmd.CommandText = SidebarArchiveIdentitySchema;
         cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('composer_drafts') WHERE name = 'reply_turn_id';";

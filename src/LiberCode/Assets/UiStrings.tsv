@@ -159,6 +159,11 @@ Esc 关闭	Esc to close
 定时任务	Scheduled tasks
 已收尾	Settled
 已暂缓	Snoozed
+无法更新暂缓时间，请重试。	Could not update snooze times. Please try again.
+已暂缓 1 个会话	Snoozed 1 conversation
+已暂缓 {0} 个会话	Snoozed {0} conversations
+撤销暂缓	Undo snooze
+关闭暂缓提示	Dismiss snooze notice
 撤销收尾	Un-settle
 显示所有项目	Show all projects
 检查更新	Check for updates

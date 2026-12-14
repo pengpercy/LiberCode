@@ -816,6 +816,18 @@ public partial class WorkspaceSidebar : UserControl
         var batch = workspace.SelectedThreads.ToArray();
         if (batch.Length > 1 && batch.Any(item => item.ThreadId == thread.ThreadId))
         {
+            if (workspace.CaptureBulkSnooze(batch) is { } apply)
+            {
+                var snooze = Add(menu, "暂缓");
+                Add(snooze, "30 分钟", () => Schedule(DateTimeOffset.Now.AddMinutes(30)));
+                Add(snooze, "1 小时", () => Schedule(DateTimeOffset.Now.AddHours(1)));
+                Add(snooze, "明天", () => Schedule(DateTimeOffset.Now.Date.AddDays(1).AddHours(9)));
+                void Schedule(DateTimeOffset until)
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, row)) apply(until);
+                }
+            }
             Add(menu, "收尾", () => { foreach (var item in batch) workspace.SetSettled(item, true); });
             Add(menu, "撤销收尾", () => { foreach (var item in batch) workspace.SetSettled(item, false); });
             Add(menu, "归档", () => ConfirmArchive(batch), batch.All(item => !MainWindowViewModel.IsRunning(item)));
