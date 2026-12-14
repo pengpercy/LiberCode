@@ -622,6 +622,11 @@ if (only == "native-side-reply-keys")
     ChatControlChecks.NativeSideReplyKeys();
     return 0;
 }
+if (only == "native-side-model-picker")
+{
+    ChatControlChecks.NativeSideModelPicker();
+    return 0;
+}
 if (only == "native-side-chat-inheritance")
 {
     ChatControlChecks.SideChatInheritance();

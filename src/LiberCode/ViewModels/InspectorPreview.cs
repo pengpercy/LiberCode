@@ -29,7 +29,7 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<InlineFileReference> OpenFiles { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta),
+    [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta), nameof(SideModelTriggerLabel),
         nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread), nameof(HasSideApproval), nameof(SideApproval), nameof(HasSideAgentParent),
         nameof(SideConversationStatus), nameof(SideConversationStatusDriver), nameof(IsSideReplyAvailable))]
     private ThreadRecord? _sideThread;

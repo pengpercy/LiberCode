@@ -66,10 +66,11 @@ public partial class RightPanelTabs : UserControl
         {
             if (args.Key == Key.Escape) _fileTreeSearchEscapeHeld = false;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        DetachedFromVisualTree += (_, _) => ClearGitLabDescription();
+        DetachedFromVisualTree += (_, _) => { ClearGitLabDescription(); CloseSideModelFlyout(); };
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            CloseSideModelFlyout();
             ClearGitLabDescription();
             CancelInspectorTerminalFocus();
             if (_workspace is not null)
@@ -208,6 +209,11 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainWindowViewModel.SideThread) or nameof(MainWindowViewModel.ActiveThread)
+            or nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen)
+            or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsOverlayOpen)
+            or nameof(MainWindowViewModel.IsModelPickerOpen))
+            CloseSideModelFlyout();
         if (args.PropertyName == nameof(MainWindowViewModel.DeferredDiffPath))
             InspectorDiffScroll.InvalidateArrange();
 

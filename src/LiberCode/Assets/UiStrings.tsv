@@ -75,6 +75,10 @@
 自动接受编辑	Auto-accept edits
 需审批	Ask for approval
 侧聊	Side chat
+侧聊模型	Side chat model
+侧聊模型和推理强度	Side chat model and reasoning
+暂时无法更改此侧聊的模型。	This side chat's model cannot be changed right now.
+侧聊已变更，未保存模型选择。	The side chat changed. Its model choice was not saved.
 刷新预览	Refresh preview
 发送侧聊回复	Send side reply
 回复侧聊…	Reply in side chat…
