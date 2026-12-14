@@ -18,6 +18,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     private (int Offset, int Length)[]? _findSpans;
     private List<(int Offset, string Label)>? _inlineLabels;
     private int? _dragStart;
+    internal bool IsSelectingText => _dragStart is not null;
     private MenuItem? _copyMenuItem;
     private MenuItem? _refillPromptMenuItem;
     private Separator? _refillPromptSeparator;

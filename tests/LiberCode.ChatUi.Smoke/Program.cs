@@ -29,6 +29,11 @@ if (only == "native-hosted-thread")
     ChatControlChecks.NativeHostedThread();
     return 0;
 }
+if (only == "native-streaming-selection")
+{
+    ChatControlChecks.NativeStreamingSelection();
+    return 0;
+}
 if (only == "native-list-code-selection")
 {
     await ChatControlChecks.NativeListCodeSelection();

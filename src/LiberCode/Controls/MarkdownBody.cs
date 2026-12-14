@@ -323,6 +323,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedTurn = turn;
             return;
         }
+        var held = CaptureLiveSelection();
         var reuse = _canReusePrefix;
         _renderedModelProviders = ModelProviders;
         _canReusePrefix = true;
@@ -330,10 +331,11 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedTurn = turn;
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
-        Content = Render(source, files, reusePrefix: reuse);
+        Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+        if (held is not null) RestoreLiveSelection(held);
     }
 
-    private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix)
+    private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix, bool retainPanel)
     {
         // Preserve settled native controls, but reconsider boundaries affected
         // by the mutable final line or a parser's one-line lookahead.
@@ -376,7 +378,7 @@ public sealed partial class MarkdownBody : ContentControl
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
-        var body = append ? _renderedBody! : new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
+        var body = append || retainPanel ? _renderedBody! : new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
         if (!append) DisposeOwnedBitmaps();
         while (body.Children.Count > keep) body.Children.RemoveAt(body.Children.Count - 1);
         _findBlocks.RemoveRange(findCount, _findBlocks.Count - findCount);
