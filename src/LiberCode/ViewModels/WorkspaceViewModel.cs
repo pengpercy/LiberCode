@@ -829,11 +829,12 @@ public sealed partial class MainWindowViewModel
 
     internal Task<bool> SelectSidebarThread(ThreadRow row) => SelectThreadAfterDraftAsync(row.Thread, fromSidebar: true);
 
-    private Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar)
+    private Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar, Func<bool>? stillAvailable = null)
     {
         if (thread is null) return Task.FromResult(false);
         return SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == thread.ThreadId, () =>
         {
+            if (stillAvailable is not null && !stillAvailable()) return false;
             SelectThread(thread, fromSidebar, explicitEntry: true);
             RememberLocalStartProject(CurrentProject);
             return true;

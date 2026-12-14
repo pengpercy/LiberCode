@@ -50,6 +50,13 @@ public sealed partial class FindTextBlock
                 if (TranscriptMarkdown.TryReadInlineCode(source, i, out _, out var codeEnd)) { i = codeEnd; continue; }
                 if (!ChatWebUrls.TryReadBare(source, i, out var end, out var uri)) { i++; continue; }
 
+                // Authored messages and steers have no bound assistant turn.
+                // Keep hosted thread references selectable, never external links.
+                if (source.AsSpan(i).StartsWith(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal))
+                {
+                    i = end;
+                    continue;
+                }
                 if (i > plain)
                 {
                     inlines.Add(new Run(source[plain..i]));

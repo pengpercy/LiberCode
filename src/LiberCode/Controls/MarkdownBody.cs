@@ -308,7 +308,8 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
             _renderedStreamingReply == IsStreamingReply && (!IsStreamingReply || ReferenceEquals(_renderedTurn, turn)) &&
             (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
-                !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal)))
+                !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal) &&
+                !source.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal)))
         {
             _canReusePrefix = true;
             return;
@@ -386,7 +387,9 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedFiles = files;
 
         _renderedLineCount = lines.Length;
-        var threadLiteralLines = OpenChatLinksExternally && Turn is not null && maskedSource.Contains("t3-thread://", StringComparison.Ordinal)
+        var threadLiteralLines = OpenChatLinksExternally && Turn is not null &&
+            (maskedSource.Contains("t3-thread://", StringComparison.Ordinal) ||
+             maskedSource.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal))
             ? NativeThreadLinks.LiteralLines(lines) : null;
         for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
@@ -918,6 +921,10 @@ public sealed partial class MarkdownBody : ContentControl
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
         if (isProse) block.Classes.Add("markdownProse");
         _findBlocks.Add(block);
+        // In an unbound or non-prose chat block a hosted thread URL must stay text;
+        // never hand it off to the system browser just because its owner is missing.
+        var readThreads = threadLiteralLines is not null ||
+            OpenChatLinksExternally && text.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal);
         var plain = new System.Text.StringBuilder();
         var offset = 0;
         for (var index = 0; index < text.Length;)
@@ -926,7 +933,7 @@ public sealed partial class MarkdownBody : ContentControl
             Inline? inline = null;
             string? inlineLabel = null;
             int? textLength = null;
-            if (!inert && threadLiteralLines is not null &&
+            if (!inert && readThreads &&
                 TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
             {
                 // A transcript reference is never delegated to URL/file navigation.

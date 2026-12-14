@@ -12,6 +12,13 @@ public sealed partial class MainWindowViewModel
             ActiveThread is not { } owner || !ActiveTurns.Contains(source) || !IsAvailableLocalThread(owner))
             return null;
 
+        // ActiveTurns can still refer to a removed conversation while the
+        // workspace projection updates. Recheck its loaded identity each time.
+        if (link.Hosted && (Threads.FirstOrDefault(row => row.ThreadId == owner.ThreadId) is not { } loaded ||
+            loaded.ProjectId != owner.ProjectId || loaded.LocalSideChatParentId != owner.LocalSideChatParentId ||
+            !IsAvailableLocalThread(loaded) || !loaded.Turns.Any(turn => turn.TurnId == source.Record.TurnId &&
+                turn.AssistantMarkdown == source.Record.AssistantMarkdown))) return null;
+
         foreach (var id in NativeThreadLinks.LocalCandidates(link))
         {
             // Never load a record remembered from another database or guess by
@@ -34,7 +41,10 @@ public sealed partial class MainWindowViewModel
         if (ResolveNativeThreadLink(source, link) is not { } target) return;
         if (target.LocalSideChatParentId is not { } parent)
         {
-            SelectThreadCommand.Execute(target);
+            // A draft flush may outlive the transcript or its loaded destination.
+            _ = SelectThreadAfterDraftAsync(target, fromSidebar: false, stillAvailable: () =>
+                ResolveNativeThreadLink(source, link) is { LocalSideChatParentId: null } current &&
+                current.ThreadId == target.ThreadId && current.ProjectId == target.ProjectId);
             return;
         }
 

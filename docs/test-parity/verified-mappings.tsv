@@ -3279,7 +3279,7 @@ c072e2c287f7f9fd	packages/shared/src/threadLinks.test.ts	211	partial_verified	T3
 1f61d4729feaf760	packages/shared/src/threadLinks.test.ts	235	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	显示标签和强调、实体、换行或图片 alt 可见值，不重写远端引用。
 7d6bb398948fb47c	packages/shared/src/threadLinks.test.ts	251	partial_verified	T3NativeThreadLinkTests; ChatControlChecks.NativeThreadLinksInTranscript	支持本机无标题链接的精确 ID，无其他环境序列化。
 c550d63044ba8533	packages/shared/src/threadLinks.test.ts	261	gap_confirmed		不生成或绑定 T3 Hosted HTTP 路径。
-6b8a57c8256c78a5	packages/shared/src/threadLinks.test.ts	287	gap_confirmed		Hosted HTTP 链接不取得 T3 原生导航身份。
+6b8a57c8256c78a5	packages/shared/src/threadLinks.test.ts	287	verified	HostedThreadLinkTests.ReadsOnlyABareThreadPathOnTheHostedApp; native-hosted-thread	精确解析 T3 托管地址原始路径的 2 个正例与 6 个反例；聊天仅跳转已加载且仍授权的 local 会话，单次解码，不外调或跨环境猜测。
 639b4cc75ee06ef0	packages/shared/src/threadLinks.test.ts	304	gap_confirmed		不将 Hosted HTTP 地址转换为跨环境 v2 链接。
 17de2e8e557dd3c7	packages/shared/src/threadSearch.test.ts	4	verified	ThreadFindTranscriptTests.FindMatchesQuoteFormsWithoutOverlapsOrShiftingVisibleOffsets; ChatControlChecks.FindFeedback	真实原生 Find 在两个引号方向不改变可见 UTF-16 偏移，冻结匹配和不重叠向量通过。
 d538a9e57f09deb2	packages/shared/src/toolActivity.test.ts	6	verified	T3ToolActivityTests	实际 ACP 消息按结构化 kind、toolName 分类，不猜任意标题。
