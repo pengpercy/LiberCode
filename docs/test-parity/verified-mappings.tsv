@@ -465,7 +465,7 @@ d3033827bc24f2b1	apps/web/src/components/ComposerPromptEditorTiptap.input.browse
 f0f6b36d9fca4902	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	560	gap_confirmed		无按富文本嵌套视觉标记映射编辑光标。
 f60eddce7934cee8	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	669	partial_verified	composer; Composer source	有原生撤销与附件路径，非网页富 chip 和 bytes 原子生命周期。
 963b73fc111da36a	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	687	partial_verified	composer; Composer source	切换原生草稿会清撤销，未验证网页删除 chip 的字节释放。
-796d50c61bc17b18	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	725	gap_confirmed		无浏览器下一行 RTL 视觉坐标光标推断。
+796d50c61bc17b18	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	725	verified	native-composer-rtl-newline	仅核对纯阿拉伯语示例：输入框末尾实际按 Shift+Enter，原文及换行保留、未提交，第二行原生插入点在编辑器右半侧。Linux Headless 使用 TextPresenter.CursorRectangle，不含浏览器、多语段落方向或实体输入法。
 15e074bda5ec6ec8	apps/web/src/components/ComposerPromptEditorTiptap.input.browser.test.tsx	738	partial_verified	native-composer-dictation-caret; native-composer-italic-typing; native-details-focus-recovery; T3NativeTranscriptSpacingTests	原生输入框在同一草稿的听写生命周期结束、焦点仍由麦克风按钮持有且文字与编辑意图未变时恢复原光标；切换或主动编辑不会被覆盖。不覆盖网页富文本或实体录音。
 ebf07d099e1b54bc	apps/web/src/components/GitActionsControl.logic.test.ts	40	verified	native-push-ahead	真实本地领先且干净的同分支开放 PR 进入仅推送确认，不创建提交；取消保持 HEAD、上游和工作区不变。脏、暂存、错误分支与关闭 PR 不触发。
 60ffa96a67387a73	apps/web/src/components/GitActionsControl.logic.test.ts	60	partial_verified	ChatControlChecks.NativeSyncedDraft	已知没有 PR 且同步的功能分支领先已配置默认基准时展示本地草稿预览；保留未提交改动，已确认空推时禁用。不自动创建 PR。

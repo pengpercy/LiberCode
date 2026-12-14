@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -39,6 +40,7 @@ public partial class Composer
         };
 
         MessageInput.TemplateApplied += (_, _) => RefreshTypingPresenter();
+        MessageInput.TextChanged += (_, _) => RefreshRtlProseAlignment();
         MessageInput.GotFocus += (_, _) =>
         {
             RefreshTypingPresenter();
@@ -104,12 +106,39 @@ public partial class Composer
         if (_typingPresenter is not null) _typingPresenter.PropertyChanged -= OnTypingPreeditChanged;
         _typingPresenter = presenter;
         if (presenter is not null) presenter.PropertyChanged += OnTypingPreeditChanged;
+        RefreshRtlProseAlignment();
     }
 
     private void OnTypingPreeditChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property == TextPresenter.PreeditTextProperty && _typingPresenter?.PreeditText is { Length: > 0 })
-            TrackComposerTyping();
+        if (args.Property != TextPresenter.PreeditTextProperty) return;
+        if (_typingPresenter?.PreeditText is { Length: > 0 }) TrackComposerTyping();
+        else RefreshRtlProseAlignment();
+    }
+
+    private void RefreshRtlProseAlignment()
+    {
+        // Let the native input method finish composing before changing caret geometry.
+        if (_typingPresenter?.PreeditText is { Length: > 0 }) return;
+        MessageInput.Classes.Set("rtlProse", IsRtlProse(MessageInput.Text));
+    }
+
+    private static bool IsRtlProse(string? text)
+    {
+        // TextBox aligns the entire document, not separate paragraphs. Only opt
+        // in for unambiguous short RTL prose. In particular no code, mixed scripts,
+        // directional controls, empty documents, or expensive scans of large pastes.
+        if (text is not { Length: > 0 and <= 4096 }) return false;
+        var hasLetter = false;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value is ' ' or '\r' or '\n' or '،' or '؛' or '؟') continue;
+            if (rune.Value is not (>= 0x0590 and <= 0x08ff or >= 0xfb1d and <= 0xfdff or
+                >= 0xfe70 and <= 0xfefc or >= 0x10800 and <= 0x10fff or >= 0x1e800 and <= 0x1efff)) return false;
+            if (Rune.IsLetter(rune)) hasLetter = true;
+            else if (Rune.GetUnicodeCategory(rune) != System.Globalization.UnicodeCategory.NonSpacingMark) return false;
+        }
+        return hasLetter;
     }
 
     private void TrackComposerTyping()

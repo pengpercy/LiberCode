@@ -84,6 +84,11 @@ if (only == "native-composer-fence-exit")
     ChatControlChecks.NativeComposerFenceExit();
     return 0;
 }
+if (only == "native-composer-rtl-newline")
+{
+    ChatControlChecks.NativeComposerRtlNewline();
+    return 0;
+}
 if (only == "native-composer-third-enter")
 {
     ChatControlChecks.NativeComposerThirdEnter();
