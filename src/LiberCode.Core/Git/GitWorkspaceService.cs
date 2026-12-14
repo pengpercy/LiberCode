@@ -1,3 +1,4 @@
+using LiberCode.Core.Preview;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Git;
@@ -55,6 +56,7 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
     public bool UsesEmptyTree { get; init; }
     public string? BaselineObject { get; init; }
     public bool IsAvailable { get; init; } = true;
+    public GitWorkspaceDiffCompletionMode? CompletionMode { get; init; }
 }
 
 public sealed record GitTrackingBranchStatus(string Label, int? Ahead, int? Behind);
@@ -662,19 +664,52 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
     public async Task<GitWorkspaceFileDiffSnapshot> GetWorkspaceFileDiffSnapshotAsync(string workingDirectory,
         string? diffBaseReference, Action<GitWorkspaceFileDiffSnapshot>? publishTracked, CancellationToken ct)
     {
+        var start = await BeginWorkspaceFileDiffAsync(workingDirectory, diffBaseReference, metadataOnly: false, ct);
+        if (start.CompletionToken is not { } completion) return start.Tracked;
+        publishTracked?.Invoke(start.Tracked);
+        return await completion.CompleteAsync(completionDelta: false, ct);
+    }
+
+    public async Task<GitWorkspaceDiffStart> BeginWorkspaceFileDiffAsync(string workingDirectory,
+        string? diffBaseReference, bool metadataOnly, CancellationToken ct = default)
+    {
+        if (metadataOnly && diffBaseReference is not null)
+            throw new ArgumentException("Tracked metadata completion expects the working tree baseline.", nameof(diffBaseReference));
+        GitWorkspaceFileDiffSnapshot tracked;
+        if (metadataOnly)
+            tracked = await GetTrackedWorkingTreeDiffAsync(workingDirectory, null, metadataOnly: true, ct);
+        else
+        {
+            var (raw, empty, available, baseline) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
+            if (!available) return new(new([], false) { IsAvailable = false }, null);
+            var rows = new List<GitFileDiffEntry>();
+            ParseMultiFileUnifiedDiff(raw, rows);
+            tracked = new(rows.AsReadOnly(), false) { UsesEmptyTree = empty, BaselineObject = baseline, IsIncomplete = true };
+        }
+        ct.ThrowIfCancellationRequested();
+        if (!tracked.IsAvailable) return new(tracked, null);
+        tracked = tracked with { Entries = Array.AsReadOnly(tracked.Entries.ToArray()) };
+        return new(tracked, new GitWorkspaceDiffCompletion(Complete));
+
+        async Task<GitWorkspaceFileDiffSnapshot> Complete(bool delta, CancellationToken token)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (ct == token)
+                return await ScanUntrackedWorkspaceDiffAsync(workingDirectory, tracked, delta, token);
+            using var scan = CancellationTokenSource.CreateLinkedTokenSource(ct, token);
+            return await ScanUntrackedWorkspaceDiffAsync(workingDirectory, tracked, delta, scan.Token);
+        }
+    }
+
+    private async Task<GitWorkspaceFileDiffSnapshot> ScanUntrackedWorkspaceDiffAsync(string workingDirectory,
+        GitWorkspaceFileDiffSnapshot tracked, bool completionDelta, CancellationToken ct)
+    {
         const long reviewUntrackedMaxBytes = 256L * 1024 * 1024;
         const int reviewFileLimit = 120;
         var omitsOversizedUntracked = false;
         var omitsUntrackedFilesAtLimit = false;
-        var entries = new List<GitFileDiffEntry>();
-        var (rawDiff, usesEmptyTree, isAvailable, baselineObject) = await ReadUnifiedDiffAsync(workingDirectory, null, repositoryRelative: true, ct, diffBaseReference);
-        if (!isAvailable) return new([], false) { IsAvailable = false };
-        ParseMultiFileUnifiedDiff(rawDiff, entries);
-        ct.ThrowIfCancellationRequested();
-        publishTracked?.Invoke(new(entries.ToArray(), false)
-        {
-            UsesEmptyTree = usesEmptyTree, BaselineObject = baselineObject, IsIncomplete = true
-        });
+        var entries = new List<GitFileDiffEntry>(tracked.Entries);
+        var wroteRename = false;
 
         // Also include untracked workspace files (matching T3 Diff's green [+] files).
         var (untrackedCode, untrackedOut, _) = await RunGitAsync(workingDirectory,
@@ -719,15 +754,17 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                 var unread = true;
                 try
                 {
-                    var fi = new FileInfo(full);
-                    if (fi.Exists && fi.Length > reviewUntrackedMaxBytes)
+                    var ordinary = LocalMediaPreviewSource.CanonicalMediaPath(full);
+                    var fi = new FileInfo(ordinary);
+                    var isOrdinary = LocalPdfPreviewSource.HasOrdinaryComponents(ordinary);
+                    if (isOrdinary && fi.Exists && fi.Length > reviewUntrackedMaxBytes)
                     {
                         omitsOversizedUntracked = true;
                         continue;
                     }
-                    if (fi.Exists && fi.Length <= 256 * 1024)
+                    if (isOrdinary && fi.Exists && fi.Length <= 256 * 1024)
                     {
-                        var text = await File.ReadAllTextAsync(full, ct);
+                        var text = await File.ReadAllTextAsync(ordinary, ct);
                         unread = false;
                         if (!text.Contains('\0'))
                         {
@@ -742,17 +779,29 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                     }
                 }
                 catch { }
-                entries.Add(new GitFileDiffEntry("A", rel, added, 0, lines)
-                    { PathIsWorkingDirectoryRelative = true, OmitsDisplayedLines = added > 200, LineCountsUnavailable = unread });
+                entries.Add(new GitFileDiffEntry("A", rel, added, 0, tracked.PatchesDeferred ? [] : lines)
+                    { PathIsWorkingDirectoryRelative = true, OmitsDisplayedLines = !tracked.PatchesDeferred && added > 200, LineCountsUnavailable = unread });
             }
+            if (prefix is not null && tracked.BaselineObject is { } baseline && !omitsOversizedUntracked && !omitsUntrackedFilesAtLimit)
+                wroteRename = await TryCoalesceUnstagedRenamesAsync(workingDirectory, baseline, prefix, entries, tracked.Entries.Count, ct);
         }
 
-        return new(entries, omitsOversizedUntracked)
+        ct.ThrowIfCancellationRequested();
+        GitWorkspaceDiffCompletionMode? mode = null;
+        IReadOnlyList<GitFileDiffEntry> final = entries.AsReadOnly();
+        if (completionDelta && !wroteRename && untrackedCode == 0 && !omitsOversizedUntracked && !omitsUntrackedFilesAtLimit)
         {
-            UsesEmptyTree = usesEmptyTree,
-            BaselineObject = baselineObject,
+            mode = entries.Count == tracked.Entries.Count ? GitWorkspaceDiffCompletionMode.Unchanged : GitWorkspaceDiffCompletionMode.AppendFiles;
+            final = Array.AsReadOnly(entries.Skip(tracked.Entries.Count).ToArray());
+        }
+        return new(final, omitsOversizedUntracked)
+        {
+            UsesEmptyTree = tracked.UsesEmptyTree,
+            BaselineObject = tracked.BaselineObject,
+            PatchesDeferred = tracked.PatchesDeferred,
             OmitsUntrackedFilesAtLimit = omitsUntrackedFilesAtLimit,
-            IsIncomplete = untrackedCode != 0
+            IsIncomplete = untrackedCode != 0,
+            CompletionMode = mode
         };
     }
 

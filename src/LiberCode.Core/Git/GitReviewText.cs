@@ -125,7 +125,7 @@ public sealed partial class GitWorkspaceService
         !path.Split('/').Any(part => part is "" or "." or ".." || part.Contains('\\') || part.Any(char.IsControl));
 
     private async Task<byte[]?> ReadReviewBaseBlobAsync(string checkoutRoot, string baselineObject,
-        string relativePath, CancellationToken token)
+        string relativePath, CancellationToken token, int maximumBytes = PreviewTextDecoder.MaximumBytes, string? expectedMode = null)
     {
         var safe = new Dictionary<string, string>
         {
@@ -140,12 +140,14 @@ public sealed partial class GitWorkspaceService
         if (tree.ExitCode != 0 || tree.StdOut.Split('\0') is not [var row, ""]) return null;
         var tab = row.IndexOf('\t');
         if (tab < 0 || !string.Equals(row[(tab + 1)..], relativePath, StringComparison.Ordinal) ||
-            row[..tab].Split(' ') is not [("100644" or "100755"), "blob", var blob] || !IsFullObjectId(blob))
+            row[..tab].Split(' ') is not [var mode, "blob", var blob] ||
+            mode is not ("100644" or "100755") ||
+            expectedMode is not null && mode != expectedMode || !IsFullObjectId(blob))
             return null;
         var length = await _machine.RunAsync(checkoutRoot, "git", ["cat-file", "-s", blob], token, environment: safe);
         if (length.ExitCode != 0 || !int.TryParse(length.StdOut.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) ||
-            size < 0 || size > PreviewTextDecoder.MaximumBytes) return null;
-        var old = await _machine.RunLosslessLocalOutputAsync(checkoutRoot, "git", ["cat-file", "blob", blob], token, safe);
+            size < 0 || size > maximumBytes) return null;
+        var old = await _machine.RunLosslessLocalOutputAsync(checkoutRoot, "git", ["cat-file", "blob", blob], token, safe, maximumBytes);
         return old.ExitCode == 0 && old.StdOut.Length == size ? Encoding.Latin1.GetBytes(old.StdOut) : null;
     }
 

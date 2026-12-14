@@ -1102,6 +1102,11 @@ if (only == "native-tracked-changes-before-untracked")
     ChatControlChecks.NativeTrackedChangesBeforeUntracked();
     return 0;
 }
+if (only == "native-workspace-diff-completion-rename")
+{
+    ChatControlChecks.NativeTrackedChangesBeforeUntracked(exerciseRename: true);
+    return 0;
+}
 if (only == "native-markdown-attachment-find")
 {
     ChatControlChecks.NativeMarkdownAttachmentFind();

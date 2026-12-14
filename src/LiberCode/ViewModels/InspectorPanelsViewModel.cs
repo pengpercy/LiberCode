@@ -594,11 +594,22 @@ public sealed partial class MainWindowViewModel
             GitWorkspaceFileDiffSnapshot? trackedFrame = null;
             try
             {
-                var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, tracked =>
+                var scan = await _gitWorkspace.BeginWorkspaceFileDiffAsync(root, basis?.FullName, metadataOnly: false, timeout.Token);
+                if (scan.CompletionToken is not { } completion)
                 {
-                    trackedFrame = tracked;
-                    Dispatcher.UIThread.Post(() => Publish(tracked, scanPending: true));
-                }, timeout.Token);
+                    Dispatcher.UIThread.Post(PublishUnavailable);
+                    return;
+                }
+                var tracked = scan.Tracked;
+                trackedFrame = tracked;
+                Dispatcher.UIThread.Post(() => Publish(tracked, scanPending: true));
+                var final = await completion.CompleteAsync(completionDelta: true, timeout.Token);
+                var snapshot = final.CompletionMode switch
+                {
+                    GitWorkspaceDiffCompletionMode.Unchanged => final with { Entries = tracked.Entries },
+                    GitWorkspaceDiffCompletionMode.AppendFiles => final with { Entries = [.. tracked.Entries, .. final.Entries] },
+                    _ => final
+                };
                 Dispatcher.UIThread.Post(() => Publish(snapshot, scanPending: false));
             }
             catch (OperationCanceledException) when (!cancelled.IsCancellationRequested &&
