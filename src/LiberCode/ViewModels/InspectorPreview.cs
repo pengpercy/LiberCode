@@ -182,7 +182,11 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
-        if (!value) SetRecordedReview(null);
+        if (!value)
+        {
+            _keyboardPullRequestListOwner = null;
+            SetRecordedReview(null);
+        }
         RefreshWorkspaceTextCreationScope();
         if (!value)
         {
@@ -203,6 +207,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "PR") _keyboardPullRequestListOwner = null;
         if (value != "Diff") SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();
         if (value != "Diff")

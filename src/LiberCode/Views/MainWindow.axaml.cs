@@ -113,6 +113,7 @@ public partial class MainWindow : Window
         WireConversationTitleRename();
         WireSidebarWindowReturn();
         WireInspectorAddMenuKeys();
+        WireSidebarPullRequestsFocus();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;

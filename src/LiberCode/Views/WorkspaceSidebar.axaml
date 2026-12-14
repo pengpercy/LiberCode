@@ -552,7 +552,7 @@
                                 Command="{Binding ToggleSettingsCommand}">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="WorkspaceSettingsIcon" />
                         </Button>
-                        <Button Classes="ghost tool" Width="27" Height="30"
+                        <Button x:Name="SidebarPullRequestsButton" Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '拉取请求'}" AutomationProperties.Name="{local:UiString '拉取请求'}"
                                 IsVisible="{Binding Settings.ShowSidebarPullRequests}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Pull requests">

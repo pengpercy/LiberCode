@@ -313,6 +313,14 @@ public sealed partial class MainWindowViewModel
     public bool NoMatchingPullRequests => HasPullRequestFilter && InspectorRecentPullRequests.Count > 0 &&
         VisibleInspectorPullRequests.Count == 0;
 
+    private sealed record KeyboardPullRequestListOwner(string? ProjectId, string Checkout, string? ThreadId, long Visit);
+    private KeyboardPullRequestListOwner? _keyboardPullRequestListOwner;
+
+    private bool KeyboardPullRequestListOwnsCurrentView => _keyboardPullRequestListOwner is { } owner &&
+        IsRightPanelOpen && IsPullRequestTab && owner.ProjectId == CurrentProject?.Id &&
+        owner.ThreadId == ActiveThread?.ThreadId && owner.Visit == ComposerDraftVisit &&
+        ProjectWorkspace.PathComparer.Equals(owner.Checkout, InspectorWorkingDirectory);
+
     private bool _showingOfflinePullRequestList;
     private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
 
@@ -713,7 +721,8 @@ public sealed partial class MainWindowViewModel
                     : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (error is null && surface == "PR" && !HasPullRequestFilter && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && !HasPullRequestFilter && !KeyboardPullRequestListOwnsCurrentView &&
+                    SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??

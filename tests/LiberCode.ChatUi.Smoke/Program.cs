@@ -1834,6 +1834,11 @@ if (only == "native-pr-query-ranking")
     ChatControlChecks.NativePrQueryRanking();
     return 0;
 }
+if (only == "native-sidebar-pull-requests-focus")
+{
+    ChatControlChecks.NativeSidebarPullRequestsFocus();
+    return 0;
+}
 if (only == "native-pr-list-query")
 {
     ChatControlChecks.NativePrListQuery();

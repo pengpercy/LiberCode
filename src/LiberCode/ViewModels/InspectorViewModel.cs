@@ -828,7 +828,8 @@ public sealed partial class MainWindowViewModel
             IsRightPanelMaximized = !IsRightPanelMaximized;
     }
 
-    internal async Task<bool> SelectInspectorTabFromUserAsync(string tab)
+    internal async Task<bool> SelectInspectorTabFromUserAsync(string tab, bool keyboardPullRequestList = false,
+        Func<bool>? stillAvailable = null)
     {
         var request = ++_inspectorOpenFileRequest;
         if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
@@ -838,15 +839,21 @@ public sealed partial class MainWindowViewModel
             if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
                 key != CaptureInspectorEditKey() || active != ActiveInspectorFile || !IsFilesTab || !IsRightPanelOpen)
                 return false;
+            if (stillAvailable?.Invoke() == false) return false;
             if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
         }
-        SelectInspectorTab(tab);
+        if (stillAvailable?.Invoke() == false) return false;
+        SelectInspectorTabCore(tab, keyboardPullRequestList);
         return true;
     }
 
     [RelayCommand]
-    private void SelectInspectorTab(string tab)
+    private void SelectInspectorTab(string tab) => SelectInspectorTabCore(tab);
+
+    private void SelectInspectorTabCore(string tab, bool keyboardPullRequestList = false)
     {
+        _keyboardPullRequestListOwner = tab == "PR" && keyboardPullRequestList && SelectedPullRequest is null
+            ? new(CurrentProject?.Id, InspectorWorkingDirectory, ActiveThread?.ThreadId, ComposerDraftVisit) : null;
         if (tab == "Diff") SetRecordedReview(null);
         if (tab == "Preview") SyncPreviewProject();
         ActiveRightPanelTab = tab;
