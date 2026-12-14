@@ -426,7 +426,10 @@ public sealed class InteractivePtySession : IDisposable
         }
         // A frame prefix is not a payload. Count only fully accepted chunks,
         // never infer delivery from a write attempt or replay a rejected tail.
-        if (offset == 0) return TerminalUserInputResult.ClosedBeforeWrite;
+        // An acknowledged opener can leave the terminal in paste mode even
+        // when the attachment is canceled before the first payload byte.
+        if (offset == 0)
+            return opened && !closed ? TerminalUserInputResult.DeliveryUncertain : TerminalUserInputResult.ClosedBeforeWrite;
         return offset == bytes.Length && (!bracketed || closed)
             ? TerminalUserInputResult.Written : TerminalUserInputResult.DeliveryUncertain;
     }

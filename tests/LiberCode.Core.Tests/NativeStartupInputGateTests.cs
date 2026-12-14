@@ -163,7 +163,33 @@ public sealed class NativeStartupInputGateTests
         Assert.Equal("\u001b[201~", Encoding.UTF8.GetString(frames[^1]));
     }
 
-    private sealed class PasteSink : ITerminalPtyTransport
+    [Theory]
+    [InlineData(false, TerminalUserInputResult.DeliveryUncertain)]
+    [InlineData(true, TerminalUserInputResult.ClosedBeforeWrite)]
+    public async Task AnOpenedPasteWithoutPayloadStillNeedsAnAcknowledgedCloser(
+        bool acceptsCloser, TerminalUserInputResult expected)
+    {
+        using var attachment = new CancellationTokenSource();
+        var writes = 0;
+        using var sink = new PasteSink(bytes =>
+        {
+            if (++writes == 1) attachment.Cancel();
+            else if (!acceptsCloser) throw new IOException("Inert terminal fixture rejects cleanup.");
+        });
+        var plan = ControlledSshPtyPlan.Prepare(Environment.ProcessPath!, AppContext.BaseDirectory,
+            "offline-fixture", "/fixture", registered: true)!;
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var constructor = typeof(InteractivePtySession).GetConstructor(hidden, null,
+            [typeof(string), typeof(ControlledSshPtyPlan), typeof(ITerminalPtyTransport), typeof(byte[]), typeof(VtScreenBuffer)], null)!;
+        using var session = (InteractivePtySession)constructor.Invoke(["owned-pty", plan, sink, Array.Empty<byte>(), new VtScreenBuffer(80, 24)]);
+        var result = await session.TryWritePasteWithResultAsync("fixture", bracketed: true, attachment.Token);
+        Assert.Equal(2, writes); // opener and one balancing attempt; no payload or automatic replay
+        var acknowledged = acceptsCloser ? new[] { "\u001b[200~", "\u001b[201~" } : ["\u001b[200~"];
+        Assert.Equal(acknowledged, sink.Frames.ToArray().Select(Encoding.UTF8.GetString).ToArray());
+        Assert.Equal(expected, result);
+    }
+
+    private sealed class PasteSink(Action<ReadOnlyMemory<byte>>? beforeWrite = null) : ITerminalPtyTransport
     {
         private readonly TaskCompletionSource<int?> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ConcurrentQueue<byte[]> Frames { get; } = new();
@@ -171,6 +197,7 @@ public sealed class NativeStartupInputGateTests
         public Task<int?> Completion => _exit.Task;
         public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
         {
+            beforeWrite?.Invoke(data);
             Frames.Enqueue(data.ToArray());
             return ValueTask.CompletedTask;
         }
