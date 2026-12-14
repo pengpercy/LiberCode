@@ -27,6 +27,7 @@ public sealed class InlineFileChip : ContentControl
     }
 
     internal bool CitationOnly { get; init; }
+    internal (MarkdownBody Body, ChatTurnViewModel Turn, string Href)? EditorCitation { get; init; }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -78,6 +79,35 @@ public sealed class InlineFileChip : ContentControl
             Cursor = new Cursor(StandardCursorType.Hand),
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, name } }
         };
+        if (EditorCitation is { } editor)
+        {
+            link.Name = "EditorFileCitation";
+            AutomationProperties.SetName(link, TranscriptMarkdown.FileReferenceLabel(file));
+            link.IsEnabled = false;
+            Func<Task>? open = null;
+            link.AttachedToVisualTree += (_, _) =>
+            {
+                var workspace = Workspace;
+                Func<Task>? action = null;
+                action = workspace?.BindEditorCitation(editor.Turn, editor.Href, file,
+                    () => ReferenceEquals(open, action) && ReferenceEquals(Workspace, workspace) &&
+                        ReferenceEquals(editor.Body.Turn, editor.Turn) && ReferenceEquals(File, file) &&
+                        link.IsEffectivelyVisible && link.IsEffectivelyEnabled);
+                open = action;
+                link.IsEnabled = open is not null;
+            };
+            link.DetachedFromVisualTree += (_, _) =>
+            {
+                open = null;
+                link.IsEnabled = false;
+            };
+            link.Click += async (_, args) =>
+            {
+                args.Handled = true;
+                if (open is { } action) await action();
+            };
+            return link;
+        }
         if (CitationOnly)
         {
             link.Name = "CodexCitationLink";

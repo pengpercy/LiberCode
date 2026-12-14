@@ -1590,8 +1590,8 @@ e7afabc3212f7f42	apps/web/src/markdown-clipboard.test.ts	207	partial_verified	T3
 152ffd23c28e11a2	apps/web/src/markdown-clipboard.test.ts	390	partial_verified	native-markdown-table-html	实际原生表格菜单复制转义的可见内容及纯文本备用格式，保留 Markdown 左中右对齐。未覆盖网页各单元格的 style/align、justify/end 或其他系统的原生剪贴板。
 35a88c55388dd04e	apps/web/src/markdown-clipboard.test.ts	433	partial_verified	markdown-table-csv; T3MarkdownCsvTests	真实原生菜单复制可见单元格 CSV，包含换行/隐藏项和引号，普通选区 TSV 不变；不计浏览器 DOM/HTML 和所有 CSS 规则。
 1a51a4dca6c11e5e	apps/web/src/markdown-clipboard.test.ts	467	partial_verified	markdown-table-csv; T3MarkdownTableChatTextTests	对齐的等宽纯文本、宽字符、字面围栏和可见单元格经验证；未提供 HTML 或 DOM rowspan。
-993e2573f43ad85c	apps/web/src/markdown-links.test.ts	15	gap_confirmed	-	原生没有同一编辑器协议白名单的深链入口。
-5f2dd0911741b6df	apps/web/src/markdown-links.test.ts	26	partial_verified	MarkdownFileLinks.cs	原生文件分类拒绝部分非文件协议；不是网页独立编辑器深链谓词。
+993e2573f43ad85c	apps/web/src/markdown-links.test.ts	15	verified	EditorFileCitationTests; native-editor-citations	覆盖原始四个绝对文件地址（含大写 Windows、行列），另测 VSCodium。仅认本轮记录的本地绝对路径并在当前检出目录原生预览，不启动编辑器或协议处理器。
+5f2dd0911741b6df	apps/web/src/markdown-links.test.ts	26	verified	EditorFileCitationTests; native-editor-citations	逐条拒绝原始 11 个非文件、用户信息、远程、相对及未知协议地址。另拒绝越界、过期线程、UNC 和编码路径穿越；不计外部编辑器联动。
 b99c1f826527d4d2	apps/web/src/markdown-links.test.ts	46	partial_verified	T3WebMarkdownLinkMetadataTests	原生验证词法目录及行号，未验证以 cwd 判工作区归属。
 ae3c52028e8d6b9d	apps/web/src/markdown-links.test.ts	62	verified	T3WebMarkdownLinkMetadataTests	原生准确区分裸文件名及带行号的引用。
 9a0bcaaa7fad0ef0	apps/web/src/markdown-links.test.ts	70	verified	T3WebMarkdownLinkMetadataTests	英国及同类国家域名在没有显式位置的行内代码中保留原样，既有带行号 C++ 名称和相对文件路径仍可识别。

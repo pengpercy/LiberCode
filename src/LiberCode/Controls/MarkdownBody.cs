@@ -307,7 +307,8 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
             _renderedStreamingReply == IsStreamingReply && (!IsStreamingReply || ReferenceEquals(_renderedTurn, turn)) &&
-            (!openExternally || ReferenceEquals(_renderedTurn, turn) || !source.Contains("t3-thread://", StringComparison.Ordinal)))
+            (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
+                !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal)))
         {
             _canReusePrefix = true;
             return;
@@ -981,15 +982,23 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var label = link.Label;
                 var href = link.Destination;
-                var file = ResolveChatFileReference(href, files, out var shortened);
-                // Shortened references get the owner-bound, inspector-only citation route, not external actions.
-                inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
-                    : ChatWebUrls.TryCreate(href, out var uri)
-                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
-                        : TryBuildLocalImageLink(block, label, href) is { } imageLink
-                            ? new InlineUIContainer(imageLink)
-                            : new Run(label);
-                if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
+                if (OpenChatLinksExternally && Turn is { } owner && ResolveEditorCitation(href, files) is { } editorFile)
+                {
+                    inline = new InlineUIContainer(new InlineFileChip { EditorCitation = (this, owner, href), File = editorFile });
+                    inlineLabel = FileReferenceLabel(editorFile);
+                }
+                else
+                {
+                    var file = ResolveChatFileReference(href, files, out var shortened);
+                    // Shortened references get the owner-bound, inspector-only citation route, not external actions.
+                    inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
+                        : ChatWebUrls.TryCreate(href, out var uri)
+                            ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
+                            : TryBuildLocalImageLink(block, label, href) is { } imageLink
+                                ? new InlineUIContainer(imageLink)
+                                : new Run(label);
+                    if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
+                }
                 end = link.End;
             }
 
