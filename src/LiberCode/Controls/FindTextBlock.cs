@@ -19,6 +19,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     private List<(int Offset, string Label)>? _inlineLabels;
     private int? _dragStart;
     internal bool IsSelectingText => _dragStart is not null;
+    private Control[]? _quoteActions;
     private MenuItem? _copyMenuItem;
     private MenuItem? _refillPromptMenuItem;
     private Separator? _refillPromptSeparator;
@@ -291,6 +292,13 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             Focus(NavigationMethod.Pointer);
         if (_copyMenuItem is not null)
             _copyMenuItem.IsEnabled = CanCopy || SelectionOwner?.CanCopyBlockSelection == true;
+        // Rebuild the contextual actions for the current selection and owner;
+        // merely opening the menu never reads or writes clipboard contents.
+        if (_quoteActions is not null)
+            foreach (var item in _quoteActions) ContextMenu.Items.Remove(item);
+        _quoteActions = SelectionOwner?.QuoteActions(this, ContextMenu);
+        if (_quoteActions is not null)
+            foreach (var item in _quoteActions) ContextMenu.Items.Add(item);
         ContextMenu.Placement = e.TryGetPosition(this, out _) ? PlacementMode.Pointer : PlacementMode.Bottom;
         ContextMenu.Open(this);
         e.Handled = true;

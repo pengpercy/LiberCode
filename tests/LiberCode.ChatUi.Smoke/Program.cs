@@ -29,6 +29,11 @@ if (only == "native-hosted-thread")
     ChatControlChecks.NativeHostedThread();
     return 0;
 }
+if (only == "native-assistant-quote")
+{
+    ChatControlChecks.NativeAssistantQuote();
+    return 0;
+}
 if (only == "native-streaming-selection")
 {
     ChatControlChecks.NativeStreamingSelection();

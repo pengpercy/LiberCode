@@ -1427,6 +1427,9 @@ ACP v2 预览	ACP v2 Preview
 无法准备当前会话的工作区。	Couldn't prepare this conversation's workspace.
 检查工作区	Check workspace
 此会话不可发送消息。	This conversation cannot send messages.
+复制引用（含会话和消息 ID 及前后文）	Copy quote with thread and message IDs and context
+在本条回复中定位剪贴板引用	Locate clipboard quote in this reply
+剪贴板引用与本条回复不匹配。	The clipboard quote does not match this reply.
 复制提示词链接	Copy prompt link
 查找失败	Search failed
 重试查找	Retry search
