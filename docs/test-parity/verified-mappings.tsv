@@ -3056,7 +3056,7 @@ fa36214becb642ea	packages/shared/src/paletteSearch.test.ts	506	verified	ChatCont
 46672b81a6a2a610	packages/shared/src/paletteSearch.test.ts	524	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机有置顶和会话完成顺序；无自动后台会话使用降权。
 27592e356e459a90	packages/shared/src/paletteSearch.test.ts	535	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	对应 8 个路径样例保留中间目录并消除 Home 用户名；UNC、URI 不入展示。
 2a1c4596ef75e004	packages/shared/src/paletteSearch.test.ts	548	partial_verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	本机以最佳命中排序分组，同分保原顺序；未重放完整跨来源结果。
-353de0dc74589c12	packages/shared/src/paletteSearch.test.ts	566	gap_confirmed		没有持久打开计分、去重或衰减。
+353de0dc74589c12	packages/shared/src/paletteSearch.test.ts	566	partial_verified	tests/LiberCode.Core.Tests/PaletteOpenHistoryTests.cs; tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativePaletteOpenHistory.cs (native-palette-open-history)	仅本机命令面板强标题命中：距上次计分不足 10 分钟时更新选择记录但不重复计分；按最近计分时间以 14 天半衰期衰减，用于同档标题排序。沿用 SQLite v1 大写键，不保证 T3 通用排名、查询大小写编码或跨设备历史等价。
 d1c224e00573c956	packages/shared/src/paletteSearch.test.ts	601	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	折叠查询对应精确原文可见范围，短词不高亮。
 71e6b29000e35893	packages/shared/src/paletteSearch.test.ts	609	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	高亮保留尾随的拆分组合音标。
 1806c1821b33887e	packages/shared/src/paletteSearch.test.ts	615	gap_confirmed		命令面板不加入会话正文 matcher。

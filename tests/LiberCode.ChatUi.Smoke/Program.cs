@@ -1122,6 +1122,11 @@ if (only == "native-palette-new-thread")
     ChatControlChecks.NativePaletteNewThread();
     return 0;
 }
+if (only == "native-palette-open-history")
+{
+    ChatControlChecks.NativePaletteOpenHistory();
+    return 0;
+}
 if (only == "native-palette-thread-picks")
 {
     ChatControlChecks.NativePaletteRemembersThreadPicks();

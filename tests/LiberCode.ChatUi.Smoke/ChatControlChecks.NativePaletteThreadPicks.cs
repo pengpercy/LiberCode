@@ -32,6 +32,13 @@ internal static partial class ChatControlChecks
                 }
                 var mixed = seed.CreateThread("fixture", "Fixture", "Fix predangerquux redirect", Selection);
                 seed.CreateThread("fixture", "Fixture", "Share dangerquux across worktrees", Selection);
+                var older = seed.CreateThread("fixture", "Fixture", "Older shared", Selection);
+                Pump(12);
+                var newer = seed.CreateThread("fixture", "Fixture", "Newer shared", Selection);
+                Require(older.LastActivityAt < newer.LastActivityAt, "the branch-only control has newer activity");
+                var metadata = new ThreadUiState(false, false, false, null, false, null, "refs/heads/metaowner", null);
+                seed.WriteThreadUiStates([KeyValuePair.Create(older.ThreadId, metadata),
+                    KeyValuePair.Create(newer.ThreadId, metadata)]);
                 seed.WriteThreadUiStates([KeyValuePair.Create(mixed.ThreadId, new ThreadUiState(false, false, false,
                     null, false, null, "refs/heads/dangerquux", null))]);
             }
@@ -61,11 +68,26 @@ internal static partial class ChatControlChecks
                 Rank(vm, home, "fix", ["Fix sidebar", "Fix browser"]);
                 Pick(vm, home, "lakebed perf", "Lakebed perf audit");
                 Rank(vm, home, "lakebed", ["Lakebed", "Lakebed perf audit"]);
+
+                Rank(vm, home, "shared", ["Newer shared", "Older shared"]);
+                Pick(vm, home, "metaowner", "Older shared");
+                Rank(vm, home, "shared", ["Newer shared", "Older shared"],
+                    "a branch-only pick never creates a title usage boost");
+                Pick(vm, home, "older", "Older shared");
+                Rank(vm, home, "shared", ["Older shared", "Newer shared"]);
+                Rank(vm, home, "metaowner", ["Newer shared", "Older shared"],
+                    "a strong title pick never promotes a branch-only result");
+                Rank(vm, home, "fixture", ["Newer shared", "Older shared"],
+                    "a strong title pick never promotes project-only results");
+                Console.WriteLine("Palette open history: no metadata-only title lift in either direction.");
             });
 
             using (var edit = SqliteOrchestrationEngine.OpenCurrentSchema(db))
             {
                 var saved = JsonNode.Parse(edit.ReadSetting(setting)!)!.AsArray();
+                var branch = saved.Single(node => node!["Query"]!.GetValue<string>() == "METAOWNER")!;
+                Require(branch["Score"] is null && branch["ScoredAt"] is null,
+                    "the v1 branch pick itself has no usage metadata");
                 var release = saved.Single(node => node!["Query"]!.GetValue<string>() == "REL")!["ThreadId"]!.GetValue<string>();
                 var old = saved.Single(node => node!["ThreadId"]!.GetValue<string>() == release);
                 old!["At"] = JsonValue.Create(DateTimeOffset.UtcNow.AddDays(-90));

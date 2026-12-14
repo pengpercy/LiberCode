@@ -304,6 +304,10 @@ internal sealed class WorkspaceCommandPalette : Window
         IReadOnlyList<PaletteThreadPick> picks)
     {
         var key = query.PalettePickKey;
+        var now = DateTimeOffset.UtcNow;
+        var opens = picks.Where(pick => key.Length >= 3 && pick.HasOpenScore(now))
+            .GroupBy(pick => pick.ThreadId, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var matching = key.Length == 0 ? Array.Empty<PaletteThreadPick>() : picks
             .Where(pick => pick.Query == key || key.Length >= 3 && pick.Query.StartsWith(key, StringComparison.Ordinal))
             .GroupBy(pick => pick.ThreadId, StringComparer.Ordinal)
@@ -324,14 +328,30 @@ internal sealed class WorkspaceCommandPalette : Window
                     .ThenByDescending(value => PickOf(value)?.At ?? DateTimeOffset.MinValue)
                     .ThenByDescending(value => value.score)
                     : group.OrderByDescending(value => value.score);
-                return ranked.ThenByDescending(value => value.item.IsPinned).ThenBy(value => value.item.IsSettled)
-                    .ThenByDescending(value => value.item.LastActivity).Take(50);
+                var ordered = ranked.ThenByDescending(value => value.item.IsPinned).ThenBy(value => value.item.IsSettled);
+                if (group.Key == 1 && opens.Count != 0)
+                {
+                    // Odd scores are title wins; branch/project-only and linked PR matches stay out.
+                    var eligible = group.Where(value => StrongTitleTier(value.score))
+                        .GroupBy(value => value.score)
+                        .Where(tie => !tie.Any(value => value.item.MatchesLinkedPullRequest) &&
+                            tie.Any(value => value.item.ThreadId is { } id && opens.ContainsKey(id)))
+                        .Select(tie => tie.Key).ToHashSet();
+                    if (eligible.Count != 0)
+                        ordered = ordered.ThenByDescending(value =>
+                            eligible.Contains(value.score) && value.item.ThreadId is { } id
+                                ? query.ScorePaletteTitle(value.item.Label, value.item.LastActivity, now,
+                                    opens.GetValueOrDefault(id), value.item.IsPinned, value.item.IsSettled) : null);
+                }
+                return ordered.ThenByDescending(value => value.item.LastActivity).Take(50);
             })
             .Select(value => value.item).ToArray();
 
         PaletteThreadPick? PickOf((WorkspacePaletteItem item, int score) value) =>
             query.ScorePaletteTerm(value.item.Label) >= 8 && value.item.ThreadId is { } id ? preferred.GetValueOrDefault(id) : null;
     }
+
+    private static bool StrongTitleTier(int score) => score >= 17 && score % 2 == 1;
 
     private static int Score(WorkspacePaletteItem item, ThreadSearchQuery query)
     {
@@ -350,21 +370,27 @@ internal sealed class WorkspaceCommandPalette : Window
     private IEnumerable<WorkspacePaletteItem> WorkspaceResults()
     {
         var query = new ThreadSearchQuery(_query.Text ?? "");
-        var key = query.PalettePickKey;
         var links = _workspace.PalettePullRequestThreads(query.LiteralQuery);
         foreach (var thread in _workspace.PaletteThreads())
         {
             var id = thread.ThreadId;
             var linked = links?.Contains(id) == true;
-            yield return new(thread.Title, UiText.T("会话"), thread.ProjectName, null,
+            var title = thread.Title;
+            var branch = _workspace.PaletteBranchTerm(thread);
+            WorkspacePaletteItem? row = null;
+            row = new(title, UiText.T("会话"), thread.ProjectName, null,
                 () =>
                 {
                     if (linked && _workspace.PalettePullRequestThreads(query.LiteralQuery)?.Contains(id) != true) return;
-                    _ = _workspace.OpenPaletteThreadFromQueryAsync(id, linked ? "" : key);
+                    // Keep the v1 pick, but do not count a stronger branch/project match as a title open.
+                    var titleWins = !linked && row is not null && StrongTitleTier(Score(row, query));
+                    var origin = new PalettePickOrigin(id, thread.ProjectId, thread.ProjectName, title, branch, titleWins);
+                    _ = _workspace.OpenPaletteThreadFromQueryAsync(origin, linked ? null : query);
                 },
                 () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
-                { BranchTerm = _workspace.PaletteBranchTerm(thread), ThreadId = id, MatchesLinkedPullRequest = linked };
+                { BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked };
+            yield return row;
         }
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote))
         {
