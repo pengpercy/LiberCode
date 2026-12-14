@@ -1611,6 +1611,7 @@ Webhook 地址	Webhook URL
 在对话中引用 (@)	Mention in Chat (@)
 刷新文件树	Refresh File Tree
 搜索文件	Search files
+还有更多匹配项，请缩小搜索范围。	More matches available. Refine your search.
 在可见文件中查找整词	Find whole word in visible files
 在可见文件中查找文本	Find text in visible files
 区分大小写	Match case

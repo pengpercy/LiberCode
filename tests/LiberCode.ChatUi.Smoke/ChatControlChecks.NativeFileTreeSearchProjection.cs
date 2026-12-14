@@ -84,6 +84,23 @@ internal static partial class ChatControlChecks
             for (var tick = 0; tick < 60 && Rows().Length < 4; tick++) Pump(15);
             Require(Rows().SequenceEqual(["0:root", "1:root/b", "2:root/b/match-findme.txt", "0:tail-findme.txt"]),
                 "even previously collapsed ancestors expand in the filtered projection");
+            for (var item = 0; item < 80; item++)
+                File.WriteAllText(Path.Combine(workspace, $"limitdemocommon{item:D3}.txt"), "fixture");
+            File.WriteAllText(Path.Combine(workspace, "limitdemoedge.txt"), "fixture");
+            bool MoreShown() => inspector.GetVisualDescendants().OfType<TextBlock>().Any(item =>
+                item.Name == "FileTreeSearchLimitHint" && item.IsEffectivelyVisible);
+            Query("limitdemocommon");
+            WaitFor(() => Rows().Length == 80, "an exact-size real search returns all eighty matches");
+            Require(!MoreShown(), "exactly eighty results are not reported as truncated");
+            Query("limitdemo");
+            WaitFor(() => Rows().Length == 80, "the native file-name result count stays capped");
+            Require(MoreShown(), "the capped native file-name search reports that more matches exist");
+            Query("limitdemoedge");
+            WaitFor(() => Rows().SequenceEqual(["0:limitdemoedge.txt"]), "a narrower native query returns the omitted match");
+            Require(!MoreShown(), "the narrower query cannot inherit the old result-limit hint");
+            Query("findme");
+            WaitFor(() => Rows().Length == 4, "the original ancestor projection can be restored");
+
             Click(window, Row("root/b/match-findme.txt"));
             for (var tick = 0; tick < 60 && !vm.IsFileViewerVisible; tick++) Pump(15);
             Require(vm.IsFileViewerVisible && vm.ActiveInspectorFile?.FullPath == Path.Combine(workspace, "root/b/match-findme.txt"),

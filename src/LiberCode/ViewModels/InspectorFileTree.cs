@@ -83,6 +83,9 @@ public sealed partial class MainWindowViewModel
     private string _fileTreeSearchQuery = "";
 
     [ObservableProperty]
+    private bool _fileTreeSearchHasMoreMatches;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFileTreeVisible), nameof(IsFileViewerVisible))]
     private bool _isViewingInspectorFile;
 
@@ -93,6 +96,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnFileTreeSearchQueryChanged(string value)
     {
+        FileTreeSearchHasMoreMatches = false;
         ResetVisibleContents();
         var version = _fileSearchOwner.Advance();
         if (string.IsNullOrWhiteSpace(value))
@@ -233,12 +237,13 @@ public sealed partial class MainWindowViewModel
         const int maximumMatches = 80;
         const int maximumDepth = 64;
         var count = 0;
+        var truncated = false;
         var roots = new List<FileTreeNode>();
         var admittedDirectories = new Dictionary<string, FileTreeNode>(StringComparer.Ordinal);
         var pending = new Queue<(string Directory, string Relative, int Depth)>();
         pending.Enqueue((root, "", 0));
 
-        while (pending.Count > 0 && count < maximumMatches)
+        while (pending.Count > 0 && !truncated)
         {
             if (!_fileSearchOwner.IsCurrent(version)) return;
             var (directory, prefix, depth) = pending.Dequeue();
@@ -263,6 +268,11 @@ public sealed partial class MainWindowViewModel
                     // of a matching directory. A filename hit is independent.
                     if (query.Matches(name) || !parentMatches && query.Matches(relative))
                     {
+                        if (count == maximumMatches)
+                        {
+                            truncated = true;
+                            break;
+                        }
                         if (isDirectory) AdmitDirectory(relative, depth);
                         else
                         {
@@ -270,7 +280,7 @@ public sealed partial class MainWindowViewModel
                             siblings.Add(new FileTreeNode(name, entry, Path.GetRelativePath(root, entry),
                                 false, depth, IsDimmed(name)));
                         }
-                        if (++count >= maximumMatches) break;
+                        ++count;
                     }
                     if (isDirectory && depth < maximumDepth && (attributes & FileAttributes.ReparsePoint) == 0)
                         pending.Enqueue((entry, relative, depth + 1));
@@ -290,6 +300,7 @@ public sealed partial class MainWindowViewModel
             ResetVisibleContents();
             foreach (var item in projection) VisibleFileTreeNodes.Add(item);
             RestoreVisibleFileTreeSelection();
+            FileTreeSearchHasMoreMatches = truncated;
         });
 
         bool IsDimmed(string name) => DefaultDimmedNames.Contains(name) || ignoredNames.Contains(name);
