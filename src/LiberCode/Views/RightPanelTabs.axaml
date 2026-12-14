@@ -1501,7 +1501,7 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="{local:UiString '侧聊'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <Button Classes="ghost" Height="26" Padding="8,0" FontSize="12"
+                            <Button x:Name="BringSideReplyBack" Classes="ghost" Height="26" Padding="8,0" FontSize="12"
                                     Content="{local:UiString '添加到对话'}"
                                     Command="{Binding AddSideChatToConversationCommand}" />
                             <Button Classes="ghost tool" Width="26" Height="26"

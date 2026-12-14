@@ -61,8 +61,35 @@ public sealed partial class MainWindowViewModel
         }
         catch (DbException) { return; }
 
+        var enteringSide = changingSide || !IsRightPanelOpen || !IsSideThreadTab;
         if (changingSide) SelectSideThread(target);
-        _ = SelectInspectorTabFromUserAsync("Side Thread");
+        var opening = SelectInspectorTabFromUserAsync("Side Thread");
+        // This route has already refused an owned file edit. If opening ever
+        // needs an asynchronous decision, do not steal focus when it finishes.
+        if (enteringSide && opening.IsCompletedSuccessfully && opening.Result &&
+            CaptureSideReplyFocusOwner() is { } owner && owner.Child == target.ThreadId)
+            OwnedSideReplyFocusRequested?.Invoke(owner);
+    }
+
+    internal readonly record struct SideReplyFocusOwner(string Parent, string Child, string Project, long Visit);
+    internal event Action<SideReplyFocusOwner>? OwnedSideReplyFocusRequested;
+
+    internal SideReplyFocusOwner? CaptureSideReplyFocusOwner()
+    {
+        if (!IsRightPanelOpen || !IsSideThreadTab || IsOrchestrationClosing || PersistentEngine is null ||
+            !TryGetSideReplyScope(out var parent, out var child) ||
+            parent.LocalSideChatParentId is not null || child.LocalSideChatParentId != parent.ThreadId ||
+            child.ForkedFrom is not null || child.ImportedConversation is not null || child.IsSettled ||
+            parent.ProjectId != child.ProjectId || !IsAvailableLocalThread(parent) || !IsAvailableLocalThread(child))
+            return null;
+        return new(parent.ThreadId, child.ThreadId, parent.ProjectId, ComposerDraftVisit);
+    }
+
+    internal bool OwnsDurableSideReplyFocus(SideReplyFocusOwner owner)
+    {
+        if (CaptureSideReplyFocusOwner() != owner || PersistentEngine is not { } store) return false;
+        try { return store.CanRevealLocalSideChat(owner.Parent, owner.Project, owner.Child); }
+        catch (DbException) { return false; }
     }
 
     internal string? DraftThreadReference(ThreadRecord source)

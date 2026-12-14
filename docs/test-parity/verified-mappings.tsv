@@ -1576,7 +1576,7 @@ f70364d1c58e8c4b	apps/web/src/lib/workspaceFocus.browser.test.ts	44	gap_confirme
 e7fced53ce8c3cb7	apps/web/src/lib/workspaceFocus.browser.test.ts	64	partial_verified	native-inspector-focus	原生 Files/Diff 隐藏控件不可聚焦，非上游 F6 和最大化窗口所有区域。
 2ee042d8ba45bda4	apps/web/src/lib/workspaceFocus.browser.test.ts	80	partial_verified	-	局部弹窗绑定焦点，不是统一工作区顺序。
 4c05402b28cbc40d	apps/web/src/lib/workspaceFocus.browser.test.ts	125	verified	native-details-focus-recovery	原生详情关闭或因缩窗隐藏且此前持焦时，实际键盘焦点回到同一主输入框；草稿与选区保持，侧栏搜索等其它接管不被抢焦。
-550127c464d3d5ce	apps/web/src/lib/workspaceFocus.browser.test.ts	134	gap_confirmed	-	侧聊入口没有 T3 对应焦点恢复。
+550127c464d3d5ce	apps/web/src/lib/workspaceFocus.browser.test.ts	134	verified	native-owned-side-reply-focus	Linux 无头双主题原生窗口验证冻结 :134–154：从本地父会话显式打开已有侧聊，编辑框挂载后获焦；裸 F6 从侧聊输入移到面板首个操作「添加到对话」（冻结占位 Bring back），不触发点击或发送。保留主草稿，后续指针／程序焦点及侧聊归档阻止延迟获焦。仅对齐这两项焦点断言；不宣称操作点击后数据、其他侧聊入口、macOS 或 Windows 原生等价。
 a2defcaf41c870e9	apps/web/src/lib/workspaceFocus.browser.test.ts	157	gap_confirmed	-	无等待工作区焦点区域挂载的机制。
 c38147fccd21dc71	apps/web/src/markdown-clipboard.browser.test.ts	5	partial_verified	Composer.AttachmentImport.cs; Composer.ContextClipboard.cs	原生纯文本保留代码及裸链接，未从富文本还原同名不同目标和嵌套链接。
 f11d802ecca982d0	apps/web/src/markdown-clipboard.test.ts	170	gap_confirmed		无网页多行 heading DOM 反序列化。

@@ -114,6 +114,7 @@ public partial class MainWindow : Window
         WireSidebarWindowReturn();
         WireInspectorAddMenuKeys();
         WireSidebarPullRequestsFocus();
+        WireOwnedSideReplyFocus();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
@@ -176,6 +177,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _pendingInspectorClose = null;
+            BindSideReplyFocusOwner(null);
             CancelManualDrawerFocus();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
@@ -267,6 +269,7 @@ public partial class MainWindow : Window
             _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
         _workspace = workspace;
+        BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
         if (workspace is null)
             return;
@@ -847,7 +850,11 @@ public partial class MainWindow : Window
         if (panelId == "ReopenClosed")
             await workspace.ReopenClosedInspectorTabAsync();
         else
-            await workspace.SelectInspectorTabFromUserAsync(panelId);
+        {
+            var entry = CaptureExplicitSideReplyEntry(workspace, panelId);
+            if (await workspace.SelectInspectorTabFromUserAsync(panelId))
+                RequestFocusAfterSideReplyEntry(workspace, entry);
+        }
     }
 
     private async void HandleInspectorTabPointerPressed(object? sender, PointerPressedEventArgs args)
@@ -866,7 +873,9 @@ public partial class MainWindow : Window
         else if (props.IsLeftButtonPressed)
         {
             args.Handled = true;
-            await workspace.SelectInspectorTabFromUserAsync(tab.Id);
+            var entry = CaptureExplicitSideReplyEntry(workspace, tab.Id);
+            if (await workspace.SelectInspectorTabFromUserAsync(tab.Id))
+                RequestFocusAfterSideReplyEntry(workspace, entry);
         }
     }
     private void PreviousThread(object? sender, RoutedEventArgs args) => StepThread(-1);

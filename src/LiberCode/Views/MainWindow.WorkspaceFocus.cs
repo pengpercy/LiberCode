@@ -20,6 +20,9 @@ public partial class MainWindow
             !workspace.IsLocalShortcutUnclaimed(args) || workspace.Settings.MatchesThreadPanelShortcut(args))
             return false;
 
+        if (args.KeyModifiers == KeyModifiers.None && ReferenceEquals(source, Inspector.FocusedSideReply) &&
+            TryFocusSideReplyActions(workspace)) return true;
+
         // The inspector header is earlier in the visual tree than the sidebar.
         // Traverse logical regions instead. Skip closing panes even during animation.
         var chat = !(workspace.IsRightPanelOpen && workspace.IsRightPanelMaximized);
