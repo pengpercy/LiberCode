@@ -42,6 +42,13 @@
         <Style Selector="Button.threadRow.dragging /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SessionRowSelectedBrush}" />
         </Style>
+        <Style Selector="Button.pinDropSource /template/ ContentPresenter">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style Selector="Button.pinDropShift /template/ ContentPresenter">
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
         <Style Selector="Button.threadRow.selected:not(.searchResult):not(.batch):not(.dragging)">
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
             <Style Selector="^ /template/ ContentPresenter">
@@ -149,7 +156,7 @@
         </DataTemplate>
         <DataTemplate x:Key="SessionRow" x:DataType="vm:ThreadRow">
             <Grid>
-            <Button Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}" Classes.batch="{Binding IsBatchSelected}"
+            <local:SessionRowButton Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}" Classes.batch="{Binding IsBatchSelected}"
                     Classes.pinned="{Binding Thread.IsPinned}" Classes.running="{Binding IsRunning}" Classes.titleReceded="{Binding IsTitleReceded}"
                     Height="74" Margin="0,0,0,4" Click="OpenThread" Loaded="InitializeRow">
                 <Grid>
@@ -226,7 +233,7 @@
                         <TextBlock Classes="muted" FontSize="11" />
                     </Border>
                 </Grid>
-            </Button>
+            </local:SessionRowButton>
             <TextBox Classes="compact" Text="{Binding Title, Mode=OneWay}" Margin="10,24" Height="30"
                      IsVisible="False" KeyDown="RenameKey" LostFocus="EndRename" />
             </Grid>

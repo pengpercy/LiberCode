@@ -59,6 +59,8 @@ public partial class WorkspaceSidebar : UserControl
         DataContextChanged += (_, _) =>
         {
             ResetPassiveSidebarShift();
+            ClearPinDropPreview();
+            _pinDragOrigin = null;
             StopSelectionSlide();
             BindRouteReveal(TopLevel.GetTopLevel(this) is null ? null : Workspace);
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
@@ -341,7 +343,10 @@ public partial class WorkspaceSidebar : UserControl
         button.AddHandler(DragDrop.DragLeaveEvent, (control, _) =>
         {
             if (control is Button rowButton)
+            {
                 ClearDropHighlight(rowButton);
+                ClearPinDropPreview(rowButton);
+            }
         });
         button.AddHandler(DragDrop.DropEvent, DropOnRow);
     }
@@ -743,8 +748,11 @@ public partial class WorkspaceSidebar : UserControl
             if (press is null || !ReferenceEquals(Workspace, press.Owner) || press.Source != row.Thread.ThreadId) return;
             var token = press.Context is not null && press.Matches(Workspace, row.Thread.ThreadId) &&
                 press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
-            _rowDrag = new(press, token);
+            _pinDragOrigin = press.Owner.CapturePinDrag(row);
+            var pinToken = _pinDragOrigin is null ? null : Guid.NewGuid().ToString("N");
+            _rowDrag = new(press, token, pinToken);
             if (token is not null) transfer.Add(DataTransferItem.Create(DraftGrantFormat, token));
+            if (pinToken is not null) transfer.Add(DataTransferItem.Create(PinDropGrantFormat, pinToken));
             if (SessionDragTransport is { } transport) await transport(start, transfer, DragDropEffects.Move);
             else
             {
@@ -757,6 +765,8 @@ public partial class WorkspaceSidebar : UserControl
         }
         finally
         {
+            ClearPinDropPreview();
+            _pinDragOrigin = null;
             _rowDrag = null;
             _dragging = null;
             PinnedDragLabel.IsVisible = false;
@@ -768,13 +778,21 @@ public partial class WorkspaceSidebar : UserControl
     {
         if (sender is not Button { DataContext: ThreadRow row } button)
             return;
-        var canMove = ResolveRowDrop(args.DataTransfer, consume: false) is { } source &&
-                      ReferenceEquals(button.DataContext, row) && Workspace?.CanMoveThread(source, row.Thread) == true;
-        args.DragEffects = canMove ? DragDropEffects.Move : DragDropEffects.None;
+        var source = ResolveRowDrop(args.DataTransfer, consume: false);
+        var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
         ClearDropHighlight(button);
-        if (canMove)
-            button.Classes.Add(args.GetPosition(button).Y >= button.Bounds.Height / 2 ? "drag-after" : "drag-before");
         args.Handled = true;
+        if (source is { IsPinned: true } && !row.Thread.IsPinned)
+        {
+            args.DragEffects = ReferenceEquals(button.DataContext, row) && TryShowPinDropPreview(button, row, source, after)
+                ? DragDropEffects.Move : DragDropEffects.None;
+            return;
+        }
+        ClearPinDropPreview();
+        var canMove = source is not null && ReferenceEquals(button.DataContext, row) &&
+            Workspace?.CanMoveThread(source, row.Thread) == true;
+        args.DragEffects = canMove ? DragDropEffects.Move : DragDropEffects.None;
+        if (canMove) button.Classes.Add(after ? "drag-after" : "drag-before");
     }
 
     private static void ClearDropHighlight(Button button)
@@ -791,8 +809,20 @@ public partial class WorkspaceSidebar : UserControl
         var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
         args.Handled = true;
         args.DragEffects = DragDropEffects.None;
-        if (ResolveRowDrop(args.DataTransfer, consume: true) is { } source &&
-            ReferenceEquals(button.DataContext, row) && Workspace?.MoveThread(source, row.Thread, after) == true)
+        var preview = _pinDropPreview;
+        ClearPinDropPreview();
+        if (ResolveRowDrop(args.DataTransfer, consume: true) is not { } source || !ReferenceEquals(button.DataContext, row))
+            return;
+        if (source.IsPinned && !row.Thread.IsPinned)
+        {
+            if (preview is not null && ReferenceEquals(preview.Target, button) &&
+                ReferenceEquals(preview.Placement.Target, row) && preview.Placement.After == after &&
+                ReferenceEquals(preview.Placement.Origin.Source.Thread, source) &&
+                Workspace?.CommitPinToActive(preview.Placement) == true)
+                args.DragEffects = DragDropEffects.Move;
+            return;
+        }
+        if (Workspace?.MoveThread(source, row.Thread, after) == true)
             args.DragEffects = DragDropEffects.Move;
     }
 

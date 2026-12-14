@@ -8,6 +8,8 @@ public partial class WorkspaceSidebar
 {
     private static readonly DataFormat<string> DraftGrantFormat =
         DataFormat.CreateStringApplicationFormat("libercode-session-draft-grant");
+    private static readonly DataFormat<string> PinDropGrantFormat =
+        DataFormat.CreateStringApplicationFormat("libercode-session-pin-drop-grant");
     internal Func<PointerPressedEventArgs, IDataTransfer, DragDropEffects, Task<DragDropEffects>>? SessionDragTransport { get; set; }
 
     private sealed record DraftPress(MainWindowViewModel Owner, long Visit, string? Context, string Source)
@@ -16,14 +18,14 @@ public partial class WorkspaceSidebar
             ReferenceEquals(workspace, Owner) && Source == source &&
             Visit == Owner.ComposerDraftVisit && Context == Owner.ComposerContextId;
     }
-    private sealed record RowDrag(DraftPress Press, string? Token);
+    private sealed record RowDrag(DraftPress Press, string? Token, string? PinToken);
     private DraftPress? _draftPress;
     private RowDrag? _rowDrag;
 
     // Null means an unreadable transfer, not an ordinary text/file drop.
     internal static bool? HasSessionData(IDataTransfer data)
     {
-        try { return data.Formats.Contains(SessionDrag) || data.Formats.Contains(DraftGrantFormat); }
+        try { return data.Formats.Contains(SessionDrag) || data.Formats.Contains(DraftGrantFormat) || data.Formats.Contains(PinDropGrantFormat); }
         catch (Exception error) when (IsTransferError(error)) { return null; }
     }
 
@@ -40,9 +42,11 @@ public partial class WorkspaceSidebar
             draftOwner is not null && drag.Token is null) return null;
         try
         {
-            var formats = data.Formats.Take(3).ToArray();
-            if (formats.Length != (drag.Token is null ? 1 : 2) || !formats.Contains(SessionDrag) ||
+            var formats = data.Formats.Take(4).ToArray();
+            var required = 1 + (drag.Token is null ? 0 : 1) + (drag.PinToken is null ? 0 : 1);
+            if (formats.Length != required || !formats.Contains(SessionDrag) ||
                 drag.Token is not null && (!formats.Contains(DraftGrantFormat) || data.TryGetValue(DraftGrantFormat) != drag.Token) ||
+                drag.PinToken is not null && (!formats.Contains(PinDropGrantFormat) || data.TryGetValue(PinDropGrantFormat) != drag.PinToken) ||
                 data.TryGetValue(SessionDrag) != drag.Press.Source) return null;
         }
         catch (Exception error) when (IsTransferError(error)) { return null; }
