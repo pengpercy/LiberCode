@@ -10,10 +10,22 @@ namespace LiberCode.Controls;
 
 public sealed partial class MarkdownBody
 {
+    public static readonly StyledProperty<bool> IsStreamingReplyProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(IsStreamingReply));
+
+    public bool IsStreamingReply
+    {
+        get => GetValue(IsStreamingReplyProperty);
+        set => SetValue(IsStreamingReplyProperty, value);
+    }
+
     private bool InsideMarkdownDisclosure { get; init; }
     private int _pendingDisclosureLine = -1;
 
-    private Control BuildDisclosure(string label, string source)
+    private sealed record LiveFold(int Line, int BlockIndex, Action<string> Update);
+    private LiveFold? _liveFold;
+
+    private Control BuildDisclosure(string label, string source, int? liveLine)
     {
         var indicator = new TextBlock { Text = "▸", Width = 14 };
         var header = new MarkdownDisclosureToggle
@@ -30,11 +42,23 @@ public sealed partial class MarkdownBody
         AutomationProperties.SetName(header, label);
         var panel = new StackPanel { Spacing = 4, Children = { header } };
         MarkdownBody? rendered = null;
+        if (liveLine is { } line)
+            _liveFold = new(line, _renderedBlocks.Count, text =>
+            {
+                source = text;
+                if (header.IsChecked == true) RefreshBody();
+            });
         header.IsCheckedChanged += (_, _) =>
         {
             var expanded = header.IsChecked == true;
             indicator.Text = expanded ? "▾" : "▸";
-            if (expanded && rendered is null)
+            if (rendered is not null) rendered.IsVisible = expanded;
+            if (expanded) RefreshBody();
+        };
+
+        void RefreshBody()
+        {
+            if (rendered is null)
             {
                 // Existing passive Markdown renderer: no URL, file chip, image
                 // loading or provider action gets enabled by disclosure markup.
@@ -43,12 +67,12 @@ public sealed partial class MarkdownBody
                     InertAttachment = true, InsideMarkdownDisclosure = true, JoinGitLabProse = JoinGitLabProse,
                     Margin = new Thickness(19, 0, 0, 4), SourceText = source
                 };
-                foreach (var text in rendered._findBlocks)
-                    text.IsTabStop = false; // text still selectable by pointer
                 panel.Children.Add(rendered);
             }
-            if (rendered is not null) rendered.IsVisible = expanded;
-        };
+            else rendered.SourceText = source;
+            foreach (var text in rendered._findBlocks)
+                text.IsTabStop = false; // text still selectable by pointer
+        }
         return panel;
     }
 

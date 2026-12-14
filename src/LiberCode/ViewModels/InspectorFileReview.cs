@@ -24,8 +24,9 @@ public sealed partial class MainWindowViewModel
             PreviewFileFormat.Classify(scope.Path) is not
                 (PreviewFileKind.Text or PreviewFileKind.Markdown or PreviewFileKind.Html or PreviewFileKind.Mermaid)) return null;
 
+        // A complete, digest-pinned source can outlive the viewport's 200-row display limit.
+        // Only the explicit selection is capped; the snapshot and revalidation limits do not change.
         var rows = PreviewTextDecoder.SplitSourceLines(source).Length;
-        if (rows > 200) return null;
         var path = Path.GetRelativePath(scope.Checkout, scope.Path).Replace(Path.DirectorySeparatorChar, '/');
         var visit = ComposerDraftVisit;
         var navigation = _inspectorOpenFileRequest;

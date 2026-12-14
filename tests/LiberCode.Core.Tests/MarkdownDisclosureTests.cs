@@ -22,6 +22,38 @@ public sealed class MarkdownDisclosureTests
     }
 
     [Fact]
+    public void FoldsAnUnfinishedLiveReplyThroughItsExactEndOnlyWhileStreaming()
+    {
+        // apps/mobile/src/lib/markdownDetails.test.ts:36–43
+        const string prefix = "<details>\n<summary>Plan</summary>";
+        foreach (var body in new[] { "\n\nStep one", "\n\n```html\n</details>", "\r\n\r\nStep 🙂\r\n" })
+        {
+            var source = prefix + body;
+            var (line, fold) = Assert.Single(TranscriptMarkdown.ReadDisclosures(source, streaming: true));
+            Assert.Equal(0, line);
+            Assert.Equal(0, fold.SourceOffset);
+            Assert.Equal("Plan", fold.Summary);
+            Assert.Equal(body, source[fold.Body]);
+            Assert.Equal(source.Length, fold.End);
+            Assert.Equal(TranscriptMarkdown.SplitLines(source).Length, fold.NextLine);
+            Assert.Empty(TranscriptMarkdown.ReadDisclosures(source));
+        }
+    }
+
+    [Fact]
+    public void StreamingDoesNotRelaxTheTopLevelSummaryOrSizeGuards()
+    {
+        const string prefix = "<details>\n<summary>Plan</summary>\n";
+        foreach (var source in new[]
+        {
+            "Text " + prefix + "Body", "```html\n" + prefix + "Body", prefix + prefix + "Nested",
+            prefix.Replace("Plan", "<b>Plan</b>") + "Body", prefix.Replace("<details>", "<details open>") + "Body",
+            prefix + new string('x', 48 * 1024), prefix + new string('\n', 383) + "Body"
+        })
+            Assert.Empty(TranscriptMarkdown.ReadDisclosures(source, streaming: true));
+    }
+
+    [Fact]
     public void PreservesMixedLineEndingsAndFencedClosingText()
     {
         const string prefix = "🙂\r\n\r\n";

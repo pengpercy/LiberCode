@@ -40,6 +40,16 @@ public partial class WorkspaceSidebar : UserControl
     public WorkspaceSidebar()
     {
         InitializeComponent();
+        SizeChanged += (_, _) => FitShelfViewports();
+        ShelfNotices.SizeChanged += (_, _) => FitShelfViewports();
+        RunningShelfRows.SizeChanged += (_, _) => FitShelfViewports();
+        SnoozedShelfRows.SizeChanged += (_, _) => FitShelfViewports();
+        SettledShelfRows.SizeChanged += (_, _) => FitShelfViewports();
+        SnoozedShelfHeader.PropertyChanged += (_, change) =>
+        {
+            if (change.Property == IsVisibleProperty) FitShelfViewports();
+        };
+        FitShelfViewports();
         InitializeHostPressure();
         InitializePassiveSidebarShift();
         AddHandler(KeyDownEvent, MoveSidebarRowFocus, RoutingStrategies.Tunnel);
@@ -57,6 +67,30 @@ public partial class WorkspaceSidebar : UserControl
         };
         ThreadSearchField.AddHandler(KeyDownEvent, HandleThreadSearchKey, RoutingStrategies.Tunnel);
         ThreadSearchField.TextChanged += (_, _) => ThreadSearchScroll.ScrollToHome();
+    }
+
+    private void FitShelfViewports()
+    {
+        // Budget for search/footer, shelf headers, paging actions and one active card.
+        // Never reset to full caps just because the final snooze has woken: running
+        // and settled alone can still consume all the room in a short window.
+        var reserve = 304 + (SnoozedShelfHeader.IsVisible ? SnoozedShelfHeader.Height : 0);
+        var available = Bounds.Height - ShelfNotices.Bounds.Height - reserve;
+        var running = Math.Min(RunningShelfRows.Bounds.Height, 155);
+        var snoozed = Math.Min(SnoozedShelfRows.Bounds.Height, 112);
+        var settled = Math.Min(SettledShelfRows.Bounds.Height, 198);
+        var needed = running + snoozed + settled;
+        var minimum = Math.Min(running, 78) + Math.Min(snoozed, 37) + Math.Min(settled, 37);
+        var fraction = needed <= available || needed <= minimum ? 1 :
+            Math.Clamp((available - minimum) / (needed - minimum), 0, 1);
+
+        // Shrink only viewports that need more than one row. Sparse and tall
+        // layouts retain their original caps, including when no snoozes exist.
+        double Cap(double measured, double row, double full) =>
+            fraction >= 1 || measured <= row ? full : row + (measured - row) * fraction;
+        RunningViewport.MaxHeight = Cap(running, 78, 155);
+        SnoozedViewport.MaxHeight = Cap(snoozed, 37, 112);
+        SettledViewport.MaxHeight = Cap(settled, 37, 198);
     }
 
     private bool _showSidebarShortcutBadges;
@@ -139,7 +173,8 @@ public partial class WorkspaceSidebar : UserControl
     private void InvalidateRouteReveal(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(MainWindowViewModel.SidebarProjectDraftRows) or
-            nameof(MainWindowViewModel.IsRunningSectionOpen) or nameof(MainWindowViewModel.IsSettledSectionOpen) or
+            nameof(MainWindowViewModel.IsRunningSectionOpen) or nameof(MainWindowViewModel.IsSnoozedSectionOpen) or
+            nameof(MainWindowViewModel.IsSettledSectionOpen) or
             nameof(MainWindowViewModel.IsSearchingThreads) or nameof(MainWindowViewModel.ActiveThread) or
             nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))
             QueueSidebarShortcutBadgeRefresh();
@@ -204,9 +239,11 @@ public partial class WorkspaceSidebar : UserControl
         {
             // Pair by actual container, not thread state: a running row may be pinned outside its shelf.
             var running = current == RunningShelfHeader || IsRow(current) && RunningShelfRows.IsVisualAncestorOf(current);
-            if (!running && current != SettledShelfHeader && !(IsRow(current) && SettledShelfRows.IsVisualAncestorOf(current))) return;
-            var header = running ? RunningShelfHeader : SettledShelfHeader;
-            var items = running ? RunningShelfRows : SettledShelfRows;
+            var snoozed = current == SnoozedShelfHeader || IsRow(current) && SnoozedShelfRows.IsVisualAncestorOf(current);
+            if (!running && !snoozed && current != SettledShelfHeader &&
+                !(IsRow(current) && SettledShelfRows.IsVisualAncestorOf(current))) return;
+            var header = running ? RunningShelfHeader : snoozed ? SnoozedShelfHeader : SettledShelfHeader;
+            var items = running ? RunningShelfRows : snoozed ? SnoozedShelfRows : SettledShelfRows;
             var expand = args.Key == Key.Right;
             if (current != header && expand) return;
             args.Handled = true;
@@ -216,6 +253,7 @@ public partial class WorkspaceSidebar : UserControl
             else if (header.IsChecked != expand)
             {
                 if (running) workspace.IsRunningSectionOpen = expand;
+                else if (snoozed) workspace.IsSnoozedSectionOpen = expand;
                 else workspace.IsSettledSectionOpen = expand;
             }
             else if (expand && items.GetVisualDescendants().OfType<Button>().FirstOrDefault(CanFocusRow) is { } first)
@@ -296,6 +334,8 @@ public partial class WorkspaceSidebar : UserControl
         button.AddHandler(PointerPressedEvent, StartDrag, RoutingStrategies.Tunnel);
         button.AddHandler(PointerMovedEvent, DragRow, RoutingStrategies.Tunnel);
         button.AddHandler(PointerReleasedEvent, (_, _) => { _dragStart = null; _draftPress = null; }, RoutingStrategies.Tunnel);
+        // Wake order is time-based, not a manual rank.
+        if (row.SnoozedUntil is not null) return;
         DragDrop.SetAllowDrop(button, true);
         button.AddHandler(DragDrop.DragOverEvent, DragOverRow);
         button.AddHandler(DragDrop.DragLeaveEvent, (control, _) =>
@@ -587,10 +627,19 @@ public partial class WorkspaceSidebar : UserControl
         SelectionHighlight.Opacity = 0;
     }
 
-    private void UndoSettle(object? sender, RoutedEventArgs args)
+    private void RestoreParkedRow(object? sender, RoutedEventArgs args)
     {
-        if (sender is Button { DataContext: ThreadRow row })
-            Workspace?.SetSettled(row.Thread, false);
+        args.Handled = true;
+        if (sender is not Button { DataContext: ThreadRow row, IsEffectivelyVisible: true, IsEffectivelyEnabled: true } button ||
+            Workspace is not { IsSearchingThreads: false } workspace || !button.IsAttachedToVisualTree() ||
+            button.FindAncestorOfType<AnimatedDisclosure>() is not { IsExpanded: true } disclosure ||
+            !ReferenceEquals(disclosure.DataContext, row)) return;
+        if (row.SnoozedUntil is not null)
+        {
+            if (SnoozedShelfRows.IsVisualAncestorOf(button)) workspace.WakeSidebarRow(row);
+        }
+        else if (SettledShelfRows.IsVisualAncestorOf(button) && workspace.VisibleSettledThreads.Any(item => ReferenceEquals(item, row)))
+            workspace.SetSettled(row.Thread, false);
     }
 
     private void UnpinRow(object? sender, RoutedEventArgs args)
@@ -650,7 +699,18 @@ public partial class WorkspaceSidebar : UserControl
             return;
         }
 
-        _dragStart = !row.IsRunning && !row.Thread.IsSettled ? args : null;
+        // A platform may count nearby presses even when they land on different
+        // rows. Ignore only a plain repeated press on the current conversation.
+        if (args.ClickCount > 1 && args.KeyModifiers == KeyModifiers.None &&
+            Workspace?.ActiveThread?.ThreadId == row.Thread.ThreadId)
+        {
+            _dragStart = null;
+            _draftPress = null;
+            args.Handled = true;
+            return;
+        }
+
+        _dragStart = !row.IsRunning && !row.Thread.IsSettled && row.SnoozedUntil is null ? args : null;
         _draftPress = _dragStart is not null && Workspace is { } owner
             ? new(owner, owner.ComposerDraftVisit, owner.ComposerContextId, row.Thread.ThreadId) : null;
         _pressLocation = args.GetPosition(this);

@@ -146,20 +146,12 @@ internal static partial class ChatControlChecks
                     observer.ReadComposerQueue().Any(x => x.ThreadId == a.ThreadId && !x.Claimed && x.Text == original),
                     "explicit Queue consumes the ordinary draft and leaves the exact original receipt unclaimed");
                 var id = vm.QueuedPrompts.Single().Id;
-                ToggleButton? FindHeader() => composer.GetVisualDescendants().OfType<ToggleButton>()
-                    .SingleOrDefault(x => x.IsEffectivelyVisible && x.Classes.Contains("quietToggle"));
-                Await(() => FindHeader() is not null, "the actual queue drawer has displayed its disclosure control");
-                var header = FindHeader()!;
-                if (header.IsChecked != true)
-                {
-                    Require(header.Focus(), "the real queue disclosure accepts keyboard focus");
-                    window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
-                    window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
-                }
-                Await(() => header.IsChecked == true && vm.IsQueueExpanded,
-                    "the real queue disclosure is open and bound to the active queue");
-                Await(() => FindEdit() is { IsEffectivelyEnabled: true }, "the exact native queued row exposes Edit");
-                FindEdit()!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Await(() => FindEdit() is { IsEffectivelyEnabled: true } &&
+                    !composer.GetVisualDescendants().OfType<ToggleButton>().Any(x => x.Name == "QueueDisclosure" && x.IsEffectivelyVisible),
+                    "one queued prompt exposes Edit without a disclosure");
+                Require(FindEdit()!.Focus(), "the real queued row action accepts keyboard focus");
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
                 Await(() => editor.IsEffectivelyVisible && editor.IsFocused && editor.Text == original, "the real queued edit shows the original body");
                 Type(editor, authored, () => vm.QueuedEditText == authored);
                 Open(b.ThreadId);
@@ -205,7 +197,7 @@ internal static partial class ChatControlChecks
 
                 Button? FindEdit() => composer.GetVisualDescendants().OfType<Button>().SingleOrDefault(x =>
                     x.IsEffectivelyVisible && x.DataContext is QueuedPrompt row && row.Id == id &&
-                    x.Classes.Contains("tool") && Grid.GetColumn(x) == 1);
+                    x.Name == "QueueEditButton" && Avalonia.Automation.AutomationProperties.GetName(x) == row.QueueEditButtonLabel);
                 void Open(string owner)
                 {
                     Click(window, sidebar.GetVisualDescendants().OfType<Button>().Single(x => x.IsEffectivelyVisible &&

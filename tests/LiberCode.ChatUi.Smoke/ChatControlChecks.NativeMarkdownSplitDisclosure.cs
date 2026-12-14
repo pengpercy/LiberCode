@@ -5,7 +5,11 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
+using LiberCode.Contracts;
 using LiberCode.Controls;
+using LiberCode.Core.Orchestration;
+using LiberCode.ViewModels;
+using LiberCode.Views;
 
 namespace LiberCode.ChatUi.Smoke;
 
@@ -58,6 +62,7 @@ internal static partial class ChatControlChecks
             }
         }
         finally { window.Close(); }
+        StreamingMarkdownDisclosure();
 
         ToggleButton[] Headers() => markdown.GetVisualDescendants().OfType<ToggleButton>()
             .Where(button => button.Classes.Contains("markdownDisclosureToggle") && button.IsEffectivelyVisible).ToArray();
@@ -75,5 +80,68 @@ internal static partial class ChatControlChecks
             markdown.SourceText = text;
             Pump(110);
         }
+    }
+
+    private static void StreamingMarkdownDisclosure()
+    {
+        // apps/mobile/src/lib/markdownDetails.test.ts:36–43. Exercise the actual live timeline binding.
+        const string prefix = "<details>\n<summary>Plan</summary>";
+        const string first = prefix + "\n\nStep one";
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("fold", "Fixture", "Streaming details", Selection);
+        var adding = engine.AppendTurn(thread.ThreadId, "Show plan", "", Selection,
+            execution: new(Selection, null, null, Status: ThreadStatus.Running));
+        var workspace = new MainWindowViewModel(engine, staticPreview: true) { ActiveThread = engine.GetThread(thread.ThreadId) };
+        var live = workspace.ActiveTurns.Single(turn => turn.Record.TurnId == adding.TurnId);
+        live.IsLive = true;
+        live.StreamingText = first;
+        var timeline = new MessagesTimeline { DataContext = workspace };
+        var window = new Window { Width = 1100, Height = 760, Content = timeline };
+        window.Show();
+        try
+        {
+            Pump(250);
+            var markdown = timeline.GetVisualDescendants().OfType<MarkdownBody>()
+                .Single(body => body.Name == "StreamingAssistantMessage" && body.IsEffectivelyVisible);
+            ToggleButton? Header() => markdown.GetVisualDescendants().OfType<ToggleButton>()
+                .SingleOrDefault(button => button.Classes.Contains("markdownDisclosureToggle") && button.IsEffectivelyVisible);
+            MarkdownBody? Body() => markdown.GetVisualDescendants().OfType<MarkdownBody>()
+                .SingleOrDefault(body => body.IsEffectivelyVisible);
+            bool Visible(string value) => markdown.GetVisualDescendants().OfType<FindTextBlock>()
+                .Any(text => text.IsEffectivelyVisible && (text.Inlines?.Text ?? text.Text) == value);
+            var header = Header();
+            Require(markdown.SourceText == first && header is { IsChecked: false } &&
+                AutomationProperties.GetName(header) == "Plan" && !Visible("Step one") && Body() is null,
+                "live Plan folds before the details closing tag arrives");
+            Click(window, header!);
+            Require(Body()?.SourceText == "\n\nStep one" && Visible("Step one"), "the unfinished body expands untrimmed");
+            live.StreamingText += "\n\nStep two";
+            Pump(120);
+            Require(ReferenceEquals(Header(), header) && header!.IsFocused && Visible("Step two") &&
+                Body()?.SourceText == "\n\nStep one\n\nStep two",
+                "more streaming text updates the expanded body without replacing the focused header");
+            var expanded = Body();
+            live.StreamingText += "\n</details>\n";
+            Pump(120);
+            Require(ReferenceEquals(Header(), header) && header is { IsChecked: true, IsFocused: true } &&
+                ReferenceEquals(Body(), expanded) && expanded?.SourceText == "\n\nStep one\n\nStep two\n",
+                "a closing tag and newline keep the exact focused header and expanded body");
+            live.StreamingText += "\nAfter.";
+            Pump(120);
+            Require(ReferenceEquals(Header(), header) && header is { IsChecked: true, IsFocused: true } &&
+                ReferenceEquals(Body(), expanded) && expanded?.SourceText == "\n\nStep one\n\nStep two\n" && Visible("After."),
+                "a later prose delta stays outside the same expanded fold without stealing focus");
+            Click(window, header!);
+            Require(!Visible("Step one") && Visible("After."), "collapsing does not hide the following answer");
+
+            live.StreamingText = prefix + "\n\n```html\n</details>";
+            Pump(120);
+            var fenced = Header();
+            Require(fenced is { IsChecked: false } && Body() is null, "a different stream resets expansion");
+            Click(window, fenced!);
+            Require(Body()?.SourceText == "\n\n```html\n</details>" && Visible("</details>"),
+                "an unfinished fenced example keeps the literal closing tag inside the fold");
+        }
+        finally { window.Close(); }
     }
 }

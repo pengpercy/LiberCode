@@ -9,12 +9,15 @@ using LiberCode.Core.Git;
 using LiberCode.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
+using Avalonia.VisualTree;
 
 namespace LiberCode.Views;
 
 public partial class RightPanelTabs : UserControl
 {
     private MainWindowViewModel? _workspace;
+    private bool _fileTreeSearchEscapeHeld;
     private (ToggleButton Toggle, StackPanel Host, MarkdownBody Body)? _gitLabDescription;
     private PointerPressedEventArgs? _tabPress;
     private Point _tabPressPoint;
@@ -28,6 +31,11 @@ public partial class RightPanelTabs : UserControl
         WireDiffReadingInput();
         WireInspectorSourceViewport();
         WireReadOnlyMarkdown();
+        FileTreeSearchField.LostFocus += (_, _) => _fileTreeSearchEscapeHeld = false;
+        FileTreeSearchField.AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (args.Key == Key.Escape) _fileTreeSearchEscapeHeld = false;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         DetachedFromVisualTree += (_, _) => ClearGitLabDescription();
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
@@ -126,6 +134,21 @@ public partial class RightPanelTabs : UserControl
     internal bool TryFocusFileTreeSearch() =>
         FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
         FileTreeSearchField.Focus();
+
+    internal bool RouteFileTreeSearchEscape(KeyEventArgs args)
+    {
+        if (args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None ||
+            !FileTreeSearchField.IsFocused || !FileTreeSearchField.IsEffectivelyVisible ||
+            _workspace is not { IsFileTreeVisible: true } workspace) return false;
+        if (FileTreeSearchField.GetVisualDescendants().OfType<TextPresenter>()
+            .Any(presenter => presenter.PreeditText is { Length: > 0 }))
+            return true; // Let the native editor/IME own the key, not global shortcuts.
+        if (!_fileTreeSearchEscapeHeld && string.IsNullOrEmpty(FileTreeSearchField.Text)) return false;
+        _fileTreeSearchEscapeHeld = true;
+        args.Handled = true;
+        workspace.FileTreeSearchQuery = "";
+        return true;
+    }
 
     private void GitLabDescriptionClick(object? sender, RoutedEventArgs args)
     {

@@ -75,7 +75,7 @@ public partial class Composer : UserControl
     internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
 
     internal bool DeferWorkspaceKeyToEditor(KeyEventArgs args) =>
-        DeferQueuedEditKey(args) ||
+        DeferQueuedEditKey(args) || QueueActionOwnsKey(args) ||
         MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key));
 
     private bool ImeOwnsEditorKey(Key key) =>

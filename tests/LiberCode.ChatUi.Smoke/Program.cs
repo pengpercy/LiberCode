@@ -24,6 +24,11 @@ if (only == "native-list-code-selection")
     await ChatControlChecks.NativeListCodeSelection();
     return 0;
 }
+if (only == "native-sidebar-multi-click")
+{
+    ChatControlChecks.NativeSidebarMultiClick();
+    return 0;
+}
 if (only == "native-sidebar-own-shift")
 {
     ChatControlChecks.NativeSidebarOwnShift();
@@ -577,6 +582,11 @@ if (only == "native-side-chat-inheritance")
     ChatControlChecks.SideChatInheritance();
     return 0;
 }
+if (only == "native-queue-bubble")
+{
+    ChatControlChecks.NativeQueueBubble();
+    return 0;
+}
 if (only == "native-queue-guide")
 {
     ChatControlChecks.NativeQueueGuide();
@@ -715,6 +725,11 @@ if (only == "native-inspector-source-find")
 if (only == "native-inspector-source-find-case")
 {
     ChatControlChecks.NativeInspectorSourceFindCase();
+    return 0;
+}
+if (only == "native-inspector-source-find-navigation")
+{
+    ChatControlChecks.NativeInspectorSourceFindNavigation();
     return 0;
 }
 if (only == "native-inspector-source-selection")
@@ -875,6 +890,11 @@ if (only == "native-codex-mcp-startup")
 if (only == "native-explicit-codex-stop")
 {
     ChatControlChecks.NativeExplicitCodexStop();
+    return 0;
+}
+if (only == "native-local-project-conflict")
+{
+    ChatControlChecks.NativeLocalProjectConflict();
     return 0;
 }
 if (only is "native-clone-shorthand" or "native-clone-shorthand-trim")

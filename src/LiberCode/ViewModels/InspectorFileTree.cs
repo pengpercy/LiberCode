@@ -83,6 +83,19 @@ public sealed partial class MainWindowViewModel
     private string _fileTreeSearchQuery = "";
 
     [ObservableProperty]
+    private bool _fileTreeSearchHasMoreMatches;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFileTreeSearchStatus))]
+    private string _fileTreeSearchStatus = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFileTreeSearchStatus))]
+    private bool _fileTreeSearchFailed;
+
+    public bool HasFileTreeSearchStatus => !FileTreeSearchFailed && FileTreeSearchStatus.Length != 0;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFileTreeVisible), nameof(IsFileViewerVisible))]
     private bool _isViewingInspectorFile;
 
@@ -93,6 +106,9 @@ public sealed partial class MainWindowViewModel
 
     partial void OnFileTreeSearchQueryChanged(string value)
     {
+        FileTreeSearchFailed = false;
+        FileTreeSearchHasMoreMatches = false;
+        FileTreeSearchStatus = "";
         ResetVisibleContents();
         var version = _fileSearchOwner.Advance();
         if (string.IsNullOrWhiteSpace(value))
@@ -111,11 +127,20 @@ public sealed partial class MainWindowViewModel
             {
                 VisibleFileTreeNodes.Add(new FileTreeNode(file.FileName, file.FullPath, file.FullPath, false, 0, false));
             }
+            RestoreVisibleFileTreeSelection();
+            if (VisibleFileTreeNodes.Count == 0)
+                FileTreeSearchStatus = UiText.T("没有匹配的文件。");
             return;
         }
 
         VisibleFileTreeNodes.Clear();
-        if (!Directory.Exists(root)) return;
+        if (!Directory.Exists(root))
+        {
+            SelectFileTreeNode(null);
+            FileTreeSearchFailed = !string.IsNullOrWhiteSpace(root);
+            return;
+        }
+        FileTreeSearchStatus = UiText.T("正在搜索文件…");
         var ignoredNames = _gitignoreNames;
         _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version));
     }
@@ -136,6 +161,8 @@ public sealed partial class MainWindowViewModel
         if (!forceRefresh && string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal) && _fileTreeRoots.Count > 0)
             return;
 
+        if (!string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal))
+            SelectFileTreeNode(null);
         _fileTreeLoadedRoot = root;
         _fileTreeRoots.Clear();
         _gitignoreNames = LoadTopLevelGitignoreNames(root);
@@ -199,6 +226,15 @@ public sealed partial class MainWindowViewModel
         VisibleFileTreeNodes.Clear();
         ResetVisibleContents();
         AppendNodes(_fileTreeRoots);
+        RestoreVisibleFileTreeSelection();
+    }
+
+    private void RestoreVisibleFileTreeSelection()
+    {
+        if (_selectedFileTreeNode is not { } previous) return;
+        var match = VisibleFileTreeNodes.FirstOrDefault(node =>
+            node.IsDirectory == previous.IsDirectory && string.Equals(node.FullPath, previous.FullPath, StringComparison.Ordinal));
+        if (!ReferenceEquals(previous, match)) SelectFileTreeNode(match);
     }
 
     private void AppendNodes(List<FileTreeNode> nodes)
@@ -217,12 +253,14 @@ public sealed partial class MainWindowViewModel
         const int maximumMatches = 80;
         const int maximumDepth = 64;
         var count = 0;
+        var truncated = false;
+        var rootFailed = false;
         var roots = new List<FileTreeNode>();
         var admittedDirectories = new Dictionary<string, FileTreeNode>(StringComparer.Ordinal);
         var pending = new Queue<(string Directory, string Relative, int Depth)>();
         pending.Enqueue((root, "", 0));
 
-        while (pending.Count > 0 && count < maximumMatches)
+        while (pending.Count > 0 && !truncated)
         {
             if (!_fileSearchOwner.IsCurrent(version)) return;
             var (directory, prefix, depth) = pending.Dequeue();
@@ -247,6 +285,11 @@ public sealed partial class MainWindowViewModel
                     // of a matching directory. A filename hit is independent.
                     if (query.Matches(name) || !parentMatches && query.Matches(relative))
                     {
+                        if (count == maximumMatches)
+                        {
+                            truncated = true;
+                            break;
+                        }
                         if (isDirectory) AdmitDirectory(relative, depth);
                         else
                         {
@@ -254,14 +297,14 @@ public sealed partial class MainWindowViewModel
                             siblings.Add(new FileTreeNode(name, entry, Path.GetRelativePath(root, entry),
                                 false, depth, IsDimmed(name)));
                         }
-                        if (++count >= maximumMatches) break;
+                        ++count;
                     }
                     if (isDirectory && depth < maximumDepth && (attributes & FileAttributes.ReparsePoint) == 0)
                         pending.Enqueue((entry, relative, depth + 1));
                 }
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (IOException) { if (depth == 0) rootFailed = true; }
+            catch (UnauthorizedAccessException) { if (depth == 0) rootFailed = true; }
         }
 
         var projection = new List<FileTreeNode>();
@@ -273,6 +316,10 @@ public sealed partial class MainWindowViewModel
             VisibleFileTreeNodes.Clear();
             ResetVisibleContents();
             foreach (var item in projection) VisibleFileTreeNodes.Add(item);
+            RestoreVisibleFileTreeSelection();
+            FileTreeSearchHasMoreMatches = truncated;
+            FileTreeSearchFailed = rootFailed;
+            FileTreeSearchStatus = !rootFailed && projection.Count == 0 ? UiText.T("没有匹配的文件。") : "";
         });
 
         bool IsDimmed(string name) => DefaultDimmedNames.Contains(name) || ignoredNames.Contains(name);

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.Providers;
@@ -33,7 +34,8 @@ internal static partial class ChatControlChecks
         };
         var queues = (Dictionary<string, ObservableCollection<QueuedPrompt>>)typeof(MainWindowViewModel)
             .GetField("_queues", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm)!;
-        queues[thread.ThreadId] = new ObservableCollection<QueuedPrompt> { indented, matching, unrelated };
+        var fourth = new QueuedPrompt(Guid.NewGuid(), Selection, new ComposerSubmission("Last", [], Selection.InstanceId, []));
+        queues[thread.ThreadId] = new ObservableCollection<QueuedPrompt> { indented, matching, unrelated, fourth };
 
         var composer = new Composer { DataContext = vm };
         var window = new Window { Width = 930, Height = 720, Content = composer };
@@ -49,14 +51,14 @@ internal static partial class ChatControlChecks
             Require(same.IsEffectivelyVisible && other.IsEffectivelyVisible && !same.Focusable && !other.Focusable,
                 "only matching saved scope gets the resolved skill caption; both captions are inert text");
 
-            vm.IsQueueExpanded = false;
-            Pump(380);
-            Require(!preview.IsEffectivelyVisible && !same.IsEffectivelyVisible && !other.IsEffectivelyVisible &&
+            ToggleButton Disclosure() => composer.GetVisualDescendants().OfType<ToggleButton>()
+                .Single(x => x.Name == "QueueDisclosure" && x.IsEffectivelyVisible);
+            Click(window, Disclosure());
+            WaitFor(() => !vm.IsQueueExpanded && Visible(indented) && Visible(matching) && !Visible(unrelated) && !Visible(fourth) &&
                 composer.FindControl<TextBox>("MessageInput") is { IsEffectivelyVisible: true, Text: "separate unsent editor" },
-                "closing the desktop queue disclosure hides its passive rows, not the real composer input");
-
-            vm.IsQueueExpanded = true;
-            Pump(380);
+                "collapsing four items keeps the first two, not the tail; it never hides the real composer input");
+            Click(window, Disclosure());
+            WaitFor(() => vm.IsQueueExpanded && Visible(fourth) && Visible(unrelated), "expanding restores the same tail");
             Require(Heading(matching, matched).IsEffectivelyVisible && Heading(unrelated, source).IsEffectivelyVisible &&
                 Heading(indented, fragment).IsEffectivelyVisible && indented.Text == fragment &&
                 matching.Text == source && unrelated.Text == source && vm.Attachments.Count == 0 &&
@@ -65,6 +67,8 @@ internal static partial class ChatControlChecks
         }
         finally { window.Close(); }
 
+        bool Visible(QueuedPrompt item) => composer.GetVisualDescendants().OfType<TextBlock>()
+            .Any(block => ReferenceEquals(block.DataContext, item) && block.IsEffectivelyVisible && block.Text == item.QueuePreviewText);
         TextBlock Heading(QueuedPrompt item, string text) => composer.GetVisualDescendants().OfType<TextBlock>()
             .Single(block => ReferenceEquals(block.DataContext, item) && block.Text == text);
 

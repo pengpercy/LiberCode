@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 using System.Text;
 using System.Threading.Channels;
 using LiberCode.Core.Terminal;
@@ -119,6 +120,96 @@ public sealed class NativeStartupInputGateTests
         Assert.False(NativeStartupInputGate.IsOverlongLine(Encoding.UTF8.GetBytes(line + "\r\n" + line)));
         Assert.True(NativeStartupInputGate.IsOverlongLine(Encoding.UTF8.GetBytes(new string('汉', 1366) + "\r")));
         Assert.True(NativeStartupInputGate.IsOverlongLine(Encoding.UTF8.GetBytes(line + "x")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BracketedPasteWaitsBehindStartupWithoutRevivingARetiredAttachment(bool retire)
+    {
+        using var lifetime = new CancellationTokenSource();
+        using var attachment = new CancellationTokenSource();
+        var fixture = new InputFixture(lifetime.Token);
+        using var sink = new PasteSink();
+        var plan = ControlledSshPtyPlan.Prepare(Environment.ProcessPath!, AppContext.BaseDirectory,
+            "offline-fixture", "/fixture", registered: true)!;
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var constructor = typeof(InteractivePtySession).GetConstructor(hidden, null,
+            [typeof(string), typeof(ControlledSshPtyPlan), typeof(ITerminalPtyTransport), typeof(byte[]), typeof(VtScreenBuffer)], null)!;
+        using var session = (InteractivePtySession)constructor.Invoke(["pending-pty", plan, sink, Array.Empty<byte>(), new VtScreenBuffer(80, 24)]);
+        typeof(InteractivePtySession).GetField("_startupInput", hidden)!.SetValue(session, fixture.Gate);
+        var prefix = new string('x', 5000) + "\r";
+        var prior = session.SubmitStartupInputAsync(Encoding.UTF8.GetBytes(prefix), out var mayDefer)!;
+        Assert.True(mayDefer);
+        var awaitingMode = await fixture.NextProbeAsync();
+        Assert.False(prior.IsCompleted);
+        var payload = new string('界', 24_000);
+        var paste = session.TryWritePasteWithResultAsync(payload, bracketed: true, attachment.Token);
+        Assert.False(paste.IsCompleted);
+        Assert.Empty(sink.Frames);
+        if (retire)
+        {
+            attachment.Cancel();
+            Assert.Equal(TerminalUserInputResult.ClosedBeforeWrite,
+                await paste.WaitAsync(TimeSpan.FromSeconds(3)));
+        }
+        awaitingMode.SetResult(NativePtyInputMode.Noncanonical);
+        Assert.Equal(TerminalUserInputResult.Written, await prior.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal([prefix], fixture.Written.ToArray());
+        if (retire)
+        {
+            Assert.Empty(sink.Frames);
+            return;
+        }
+        Assert.Equal(TerminalUserInputResult.Written, await paste.WaitAsync(TimeSpan.FromSeconds(3)));
+        var frames = sink.Frames.ToArray();
+        Assert.Equal(4, frames.Length);
+        Assert.Equal("\u001b[200~", Encoding.UTF8.GetString(frames[0]));
+        Assert.All(frames[1..^1], frame => Assert.InRange(frame.Length, 1, 65536));
+        Assert.Equal(payload, string.Concat(frames[1..^1].Select(Encoding.UTF8.GetString)));
+        Assert.Equal("\u001b[201~", Encoding.UTF8.GetString(frames[^1]));
+    }
+
+    [Theory]
+    [InlineData(false, TerminalUserInputResult.DeliveryUncertain)]
+    [InlineData(true, TerminalUserInputResult.ClosedBeforeWrite)]
+    public async Task AnOpenedPasteWithoutPayloadStillNeedsAnAcknowledgedCloser(
+        bool acceptsCloser, TerminalUserInputResult expected)
+    {
+        using var attachment = new CancellationTokenSource();
+        var writes = 0;
+        using var sink = new PasteSink(bytes =>
+        {
+            if (++writes == 1) attachment.Cancel();
+            else if (!acceptsCloser) throw new IOException("Inert terminal fixture rejects cleanup.");
+        });
+        var plan = ControlledSshPtyPlan.Prepare(Environment.ProcessPath!, AppContext.BaseDirectory,
+            "offline-fixture", "/fixture", registered: true)!;
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var constructor = typeof(InteractivePtySession).GetConstructor(hidden, null,
+            [typeof(string), typeof(ControlledSshPtyPlan), typeof(ITerminalPtyTransport), typeof(byte[]), typeof(VtScreenBuffer)], null)!;
+        using var session = (InteractivePtySession)constructor.Invoke(["owned-pty", plan, sink, Array.Empty<byte>(), new VtScreenBuffer(80, 24)]);
+        var result = await session.TryWritePasteWithResultAsync("fixture", bracketed: true, attachment.Token);
+        Assert.Equal(2, writes); // opener and one balancing attempt; no payload or automatic replay
+        var acknowledged = acceptsCloser ? new[] { "\u001b[200~", "\u001b[201~" } : ["\u001b[200~"];
+        Assert.Equal(acknowledged, sink.Frames.ToArray().Select(Encoding.UTF8.GetString).ToArray());
+        Assert.Equal(expected, result);
+    }
+
+    private sealed class PasteSink(Action<ReadOnlyMemory<byte>>? beforeWrite = null) : ITerminalPtyTransport
+    {
+        private readonly TaskCompletionSource<int?> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ConcurrentQueue<byte[]> Frames { get; } = new();
+        public Stream Output => Stream.Null;
+        public Task<int?> Completion => _exit.Task;
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+        {
+            beforeWrite?.Invoke(data);
+            Frames.Enqueue(data.ToArray());
+            return ValueTask.CompletedTask;
+        }
+        public void Resize(int columns, int rows) { }
+        public void Dispose() => _exit.TrySetResult(null);
     }
 
     private sealed class InputFixture

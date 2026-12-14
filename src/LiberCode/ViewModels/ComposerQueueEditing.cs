@@ -173,6 +173,7 @@ public sealed partial class MainWindowViewModel
         order.Insert(index + 1, prompt);
         if (!PersistQueueMove(thread.ThreadId, order)) return;
         QueuedPrompts.Move(index, index + 1);
+        NotifyQueue();
     }
 
     private void TrackQueuedEditDraftProperty(object? sender, PropertyChangedEventArgs args)

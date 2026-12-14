@@ -1,8 +1,10 @@
 using System.Reflection;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -12,7 +14,7 @@ internal static partial class ChatControlChecks
 {
     internal static void NativeComposerBulletNewline()
     {
-        // Frozen T3 composer-list-continuation.test.ts:15, actual editor Enter.
+        // Frozen T3 composer-list-continuation.test.ts:15,20, actual editor Enter.
         var folder = Directory.CreateTempSubdirectory("libercode-composer-bullet-enter-");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         MainWindowViewModel? workspace = null;
@@ -57,6 +59,43 @@ internal static partial class ChatControlChecks
             Replace("```text\n- literal");
             Enter();
             Require(editor.Text == "```text\n- literal\n", "a literal code line does not receive a Markdown bullet");
+            Replace("- [x] done");
+            Enter();
+            const string final = "- [x] done\n- [ ] ";
+            Require(editor.Text == final && workspace.ComposerText == final && editor.IsFocused &&
+                editor.CaretIndex == final.Length && editor.SelectionStart == editor.SelectionEnd,
+                "Enter after a checked item starts a fresh unchecked task");
+            RunTimerLoop(); // Drive the native debounced draft save, not just layout.
+            WaitFor(() => store.ReadComposerDraft(owner.ThreadId) == final,
+                "the unchecked continuation persists as the exact unsent text");
+
+            Replace("- [x] done");
+            editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = 6;
+            var presenter = editor.GetVisualDescendants().OfType<TextPresenter>().Single();
+            presenter.PreeditText = "待确认";
+            try
+            {
+                // Inspect the composer handler before the platform handles the IME key.
+                var key = new KeyEventArgs { Key = Key.Enter };
+                typeof(Composer).GetMethod("HandleInputKey", hidden)!.Invoke(composer, [editor, key]);
+                Require(!key.Handled && editor.Text == "- [x] done" && workspace.ComposerText == editor.Text,
+                    "the task split defers Enter to the active preedit");
+            }
+            finally { presenter.PreeditText = ""; }
+            Enter();
+            Require(editor.Text == "- [x] \n- [ ] done" && workspace.ComposerText == editor.Text &&
+                editor.IsFocused && editor.CaretIndex == 13 && editor.SelectionStart == editor.SelectionEnd,
+                "Enter at the start of task text moves the suffix behind an unchecked task marker");
+            window.KeyPress(Key.Z, modifier, PhysicalKey.Z, "z");
+            window.KeyRelease(Key.Z, modifier, PhysicalKey.Z, "z");
+            Pump(90);
+            Require(editor.Text == "- [x] done" && workspace.ComposerText == editor.Text,
+                "one native Undo restores the checked item and its intact body");
+
+            editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = 4;
+            Enter();
+            Require(editor.Text == "- [x\n] done" && workspace.ComposerText == editor.Text,
+                "Enter inside a task checkbox never inserts a stray bullet");
             Replace("  * foo");
             Enter();
             workspace.SelectThreadCommand.Execute(other);

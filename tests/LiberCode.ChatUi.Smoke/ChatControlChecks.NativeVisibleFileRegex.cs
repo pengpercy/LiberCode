@@ -24,6 +24,9 @@ internal static partial class ChatControlChecks
             var path = Path.Combine(root.CreateSubdirectory("src").FullName, "calls.ts");
             const string text = "call(Foo(bar));\n";
             File.WriteAllText(path, text);
+            var wordsPath = Path.Combine(root.FullName, "words.ts");
+            File.WriteAllText(wordsPath, string.Concat(Enumerable.Repeat("getUserName\n", 110)) + "getUser\ngetuser\n" +
+                "²tag\ntagⅧ\n\u20DDtag\ntag\u20DD\n𐐀tag\ntag𐐀\n👋tag\n");
             File.WriteAllText(Path.Combine(root.CreateSubdirectory("unexpanded").FullName, "more.ts"), text);
             using var engine = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "workspace.db"));
             engine.WriteSetting("project.location:pattern", root.FullName);
@@ -42,8 +45,9 @@ internal static partial class ChatControlChecks
             var submit = panel.FindControl<Button>("FindVisibleContents")!;
             var status = panel.FindControl<TextBlock>("VisibleContentStatus")!;
             Require(input.IsEffectivelyVisible && submit.IsEffectivelyVisible &&
-                vm.VisibleFileTreeNodes.Where(node => !node.IsDirectory).Single().FullPath == path,
-                "real Files projection contains only src/calls.ts, not the collapsed duplicate");
+                vm.VisibleFileTreeNodes.Where(node => !node.IsDirectory).Select(node => node.FullPath).ToHashSet()
+                    .SetEquals([path, wordsPath]),
+                "real Files projection contains the two visible files, not the collapsed duplicate");
             Search("foo(");
             WaitFor(() => status.Text == "0" && Results().Length == 0,
                 "default search requires a word boundary before bar, even after punctuation");
@@ -53,7 +57,36 @@ internal static partial class ChatControlChecks
             Click(window, toggle!);
             Require(toggle!.IsChecked == true && input.Text == "foo(" && string.IsNullOrEmpty(status.Text),
                 "switching modes preserves input but invalidates results without a new read");
-            Click(window, submit);
+            var matchCase = panel.FindControl<ToggleButton>("VisibleContentCaseToggle")!;
+            var wholeWord = panel.FindControl<ToggleButton>("VisibleContentWordToggle")!;
+            Require(matchCase.IsEnabled && wholeWord.IsEnabled && wholeWord.IsChecked == true,
+                "native regex search keeps case and whole-word controls available");
+            Click(window, matchCase);
+            Require(matchCase.IsChecked == true, "the visible case toggle takes effect in regex mode");
+            Search("get[U]ser");
+            WaitFor(() => status.Text == "1" && Results() is [{ Content: "words.ts:111:1", DataContext: VisibleContentHit
+                { MatchRanges: [{ Start: 0, End: 7 }] } }],
+                "whole-word regex ignores 110 prefix hits and excludes different case before counting the exact hit");
+            Click(window, matchCase);
+            Search("get[U]ser");
+            WaitFor(() => status.Text == "2" && Results().Select(row => row.Content).SequenceEqual(["words.ts:111:1", "words.ts:112:1"]),
+                "turning off case matching admits the lowercase whole word and still excludes all prefixes");
+            Search(@"foo\(");
+            WaitFor(() => status.Text == "1" && Exact(9),
+                "whole-word regex keeps a matched opening parenthesis next to the argument");
+            Search(@"\(bar");
+            WaitFor(() => status.Text == "1" && Results() is [{ Content: "src/calls.ts:1:9", DataContext: VisibleContentHit
+                { MatchRanges: [{ Start: 8, End: 12 }] } }],
+                "leading punctuation is a boundary even when immediately after an identifier");
+            Search("ta[g]");
+            WaitFor(() => status.Text == "1" && Results() is [{ Content: "words.ts:119:3", DataContext: VisibleContentHit
+                { MatchRanges: [{ Start: 2, End: 5 }] } }],
+                "regex excludes Unicode numbers, enclosing marks and astral letters without swallowing the emoji separator");
+            Search("foo(");
+            WaitFor(Fallback, "regex syntax fallback preserves both the punctuation edge and the invalid-pattern notice");
+            Click(window, wholeWord);
+            Require(wholeWord.IsChecked == false && string.IsNullOrEmpty(status.Text), "turning off whole-word clears old hits");
+            Search("foo(");
             WaitFor(Fallback, "invalid foo( must find Foo( inside the line with literal-fallback feedback");
             var stale = (VisibleContentHit)Results().Single().DataContext!;
             Click(window, toggle);

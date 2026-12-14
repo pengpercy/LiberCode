@@ -364,7 +364,7 @@ d314e8e42eadf829	apps/web/src/components/BranchToolbar.logic.test.ts	111	gap_con
 4ef5e2668a7a44fc	apps/web/src/components/BranchToolbar.logic.test.ts	142	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 75bf645b58b42a27	apps/web/src/components/BranchToolbar.logic.test.ts	172	partial_verified	-	本机展示当前检出，缺少完整三路回退与目标规划。
 6f1034c10e548a1a	apps/web/src/components/BranchToolbar.logic.test.ts	200	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
-e8430547d43855bf	apps/web/src/components/BranchToolbar.logic.test.ts	220	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
+e8430547d43855bf	apps/web/src/components/BranchToolbar.logic.test.ts	220	verified	native-origin-branch-deduplication; native-live-branch-picker-refresh	真实原生 Git 分支选择器按 feature/ος 和 feature/οσ 均显示原名 feature/ΟΣΑ；本地与其他远端匹配，精确 origin 副本仍去重。另覆盖输入连续空格查找已有短横线分支，保留不换行空格。
 4f5d4e992274ed27	apps/web/src/components/BranchToolbar.logic.test.ts	243	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 6f59823124498f8a	apps/web/src/components/BranchToolbar.logic.test.ts	247	gap_confirmed	-	无同样的分支来源、工作树目标、筛选和状态过渡。
 7f04c653711e6e24	apps/web/src/components/BranchToolbar.logic.test.ts	255	verified	native-create-local-branch	Linux 原生输入 new   branch 先显示规范名 new-branch，确认才创建本地引用；重复和无效名拒绝，HEAD、索引与工作区不变。只验证冻结的空白归并规则。
@@ -490,7 +490,7 @@ dc18fb6913715e10	apps/web/src/components/Sidebar.browser.test.tsx	111	partial_ve
 74fd727d781dfce0	apps/web/src/components/Sidebar.browser.test.tsx	161	verified	native-sidebar-numbered-draft	原生侧栏真实未发送草稿在会话上方；按住 Ctrl 显示 Ctrl+1/Ctrl+2，Ctrl+Shift+[、Ctrl+2、Ctrl+1 切换验证，SQLite 稳定草稿 ID 和文本原样保留，不发送。
 a5171d923b209dba	apps/web/src/components/Sidebar.browser.test.tsx	232	gap_confirmed	-	原生无网页终端焦点快捷键触发时的渲染计数路径。
 a3afe3bcc32fb36f	apps/web/src/components/Sidebar.browser.test.tsx	302	partial_verified	native-sidebar-selection-rows	合成原生行仅更新原与新选择，批量打标不开会话；无网页 settled 派发与渲染计数。
-621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	gap_confirmed	-	原生侧栏处理普通点击，未等价处理网页明确的双击计数。
+621ab1eb2c9dac1f	apps/web/src/components/Sidebar.browser.test.tsx	412	verified	native-sidebar-multi-click	Linux 原生 UI：当前行收到计数 2 时不重复导航；不同原生按钮收到模拟平台计数 2 后仍切换。测试与上游一样模拟事件计数，不声称 macOS 物理双击实测。
 6acab0cfa75f7a66	apps/web/src/components/Sidebar.browser.test.tsx	462	gap_confirmed	-	原生本地更多项目入口不包含网页分页失败重试。
 20e673e2616a183f	apps/web/src/components/Sidebar.browser.test.tsx	564	partial_verified	native-sidebar-row-layout	原生两个固定尺寸行已有回归，未复刻网页布局高度组合。
 750f42d60852500b	apps/web/src/components/Sidebar.browser.test.tsx	979	verified	native-sidebar-subagent-count	原生侧栏通过真实运行中的委派事件验证独立子项计数更新、独立运行不显示计数，以及窄侧栏可访问呈现。
@@ -1283,7 +1283,7 @@ d2d2e7c992bc817a	apps/web/src/composer-editor-mentions.test.ts	40	partial_verifi
 d99a023c165fa0d3	apps/web/src/composer-editor-mentions.test.ts	101	gap_confirmed		无富文本提及空白边界的选区规则。
 1ebceb2196c36a58	apps/web/src/composer-editor-mentions.test.ts	111	gap_confirmed		无从芯片位置区分选区空白的富文本节点。
 380774453d7c6341	apps/web/src/composer-list-continuation.test.ts	15	verified	native-composer-bullet-newline	原生 Markdown 非空列表中按 Enter 保留原项目符号和缩进。实测普通和缩进项、撤销、草稿持久化及不发送；原有代码围栏和输入优先级不变。
-aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	gap_confirmed		无继续未选 task 项。
+aa704b56c55dd702	apps/web/src/composer-list-continuation.test.ts	20	verified	native-composer-bullet-newline; MarkdownBulletContinuationTests	原生输入框在已勾选任务末尾按 Enter 换行，准确续写未勾选项。覆盖正文开头拆分、勾选框内不插入项目符号、一次撤销和 SQLite 草稿不发送。
 8e15ef3c6a461fe8	apps/web/src/composer-list-continuation.test.ts	26	verified	native-composer-ordered-newline	实际原生编号项中间按 Enter 可拆开当前项，续号且修正同级，草稿持久保留和一次撤销，不发送。
 47aef190a7dfc242	apps/web/src/composer-list-continuation.test.ts	32	partial_verified	Composer native editor source	原生保留十位数字前缀的字面文字，但不识别其他列表模式。
 cdc7d67ddfda833b	apps/web/src/composer-list-continuation.test.ts	36	verified	native-composer-list-exit	启用 Enter 换行时，实际原生输入框在六种空列表标记上退出列表；原草稿保留且不发送。
@@ -3954,7 +3954,7 @@ de6cdc40813ed938	apps/mobile/src/features/threads/threadListV2.test.ts	239	parti
 309c20a905960529	apps/mobile/src/features/threads/threadListV2.test.ts	261	partial_verified	-	Native local sidebar badges, sorting and pinned/snoozed state differ from mobile row phase, rank and shelf contract.
 258e1da894e4193d	apps/mobile/src/features/threads/threadListV2.test.ts	285	partial_verified	-	Native local sidebar badges, sorting and pinned/snoozed state differ from mobile row phase, rank and shelf contract.
 bb82d7c098bb33cb	apps/mobile/src/features/threads/threadListV2.test.ts	334	partial_verified	-	Native local sidebar badges, sorting and pinned/snoozed state differ from mobile row phase, rank and shelf contract.
-915564dcb5ee0ca1	apps/mobile/src/features/threads/threadListV2.test.ts	360	gap_confirmed	-	Native local sidebar badges, sorting and pinned/snoozed state differ from mobile row phase, rank and shelf contract.
+915564dcb5ee0ca1	apps/mobile/src/features/threads/threadListV2.test.ts	360	verified	native-sidebar-shelf-focus	Linux 原生侧栏：展开已暂缓分组，实测会话顺序 active/sooner/later/settled、成员标记 false/true/true/false、标题索引 1 和计数 2。仅核对此投影，不代表移动端实机或跨设备同步。
 1eee7c415da51b9d	apps/mobile/src/features/threads/threadListV2.test.ts	400	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
 d041905c7639ae2a	apps/mobile/src/features/threads/threadListV2.test.ts	432	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
 ec71a07f522a094a	apps/mobile/src/features/threads/threadListV2.test.ts	455	partial_verified	-	Native local shelf/paged rows are distinct; T3 mobile remote/member drafts/order hold and mixed rows not equivalent.
@@ -4001,7 +4001,7 @@ b86dbe5cf1324744	apps/desktop/src/preview/PreviewAssetUrl.test.ts	9	partial_veri
 5b73ad79295b7074	apps/desktop/src/preview/PreviewAssetUrl.test.ts	51	gap_confirmed	-	Native display redacts full sensitive path/query; no same-origin token-segment-only normalization.
 2279b29928b582fe	apps/mobile/src/lib/markdownDetails.test.ts	7	verified	native-markdown-split-disclosure; MarkdownDisclosureTests	Linux 原生 Markdown 识别完整分行的顶层 details 与 summary，保留冻结前文、正文、后文及 0/15/87 原始位置。默认折叠，点击展开、Enter 收放；不含未闭合流式折叠或移动端实机。
 7dc287b9c80ba668	apps/mobile/src/lib/markdownDetails.test.ts	23	partial_verified	-	Native fenced and inline literal handling; no streaming fold or source offset.
-fed7be7b1332af94	apps/mobile/src/lib/markdownDetails.test.ts	36	gap_confirmed	-	No stream-open detail fold.
+fed7be7b1332af94	apps/mobile/src/lib/markdownDetails.test.ts	36	verified	native-markdown-split-disclosure; MarkdownDisclosureTests	原生实时回复在顶层 Plan 未闭合时默认折叠至流末，起始偏移 0，展开保留原始换行及未闭合代码围栏内的 </details>。增量追加保留焦点，真正闭合后恢复后文。仅限所列流式样例，非移动端实机或任意 HTML。
 fbb85b74e6269ff0	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	17	partial_verified	-	Native distinguishes file/path metadata, not source rewrite.
 93beea78e5190699	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	36	gap_confirmed	-	No two-pass cross-newline source rewrite invariance.
 dbaf1ed03dfb4bde	apps/mobile/src/lib/markdownInlineFileLinks.test.ts	65	partial_verified	-	Native Unicode and line/range metadata, not same autolink source rewrite.
@@ -9867,7 +9867,7 @@ fbc4884fc873da67	packages/client-runtime/src/state/resumeThread.test.ts	40	parti
 8669f0aec35e4e87	packages/client-runtime/src/state/resumeThread.test.ts	52	partial_verified		本机续接失败通常保留待处理队列；尚未运行 T3 continuation 失败不 resume 的同一调度。
 be934ccf659c6ff9	packages/client-runtime/src/state/resumeThread.test.ts	60	partial_verified		本机会在续接路由中使用选择的 provider 和模式；未证实 T3 模式变更先持久化再续轮的两步客户端操作。
 ca3224e36de8cc58	packages/client-runtime/src/state/resumeThread.test.ts	77	partial_verified		本机有独立的队列恢复入口；未用 T3 在无需续轮时直接恢复 held queue 的分支验证。
-f65e0bde116b8cab	apps/server/src/orchestration-v2/ProjectCommands.test.ts	87	partial_verified		本机项目绑定校验工作区归属；未验证 T3 活跃项目已经持有根路径时拒绝另一项目的命令入口。
+f65e0bde116b8cab	apps/server/src/orchestration-v2/ProjectCommands.test.ts	87	partial_verified	LocalProjectRegistrationTests.StaleCreateReturnsTheOwnerAndRootWithoutRewritingEitherDraft; native-local-project-conflict	原生双窗口向同一 SQLite 添加同一本地目录，拒绝旧窗口重复登记并保留两份草稿；同窗重开不新建。仅对应创建冲突，不含已有项目更改根目录、导入或跨主机迁移。
 3bfa863b2588158f	apps/server/src/orchestration-v2/ProjectCommands.test.ts	123	partial_verified		桌面项目有持久创建和更新；不存在 T3 的服务命令同时规定创建必须不存在、其他操作必须存在的测试入口。
 67bc2f96df337bd4	apps/server/src/issue/linkedThreads.test.ts	12	verified	native-local-issue-threads	实际 SQLite 重开及桌面关联项面板查找：排除已有数据库关联的侧聊、已删除及不同 Issue 会话，普通会话仍按 UTC 最近活动排序，并保持归档与结案的区别；普通分叉可以新增关联。
 dd176652142f3ba4	apps/server/src/orchestration-v2/WorktreeBranchSync.test.ts	20	partial_verified	ChatControlChecks.LiveBranchPickerRefresh (RefreshSharedWorktreeBranchMetadata)	真实 Git 与 Avalonia：本机分支观察将同一项目及同一已登记检出下的活跃和归档线程标签同步，保持归档属性、其他检出、主检出与 detached 读数不变；SQLite 按预期路径和旧分支条件更新，不覆盖其他偏好。持久层移动冲突不会被过期观察覆盖，未复现 T3 服务端事件流或物理别名。 本机另验证两次真实改名：详情和分支选择器在持久化前复读分支，已过期的观察不写入共享标签；不声称原子 Git 锁。

@@ -20,6 +20,7 @@ internal sealed class NativeStartupInputGate(
     private int _generation;
     private int _heldBytes;
     private bool _worker;
+    private TaskCompletionSource? _startupDrain;
     private bool _sawRaw;
     private bool _initialWatchStarted;
 
@@ -67,6 +68,7 @@ internal sealed class NativeStartupInputGate(
             if (!_worker)
             {
                 _worker = true;
+                _startupDrain = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 _ = Task.Run(DrainAsync);
             }
             return result.Task;
@@ -75,10 +77,32 @@ internal sealed class NativeStartupInputGate(
 
     // Chunked clipboard input may use the established native writer, but
     // must not bypass an earlier startup submission or revive a retired owner.
-    internal async ValueTask<bool> CanStartOwnedChunkPasteAsync(CancellationToken attachment)
+    internal ValueTask<bool> CanStartOwnedChunkPasteAsync(CancellationToken attachment) =>
+        CanStartOwnedChunkPasteAsync(attachment, null);
+
+    internal async ValueTask<bool> WaitForOwnedChunkPasteAsync(CancellationToken attachment)
+    {
+        Task? pending;
+        int generation;
+        lock (_gate)
+        {
+            if (attachment.IsCancellationRequested || lifetime.IsCancellationRequested) return false;
+            pending = _startupDrain?.Task;
+            generation = _generation;
+        }
+        if (pending is not null)
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(attachment, lifetime);
+            try { await pending.WaitAsync(_limit, _clock, linked.Token).ConfigureAwait(false); }
+            catch (Exception e) when (e is OperationCanceledException or TimeoutException) { return false; }
+        }
+        return await CanStartOwnedChunkPasteAsync(attachment, generation).ConfigureAwait(false);
+    }
+
+    private async ValueTask<bool> CanStartOwnedChunkPasteAsync(CancellationToken attachment, int? expectedGeneration)
     {
         bool Unavailable() => attachment.IsCancellationRequested || lifetime.IsCancellationRequested ||
-            _worker || _held.Count != 0;
+            _worker || _held.Count != 0 || (expectedGeneration is { } expected && expected != _generation);
         int generation;
         lock (_gate)
         {
@@ -173,7 +197,12 @@ internal sealed class NativeStartupInputGate(
             {
                 if (lifetime.IsCancellationRequested) DiscardPending();
                 else if (_held.Count > 0) restart = true;
-                if (!restart) _worker = false;
+                if (!restart)
+                {
+                    _worker = false;
+                    _startupDrain?.TrySetResult();
+                    _startupDrain = null;
+                }
             }
             if (restart) _ = Task.Run(DrainAsync);
         }

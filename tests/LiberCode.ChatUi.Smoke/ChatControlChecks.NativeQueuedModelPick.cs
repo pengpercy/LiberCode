@@ -54,10 +54,10 @@ internal static partial class ChatControlChecks
                 var editor = composer.FindControl<TextBox>("QueuedEditInput")!;
                 var main = composer.FindControl<TextBox>("MessageInput")!;
                 var picker = composer.FindControl<ComboBox>("QueuedEditRoutePicker")!;
-                var header = composer.GetVisualDescendants().OfType<ToggleButton>().Single(x => x.IsEffectivelyVisible &&
-                    x.Classes.Contains("quietToggle") &&
-                    x.GetVisualDescendants().OfType<TextBlock>().Any(label => label.Text == workspace.QueueHeaderLabel));
-                if (header.IsChecked != true) { Click(window, header); Pump(230); }
+                Await(() => composer.GetVisualDescendants().OfType<Button>().Any(x => x.IsEffectivelyVisible &&
+                    x.Name == "QueueEditButton" && x.DataContext is QueuedPrompt row && row.Id == id) &&
+                    !composer.GetVisualDescendants().OfType<ToggleButton>().Any(x => x.Name == "QueueDisclosure" && x.IsEffectivelyVisible),
+                    "short queues expose the exact edit action without a disclosure");
                 var modifier = (OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control) |
                     RawInputModifiers.Shift;
                 CheckStored(original, null);

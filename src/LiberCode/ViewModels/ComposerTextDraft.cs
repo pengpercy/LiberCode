@@ -202,8 +202,26 @@ public sealed partial class MainWindowViewModel
         static (file, token) => file.VerifySnapshotAsync(token);
 
     private bool IsSavingCurrentComposerQueue => _composerDraftOperations.IsBusy(ComposerContextId ?? "");
-    private ComposerDraftOperations.Operation? TryBeginComposerQueueOperation() =>
-        _composerDraftOperations.TryBeginExclusive(ComposerContextId ?? "", _hostLifetime.Token);
+
+    private QueueSavingScope? TryBeginComposerQueueOperation()
+    {
+        var operation = _composerDraftOperations.TryBeginExclusive(ComposerContextId ?? "", _hostLifetime.Token);
+        if (operation is null) return null;
+        SendQueuedPromptNowCommand.NotifyCanExecuteChanged();
+        return new(this, operation);
+    }
+
+    private sealed class QueueSavingScope(MainWindowViewModel owner, ComposerDraftOperations.Operation operation) : IDisposable
+    {
+        public CancellationToken Token => operation.Token;
+
+        public void Dispose()
+        {
+            operation.Dispose();
+            // The active draft can be different now. Recompute, never clear another visit's busy flag.
+            owner.SendQueuedPromptNowCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     private async Task<bool> VerifyComposerAttachmentsBeforeSendAsync(ComposerSubmission submission, CancellationToken token)
     {

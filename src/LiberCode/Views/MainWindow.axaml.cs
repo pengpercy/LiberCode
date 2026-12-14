@@ -1043,6 +1043,8 @@ public partial class MainWindow : Window
             return;
         }
         if (workspace.IsModelPickerOpen) return;
+        if (!workspace.IsOverlayOpen && !workspace.IsSettingsOpen && workspace.IsRightPanelOpen && workspace.IsFilesTab &&
+            !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } && Inspector.RouteFileTreeSearchEscape(args)) return;
         if (TryUndoVisibleArchive(workspace, args)) return;
 
         if (!workspace.IsOverlayOpen && !workspace.IsThreadFindOpen && workspace.CanWriteMainConversation &&

@@ -5,6 +5,8 @@ namespace LiberCode.Core.Preview;
 /// <summary>Plain fields from an already-authorized source; not a file opener or a prompt.</summary>
 public sealed class FileReviewComment
 {
+    public const int MaximumSelectedLines = 200;
+
     private FileReviewComment(string path, string range, string text, string source)
     {
         FilePath = path;
@@ -23,10 +25,10 @@ public sealed class FileReviewComment
         if (relativePath.Length is 0 or > 1024 || relativePath.Any(char.IsControl) ||
             relativePath.Contains('\\') || relativePath.Contains(':') ||
             relativePath.Split('/').Any(segment => segment is "" or "." or "..") ||
-            source.Length is 0 or > 65536 || first < 1 || last < first || last > 200 ||
+            source.Length is 0 or > 65536 || first < 1 || last < first || last - first >= MaximumSelectedLines ||
             note.Length > 4000 || string.IsNullOrWhiteSpace(note) || note.Contains('\0')) return null;
         var lines = PreviewTextDecoder.SplitSourceLines(source);
-        if (lines.Length > 200 || last > lines.Length) return null;
+        if (last > lines.Length) return null;
         var range = first == last ? FormattableString.Invariant($"L{first}") :
             FormattableString.Invariant($"L{first} to L{last}");
         return new(relativePath, range, note.Trim(), string.Join("\n", lines, first - 1, last - first + 1));

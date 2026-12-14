@@ -40,6 +40,7 @@ public sealed partial class MainWindowViewModel
                     _threadUiStates[id] = state with { SnoozedUntil = null };
             }
             PrunePersistedThreadSnoozes(now);
+            UpdateThreadRows();
         }
         ScheduleThreadSnoozeExpiry();
     }

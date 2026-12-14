@@ -187,7 +187,8 @@ public sealed partial class SqliteOrchestrationEngine
         TryClaimComposerPromptCore(expected.ThreadId, expected.Id, applyStagedModel: true, out modelChanged, expected);
 
     private ComposerQueueClaim TryClaimComposerPromptCore(string threadId, Guid id, bool applyStagedModel,
-        out ThreadRecord? modelChanged, StoredComposerPrompt? expected = null, bool requireGuideHead = false)
+        out ThreadRecord? modelChanged, StoredComposerPrompt? expected = null, bool requireGuideHead = false,
+        IReadOnlyList<Guid>? previousPromptIds = null, ProviderStartupReceipt? acceptedStartup = null)
     {
         modelChanged = null;
         lock (_sync)
@@ -196,7 +197,20 @@ public sealed partial class SqliteOrchestrationEngine
             conn.DefaultTimeout = 1;
             using var tx = conn.BeginTransaction(deferred: false);
             if (LoadThreadInternal(conn, tx, threadId) is not { } thread) return ComposerQueueClaim.Unavailable;
-            if (HasProviderStartupFence(conn, tx, threadId)) return ComposerQueueClaim.BlockedByPriorClaim;
+            if (acceptedStartup is null)
+            {
+                if (HasProviderStartupFence(conn, tx, threadId)) return ComposerQueueClaim.BlockedByPriorClaim;
+            }
+            else
+            {
+                // A guide continues the exact already-accepted Codex turn. It
+                // never starts another turn or retires the startup fence.
+                if (applyStagedModel || previousPromptIds is null || expected?.Selection.Driver != ProviderDriverKind.Codex ||
+                    acceptedStartup.Phase != ProviderStartupPhase.Accepted || acceptedStartup.ThreadId != threadId ||
+                    acceptedStartup.ProcessId != Environment.ProcessId ||
+                    ReadProviderStartup(conn, tx, threadId) != acceptedStartup)
+                    return ComposerQueueClaim.BlockedByPriorClaim;
+            }
             using var read = conn.CreateCommand();
             read.Transaction = tx;
             read.CommandText = """
@@ -219,6 +233,11 @@ public sealed partial class SqliteOrchestrationEngine
                 if (expected is not null && !SameComposerPromptContent(prompt, expected))
                     return ComposerQueueClaim.ChangedSinceSnapshot;
                 if (rows.GetBoolean(4)) return ComposerQueueClaim.BlockedByPriorClaim;
+                if (previousPromptIds is not null &&
+                    (prompt.FreshContext || prompt.ReplyTurnId is not null || prompt.Attachments is { Length: > 0 } ||
+                     prompt.ReviewCommandOnRestart || prompt.Text.Length > 32_000 || string.IsNullOrWhiteSpace(prompt.Text) ||
+                     StoredComposerPrompt.RequiresCommandReview(prompt.Text.TrimStart())))
+                    return ComposerQueueClaim.Unavailable;
                 queueOrder = rows.GetInt64(5);
                 // Claiming an older queue entry must not overwrite a newer interactive pick.
                 if (applyStagedModel && !prompt.SuppressStagedComposerModel && !rows.IsDBNull(1) &&
@@ -229,7 +248,7 @@ public sealed partial class SqliteOrchestrationEngine
             // The automatic launch path may be holding an old in-memory head.
             // Recheck the durable composer order under the same write reservation
             // as the claim, without letting unreadable data hide readable prompts.
-            if (applyStagedModel || requireGuideHead)
+            if (applyStagedModel || requireGuideHead || previousPromptIds is not null)
             {
                 read.CommandText = """
                     SELECT q.prompt_id, q.payload_json FROM composer_queue q
@@ -240,12 +259,26 @@ public sealed partial class SqliteOrchestrationEngine
                     """;
                 read.Parameters.AddWithValue("$order", queueOrder);
                 using var earlier = read.ExecuteReader();
+                var position = 0;
                 while (earlier.Read())
-                    if (Guid.TryParseExact(earlier.GetString(0), "N", out var priorId) &&
-                        DecodeComposerPrompt(earlier.GetString(1), threadId, priorId) is not null)
+                {
+                    var prior = Guid.TryParseExact(earlier.GetString(0), "N", out var priorId)
+                        ? DecodeComposerPrompt(earlier.GetString(1), threadId, priorId) : null;
+                    if (previousPromptIds is null)
+                    {
+                        if (prior is not null) return ComposerQueueClaim.BlockedByPriorPrompt;
+                        continue;
+                    }
+                    // Only an explicit row click may pass the exact visible prefix.
+                    // Never step over an unreadable, replaced or unreviewed row.
+                    if (prior is null || prior.ReviewCommandOnRestart || position >= previousPromptIds.Count ||
+                        previousPromptIds[position++] != priorId)
                         return ComposerQueueClaim.BlockedByPriorPrompt;
+                }
+                if (previousPromptIds is not null && position != previousPromptIds.Count)
+                    return ComposerQueueClaim.BlockedByPriorPrompt;
             }
-            if (requireGuideHead)
+            if (requireGuideHead || previousPromptIds is not null)
             {
                 read.CommandText = """
                     SELECT 1 FROM thread_deliveries
@@ -268,6 +301,16 @@ public sealed partial class SqliteOrchestrationEngine
     /// <summary>Claims the exact durable head for a correlated guide without changing the staged picker model.</summary>
     public ComposerQueueClaim ClaimComposerPromptForGuide(StoredComposerPrompt expected) =>
         TryClaimComposerPromptCore(expected.ThreadId, expected.Id, applyStagedModel: false, out _, expected, requireGuideHead: true);
+
+    /// <summary>Reserve just the selected user message. Do not reorder, consume earlier rows or apply the staged model.</summary>
+    public ComposerQueueClaim ClaimSelectedComposerPromptForGuide(StoredComposerPrompt expected,
+        IReadOnlyList<Guid> previousPromptIds, ProviderStartupReceipt? acceptedStartup = null)
+    {
+        ArgumentNullException.ThrowIfNull(previousPromptIds);
+        if (expected.Claimed || expected.Id == Guid.Empty) return ComposerQueueClaim.Unavailable;
+        return TryClaimComposerPromptCore(expected.ThreadId, expected.Id, applyStagedModel: false, out _, expected,
+            previousPromptIds: previousPromptIds, acceptedStartup: acceptedStartup);
+    }
 
     /// <summary>Settles an acknowledged guide, or releases a known-unsent claim; unknown receipts remain held.</summary>
     public bool FinishComposerPromptGuide(StoredComposerPrompt expected, string? acceptedTurn)

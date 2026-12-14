@@ -143,6 +143,7 @@ Esc 关闭	Esc to close
 请输入文件夹路径。	Enter a folder path.
 请选择一个现有的本地文件夹。	Choose an existing local folder.
 无法保存项目。请重试。	Could not save the project. Try again.
+此文件夹已由其他窗口添加。请重新打开工作区。	Another window already added this folder. Reopen the workspace.
 无法打开目录选择器。	Could not open the folder picker.
 ↑↓ 导航 · Tab 补全 · Enter 选择 · Esc 关闭	↑↓ Navigate · Tab Complete · Enter Select · Esc Close
 文件夹路径或仓库地址	Folder path or repository address
@@ -157,6 +158,7 @@ Esc 关闭	Esc to close
 选择现有工作区	Select existing workspace
 定时任务	Scheduled tasks
 已收尾	Settled
+已暂缓	Snoozed
 撤销收尾	Un-settle
 显示所有项目	Show all projects
 检查更新	Check for updates
@@ -1610,6 +1612,10 @@ Webhook 地址	Webhook URL
 在对话中引用 (@)	Mention in Chat (@)
 刷新文件树	Refresh File Tree
 搜索文件	Search files
+还有更多匹配项，请缩小搜索范围。	More matches available. Refine your search.
+正在搜索文件…	Searching files…
+没有匹配的文件。	No matching files.
+无法搜索文件。点击重试。	Could not search files. Click to retry.
 在可见文件中查找整词	Find whole word in visible files
 在可见文件中查找文本	Find text in visible files
 区分大小写	Match case
@@ -2207,6 +2213,7 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 显示渲染后的 Markdown	Show rendered Markdown
 在文件中查找	Find in file
 在预览行中查找	Find in preview lines
+第 {0} 个匹配项，共 {1} 个	Match {0} of {1}
 无匹配项	No matches
 仅列出根提交文件	List root commit files only
 无法列出根提交文件。请输入本机根提交的完整 ID。	To list root commit files, enter a full local root commit ID.
@@ -2338,3 +2345,16 @@ Mermaid 图表	Mermaid diagram
 选择本机字体	Choose an installed font
 搜索本机字体	Search installed fonts
 没有匹配的字体	No matching fonts
+立即发送	Send now
+发送到当前轮次 ({0})	Send into the current turn ({0})
+发送到当前这一轮	Send into the current turn
+当前无法立即发送，此消息仍在队列中。	Cannot send now. This message is still queued.
+此消息发送结果未知。请先处理当前草稿，再取回核对。	Delivery of this message is uncertain. Finish or clear your current draft before retrieving it for review.
+在输入框中编辑	Edit in the composer
+在输入框中编辑 ({0})	Edit in the composer ({0})
+正在输入框中编辑	Editing in the composer
+请先结束当前排队消息的编辑	Finish editing the current queued message first
+取消编辑排队消息	Cancel editing queued message
+从队列中移除	Remove from queue
+显示全部 {0} 条排队消息	Show all {0} queued
+第 {0} 条排队消息，共 {1} 条，未发送	Queued message {0} of {1}, not sent

@@ -368,9 +368,17 @@ public sealed class InteractivePtySession : IDisposable
                 return null;
             if (_startupInput is not null &&
                 !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false)) return null;
-            if (attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
-                return TerminalUserInputResult.ClosedBeforeWrite;
         }
+        else if (_startupInput is not null &&
+            !await _startupInput.WaitForOwnedChunkPasteAsync(attachment).ConfigureAwait(false))
+        {
+            // A startup write still owns priority. Do not emit even the opener,
+            // nor defer a clipboard paste the caller must explicitly retry.
+            return attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0 || _cts.IsCancellationRequested
+                ? TerminalUserInputResult.ClosedBeforeWrite : TerminalUserInputResult.RejectedBeforeWrite;
+        }
+        if (attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+            return TerminalUserInputResult.ClosedBeforeWrite;
         return await WriteOwnedPasteAsync(Encoding.UTF8.GetBytes(text), bracketed, attachment).ConfigureAwait(false);
     }
 
@@ -418,7 +426,10 @@ public sealed class InteractivePtySession : IDisposable
         }
         // A frame prefix is not a payload. Count only fully accepted chunks,
         // never infer delivery from a write attempt or replay a rejected tail.
-        if (offset == 0) return TerminalUserInputResult.ClosedBeforeWrite;
+        // An acknowledged opener can leave the terminal in paste mode even
+        // when the attachment is canceled before the first payload byte.
+        if (offset == 0)
+            return opened && !closed ? TerminalUserInputResult.DeliveryUncertain : TerminalUserInputResult.ClosedBeforeWrite;
         return offset == bytes.Length && (!bracketed || closed)
             ? TerminalUserInputResult.Written : TerminalUserInputResult.DeliveryUncertain;
     }

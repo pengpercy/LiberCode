@@ -62,9 +62,10 @@ internal static partial class ChatControlChecks
                 Toggle(whole!, true);
                 Search(1);
                 Toggle(regex, true);
-                Require(!matchCase!.IsEffectivelyEnabled && !whole!.IsEffectivelyEnabled,
-                    "literal options cannot be applied to regex searches");
-                Search(1, 2, 3);
+                Require(matchCase!.IsEffectivelyEnabled && matchCase.IsChecked == true &&
+                    whole!.IsEffectivelyEnabled && whole.IsChecked == true,
+                    "switching to regex preserves the active case and whole-word filters");
+                Search(1);
                 Toggle(regex, false);
                 Require(matchCase!.IsEffectivelyEnabled && matchCase.IsChecked == true &&
                     whole!.IsEffectivelyEnabled && whole.IsChecked == true, "returning to literal restores both options");
@@ -80,7 +81,7 @@ internal static partial class ChatControlChecks
                 Require(vm.VisibleContentResults.Count == 0 && vm.VisibleContentQuery == "" &&
                     vm.ActiveThread?.ThreadId == thread.ThreadId && File.ReadAllText(path) == text,
                     "preview revokes the results without editing the source or switching threads");
-                Console.WriteLine("Files literal options: [1,2] / [1] / [1,3]; regex [1,2,3]; opened long.ts:3:601.");
+                Console.WriteLine("Files literal options: [1,2] / [1] / [1,3]; regex [1]; opened long.ts:3:601.");
 
                 Button[] Results() => panel.GetVisualDescendants().OfType<Button>()
                     .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("visible-content-result")).ToArray();

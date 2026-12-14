@@ -68,8 +68,10 @@ public sealed partial class MainWindowViewModel
     {
         if (IsSearchingThreads || IsOverlayOpen || IsModelPickerOpen) return [];
         return SidebarProjectDraftRows.Select(draft => new SidebarNavigationTarget(null, draft))
-            .Concat(RecentThreads.Select(row => new SidebarNavigationTarget(row.Thread.ThreadId, null)))
+            .Concat(VisibleRecentThreads.Select(row => new SidebarNavigationTarget(row.Thread.ThreadId, null)))
             .Concat(VisibleRunningThreads.Where(row => IsRunningSectionOpen || row.IsSelected)
+                .Select(row => new SidebarNavigationTarget(row.Thread.ThreadId, null)))
+            .Concat(SnoozedThreads.Where(row => IsSnoozedSectionOpen || row.IsSelected)
                 .Select(row => new SidebarNavigationTarget(row.Thread.ThreadId, null)))
             .Concat(VisibleSettledThreads.Where(row => IsSettledSectionOpen || row.IsSelected)
                 .Select(row => new SidebarNavigationTarget(row.Thread.ThreadId, null))).ToArray();
