@@ -14,10 +14,10 @@ public static partial class TranscriptMarkdown
     public static bool IsDisclosureStart(string line) => line == DisclosureOpen ||
         line.AsSpan().Trim().StartsWith(DisclosureOpen + SummaryOpen, StringComparison.Ordinal);
 
-    // Only complete standalone blocks with a plain label. Scan once, remembering
+    // Only standalone blocks with a plain label. Scan once, remembering
     // invalid outer blocks too: rejecting a nested fold must not promote its child.
     // Offsets refer to the original UTF-16 source, before SplitLines folds CRLF.
-    public static IReadOnlyDictionary<int, Disclosure> ReadDisclosures(string source)
+    public static IReadOnlyDictionary<int, Disclosure> ReadDisclosures(string source, bool streaming = false)
     {
         var result = new Dictionary<int, Disclosure>();
         var depth = 0;
@@ -91,6 +91,14 @@ public static partial class TranscriptMarkdown
             if (summary.Length is 0 or > 200 || summary.IndexOfAny('<', '>') >= 0) continue;
             label = summary.ToString();
             bodyStart = end;
+        }
+        // The live reply can end inside a fold (even inside a code example).
+        // A settled, malformed document must still render its unfinished tags literally.
+        if (streaming && depth == 1 && label is not null && row > summaryRow &&
+            row - first < MaxDisclosureLines && source.Length - start <= MaxDisclosureChars)
+        {
+            var nextLine = row + (source[^1] is '\r' or '\n' ? 2 : 1);
+            result.Add(first, new(start, source.Length, label, bodyStart..source.Length, nextLine));
         }
         return result;
     }

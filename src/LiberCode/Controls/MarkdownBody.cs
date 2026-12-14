@@ -68,6 +68,7 @@ public sealed partial class MarkdownBody : ContentControl
     private IReadOnlyList<InlineFileReference>? _renderedFiles;
     private bool _renderedOpenExternally;
     private bool _renderedPreviewMarkdownFences;
+    private bool _renderedStreamingReply;
     private ChatTurnViewModel? _renderedTurn;
     private IEnumerable<ProviderInstanceInfo>? _renderedModelProviders;
     private bool _renderDirty;
@@ -263,7 +264,8 @@ public sealed partial class MarkdownBody : ContentControl
             if (IsVisible) EnsureRendered();
         }
         else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
-            change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty)
+            change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
+            change.Property == IsStreamingReplyProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -304,6 +306,7 @@ public sealed partial class MarkdownBody : ContentControl
             ReferenceEquals(_renderedFiles, files) &&
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
+            _renderedStreamingReply == IsStreamingReply && (!IsStreamingReply || ReferenceEquals(_renderedTurn, turn)) &&
             (!openExternally || ReferenceEquals(_renderedTurn, turn) || !source.Contains("t3-thread://", StringComparison.Ordinal)))
         {
             _canReusePrefix = true;
@@ -324,6 +327,7 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedOpenExternally = openExternally;
         _renderedTurn = turn;
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
+        _renderedStreamingReply = IsStreamingReply;
         Content = Render(source, files, reusePrefix: reuse);
     }
 
@@ -352,6 +356,20 @@ public sealed partial class MarkdownBody : ContentControl
         }
         if (_pendingDisclosureLine >= 0)
             while (keep > 0 && _renderedBlocks[keep - 1].NextLine > _pendingDisclosureLine) keep--;
+        // The renderer reconsiders trailing blocks even after a closing tag
+        // with a newline. Keep the exact header through the next prose delta,
+        // but only when the same fold still parses at the first rebuilt block.
+        IReadOnlyDictionary<int, Disclosure>? disclosures = null;
+        var previousFold = _liveFold;
+        _liveFold = null;
+        if (append && previousFold is not null && keep == previousFold.BlockIndex &&
+            (disclosures = ReadDisclosures(maskedSource, streaming: true)).TryGetValue(previousFold.Line, out var tail))
+        {
+            previousFold.Update(source[tail.Body]);
+            _renderedBlocks[keep] = (tail.NextLine, _renderedBlocks[keep].FindCount);
+            keep++;
+            _liveFold = previousFold;
+        }
         _pendingDisclosureLine = -1;
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
@@ -369,7 +387,6 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedLineCount = lines.Length;
         var threadLiteralLines = OpenChatLinksExternally && Turn is not null && maskedSource.Contains("t3-thread://", StringComparison.Ordinal)
             ? NativeThreadLinks.LiteralLines(lines) : null;
-        IReadOnlyDictionary<int, Disclosure>? disclosures = null;
         for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
             var line = lines[lineIndex].Trim();
@@ -396,9 +413,10 @@ public sealed partial class MarkdownBody : ContentControl
                 body.Children.Add(card);
             }
             else if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
-                     (disclosures ??= ReadDisclosures(maskedSource)).TryGetValue(lineIndex, out var disclosure))
+                     (disclosures ??= ReadDisclosures(maskedSource, IsStreamingReply)).TryGetValue(lineIndex, out var disclosure))
             {
-                body.Children.Add(BuildDisclosure(disclosure.Summary, source[disclosure.Body]));
+                body.Children.Add(BuildDisclosure(disclosure.Summary, source[disclosure.Body],
+                    IsStreamingReply ? lineIndex : null));
                 lineIndex = disclosure.NextLine;
             }
             else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
