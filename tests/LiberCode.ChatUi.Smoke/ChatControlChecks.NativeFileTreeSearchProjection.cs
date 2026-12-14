@@ -70,9 +70,13 @@ internal static partial class ChatControlChecks
             Query("root/b");
             for (var tick = 0; tick < 60 && !Rows().SequenceEqual(["0:root", "1:root/b"]); tick++) Pump(15);
             Require(Rows().SequenceEqual(["0:root", "1:root/b"]), "a matched directory does not implicitly admit its descendants");
+            Require(vm.VisibleFileTreeNodes.Single(node => node.Name == "b").IsSelected,
+                "a selected directory still owns the highlight when the filter replaces its visible row");
             Query("this-does-not-exist");
             for (var tick = 0; tick < 60 && Rows().Length > 0; tick++) Pump(15);
             Require(Rows().Length == 0, "an empty result shows no ancestors");
+            Require(typeof(MainWindowViewModel).GetField("_selectedFileTreeNode", hidden)!.GetValue(vm) is null,
+                "an absent row cannot remain the selected directory for subsequent file actions");
             Query("");
             Require(Rows().SequenceEqual(expanded), "clearing native search restores all user disclosure exactly");
             vm.CollapseAllFileTreeFoldersCommand.Execute(null);

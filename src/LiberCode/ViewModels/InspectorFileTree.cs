@@ -111,11 +111,16 @@ public sealed partial class MainWindowViewModel
             {
                 VisibleFileTreeNodes.Add(new FileTreeNode(file.FileName, file.FullPath, file.FullPath, false, 0, false));
             }
+            RestoreVisibleFileTreeSelection();
             return;
         }
 
         VisibleFileTreeNodes.Clear();
-        if (!Directory.Exists(root)) return;
+        if (!Directory.Exists(root))
+        {
+            SelectFileTreeNode(null);
+            return;
+        }
         var ignoredNames = _gitignoreNames;
         _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version));
     }
@@ -136,6 +141,8 @@ public sealed partial class MainWindowViewModel
         if (!forceRefresh && string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal) && _fileTreeRoots.Count > 0)
             return;
 
+        if (!string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal))
+            SelectFileTreeNode(null);
         _fileTreeLoadedRoot = root;
         _fileTreeRoots.Clear();
         _gitignoreNames = LoadTopLevelGitignoreNames(root);
@@ -199,6 +206,15 @@ public sealed partial class MainWindowViewModel
         VisibleFileTreeNodes.Clear();
         ResetVisibleContents();
         AppendNodes(_fileTreeRoots);
+        RestoreVisibleFileTreeSelection();
+    }
+
+    private void RestoreVisibleFileTreeSelection()
+    {
+        if (_selectedFileTreeNode is not { } previous) return;
+        var match = VisibleFileTreeNodes.FirstOrDefault(node =>
+            node.IsDirectory == previous.IsDirectory && string.Equals(node.FullPath, previous.FullPath, StringComparison.Ordinal));
+        if (!ReferenceEquals(previous, match)) SelectFileTreeNode(match);
     }
 
     private void AppendNodes(List<FileTreeNode> nodes)
@@ -273,6 +289,7 @@ public sealed partial class MainWindowViewModel
             VisibleFileTreeNodes.Clear();
             ResetVisibleContents();
             foreach (var item in projection) VisibleFileTreeNodes.Add(item);
+            RestoreVisibleFileTreeSelection();
         });
 
         bool IsDimmed(string name) => DefaultDimmedNames.Contains(name) || ignoredNames.Contains(name);
