@@ -122,8 +122,10 @@ public sealed class NativeStartupInputGateTests
         Assert.True(NativeStartupInputGate.IsOverlongLine(Encoding.UTF8.GetBytes(line + "x")));
     }
 
-    [Fact]
-    public async Task BracketedPasteCannotOvertakeAnAlreadyHeldStartupWrite()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BracketedPasteWaitsBehindStartupWithoutRevivingARetiredAttachment(bool retire)
     {
         using var lifetime = new CancellationTokenSource();
         using var attachment = new CancellationTokenSource();
@@ -142,19 +144,24 @@ public sealed class NativeStartupInputGateTests
         var awaitingMode = await fixture.NextProbeAsync();
         Assert.False(prior.IsCompleted);
         var payload = new string('界', 24_000);
-        var result = await session.TryWritePasteWithResultAsync(payload, bracketed: true, attachment.Token);
-        Assert.Equal(TerminalUserInputResult.RejectedBeforeWrite, result);
+        var paste = session.TryWritePasteWithResultAsync(payload, bracketed: true, attachment.Token);
+        Assert.False(paste.IsCompleted);
         Assert.Empty(sink.Frames);
+        if (retire)
+        {
+            attachment.Cancel();
+            Assert.Equal(TerminalUserInputResult.ClosedBeforeWrite,
+                await paste.WaitAsync(TimeSpan.FromSeconds(3)));
+        }
         awaitingMode.SetResult(NativePtyInputMode.Noncanonical);
         Assert.Equal(TerminalUserInputResult.Written, await prior.WaitAsync(TimeSpan.FromSeconds(3)));
         Assert.Equal([prefix], fixture.Written.ToArray());
-        // Completion of the earlier input precedes exit of its queue worker.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        while (!await fixture.Gate.CanStartOwnedChunkPasteAsync(timeout.Token))
-            await Task.Delay(1, timeout.Token);
-        Assert.Empty(sink.Frames);
-        Assert.Equal(TerminalUserInputResult.Written,
-            await session.TryWritePasteWithResultAsync(payload, bracketed: true, attachment.Token));
+        if (retire)
+        {
+            Assert.Empty(sink.Frames);
+            return;
+        }
+        Assert.Equal(TerminalUserInputResult.Written, await paste.WaitAsync(TimeSpan.FromSeconds(3)));
         var frames = sink.Frames.ToArray();
         Assert.Equal(4, frames.Length);
         Assert.Equal("\u001b[200~", Encoding.UTF8.GetString(frames[0]));

@@ -370,7 +370,7 @@ public sealed class InteractivePtySession : IDisposable
                 !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false)) return null;
         }
         else if (_startupInput is not null &&
-            !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false))
+            !await _startupInput.WaitForOwnedChunkPasteAsync(attachment).ConfigureAwait(false))
         {
             // A startup write still owns priority. Do not emit even the opener,
             // nor defer a clipboard paste the caller must explicitly retry.
