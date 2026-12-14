@@ -21,7 +21,7 @@ internal static partial class ChatControlChecks
         var root = Directory.CreateTempSubdirectory("libercode-model-mentions-");
         try
         {
-            foreach (var file in new[] { "gpt.md", "pus.md", "yz.md" })
+            foreach (var file in new[] { "gpt.md", "pus.md", "yz.md", "extended.md" })
                 File.WriteAllText(Path.Combine(root.FullName, file), "fixture");
 
             var engine = new InMemoryOrchestrationEngine();
@@ -43,7 +43,8 @@ internal static partial class ChatControlChecks
                      new("retired", "GPT legacy", open, [], "", IsLegacy: true),
                      new("bad slug", "GPT invalid", open, [], "")]),
                 new("claude", ProviderDriverKind.Claude, "Claude", "", true, true,
-                    [new("opus", "Claude Opus 5.5", ProviderDriverKind.Claude, [], "")]),
+                    [new("opus", "Claude Opus 5.5", ProviderDriverKind.Claude, [], ""),
+                     new("claude-sonnet-4-6[1m]", "Extended context", ProviderDriverKind.Claude, [], "")]),
                 new("pi", ProviderDriverKind.Pi, "Pi", "", true, true,
                     [new("cafe", "Café Pro", ProviderDriverKind.Pi, [], ""),
                      new("xyz", "X\u0308yz", ProviderDriverKind.Pi, [], "")]),
@@ -151,6 +152,21 @@ internal static partial class ChatControlChecks
                     input.CaretIndex == "Mention model:opencode/traex-gpt ".Length && !vm.IsComposerMenuOpen,
                     "file cache age cannot veto a live model reference or consume tab and newline text: " +
                     $"text={input.Text}, caret={input.CaretIndex}, menu={vm.IsComposerMenuOpen}");
+
+                Draft("List @extended");
+                WaitFor(() => vm.ComposerSuggestions.Any(row => row.Detail == "extended.md"),
+                    "the existing file list settles for the variant query");
+                const string wire = "model:claude/claude-sonnet-4-6[1m]";
+                Require(vm.ComposerSuggestions is [{ IsSelected: true } variant, { Detail: "extended.md" }] &&
+                    variant.InsertText == wire, "the live model menu offers the whole [1m] id before its matching file");
+                Press(Key.Tab, PhysicalKey.Tab);
+                Require(input.Text == $"List {wire}  now" && vm.ComposerText == input.Text &&
+                    input.CaretIndex == $"List {wire} ".Length && input.IsFocused && !vm.IsComposerMenuOpen,
+                    "Tab inserts the complete model identity and preserves the caret and following text");
+                window.KeyPress(Key.Z, undo, PhysicalKey.Z, "z");
+                window.KeyRelease(Key.Z, undo, PhysicalKey.Z, "z");
+                WaitFor(() => input.Text == "List @extended  now" && vm.ComposerText == input.Text,
+                    "one Undo restores the query and untouched suffix");
 
                 Draft("Old @gpt");
                 WaitFor(() => Models().Length == 2, "an offer is visible before replacing the catalog");

@@ -273,8 +273,7 @@ public sealed partial class MainWindowViewModel
             {
                 // Restrict generated tokens to the grammar the native chat
                 // renderer can resolve. Never insert free-form provider text.
-                if (model.IsLegacy || model.Id.Length is 0 or > 256 || model.Id.EndsWith('.') ||
-                    model.Id.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.' or '/'))) continue;
+                if (model.IsLegacy || !ComposerModelReference.CanFormat(id, model.Id)) continue;
                 yield return (provider, model);
             }
         }
@@ -290,7 +289,7 @@ public sealed partial class MainWindowViewModel
             var detail = row.Model.SubProvider is { Length: > 0 } sub
                 ? $"{sub} · {row.Provider.DisplayName}" : row.Provider.DisplayName;
             yield return new(PickerDisplayName(row.Provider, row.Model), detail,
-                $"model:{row.Provider.InstanceId}/{row.Model.Id}", "BotIcon") { ModelMention = row };
+                ComposerModelReference.Format(row.Provider.InstanceId, row.Model.Id)!, "BotIcon") { ModelMention = row };
         }
     }
 

@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Controls;
 
@@ -29,30 +30,16 @@ public sealed partial class MarkdownBody
         inline = null;
         source = null;
         end = start;
-        const string prefix = "model:";
-        if (!value.AsSpan(start).StartsWith(prefix, StringComparison.Ordinal) ||
-            start > 0 && !char.IsWhiteSpace(value[start - 1]) && value[start - 1] is not ('(' or '[' or '"' or '\'') ||
-            ModelProviders is not { } providers) return false;
+        if (ModelProviders is not { } providers || !ComposerModelReference.TryRead(value, start, out var match))
+            return false;
 
-        var first = start + prefix.Length;
-        var at = first;
-        if (at >= value.Length || !char.IsAsciiLetter(value[at])) return false;
-        while (at < value.Length && (char.IsAsciiLetterOrDigit(value[at]) || value[at] is '_' or '-')) at++;
-        if (at >= value.Length || value[at] != '/' || at - first > 128) return false;
-        var instance = value[first..at];
-        var slug = ++at;
-        while (at < value.Length && at - slug < 256 &&
-               (char.IsAsciiLetterOrDigit(value[at]) || value[at] is '-' or '_' or '.' or '/')) at++;
-        if (at < value.Length && !char.IsWhiteSpace(value[at]) &&
-            value[at] is not (',' or ';' or ':' or '!' or '?' or ')' or ']' or '"' or '\'')) return false;
-        while (at > slug && value[at - 1] == '.') at--;
-        if (at <= slug) return false;
-        var id = value[slug..at];
+        var instance = value[match.InstanceStart..(match.ModelStart - 1)];
+        var id = value[match.ModelStart..match.End];
         var provider = providers.FirstOrDefault(p => p.InstanceId == instance);
         if (provider is null || provider.Models.FirstOrDefault(m => m.Id == id) is not { } model ||
             string.IsNullOrWhiteSpace(model.Label)) return false;
 
-        end = at;
+        end = match.End;
         source = value[start..end];
         var label = new TextBlock { Text = model.Label, VerticalAlignment = VerticalAlignment.Center };
         label.Bind(TextBlock.FontSizeProperty, paragraph.GetObservable(TextBlock.FontSizeProperty));
