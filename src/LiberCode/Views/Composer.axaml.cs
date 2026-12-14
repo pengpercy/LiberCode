@@ -345,11 +345,11 @@ public partial class Composer : UserControl
 
     private void AcceptSuggestion(MainWindowViewModel workspace, ComposerSuggestion item)
     {
-        if (item.ModelMention is not null)
+        if (item.IsReferenceSuggestion)
         {
             if (!HasCollapsedMessageCaret || !CanApplyStructuredEdit() || workspace.IsBrowsingComposerHistory ||
                 !workspace.ComposerSuggestions.Any(row => ReferenceEquals(row, item))) return;
-            var range = workspace.ModelMentionRange(item, MessageInput.Text, MessageInput.CaretIndex);
+            var range = workspace.ReferenceSuggestionRange(item, MessageInput.Text, MessageInput.CaretIndex);
             workspace.DismissComposerSuggestions();
             if (range is not { } target) return;
             var replacement = item.InsertText + " ";

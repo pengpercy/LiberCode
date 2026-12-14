@@ -4772,7 +4772,7 @@ a7ba068d304b8ade	apps/server/src/orchestration-v2/WireProjection.test.ts	749	gap
 23a0debe27fc6ea6	apps/server/src/orchestration-v2/SubagentProjection.test.ts	332	partial_verified	-	Native uses provided label and failed summary, no exact grapheme/assembly priority/order.
 5245a9b25112d46d	apps/server/src/orchestration-v2/SubagentProjection.test.ts	368	gap_confirmed	-	Native uses provided label and failed summary, no exact grapheme/assembly priority/order.
 ef8237fe7abe3a5c	packages/client-runtime/src/providerInstanceIds.test.ts	6	partial_verified	-	Native collision-free numeric suffix different separator/truncation.
-ae1ac424a80157f2	packages/client-runtime/src/composerThreadItems.test.ts	14	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
+ae1ac424a80157f2	packages/client-runtime/src/composerThreadItems.test.ts	14	verified	native-composer-project-mentions; ComposerProjectMentionTests	本机 @ 按项目名或末级目录引用已登记项目，排除异机、归档与无项目会话；选中插入目录链接，不授予目录访问权或发送消息。
 b1579f1fb68b8ba3	packages/client-runtime/src/composerThreadItems.test.ts	64	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
 e89b8f9fef747d67	packages/client-runtime/src/composerThreadItems.test.ts	105	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
 74b715ddcd19a167	packages/client-runtime/src/composerThreadItems.test.ts	154	gap_confirmed	-	Native @ file suggestions, no project/thread/remote machine mentions.
