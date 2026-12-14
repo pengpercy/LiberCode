@@ -5441,7 +5441,7 @@ b284aa996c2a3bd3	apps/server/src/terminal/OutputProtocol.test.ts	525	gap_confirm
 42bbffa0adfa552a	apps/mobile/src/features/terminal/terminalOutputWriter.test.ts	23	partial_verified	-	Native bounded screen always rendered, not mobile output splice/new writer replay.
 dd8668182f8594a8	apps/mobile/src/features/terminal/useTerminalSurfaceBuffer.test.ts	61	partial_verified	-	Native screen binding resets selection/scroll, not cached mobile target.
 c4dcb1058da192d0	apps/web/src/terminal/ghostty/core.test.ts	347	gap_confirmed	-	No OSC 11 background query.
-44e1ef700f9cc464	apps/web/src/terminal/ghostty/renderer.browser.test.ts	52	gap_confirmed	-	No T3 Ghostty blink-phase paint semantics.
+44e1ef700f9cc464	apps/web/src/terminal/ghostty/renderer.browser.test.ts	52	verified	native-terminal-cursor-blink	Linux Headless：聚焦空白终端的竖条和方块光标在 1.25/2.2 倍缩放下由真实计时器切相，同一保留位图熄灭时非背景像素归零并可复亮。仅原生像素行为，非 Ghostty 脏行实现、实体屏或真实 PTY。
 ded85e9857371031	packages/provider-acp/src/server/clientTerminals.test.ts	130	partial_verified	-	Native bounded typed ACP text, not per-instance byte cap/terminal-ID substitution.
 01ee71b68c0b5df3	packages/provider-acp/src/server/clientTerminals.test.ts	322	partial_verified	-	Native bounded typed ACP text, not per-instance byte cap/terminal-ID substitution.
 eac4ef297ee85d5c	packages/contracts/src/terminal.test.ts	13	gap_confirmed	-	Native VT split escape parsing, not clipped wire history or output chunk contract.

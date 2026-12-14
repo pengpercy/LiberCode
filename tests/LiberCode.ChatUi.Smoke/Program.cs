@@ -942,6 +942,16 @@ if (only == "native-drawer-terminal-exit-owner")
     ChatControlChecks.DrawerTerminalExitOwner();
     return 0;
 }
+if (only == "native-terminal-cursor-blink")
+{
+    ChatControlChecks.NativeTerminalCursorBlink();
+    return 0;
+}
+if (only == "native-terminal-cursor-resume")
+{
+    ChatControlChecks.NativeTerminalCursorResume();
+    return 0;
+}
 if (only == "native-terminal-fractional-wheel")
 {
     ChatControlChecks.TerminalFractionalWheel();
