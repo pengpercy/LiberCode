@@ -64,6 +64,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshLiveInspector()
     {
+        RevalidateRecordedEdit();
         RefreshWorkspaceTextCreationScope();
         RefreshGitLabScope();
         if (IsStaticPreview) return;
@@ -181,6 +182,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        if (!value) SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();
         if (!value)
         {
@@ -201,6 +203,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "Diff") SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();
         if (value != "Diff")
         {

@@ -33,7 +33,11 @@ public sealed partial class ChatTurnViewModel
                     _ => null
                 } : null;
         if (diff is not null && _recordedEditCharacters + diff.Patch.Length > 128 * 1024) diff = null;
-        row.ShowRecordedEdit(diff);
+        // Only in-place edits have one unambiguous path. Never parse paths from patch text.
+        var source = diff is not null && evt.NativeFileChange is
+            { Operation: ProviderNativeFileOperation.Edit or ProviderNativeFileOperation.Update,
+                MovePath: null, File: { } name } ? RecordedEditSource.FromActivity(workspace, name) : null;
+        row.ShowRecordedEdit(diff, source);
         _recordedEditCharacters += diff?.Patch.Length ?? 0;
     }
 }
@@ -41,16 +45,20 @@ public sealed partial class ChatTurnViewModel
 public sealed partial class TurnActivityViewModel
 {
     private RecordedEditDiff? _recordedEdit;
+    internal RecordedEditSource? RecordedSource { get; private set; }
+    public bool CanReviewRecordedEdit => RecordedSource is not null;
     public string? RecordedEditPatch => _recordedEdit?.Patch;
     public bool HasRecordedEdit => _recordedEdit is not null;
     public string RecordedEditLabel => _recordedEdit?.IsWholeFile == true
         ? UiText.IsEnglish ? "Recorded file change" : "记录的文件变更"
         : UiText.IsEnglish ? "Recorded edit (snippets only)" : "记录的编辑（仅片段）";
 
-    internal void ShowRecordedEdit(RecordedEditDiff? value)
+    internal void ShowRecordedEdit(RecordedEditDiff? value, RecordedEditSource? source = null)
     {
         if (_recordedEdit == value) return;
         _recordedEdit = value;
+        RecordedSource = source;
+        OnPropertyChanged(nameof(CanReviewRecordedEdit));
         OnPropertyChanged(nameof(RecordedEditLabel));
         OnPropertyChanged(nameof(RecordedEditPatch));
         OnPropertyChanged(nameof(HasRecordedEdit));

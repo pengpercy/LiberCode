@@ -140,8 +140,57 @@
                 </StackPanel>
             </Grid>
 
+            <!-- A tool edit is read-only, not a row in the mutable Git diff. -->
+            <ContentControl Grid.Row="1" Content="{Binding RecordedReview}" IsVisible="{Binding !!RecordedReview}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:RecordedEditReview">
+                        <Grid RowDefinitions="Auto,Auto,Auto,*">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,7">
+                                <Button Name="ReturnToGitDiffButton" Classes="ghost" Click="ReturnToGitDiff"
+                                        Content="{local:UiString '返回 Git 改动'}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Caption}" Classes="muted" FontSize="11.5"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1" Padding="10,5">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                    <ToggleButton Name="RecordedEditDisclosure" Classes="ghost" Padding="4"
+                                                  AutomationProperties.Name="{Binding Disclosure}" IsChecked="{Binding IsExpanded, Mode=TwoWay}">
+                                        <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsExpanded}"
+                                                          IconKey="ChevronIcon" Width="9" Height="9" RenderTransformOrigin="50%,50%" />
+                                    </ToggleButton>
+                                    <Button Name="OpenRecordedEditSourceButton" Grid.Column="1" Classes="ghost"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            IsEnabled="{Binding HasReference}" Click="OpenRecordedEditSource"
+                                            AutomationProperties.Name="{Binding Label}">
+                                        <TextBlock Text="{Binding Label}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <TextBlock Grid.Row="2" IsVisible="{Binding !!Feedback}" Text="{Binding Feedback}"
+                                       Margin="12,5" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <ScrollViewer Grid.Row="3" IsVisible="{Binding IsExpanded}" HorizontalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Lines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DiffLine">
+                                            <Grid Name="RecordedEditLine" ColumnDefinitions="24,*" MinHeight="21">
+                                                <Border Grid.ColumnSpan="2" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
+                                                <Border Grid.ColumnSpan="2" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
+                                                <TextBlock Classes="muted mono" Text="{Binding Marker}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Source}" Margin="2,2,10,2"
+                                                                     FontSize="11.5" TextWrapping="NoWrap" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
             <!-- Diff: T3-aligned top stats bar + collapsible per-file unified diff accordions. -->
-            <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding IsDiffTab}">
+            <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding ShowsWorkspaceDiff}">
                 <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="12,7">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

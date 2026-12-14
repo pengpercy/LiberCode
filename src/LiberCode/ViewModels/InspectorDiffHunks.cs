@@ -217,7 +217,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private bool DiffEntryStillCurrent() => !IsStaticPreview && CurrentProject is { IsRemote: false, IsArchived: false } &&
-        IsRightPanelOpen && IsDiffTab &&
+        IsRightPanelOpen && ShowsWorkspaceDiff &&
         _diffRowsRequest == _workspaceRequest;
 
     private bool OwnsDiffHunks(CancellationTokenSource owner, string root, int request) => DiffEntryStillCurrent() &&

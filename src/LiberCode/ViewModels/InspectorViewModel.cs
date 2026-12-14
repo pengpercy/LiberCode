@@ -425,7 +425,7 @@ public sealed partial class MainWindowViewModel
     private bool _isRightPanelMaximized;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(IsFilesTab),
+    [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(ShowsWorkspaceDiff), nameof(IsFilesTab),
         nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsGitLabTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab), nameof(IsConversationIssueTab))]
     private string _activeRightPanelTab = "";
 
@@ -846,6 +846,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void SelectInspectorTab(string tab)
     {
+        if (tab == "Diff") SetRecordedReview(null);
         if (tab == "Preview") SyncPreviewProject();
         ActiveRightPanelTab = tab;
         IsRightPanelOpen = true;
@@ -1201,6 +1202,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshInspector(bool switchedThread)
     {
+        RevalidateRecordedEdit();
         SyncPreviewProject();
         if (ActiveTerminal is { } active && !CanShowActionTerminal(active))
             ActiveTerminal = Terminals.LastOrDefault(CanShowActionTerminal);

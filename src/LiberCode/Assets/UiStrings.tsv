@@ -1636,6 +1636,8 @@ Webhook 地址	Webhook URL
 （仅部分文件或行）	 (some files or lines omitted)
 文件已更改，请重新搜索。	File changed. Search again.
 全部折叠	Collapse all
+查看本次编辑	Review this edit
+返回 Git 改动	Back to Git changes
 返回文件树	Back to Files
 对比	vs
 刷新改动	Refresh Changes
