@@ -5,6 +5,30 @@ namespace LiberCode.Core.Composer;
 /// <summary>A literal draft edit for leaving a top-level code fence.</summary>
 public readonly record struct MarkdownFenceExit(int Start, int End, string Replacement)
 {
+    /// <summary>Only a whole, newly typed top-level closing line can open prose.</summary>
+    public static MarkdownFenceExit? AtTypedCloser(string text, int start, int caret)
+    {
+        if (text.Length > ComposerSubmissionValidator.ProviderTurnLimit || start <= 0 || start >= text.Length ||
+            caret > text.Length || caret < start + 3 || text[start - 1] is not ('\r' or '\n') ||
+            caret < text.Length && text[caret] is not ('\r' or '\n')) return null;
+        var line = text.AsSpan(start, caret - start);
+        if (line[0] is not ('`' or '~') || line.ContainsAnyExcept(line[0])) return null;
+
+        TranscriptMarkdown.CodeFence? open = null;
+        for (var row = 0; row < start;)
+        {
+            var (end, next) = ReadLine(text, row);
+            if (next > start) return null;
+            var prior = text.AsSpan(row, end - row);
+            if (open is not { } fence) open = TranscriptMarkdown.ReadFence(prior);
+            else if (TranscriptMarkdown.IsClosingFence(prior, fence)) open = null;
+            row = next;
+        }
+        if (open is not { Indent: 0 } active || !TranscriptMarkdown.IsClosingFence(line, active)) return null;
+        var breakAt = start >= 2 && text[start - 2] == '\r' && text[start - 1] == '\n' ? start - 2 : start - 1;
+        return new(caret, caret, text[breakAt..start]);
+    }
+
     public static MarkdownFenceExit? AtFirstBodyLine(string text, int caret)
     {
         if (caret <= 0 || caret >= text.Length || text[caret - 1] is not ('\r' or '\n') ||

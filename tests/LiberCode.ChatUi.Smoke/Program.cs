@@ -109,6 +109,11 @@ if (only == "native-composer-rtl-newline")
     ChatControlChecks.NativeComposerRtlNewline();
     return 0;
 }
+if (only == "native-composer-typed-closer")
+{
+    ChatControlChecks.NativeComposerTypedCloser();
+    return 0;
+}
 if (only == "native-composer-third-enter")
 {
     ChatControlChecks.NativeComposerThirdEnter();
