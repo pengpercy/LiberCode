@@ -368,9 +368,17 @@ public sealed class InteractivePtySession : IDisposable
                 return null;
             if (_startupInput is not null &&
                 !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false)) return null;
-            if (attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
-                return TerminalUserInputResult.ClosedBeforeWrite;
         }
+        else if (_startupInput is not null &&
+            !await _startupInput.CanStartOwnedChunkPasteAsync(attachment).ConfigureAwait(false))
+        {
+            // A startup write still owns priority. Do not emit even the opener,
+            // nor defer a clipboard paste the caller must explicitly retry.
+            return attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0 || _cts.IsCancellationRequested
+                ? TerminalUserInputResult.ClosedBeforeWrite : TerminalUserInputResult.RejectedBeforeWrite;
+        }
+        if (attachment.IsCancellationRequested || Volatile.Read(ref _disposed) != 0)
+            return TerminalUserInputResult.ClosedBeforeWrite;
         return await WriteOwnedPasteAsync(Encoding.UTF8.GetBytes(text), bracketed, attachment).ConfigureAwait(false);
     }
 

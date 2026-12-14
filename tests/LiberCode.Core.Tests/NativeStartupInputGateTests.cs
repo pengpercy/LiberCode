@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Reflection;
 using System.Text;
 using System.Threading.Channels;
 using LiberCode.Core.Terminal;
@@ -119,6 +120,62 @@ public sealed class NativeStartupInputGateTests
         Assert.False(NativeStartupInputGate.IsOverlongLine(Encoding.UTF8.GetBytes(line + "\r\n" + line)));
         Assert.True(NativeStartupInputGate.IsOverlongLine(Encoding.UTF8.GetBytes(new string('汉', 1366) + "\r")));
         Assert.True(NativeStartupInputGate.IsOverlongLine(Encoding.UTF8.GetBytes(line + "x")));
+    }
+
+    [Fact]
+    public async Task BracketedPasteCannotOvertakeAnAlreadyHeldStartupWrite()
+    {
+        using var lifetime = new CancellationTokenSource();
+        using var attachment = new CancellationTokenSource();
+        var fixture = new InputFixture(lifetime.Token);
+        using var sink = new PasteSink();
+        var plan = ControlledSshPtyPlan.Prepare(Environment.ProcessPath!, AppContext.BaseDirectory,
+            "offline-fixture", "/fixture", registered: true)!;
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        var constructor = typeof(InteractivePtySession).GetConstructor(hidden, null,
+            [typeof(string), typeof(ControlledSshPtyPlan), typeof(ITerminalPtyTransport), typeof(byte[]), typeof(VtScreenBuffer)], null)!;
+        using var session = (InteractivePtySession)constructor.Invoke(["pending-pty", plan, sink, Array.Empty<byte>(), new VtScreenBuffer(80, 24)]);
+        typeof(InteractivePtySession).GetField("_startupInput", hidden)!.SetValue(session, fixture.Gate);
+        var prefix = new string('x', 5000) + "\r";
+        var prior = session.SubmitStartupInputAsync(Encoding.UTF8.GetBytes(prefix), out var mayDefer)!;
+        Assert.True(mayDefer);
+        var awaitingMode = await fixture.NextProbeAsync();
+        Assert.False(prior.IsCompleted);
+        var payload = new string('界', 24_000);
+        var result = await session.TryWritePasteWithResultAsync(payload, bracketed: true, attachment.Token);
+        Assert.Equal(TerminalUserInputResult.RejectedBeforeWrite, result);
+        Assert.Empty(sink.Frames);
+        awaitingMode.SetResult(NativePtyInputMode.Noncanonical);
+        Assert.Equal(TerminalUserInputResult.Written, await prior.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal([prefix], fixture.Written.ToArray());
+        // Completion of the earlier input precedes exit of its queue worker.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        while (!await fixture.Gate.CanStartOwnedChunkPasteAsync(timeout.Token))
+            await Task.Delay(1, timeout.Token);
+        Assert.Empty(sink.Frames);
+        Assert.Equal(TerminalUserInputResult.Written,
+            await session.TryWritePasteWithResultAsync(payload, bracketed: true, attachment.Token));
+        var frames = sink.Frames.ToArray();
+        Assert.Equal(4, frames.Length);
+        Assert.Equal("\u001b[200~", Encoding.UTF8.GetString(frames[0]));
+        Assert.All(frames[1..^1], frame => Assert.InRange(frame.Length, 1, 65536));
+        Assert.Equal(payload, string.Concat(frames[1..^1].Select(Encoding.UTF8.GetString)));
+        Assert.Equal("\u001b[201~", Encoding.UTF8.GetString(frames[^1]));
+    }
+
+    private sealed class PasteSink : ITerminalPtyTransport
+    {
+        private readonly TaskCompletionSource<int?> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ConcurrentQueue<byte[]> Frames { get; } = new();
+        public Stream Output => Stream.Null;
+        public Task<int?> Completion => _exit.Task;
+        public ValueTask WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+        {
+            Frames.Enqueue(data.ToArray());
+            return ValueTask.CompletedTask;
+        }
+        public void Resize(int columns, int rows) { }
+        public void Dispose() => _exit.TrySetResult(null);
     }
 
     private sealed class InputFixture
