@@ -867,6 +867,11 @@ if (only == "native-explicit-codex-stop")
     ChatControlChecks.NativeExplicitCodexStop();
     return 0;
 }
+if (only is "native-clone-shorthand" or "native-clone-shorthand-trim")
+{
+    ChatControlChecks.NativeCloneShorthand(padded: only == "native-clone-shorthand-trim");
+    return 0;
+}
 if (only is "native-clone-progress" or "native-clone-parents")
 {
     ChatControlChecks.NativeCloneProgress(missingParents: only == "native-clone-parents");

@@ -2183,6 +2183,7 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 请选择尚不存在的本地目标文件夹。	Choose a local destination folder that does not yet exist.
 无法准备克隆目标。	Could not prepare the clone destination.
 正在接收对象：{0}%	Receiving objects: {0}%
+请核对 GitHub 地址，再点击克隆。	Check the GitHub URL, then click Clone.
 正在统计 Git 对象…	Counting Git objects…
 克隆已取消。	Clone canceled.
 无法打开工作区	Could not open the workspace
