@@ -597,7 +597,7 @@ e3510196abf47554	apps/web/src/components/chat/ComposerStashMenu.browser.test.tsx
 3ba87d2ab1521106	apps/web/src/components/chat/ComposerStashMenu.browser.test.tsx	117	partial_verified	native-composer-stash-delete-chord; ComposerStashDeleteTests	真原生暂存弹层里仅 Ctrl 或 Meta+Backspace 删除当前高亮，排除 Shift、Alt 和长按连删，保留已写草稿、另一会话及发送队列；冻结网页编辑器仍能保持焦点而原生快捷键只在弹层内生效。
 0da721079bffec24	apps/web/src/components/chat/DraftHeroHeadline.browser.test.tsx	43	verified	native-conversation-start	真实原生开始页按 Enter 切换「不使用项目」后显示通用标题并聚焦新出现的「无项目」入口。原真实草稿保留且在隔离目录，不借用已有项目。
 7a04166e99040b7b	apps/web/src/components/chat/EffortGlyph.test.ts	21	verified	native-picker-reasoning-bars	原生 Claude 和 Codex 的 xhigh 均显示 4 根全亮推理条；max 符号另外处理。
-f8b7c03d636a1466	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	9	gap_confirmed		本机有只读适屏、缩放和退出，不支持上游绘制、橡皮焦点或 Enter 保存。
+f8b7c03d636a1466	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	9	verified	native-draft-image-ink (light/dark); ComposerPngAnnotationTests.ExactPngSlotReplacementPreservesOtherFieldsAndRejectsPeerAndArchivedThread	Linux Avalonia 双主题离线：待发送本地 PNG 的实际预览绘制两笔，擦掉第二笔后完成按钮获焦；Enter 只保存一次并返回绘制按钮。可见及重读 PNG 像素保留第一笔，原件、其他附件和对端草稿不变。仅冻结 :9–65，不含文字批注、其他格式或真实 macOS/Windows。
 a47c933cf67fbd86	apps/web/src/components/chat/ExpandedImageDialog.browser.test.tsx	67	gap_confirmed		没有文字批注、色板和合成保存，惰性合成图片查看不等价。
 91779ad5e768915c	apps/web/src/components/chat/FileSearchResults.browser.test.tsx	11	partial_verified	native-file-match-display; T3GrepOutputTests	原生输出披露可分组并保留原始行、缩进，没有正则 mark 或匹配数徽标。
 eb91cf428350b188	apps/web/src/components/chat/HighlightedTokens.test.ts	15	verified	T3HighlightedOriginalTextTests	原生生产分词可无损拼回冻结用例原文；不等于 Shiki 嵌入语法高亮。

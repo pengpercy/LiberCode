@@ -62,7 +62,7 @@ public partial class ImagePreviewWindow : Window
 
         AddHandler(KeyDownEvent, HandleKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, HandleKeyUp, RoutingStrategies.Tunnel);
-        Deactivated += (_, _) => Viewer.SetSpaceHeld(false);
+        Deactivated += (_, _) => { Viewer.SetSpaceHeld(false); _inkEnterHeld = false; };
         Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {
             Viewer.FitToView();
@@ -78,9 +78,11 @@ public partial class ImagePreviewWindow : Window
         string title,
         Func<FileStream?> openRaster,
         Func<string?> getFullPath,
-        bool readOnly = false)
+        bool readOnly = false,
+        Func<int, int, Point[][], CancellationToken, Task<Bitmap?>>? draftEdit = null)
     {
         var window = new ImagePreviewWindow(bitmap, title, openRaster, getFullPath, readOnly);
+        window.ConfigureDraftInk(draftEdit);
         window.ApplyInitialWindowSize(owner);
         DesktopWindowPlacement.Prepare(window, DesktopWindowPlacement.Kind.ImagePreview, owner);
         await window.ShowDialog(owner);
@@ -112,6 +114,7 @@ public partial class ImagePreviewWindow : Window
 
     private void HandleKeyDown(object? sender, KeyEventArgs e)
     {
+        if (HandleDraftInkKey(e)) return;
         var cmdOrCtrl = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control);
         if (e.Key == Key.Escape)
         {
@@ -176,6 +179,12 @@ public partial class ImagePreviewWindow : Window
 
     private void HandleKeyUp(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Enter && _inkEnterHeld)
+        {
+            _inkEnterHeld = false;
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Space)
         {
             e.Handled = true;

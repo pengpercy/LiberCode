@@ -407,9 +407,7 @@ public partial class Composer : UserControl
                     throw new FileNotFoundException("draft", attachment.Name);
                 using (stream)
                 using (var image = NativeRasterPreview.Decode(stream, int.MaxValue))
-                    await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
-                        () => attachment.TryOpenImageStream(out var s) ? s : null,
-                        () => attachment.LocalPath);
+                    await OpenDraftRasterPreviewAsync(owner, workspace, attachment, image, stream);
             }
             catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
         }

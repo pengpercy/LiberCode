@@ -2402,3 +2402,8 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 分钟（1–10080）	Minutes (1–10080)
 恢复默认	Restore defaults
 请输入有效的分钟数或 HH:mm 时间。	Enter valid minutes or an HH:mm time.
+在图片上绘制	Draw on image
+画笔	Pen
+擦除笔画	Erase a stroke
+无法保存图片批注。原草稿未改动。	Could not save the image annotation. The original draft was not changed.
+完成	Done

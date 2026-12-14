@@ -1444,6 +1444,11 @@ if (only == "native-expanded-image")
     ChatControlChecks.T3NativeExpandedImage();
     return 0;
 }
+if (only == "native-draft-image-ink")
+{
+    ChatControlChecks.NativeDraftImageInk();
+    return 0;
+}
 if (only == "native-viewed-images")
 {
     ChatControlChecks.NativeViewedImages();
