@@ -14,6 +14,15 @@ public sealed partial class MainWindowViewModel
 
     private DiffDisclosureScope? _diffProjectionScope;
 
+    internal bool OwnsDiffLineCopy(DiffFileGroupViewModel file, DiffLine line) =>
+        DiffEntryStillCurrent() && !IsDiffLoading && !IsImportedPreview && !IsOrchestrationClosing &&
+        _diffProjectionScope is { } scope && ComposerContextId == scope.Conversation &&
+        ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
+        (ActiveThread is not { } thread || !_archivedThreads.Contains(thread.ThreadId) &&
+            _delegations.FindByChild(thread.ThreadId) is null) &&
+        file.IsShown && file.IsExpanded && InspectorDiffFiles.Contains(file) &&
+        file.DisplayLines.Any(item => ReferenceEquals(item, line));
+
     // Only projected untracked rows can sleep here; they cannot be acted on
     // until a definitive same-scope scan puts them back in the visible list.
     private readonly Dictionary<(string Path, bool ProjectRelative), DiffFileGroupViewModel> _dormantDiffRows = new();

@@ -457,6 +457,11 @@ if (only == "native-diff-base-deferred")
     ChatControlChecks.DiffBaseDeferred();
     return 0;
 }
+if (only == "native-diff-line-clipping")
+{
+    ChatControlChecks.NativeDiffLineClipping();
+    return 0;
+}
 if (only == "native-stale-diff-full-source")
 {
     ChatControlChecks.NativeStaleDiffFullSource();

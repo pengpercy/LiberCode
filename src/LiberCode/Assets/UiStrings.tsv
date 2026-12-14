@@ -2069,6 +2069,11 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 无法识别文件的文本编码。请用其他应用查看。	The text encoding could not be recognized. Open the file in another app to view it.
 复制内容	Copy contents
 已复制文件内容。	File contents copied.
+…[另有 {0:N0} 个字符]	…[{0:N0} more characters]
+复制整行	Copy full line
+本行超过 1 MiB，未复制	Line exceeds 1 MiB. Not copied.
+已复制整行	Line copied
+复制失败，请重试	Copy failed. Try again
 无法复制文件内容。	Could not copy file.
 只能复制当前工作区内的本地文本文件。	Only local text files in the current workspace can be copied.
 文件超过 1 MB，无法复制完整内容。	This file exceeds 1 MB. Its complete contents cannot be copied.

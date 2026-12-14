@@ -1251,6 +1251,10 @@ public sealed partial class MainWindowViewModel
 
 public sealed record DiffLine(string Number, string Marker, string Source)
 {
+    private GitHunkLinePreview Preview => GitHunkLinePreview.Measure(Marker, Source);
+    public string DisplaySource => Source[..Preview.VisibleLength];
+    public string? CutNote => Preview.Omitted == 0 ? null : Preview.FormatNote(UiText.T("…[另有 {0:N0} 个字符]"));
+
     internal string? PreviousNumber { get; init; }
     public string ReviewNumber => PreviousNumber is { } old && old != Number ? $"{old} → {Number}" : Number;
     public bool IsAddition => Marker == "+";

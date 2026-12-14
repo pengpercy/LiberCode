@@ -451,15 +451,15 @@
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <ItemsControl ItemsSource="{Binding DisplayLines}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
-                                            <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21">
-                                                <Border Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
-                                                <Border Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
-                                                <Border Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
-                                                <Border Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
+                                            <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21" Loaded="InitializeDiffLine">
+                                                <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
+                                                <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
+                                                <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
+                                                <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
                                                 <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
                                                            AutomationProperties.Name="{Binding ReviewNumber}"
                                                            HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding Source}" FontSize="11.5"
+                                                <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
                                                                      TextWrapping="Wrap" Margin="4,2,10,2" />
                                             </Grid>
                                         </DataTemplate></ItemsControl.ItemTemplate>

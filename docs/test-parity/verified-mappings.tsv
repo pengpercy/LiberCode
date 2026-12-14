@@ -4973,7 +4973,7 @@ d2339ddca8122eb4	apps/web/src/components/pullRequest/pullRequestReviewStore.test
 8075e36964575c51	apps/server/src/pullRequest/pullRequestReviewPosition.test.ts	47	partial_verified	-	Native offline local line-anchoring, not named-source review post DTO.
 0b048ed75879d870	apps/server/src/pullRequest/pullRequestReviewGuideNormalize.test.ts	58	partial_verified	-	Native hunk side validity and display cap, not T3 review clipping and merge.
 5620d592c4b6d43a	apps/server/src/pullRequest/pullRequestReviewGuideNormalize.test.ts	73	partial_verified	-	Native hunk side validity and display cap, not T3 review clipping and merge.
-4292f74c2d49f433	packages/source-control-core/src/server/diffFileRevisions.test.ts	15	gap_confirmed	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
+4292f74c2d49f433	packages/source-control-core/src/server/diffFileRevisions.test.ts	15	verified	GitHunkLinePreviewTests.AllThreeFrozenHunkMarkersPreserveWholeEmojiAndCountOmittedUnits; native-diff-line-clipping	Linux 无头双主题 Changes；冻结的新增、删除、上下文三种标记及 LF 在 999 个 a 后接 😀z，显示上限 1000 时不拆代理对，准确提示省略 3 个 UTF-16 单元。整行复制（注入写入器）与完整版本仍用原文；不涉及托管补丁获取或版本映射。
 17a830c5d51e4e74	packages/source-control-core/src/server/diffFileRevisions.test.ts	32	gap_confirmed	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
 91752c0729c4e829	packages/source-control-core/src/server/diffFileRevisions.test.ts	48	partial_verified	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
 8820393a84a73fdc	packages/source-control-core/src/server/diffFileRevisions.test.ts	64	partial_verified	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
