@@ -2337,6 +2337,16 @@ if (only == "native-project-action-shortcut")
     ChatControlChecks.NativeProjectActionShortcut();
     return 0;
 }
+if (only == "native-project-action-inherited-save-race")
+{
+    ChatControlChecks.NativeProjectActionInheritedSaveRace();
+    return 0;
+}
+if (only == "native-project-action-readable-id")
+{
+    ChatControlChecks.NativeProjectActionReadableId();
+    return 0;
+}
 if (only == "native-project-action-delete-review")
 {
     ChatControlChecks.NativeProjectActionDeleteReview();

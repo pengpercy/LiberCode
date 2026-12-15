@@ -953,6 +953,8 @@ Shell 命令	Shell command
 收尾时运行	Run when the conversation settles
 收尾时停止	Stop when the conversation settles
 请输入操作名称和命令。	Enter a name and command for this action.
+项目操作已在另一窗口变更或无法读取，请重新打开设置后重试。	Project actions changed in another window or could not be read. Reopen settings and try again.
+无法为此项目操作分配唯一标识，请换一个名称。	Could not assign this project action a unique ID. Try a different name.
 快捷键格式无效，例如 Ctrl+Shift+R。	Enter a shortcut such as Ctrl+Shift+R.
 此快捷键已被另一个项目操作使用。	Another project action already uses this shortcut.
 请输入有效的 HTTP 或 HTTPS 预览地址。	Enter a valid HTTP or HTTPS preview URL.

@@ -146,6 +146,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.InitializeGlobalProjectActions(ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.GlobalActionsKey)));
         Settings.GlobalProjectActionsChanged += configuration =>
             PersistentEngine?.WriteSetting(ProjectConfiguration.GlobalActionsKey, configuration.Serialize());
+        Settings.NewGlobalProjectActionSaved += (expected, configuration) =>
+        {
+            if (PersistentEngine?.TryWriteNewGlobalProjectAction(expected, configuration) == false)
+                throw new IOException(UiText.T("项目操作已在另一窗口变更或无法读取，请重新打开设置后重试。"));
+        };
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
@@ -159,6 +164,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.VerifyRemoteCheckout = VerifyRemoteCheckoutAsync;
         Settings.ProjectIconChanged += SaveProjectIcon;
         Settings.ProjectConfigurationChanged += SaveProjectConfiguration;
+        Settings.NewProjectActionSaved += (project, configuration, inheritedActionsBaseline) =>
+            SaveProjectConfigurationCore(project, configuration, addingAction: true, inheritedActionsBaseline);
         Settings.ProjectRemovalRequested += RemoveWorkspaceProjects;
         if (PersistentEngine is not null)
         {
