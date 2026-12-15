@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:vm="using:LiberCode.ViewModels" xmlns:contracts="using:LiberCode.Contracts"
              xmlns:integrations="using:LiberCode.Core.Integrations" xmlns:git="using:LiberCode.Core.Git"
-             xmlns:preview="using:LiberCode.Core.Preview" xmlns:persistence="using:LiberCode.Core.Persistence"
+             xmlns:projects="using:LiberCode.Core.Projects" xmlns:preview="using:LiberCode.Core.Preview" xmlns:persistence="using:LiberCode.Core.Persistence"
              x:Class="LiberCode.Views.RightPanelTabs" x:DataType="vm:MainWindowViewModel"
              Focusable="True" IsTabStop="False" GotFocus="FocusActiveInspectorEditor">
     <UserControl.Styles>
@@ -556,27 +556,38 @@
                 <!-- Tree mode -->
                 <Grid RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding IsFileTreeVisible}">
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4" RowDefinitions="Auto,Auto">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="4" RowDefinitions="Auto,Auto">
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '刷新文件树'}" AutomationProperties.Name="{local:UiString '刷新文件树'}"
-                                    Command="{Binding RefreshFileTreeCommand}">
+                                    Command="{Binding RefreshFileTreeCommand}" IsVisible="{Binding !IsFileContentSearchMode}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
                             <TextBox Grid.Column="1" Classes="flat" FontSize="13" BorderThickness="0" Background="Transparent"
                                      VerticalContentAlignment="Center" MinHeight="26" Padding="4,0"
                                      x:Name="FileTreeSearchField"
                                      PlaceholderText="{local:UiString '搜索文件'}"
+                                     IsVisible="{Binding !IsFileContentSearchMode}"
                                      Text="{Binding FileTreeSearchQuery}" />
+                            <TextBox Grid.Column="1" Classes="flat" FontSize="13" BorderThickness="0" Background="Transparent"
+                                     VerticalContentAlignment="Center" MinHeight="26" Padding="4,0" MaxLength="128"
+                                     x:Name="FilesContentSearchField" IsVisible="{Binding IsFileContentSearchMode}"
+                                     PlaceholderText="{local:UiString '搜索文件内容'}"
+                                     AutomationProperties.Name="{local:UiString '搜索文件内容'}"
+                                     Text="{Binding FileContentSearchQuery, Mode=TwoWay}" />
                             <Button Grid.Column="2" Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '全部折叠'}" AutomationProperties.Name="{local:UiString '全部折叠'}"
-                                    Command="{Binding CollapseAllFileTreeFoldersCommand}">
+                                    Command="{Binding CollapseAllFileTreeFoldersCommand}" IsVisible="{Binding !IsFileContentSearchMode}">
                                 <local:SymbolIcon Classes="icon" IconKey="ChevronsUpDownIcon" Width="13" Height="13" />
                             </Button>
                             <Button Grid.Column="3" x:Name="OpenWorkspaceTextCreationButton"
                                     Classes="ghost tool" Command="{Binding OpenWorkspaceTextCreationCommand}"
                                     IsVisible="{Binding CanCreateWorkspaceText}"
                                     Content="{local:UiString '新建文本'}" />
-                            <StackPanel Grid.Row="1" Grid.ColumnSpan="4">
+                            <ToggleButton Grid.Column="4" x:Name="FilesContentSearchModeButton" Classes="ghost tool"
+                                          Content="{local:UiString '内容'}"
+                                          AutomationProperties.Name="{local:UiString '搜索整个工作区的文件内容'}"
+                                          IsChecked="{Binding IsFileContentSearchMode, Mode=TwoWay}" />
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding !IsFileContentSearchMode}">
                                 <TextBlock x:Name="FileTreeSearchLimitHint" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding FileTreeSearchHasMoreMatches}" AutomationProperties.LiveSetting="Polite"
                                            Text="{local:UiString '还有更多匹配项，请缩小搜索范围。'}" />
@@ -605,6 +616,7 @@
                                    Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                     <StackPanel Grid.Row="2" Margin="8,4" IsVisible="{Binding CanCreateWorkspaceText}">
+                      <StackPanel IsVisible="{Binding !IsFileContentSearchMode}">
                         <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="4">
                             <TextBox x:Name="VisibleContentQuery" Classes="flat" MaxLength="128" FontSize="12"
                                      PlaceholderText="{Binding VisibleContentHint}" AutomationProperties.Name="{Binding VisibleContentHint}"
@@ -646,8 +658,45 @@
                                 </DataTemplate></ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
+                      </StackPanel>
                     </StackPanel>
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Grid.Row="2" Margin="8,4" IsVisible="{Binding IsFileContentSearchMode}">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <ToggleButton x:Name="FilesContentSearchMatchCase" Classes="ghost tool" Content="Aa"
+                                          AutomationProperties.Name="{local:UiString '区分大小写'}"
+                                          ToolTip.Tip="{local:UiString '区分大小写'}"
+                                          IsChecked="{Binding FileContentSearchMatchCase, Mode=TwoWay}" />
+                            <ToggleButton x:Name="FilesContentSearchWholeWord" Classes="ghost tool" Content="|ab|"
+                                          AutomationProperties.Name="{local:UiString '整词匹配'}"
+                                          ToolTip.Tip="{local:UiString '整词匹配'}"
+                                          IsChecked="{Binding FileContentSearchWholeWord, Mode=TwoWay}" />
+                        </StackPanel>
+                        <TextBlock x:Name="FilesContentSearchStatus" Classes="muted"
+                                   IsVisible="{Binding !!FileContentSearchStatus}" Text="{Binding FileContentSearchStatus}"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsFileContentSearchMode}">
+                        <ItemsControl x:Name="FilesContentSearchRows" ItemsSource="{Binding FileContentSearchResults}" Margin="4,4,4,8">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="projects:ProjectContentMatch">
+                                    <Button x:Name="FilesContentSearchResult" Classes="ghost" Margin="0,1"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            AutomationProperties.Name="{Binding RelativePath}" ToolTip.Tip="{Binding RelativePath}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenFileContentSearchResultCommand}"
+                                            CommandParameter="{Binding}">
+                                        <StackPanel Spacing="2">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                <TextBlock Text="{Binding RelativePath}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding LineNumber}" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding Line}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsFileContentSearchMode}">
                         <ItemsControl x:Name="InspectorFileTreeRows" ItemsSource="{Binding VisibleFileTreeNodes}" Margin="0,4,0,12">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>

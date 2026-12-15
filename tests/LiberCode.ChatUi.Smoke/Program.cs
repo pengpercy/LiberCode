@@ -892,6 +892,11 @@ if (only == "native-files-reveal-source")
     ChatControlChecks.NativeFilesRevealSource();
     return 0;
 }
+if (only == "native-project-content-search")
+{
+    ChatControlChecks.NativeProjectContentSearch();
+    return 0;
+}
 if (only == "native-file-tree-search-projection")
 {
     ChatControlChecks.NativeFileTreeSearchProjection();

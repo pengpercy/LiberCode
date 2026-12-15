@@ -28,6 +28,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshWorkspaceTextCreationScope()
     {
         ResetStaleInspectorFileTabs();
+        RefreshProjectContentSearchScope();
         if (_contentOwner is not null && _contentOwner != CurrentContentOwner())
             ResetVisibleContents(clearQuery: true);
         if (_workspaceTextCreationOwner is not null && _workspaceTextCreationOwner != CurrentWorkspaceTextCreationOwner())
