@@ -1237,6 +1237,11 @@ if (only == "native-palette-project-threads")
     ChatControlChecks.NativePaletteProjectThreads();
     return 0;
 }
+if (only == "native-execution-environment-pin-order")
+{
+    ChatControlChecks.NativeExecutionEnvironmentPinOrder();
+    return 0;
+}
 if (only == "native-new-thread-execution-environment-default")
 {
     ChatControlChecks.NativeNewThreadExecutionEnvironmentDefault();
