@@ -19,6 +19,9 @@ internal static partial class ChatControlChecks
         var inspector = new RightPanelTabs { DataContext = workspace };
         var window = new Window { Width = 560, Height = 620, Content = inspector };
         window.Show();
+        var title = inspector.FindControl<TextBlock>("InspectorFileTitle")!;
+        var tabStrip = inspector.FindControl<ItemsControl>("InspectorOpenFileTabs")!;
+        var viewport = inspector.FindControl<ScrollViewer>("InspectorFileViewport")!;
         try
         {
             Pump(120);
@@ -36,9 +39,7 @@ internal static partial class ChatControlChecks
             Pump(100);
             Require(workspace.IsFileViewerVisible && !workspace.IsFileTreeVisible &&
                 lines.ItemCount == 0 &&
-                Label(empty.FileName) && Label(empty.FullPath) &&
-                !inspector.GetVisualDescendants().OfType<TextBlock>().Any(text =>
-                    Shown(text) && text.Text == canned.FileSizeLabel),
+                ActiveTitle(empty) && PathShown(empty) && !SizeShown(canned.FileSizeLabel),
                 "an empty native viewer keeps its file identity but fabricates neither size nor text");
 
             workspace.OpenFileInRightPanelCommand.Execute(canned);
@@ -48,8 +49,10 @@ internal static partial class ChatControlChecks
                 rows.Single(row => row.IsTarget).Number == 9 &&
                 inspector.GetVisualDescendants().OfType<SelectableTextBlock>().Any(text =>
                     Shown(text) && text.Text?.Contains("Name=\"MessageInput\"", StringComparison.Ordinal) == true) &&
-                Label(canned.FileName) && Label(canned.FileSizeLabel) && !Label(empty.FileName),
+                ActiveTitle(canned) && PathShown(canned) && !PathShown(empty) && SizeShown(canned.FileSizeLabel),
                 "changing the in-memory file renders its own numbered literal XAML preview and metadata");
+            Require(TabSelected(canned) == true && TabSelected(empty) == false,
+                "the active source selects its own real tab while the previous file remains visible as an inactive tab");
 
             var back = VisibleButtons().Single(button => ReferenceEquals(button.Command, workspace.BackToInspectorFileTreeCommand));
             Click(window, back);
@@ -60,7 +63,8 @@ internal static partial class ChatControlChecks
             workspace.OpenFileInRightPanelCommand.Execute(empty);
             Pump(100);
             Require(workspace.OpenFiles.Count == 2 && lines.ItemCount == 0 &&
-                Label(empty.FileName) && !Label(canned.FileSizeLabel),
+                ActiveTitle(empty) && PathShown(empty) && !PathShown(canned) && !SizeShown(canned.FileSizeLabel) &&
+                TabSelected(empty) == true && TabSelected(canned) == false,
                 "reselection restores the same empty file without duplicate entries or stale preview contents");
         }
         finally { window.Close(); }
@@ -69,7 +73,18 @@ internal static partial class ChatControlChecks
             item.GetVisualAncestors().All(ancestor => ancestor.IsVisible);
         IEnumerable<Button> VisibleButtons() => inspector.GetVisualDescendants().OfType<Button>().Where(Shown);
 
-        bool Label(string label) => inspector.GetVisualDescendants().OfType<TextBlock>()
-            .Any(text => Shown(text) && text.Text == label);
+        bool ActiveTitle(InlineFileReference file) => Shown(title) && title.Text == file.FileName;
+
+        bool PathShown(InlineFileReference file) => viewport.GetVisualDescendants().OfType<TextBlock>()
+            .Any(text => Shown(text) && text.Text == file.FullPath);
+
+        bool SizeShown(string size) => title.GetVisualParent() is StackPanel header &&
+            header.Children.OfType<TextBlock>().Any(text => text != title && Shown(text) && text.Text == size);
+
+        bool? TabSelected(InlineFileReference file) => tabStrip.GetVisualDescendants().OfType<Button>()
+            .SingleOrDefault(button => Shown(button) && button.Classes.Contains("inspector-file-tab") &&
+                button.Tag is InlineFileReference tabFile && tabFile.FullPath == file.FullPath &&
+                button.Content is TextBlock caption && caption.Text == file.FileName)
+            ?.Classes.Contains("selected");
     }
 }
