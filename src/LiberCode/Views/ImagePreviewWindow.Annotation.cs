@@ -147,6 +147,18 @@ public partial class ImagePreviewWindow
             return true;
         }
         if (Viewer.Ink is null) return false;
+        var primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (e.Key == Key.Z && e.KeyModifiers == primary)
+        {
+            e.Handled = true;
+            if (!_inkSaving && Viewer.UndoInkStroke() && Viewer.Ink is { } remaining)
+            {
+                var restoreToolFocus = ImageInkDone.IsFocused && !remaining.HasStrokes;
+                ImageInkDone.IsEnabled = remaining.HasStrokes;
+                if (restoreToolFocus) (Viewer.EraseInk ? ImageInkErase : ImageInkPen).Focus();
+            }
+            return true;
+        }
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             e.Handled = true;

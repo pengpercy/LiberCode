@@ -1499,6 +1499,11 @@ if (only == "native-codex-artifact-template-draft")
     ChatControlChecks.NativeCodexArtifactTemplateDraft();
     return 0;
 }
+if (only == "native-draft-image-undo")
+{
+    ChatControlChecks.NativeDraftImageUndo();
+    return 0;
+}
 if (only == "native-draft-image-ink")
 {
     ChatControlChecks.NativeDraftImageInk();

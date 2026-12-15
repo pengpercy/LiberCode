@@ -59,6 +59,7 @@ public sealed class ZoomImageCanvas : Control
     public bool IsHandActive => HandTool || _spaceHeld;
 
     public event Action? ViewChanged;
+    private IPointer? _inkPointer;
     internal DraftImageInk? Ink { get; private set; }
     internal bool EraseInk { get; set; }
     internal bool InkInputEnabled { get; set; }
@@ -67,10 +68,26 @@ public sealed class ZoomImageCanvas : Control
     internal void SetInk(DraftImageInk? value)
     {
         Ink?.End();
+        ReleaseInkCapture();
         Ink = value;
         EraseInk = false;
         InkInputEnabled = value is not null;
         InvalidateVisual();
+    }
+
+    internal bool UndoInkStroke()
+    {
+        if (!InkInputEnabled || Ink is not { } ink || !ink.UndoLastStroke()) return false;
+        ReleaseInkCapture();
+        InvalidateVisual();
+        return true;
+    }
+
+    private void ReleaseInkCapture()
+    {
+        var pointer = _inkPointer;
+        _inkPointer = null;
+        if (pointer is not null && ReferenceEquals(pointer.Captured, this)) pointer.Capture(null);
     }
 
     internal void ReplaceAnnotatedSource(Bitmap replacement)
@@ -285,7 +302,10 @@ public sealed class ZoomImageCanvas : Control
         if (Ink is { } ink)
         {
             e.Handled = true;
-            if (!InkInputEnabled || InkPoint(e.GetPosition(this)) is not { } point) return;
+            if (!InkInputEnabled || _inkPointer is not null ||
+                e.Pointer.Type == PointerType.Mouse &&
+                e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+                InkPoint(e.GetPosition(this)) is not { } point) return;
             if (EraseInk)
             {
                 ink.Erase(point, Math.Clamp(6 / _zoom, 3, 12));
@@ -294,7 +314,11 @@ public sealed class ZoomImageCanvas : Control
             else
             {
                 ink.Start(point);
-                if (ink.IsDrawing) e.Pointer.Capture(this);
+                if (ink.IsDrawing)
+                {
+                    _inkPointer = e.Pointer;
+                    e.Pointer.Capture(this);
+                }
             }
             InvalidateVisual();
             return;
@@ -321,7 +345,7 @@ public sealed class ZoomImageCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (Ink is { IsDrawing: true } ink && e.Pointer.Captured == this && InkPoint(e.GetPosition(this), clamp: true) is { } point)
+        if (Ink is { IsDrawing: true } ink && ReferenceEquals(_inkPointer, e.Pointer) && e.Pointer.Captured == this && InkPoint(e.GetPosition(this), clamp: true) is { } point)
         {
             ink.Move(point);
             InvalidateVisual();
@@ -341,11 +365,11 @@ public sealed class ZoomImageCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (Ink is { IsDrawing: true } ink && e.Pointer.Captured == this && e.InitialPressMouseButton == MouseButton.Left)
+        if (Ink is { IsDrawing: true } ink && ReferenceEquals(_inkPointer, e.Pointer) && e.Pointer.Captured == this && e.InitialPressMouseButton == MouseButton.Left)
         {
             if (InkPoint(e.GetPosition(this), clamp: true) is { } point) ink.Move(point);
             ink.End();
-            e.Pointer.Capture(null);
+            ReleaseInkCapture();
             InvalidateVisual();
             InkGestureFinished?.Invoke();
             e.Handled = true;
@@ -361,10 +385,14 @@ public sealed class ZoomImageCanvas : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
-        if (Ink is { IsDrawing: true } ink)
+        if (ReferenceEquals(_inkPointer, e.Pointer))
         {
-            ink.End();
-            InkGestureFinished?.Invoke();
+            _inkPointer = null;
+            if (Ink is { IsDrawing: true } ink)
+            {
+                ink.End();
+                InkGestureFinished?.Invoke();
+            }
         }
         if (_dragFrom is null) return;
         _dragFrom = null;

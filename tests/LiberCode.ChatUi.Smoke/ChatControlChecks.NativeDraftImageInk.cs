@@ -21,7 +21,11 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     // Frozen ExpandedImageDialog.browser.test.tsx:9–65, rooted in a real draft.
-    internal static void NativeDraftImageInk()
+    internal static void NativeDraftImageInk() => RunNativeDraftImageInk(undo: false);
+
+    internal static void NativeDraftImageUndo() => RunNativeDraftImageInk(undo: true);
+
+    private static void RunNativeDraftImageInk(bool undo)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         var root = Directory.CreateTempSubdirectory("libercode-draft-image-ink-");
@@ -90,15 +94,30 @@ internal static partial class ChatControlChecks
             Require(done.IsEffectivelyEnabled, "actual pointer drawing enables Done");
             Require(PaintedPixel(25, 12) == inkColor && PaintedPixel(25, 36) == inkColor,
                 "both pointer strokes actually appear in the rendered image before erasing");
-            PointerClick(dialog, erase);
-            Require(erase.IsFocused, "activating the eraser by its visible toolbar button owns focus");
-            var target = Pixel(25, 36);
-            dialog.MouseDown(target, MouseButton.Left);
-            dialog.MouseUp(target, MouseButton.Left);
-            Pump(60);
-            Require(done.IsFocused, "after hit testing the second stroke, focus is on Done");
-            Require(PaintedPixel(25, 12) == inkColor && PaintedPixel(25, 36) == SKColors.White,
-                "erasing the second stroke removes only its visible pixels before saving");
+            if (undo)
+            {
+                Undo(RawInputModifiers.Shift);
+                Require(PaintedPixel(25, 12) == inkColor && PaintedPixel(25, 36) == inkColor,
+                    "primary+Shift+Z does not remove either current stroke");
+                Undo();
+                Require(done.IsEffectivelyEnabled && PaintedPixel(25, 12) == inkColor &&
+                    PaintedPixel(25, 36) == SKColors.White,
+                    "native primary+Z removes only the most recent current stroke from the visible draft PNG");
+                Require(store.ReadFullComposerDraftState(first.ThreadId)!.Value.Attachments.SequenceEqual([original, unchanged]),
+                    "undo changes only the temporary image, not the owned draft before Done");
+            }
+            else
+            {
+                PointerClick(dialog, erase);
+                Require(erase.IsFocused, "activating the eraser by its visible toolbar button owns focus");
+                var target = Pixel(25, 36);
+                dialog.MouseDown(target, MouseButton.Left);
+                dialog.MouseUp(target, MouseButton.Left);
+                Pump(60);
+                Require(done.IsFocused, "after hit testing the second stroke, focus is on Done");
+                Require(PaintedPixel(25, 12) == inkColor && PaintedPixel(25, 36) == SKColors.White,
+                    "erasing the second stroke removes only its visible pixels before saving");
+            }
             Enter(hold: true);
             Await(() => !done.IsEffectivelyVisible && draw.IsFocused,
                 "native Enter flattens the annotation and returns focus to Draw without closing the preview");
@@ -122,6 +141,59 @@ internal static partial class ChatControlChecks
                 File.ReadAllBytes(store.QueuedFiles.PathFor(original)).SequenceEqual(originalBytes) &&
                 peer.ReadFullComposerDraftState(other.ThreadId)!.Value.Attachments.SequenceEqual([original]),
                 "the authored source and an independent draft's shared immutable object are not rewritten");
+
+            if (undo)
+            {
+                Undo();
+                Require(dialog.IsVisible && draw.IsFocused && !done.IsEffectivelyVisible &&
+                        peer.ReadFullComposerDraftState(first.ThreadId)!.Value.Attachments.SequenceEqual(saved.Attachments),
+                    "primary+Z outside Draw cannot edit or close a normal saved image preview");
+                PointerClick(dialog, draw);
+                Undo();
+                Require(dialog.IsVisible && done.IsEffectivelyVisible && !done.IsEffectivelyEnabled &&
+                        PaintedPixel(25, 12) == inkColor,
+                    "empty current ink history leaves the existing baked annotation intact and Done disabled");
+                Stroke(20);
+                Require(done.IsEffectivelyEnabled && PaintedPixel(25, 20) == inkColor,
+                    "a new transient stroke appears on the already-saved annotation");
+                Undo();
+                Require(!done.IsEffectivelyEnabled && PaintedPixel(25, 20) == SKColors.White &&
+                        PaintedPixel(25, 12) == inkColor,
+                    "undoing the only current stroke disables Done without erasing baked pixels");
+                var pressedStart = Pixel(10, 48);
+                var pressedMiddle = Pixel(34, 48);
+                var releasedEnd = Pixel(44, 48);
+                Require(ReferenceEquals(dialog.InputHitTest(pressedStart), viewer),
+                    "the real drawing canvas owns the active gesture pointer hit");
+                dialog.MouseMove(pressedStart);
+                dialog.MouseDown(pressedStart, MouseButton.Left);
+                dialog.MouseMove(pressedMiddle, RawInputModifiers.LeftMouseButton);
+                Pump(65);
+                Require(PaintedPixel(25, 48) == inkColor,
+                    "the actively pressed gesture has already painted the provisional stroke");
+                Undo();
+                Require(PaintedPixel(25, 48) == SKColors.White && !done.IsEffectivelyEnabled,
+                    "native undo removes the provisional stroke before its original button release");
+                dialog.MouseMove(releasedEnd, RawInputModifiers.LeftMouseButton);
+                dialog.MouseUp(releasedEnd, MouseButton.Left);
+                Pump(65);
+                Require(!done.IsEffectivelyEnabled && PaintedPixel(25, 48) == SKColors.White &&
+                        PaintedPixel(40, 48) == SKColors.White && PaintedPixel(25, 12) == inkColor,
+                    "continuing and releasing the canceled pointer gesture never resurrects the undone stroke");
+                dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                dialog.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Pump(60);
+                Require(dialog.IsVisible && draw.IsFocused && !done.IsEffectivelyVisible &&
+                        peer.ReadFullComposerDraftState(first.ThreadId)!.Value.Attachments.SequenceEqual(saved.Attachments) &&
+                        peer.ReadFullComposerDraftState(other.ThreadId)!.Value.Attachments.SequenceEqual([original]) &&
+                        peer.ListThreads().All(thread => thread.Turns.Count == 0) && peer.ReadComposerQueue().Count == 0,
+                    "Escape exits empty drawing without changing the saved image, another draft, or any conversation");
+                using var finalWrites = count.CreateCommand();
+                finalWrites.CommandText = "SELECT count FROM ink_write_count;";
+                Require(Convert.ToInt64(finalWrites.ExecuteScalar()) == 1, "undo/empty history/ordinary preview do not write a second replacement");
+                Console.WriteLine("Native draft PNG undo: exact visible and saved pixels, empty history, and unrelated attachment isolation.");
+                return;
+            }
 
             PointerClick(dialog, draw);
             Stroke(20);
@@ -172,6 +244,14 @@ internal static partial class ChatControlChecks
                 dialog.MouseUp(end, MouseButton.Left);
                 Pump(65);
             }
+            void Undo(RawInputModifiers extra = RawInputModifiers.None)
+            {
+                var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                dialog.KeyPress(Key.Z, primary | extra, PhysicalKey.Z, "Z");
+                dialog.KeyRelease(Key.Z, primary | extra, PhysicalKey.Z, "Z");
+                Pump(65);
+            }
+
             void Enter(bool hold = false)
             {
                 dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);

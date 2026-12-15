@@ -39,6 +39,21 @@ internal sealed class DraftImageInk
 
     internal void End() => _active = null;
 
+    internal bool UndoLastStroke()
+    {
+        if (_strokes.Count == 0) return false;
+        RemoveStroke(_strokes.Count - 1);
+        return true;
+    }
+
+    private void RemoveStroke(int index)
+    {
+        var stroke = _strokes[index];
+        if (ReferenceEquals(_active, stroke)) _active = null;
+        _points -= stroke.Count;
+        _strokes.RemoveAt(index);
+    }
+
     internal void Erase(Point point, double radius)
     {
         var r2 = radius * radius;
@@ -48,8 +63,7 @@ internal sealed class DraftImageInk
             for (var j = 0; j < points.Count; j++)
             {
                 if (DistanceSquared(point, points[Math.Max(0, j - 1)], points[j]) > r2) continue;
-                _points -= points.Count;
-                _strokes.RemoveAt(i);
+                RemoveStroke(i);
                 return;
             }
         }
