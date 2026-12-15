@@ -6,7 +6,7 @@ namespace LiberCode.Core.Preview;
 public sealed record LocalArchiveEntry(string Path, int Size, bool Directory, DateTimeOffset? Modified);
 public enum LocalArchiveEntryResult { Available, TooLarge, Unavailable }
 
-public sealed class LocalArchivePreview
+public sealed partial class LocalArchivePreview
 {
     public const int MaximumArchiveBytes = 50 * 1024 * 1024;
     public const int MaximumEntryBytes = 10 * 1024 * 1024;
@@ -21,9 +21,11 @@ public sealed class LocalArchivePreview
         _files = files;
     }
 
-    public LocalArchiveEntryResult ReadEntry(string path, out ReadOnlyMemory<byte> data)
+    public LocalArchiveEntryResult ReadEntry(string path, out ReadOnlyMemory<byte> data, CancellationToken token = default)
     {
         data = default;
+        token.ThrowIfCancellationRequested();
+        if (IsZip) return ReadZipMember(path, out data, token);
         if (!_files.TryGetValue(path, out var contents)) return LocalArchiveEntryResult.Unavailable;
         if (contents.Length > MaximumEntryBytes) return LocalArchiveEntryResult.TooLarge;
         data = contents;
@@ -35,6 +37,7 @@ public sealed class LocalArchivePreview
     public static LocalArchivePreview Open(string name, byte[] snapshot)
     {
         if (snapshot.Length is 0 or > MaximumArchiveBytes) throw InvalidArchive();
+        if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return ReadZip((byte[])snapshot.Clone()); // validate and retain only our private snapshot
         var gzip = name.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase);
         if (!gzip) return ReadTar(snapshot);

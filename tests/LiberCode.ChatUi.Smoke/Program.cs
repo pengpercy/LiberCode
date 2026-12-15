@@ -1127,6 +1127,11 @@ if (only == "native-draft-svg-retry")
     ChatControlChecks.NativeDraftSvgRetry();
     return 0;
 }
+if (only == "native-zip-compact-tree")
+{
+    ChatControlChecks.NativeZipCompactTree();
+    return 0;
+}
 if (only == "native-archive-normalized-paths")
 {
     ChatControlChecks.NativeArchiveNormalizedPaths();
