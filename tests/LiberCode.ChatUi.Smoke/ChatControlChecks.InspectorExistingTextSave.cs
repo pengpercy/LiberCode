@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false, bool dismissSaveError = false)
+    internal static void InspectorExistingTextSave(bool autosave = false, bool close = false, bool closeTab = false, bool readonlyRetry = false, bool cancelAfterAutosave = false, bool closeInFlight = false, bool backFlush = false, bool switchFlush = false, bool rejoinCompletedSave = false, bool tabFlush = false, bool hideFlush = false, bool rejoinQueuedSave = false, bool typeWhileSaving = false, bool threadNavigationFlush = false, bool sidebarNavigation = false, bool sidebarConflict = false, bool sidebarReselect = false, bool paletteNavigation = false, bool pendingStatus = false, bool pendingFailure = false, bool dismissSaveError = false, bool closeWithNeighbor = false)
     {
         var fixture = Directory.CreateTempSubdirectory("libercode-inspector-save-");
         SqliteOrchestrationEngine? engine = null;
@@ -53,6 +53,15 @@ internal static partial class ChatControlChecks
                 window = new Window { Width = 810, Height = 585, DataContext = vm, Content = inspector };
             }
             window.Show();
+            InlineFileReference? keptNeighbor = null;
+            if (closeWithNeighbor)
+            {
+                vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(neighbor), neighbor, null, "", ""));
+                Await(() => vm.ActiveInspectorFile?.FullPath == neighbor &&
+                    vm.InspectorFileText.Contains("untouched", StringComparison.Ordinal),
+                    "the real kept neighbor is mounted before opening the edit target");
+                keptNeighbor = vm.OpenFiles.Single(file => file.FullPath == neighbor);
+            }
             vm.OpenFileInRightPanelCommand.Execute(new InlineFileReference(Path.GetFileName(target), target, null, "", ""));
             Await(() => vm.InspectorFileText.Contains("旧内容", StringComparison.Ordinal), "existing text is visible in the real file preview");
             var edit = inspector.FindControl<Button>("EditInspectorText");
@@ -595,7 +604,7 @@ internal static partial class ChatControlChecks
                     button.IsEffectivelyVisible && AutomationProperties.GetName(button) is "返回文件树" or "Back to Files");
             }
 
-            if (closeInFlight)
+            if (closeInFlight || closeWithNeighbor)
             {
                 var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -608,12 +617,61 @@ internal static partial class ChatControlChecks
                 editor.Text = "first autosave";
                 Await(() => entered.Task.IsCompleted, "actual native autosave entered the controlled writer");
                 vm.InspectorTextDraft = "latest draft";
-                vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
-                Require(vm.IsFileViewerVisible && File.ReadAllText(target) == "旧内容\n" &&
-                    writes.SequenceEqual(["first autosave"]), "closing waits rather than abandoning the in-flight write");
-                release.SetResult();
-                Await(() => !vm.IsFileViewerVisible && File.ReadAllText(target) == "latest draft",
-                    "closing during autosave flushes the newest draft once before removing the file");
+                if (closeWithNeighbor)
+                {
+                    var active = vm.ActiveInspectorFile!;
+                    var neighborTab = inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && button.Classes.Contains("inspector-file-tab") &&
+                        ReferenceEquals(button.Tag, keptNeighbor));
+                    Require(keptNeighbor is not null && !neighborTab.Classes.Contains("preview") &&
+                        vm.OpenFiles.Count == 2, "the independent kept tab remains mounted before the active file closes");
+                    var expected = utf8Bom.GetPreamble().Concat(utf8Bom.GetBytes("latest draft")).ToArray();
+                    var removed = false;
+                    var bytesAtRemoval = false;
+                    vm.InspectorOpenFileTabs.CollectionChanged += (_, args) =>
+                    {
+                        if (args.OldItems?.OfType<InspectorOpenFileTab>().Any(tab => ReferenceEquals(tab.File, active)) != true)
+                            return;
+                        removed = true;
+                        bytesAtRemoval = File.ReadAllBytes(target).AsSpan().SequenceEqual(expected) &&
+                            vm.OpenFiles.Count == 1 && ReferenceEquals(vm.OpenFiles[0], keptNeighbor);
+                    };
+                    var tab = inspector.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && button.Classes.Contains("inspector-file-tab") &&
+                        ReferenceEquals(button.Tag, active));
+                    var hitPoint = Center(tab, window);
+                    Require(window.InputHitTest(hitPoint) is Avalonia.Visual hit &&
+                        (ReferenceEquals(tab, hit) || tab.IsVisualAncestorOf(hit)), "the active file tab owns its context click");
+                    window.MouseMove(hitPoint);
+                    window.MouseDown(hitPoint, MouseButton.Right);
+                    window.MouseUp(hitPoint, MouseButton.Right);
+                    Await(() => tab.ContextMenu?.IsOpen == true, "the real active file tab context menu opens during autosave");
+                    var closeItem = tab.ContextMenu!.Items.OfType<MenuItem>().Single(item =>
+                        item.IsEffectivelyVisible && (item.Header is "Close file" or "关闭文件"));
+                    Require(closeItem.Focus() && closeItem.IsFocused, "the native Close file action accepts focus");
+                    var menuHost = TopLevel.GetTopLevel(closeItem)!;
+                    menuHost.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    menuHost.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                    Require(vm.IsFileViewerVisible && ReferenceEquals(vm.ActiveInspectorFile, active) &&
+                        !removed && File.ReadAllText(target) == "旧内容\n" && writes.SequenceEqual(["first autosave"]),
+                        "closing from the real tab waits rather than dropping a held save or the active source");
+                    release.SetResult();
+                    Await(() => removed && ReferenceEquals(vm.ActiveInspectorFile, keptNeighbor) &&
+                        vm.IsFileViewerVisible && vm.InspectorFileText.Contains("untouched", StringComparison.Ordinal),
+                        "the close removes only the saved active file and leaves the unrelated kept tab selected");
+                    Require(bytesAtRemoval && File.ReadAllBytes(target).AsSpan().SequenceEqual(expected) &&
+                        File.ReadAllText(neighbor) == "untouched" && ReferenceEquals(neighborTab.Tag, keptNeighbor),
+                        "the newest BOM-preserving bytes are already on disk when the active tab disappears");
+                }
+                else
+                {
+                    vm.CloseFileCommand.Execute(vm.ActiveInspectorFile);
+                    Require(vm.IsFileViewerVisible && File.ReadAllText(target) == "旧内容\n" &&
+                        writes.SequenceEqual(["first autosave"]), "closing waits rather than abandoning the in-flight write");
+                    release.SetResult();
+                    Await(() => !vm.IsFileViewerVisible && File.ReadAllText(target) == "latest draft",
+                        "closing during autosave flushes the newest draft once before removing the file");
+                }
                 Require(writes.SequenceEqual(["first autosave", "latest draft"]),
                     "the newest draft is the second write, not discarded or duplicated");
                 return;
