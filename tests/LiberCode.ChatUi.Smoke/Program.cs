@@ -882,6 +882,11 @@ if (only == "native-create-local-branch")
     ChatControlChecks.NativeCreateBranch();
     return 0;
 }
+if (only == "native-files-ignore-decoration")
+{
+    ChatControlChecks.NativeFilesIgnoreDecoration();
+    return 0;
+}
 if (only == "native-markdown-relative-image")
 {
     ChatControlChecks.NativeMarkdownRelativeImage();

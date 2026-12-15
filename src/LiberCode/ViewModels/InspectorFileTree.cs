@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Lifecycle;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
@@ -16,7 +17,16 @@ public sealed partial class FileTreeNode : ObservableObject
     public string RelativePath { get; }
     public bool IsDirectory { get; }
     public int Depth { get; }
-    public bool IsDimmed { get; }
+    private bool _isDimmed;
+    public bool IsDimmed
+    {
+        get => _isDimmed;
+        internal set
+        {
+            if (SetProperty(ref _isDimmed, value))
+                OnPropertyChanged(nameof(LabelOpacity));
+        }
+    }
     public string IconKey { get; }
     public string FileBadge { get; }
     public IBrush? AccentBrush { get; }
@@ -74,6 +84,9 @@ public sealed partial class MainWindowViewModel
     private readonly List<FileTreeNode> _fileTreeRoots = [];
     private FileTreeNode? _selectedFileTreeNode;
     private string _fileTreeLoadedRoot = "";
+    private string? _fileTreeLoadedProjectId;
+    private CancellationTokenSource? _fileTreeDecorationLifetime;
+    private readonly SemaphoreSlim _fileTreeDecorationSlot = new(1, 1);
     private HashSet<string> _gitignoreNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly FileTreeSearchDisplayOwner _fileSearchOwner = new();
 
@@ -158,20 +171,25 @@ public sealed partial class MainWindowViewModel
         }
 
         var root = InspectorWorkingDirectory;
-        if (!forceRefresh && string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal) && _fileTreeRoots.Count > 0)
+        var project = CurrentProject;
+        var sameOwner = string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal) &&
+            _fileTreeLoadedProjectId == project?.Id;
+        if (!forceRefresh && sameOwner && _fileTreeRoots.Count > 0)
             return;
 
-        if (!string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal))
+        if (!sameOwner)
             SelectFileTreeNode(null);
+        CancelFileTreeDecoration();
         _fileTreeLoadedRoot = root;
+        _fileTreeLoadedProjectId = project?.Id;
         _fileTreeRoots.Clear();
         _gitignoreNames = LoadTopLevelGitignoreNames(root);
+        if (!IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested &&
+            project is { IsRemote: false } && HasLocalGitMarker(root))
+            _fileTreeDecorationLifetime = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
 
         if (Directory.Exists(root))
-        {
-            foreach (var node in EnumerateDirectoryNodes(root, root, depth: 0))
-                _fileTreeRoots.Add(node);
-        }
+            _fileTreeRoots.AddRange(EnumerateDirectoryNodes(root, root, depth: 0));
 
         if (string.IsNullOrWhiteSpace(FileTreeSearchQuery))
             RebuildVisibleFileTree();
@@ -190,7 +208,8 @@ public sealed partial class MainWindowViewModel
                 if (string.IsNullOrEmpty(name) || name == ".git") continue;
                 var isDir = Directory.Exists(entry);
                 var rel = Path.GetRelativePath(root, entry);
-                var dimmed = DefaultDimmedNames.Contains(name) || _gitignoreNames.Contains(name);
+                var dimmed = _fileTreeDecorationLifetime is null &&
+                    (DefaultDimmedNames.Contains(name) || _gitignoreNames.Contains(name));
                 var node = new FileTreeNode(name, entry, rel, isDir, depth, dimmed);
                 nodes.Add(node);
             }
@@ -198,7 +217,61 @@ public sealed partial class MainWindowViewModel
         catch { /* Ignore inaccessible directories */ }
 
         nodes.Sort((a, b) => FileTreeDisplayOrder.Compare(a.Name, a.IsDirectory, b.Name, b.IsDirectory));
+        if (_fileTreeDecorationLifetime is { } lifetime && nodes.Count != 0)
+            _ = DecorateFileTreeListingAsync(root, directory, _fileTreeLoadedProjectId!, nodes, lifetime);
         return nodes;
+    }
+
+    private void CancelFileTreeDecoration()
+    {
+        var previous = Interlocked.Exchange(ref _fileTreeDecorationLifetime, null);
+        if (previous is null) return;
+        try { _ = BackgroundCancellation.Request(previous); }
+        finally { previous.Dispose(); }
+    }
+
+    private static bool HasLocalGitMarker(string root)
+    {
+        if (!Path.IsPathFullyQualified(root)) return false;
+        try
+        {
+            _ = File.GetAttributes(Path.Combine(root, ".git"));
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private async Task DecorateFileTreeListingAsync(string root, string directory, string projectId,
+        IReadOnlyList<FileTreeNode> nodes, CancellationTokenSource lifetime)
+    {
+        var token = lifetime.Token;
+        try
+        {
+            await _fileTreeDecorationSlot.WaitAsync(token).ConfigureAwait(false);
+            HashSet<string>? ignored;
+            try
+            {
+                var paths = nodes.Select(node => node.RelativePath.Replace(Path.DirectorySeparatorChar, '/')).ToArray();
+                ignored = await Task.Run(() => LocalFileTreeIgnoredPaths.ReadAsync(root, directory, paths, token), token)
+                    .ConfigureAwait(false);
+            }
+            finally { _fileTreeDecorationSlot.Release(); }
+
+            if (ignored is null || token.IsCancellationRequested || IsOrchestrationClosing) return;
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested || IsOrchestrationClosing || IsStaticPreview ||
+                    !ReferenceEquals(_fileTreeDecorationLifetime, lifetime) ||
+                    CurrentProject is not { IsRemote: false } project || project.Id != projectId ||
+                    !string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal) ||
+                    !string.Equals(InspectorWorkingDirectory, root, StringComparison.Ordinal))
+                    return;
+
+                foreach (var node in nodes)
+                    node.IsDimmed = ignored.Contains(node.RelativePath.Replace(Path.DirectorySeparatorChar, '/'));
+            });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
     }
 
     private static HashSet<string> LoadTopLevelGitignoreNames(string root)

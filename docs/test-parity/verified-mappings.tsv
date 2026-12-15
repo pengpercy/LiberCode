@@ -332,7 +332,7 @@ a588b6db46b6fef4	apps/server/src/workspace/TaskFolders.test.ts	1091	gap_confirme
 bad350a7d3252913	apps/server/src/workspace/TaskFolders.test.ts	1151	gap_confirmed		没有新增该命令和权限验证路线。
 eb8bd9c0c638bea9	apps/server/src/workspace/TaskFolders.test.ts	1197	gap_confirmed		对应上游命令执行未移植。
 f655610205d9400f	apps/server/src/workspace/TaskFolders.test.ts	1224	gap_confirmed		对应上游权限执行未移植。
-f2a4fe124ffa6325	apps/server/src/workspace/WorkspaceEntries.test.ts	98	gap_confirmed		无 T3 忽略项与空目录统一视图。
+f2a4fe124ffa6325	apps/server/src/workspace/WorkspaceEntries.test.ts	98	verified	NativeFilesIgnoreDecoration; T3NativeFileTreeIgnoredPathsTests	真实 Files 清单：受跟踪文件不淡化，普通嵌套和 Git link 分别使用所属忽略规则，字面路径与空目录可用。Linux Avalonia Headless 双主题。
 4d45d8ff1827166b	apps/server/src/workspace/WorkspaceEntries.test.ts	221	partial_verified	ProjectWorkspace.cs	本机普通 fallback 可列表不同扩展，不是服务器索引。
 524f0a72bf635dc7	apps/server/src/workspace/WorkspaceEntries.test.ts	259	gap_confirmed		无上游逐路径忽略文件大小 API。
 a8b438c3e3da21fa	apps/server/src/workspace/WorkspaceEntries.test.ts	282	partial_verified	native-workspace-entry-label-filter	已有项过滤先于显示上限，非服务端分页或结果截断协议。

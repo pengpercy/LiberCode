@@ -207,7 +207,8 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
     }
 
     public static async Task<(int ExitCode, string StdOut, string StdErr)> RunProcessAsync(ProcessStartInfo start,
-        string? input, CancellationToken token, Encoding? stdoutEncoding = null, int? maximumOutputBytes = null)
+        string? input, CancellationToken token, Encoding? stdoutEncoding = null, int? maximumOutputBytes = null,
+        int? maximumGitErrorBytes = null)
     {
         token.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
@@ -227,7 +228,10 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
             using var stop = token.Register(StopOwnedProcess);
             output = stdoutEncoding is null ? process.StandardOutput.ReadToEndAsync(token) :
                 ReadEncodedOutputAsync(process.StandardOutput.BaseStream, stdoutEncoding, token, maximumOutputBytes);
-            errors = maximumOutputBytes is int limit && limit >= 0 && stdoutEncoding == Encoding.Latin1 && IsGit(start.FileName)
+            var errorLimit = IsGit(start.FileName)
+                ? maximumGitErrorBytes ?? (stdoutEncoding == Encoding.Latin1 ? maximumOutputBytes : null)
+                : null;
+            errors = errorLimit is int limit && limit >= 0
                 ? ReadGitErrorAsync(process.StandardError.BaseStream, limit, token)
                 : process.StandardError.ReadToEndAsync(token);
             if (input is not null)

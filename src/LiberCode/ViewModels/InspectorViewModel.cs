@@ -1230,6 +1230,7 @@ public sealed partial class MainWindowViewModel
             ActiveInspectorFile = null;
             IsViewingInspectorFile = false;
             FileTreeSearchQuery = "";
+            CancelFileTreeDecoration();
             _fileTreeLoadedRoot = "";
             OpenFiles.Clear();
             ClearViewedAgent();
