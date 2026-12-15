@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
@@ -69,7 +70,12 @@ internal static partial class ChatControlChecks
             Near((double)inputTarget.GetValue(timeline)!, start - 100, "the native glide target accumulates both wheel notches");
             Require(outer.Offset.Y >= start - 102 && outer.Offset.Y <= start + 2,
                 "the viewport remains within the native glide's endpoints");
-            Pump(255);
+            // The glide advances once per compositor callback, not by wall clock alone.
+            var settle = Stopwatch.StartNew();
+            while ((bool)animating.GetValue(timeline)! && settle.Elapsed < TimeSpan.FromSeconds(3))
+                Pump(16);
+            Require(!(bool)animating.GetValue(timeline)!,
+                "the native glide completes within the frame budget");
             Near(outer.Offset.Y, start - 100, "two discrete minimap notches accumulate their full native distance");
             Require(!(bool)animating.GetValue(timeline)! && engine.GetThread(thread.ThreadId)!.Turns.Count == 8,
                 "the completed glide does not change any underlying message");
