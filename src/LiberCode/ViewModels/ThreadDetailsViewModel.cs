@@ -15,6 +15,8 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private int _detailsRefreshVersion;
+    private readonly GitDetailsRefreshQueue _detailsRefreshQueue = new();
+    private sealed record DetailsRefreshOwner(string? ProjectId, string? ThreadId, long Visit, string Checkout);
     private string? _detailsGitFeedbackCheckout;
     private readonly HashSet<string> _detailsPullCheckouts = new(ProjectWorkspace.PathComparer);
     private readonly HashSet<string> _detailsSwitchCheckouts = new(ProjectWorkspace.PathComparer);
@@ -258,6 +260,7 @@ public sealed partial class MainWindowViewModel
             ? null : InspectorWorkingDirectory;
         if (ProjectWorkspace.PathComparer.Equals(_detailsGitFeedbackCheckout, checkout)) return;
         _detailsGitFeedbackCheckout = checkout;
+        _detailsRefreshQueue.Invalidate();
         if (_pendingRenameCheckouts.Count != 0) NotifyRenameReadiness();
         // Never show branch actions or PRs from the previous repository while
         // a different checkout is loading, even before its refresh is queued.
@@ -268,7 +271,9 @@ public sealed partial class MainWindowViewModel
         if (reloadIfOpen && checkout is not null && IsThreadDetailsOpen) RefreshThreadDetails();
     }
 
-    public void RefreshThreadDetails()
+    public void RefreshThreadDetails() => _ = RequestThreadDetailsRefreshAsync();
+
+    internal Task RequestThreadDetailsRefreshAsync()
     {
         SetSyncedDraft(null);
         RefreshDetailsGitFeedbackScope(reloadIfOpen: false);
@@ -278,20 +283,29 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(DetailsHostName));
         if (IsStaticPreview || CurrentProject?.IsRemote == true)
         {
+            _detailsRefreshQueue.Invalidate();
             TryPublishThreadDetailsGitAvailability(version, false);
-            return;
+            return Task.CompletedTask;
         }
 
         var root = InspectorWorkingDirectory;
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
         {
+            _detailsRefreshQueue.Invalidate();
             TryPublishThreadDetailsGitAvailability(version, false);
-            return;
+            return Task.CompletedTask;
         }
 
         _renameRecovery = CaptureRenameRecovery(root) is { } recover ? new(version, recover) : null;
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
-        _ = Task.Run(() => LoadThreadDetailsGitAndPrAsync(root, version, worktreeBranches));
+        var owner = new DetailsRefreshOwner(CurrentProject?.Id, ActiveThread?.ThreadId, ComposerDraftVisit, root);
+        var pickerVersion = _detailsBranchPickerVersion;
+        return _detailsRefreshQueue.RequestAsync(owner, () =>
+        {
+            var localFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _ = Task.Run(() => LoadThreadDetailsGitAndPrCoreAsync(root, version, worktreeBranches, pickerVersion, localFinished, owner));
+            return localFinished.Task;
+        });
     }
 
     private bool TryPublishThreadDetailsGitAvailability(int version, bool available)
@@ -326,11 +340,28 @@ public sealed partial class MainWindowViewModel
         RebuildVisibleDetailsPullRequests();
     }
 
-    private async Task LoadThreadDetailsGitAndPrAsync(string root, int version,
-        IReadOnlyList<KeyValuePair<string, ThreadUiState>> worktreeBranches)
+    private Task LoadThreadDetailsGitAndPrAsync(string root, int version,
+        IReadOnlyList<KeyValuePair<string, ThreadUiState>> worktreeBranches) =>
+        LoadThreadDetailsGitAndPrCoreAsync(root, version, worktreeBranches,
+            Volatile.Read(ref _detailsBranchPickerVersion), null, null);
+
+    private async Task LoadThreadDetailsGitAndPrCoreAsync(string root, int version,
+        IReadOnlyList<KeyValuePair<string, ThreadUiState>> worktreeBranches, int pickerVersion,
+        TaskCompletionSource? localFinished, DetailsRefreshOwner? owner)
     {
+        bool StillOwnsProjection() => version == _detailsRefreshVersion &&
+            (owner is null || (!IsStaticPreview && CurrentProject?.IsRemote != true &&
+                owner.ProjectId == CurrentProject?.Id && owner.ThreadId == ActiveThread?.ThreadId &&
+                owner.Visit == ComposerDraftVisit &&
+                ProjectWorkspace.PathComparer.Equals(owner.Checkout, InspectorWorkingDirectory)));
+
+        async Task ProjectLocalAsync(Action project)
+        {
+            if (localFinished is null) Dispatcher.UIThread.Post(project);
+            else await Dispatcher.UIThread.InvokeAsync(project);
+        }
+
         var recoverRename = _renameRecovery is { } held && held.Version == version ? held.Release : null;
-        var pickerVersion = Volatile.Read(ref _detailsBranchPickerVersion);
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
@@ -339,7 +370,10 @@ public sealed partial class MainWindowViewModel
             var branch = await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct));
             if (string.IsNullOrWhiteSpace(branch))
             {
-                Dispatcher.UIThread.Post(() => TryPublishThreadDetailsGitAvailability(version, false));
+                await ProjectLocalAsync(() =>
+                {
+                    if (StillOwnsProjection()) TryPublishThreadDetailsGitAvailability(version, false);
+                });
                 return;
             }
 
@@ -368,9 +402,9 @@ public sealed partial class MainWindowViewModel
             if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
             var canUpdateWorktree = !detached && await Read(ct => IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, ct));
 
-            Dispatcher.UIThread.Post(() =>
+            await ProjectLocalAsync(() =>
             {
-                if (!TryPublishThreadDetailsGitAvailability(version, true)) return;
+                if (!StillOwnsProjection() || !TryPublishThreadDetailsGitAvailability(version, true)) return;
                 if (pickerVersion == _detailsBranchPickerVersion)
                 {
                     CurrentDetailsBranchPullRequest = null;
@@ -384,13 +418,15 @@ public sealed partial class MainWindowViewModel
                 DetailsRemovedLabel = missingCounts ? "" : $"-{removed:N0}";
             });
 
+            // Hosted PR enrichment must not hold the local refresh queue open.
+            localFinished?.TrySetResult();
             if (detached) return;
             if (!synced) shipping = await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct));
             if (shipping is not { CanLookUpBranchPullRequest: true })
             {
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (version == _detailsRefreshVersion && pickerVersion == _detailsBranchPickerVersion)
+                    if (StillOwnsProjection() && pickerVersion == _detailsBranchPickerVersion)
                         CurrentDetailsBranchPullRequest = null;
                 });
                 return;
@@ -423,7 +459,7 @@ public sealed partial class MainWindowViewModel
             if (shipping != await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct))) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (version != _detailsRefreshVersion || pickerVersion != _detailsBranchPickerVersion || DetailsBranchName != branch)
+                if (!StillOwnsProjection() || pickerVersion != _detailsBranchPickerVersion || DetailsBranchName != branch)
                     return;
                 if (shippingLabel is not null)
                 {
@@ -437,6 +473,7 @@ public sealed partial class MainWindowViewModel
             });
         }
         catch { }
+        finally { localFinished?.TrySetResult(); }
     }
 
     internal Task RefreshDetailsBranchPickerAsync() => LoadDetailsBranchPickerAsync(null, default);

@@ -288,7 +288,7 @@ f78abbcdb2734a54	apps/server/src/textGeneration/ThreadTitleLinks.test.ts	57	gap_
 bb5ba74affb276e2	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	325	gap_confirmed		无 VcsStatusBroadcaster 的慢消费者有界队列。
 d50fc83c14340ae2	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	381	gap_confirmed		无订阅 snapshot 被阻塞的队列。
 3fd5e1bd6b6f2576	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	418	gap_confirmed		无 cwd watch 引用计数生命周期。
-5c5763852299a74d	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	471	gap_confirmed		无多个请求共用下一个 Git status 的合并。
+5c5763852299a74d	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	471	verified	NativeDetailsCoalescedRefresh; GitDetailsRefreshQueueTests	真实 Git Details：旧读取挂起时的两个刷新共享下一次新读取；界面显示最新差异，旧会话结果不覆盖。Linux Avalonia Headless 双主题。
 febad872e70c11db	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	512	partial_verified	T3LocalVcsRefreshBoundaryTests	一次性本机分支读取覆盖临时仓库、切换、detach 与非仓库，不是订阅开关或 T3 null/标志。
 38985214f6614d91	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	608	gap_confirmed		无分支更新先于详细状态推送。
 9ad4e267721c7c3c	apps/server/src/vcs/VcsStatusBroadcaster.test.ts	638	partial_verified	T3LocalVcsRefreshBoundaryTests	真实本机新读取反映分支正确，没有终端刷新发布或共享缓存。

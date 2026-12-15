@@ -1819,6 +1819,11 @@ if (only == "native-question-digit-focus")
     ChatControlChecks.T3QuestionDigitFocus();
     return 0;
 }
+if (only == "native-details-coalesced-refresh")
+{
+    ChatControlChecks.NativeDetailsCoalescedRefresh();
+    return 0;
+}
 if (only == "native-thread-details-refresh-ownership")
 {
     ChatControlChecks.T3NativeThreadDetailsRefreshOwnership();
