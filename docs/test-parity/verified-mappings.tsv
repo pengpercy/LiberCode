@@ -830,7 +830,7 @@ e8a62a97c740c572	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	
 6deec859f5ff607f	apps/web/src/components/chat/useChatShortcuts.browser.test.tsx	289	partial_verified	ChatControlChecks.NativeSideReplyKeys	原生侧聊输入聚焦时 Mod+Enter 不会提交普通主稿，合成双稿验证原有两种发送入口及输入法；未覆盖全部快捷键。
 bff645312cc88a21	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	80	gap_confirmed	-	原生过期提问附件停止导入，不实现网页待发请求及截图回迁。
 0f42166ce6899f67	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	212	partial_verified	ComposerAttachment.cs; ComposerViewModel.cs	原生按快照内容去重，未等价并行压缩时的预览和状态队列。
-f7090f94c93d9da1	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	292	gap_confirmed	-	原生超限显示错误，无网页路径回退及特定 WebP 压缩。
+f7090f94c93d9da1	apps/web/src/components/chat/useComposerAttachmentIntake.browser.test.tsx	292	partial_verified	native-attachment-oversize-local-path; native-attachment-oversize-path-failure-oracles; native-attachment-oversize-path-denials	Linux 双主题离线：本机 Codex 完全访问下附件满额仍将超出原生 50 MiB 限制的普通文件与 PNG 作为转义引用插到当前草稿，不读取或发送文件；仍在处理范围内的 WebP 与交付前失效的本地文件保留配额错误，引用无法插入时保留原始大小错误。无本地路径的合成拖放、WSL、浏览器可配置阈值和实际 WebP 压缩未覆盖。
 e2b450a8c112f78f	apps/web/src/components/chat/useComposerContextImport.browser.test.tsx	63	partial_verified	ComposerAttachmentImport.cs; Composer.ContextClipboard.cs	原生防止迟到附件及粘贴串会话，未实现网页跨环境标记删除撤销及注释恢复矩阵。
 db55fcaa1399b796	apps/web/src/components/chat/useComposerResume.browser.test.tsx	75	partial_verified	native-resume-visit-cancel	离开原会话撤销尚未发出的续跑，不新增失败空轮、不触碰新会话草稿，返回后可再次显式续接原中断轮。未覆盖 web 的跨切换后台继续。
 e7630f57ffe5161c	apps/web/src/components/chat/useComposerSelection.browser.test.tsx	113	verified	native-model-pick-retry	原生合成保存第一次失败后重新选择同一模型会重试，只成功记录一次且无发送。

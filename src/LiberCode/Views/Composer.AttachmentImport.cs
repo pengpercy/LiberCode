@@ -16,10 +16,11 @@ public partial class Composer
     {
         if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage ||
             workspace.BeginComposerImport() is not { } import) return;
+        var pathEdit = CaptureAttachmentPathEdit(workspace, import);
         try
         {
             var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = UiText.T("添加附件"), AllowMultiple = true });
-            await AttachFilesAsync(workspace, import, files);
+            await AttachFilesAsync(workspace, import, files, pathEdit);
         }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
@@ -33,10 +34,11 @@ public partial class Composer
         args.Handled = true;
         var visit = _draftUndoScopeRevision;
         var revision = _structuredEditRevision;
+        var pathEdit = CaptureAttachmentPathEdit(workspace, import);
         try
         {
             using var data = await clipboard.TryGetDataAsync();
-            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision);
+            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision, pathEdit);
         }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
@@ -44,12 +46,12 @@ public partial class Composer
     }
 
     private async Task PasteDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
-        IAsyncDataTransfer data, long visit, long revision)
+        IAsyncDataTransfer data, long visit, long revision, AttachmentPathEdit? pathEdit)
     {
         var files = await data.TryGetFilesAsync();
         if (files?.OfType<IStorageFile>().Any() == true)
         {
-            await AttachFilesAsync(workspace, import, files);
+            await AttachFilesAsync(workspace, import, files, pathEdit);
             return;
         }
         if (files is not null)
@@ -170,20 +172,22 @@ public partial class Composer
         }
         if (DataContext is not MainWindowViewModel workspace || workspace.BeginComposerImport() is not { } import) return;
         args.Handled = true;
-        try { await DropDataAsync(workspace, import, args.DataTransfer); }
+        var pathEdit = CaptureAttachmentPathEdit(workspace, import);
+        try { await DropDataAsync(workspace, import, args.DataTransfer, pathEdit); }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
         finally { workspace.EndComposerImport(import); }
         if (import.Context == workspace.ComposerContextId) MessageInput.Focus();
     }
 
-    private static async Task DropDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import, IDataTransfer data)
+    private async Task DropDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
+        IDataTransfer data, AttachmentPathEdit? pathEdit)
     {
         // A native drag can advertise both formats for one file. Prefer its original bytes and name.
         var files = data.TryGetFiles();
         if (files?.OfType<IStorageFile>().Any() == true)
         {
-            await AttachFilesAsync(workspace, import, files);
+            await AttachFilesAsync(workspace, import, files, pathEdit);
             return;
         }
         if (files is not null)
@@ -194,16 +198,59 @@ public partial class Composer
             await AttachBitmapAsync(workspace, import, image, "拖入的图片.png");
     }
 
-    private static async Task AttachFilesAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
-        IEnumerable<IStorageItem> files)
+    private sealed record AttachmentPathEdit(MainWindowViewModel.LocalAttachmentPathOwner Owner,
+        long Visit, long Revision, string Text, int Start, int End);
+
+    private AttachmentPathEdit? CaptureAttachmentPathEdit(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import) =>
+        workspace.CaptureLocalAttachmentPathOwner(import) is { } owner && CanApplyStructuredEdit() &&
+        MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled
+            ? new(owner, _draftUndoScopeRevision, _structuredEditRevision, MessageInput.Text ?? "",
+                MessageInput.SelectionStart, MessageInput.SelectionEnd)
+            : null;
+
+    private bool OwnsAttachmentPathEdit(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
+        AttachmentPathEdit edit) =>
+        this.IsAttachedToVisualTree() && ReferenceEquals(DataContext, workspace) &&
+        CaptureAttachmentPathEdit(workspace, import) == edit;
+
+    private async Task AttachFilesAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
+        IEnumerable<IStorageItem> files, AttachmentPathEdit? pathEdit)
     {
         var items = files.ToArray();
+        var fallback = new List<string>();
+        var pathProbes = 0;
+        // One elapsed budget for the entire import's optional metadata checks,
+        // distinct from the original attachment import/cancel token.
+        using var pathProbeDeadline = pathEdit is null ? null : CancellationTokenSource.CreateLinkedTokenSource(import.Token);
+        var pathProbeToken = pathProbeDeadline?.Token ?? import.Token;
         try
         {
             foreach (var file in items.OfType<IStorageFile>())
             {
                 import.Token.ThrowIfCancellationRequested();
-                if (!workspace.HasComposerAttachmentSlot(import)) break;
+                var canProbePath = pathEdit is not null && !pathProbeToken.IsCancellationRequested &&
+                    pathProbes < ComposerAttachment.MaxCount && OwnsAttachmentPathEdit(workspace, import, pathEdit);
+                if (canProbePath)
+                {
+                    if (pathProbes++ == 0) pathProbeDeadline!.CancelAfter(TimeSpan.FromSeconds(3));
+                    // Even with no upload slot, a live path check is cancellable
+                    // from the same banner as ordinary attachment preparation.
+                    if (workspace.Attachments.Count >= ComposerAttachment.MaxCount)
+                        workspace.ShowAttachmentPreparation(import);
+                }
+                if (canProbePath && await OversizedAttachmentLinkAsync(file, pathProbeToken, import.Token) is { } link)
+                {
+                    // An oversized readable local path does not reserve a slot
+                    // or enter any native image probing/hash/copy path.
+                    fallback.Add(link);
+                    continue;
+                }
+                if (!workspace.HasComposerAttachmentSlot(import))
+                {
+                    if (!canProbePath || pathProbeToken.IsCancellationRequested ||
+                        !OwnsAttachmentPathEdit(workspace, import, pathEdit!)) break;
+                    continue; // A later oversized file can still be inserted as a path.
+                }
                 try
                 {
                     workspace.ShowAttachmentPreparation(import);
@@ -212,11 +259,55 @@ public partial class Composer
                 }
                 catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
             }
+
+            import.Token.ThrowIfCancellationRequested();
+            if (fallback.Count > 0 && pathEdit is not null)
+            {
+                if (!OwnsAttachmentPathEdit(workspace, import, pathEdit))
+                {
+                    if (import.Context == workspace.ComposerContextId)
+                        workspace.AttachmentFeedback = UiText.T("文件附件大小不能超过 50 MB。");
+                    return;
+                }
+                var start = Math.Min(pathEdit.Start, pathEdit.End);
+                var end = Math.Max(pathEdit.Start, pathEdit.End);
+                if (start < 0 || end > pathEdit.Text.Length) return;
+                if (end < pathEdit.Text.Length && pathEdit.Text[end] == ' ') end++;
+                var leading = start > 0 && !char.IsWhiteSpace(pathEdit.Text[start - 1]) ? " " : "";
+                var replacement = leading + string.Join(" ", fallback) + " ";
+                if ((long)pathEdit.Text.Length - (end - start) + replacement.Length > ComposerSubmissionValidator.ProviderTurnLimit)
+                {
+                    workspace.AttachmentFeedback = UiText.T("文件附件大小不能超过 50 MB。");
+                    return;
+                }
+                var caret = start + replacement.Length;
+                ApplyMarkdownEdit(start, end, replacement, caret, caret);
+            }
         }
         finally
         {
             foreach (var item in items) item.Dispose();
         }
+    }
+
+    private static async Task<string?> OversizedAttachmentLinkAsync(IStorageFile file, CancellationToken probeToken,
+        CancellationToken importToken)
+    {
+        try
+        {
+            if (!file.Path.IsFile || file.TryGetLocalPath() is not { Length: > 0 and <= 4096 } path ||
+                ComposerFileLink.SerializeReadableSelection(path) is not { } link) return null;
+            // The native hard 50 MiB boundary is both its file limit and the
+            // T3 image source limit. A 10–50 MiB WebP is not a fallback path;
+            // it must still observe ordinary attachment/slot handling.
+            var oversized = await Task.Run(() =>
+                WorkspaceFilePreviewRoute.IsOversizedLocalSelectionAsync(path, ComposerAttachment.MaxFileBytes, probeToken),
+                probeToken).WaitAsync(probeToken);
+            return oversized ? link : null;
+        }
+        catch (OperationCanceledException) when (!importToken.IsCancellationRequested) { return null; }
+        catch (Exception error) when (IsAttachmentError(error) ||
+            error is NotSupportedException or System.ComponentModel.Win32Exception) { return null; }
     }
 
     private static bool IsAttachmentError(Exception ex) =>

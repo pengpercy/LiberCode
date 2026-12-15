@@ -1565,6 +1565,23 @@ if (only == "native-attachment-send-edits")
     ChatControlChecks.NativeAttachmentSendEdits();
     return 0;
 }
+if (only == "native-attachment-oversize-local-path")
+{
+    ChatControlChecks.NativeOversizedAttachmentLocalPath();
+    return 0;
+}
+if (only == "native-attachment-oversize-path-failure-oracles")
+{
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("failure-oracles");
+    return 0;
+}
+if (only == "native-attachment-oversize-path-denials")
+{
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("launcher");
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("server");
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("symlink");
+    return 0;
+}
 if (only == "native-attachment-combined-quota")
 {
     ChatControlChecks.NativeAttachmentQuota();
