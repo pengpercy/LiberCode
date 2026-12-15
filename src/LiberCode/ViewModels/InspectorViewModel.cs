@@ -425,7 +425,7 @@ public sealed partial class MainWindowViewModel
     private bool _isRightPanelMaximized;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(IsFilesTab),
+    [NotifyPropertyChangedFor(nameof(IsInspectorGuide), nameof(IsDiffTab), nameof(ShowsWorkspaceDiff), nameof(IsFilesTab),
         nameof(IsPreviewTab), nameof(IsSideThreadTab), nameof(IsInspectorTerminal), nameof(IsPullRequestTab), nameof(IsGitLabTab), nameof(IsLinkedItemsTab), nameof(IsDevicesTab), nameof(IsConversationIssueTab))]
     private string _activeRightPanelTab = "";
 
@@ -828,7 +828,8 @@ public sealed partial class MainWindowViewModel
             IsRightPanelMaximized = !IsRightPanelMaximized;
     }
 
-    internal async Task SelectInspectorTabFromUserAsync(string tab)
+    internal async Task<bool> SelectInspectorTabFromUserAsync(string tab, bool keyboardPullRequestList = false,
+        Func<bool>? stillAvailable = null)
     {
         var request = ++_inspectorOpenFileRequest;
         if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
@@ -837,15 +838,23 @@ public sealed partial class MainWindowViewModel
             var key = CaptureInspectorEditKey();
             if (!await FlushInspectorTextBeforeCloseAsync(active) || request != _inspectorOpenFileRequest ||
                 key != CaptureInspectorEditKey() || active != ActiveInspectorFile || !IsFilesTab || !IsRightPanelOpen)
-                return;
+                return false;
+            if (stillAvailable?.Invoke() == false) return false;
             if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
         }
-        SelectInspectorTab(tab);
+        if (stillAvailable?.Invoke() == false) return false;
+        SelectInspectorTabCore(tab, keyboardPullRequestList);
+        return true;
     }
 
     [RelayCommand]
-    private void SelectInspectorTab(string tab)
+    private void SelectInspectorTab(string tab) => SelectInspectorTabCore(tab);
+
+    private void SelectInspectorTabCore(string tab, bool keyboardPullRequestList = false)
     {
+        _keyboardPullRequestListOwner = tab == "PR" && keyboardPullRequestList && SelectedPullRequest is null
+            ? new(CurrentProject?.Id, InspectorWorkingDirectory, ActiveThread?.ThreadId, ComposerDraftVisit) : null;
+        if (tab == "Diff") SetRecordedReview(null);
         if (tab == "Preview") SyncPreviewProject();
         ActiveRightPanelTab = tab;
         IsRightPanelOpen = true;
@@ -1201,6 +1210,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshInspector(bool switchedThread)
     {
+        RevalidateRecordedEdit();
         SyncPreviewProject();
         if (ActiveTerminal is { } active && !CanShowActionTerminal(active))
             ActiveTerminal = Terminals.LastOrDefault(CanShowActionTerminal);
@@ -1220,6 +1230,7 @@ public sealed partial class MainWindowViewModel
             ActiveInspectorFile = null;
             IsViewingInspectorFile = false;
             FileTreeSearchQuery = "";
+            CancelFileTreeDecoration();
             _fileTreeLoadedRoot = "";
             OpenFiles.Clear();
             ClearViewedAgent();
@@ -1251,6 +1262,10 @@ public sealed partial class MainWindowViewModel
 
 public sealed record DiffLine(string Number, string Marker, string Source)
 {
+    private GitHunkLinePreview Preview => GitHunkLinePreview.Measure(Marker, Source);
+    public string DisplaySource => Source[..Preview.VisibleLength];
+    public string? CutNote => Preview.Omitted == 0 ? null : Preview.FormatNote(UiText.T("…[另有 {0:N0} 个字符]"));
+
     internal string? PreviousNumber { get; init; }
     public string ReviewNumber => PreviousNumber is { } old && old != Number ? $"{old} → {Number}" : Number;
     public bool IsAddition => Marker == "+";

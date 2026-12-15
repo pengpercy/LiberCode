@@ -30,29 +30,30 @@ public partial class MainWindow
                 return;
             }
 
-            if (args.Key != Key.F || args.KeyModifiers != KeyModifiers.None)
+            if (!menu.IsKeyboardFocusWithin) return;
+            if (RightPanelTabs.LauncherShortcut(args) is { } tab)
             {
-                if (_addTypingOwner is not { } owner || !menu.IsKeyboardFocusWithin ||
-                    args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) ||
-                    args.Key is < Key.A or > Key.Z || args.KeySymbol is not [var symbol] || !char.IsAsciiLetter(symbol) ||
-                    RightPanelTabs.ClassifyLauncherKey(true, args.Key, KeyModifiers.None, args.KeySymbol) is not null ||
-                    !StillOwnsDraft()) return;
-
-                // A popup has its own focus scope. Hand focus back before TextInput,
-                // never manufacture text from a physical key or replay a keystroke.
-                flyout.Hide();
-                if (StillOwnsDraft()) ChatComposer.TryFocusEditorForTimelineTyping();
+                if (_addTypingOwner is { } visit && !OwnsAddDraft(visit) ||
+                    menu.Children.OfType<Button>().FirstOrDefault(button => button.Tag is string id &&
+                        id == tab && button.IsEffectivelyVisible && button.IsEffectivelyEnabled) is not { } action) return;
+                args.Handled = true;
+                // Use the same draft flush and owner check as a real menu click.
+                OpenInspectorPanelFromMenu(action, args);
                 return;
-
-                bool StillOwnsDraft() => ReferenceEquals(_workspace, owner.Workspace) &&
-                    workspace.ComposerContextId == owner.Context && workspace.ComposerDraftVisit == owner.Visit &&
-                    CanReturnToComposer(workspace);
             }
-            if (menu.Children.OfType<Button>().FirstOrDefault(button => button is
-                { Tag: "Files", IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) is not { } files) return;
-            args.Handled = true;
-            // Use the same draft flush and owner check as a real menu click.
-            OpenInspectorPanelFromMenu(files, args);
+
+            if (_addTypingOwner is not { } owner || args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) ||
+                args.Key is < Key.A or > Key.Z || args.KeySymbol is not [var symbol] || !char.IsAsciiLetter(symbol) ||
+                !OwnsAddDraft(owner)) return;
+
+            // A popup has its own focus scope. Hand focus back before TextInput,
+            // never manufacture text from a physical key or replay a keystroke.
+            flyout.Hide();
+            if (OwnsAddDraft(owner)) ChatComposer.TryFocusEditorForTimelineTyping();
+
+            bool OwnsAddDraft((MainWindowViewModel Workspace, string Context, long Visit) captured) =>
+                ReferenceEquals(_workspace, captured.Workspace) && workspace.ComposerContextId == captured.Context &&
+                workspace.ComposerDraftVisit == captured.Visit && CanReturnToComposer(workspace);
         }, RoutingStrategies.Tunnel);
         flyout.Opened += (_, _) => Dispatcher.UIThread.Post(() =>
         {

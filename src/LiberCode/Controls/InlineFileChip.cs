@@ -4,6 +4,8 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -11,6 +13,7 @@ using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.ViewModels;
 using LiberCode.Core.Orchestration;
+using LiberCode.Core.Preview;
 
 namespace LiberCode.Controls;
 
@@ -27,6 +30,8 @@ public sealed class InlineFileChip : ContentControl
     }
 
     internal bool CitationOnly { get; init; }
+    internal string? RawCodeSpelling { get; init; }
+    internal (MarkdownBody Body, ChatTurnViewModel Turn, string Href)? EditorCitation { get; init; }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -62,9 +67,24 @@ public sealed class InlineFileChip : ContentControl
         };
     }
 
+    internal static bool IsEditorCitationPointerSource(object? source) =>
+        source is Visual visual &&
+        (visual is InlineLinkButton { Name: "EditorFileCitation", IsEffectivelyEnabled: true } ||
+            visual.GetVisualAncestors().OfType<InlineLinkButton>().Any(button =>
+                button.Name == "EditorFileCitation" && button.IsEffectivelyEnabled));
+
+    private sealed record EditorFilePress(PointerPressedEventArgs Start, Point Position,
+        MainWindowViewModel.LocalEditorCitationGrant Grant, TopLevel Top, MainWindowViewModel Workspace);
+
+    internal Func<PointerPressedEventArgs, IDataTransfer, DragDropEffects, Task<DragDropEffects>>?
+        EditorCitationDragTransport { get; set; }
+
+    // Optional headless fixture barrier; production still resolves real file storage and stat.
+    internal Func<Task>? BeforeEditorCitationDragStorage { get; set; }
+
     private Button Create(InlineFileReference file)
     {
-        var name = new TextBlock { Text = TranscriptMarkdown.FileReferenceLabel(file), FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock { Text = RawCodeSpelling ?? TranscriptMarkdown.FileReferenceLabel(file), FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center };
         name[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
         var icon = new SymbolIcon { IconKey = ResolveFileIconKey(file.FullPath), Classes = { "icon", "xs" }, Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
         icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
@@ -78,6 +98,177 @@ public sealed class InlineFileChip : ContentControl
             Cursor = new Cursor(StandardCursorType.Hand),
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, name } }
         };
+        if (EditorCitation is { } editor)
+        {
+            link.Name = "EditorFileCitation";
+            AutomationProperties.SetName(link, RawCodeSpelling ?? TranscriptMarkdown.FileReferenceLabel(file));
+            link.IsEnabled = false;
+            Func<Task>? open = null;
+            EditorFilePress? press = null;
+            EditorFilePress? verifying = null;
+            bool suppressPointerClick = false;
+
+            link.AddHandler(PointerPressedEvent, (_, input) =>
+            {
+                EndPress();
+                suppressPointerClick = false;
+                if (input.Pointer.Type != PointerType.Mouse || input.ClickCount != 1 ||
+                    input.GetCurrentPoint(link).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+                    TopLevel.GetTopLevel(link) is not { } top ||
+                    Workspace is not { } senderWorkspace ||
+                    senderWorkspace.BindLocalEditorCitation(editor.Turn, editor.Href, file, RawCodeSpelling is not null) is not { } grant ||
+                    MainWindowViewModel.IsNetworkEditorCitationPath(grant.Path) || MainWindowViewModel.IsNetworkEditorCitationPath(grant.Root))
+                    return;
+                press = new(input, input.GetPosition(top), grant, top, senderWorkspace);
+                top.AddHandler(PointerMovedEvent, ObserveMove, RoutingStrategies.Tunnel, handledEventsToo: true);
+                top.AddHandler(PointerReleasedEvent, ObserveRelease, RoutingStrategies.Tunnel, handledEventsToo: true);
+                top.AddHandler(PointerPressedEvent, ObserveNextPress, RoutingStrategies.Tunnel, handledEventsToo: true);
+                if (top is Window window)
+                {
+                    window.Deactivated += InvalidateTop;
+                    window.Closed += InvalidateTop;
+                }
+
+                // Button's normal press moves focus away from the prose. That
+                // can rebuild the InlineUIContainer and destroy the drag source.
+                // Own this exact mouse gesture without focusing either control.
+                input.Handled = true;
+                suppressPointerClick = true;
+                input.Pointer.Capture(link);
+                if (press is { } captured && !Current(captured)) EndPress();
+            }, RoutingStrategies.Tunnel);
+
+            link.AddHandler(KeyDownEvent, (_, _) => suppressPointerClick = false, RoutingStrategies.Tunnel);
+            // The original link still owns the gesture; use its top-level tunnel
+            // so capture changes within that window cannot starve updates.
+            link.PointerCaptureLost += (_, input) =>
+            {
+                if (press is { } captured && ReferenceEquals(input.Pointer, captured.Start.Pointer) &&
+                    !ReferenceEquals(input.Pointer.Captured, link))
+                    EndPress();
+            };
+
+            void EndPress()
+            {
+                if (press is not { } captured) return;
+                press = null;
+                captured.Top.RemoveHandler(PointerMovedEvent, ObserveMove);
+                captured.Top.RemoveHandler(PointerReleasedEvent, ObserveRelease);
+                captured.Top.RemoveHandler(PointerPressedEvent, ObserveNextPress);
+                if (captured.Top is Window window)
+                {
+                    window.Deactivated -= InvalidateTop;
+                    window.Closed -= InvalidateTop;
+                }
+                if (ReferenceEquals(captured.Start.Pointer.Captured, link))
+                    captured.Start.Pointer.Capture(null);
+            }
+
+            async void ObserveRelease(object? sender, PointerReleasedEventArgs input)
+            {
+                if (press is not { } captured || !ReferenceEquals(captured.Start.Pointer, input.Pointer) ||
+                    input.InitialPressMouseButton != MouseButton.Left)
+                    return;
+
+                var releasePoint = input.GetPosition(captured.Top);
+                var delta = releasePoint - captured.Position;
+                var tap = !ReferenceEquals(verifying, captured) && Math.Abs(delta.X) + Math.Abs(delta.Y) < 7 &&
+                    Current(captured) && captured.Top.InputHitTest(releasePoint) is Visual releaseHit &&
+                    (ReferenceEquals(releaseHit, link) || link.IsVisualAncestorOf(releaseHit));
+                input.Handled = true;
+                EndPress();
+                if (tap && StillMounted(captured) && open is { } action) await action();
+            }
+
+            void ObserveNextPress(object? sender, PointerPressedEventArgs input)
+            {
+                if (!ReferenceEquals(press?.Start, input)) EndPress();
+            }
+
+            void InvalidateTop(object? sender, EventArgs args) => EndPress();
+
+            async void ObserveMove(object? sender, PointerEventArgs input)
+            {
+                if (press is not { } captured || !ReferenceEquals(input.Pointer, captured.Start.Pointer)) return;
+                if (!input.GetCurrentPoint(captured.Top).Properties.IsLeftButtonPressed || !Current(captured))
+                {
+                    EndPress();
+                    return;
+                }
+                if (ReferenceEquals(verifying, captured)) return;
+                var delta = input.GetPosition(captured.Top) - captured.Position;
+                if (Math.Abs(delta.X) + Math.Abs(delta.Y) < 7) return;
+
+                verifying = captured;
+                try
+                {
+                    var grant = captured.Grant;
+                    var identity = await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(
+                        grant.Path, grant.Root, [grant.Root], grant.Lifetime);
+                    if (identity is null || !Current(captured)) return;
+                    if (BeforeEditorCitationDragStorage is { } beforeStorage) await beforeStorage();
+                    if (!Current(captured) ||
+                        await captured.Top.StorageProvider.TryGetFileFromPathAsync(new Uri(grant.Path)) is not { } storage ||
+                        !storage.Path.IsFile || !string.Equals(storage.Path.LocalPath, grant.Path, StringComparison.Ordinal))
+                        return;
+                    var rechecked = await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(
+                        grant.Path, grant.Root, [grant.Root], grant.Lifetime);
+                    if (!string.Equals(identity, rechecked, StringComparison.Ordinal) || !Current(captured)) return;
+
+                    EndPress();
+                    if (!StillMounted(captured)) return;
+                    var transfer = new DataTransfer();
+                    transfer.Add(DataTransferItem.CreateFile(storage));
+                    if (EditorCitationDragTransport is { } transport)
+                        await transport(captured.Start, transfer, DragDropEffects.Copy);
+                    else
+                        await DragDrop.DoDragDropAsync(captured.Start, transfer, DragDropEffects.Copy);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                    InvalidOperationException or NotSupportedException or OperationCanceledException)
+                {
+                    // A rejected or interrupted native drag must not open or transfer the citation.
+                }
+                finally
+                {
+                    if (ReferenceEquals(press, captured)) EndPress();
+                    if (ReferenceEquals(verifying, captured)) verifying = null;
+                }
+            }
+
+            bool Current(EditorFilePress candidate) => ReferenceEquals(press, candidate) &&
+                ReferenceEquals(candidate.Start.Pointer.Captured, link) && StillMounted(candidate);
+            bool StillMounted(EditorFilePress candidate) => ReferenceEquals(Workspace, candidate.Workspace) &&
+                ReferenceEquals(TopLevel.GetTopLevel(link), candidate.Top) && ReferenceEquals(File, file) &&
+                (candidate.Start.Pointer.Captured is not Visual capture ||
+                    TopLevel.GetTopLevel(capture) is not { } captureTop || ReferenceEquals(captureTop, candidate.Top)) &&
+                ReferenceEquals(editor.Body.Turn, editor.Turn) && link.IsEffectivelyEnabled &&
+                link.IsEffectivelyVisible && candidate.Grant.Owns();
+            link.AttachedToVisualTree += (_, _) =>
+            {
+                var workspace = Workspace;
+                Func<Task>? action = null;
+                action = workspace?.BindEditorCitation(editor.Turn, editor.Href, file,
+                    () => ReferenceEquals(open, action) && ReferenceEquals(Workspace, workspace) &&
+                        ReferenceEquals(editor.Body.Turn, editor.Turn) && ReferenceEquals(File, file) &&
+                        link.IsEffectivelyVisible && link.IsEffectivelyEnabled, RawCodeSpelling is not null);
+                open = action;
+                link.IsEnabled = open is not null;
+            };
+            link.DetachedFromVisualTree += (_, _) =>
+            {
+                open = null;
+                EndPress();
+                suppressPointerClick = false;
+                link.IsEnabled = false;
+            };
+            link.Click += async (_, args) =>
+            {
+                args.Handled = true;
+                if (!suppressPointerClick && open is { } action) await action();
+            };
+            return link;
+        }
         if (CitationOnly)
         {
             link.Name = "CodexCitationLink";

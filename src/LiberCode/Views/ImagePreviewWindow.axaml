@@ -19,7 +19,6 @@
     </Window.Resources>
     <Window.Styles>
         <Style Selector="Button.viewerTool">
-            <Setter Property="Width" Value="36" />
             <Setter Property="Height" Value="36" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Background" Value="Transparent" />
@@ -28,6 +27,9 @@
             <Setter Property="Foreground" Value="#CCFFFFFF" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.viewerTool:not(.inkTool)">
+            <Setter Property="Width" Value="36" />
         </Style>
         <Style Selector="Button.viewerTool:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="#18FFFFFF" />
@@ -83,7 +85,7 @@
         </Border>
 
         <!-- KanTuNext-inspired minimalist dark-glass bottom dock -->
-        <Border HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
+        <Border x:Name="ImageViewerTools" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
                 Background="#D91C1C1E"
                 BorderBrush="#16FFFFFF" BorderThickness="1"
                 CornerRadius="12" Padding="6,4"
@@ -126,6 +128,9 @@
 
                 <Border Width="1" Height="16" Margin="4,0" Background="#1FFFFFFF" />
 
+                <Button x:Name="DrawImageButton" Classes="viewerTool inkTool" Padding="8,0"
+                        IsVisible="False" Click="BeginDraftInk"
+                        Content="{local:UiString '在图片上绘制'}" AutomationProperties.Name="{local:UiString '在图片上绘制'}" />
                 <Button x:Name="CopyImageButton" Classes="viewerTool" Click="OnCopyImageClick"
                         ToolTip.Tip="{local:UiString '复制图片'}"
                         AutomationProperties.Name="{local:UiString '复制图片'}">
@@ -136,6 +141,24 @@
                         AutomationProperties.Name="{local:UiString '保存图片'}">
                     <PathIcon Data="{StaticResource ViewerIcon.Download}" Width="16" Height="16" />
                 </Button>
+            </StackPanel>
+        </Border>
+        <Border x:Name="ImageAnnotationTools" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,20"
+                IsVisible="False" Background="#D91C1C1E" BorderBrush="#16FFFFFF" BorderThickness="1"
+                CornerRadius="12" Padding="8,4" BoxShadow="0 8 28 0 #73000000">
+            <StackPanel Spacing="5">
+                <TextBlock x:Name="DraftInkError" IsVisible="False" Foreground="#FFFF9898" AutomationProperties.LiveSetting="Polite"
+                           Text="{local:UiString '无法保存图片批注。原草稿未改动。'}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+                    <Button x:Name="ImageInkPen" Classes="viewerTool inkTool" Padding="8,0"
+                            Click="ChooseDraftInkPen" Content="{local:UiString '画笔'}" />
+                    <Button x:Name="ImageInkErase" Classes="viewerTool inkTool" Padding="8,0"
+                            Click="ChooseDraftInkEraser" Content="{local:UiString '擦除笔画'}" />
+                    <Button x:Name="ImageInkCancel" Classes="viewerTool inkTool" Padding="8,0"
+                            Click="CancelDraftInk" Content="{local:UiString '取消'}" />
+                    <Button x:Name="ImageInkDone" Classes="viewerTool inkTool" Padding="8,0"
+                            Click="CommitDraftInkClick" Content="{local:UiString '完成'}" />
+                </StackPanel>
             </StackPanel>
         </Border>
     </Grid>

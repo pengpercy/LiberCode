@@ -11,7 +11,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeTrackedChangesBeforeUntracked()
+    internal static void NativeTrackedChangesBeforeUntracked(bool exerciseRename = false)
     {
         if (!OperatingSystem.IsLinux()) return;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -32,7 +32,11 @@ internal static partial class ChatControlChecks
             Git("init", "-qb", "local");
             var readme = Path.Combine(repo.FullName, "README.md");
             File.WriteAllText(readme, "original\n");
-            Git("add", "--", "README.md");
+            const string content = "line 1\nline 2\nline 3\nline 4\n";
+            var source = Path.Combine(repo.FullName, "origin.txt");
+            var destination = Path.Combine(repo.FullName, "renamed.txt");
+            if (exerciseRename) File.WriteAllText(source, content);
+            Git("add", "--", ".");
             Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c",
                 "commit.gpgsign=false", "commit", "-qm", "fixture");
             File.WriteAllText(readme, "changed\n");
@@ -110,6 +114,29 @@ internal static partial class ChatControlChecks
             Require(!ReferenceEquals(VisibleRow("new.txt")!.DataContext, original) &&
                 File.ReadAllBytes(index).SequenceEqual(staged),
                 "a definitive absence drops the old row identity and does not alter the Git index");
+
+            if (exerciseRename)
+            {
+                File.Move(source, destination); // Git index still tracks origin.txt, not renamed.txt.
+                StartHeldRefresh();
+                Wait(() => VisibleRow("origin.txt")?.DataContext is DiffFileGroupViewModel { Status: "D" } &&
+                    VisibleRow("renamed.txt") is null && Scanning(),
+                    "the provisional native frame shows the tracked deletion but not the unscanned destination");
+                var trackedRow = (DiffFileGroupViewModel)VisibleRow("README.md")!.DataContext!;
+                File.WriteAllText(release, "finish the same split preview");
+                Wait(() => !workspace.IsDiffLoading && !Scanning() && VisibleRow("renamed.txt") is not null,
+                    "the same native Changes request receives the completed preview");
+                var rename = VisibleRow("renamed.txt");
+                Require(rename?.DataContext is DiffFileGroupViewModel { Status: "R", PreviousPath: "origin.txt",
+                    DisplayPath: "origin.txt → renamed.txt" } && VisibleRow("origin.txt") is null,
+                    "native Changes must replace the provisional deletion and untracked addition with one exact unstaged rename");
+                Require(ReferenceEquals(VisibleRow("README.md")!.DataContext, trackedRow) &&
+                    VisiblePatch("README.md", "changed") && File.ReadAllBytes(index).SequenceEqual(staged) &&
+                    File.ReadAllText(destination) == content && !File.Exists(source) &&
+                    !File.Exists(Path.Combine(repo.FullName, ".git", "FETCH_HEAD")),
+                    "the completed rename retains the unrelated expanded row, original index and disk, without fetching");
+                Console.WriteLine("Workspace diff completion: exact unstaged rename replaced its own provisional deletion.");
+            }
 
             void StartHeldRefresh()
             {

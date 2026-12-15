@@ -27,10 +27,12 @@ public sealed partial class MainWindowViewModel
 
     partial void OnOverlayChanged(WorkspaceOverlay oldValue, WorkspaceOverlay newValue)
     {
+        if (newValue == WorkspaceOverlay.NewThread) OnPropertyChanged(nameof(NewThreadExecutionEnvironments));
         if (oldValue == WorkspaceOverlay.NewThread)
         {
             FlushNewThreadDraft();
             _newThreadDraftContext++;
+            _newThreadExecutionRoute = null;
         }
     }
 
@@ -178,7 +180,8 @@ public sealed partial class MainWindowViewModel
             _shownNewThreadPreferences = draft?.Preferences;
             NewThreadPrompt = draft?.Body ?? "";
             var preferences = project is null ? null : CurrentNewThreadPreferences(project);
-            var options = CreateWorktreeOptions(project, preferences?.SelectedRepositories);
+            var options = CreateWorktreeOptions(project, preferences?.SelectedRepositories,
+                load: _newThreadExecutionRoute is not { Host.Length: > 0 });
             // Restore the user's actual input. Validate before any worktree is created,
             // never silently replace an invalid or removed ref with the default branch.
             var branch = preferences?.BaseBranch;

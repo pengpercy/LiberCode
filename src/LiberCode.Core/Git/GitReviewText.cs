@@ -79,12 +79,14 @@ public sealed partial class GitWorkspaceService
     /// <summary>Reads the present sides of the pinned diff without opening the absent side or writing the index.</summary>
     public async Task<GitDiffFileVersions?> ReadWorkspaceDiffFileVersionsAsync(string directory, string checkoutRoot,
         string baselineObject, string relativePath, CancellationToken token = default,
-        GitDiffVersionSides sides = GitDiffVersionSides.Both)
+        GitDiffVersionSides sides = GitDiffVersionSides.Both, string? previousPath = null)
     {
         if (!_machine.SupportsLosslessLocalOutput || !IsFullObjectId(baselineObject) ||
             sides is not (GitDiffVersionSides.Both or GitDiffVersionSides.Added or GitDiffVersionSides.Deleted) ||
-            string.IsNullOrEmpty(relativePath) || relativePath.Split('/').Any(part => part is "" or "." or ".." ||
-                part.Contains('\\') || part.Any(char.IsControl)) ||
+            !IsReviewGitPath(relativePath) ||
+            previousPath is not null && (sides != GitDiffVersionSides.Both ||
+                string.Equals(previousPath, relativePath, StringComparison.Ordinal) || !IsReviewGitPath(previousPath) ||
+                WorkspaceFilePreviewRoute.Resolve(previousPath, checkoutRoot, [directory]).Kind != WorkspaceFilePreviewKind.File) ||
             await GetRepositoryRootAsync(directory, token) is not { } actualRoot ||
             !_machine.SamePath(checkoutRoot, actualRoot) ||
             WorkspaceFilePreviewRoute.Resolve(relativePath, checkoutRoot, [directory]) is not
@@ -100,7 +102,8 @@ public sealed partial class GitWorkspaceService
             var oldText = "";
             if (sides != GitDiffVersionSides.Added)
             {
-                var old = await ReadReviewBaseBlobAsync(checkoutRoot, baselineObject, relativePath, token);
+                // A rename's previous name belongs to the pinned tree, never the current disk.
+                var old = await ReadReviewBaseBlobAsync(checkoutRoot, baselineObject, previousPath ?? relativePath, token);
                 if (old is null) return null;
                 oldText = PreviewTextDecoder.Decode(old).Text;
             }
@@ -118,8 +121,11 @@ public sealed partial class GitWorkspaceService
         catch (InvalidDataException) { return null; }
     }
 
+    private static bool IsReviewGitPath(string path) => !string.IsNullOrEmpty(path) && !Path.IsPathRooted(path) &&
+        !path.Split('/').Any(part => part is "" or "." or ".." || part.Contains('\\') || part.Any(char.IsControl));
+
     private async Task<byte[]?> ReadReviewBaseBlobAsync(string checkoutRoot, string baselineObject,
-        string relativePath, CancellationToken token)
+        string relativePath, CancellationToken token, int maximumBytes = PreviewTextDecoder.MaximumBytes, string? expectedMode = null)
     {
         var safe = new Dictionary<string, string>
         {
@@ -134,12 +140,14 @@ public sealed partial class GitWorkspaceService
         if (tree.ExitCode != 0 || tree.StdOut.Split('\0') is not [var row, ""]) return null;
         var tab = row.IndexOf('\t');
         if (tab < 0 || !string.Equals(row[(tab + 1)..], relativePath, StringComparison.Ordinal) ||
-            row[..tab].Split(' ') is not [("100644" or "100755"), "blob", var blob] || !IsFullObjectId(blob))
+            row[..tab].Split(' ') is not [var mode, "blob", var blob] ||
+            mode is not ("100644" or "100755") ||
+            expectedMode is not null && mode != expectedMode || !IsFullObjectId(blob))
             return null;
         var length = await _machine.RunAsync(checkoutRoot, "git", ["cat-file", "-s", blob], token, environment: safe);
         if (length.ExitCode != 0 || !int.TryParse(length.StdOut.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var size) ||
-            size < 0 || size > PreviewTextDecoder.MaximumBytes) return null;
-        var old = await _machine.RunLosslessLocalOutputAsync(checkoutRoot, "git", ["cat-file", "blob", blob], token, safe);
+            size < 0 || size > maximumBytes) return null;
+        var old = await _machine.RunLosslessLocalOutputAsync(checkoutRoot, "git", ["cat-file", "blob", blob], token, safe, maximumBytes);
         return old.ExitCode == 0 && old.StdOut.Length == size ? Encoding.Latin1.GetBytes(old.StdOut) : null;
     }
 

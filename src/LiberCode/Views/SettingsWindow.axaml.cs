@@ -526,6 +526,19 @@ public partial class SettingsWindow : Window
     {
         if (sender is not Button { DataContext: SettingRowViewModel { CanRecordPickerShortcut: true } } button)
             return;
+        BeginShortcutRecording(button);
+    }
+
+    private void BeginPaletteShortcutRecording(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button button) BeginShortcutRecording(button);
+    }
+
+    private void ResetPaletteShortcutClick(object? sender, RoutedEventArgs args) =>
+        _settings?.ApplyPaletteShortcut(SettingsViewModel.DefaultPaletteBinding);
+
+    private void BeginShortcutRecording(Button button)
+    {
         if (ReferenceEquals(button, _recordingPickerShortcut))
         {
             CancelPickerShortcutRecording();
@@ -561,7 +574,8 @@ public partial class SettingsWindow : Window
         else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
         {
             CancelPickerShortcutRecording();
-            _settings?.ApplyRecordedPickerShortcut(row, chord);
+            if (ReferenceEquals(row, _settings?.PaletteShortcutRow)) _settings?.ApplyPaletteShortcut(chord);
+            else _settings?.ApplyRecordedPickerShortcut(row, chord);
         }
         return true;
     }

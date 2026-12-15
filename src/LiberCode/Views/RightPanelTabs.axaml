@@ -45,7 +45,7 @@
         <Grid RowDefinitions="0,*">
             <!-- Launcher: 294 px column, 33 px rows, 3 px apart, shortcut chips on the right. -->
             <Grid Grid.Row="1" RowDefinitions="*,Auto,*" IsVisible="{Binding IsInspectorGuide}">
-                <StackPanel Grid.Row="1" Width="294" HorizontalAlignment="Center" Spacing="3">
+                <StackPanel x:Name="LauncherRows" Grid.Row="1" Width="294" HorizontalAlignment="Center" Spacing="3">
                     <TextBlock Text="{local:UiString '打开面板'}" Foreground="{DynamicResource PrimaryTextBrush}" HorizontalAlignment="Center"
                                FontWeight="SemiBold" FontSize="14" Margin="0,0,0,14" />
                     <Button x:Name="ReopenClosedInspectorTabButton" Classes="ghost launcher-row"
@@ -140,8 +140,72 @@
                 </StackPanel>
             </Grid>
 
+            <ContentControl Grid.Row="1" Content="{Binding PendingRecordedReview}" IsVisible="{Binding !!PendingRecordedReview}"
+                            HorizontalContentAlignment="Stretch">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:PendingRecordedEditReview">
+                        <StackPanel Margin="10,7" Spacing="8">
+                            <Button Name="ReturnFromPendingRecordedEditButton" Classes="ghost" HorizontalAlignment="Left"
+                                    Click="ReturnFromPendingRecordedEdit" Content="{local:UiString '返回 Git 改动'}" />
+                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Name="PendingRecordedEditStatus" Classes="muted" AutomationProperties.LiveSetting="Polite"
+                                       Text="{local:UiString '等待工具完成'}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
+            <!-- A tool edit is read-only, not a row in the mutable Git diff. -->
+            <ContentControl Grid.Row="1" Content="{Binding RecordedReview}" IsVisible="{Binding !!RecordedReview}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:RecordedEditReview">
+                        <Grid RowDefinitions="Auto,Auto,Auto,*">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,7">
+                                <Button Name="ReturnToGitDiffButton" Classes="ghost" Click="ReturnToGitDiff"
+                                        Content="{local:UiString '返回 Git 改动'}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Caption}" Classes="muted" FontSize="11.5"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,1" Padding="10,5">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                    <ToggleButton Name="RecordedEditDisclosure" Classes="ghost" Padding="4"
+                                                  AutomationProperties.Name="{Binding Disclosure}" IsChecked="{Binding IsExpanded, Mode=TwoWay}">
+                                        <local:SymbolIcon Classes="icon tree-chevron" Classes.expanded="{Binding IsExpanded}"
+                                                          IconKey="ChevronIcon" Width="9" Height="9" RenderTransformOrigin="50%,50%" />
+                                    </ToggleButton>
+                                    <Button Name="OpenRecordedEditSourceButton" Grid.Column="1" Classes="ghost"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                            IsEnabled="{Binding HasReference}" Click="OpenRecordedEditSource"
+                                            AutomationProperties.Name="{Binding Label}">
+                                        <TextBlock Text="{Binding Label}" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <TextBlock Grid.Row="2" IsVisible="{Binding !!Feedback}" Text="{Binding Feedback}"
+                                       Margin="12,5" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <ScrollViewer Grid.Row="3" IsVisible="{Binding IsExpanded}" HorizontalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Lines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DiffLine">
+                                            <Grid Name="RecordedEditLine" ColumnDefinitions="24,*" MinHeight="21">
+                                                <Border Grid.ColumnSpan="2" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
+                                                <Border Grid.ColumnSpan="2" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
+                                                <TextBlock Classes="muted mono" Text="{Binding Marker}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                <SelectableTextBlock Grid.Column="1" Classes="mono" Text="{Binding Source}" Margin="2,2,10,2"
+                                                                     FontSize="11.5" TextWrapping="NoWrap" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+
             <!-- Diff: T3-aligned top stats bar + collapsible per-file unified diff accordions. -->
-            <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding IsDiffTab}">
+            <Grid Grid.Row="1" RowDefinitions="Auto,*" IsVisible="{Binding ShowsWorkspaceDiff}">
                 <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="12,7">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -224,7 +288,7 @@
                             </Button>
                             <Button Classes="ghost tool" Width="26" Height="26"
                                     ToolTip.Tip="{local:UiString '刷新改动'}" AutomationProperties.Name="{local:UiString '刷新改动'}"
-                                    Command="{Binding RefreshDiffFilesCommand}">
+                                    GettingFocus="KeepDiffSelection" Command="{Binding RefreshDiffFilesCommand}">
                                 <local:SymbolIcon Classes="icon" IconKey="RefreshIcon" Width="13" Height="13" />
                             </Button>
                             <ToggleButton x:Name="SourceFirstDiffToggle" Classes="ghost tool" Width="26" Height="26"
@@ -430,6 +494,9 @@
                                         <TextBlock x:Name="DiffFullSourceStaleNotice" Classes="muted" TextWrapping="Wrap"
                                                    IsVisible="{Binding IsFullVersionSourceStale}" AutomationProperties.LiveSetting="Polite"
                                                    Text="{local:UiString '文件在差异加载后已变更。请刷新改动。'}" />
+                                        <TextBlock x:Name="DiffSourceUnavailableNotice" Classes="muted" TextWrapping="Wrap"
+                                                   IsVisible="{Binding IsDiffSourceUnavailable}" AutomationProperties.LiveSetting="Polite"
+                                                   Text="{local:UiString '无法读取当前项目文件'}" />
                                         <Grid IsVisible="{Binding ShowsFullVersions}" ColumnDefinitions="*,*" ColumnSpacing="8">
                                             <StackPanel Spacing="4">
                                                 <TextBlock Classes="muted" Text="{local:UiString '基准版本'}" />
@@ -449,20 +516,27 @@
                                                Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding DisplayLines}" IsVisible="{Binding IsExpanded}">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffLine">
-                                            <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21">
-                                                <Border Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
-                                                <Border Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
-                                                <Border Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
-                                                <Border Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
-                                                <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
-                                                           AutomationProperties.Name="{Binding ReviewNumber}"
-                                                           HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                                <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding Source}" FontSize="11.5"
-                                                                     TextWrapping="Wrap" Margin="4,2,10,2" />
-                                            </Grid>
-                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    <ItemsControl ItemsSource="{Binding DisplayRows}" IsVisible="{Binding IsExpanded}">
+                                        <ItemsControl.DataTemplates>
+                                            <DataTemplate x:DataType="vm:DiffContextOffer" DataType="vm:DiffContextOffer">
+                                                <Button x:Name="ExpandDiffContextButton" Classes="ghost" HorizontalAlignment="Stretch"
+                                                        Margin="4,1" Padding="12,3" FontSize="11.5" Content="{Binding Label}"
+                                                        GettingFocus="KeepDiffSelection" Click="ExpandDiffContextClick" />
+                                            </DataTemplate>
+                                            <DataTemplate x:DataType="vm:DiffLine" DataType="vm:DiffLine">
+                                                <Grid Name="DiffChangeLineRow" ColumnDefinitions="3,38,*" MinHeight="21" Loaded="InitializeDiffLine">
+                                                    <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsAddition}" Background="{DynamicResource DiffAddRowBrush}" />
+                                                    <Border Grid.RowSpan="2" Grid.ColumnSpan="3" IsVisible="{Binding IsRemoval}" Background="{DynamicResource DiffRemoveRowBrush}" />
+                                                    <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsAddition}" Background="#16A34A" />
+                                                    <Border Grid.RowSpan="2" Grid.Column="0" IsVisible="{Binding IsRemoval}" Background="#DC2626" />
+                                                    <TextBlock Grid.Column="1" Classes="muted mono" Text="{Binding Number}" FontSize="11"
+                                                               AutomationProperties.Name="{Binding ReviewNumber}"
+                                                               HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                    <SelectableTextBlock Grid.Column="2" Classes="mono" Text="{Binding DisplaySource}" FontSize="11.5"
+                                                                         TextWrapping="Wrap" Margin="4,2,10,2" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.DataTemplates>
                                     </ItemsControl>
                                 </StackPanel>
                             </DataTemplate></ItemsControl.ItemTemplate>
@@ -1427,7 +1501,7 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Text="{local:UiString '侧聊'}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <Button Classes="ghost" Height="26" Padding="8,0" FontSize="12"
+                            <Button x:Name="BringSideReplyBack" Classes="ghost" Height="26" Padding="8,0" FontSize="12"
                                     Content="{local:UiString '添加到对话'}"
                                     Command="{Binding AddSideChatToConversationCommand}" />
                             <Button Classes="ghost tool" Width="26" Height="26"
@@ -1495,10 +1569,14 @@
                                     <local:SymbolIcon Classes="icon" IconKey="PaperclipIcon" Width="14" Height="14" />
                                 </Button>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                        <local:ProviderLogo Driver="{Binding SelectedProvider?.Driver}" Width="15" Height="15" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding ActiveModelTriggerLabel}" Classes="muted" FontSize="12" MaxWidth="170" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    <Button x:Name="SideModelButton" Classes="ghost tool" Height="28" Click="SideModelClick"
+                                            AutomationProperties.Name="{local:UiString '侧聊模型和推理强度'}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <local:ProviderLogo Driver="{Binding SideThreadProvider}" Width="15" Height="15" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding SideModelTriggerLabel}" Classes="muted" FontSize="12" MaxWidth="150"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button Classes="ghost tool" Width="28" Height="28" ToolTip.Tip="{local:UiString '语音输入'}">
                                         <local:SymbolIcon Classes="icon" IconKey="MicIcon" Width="14" Height="14" />
                                     </Button>

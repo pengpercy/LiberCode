@@ -28,6 +28,7 @@ public sealed class ZoomImageCanvas : Control
     private bool _fit = true;
     private bool _spaceHeld;
     private Point? _dragFrom;
+    private bool _sameImagePixels;
 
     static ZoomImageCanvas()
     {
@@ -58,6 +59,46 @@ public sealed class ZoomImageCanvas : Control
     public bool IsHandActive => HandTool || _spaceHeld;
 
     public event Action? ViewChanged;
+    internal DraftImageInk? Ink { get; private set; }
+    internal bool EraseInk { get; set; }
+    internal bool InkInputEnabled { get; set; }
+    internal event Action? InkGestureFinished;
+
+    internal void SetInk(DraftImageInk? value)
+    {
+        Ink?.End();
+        Ink = value;
+        EraseInk = false;
+        InkInputEnabled = value is not null;
+        InvalidateVisual();
+    }
+
+    internal void ReplaceAnnotatedSource(Bitmap replacement)
+    {
+        _sameImagePixels = Source?.PixelSize == replacement.PixelSize;
+        try { Source = replacement; }
+        finally { _sameImagePixels = false; }
+    }
+
+    private Point? InkPoint(Point position, bool clamp = false)
+    {
+        if (Source is not { } bitmap) return null;
+        var delta = position - (Bounds.Center + _offset);
+        var (x, y) = _quarterTurns switch
+        {
+            1 => (delta.Y, -delta.X),
+            2 => (-delta.X, -delta.Y),
+            3 => (-delta.Y, delta.X),
+            _ => (delta.X, delta.Y)
+        };
+        var width = bitmap.PixelSize.Width;
+        var height = bitmap.PixelSize.Height;
+        x = x / _zoom + width / 2.0;
+        y = y / _zoom + height / 2.0;
+        if (!double.IsFinite(x) || !double.IsFinite(y)) return null;
+        if (clamp) return new Point(Math.Clamp(x, 0, width - 0.001), Math.Clamp(y, 0, height - 0.001));
+        return x >= 0 && y >= 0 && x < width && y < height ? new Point(x, y) : null;
+    }
 
     private Size RotatedPixels => Source is not { } bmp
         ? default
@@ -126,7 +167,7 @@ public sealed class ZoomImageCanvas : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == SourceProperty)
+        if (change.Property == SourceProperty && !_sameImagePixels)
         {
             _quarterTurns = 0;
             FitToView();
@@ -202,7 +243,11 @@ public sealed class ZoomImageCanvas : Control
         var mode = _zoom < 1.0 ? BitmapInterpolationMode.HighQuality : BitmapInterpolationMode.None;
         using (context.PushTransform(transform))
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = mode }))
+        using (context.PushClip(new Rect(0, 0, bitmap.PixelSize.Width, bitmap.PixelSize.Height)))
+        {
             context.DrawImage(bitmap, new Rect(0, 0, bitmap.PixelSize.Width, bitmap.PixelSize.Height));
+            Ink?.Draw(context);
+        }
     }
 
     private void OnMagnify(object? sender, PointerDeltaEventArgs e)
@@ -237,6 +282,23 @@ public sealed class ZoomImageCanvas : Control
     {
         base.OnPointerPressed(e);
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (Ink is { } ink)
+        {
+            e.Handled = true;
+            if (!InkInputEnabled || InkPoint(e.GetPosition(this)) is not { } point) return;
+            if (EraseInk)
+            {
+                ink.Erase(point, Math.Clamp(6 / _zoom, 3, 12));
+                InkGestureFinished?.Invoke();
+            }
+            else
+            {
+                ink.Start(point);
+                if (ink.IsDrawing) e.Pointer.Capture(this);
+            }
+            InvalidateVisual();
+            return;
+        }
         Focus();
         if (e.ClickCount == 2)
         {
@@ -259,6 +321,13 @@ public sealed class ZoomImageCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (Ink is { IsDrawing: true } ink && e.Pointer.Captured == this && InkPoint(e.GetPosition(this), clamp: true) is { } point)
+        {
+            ink.Move(point);
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
         if (_dragFrom is not { } from) return;
         var current = e.GetPosition(this);
         _offset += current - from;
@@ -272,6 +341,16 @@ public sealed class ZoomImageCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (Ink is { IsDrawing: true } ink && e.Pointer.Captured == this && e.InitialPressMouseButton == MouseButton.Left)
+        {
+            if (InkPoint(e.GetPosition(this), clamp: true) is { } point) ink.Move(point);
+            ink.End();
+            e.Pointer.Capture(null);
+            InvalidateVisual();
+            InkGestureFinished?.Invoke();
+            e.Handled = true;
+            return;
+        }
         if (_dragFrom is null) return;
         _dragFrom = null;
         e.Pointer.Capture(null);
@@ -282,6 +361,11 @@ public sealed class ZoomImageCanvas : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (Ink is { IsDrawing: true } ink)
+        {
+            ink.End();
+            InkGestureFinished?.Invoke();
+        }
         if (_dragFrom is null) return;
         _dragFrom = null;
         UpdateCursor();

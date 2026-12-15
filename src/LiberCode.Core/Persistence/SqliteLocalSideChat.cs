@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LiberCode.Contracts;
+using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
 
@@ -9,7 +10,14 @@ public sealed partial class SqliteOrchestrationEngine
     public bool CanRevealLocalSideChat(string parentId, string projectId, string childId)
     {
         using var connection = OpenSchemaReader(DatabasePath);
+        return CanRevealLocalSideChat(connection, null, parentId, projectId, childId);
+    }
+
+    private static bool CanRevealLocalSideChat(SqliteConnection connection, SqliteTransaction? transaction,
+        string parentId, string projectId, string childId)
+    {
         using var read = connection.CreateCommand();
+        read.Transaction = transaction;
         read.CommandTimeout = 1;
         read.CommandText = """
             SELECT COUNT(*) FROM threads t
@@ -33,6 +41,57 @@ public sealed partial class SqliteOrchestrationEngine
         read.Parameters.AddWithValue("$project", projectId);
         read.Parameters.AddWithValue("$child", childId);
         return read.ExecuteScalar() is 2L;
+    }
+
+    /// <summary>Changes only an idle local side conversation's next selection.</summary>
+    public ThreadRecord? TryCommitLocalSideChatModel(string parentId, string projectId, string childId,
+        ModelSelection expected, ModelSelection selected)
+    {
+        if (string.IsNullOrWhiteSpace(selected.InstanceId) || string.IsNullOrWhiteSpace(selected.ModelId) ||
+            selected.InstanceId != expected.InstanceId || selected.Driver != expected.Driver)
+            return null;
+
+        lock (_sync)
+        {
+            using var connection = OpenConnection();
+            connection.DefaultTimeout = 1;
+            using var transaction = connection.BeginTransaction(deferred: false);
+            if (!CanRevealLocalSideChat(connection, transaction, parentId, projectId, childId) ||
+                LoadThreadInternal(connection, transaction, parentId) is not { ImportedConversation: null } ||
+                LoadThreadInternal(connection, transaction, childId) is not { ImportedConversation: null, IsSettled: false } child ||
+                child.Selection != expected ||
+                child.Status is not (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or ThreadStatus.Failed or ThreadStatus.Cancelled))
+                return null;
+
+            using var check = connection.CreateCommand();
+            check.Transaction = transaction;
+            check.CommandText = """
+                SELECT 1
+                WHERE NOT EXISTS (SELECT 1 FROM thread_ui_state WHERE thread_id=$child AND is_settled<>0)
+                  AND NOT EXISTS (SELECT 1 FROM composer_model_drafts WHERE thread_id=$child)
+                  AND NOT EXISTS (SELECT 1 FROM composer_queue WHERE thread_id=$child)
+                  AND NOT EXISTS (SELECT 1 FROM pending_thread_schedule_delete WHERE thread_id=$child)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM thread_deliveries
+                    WHERE json_extract(payload_json,'$.threadId')=$child
+                      AND json_extract(payload_json,'$.status') IN ($queued,$starting,$running,$waiting))
+                  AND NOT EXISTS (
+                    SELECT 1 FROM app_settings p, json_each(p.value,'$.disabledProviderInstances') entry
+                    WHERE p.key='project.settings:' || $project AND entry.value=$instance);
+                """;
+            check.Parameters.AddWithValue("$child", childId);
+            check.Parameters.AddWithValue("$project", projectId);
+            check.Parameters.AddWithValue("$instance", selected.InstanceId);
+            check.Parameters.AddWithValue("$queued", (int)ThreadStatus.Queued);
+            check.Parameters.AddWithValue("$starting", (int)ThreadStatus.Starting);
+            check.Parameters.AddWithValue("$running", (int)ThreadStatus.Running);
+            check.Parameters.AddWithValue("$waiting", (int)ThreadStatus.Waiting);
+            if (check.ExecuteScalar() is null) return null;
+            if (selected == expected) return child;
+            var updated = SetComposerModelInTransaction(connection, transaction, child, selected);
+            transaction.Commit();
+            return updated;
+        }
     }
 
     /// <summary>Creates an empty, explicitly bound side history without touching the origin conversation.</summary>

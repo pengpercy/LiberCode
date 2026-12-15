@@ -38,14 +38,15 @@ public sealed partial class SqliteOrchestrationEngine
     private static bool HasCompleteDesktopInitialization(SqliteCommand command)
     {
         // An initialization with a matching receipt from another additive
-        // upgrade may lack archive or local review objects.
+        // upgrade may lack archive, snooze or local review objects.
         command.CommandText = """
             SELECT COUNT(*) FROM sqlite_schema
-            WHERE (type = 'table' AND name IN ('sidebar_thread_archive_tokens','sent_review_comments'))
+            WHERE (type = 'table' AND name IN ('sidebar_thread_archive_tokens','sent_review_comments','sidebar_snooze_claims'))
                OR (type = 'trigger' AND name IN (
+                    'sidebar_snooze_claim_insert','sidebar_snooze_claim_update','sidebar_snooze_claim_delete',
                     'sidebar_archive_token_insert', 'sidebar_archive_token_transition', 'sidebar_archive_token_delete','drop_sent_reviews_on_delete'));
             """;
-        if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 6) return false;
+        if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 10) return false;
         // A crash after the schema transaction but before WAL setup must still
         // take the existing repair path.
         command.CommandText = "PRAGMA journal_mode;";

@@ -28,6 +28,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnComposerTextChanged(string value)
     {
+        _composerVoiceTextRevision++;
         if (!_restoringComposerTextDraft) _pendingSidebarPark = null;
         PruneComposerDraftPullRequests(value);
         if (ActiveThread is { } thread && _nativeFollowUps.GetValueOrDefault(thread.ThreadId)?.Registration?.PiCompactScope is not null)

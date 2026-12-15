@@ -65,6 +65,8 @@ public sealed partial class ProviderSetup
         if (instance.Driver == ProviderDriverKind.Antigravity) args.Add("acp");
         if (forTurn || instance.Driver == ProviderDriverKind.AcpRegistry) args.AddRange(ParseArguments(config.LaunchArguments));
         var environment = new Dictionary<string, string>();
+        if (forTurn && config.AutoCompactWindow is { Length: > 0 } window)
+            environment["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = window;
         if (config.HomePath.Length > 0 && instance.Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude)
             environment[instance.Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"] = config.HomePath;
         return new ProviderLaunch(executable, args, environment, new(config.RemoteHost, config.RemoteWorkingDirectory));

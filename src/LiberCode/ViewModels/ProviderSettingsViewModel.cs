@@ -31,6 +31,7 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private bool _isDetectingProvider;
     [ObservableProperty] private string _providerHome = "";
     [ObservableProperty] private string _providerArguments = "";
+    [ObservableProperty] private string _providerAutoCompactWindow = "";
     [ObservableProperty] private string _providerHttpProxy = "";
     [ObservableProperty] private string _providerHttpsProxy = "";
     [ObservableProperty] private string _providerAllProxy = "";
@@ -74,6 +75,7 @@ public sealed partial class SettingsViewModel
     public string ProviderSaveLabel => UiText.T(IsNewProvider ? "添加提供方" : "保存");
     public bool ShowProviderHome => !IsManagedCodex && Driver is ProviderDriverKind.Codex or ProviderDriverKind.Claude;
     public bool ShowProviderProxy => !IsRemoteProvider;
+    public bool ShowProviderAutoCompactWindow => Driver == ProviderDriverKind.Claude;
     public string ProviderHomeLabel => Driver == ProviderDriverKind.Codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
     public bool ShowProviderLocalPaths => !IsRemoteProvider &&
         (Driver != ProviderDriverKind.OpenCode || string.IsNullOrWhiteSpace(ProviderServer));
@@ -162,6 +164,7 @@ public sealed partial class SettingsViewModel
         ProviderDisplayName = instance.DisplayName;
         ProviderHome = config.HomePath;
         ProviderArguments = config.LaunchArguments;
+        ProviderAutoCompactWindow = config.AutoCompactWindow ?? "";
         ProviderHttpProxy = config.Proxy?.Http ?? "";
         ProviderHttpsProxy = config.Proxy?.Https ?? "";
         ProviderAllProxy = config.Proxy?.All ?? "";
@@ -209,7 +212,9 @@ public sealed partial class SettingsViewModel
             ShowRegistryBrowser ? ProviderRegistryId.Trim() : "", ProviderCustomModels.Trim(),
             ShowRegistryBrowser ? _registryVersion : "", ShowRegistryBrowser ? _registryDistribution : "",
             SelectedProviderDevice?.Host ?? "", RemoteProviderDirectory.Trim(), _providerCredentialProfileId, ReadProviderProxyDraft(),
-            ShowAcpV2Preview && ProviderAcpV2Preview, ReadProviderLocalPathsDraft())
+            ShowAcpV2Preview && ProviderAcpV2Preview, ReadProviderLocalPathsDraft(),
+            ShowProviderAutoCompactWindow && !string.IsNullOrWhiteSpace(ProviderAutoCompactWindow)
+                ? ProviderAutoCompactWindow.Trim() : null)
     };
 
     private ProviderLocalPaths? ReadProviderLocalPathsDraft()
@@ -239,6 +244,7 @@ public sealed partial class SettingsViewModel
     partial void OnProviderPathChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderHomeChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderArgumentsChanged(string value) => InvalidateProviderCheck();
+    partial void OnProviderAutoCompactWindowChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderSecretChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderProjectChanged(string value) => InvalidateProviderCheck();
     partial void OnProviderRegionChanged(string value) => InvalidateProviderCheck();
@@ -262,7 +268,8 @@ public sealed partial class SettingsViewModel
     {
         if (_loadingProvider) return;
         foreach (var property in new[] { nameof(ProviderDefaultExecutable), nameof(ProviderTitle), nameof(ProviderSaveLabel),
-            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderProxy), nameof(ShowProviderLocalPaths), nameof(ShowProviderPiDirectory), nameof(ShowProviderServer), nameof(ShowProviderRegistryId), nameof(ShowAcpV2Preview), nameof(AcpV2PreviewDescription),
+            nameof(ShowProviderHome), nameof(ProviderHomeLabel), nameof(ShowProviderAutoCompactWindow),
+            nameof(ShowProviderProxy), nameof(ShowProviderLocalPaths), nameof(ShowProviderPiDirectory), nameof(ShowProviderServer), nameof(ShowProviderRegistryId), nameof(ShowAcpV2Preview), nameof(AcpV2PreviewDescription),
             nameof(ShowProviderCloud), nameof(ShowProviderSecret), nameof(ProviderSecretLabel), nameof(HasLoginOptions),
             nameof(CanOpenProviderGuide), nameof(CanSignInToProvider), nameof(ProviderSetupHint),
             nameof(ShowRegistryBrowser), nameof(ShowLocalProviderExecutable), nameof(IsRemoteProvider), nameof(CanBrowseProviderExecutable), nameof(IsCursorSdk), nameof(IsManagedCodex), nameof(CanDisconnectProviderAccount), nameof(ShowCursorSdkInstall), nameof(ShowProviderBrowserLogin) })

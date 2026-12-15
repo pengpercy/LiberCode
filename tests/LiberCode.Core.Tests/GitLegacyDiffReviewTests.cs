@@ -103,6 +103,77 @@ public sealed class GitLegacyDiffReviewTests : IDisposable
         Assert.Equal(before, await File.ReadAllBytesAsync(index));
     }
 
+    [Fact]
+    public async Task RenamedVersionsKeepOldTreeAndNewDiskPathsSeparateAndScoped()
+    {
+        await Git("init", "-qb", "fixture");
+        await Git("config", "user.name", "Fixture");
+        await Git("config", "user.email", "fixture@example.invalid");
+        await Git("config", "commit.gpgsign", "false");
+        await Git("config", "core.autocrlf", "false");
+        var repo = _checkout.FullName;
+        await Git("config", "core.hooksPath", Path.Combine(repo, ".git", "no-hooks"));
+        var folder = _checkout.CreateSubdirectory("project").FullName;
+        var a = Path.Combine(folder, "a.ts");
+        var b = Path.Combine(folder, "b.ts");
+        var gone = Path.Combine(folder, "gone.ts");
+        var outside = Path.Combine(repo, "outside.ts");
+        const string oldA = "base a\n", oldB = "base b\n", newA = "disk a\n", newB = "disk b\n", deleted = "removed base\n";
+        await File.WriteAllTextAsync(a, oldA);
+        await File.WriteAllTextAsync(b, oldB);
+        await File.WriteAllTextAsync(gone, deleted);
+        await File.WriteAllTextAsync(outside, "not authorized\n");
+        var canLink = OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+        if (canLink) File.CreateSymbolicLink(Path.Combine(folder, "alias.ts"), outside);
+        await Git("add", "--", ".");
+        await Git("commit", "-qm", "baseline");
+        var baseline = await Git("rev-parse", "HEAD");
+        await File.WriteAllTextAsync(a, newA);
+        await File.WriteAllTextAsync(b, newB);
+        File.Delete(gone);
+        var index = Path.Combine(repo, ".git", "index");
+        var before = await File.ReadAllBytesAsync(index);
+
+        // Frozen swapped-rename and deleted-path oracle, independent of Git similarity
+        // heuristics. The mounted native test separately uses genuine rename records.
+        const string aToB = "diff --git a/a.ts b/b.ts\nrename from a.ts\nrename to b.ts\n";
+        const string bToA = "diff --git a/b.ts b/a.ts\nrename from b.ts\nrename to a.ts\n";
+        const string remove = "diff --git a/gone.ts b/gone.ts\ndeleted file mode 100644\n--- a/gone.ts\n+++ /dev/null\n";
+        var rows = UnifiedDiffParser.Parse(aToB + bToA + remove);
+        var toA = Assert.Single(rows, row => row.Content == "a.ts");
+        var toB = Assert.Single(rows, row => row.Content == "b.ts");
+        var toGone = Assert.Single(rows, row => row.Content == "gone.ts");
+        Assert.Equal(ParsedDiffLineKind.Rename, toA.Kind);
+        Assert.Equal("b.ts", toA.PreviousPath);
+        Assert.Equal(ParsedDiffLineKind.Rename, toB.Kind);
+        Assert.Equal("a.ts", toB.PreviousPath);
+        Assert.Equal(ParsedDiffLineKind.EmptyRemoval, toGone.Kind);
+        Assert.Null(toGone.PreviousPath);
+        var service = new GitWorkspaceService();
+        Task<GitDiffFileVersions?> Read(string next, string previous) =>
+            service.ReadWorkspaceDiffFileVersionsAsync(folder, repo, baseline, next, previousPath: previous);
+        Assert.Equal(new GitDiffFileVersions(oldB, newA), await Read("project/" + toA.Content, "project/" + toA.PreviousPath));
+        Assert.Equal(new GitDiffFileVersions(oldA, newB), await Read("project/" + toB.Content, "project/" + toB.PreviousPath));
+        Assert.Equal(new GitDiffFileVersions(deleted, ""), await service.ReadWorkspaceDiffFileVersionsAsync(
+            folder, repo, baseline, "project/" + toGone.Content, sides: GitDiffVersionSides.Deleted));
+        Assert.Null(await Read("project/a.ts", "outside.ts"));
+        Assert.Null(await Read("outside.ts", "project/b.ts"));
+        Assert.Null(await Read("project/a.ts", "project/../outside.ts"));
+        Assert.Null(await Read("project/a.ts", "project/a.ts"));
+        Assert.Null(await service.ReadWorkspaceDiffFileVersionsAsync(folder, repo, baseline, "project/a.ts",
+            sides: GitDiffVersionSides.Added, previousPath: "project/b.ts"));
+        if (canLink)
+        {
+            Assert.Null(await Read("project/a.ts", "project/alias.ts"));
+            File.Delete(a);
+            File.CreateSymbolicLink(a, outside);
+            Assert.Null(await Read("project/a.ts", "project/b.ts"));
+        }
+        Assert.Equal(before, await File.ReadAllBytesAsync(index));
+        Assert.Equal(baseline, await Git("rev-parse", "HEAD"));
+        Assert.False(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD")));
+    }
+
     private async Task<string> Git(params string[] args)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));

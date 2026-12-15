@@ -14,6 +14,17 @@ public sealed partial class MainWindowViewModel
 
     private DiffDisclosureScope? _diffProjectionScope;
 
+    internal bool OwnsDiffLineCopy(DiffFileGroupViewModel file, DiffLine line) =>
+        OwnsDiffContent(file) && file.DisplayRows.Any(item => ReferenceEquals(item, line));
+
+    private bool OwnsDiffContent(DiffFileGroupViewModel file) =>
+        DiffEntryStillCurrent() && !IsDiffLoading && !IsImportedPreview && !IsOrchestrationClosing &&
+        _diffProjectionScope is { } scope && ComposerContextId == scope.Conversation &&
+        ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
+        (ActiveThread is not { } thread || !_archivedThreads.Contains(thread.ThreadId) &&
+            _delegations.FindByChild(thread.ThreadId) is null) &&
+        file.IsShown && file.IsExpanded && InspectorDiffFiles.Contains(file);
+
     // Only projected untracked rows can sleep here; they cannot be acted on
     // until a definitive same-scope scan puts them back in the visible list.
     private readonly Dictionary<(string Path, bool ProjectRelative), DiffFileGroupViewModel> _dormantDiffRows = new();
@@ -59,22 +70,30 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private async Task ToggleDiffFileVersionsAsync(DiffFileGroupViewModel? row)
+    private Task ToggleDiffFileVersionsAsync(DiffFileGroupViewModel? row) => ReadDiffSourceAsync(row, null, null);
+
+    internal Task ExpandDiffContextAsync(DiffFileGroupViewModel row, DiffContextOffer offer, Func<bool> mounted) =>
+        ReadDiffSourceAsync(row, offer, mounted);
+
+    private async Task ReadDiffSourceAsync(DiffFileGroupViewModel? row, DiffContextOffer? offer, Func<bool>? mounted)
     {
         if (row is not { OffersFullVersions: true, CheckoutRoot: { } checkout, BaselineObject: { } baseline, FullVersionPath: { } file } ||
             !row.IsExpanded || row.IsReadingFullVersions || _diffProjectionScope is not { } scope) return;
         var request = _diffRowsRequest;
         bool StillCurrent() => DiffEntryStillCurrent() && request == _diffRowsRequest && _diffProjectionScope == scope &&
             ComposerContextId == scope.Conversation && ProjectWorkspace.PathComparer.Equals(InspectorWorkingDirectory, scope.Directory) &&
-            InspectorDiffFiles.Contains(row) && row.IsExpanded;
+            InspectorDiffFiles.Contains(row) && row.IsExpanded &&
+            (row.Status != "R" || OwnsDiffContent(row)) &&
+            (offer is null || OwnsDiffContent(row) && row.OffersContext(offer) && mounted?.Invoke() == true);
         if (!StillCurrent()) return;
-        if (row.FullVersions is not null)
+        if (offer is null && row.FullVersions is not null)
         {
             row.FullVersions = null;
             return;
         }
 
         row.IsFullVersionSourceStale = false;
+        row.IsDiffSourceUnavailable = false;
         row.IsReadingFullVersions = true;
         try
         {
@@ -87,21 +106,43 @@ public sealed partial class MainWindowViewModel
                 _ => GitDiffVersionSides.Both
             };
             var versions = await _gitWorkspace.ReadWorkspaceDiffFileVersionsAsync(scope.Directory, checkout, baseline,
-                file, timeout.Token, sides);
+                file, timeout.Token, sides, row.FullVersionPreviousPath);
+            if (row.Status == "R") timeout.Token.ThrowIfCancellationRequested();
             if (StillCurrent())
             {
-                if (versions is null) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
-                else if (row.CanVerifyFullVersionSource && !GitDiffFullSourceIdentity.Matches(versions, row.ReviewSourceRows,
-                             row.RemovedLines, row.AddedLines))
-                    row.IsFullVersionSourceStale = true;
+                if (versions is null) RejectRead(stale: false);
+                else if (offer is not null)
+                {
+                    if (offer.Gap.Read(row.ReviewEntry, versions) is { } context)
+                        row.RevealContext(offer, context);
+                    else RejectRead(stale: true);
+                }
+                else if (row.CanVerifyFullVersionSource && !MatchesReviewedSource(versions))
+                    RejectRead(stale: true);
                 else row.FullVersions = versions;
             }
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
         {
-            if (StillCurrent()) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+            if (StillCurrent()) RejectRead(stale: false);
         }
         finally { row.IsReadingFullVersions = false; }
+
+        bool MatchesReviewedSource(GitDiffFileVersions versions) =>
+            row.Status == "R" && row is { RemovedLines: 0, AddedLines: 0 }
+                ? string.Equals(versions.OldContents, versions.NewContents, StringComparison.Ordinal)
+                : GitDiffFullSourceIdentity.Matches(versions, row.ReviewSourceRows, row.RemovedLines, row.AddedLines);
+
+        void RejectRead(bool stale)
+        {
+            // Losing access is not proof of an edit, but neither case can keep earlier
+            // context or full panes alive on the same owner.
+            row.ResetDiffContext();
+            row.FullVersions = null;
+            row.IsFullVersionSourceStale = stale;
+            row.IsDiffSourceUnavailable = !stale;
+            if (!stale) ShowInspectorFeedback(UiText.T("无法读取当前项目文件"));
+        }
     }
 
     private void SetDiffFileExpanded(DiffFileGroupViewModel row, bool expanded)
@@ -156,23 +197,31 @@ public sealed partial class MainWindowViewModel
             var previewPath = entry.Status == "D" ? null : scopedPath;
             var versionPath = scopedPath is not null && checkoutRoot is not null
                 ? Path.GetRelativePath(checkoutRoot, scopedPath).Replace(Path.DirectorySeparatorChar, '/') : null;
+            // Both names must lie in this project. The old name is looked up
+            // only in the pinned Git tree, not in today's working directory.
+            var previousVersionPath = entry is { Status: "R", PathIsWorkingDirectoryRelative: false, IsGitLink: false,
+                    PreviousPath: { Length: > 0 } oldPath } && versionPath is not null && checkoutRoot is not null &&
+                !string.Equals(oldPath, entry.RelativePath, StringComparison.Ordinal) &&
+                WorkspaceFilePreviewRoute.Resolve(oldPath, checkoutRoot, [directory]).Kind == WorkspaceFilePreviewKind.File
+                    ? oldPath : null;
             var key = (entry.RelativePath, entry.PathIsWorkingDirectoryRelative);
             var previous = existing.TryGetValue(key, out var matching) && matching.TryDequeue(out var row)
                 ? row
                 : !incomplete && _dormantDiffRows.Remove(key, out var dormant) ? dormant : null;
             if (previous is not null)
             {
+                previous.ResetDiffContext();
                 previous.FullVersions = null;
                 previous.IsFullVersionSourceStale = false;
             }
             var expanded = previous?.IsExpanded ??
                 (_diffDisclosures.TryGetValue(new(scope, entry.RelativePath, entry.PathIsWorkingDirectoryRelative), out var remembered)
                     ? remembered : firstSnapshot && i == 0);
-            desired[i] = previous is not null && Matches(previous, entry, previewPath, checkoutRoot, baselineObject, versionPath)
+            desired[i] = previous is not null && Matches(previous, entry, previewPath, checkoutRoot, baselineObject, versionPath, previousVersionPath)
                 ? previous
                 : new DiffFileGroupViewModel(entry, expanded, previewPath,
                     previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'),
-                    checkoutRoot, baselineObject, versionPath);
+                    checkoutRoot, baselineObject, versionPath, previousVersionPath);
         }
 
         var keep = desired.ToHashSet();
@@ -234,30 +283,12 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    private enum ReviewTier { Source, Test, Generated }
-
-    private static ReviewTier TierOf(DiffFileGroupViewModel row)
-    {
-        // Snapshot output ranks with generated files, even though the hide-tests
-        // filter also treats it as mock data. "src/dist.ts" is not a dist directory.
-        if (row.ChangeKind == ChangedFileKind.Generated || row.RelativePath.EndsWith(".snap", StringComparison.Ordinal))
-            return ReviewTier.Generated;
-        var path = row.RelativePath.AsSpan();
-        int slash;
-        while ((slash = path.IndexOf('/')) >= 0)
-        {
-            if (path[..slash] is "dist" or "build" or "vendor" or "__snapshots__") return ReviewTier.Generated;
-            path = path[(slash + 1)..];
-        }
-        return IsDiffTestFile(row) ? ReviewTier.Test : ReviewTier.Source;
-    }
-
     private void RefreshReviewOrder(HashSet<DiffFileGroupViewModel>? keep = null)
     {
         if (_reviewDiffFiles is null) return;
         // Stable ordering preserves e.g. distinct delete/add entries under the same path.
         IReadOnlyList<DiffFileGroupViewModel> rows = SourceFirstDiff
-            ? InspectorDiffFiles.OrderBy(TierOf).ThenBy(row => row.RelativePath, StringComparer.Ordinal).ToArray()
+            ? DiffSourceOrder.Order(InspectorDiffFiles, static row => row.ReviewEntry, static row => row.ChangeKind)
             : InspectorDiffFiles;
         var ordered = DiffReviewOrder.GroupByDirectory(rows, static row => row.RelativePath);
         MoveDiffRows(_reviewDiffFiles, ordered, keep ?? InspectorDiffFiles.ToHashSet());
@@ -279,12 +310,14 @@ public sealed partial class MainWindowViewModel
     }
 
     private static bool Matches(DiffFileGroupViewModel row, GitFileDiffEntry entry, string? previewPath,
-        string? checkoutRoot, string? baselineObject, string? versionPath)
+        string? checkoutRoot, string? baselineObject, string? versionPath, string? previousVersionPath)
     {
         if (row.Status != entry.Status || row.IsBinary != entry.IsBinary || row.PreviousPath != entry.PreviousPath ||
             row.LineCountsUnavailable != entry.LineCountsUnavailable ||
+            row.ReviewEntry.OmitsDisplayedLines != entry.OmitsDisplayedLines || row.ReviewEntry.IsGitLink != entry.IsGitLink ||
             row.IsNowExecutable != entry.IsNowExecutable || row.BaselineObject != baselineObject ||
             !ProjectWorkspace.PathComparer.Equals(row.FullVersionPath, versionPath) ||
+            !string.Equals(row.FullVersionPreviousPath, previousVersionPath, StringComparison.Ordinal) ||
             !ProjectWorkspace.PathComparer.Equals(row.CheckoutRoot, checkoutRoot) ||
             !ProjectWorkspace.PathComparer.Equals(row.PreviewPath, previewPath) ||
             row.AddedLines != entry.AddedLines ||

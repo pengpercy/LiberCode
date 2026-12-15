@@ -61,6 +61,39 @@ internal static partial class ChatControlChecks
             var raw = vm.InspectorDiffFiles;
             Require(Rows().SequenceEqual([raw[1], raw[2], raw[0]]) && vm.ActiveInspectorFile is null &&
                 engine.GetThread(thread.ThreadId)!.Turns.Count == 0, "equal paths retain each identity without opening files or editing a thread");
+
+            // Frozen diffFileOrder.test.ts:132. A change to b is easier to review before its consumer a.
+            Click(window, toggle!);
+            var consumer = new GitFileDiffEntry("M", "src/a.ts", 1, 0, [new("1", "+", "import { b } from \"./b\";")]);
+            GitFileDiffEntry[] files = [File("pnpm-lock.yaml"), File("src/a.test.ts"), File("src/__tests__/b.ts"),
+                consumer, File("src/b.ts"), File("dist/a.js")];
+            Publish(files);
+            var original = vm.InspectorDiffFiles.ToArray();
+            Require(toggle!.IsChecked == false && Rows().SequenceEqual(original), "default review keeps the supplied order");
+            Click(window, toggle);
+            DiffFileGroupViewModel[] expectedRows = [original[4], original[3], original[2], original[1], original[5], original[0]];
+            Require(toggle.IsChecked == true && Rows().SequenceEqual(expectedRows) && original.SequenceEqual(vm.InspectorDiffFiles),
+                "source-first review must show imported b before a and pair tests: " +
+                string.Join(" | ", Rows().Select(row => row.RelativePath)));
+
+            var test = Panels().Single(p => ReferenceEquals(p.DataContext, original[2])).GetVisualDescendants()
+                .OfType<Button>().Single(b => ReferenceEquals(b.Command, vm.ToggleDiffFileExpandedCommand));
+            Click(window, test);
+            Publish(files.Reverse().ToArray());
+            Require(Rows().SequenceEqual(expectedRows) && original[2].IsExpanded && !original[1].IsExpanded,
+                "changing snapshot order preserves the dependency order, disclosure and test identity");
+            Click(window, toggle);
+            Require(Rows().SequenceEqual(original.Reverse()) && original[2].IsExpanded,
+                "opting out restores the supplied order without touching expansion");
+            Click(window, toggle);
+            Publish([.. files[..3], consumer with { OmitsDisplayedLines = true }, .. files[4..]]);
+            Require(Rows().Select(row => row.RelativePath).SequenceEqual(
+                ["src/a.ts", "src/b.ts", "src/a.test.ts", "src/__tests__/b.ts", "dist/a.js", "pnpm-lock.yaml"]) &&
+                original[2].IsExpanded && vm.ActiveInspectorFile is null && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                "an incomplete replacement drops stale import edges and reorders paired tests without opening a file");
+
+            Console.WriteLine("Source-first: imported b precedes a; tests, opt-out, refresh and omitted-line fallback passed.");
+            static GitFileDiffEntry File(string path) => new("M", path, 0, 0, []);
         }
         finally { window.Close(); }
 

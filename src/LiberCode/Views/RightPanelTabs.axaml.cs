@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+using Avalonia.Media.TextFormatting.Unicode;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Input;
@@ -16,6 +19,33 @@ namespace LiberCode.Views;
 
 public partial class RightPanelTabs : UserControl
 {
+    private void KeepDiffSelection(object? sender, FocusChangingEventArgs args)
+    {
+        // Pointer refresh and inline expansion need not steal the user's native selection.
+        // Keyboard navigation is unaffected; disappearing lines release focus naturally.
+        if (args.NavigationMethod == NavigationMethod.Pointer && ReferenceEquals(sender, args.NewFocusedElement) &&
+            args.OldFocusedElement is SelectableTextBlock { CanCopy: true, DataContext: DiffLine } text &&
+            InspectorDiffScroll.IsVisualAncestorOf(text))
+            args.TryCancel();
+    }
+
+    private async void ExpandDiffContextClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: DiffContextOffer offer, IsEffectivelyEnabled: true } button ||
+            _workspace is not { } owner || button.GetVisualAncestors().OfType<StackPanel>()
+                .FirstOrDefault(parent => parent.Name == "DiffChangeFileRow")?.DataContext is not DiffFileGroupViewModel file)
+            return;
+
+        bool Mounted() => ReferenceEquals(owner, _workspace) && button.IsEffectivelyVisible &&
+            ReferenceEquals(button.DataContext, offer) && this.IsVisualAncestorOf(button) &&
+            TopLevel.GetTopLevel(button) is Window;
+        if (!Mounted() || file.IsReadingFullVersions) return;
+        args.Handled = true;
+        button.IsEnabled = false;
+        try { await owner.ExpandDiffContextAsync(file, offer, Mounted); }
+        finally { button.IsEnabled = true; }
+    }
+
     private MainWindowViewModel? _workspace;
     private bool _fileTreeSearchEscapeHeld;
     private (ToggleButton Toggle, StackPanel Host, MarkdownBody Body)? _gitLabDescription;
@@ -36,10 +66,11 @@ public partial class RightPanelTabs : UserControl
         {
             if (args.Key == Key.Escape) _fileTreeSearchEscapeHeld = false;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        DetachedFromVisualTree += (_, _) => ClearGitLabDescription();
+        DetachedFromVisualTree += (_, _) => { ClearGitLabDescription(); CloseSideModelFlyout(); };
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            CloseSideModelFlyout();
             ClearGitLabDescription();
             CancelInspectorTerminalFocus();
             if (_workspace is not null)
@@ -178,6 +209,11 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainWindowViewModel.SideThread) or nameof(MainWindowViewModel.ActiveThread)
+            or nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen)
+            or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsOverlayOpen)
+            or nameof(MainWindowViewModel.IsModelPickerOpen))
+            CloseSideModelFlyout();
         if (args.PropertyName == nameof(MainWindowViewModel.DeferredDiffPath))
             InspectorDiffScroll.InvalidateArrange();
 
@@ -232,29 +268,48 @@ public partial class RightPanelTabs : UserControl
 
     private void HandleLauncherShortcut(object? sender, KeyEventArgs args)
     {
-        if (_workspace is not { } workspace ||
-            ClassifyLauncherKey(workspace.IsInspectorGuide, args.Key, args.KeyModifiers, args.KeySymbol) is not { } tab)
-            return;
+        if (_workspace is not { IsInspectorGuide: true, IsRightPanelOpen: true, IsOverlayOpen: false,
+                IsSettingsOpen: false, IsModelPickerOpen: false } workspace ||
+            !LauncherRows.IsKeyboardFocusWithin || LauncherShortcut(args) is not { } tab ||
+            !LauncherRows.Children.OfType<Button>().Any(button => button.CommandParameter is string id &&
+                id == tab && button.IsEffectivelyVisible && button.IsEffectivelyEnabled)) return;
         workspace.SelectInspectorTabCommand.Execute(tab);
         args.Handled = true;
     }
 
+    internal static string? LauncherShortcut(KeyEventArgs args)
+    {
+        if (args.Handled || args.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift) ||
+            args.ConsumedModifiers is { } consumed && (consumed & (KeyModifiers.Control | KeyModifiers.Alt)) != 0 ||
+            args.Key != Key.None && args.Key is < Key.A or > Key.Z) return null;
+
+        var symbol = args.KeySymbol;
+        if (!string.IsNullOrEmpty(symbol) && !(symbol.Length == 1 && char.IsAsciiLetter(symbol[0])))
+        {
+            // Unlike general command chords, surface keys never fall back for Latin
+            // layout text, punctuation or dead keys. A mark or a multi-rune Arabic
+            // letter sequence can still represent one physical press.
+            foreach (var rune in symbol.EnumerateRunes())
+            {
+                if (new Codepoint((uint)rune.Value).Script == Script.Latin ||
+                    !Rune.IsLetter(rune) && Rune.GetUnicodeCategory(rune) is not
+                        (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark))
+                    return null;
+            }
+            symbol = args.PhysicalKey.ToString();
+        }
+        return ClassifyLauncherKey(true, args.Key, args.KeyModifiers, symbol);
+    }
+
     internal static string? ClassifyLauncherKey(bool isGuide, Key key, KeyModifiers modifiers, string? symbol)
     {
-        if (!isGuide || modifiers is not (KeyModifiers.None or KeyModifiers.Shift))
-            return null;
-        if (modifiers == KeyModifiers.Shift)
+        if (!isGuide || modifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return null;
+        if (string.IsNullOrEmpty(symbol) && modifiers == KeyModifiers.None) symbol = key.ToString();
+        if (symbol is not [var letter] || !char.IsAsciiLetter(letter)) return null;
+        return char.ToUpperInvariant(letter) switch
         {
-            // Only a shifted ASCII letter qualifies; don't capture punctuation or layout text.
-            if (symbol is not { Length: 1 } || !char.IsAsciiLetterUpper(symbol[0]) ||
-                !string.Equals(key.ToString(), symbol, StringComparison.Ordinal))
-                return null;
-        }
-
-        return key switch
-        {
-            Key.B => "Preview", Key.T => "Terminal", Key.F => "Files", Key.D => "Diff",
-            Key.P => "PR", Key.L => "Linked", Key.G => "GitLab", Key.M => "Devices", Key.S => "Side Thread", _ => null
+            'B' => "Preview", 'T' => "Terminal", 'F' => "Files", 'D' => "Diff", 'P' => "PR",
+            'L' => "Linked", 'G' => "GitLab", 'M' => "Devices", 'S' => "Side Thread", _ => null
         };
     }
 

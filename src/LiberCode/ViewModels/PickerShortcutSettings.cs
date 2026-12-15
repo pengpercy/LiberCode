@@ -62,6 +62,7 @@ public sealed partial class SettingsViewModel
         {
             store.WriteSettings(ModelPickerShortcuts.LocalBindings
                 .Select(binding => ("keybindings:" + binding.Command, binding.Default))
+                .Prepend((PaletteBindingKey, DefaultPaletteBinding))
                 .Prepend((DrawerShortcutKey, "false"))
                 .Prepend((ThreadPanelShortcutKey, "false")));
         }
@@ -77,6 +78,7 @@ public sealed partial class SettingsViewModel
         {
             BindLocalShortcutSwitches(store.ReadSetting, store.WriteSetting);
             ReloadPickerShortcuts();
+            SetPaletteBinding(DefaultPaletteBinding);
             PickerShortcutsChanged?.Invoke();
         }
         catch (DbException)

@@ -542,6 +542,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnNewThreadProjectChanged(ProjectOption? value)
     {
+        if (!ReferenceEquals(value, _newThreadExecutionRoute?.Project)) _newThreadExecutionRoute = null;
         var previous = _restoringNewThreadDraft;
         _restoringNewThreadDraft = true;
         try
@@ -556,7 +557,9 @@ public sealed partial class MainWindowViewModel
         project?.Configuration.IsProviderDisabled(provider.InstanceId) != true &&
         (project is not { IsRemote: true } || provider.Configuration?.RemoteHost == project.Configuration.RemoteHost));
 
-    public IEnumerable<ProviderInstanceInfo> NewThreadProviders => ProvidersForProject(NewThreadProject).Where(HasUsablePickerModels);
+    public IEnumerable<ProviderInstanceInfo> NewThreadProviders => ProvidersForProject(NewThreadProject)
+        .Where(provider => HasUsablePickerModels(provider) &&
+            (_newThreadExecutionRoute is not { } route || ProviderMatchesExecutionRoute(provider, route)));
 
     private void SelectNewThreadProvider()
     {
@@ -577,7 +580,8 @@ public sealed partial class MainWindowViewModel
 
     public bool CanCreateThread => !_creatingThread && NewThreadWorktreeOptions?.WorktreeBlocked != true &&
         NewThreadProject is { } project && NewThreadProvider is { } provider &&
-        !project.Configuration.IsProviderDisabled(provider.InstanceId) && HasUsablePickerModels(provider);
+        !project.Configuration.IsProviderDisabled(provider.InstanceId) && HasUsablePickerModels(provider) &&
+        (_newThreadExecutionRoute is not { } route || (ExecutionRouteIsAvailable(route) && ProviderMatchesExecutionRoute(provider, route)));
     public IEnumerable<ProviderInstanceInfo> SessionProviders => ProvidersForProject(CurrentProject).Where(provider => provider.Models.Count > 0);
     public bool IsOverlayOpen => Overlay != WorkspaceOverlay.None;
     public bool IsAddProjectOpen => Overlay == WorkspaceOverlay.AddProject;
@@ -829,11 +833,12 @@ public sealed partial class MainWindowViewModel
 
     internal Task<bool> SelectSidebarThread(ThreadRow row) => SelectThreadAfterDraftAsync(row.Thread, fromSidebar: true);
 
-    private Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar)
+    private Task<bool> SelectThreadAfterDraftAsync(ThreadRecord? thread, bool fromSidebar, Func<bool>? stillAvailable = null)
     {
         if (thread is null) return Task.FromResult(false);
         return SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == thread.ThreadId, () =>
         {
+            if (stillAvailable is not null && !stillAvailable()) return false;
             SelectThread(thread, fromSidebar, explicitEntry: true);
             RememberLocalStartProject(CurrentProject);
             return true;
@@ -936,6 +941,8 @@ public sealed partial class MainWindowViewModel
             return;
         var project = NewThreadProject;
         var chosen = NewThreadProvider;
+        var executionRoute = _newThreadExecutionRoute;
+        if (executionRoute is not null && !ExecutionRouteIsAvailable(executionRoute)) return;
         var provider = chosen is null ? null : NewThreadProviders.FirstOrDefault(candidate =>
             candidate.InstanceId == chosen.InstanceId && candidate.Driver == chosen.Driver &&
             string.Equals(candidate.Configuration?.RemoteHost ?? "", chosen.Configuration?.RemoteHost ?? "", StringComparison.Ordinal));
@@ -944,7 +951,7 @@ public sealed partial class MainWindowViewModel
         var projectConfiguration = project.Configuration;
         var projectSnapshot = new ProjectOption(project.Id, project.Name, project.Device, project.Location,
             project.CustomIcon, projectConfiguration);
-        FlushNewThreadDraft();
+        if (executionRoute is null) FlushNewThreadDraft();
         if (NewThreadWorktreeOptions?.WorktreeBlocked == true) return;
         var draftText = NewThreadPrompt;
         var draftRevision = _shownNewThreadDraftRevision;
@@ -952,12 +959,32 @@ public sealed partial class MainWindowViewModel
         var context = _newThreadDraftContext;
         var editVersion = _newThreadDraftEditVersion;
         bool IsOriginalContext() => IsNewThreadOpen && context == _newThreadDraftContext && ReferenceEquals(NewThreadProject, project);
+        var options = NewThreadWorktreeOptions;
+        var capturedBranch = NewThreadBranch;
+        var capturedWorkspace = options?.WorkspaceOverride;
+        var capturedBase = options?.BaseBranchOverride;
+        bool IsExactExecutionRoute() => executionRoute is not null && IsOriginalContext() &&
+            editVersion == _newThreadDraftEditVersion && ReferenceEquals(executionRoute, _newThreadExecutionRoute) &&
+            ReferenceEquals(project.Configuration, projectConfiguration) && ExecutionRouteIsAvailable(executionRoute) &&
+            ReferenceEquals(NewThreadWorktreeOptions, options) && NewThreadBranch == capturedBranch &&
+            options?.WorkspaceOverride == capturedWorkspace && options?.BaseBranchOverride == capturedBase &&
+            ReferenceEquals(NewThreadProvider, provider) && NewThreadProviders.Contains(provider) &&
+            ProviderMatchesExecutionRoute(provider, executionRoute) && ChooseNewThreadModel(project, provider) == selection;
 
         _creatingThread = true;
         OnPropertyChanged(nameof(CanCreateThread));
+        OnPropertyChanged(nameof(CanChooseNewThreadExecutionEnvironment));
         try
         {
-            var options = NewThreadWorktreeOptions;
+            if (executionRoute is not null)
+            {
+                if (!IsExactExecutionRoute()) return;
+                if (executionRoute.Host.Length > 0 && options is not null)
+                    await options.LoadAsync(_hostLifetime.Token);
+                if (!IsExactExecutionRoute() || options?.WorktreeBlocked == true) return;
+                FlushNewThreadDraft();
+                draftRevision = _shownNewThreadDraftRevision;
+            }
             var requestedBranch = NewThreadBranch ?? options?.BaseBranchOverride;
             var workspaceOverride = NewThreadBranch is null ? options?.WorkspaceOverride : true;
             var repositories = options?.SelectedRepositories;
@@ -988,20 +1015,32 @@ public sealed partial class MainWindowViewModel
                     .Select(repository => repository.Path).ToArray() ?? [];
                 await VerifyNewThreadBaseBranchAsync(projectSnapshot, requestedBranch, worktreeCandidates);
             }
-            var worktree = await PrepareProjectWorktreeAsync(projectSnapshot, requestedBranch, repositories, workspaceOverride);
+            if (executionRoute is not null && !IsExactExecutionRoute()) return;
+            var worktree = await PrepareProjectWorktreeAsync(projectSnapshot, requestedBranch, repositories, workspaceOverride,
+                executionRoute is null ? null : IsExactExecutionRoute);
+            if (executionRoute is not null && !IsExactExecutionRoute())
+            {
+                // Prepare owns and records any already-admitted managed worktree.
+                // Leave it visible in managed worktrees rather than deleting it
+                // on behalf of a different editor or probing a stale destination.
+                if (worktree is not null)
+                    System.Diagnostics.Trace.TraceWarning("A managed worktree was created; the new conversation was not opened because its execution route changed.");
+                return;
+            }
             string? branch = null;
             if (worktree is not null)
                 branch = worktree.Branch;
-            else if (PersistentEngine is not null && project.Location.Length > 0)
+            else if (PersistentEngine is not null && projectSnapshot.Location.Length > 0)
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(12));
                 branch = await new GitWorkspaceService(ProviderSetup.ProjectMachineFor(projectConfiguration.RemoteHost))
-                    .GetCurrentBranchAsync(project.Location, timeout.Token);
+                    .GetCurrentBranchAsync(projectSnapshot.Location, timeout.Token);
             }
 
             if (!Projects.Contains(project) || project.IsArchived ||
-                !string.Equals(project.Configuration.RemoteHost, projectConfiguration.RemoteHost, StringComparison.Ordinal)) return;
+                !string.Equals(project.Configuration.RemoteHost, projectConfiguration.RemoteHost, StringComparison.Ordinal) ||
+                (executionRoute is not null && !IsExactExecutionRoute())) return;
             var created = _engine.CreateThread(project.Id, project.Name, title, selection, DefaultRuntimeMode);
             if (PersistentEngine is not null)
                 _threadUiStates[created.ThreadId] = new ThreadUiState(false, false, false, null, true, null, branch, worktree?.ProjectPath);
@@ -1041,6 +1080,7 @@ public sealed partial class MainWindowViewModel
         {
             _creatingThread = false;
             OnPropertyChanged(nameof(CanCreateThread));
+            OnPropertyChanged(nameof(CanChooseNewThreadExecutionEnvironment));
         }
     }
 

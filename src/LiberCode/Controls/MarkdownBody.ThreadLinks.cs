@@ -23,17 +23,23 @@ public sealed partial class MarkdownBody
         end = start;
         NativeThreadLink? link;
         string? written = null;
-        if (text[start] == '[' && TranscriptMarkdown.TryReadInlineLink(text, start, out var parsed) &&
-            NativeThreadLinks.Parse(parsed.Destination) is { } destination)
+        if (text[start] == '[' && TranscriptMarkdown.TryReadInlineLink(text, start, out var parsed))
         {
-            link = destination;
+            var hosted = parsed.Destination.StartsWith(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal);
+            link = hosted ? NativeThreadLinks.ParseHosted(parsed.Destination) : NativeThreadLinks.Parse(parsed.Destination);
+            if (link is null && !hosted) return false;
             written = parsed.Label;
             end = parsed.End;
         }
-        else if (!NativeThreadLinks.TryReadAutolink(text, start, out link, out end))
+        else if (!NativeThreadLinks.TryReadHostedUrl(text, start, out link, out end) &&
+                 !NativeThreadLinks.TryReadAutolink(text, start, out link, out end))
             return false;
 
-        if (link is null) return false;
+        if (link is null)
+        {
+            inline = new Run(written ?? text[start..end]);
+            return true;
+        }
         var codeOrUnverified = firstLine < 0 || literalLines is null ||
             written is not null && (written.Contains('<') || HasUnmatchedCodeMarker(written));
         if (!codeOrUnverified)
@@ -90,7 +96,8 @@ public sealed partial class MarkdownBody
         };
         AutomationProperties.SetName(button, fallback);
         var owner = Turn;
-        MainWindowViewModel? Workspace() => this.FindAncestorOfType<MessagesTimeline>()?.DataContext as MainWindowViewModel;
+        MainWindowViewModel? Workspace() => ReferenceEquals(Turn, owner)
+            ? this.FindAncestorOfType<MessagesTimeline>()?.DataContext as MainWindowViewModel : null;
         var surface = new Panel { Children = { unavailable, button } };
         surface.AttachedToVisualTree += (_, _) =>
         {
@@ -114,7 +121,7 @@ public sealed partial class MarkdownBody
         copy.Click += async (_, _) =>
         {
             if (owner is not null && Workspace()?.ResolveNativeThreadLink(owner, destination) is { } thread &&
-                NativeThreadLinks.FormatLocal(thread.ThreadId, thread.Title) is { } serialized &&
+                NativeThreadLinks.FormatResolved(destination, thread.ThreadId, thread.Title) is { } serialized &&
                 TopLevel.GetTopLevel(button)?.Clipboard is { } clipboard)
             {
                 try { await clipboard.SetTextAsync(serialized); }

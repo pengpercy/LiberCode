@@ -16,14 +16,7 @@ internal static partial class ChatControlChecks
         if (!OperatingSystem.IsLinux()) return;
         var fixture = Directory.CreateTempSubdirectory("libercode-terminal-control-bytes-");
         using var tab = new TerminalTab("control-byte-fixture", "Disposable bytes", "");
-        var start = new ProcessStartInfo("/usr/bin/python3") { WorkingDirectory = fixture.FullName };
-        start.ArgumentList.Add("-I");
-        start.ArgumentList.Add("-u");
-        start.ArgumentList.Add("-c");
-        start.ArgumentList.Add("import sys\nwhile chunk := sys.stdin.buffer.read(1):\n print('BYTE=' + str(chunk[0]), end=chr(13) + chr(10), flush=True)");
-        using var session = new InteractivePtySession(tab.Id, fixture.FullName, start, buffer: tab.ScreenBuffer);
-        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-        typeof(TerminalTab).GetField("_ptySession", hidden)!.SetValue(tab, Task.FromResult(session));
+        using var session = AttachControlByteReader(tab, fixture);
         var canvas = new TerminalCanvas { Session = tab };
         var window = new Window { Width = 620, Height = 420, Content = canvas };
         window.Show();
@@ -59,13 +52,29 @@ internal static partial class ChatControlChecks
             window.KeyRelease(key, modifiers, physical, text);
         }
 
-        bool ReadByte(int row, int value)
-        {
-            var stopwatch = Stopwatch.StartNew();
-            var expected = "BYTE=" + value;
-            bool Present() => tab.ScreenBuffer.ExtractText(row, 0, row, 35, 0).Trim() == expected;
-            while (!Present() && stopwatch.Elapsed < TimeSpan.FromSeconds(2)) Pump(10);
-            return Present();
-        }
+        bool ReadByte(int row, int value) => ReadControlByte(tab, row, value);
+    }
+
+    private static InteractivePtySession AttachControlByteReader(TerminalTab tab, DirectoryInfo fixture)
+    {
+        var start = new ProcessStartInfo("/usr/bin/python3") { WorkingDirectory = fixture.FullName };
+        start.Environment.Clear();
+        start.ArgumentList.Add("-I");
+        start.ArgumentList.Add("-u");
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add("import sys\nwhile chunk := sys.stdin.buffer.read(1):\n print('BYTE=' + str(chunk[0]), end=chr(13) + chr(10), flush=True)");
+        var session = new InteractivePtySession(tab.Id, fixture.FullName, start, buffer: tab.ScreenBuffer);
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(TerminalTab).GetField("_ptySession", hidden)!.SetValue(tab, Task.FromResult(session));
+        return session;
+    }
+
+    private static bool ReadControlByte(TerminalTab tab, int row, int value)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        var expected = "BYTE=" + value;
+        bool Present() => tab.ScreenBuffer.ExtractText(row, 0, row, 35, 0).Trim() == expected;
+        while (!Present() && stopwatch.Elapsed < TimeSpan.FromSeconds(2)) Pump(10);
+        return Present();
     }
 }

@@ -30,6 +30,9 @@ public sealed partial class ComposerSuggestion(string label, string detail, stri
     public string DisplayDetail => UiText.T(Detail);
     [ObservableProperty] private bool _isSelected;
     internal string? SelectedFilePath { get; init; }
+    internal (ProviderInstanceInfo Provider, ModelDescriptor Model)? ModelMention { get; init; }
+    internal (ProjectOption Owner, ComposerProjectItem Item)? ProjectMention { get; init; }
+    internal bool IsReferenceSuggestion => ModelMention is not null || ProjectMention is not null;
     internal ProviderComposerAction? SelectedSkill { get; init; }
 }
 
@@ -86,7 +89,10 @@ public sealed partial class MainWindowViewModel
         }
 
         public bool Matches(string directory, string host, ProjectOption? project) =>
-            Host == host && Directory == directory && Expires > DateTimeOffset.UtcNow &&
+            Expires > DateTimeOffset.UtcNow && MatchesScope(directory, host, project);
+
+        public bool MatchesScope(string directory, string host, ProjectOption? project) =>
+            Host == host && Directory == directory &&
             (host.Length > 0 || ReferenceEquals(Owner, project) &&
                 Folders.AsSpan().SequenceEqual(Tracked(project)));
     }
@@ -227,7 +233,8 @@ public sealed partial class MainWindowViewModel
             {
                 '/' => FilterSlashSuggestions(candidates, trigger),
                 '$' => FilterSkillSuggestions(candidates, trigger.Query),
-                '@' when _localPathLookup is not null => candidates.ToArray(),
+                '@' when _localPathLookup is not null =>
+                    [.. LocalModelMentions(trigger.Query), .. LocalProjectMentions(trigger.Query), .. candidates],
                 _ => FilterSuggestions(candidates, trigger.Query.Replace('\\', '/'))
             });
             ComposerSuggestionStatus = UiText.T(trigger.Prefix switch
@@ -249,6 +256,53 @@ public sealed partial class MainWindowViewModel
             if (_suggestionRequest == lookup) _suggestionRequest = null;
             lookup.Dispose();
         }
+    }
+
+    // Use only the session's already loaded, visible catalogue. A mention is
+    // inert prompt text, never permission to start a probe or change models.
+    private IEnumerable<(ProviderInstanceInfo Provider, ModelDescriptor Model)> MentionableModels()
+    {
+        foreach (var provider in SessionProviders)
+        {
+            var id = provider.InstanceId;
+            if (!provider.IsAvailable || provider.Configuration?.RemoteHost is { Length: > 0 } ||
+                id.Length is 0 or > 128 || !char.IsAsciiLetter(id[0]) ||
+                id.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')) ||
+                !HasUsablePickerModels(provider)) continue;
+            foreach (var model in OrderedPickerModels(provider))
+            {
+                // Restrict generated tokens to the grammar the native chat
+                // renderer can resolve. Never insert free-form provider text.
+                if (model.IsLegacy || !ComposerModelReference.CanFormat(id, model.Id)) continue;
+                yield return (provider, model);
+            }
+        }
+    }
+
+    private IEnumerable<ComposerSuggestion> LocalModelMentions(string query)
+    {
+        var candidates = MentionableModels().DistinctBy(row => (row.Provider.InstanceId, row.Model.Id));
+        foreach (var row in ModelPickerSearch.RankMentions(candidates, query, row => new(
+            PickerDisplayName(row.Provider, row.Model), ModelPickerSearch.DriverId(row.Provider.Driver),
+            row.Provider.DisplayName, ShortName: row.Model.ShortName, SubProvider: row.Model.SubProvider)))
+        {
+            var detail = row.Model.SubProvider is { Length: > 0 } sub
+                ? $"{sub} · {row.Provider.DisplayName}" : row.Provider.DisplayName;
+            yield return new(PickerDisplayName(row.Provider, row.Model), detail,
+                ComposerModelReference.Format(row.Provider.InstanceId, row.Model.Id)!, "BotIcon") { ModelMention = row };
+        }
+    }
+
+    private IEnumerable<(ProjectOption Owner, ComposerProjectItem Item)> MatchingProjectFolders(string query) =>
+        ThreadSearchQuery.MatchComposerProjects(Projects, ReadOnlyDevicePairing.LocalEnvironmentId, query,
+            project => new(project.Id, project.IsRemote || !Path.IsPathFullyQualified(project.Location)
+                    ? null : ReadOnlyDevicePairing.LocalEnvironmentId,
+                project.Name, project.Location, project.IsArchived, project.Id == ScratchProjectId));
+
+    private IEnumerable<ComposerSuggestion> LocalProjectMentions(string query)
+    {
+        foreach (var row in MatchingProjectFolders(query))
+            yield return new(row.Item.Label, row.Item.Description, row.Item.Markdown, "FolderIcon") { ProjectMention = row };
     }
 
     private IEnumerable<ComposerSuggestion> LocalComposerCommands(ComposerTrigger trigger)
@@ -446,12 +500,17 @@ public sealed partial class MainWindowViewModel
     }
 
     private bool OwnsPathLookup(LocalPathLookup scope, ComposerTrigger trigger) =>
+        _composerFiles is { } files && files.Expires > DateTimeOffset.UtcNow && OwnsLocalMenu(scope, trigger);
+
+    // File rows expire with the inventory. Inert model and project references need the
+    // same live menu and checkout, but are not derived from file contents.
+    private bool OwnsLocalMenu(LocalPathLookup scope, ComposerTrigger trigger) =>
         !scope.Search.IsPending && scope.Search.SearchedQuery == trigger.Query.Trim() &&
         _suggestionText == ComposerText && trigger == _composerTrigger &&
         _composerDraftVisit == scope.Visit && ComposerContextId == scope.Context &&
         ReferenceEquals(scope.Project, CurrentProject) && !scope.Project.IsRemote && !scope.Project.IsArchived &&
         _composerFiles is { } cache && ReferenceEquals(cache.Result, scope.Inventory) &&
-        cache.Matches(scope.Search.SearchedTarget.Cwd, "", scope.Project) &&
+        cache.MatchesScope(scope.Search.SearchedTarget.Cwd, "", scope.Project) &&
         scope.Search.SearchedTarget.Cwd == ComposerDirectory(ActiveThread);
 
     private void CancelSuggestionLookup()
@@ -462,9 +521,29 @@ public sealed partial class MainWindowViewModel
         lookup?.Cancel();
     }
 
+    internal (int Start, int End)? ReferenceSuggestionRange(ComposerSuggestion item, string? text, int caret)
+    {
+        if (!IsComposerMenuOpen || text != ComposerText ||
+            _composerTrigger is not { Prefix: '@' } trigger || trigger.End != caret ||
+            _localPathLookup is not { } scope || !OwnsLocalMenu(scope, trigger) ||
+            !ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item))) return null;
+        var current = item.ModelMention is { } mention
+            ? MentionableModels().Any(row => ReferenceEquals(row.Provider, mention.Provider) &&
+                ReferenceEquals(row.Model, mention.Model))
+            : item.ProjectMention is { } project && MatchingProjectFolders(trigger.Query).Any(row =>
+                ReferenceEquals(row.Owner, project.Owner) && row.Item == project.Item);
+        if (!current) return null;
+
+        // Consume at most one ASCII space; preserve tabs, newlines and later text.
+        var end = trigger.End;
+        if (end < ComposerText.Length && ComposerText[end] == ' ') end++;
+        return (long)ComposerText.Length - (end - trigger.Start) + item.InsertText.Length + 1 <=
+            ComposerSubmissionValidator.ProviderTurnLimit ? (trigger.Start, end) : null;
+    }
+
     internal int ApplyComposerSuggestion(ComposerSuggestion item)
     {
-        if (!IsComposerMenuOpen || _composerTrigger is not { } trigger || _suggestionText != ComposerText)
+        if (item.IsReferenceSuggestion || !IsComposerMenuOpen || _composerTrigger is not { } trigger || _suggestionText != ComposerText)
             return _composerCaret;
         if (trigger.Prefix == '#') return ApplyComposerPullRequestSuggestion(item, trigger);
         if (!ComposerSuggestions.Any(candidate => ReferenceEquals(candidate, item)))

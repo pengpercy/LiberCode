@@ -1,4 +1,6 @@
+using System.Data.Common;
 using System.Security.Cryptography;
+using LiberCode.Core.Persistence;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Composer;
 
@@ -19,10 +21,99 @@ public sealed partial class MainWindowViewModel
     private ComposerMediaCapture _mediaCapture = ComposerMediaCapture.CreateLocal();
     private ComposerMediaSession? _composerMedia;
     private bool _transcribingVoice;
-    private (string Context, long Visit, RetainedComposerAudio Audio)? _pendingVoiceRetry;
+    internal sealed record ComposerVoiceAnchor(string Context, long Visit, long TextRevision, int Position);
+
+    private ComposerVoiceAnchor? _offeredVoiceAnchor;
+    private long _composerVoiceTextRevision;
+    private sealed record VoiceSavedDraft(SqliteOrchestrationEngine Store, string Id, ComposerDraftWriteGuard? Thread,
+        string? ProjectRevision = null, ComposerQueueAttachment[]? ProjectFiles = null);
+    private (ComposerVoiceAnchor Anchor, RetainedComposerAudio Audio, string Language, VoiceSavedDraft? Saved)? _pendingVoiceRetry;
+
+    internal ComposerVoiceAnchor? OfferComposerVoiceCaret(int position)
+    {
+        if (IsComposerMediaActive || ComposerContextId is not { Length: > 0 } context ||
+            (uint)position > (uint)ComposerText.Length) return null;
+        return _offeredVoiceAnchor = new(context, _composerDraftVisit, _composerVoiceTextRevision, position);
+    }
+
+    internal void ReleaseComposerVoiceCaret(ComposerVoiceAnchor? offered)
+    {
+        if (ReferenceEquals(_offeredVoiceAnchor, offered)) _offeredVoiceAnchor = null;
+    }
+
+    private bool OwnsVoiceAnchor(ComposerVoiceAnchor anchor) =>
+        anchor.Context == ComposerContextId && anchor.Visit == _composerDraftVisit &&
+        anchor.TextRevision == _composerVoiceTextRevision;
+
+    private bool TryCaptureVoiceSavedDraft(ComposerVoiceAnchor anchor, out VoiceSavedDraft? saved)
+    {
+        saved = null;
+        if (PersistentEngine is not { } store) return true;
+        // Capture the baseline now, not when an asynchronous transcript lands.
+        // Save only the existing local edits pending for this exact visit.
+        FlushComposerTextDraft();
+        if (!OwnsVoiceAnchor(anchor)) return false;
+        try
+        {
+            if (ActiveThread is { } thread)
+            {
+                var current = store.ReadComposerDraftWriteGuard(thread.ThreadId);
+                if ((current.Body ?? "") != ComposerText) return false;
+                saved = new(store, thread.ThreadId, current);
+                return true;
+            }
+            if (DraftProject is not { IsArchived: false } project) return false;
+            var currentProject = store.ReadProjectComposerDraft(project.Id);
+            var revision = _projectComposerDraftRevisions.GetValueOrDefault(project.Id);
+            if (currentProject?.Revision != revision || (currentProject?.Body ?? "") != ComposerText ||
+                currentProject?.Attachments.Any(file => file.Hash.Length != 64) == true) return false;
+            saved = new(store, project.Id, null, revision, currentProject?.Attachments.ToArray() ?? []);
+            return true;
+        }
+        catch (DbException) { return false; }
+    }
+
+    private bool CommitVoiceTranscript(ComposerVoiceAnchor anchor, VoiceSavedDraft? saved, string text)
+    {
+        if (!OwnsVoiceAnchor(anchor)) return false;
+        if (saved is null)
+        {
+            ComposerText = text;
+            return true;
+        }
+        if (!ReferenceEquals(saved.Store, PersistentEngine) || _pendingComposerTextDraft is not null) return false;
+        try
+        {
+            if (saved.Thread is { } exact)
+            {
+                if (ActiveThread?.ThreadId != saved.Id ||
+                    !saved.Store.TryReplaceComposerDraftBody(saved.Id, exact, text)) return false;
+                _composerTextDraftRetries.Remove(saved.Id);
+            }
+            else
+            {
+                if (ActiveThread is not null || DraftProject is not { IsArchived: false } project ||
+                    project.Id != saved.Id || _projectComposerDraftRevisions.GetValueOrDefault(project.Id) != saved.ProjectRevision)
+                    return false;
+                var revision = saved.Store.WriteProjectComposerDraft(project.Id, text, saved.ProjectRevision, saved.ProjectFiles);
+                if (revision is null) return false;
+                RememberProjectComposerRevision(project.Id, revision);
+            }
+        }
+        catch (DbException) { return false; }
+        // This published transcript is an edit, not a draft restoration. Do
+        // not let a delayed sidebar park navigate away after this edit lands.
+        _pendingSidebarPark = null;
+        SetComposerDraftFields(text, ReplyDraft, persist: false);
+        if (saved.Thread is null) RefreshSidebarProjectDraftRows();
+        return true;
+    }
+
+    private void ReportChangedVoiceDraft() =>
+        AttachmentFeedback = UiText.T("草稿在听写期间已更改，转录未插入。请重新录音。");
 
     private bool HasOwnedVoiceRetry => _pendingVoiceRetry is { } pending &&
-        pending.Context == ComposerContextId && pending.Visit == _composerDraftVisit;
+        pending.Anchor.Context == ComposerContextId && pending.Anchor.Visit == _composerDraftVisit;
 
     private void ClearVoiceRetry()
     {
@@ -34,6 +125,7 @@ public sealed partial class MainWindowViewModel
 
     private void InvalidateComposerVoice()
     {
+        _offeredVoiceAnchor = null;
         ClearVoiceRetry();
         if (_composerMedia is not { Voice: true } active || active.Stop.IsCancellationRequested) return;
         active.Stop.Cancel();
@@ -121,16 +213,33 @@ public sealed partial class MainWindowViewModel
             }
             return;
         }
+        var offered = _offeredVoiceAnchor;
+        _offeredVoiceAnchor = null;
         if (!_mediaCapture.VoiceAvailable)
         {
             AttachmentFeedback = UiText.T(VoiceUnavailableMessage);
             return;
         }
         if (_pendingVoiceRetry is not null && !HasOwnedVoiceRetry) ClearVoiceRetry();
-        var retrying = HasOwnedVoiceRetry;
-        var language = Settings.ReadComposerPreferences().VoiceLanguage;
-        if (IsAttachmentImporting || BeginComposerMedia(voice: true, retrying) is not { } active) return;
-        var pending = _pendingVoiceRetry?.Audio;
+        var retry = _pendingVoiceRetry;
+        if (ComposerContextId is not { Length: > 0 } context) return;
+        var anchor = retry?.Anchor ?? offered ??
+            new ComposerVoiceAnchor(context, _composerDraftVisit, _composerVoiceTextRevision, ComposerText.Length);
+        if (!OwnsVoiceAnchor(anchor))
+        {
+            ClearVoiceRetry();
+            ReportChangedVoiceDraft();
+            return;
+        }
+        var saved = retry?.Saved;
+        if (retry is null && !TryCaptureVoiceSavedDraft(anchor, out saved))
+        {
+            ReportChangedVoiceDraft();
+            return;
+        }
+        var language = retry?.Language ?? Settings.ReadComposerPreferences().VoiceLanguage;
+        if (IsAttachmentImporting || BeginComposerMedia(voice: true, retrying: retry is not null) is not { } active) return;
+        var pending = retry?.Audio;
         _pendingVoiceRetry = null;
         ComposerVoiceResult? result = null;
         try
@@ -140,14 +249,21 @@ public sealed partial class MainWindowViewModel
                 ? media.RetryTranscriptionAsync(pending, active.Stop.Token)
                 : media.RecordAndTranscribeAsync(language, active.Finish.Token, active.Stop.Token));
             if (!OwnsMediaDraft(active)) return;
+            if (!OwnsVoiceAnchor(anchor))
+            {
+                ReportChangedVoiceDraft();
+                return;
+            }
             if (result is { Status: ComposerMediaStatus.Ready, Text: { Length: > 0 } transcript })
             {
-                ComposerText = ComposerTranscriptSpacing.Append(ComposerText, transcript);
+                if (!ComposerTranscriptSpacing.TryInsert(ComposerText, anchor.Position, transcript, language, out var text) ||
+                    !CommitVoiceTranscript(anchor, saved, text))
+                    ReportChangedVoiceDraft();
                 return;
             }
             if (result.Retry is { } sameCapture)
             {
-                _pendingVoiceRetry = (active.Context, active.Visit, sameCapture);
+                _pendingVoiceRetry = (anchor, sameCapture, language, saved);
                 result = result with { Retry = null };
             }
             ReportMediaStatus(result.Status, voice: true);

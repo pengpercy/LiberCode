@@ -6,12 +6,15 @@ namespace LiberCode.Core.Orchestration;
 
 public sealed record NativeThreadLink(string? Environment, string ThreadId)
 {
+    internal string? HostedHref { get; init; }
+    public bool Hosted => HostedHref is not null;
     public bool IsLocal => Environment is null or "local";
 }
 
 /// <summary>Native transcript tokens only; no URI launcher, network, or record lookup.</summary>
 public static class NativeThreadLinks
 {
+    public const string HostedPrefix = "https://app.t3.codes/threads/";
     private const string V1 = "t3-thread://v1/";
     private const string V2 = "t3-thread://v2/";
     private const int MaxId = 512;
@@ -33,9 +36,60 @@ public static class NativeThreadLinks
         return ValidId(environment) && ValidId(thread) ? new(environment, thread) : null;
     }
 
+    // Parse the author's spelling, not a URI normalized by the web launcher.
+    // Only hosted links escape the IDs themselves. Never decode that result again.
+    public static NativeThreadLink? ParseHosted(string? href)
+    {
+        if (href is null || href.Length > HostedPrefix.Length + 2 * MaxId + 1 ||
+            !href.StartsWith(HostedPrefix, StringComparison.Ordinal)) return null;
+        var separator = href.IndexOf('/', HostedPrefix.Length);
+        if (separator < 0 || HostedId(href[HostedPrefix.Length..separator]) is not { } environment ||
+            HostedId(href[(separator + 1)..]) is not { } thread) return null;
+        return new NativeThreadLink(environment, thread) { HostedHref = href };
+    }
+
+    private static string? HostedId(string segment)
+    {
+        if (segment.Length is 0 or > MaxId || segment[0] == '.' || segment[^1] == '.' ||
+            segment.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '%' or '-' or '.'))) return null;
+        var id = segment.Contains('%') ? DecodeId(segment) : segment;
+        return id is not (null or "." or "..") && ValidId(id) && id.AsSpan().IndexOfAny('/', '?', '#') < 0
+            ? id : null;
+    }
+
+    // A matched but malformed route is reserved as plain text, not a second
+    // chance for the browser. Reuse the web tokenizer's left/right boundaries
+    // so unrelated URLs (including redirects) are never parsed from the middle.
+    public static bool TryReadHostedUrl(string text, int start, out NativeThreadLink? link, out int end)
+    {
+        end = start;
+        link = null;
+        if ((uint)start >= (uint)text.Length) return false;
+        var angle = text[start] == '<';
+        var offset = angle ? start + 1 : start;
+        if (!text.AsSpan(offset).StartsWith(HostedPrefix, StringComparison.Ordinal) ||
+            !ChatWebUrls.TryReadBare(text, offset, out var urlEnd, out _)) return false;
+        if (angle)
+        {
+            if (urlEnd >= text.Length || text[urlEnd] != '>') return false;
+            end = urlEnd + 1;
+            if (IsEscaped(text, start)) return true;
+        }
+        else
+        {
+            end = urlEnd;
+            // Do not strip a dangling query as punctuation or match the inside
+            // of a malformed angle link when scanning resumes one character later.
+            if (start > 0 && text[start - 1] == '<' || end < text.Length && text[end] == '?') return true;
+        }
+        link = ParseHosted(text[offset..urlEnd]);
+        return true;
+    }
+
     public static IReadOnlyList<string> LocalCandidates(NativeThreadLink link)
     {
         if (!link.IsLocal || !ValidId(link.ThreadId)) return [];
+        if (link.Hosted) return [link.ThreadId];
         var decoded = DecodeId(link.ThreadId);
         return decoded is not null && decoded != link.ThreadId && ValidId(decoded)
             ? [link.ThreadId, decoded] : [link.ThreadId];
@@ -44,7 +98,19 @@ public static class NativeThreadLinks
     public static string? FormatLocal(string id, string? title = null)
     {
         if (!ValidId(id)) return null;
-        var href = V2 + "local/" + id;
+        return FormatLabel(V2 + "local/" + id, title);
+    }
+
+    // Converting a hosted ID into v2 would activate the custom scheme's
+    // secondary percent-decoding fallback if its literal thread disappeared.
+    public static string? FormatResolved(NativeThreadLink link, string id, string? title)
+    {
+        if (link.HostedHref is not { } href) return FormatLocal(id, title);
+        return link.IsLocal && id == link.ThreadId && ParseHosted(href) == link ? FormatLabel(href, title) : null;
+    }
+
+    private static string FormatLabel(string href, string? title)
+    {
         if (string.IsNullOrWhiteSpace(title)) return "<" + href + ">";
         var label = new StringBuilder();
         foreach (var character in SafeTitle(title))

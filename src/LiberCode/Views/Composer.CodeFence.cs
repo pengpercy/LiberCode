@@ -106,10 +106,10 @@ public partial class Composer
 
     private bool TryWrapInlineEmphasis(TextInputEventArgs input)
     {
-        if (input.Handled || input.Text != "*" || !MessageInput.IsKeyboardFocusWithin || ImeOwnsEditorKey(Key.None) ||
+        if (input.Handled || input.Text is not ("*" or "`") || !MessageInput.IsKeyboardFocusWithin || ImeOwnsEditorKey(Key.None) ||
             !CanApplyStructuredEdit() || MessageInput.Text is not { } text ||
-            text.Length > ComposerSubmissionValidator.ProviderTurnLimit - 2 ||
-            MarkdownInlineEmphasis.WrapSelection(text, MessageInput.SelectionStart, MessageInput.SelectionEnd) is not { } edit)
+            MarkdownInlineEmphasis.WrapTypedSelection(text, MessageInput.SelectionStart, MessageInput.SelectionEnd,
+                input.Text[0]) is not { } edit)
             return false;
         ApplyMarkdownEdit(edit.Start, edit.End, edit.Replacement, edit.ContentStart, edit.ContentEnd);
         return true;

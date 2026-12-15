@@ -13,6 +13,9 @@ public sealed class ToolActivityProjection
     public int? CompletedIndex(string? correlationId) =>
         correlationId is not null && _keyed.TryGetValue(correlationId, out var row) && row.Completed ? row.Index : null;
 
+    public int? RunningIndex(string? correlationId) =>
+        correlationId is not null && _keyed.TryGetValue(correlationId, out var row) && !row.Completed ? row.Index : null;
+
     /// <summary>Classifies display rows from typed metadata only; names are never execution authority.</summary>
     public static ActivityKind Classify(string? name, string? kind = null)
     {

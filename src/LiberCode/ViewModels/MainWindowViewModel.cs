@@ -24,9 +24,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     private readonly Dictionary<string, ChatTurnViewModel> _turnModels = [];
 
     public string ShortcutModifier => OperatingSystem.IsMacOS() ? "⌘" : "Ctrl+";
-    public string SearchShortcut => ShortcutModifier + "K";
-    public string CommandPaletteShortcutHint => UiText.T("命令面板") + " · " +
-        (OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P");
+    public string SearchShortcut => Settings.PaletteUsesSearchShortcut ? "" : ShortcutModifier + "K";
+    public string CommandPaletteShortcutHint => UiText.T("命令面板") +
+        (Settings.PaletteShortcutText == "off" ? "" : " · " +
+            (Settings.HasCustomPaletteShortcut ? Settings.PaletteShortcutText.Replace("mod+", ShortcutModifier, StringComparison.Ordinal) :
+                OperatingSystem.IsMacOS() ? "⌘⇧P" : "Ctrl+Shift+P"));
     internal event Action? CommandPaletteRequested;
 
     [RelayCommand]
@@ -207,6 +209,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 (key, mode) => sqlite.WriteSetting(key, mode ?? ""));
             Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting, sqlite);
             Settings.PickerShortcutsChanged += RefreshPicker;
+            Settings.BindPaletteShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(SettingsViewModel.PaletteShortcutText)) return;
+                OnPropertyChanged(nameof(SearchShortcut));
+                OnPropertyChanged(nameof(CommandPaletteShortcutHint));
+            };
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));
             var preferences = Settings.CurrentPages

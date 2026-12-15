@@ -29,7 +29,7 @@ internal static partial class ChatControlChecks
             Pump(300);
             var clock = (DispatcherTimer)typeof(ThreadAgeTextBlock)
                 .GetField("Clock", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
-            Require(vm.RecentThreads.Count == 2 && clock.IsEnabled, "two ordinary rows share the attached sidebar clock");
+            Require(vm.RecentThreads.Count == 2 && vm.VisibleRecentThreads.Count == 2 && clock.IsEnabled, "two ordinary rows share the attached sidebar clock");
 
             // Do not let an unrelated wall-clock minute tick satisfy the assertion.
             var left = 60_000 - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 60_000;
@@ -62,7 +62,7 @@ internal static partial class ChatControlChecks
             Require(!clock.IsEnabled, "hidden binding updates cannot restart the clock");
             sidebar.IsVisible = true;
             Pump(120);
-            Require(clock.IsEnabled && Age(0).Text == "<1m" && Age(1).Text == vm.RecentThreads[1].Status,
+            Require(clock.IsEnabled && Age(0).Text == "<1m" && Age(1).Text == vm.VisibleRecentThreads[1].Status,
                 "reopening uses the latest timestamp and the other row's unmodified fallback");
             sidebar.DataContext = null;
             Pump(100);
@@ -83,9 +83,14 @@ internal static partial class ChatControlChecks
             {
                 var row = vm.RecentThreads[index];
                 vm.RecentThreads[index] = row with { Thread = row.Thread with { LastActivityAt = at } };
+                // The sidebar binds the awake shelf, not the source collection.
+                typeof(MainWindowViewModel).GetMethod("RefreshShelves", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(vm, [false]);
+                Require(ReferenceEquals(vm.VisibleRecentThreads[index], vm.RecentThreads[index]),
+                    "the projected row owns the stamped thread");
             }
             ThreadAgeTextBlock Age(int index) => sidebar.GetVisualDescendants().OfType<ThreadAgeTextBlock>()
-                .Single(label => label.IsEffectivelyVisible && ReferenceEquals(label.DataContext, vm.RecentThreads[index]) &&
+                .Single(label => label.IsEffectivelyVisible && ReferenceEquals(label.DataContext, vm.VisibleRecentThreads[index]) &&
                     label.Timestamp == vm.RecentThreads[index].Thread.LastActivityAt);
 
             static void DriveClock()

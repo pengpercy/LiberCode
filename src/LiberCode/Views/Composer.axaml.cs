@@ -17,7 +17,7 @@ public partial class Composer : UserControl
 {
     private bool _editorSyncPosted;
     private bool _enterHeld;
-    private bool _resumeEnterHeld;
+    private bool _suppressEnterRepeat;
     private bool _focusEffortOnOpen;
 
     public Composer()
@@ -26,6 +26,7 @@ public partial class Composer : UserControl
         ObserveDraftUndoScope();
         ObserveNativeStashPopup();
         ObserveComposerTyping();
+        ObserveClosingFence();
         ObserveDictationCaret();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();
@@ -33,11 +34,11 @@ public partial class Composer : UserControl
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         MessageInput.AddHandler(KeyUpEvent, (_, args) =>
         {
-            if (args.Key == Key.Enter) _enterHeld = _resumeEnterHeld = false;
+            if (args.Key == Key.Enter) _enterHeld = _suppressEnterRepeat = false;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         MessageInput.LostFocus += (_, _) =>
         {
-            _enterHeld = _resumeEnterHeld = false;
+            _enterHeld = _suppressEnterRepeat = false;
             (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
         };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
@@ -260,9 +261,11 @@ public partial class Composer : UserControl
 
     private void HandleEditorEnter(MainWindowViewModel workspace, KeyEventArgs args, bool imeOwnsKey)
     {
+        var typedFence = _typedFence;
+        _typedFence = null;
         var repeated = _enterHeld;
         _enterHeld = true;
-        if (!imeOwnsKey && _resumeEnterHeld)
+        if (!imeOwnsKey && _suppressEnterRepeat)
         {
             args.Handled = true;
             return;
@@ -275,7 +278,7 @@ public partial class Composer : UserControl
             ContinueNativeCodexButton.IsEffectivelyVisible && ContinueNativeCodexButton.IsEffectivelyEnabled &&
             workspace.TryResumeInterruptedCodexFromEditor())
         {
-            _resumeEnterHeld = true;
+            _suppressEnterRepeat = true;
             args.Handled = true;
             return;
         }
@@ -303,6 +306,11 @@ public partial class Composer : UserControl
                 args.Handled = true;
                 break;
             case ComposerEnterAction.Suppress:
+                args.Handled = true;
+                break;
+            case ComposerEnterAction.Send when !repeated && args.KeyModifiers == KeyModifiers.None &&
+                typedFence is { } run && TryEnterAfterTypedCloser(workspace, run):
+                _suppressEnterRepeat = true;
                 args.Handled = true;
                 break;
             case ComposerEnterAction.Send:
@@ -345,6 +353,18 @@ public partial class Composer : UserControl
 
     private void AcceptSuggestion(MainWindowViewModel workspace, ComposerSuggestion item)
     {
+        if (item.IsReferenceSuggestion)
+        {
+            if (!HasCollapsedMessageCaret || !CanApplyStructuredEdit() || workspace.IsBrowsingComposerHistory ||
+                !workspace.ComposerSuggestions.Any(row => ReferenceEquals(row, item))) return;
+            var range = workspace.ReferenceSuggestionRange(item, MessageInput.Text, MessageInput.CaretIndex);
+            workspace.DismissComposerSuggestions();
+            if (range is not { } target) return;
+            var replacement = item.InsertText + " ";
+            var end = target.Start + replacement.Length;
+            ApplyMarkdownEdit(target.Start, target.End, replacement, end, end);
+            return;
+        }
         var caret = workspace.ApplyComposerSuggestion(item);
         if (!workspace.IsModelPickerOpen) MessageInput.Focus();
         MessageInput.CaretIndex = caret;
@@ -387,9 +407,7 @@ public partial class Composer : UserControl
                     throw new FileNotFoundException("draft", attachment.Name);
                 using (stream)
                 using (var image = NativeRasterPreview.Decode(stream, int.MaxValue))
-                    await ImagePreviewWindow.ShowAsync(owner, image, attachment.Name,
-                        () => attachment.TryOpenImageStream(out var s) ? s : null,
-                        () => attachment.LocalPath);
+                    await OpenDraftRasterPreviewAsync(owner, workspace, attachment, image, stream);
             }
             catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, threadId, ex); }
         }

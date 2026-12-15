@@ -1,8 +1,10 @@
+using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
+using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -76,5 +78,91 @@ internal static partial class ChatControlChecks
                 "only sidebar visibility changes, leaving the unsent draft and conversation untouched");
         }
         finally { window.Close(); }
+
+        if (!OperatingSystem.IsLinux()) return;
+        CheckTerminalSidebarShortcut(mac: true);
+        CheckTerminalSidebarShortcut(mac: false);
+        Console.WriteLine("Terminal sidebar chord: injected Mac and Linux, F6 local, redirected bytes 2 and 1.");
+    }
+
+    private static void CheckTerminalSidebarShortcut(bool mac)
+    {
+        // Frozen keybindings.test.ts:492,508. Only the sidebar policy varies; the byte reader
+        // is a local redirected process, not a user shell, and no global OS state changes.
+        using var tab = new TerminalTab("sidebar-keys", "Local byte reader", "");
+        var engine = new InMemoryOrchestrationEngine();
+        var thread = engine.CreateThread("terminal-keys", "Fixture", "Sidebar", Selection);
+        var vm = new MainWindowViewModel(engine, staticPreview: true)
+        {
+            ActiveThread = thread, ActiveTerminal = tab, IsTerminalOpen = true, IsRightPanelOpen = false,
+            IsSidebarOpen = true, IsThreadDetailsOpen = false, ComposerText = "unsent"
+        };
+        vm.Terminals.Add(tab);
+        var window = (MainWindow)typeof(MainWindow).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [typeof(bool)], null)!.Invoke([mac]);
+        window.Width = 1280;
+        window.Height = 800;
+        window.DataContext = vm;
+        var fixture = Directory.CreateTempSubdirectory("lc-sidebar-keys-");
+        try
+        {
+            using var session = AttachControlByteReader(tab, fixture);
+            window.Show();
+            window.Activate();
+            Pump(320);
+            var drawer = window.FindControl<TerminalDrawer>("Terminal")!;
+            var canvas = drawer.FindControl<TerminalCanvas>("PrimaryTerminalCanvas")!;
+            var sidebar = window.FindControl<WorkspaceSidebar>("Sidebar")!;
+            var pane = window.FindControl<Grid>("PaneGrid")!;
+            var width = pane.ColumnDefinitions[0].Width.Value;
+            var add = drawer.FindControl<Button>("TerminalAddButton")!;
+            var toolbar = window.FindControl<Grid>("LeadingToolbar")!.GetVisualDescendants().OfType<Button>()
+                .Single(button => ReferenceEquals(button.Command, vm.ToggleSidebarCommand));
+            Require(window.IsActive && width >= 200 && sidebar.IsEffectivelyVisible && toolbar.Focus() && toolbar.IsFocused,
+                "the workspace toolbar is mounted beside the open sidebar");
+            void Down(RawInputModifiers mods) => window.KeyPress(Key.B, mods, PhysicalKey.B, "b");
+            void Up(RawInputModifiers mods) => window.KeyRelease(Key.B, mods, PhysicalKey.B, "b");
+            void Press(RawInputModifiers mods) { Down(mods); Up(mods); }
+            const RawInputModifiers meta = RawInputModifiers.Meta;
+            var primary = mac ? meta : RawInputModifiers.Control;
+            Press(primary);
+            Require(!vm.IsSidebarOpen, "the same injected policy already works outside the terminal");
+            Press(primary);
+            Pump(320);
+            Require(vm.IsSidebarOpen && add.Focus() && add.IsFocused, "the drawer toolbar owns the next press");
+            Press(meta);
+            Require(vm.IsSidebarOpen && canvas.IsEffectivelyVisible && ReferenceEquals(canvas.Session, tab) &&
+                canvas.Focus() && canvas.IsFocused, "a drawer button is not the terminal input surface");
+            Press(meta | RawInputModifiers.Shift);
+            window.KeyPress(Key.ImeProcessed, meta, PhysicalKey.B, "b");
+            window.KeyRelease(Key.ImeProcessed, meta, PhysicalKey.B, "b");
+            Require(vm.IsSidebarOpen && !vm.IsThreadDetailsOpen && canvas.IsFocused, "modified and IME keys stay local");
+            Down(meta);
+            Require(vm.IsSidebarOpen != mac, "focused terminal: only the Mac Cmd+B chord hides the sidebar");
+            Down(meta);
+            Up(meta);
+            Pump(320);
+            Require(vm.IsSidebarOpen != mac && sidebar.IsEffectivelyVisible != mac && canvas.IsFocused &&
+                pane.ColumnDefinitions[0].Width.Value == (mac ? 0 : width), "held Cmd+B cannot toggle twice or move focus");
+            window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+            window.KeyRelease(Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+            Require(canvas.IsFocused && vm.IsSidebarOpen != mac, "F6 stays in the terminal after the sidebar chord");
+            Press(meta);
+            Pump(320);
+            Require(vm.IsSidebarOpen && sidebar.IsEffectivelyVisible && canvas.IsFocused, "a fresh press restores the sidebar");
+            Near(pane.ColumnDefinitions[0].Width.Value, width, "terminal shortcut restores the same sidebar width");
+            Press(RawInputModifiers.Control);
+            Require(ReadControlByte(tab, 0, 2), "Ctrl+B reaches the terminal as the tmux prefix on both policies");
+            window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+            window.KeyRelease(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+            Require(ReadControlByte(tab, 1, 1) && vm.IsSidebarOpen && canvas.IsFocused && vm.ComposerText == "unsent" &&
+                vm.ActiveThread?.ThreadId == thread.ThreadId && engine.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                "no duplicate byte, draft mutation or conversation change");
+        }
+        finally
+        {
+            window.Close();
+            fixture.Delete();
+        }
     }
 }

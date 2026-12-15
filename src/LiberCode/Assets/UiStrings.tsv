@@ -75,6 +75,10 @@
 自动接受编辑	Auto-accept edits
 需审批	Ask for approval
 侧聊	Side chat
+侧聊模型	Side chat model
+侧聊模型和推理强度	Side chat model and reasoning
+暂时无法更改此侧聊的模型。	This side chat's model cannot be changed right now.
+侧聊已变更，未保存模型选择。	The side chat changed. Its model choice was not saved.
 刷新预览	Refresh preview
 发送侧聊回复	Send side reply
 回复侧聊…	Reply in side chat…
@@ -159,6 +163,11 @@ Esc 关闭	Esc to close
 定时任务	Scheduled tasks
 已收尾	Settled
 已暂缓	Snoozed
+无法更新暂缓时间，请重试。	Could not update snooze times. Please try again.
+已暂缓 1 个会话	Snoozed 1 conversation
+已暂缓 {0} 个会话	Snoozed {0} conversations
+撤销暂缓	Undo snooze
+关闭暂缓提示	Dismiss snooze notice
 撤销收尾	Un-settle
 显示所有项目	Show all projects
 检查更新	Check for updates
@@ -1422,6 +1431,9 @@ ACP v2 预览	ACP v2 Preview
 无法准备当前会话的工作区。	Couldn't prepare this conversation's workspace.
 检查工作区	Check workspace
 此会话不可发送消息。	This conversation cannot send messages.
+复制引用（含会话和消息 ID 及前后文）	Copy quote with thread and message IDs and context
+在本条回复中定位剪贴板引用	Locate clipboard quote in this reply
+剪贴板引用与本条回复不匹配。	The clipboard quote does not match this reply.
 复制提示词链接	Copy prompt link
 查找失败	Search failed
 重试查找	Retry search
@@ -1628,6 +1640,9 @@ Webhook 地址	Webhook URL
 （仅部分文件或行）	 (some files or lines omitted)
 文件已更改，请重新搜索。	File changed. Search again.
 全部折叠	Collapse all
+查看本次编辑	Review this edit
+等待工具完成	Waiting for the tool to finish
+返回 Git 改动	Back to Git changes
 返回文件树	Back to Files
 对比	vs
 刷新改动	Refresh Changes
@@ -1821,6 +1836,7 @@ Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新
 录制快捷键	Record shortcut
 请按快捷键	Press a shortcut
 按下快捷键组合，或按 Esc 取消。	Press a key combination, or Escape to cancel.
+自定义快捷键仅在未编辑文本时触发。	Custom shortcuts only work outside text editors.
 快捷键动作	Shortcut Action
 当前快捷键	Current Shortcut
 导入后	After Import
@@ -1892,6 +1908,7 @@ Muse 未确认本轮消息，未自动重发。	Muse did not confirm this turn. 
 屏幕截图权限未授权。	Screen capture permission was denied.
 没有检测到可转写的声音。	No audible input to transcribe.
 本机录音或转写失败。	Local recording or transcription failed.
+草稿在听写期间已更改，转录未插入。请重新录音。	The draft changed during dictation. The transcript was not inserted. Please record again.
 未能截取所选区域。	Could not capture the selected area.
 此平台暂不支持本机语音输入。	Local dictation is not available on this platform.
 查找本机端口	Find local ports
@@ -2064,6 +2081,12 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 无法识别文件的文本编码。请用其他应用查看。	The text encoding could not be recognized. Open the file in another app to view it.
 复制内容	Copy contents
 已复制文件内容。	File contents copied.
+…[另有 {0:N0} 个字符]	…[{0:N0} more characters]
+展开 {0} 行未更改的代码	Expand {0} unchanged lines
+复制整行	Copy full line
+本行超过 1 MiB，未复制	Line exceeds 1 MiB. Not copied.
+已复制整行	Line copied
+复制失败，请重试	Copy failed. Try again
 无法复制文件内容。	Could not copy file.
 只能复制当前工作区内的本地文本文件。	Only local text files in the current workspace can be copied.
 文件超过 1 MB，无法复制完整内容。	This file exceeds 1 MB. Its complete contents cannot be copied.
@@ -2181,6 +2204,7 @@ Codex 返回了不匹配的会话 ID，未发送消息。	Codex returned a diffe
 本地分支	Local branch
 已在此会话检出	Checked out in this thread
 已在其他工作树检出	Checked out in another worktree
+打开工作树会话	Open worktree conversation
 已有同名本地分支，且未跟踪所选远端分支。请选择本地分支。	A local branch with this name does not track the selected remote branch. Select the local branch instead.
 克隆 Git 仓库	Clone Git repository
 本地仓库路径或 HTTPS 地址	Local repository path or HTTPS URL
@@ -2358,3 +2382,34 @@ Mermaid 图表	Mermaid diagram
 从队列中移除	Remove from queue
 显示全部 {0} 条排队消息	Show all {0} queued
 第 {0} 条排队消息，共 {1} 条，未发送	Queued message {0} of {1}, not sent
+自动压缩阈值	Auto-compact after
+输入 100000 到 1000000 之间的 token 数。留空使用 Claude 默认值。	Enter 100,000 to 1,000,000 tokens. Leave blank to use Claude’s default.
+Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Enter a whole number from 100,000 to 1,000,000 for Claude auto-compaction, or leave it blank.
+管理暂缓预设	Manage snooze presets
+管理暂缓预设…	Manage snooze presets…
+无法保存暂缓预设。	Could not save snooze presets.
+暂缓预设已在另一窗口更改。请关闭并重新打开。	Snooze presets changed in another window. Close and reopen this editor.
+未使用	Unused
+分钟后	Minutes from now
+周日	Sunday
+周一	Monday
+周二	Tuesday
+周三	Wednesday
+周四	Thursday
+周五	Friday
+周六	Saturday
+预设 {0} 类型	Preset {0} type
+预设 {0} 时间	Preset {0} time
+分钟（1–10080）	Minutes (1–10080)
+恢复默认	Restore defaults
+请输入有效的分钟数或 HH:mm 时间。	Enter valid minutes or an HH:mm time.
+在输入框中使用模板	Use template in composer
+草稿已变更或暂不可用；未加入模板。	The draft changed or is unavailable. The template was not added.
+草稿太长，未加入模板。	The draft is too long. The template was not added.
+在图片上绘制	Draw on image
+画笔	Pen
+擦除笔画	Erase a stroke
+无法保存图片批注。原草稿未改动。	Could not save the image annotation. The original draft was not changed.
+完成	Done
+
+运行于	Run on

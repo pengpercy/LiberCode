@@ -42,6 +42,13 @@
         <Style Selector="Button.threadRow.dragging /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SessionRowSelectedBrush}" />
         </Style>
+        <Style Selector="Button.pinDropSource /template/ ContentPresenter">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style Selector="Button.pinDropShift /template/ ContentPresenter">
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
         <Style Selector="Button.threadRow.selected:not(.searchResult):not(.batch):not(.dragging)">
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
             <Style Selector="^ /template/ ContentPresenter">
@@ -149,7 +156,7 @@
         </DataTemplate>
         <DataTemplate x:Key="SessionRow" x:DataType="vm:ThreadRow">
             <Grid>
-            <Button Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}" Classes.batch="{Binding IsBatchSelected}"
+            <local:SessionRowButton Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}" Classes.batch="{Binding IsBatchSelected}"
                     Classes.pinned="{Binding Thread.IsPinned}" Classes.running="{Binding IsRunning}" Classes.titleReceded="{Binding IsTitleReceded}"
                     Height="74" Margin="0,0,0,4" Click="OpenThread" Loaded="InitializeRow">
                 <Grid>
@@ -226,7 +233,7 @@
                         <TextBlock Classes="muted" FontSize="11" />
                     </Border>
                 </Grid>
-            </Button>
+            </local:SessionRowButton>
             <TextBox Classes="compact" Text="{Binding Title, Mode=OneWay}" Margin="10,24" Height="30"
                      IsVisible="False" KeyDown="RenameKey" LostFocus="EndRename" />
             </Grid>
@@ -493,6 +500,21 @@
             <StackPanel x:Name="ShelfNotices" Grid.Row="3">
                 <Border HorizontalAlignment="Stretch" Margin="10,3,10,7" Padding="8,4"
                         Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="5"
+                        IsVisible="{Binding HasBulkSnoozeUndo}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                        <TextBlock Text="{Binding BulkSnoozeNotice}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <Button Grid.Column="1" x:Name="SidebarUndoBulkSnooze" Classes="soft tool"
+                                Content="{local:UiString '撤销暂缓'}" AutomationProperties.Name="{local:UiString '撤销暂缓'}"
+                                Command="{Binding UndoBulkSnoozeCommand}" CommandParameter="{Binding BulkSnoozeIdentity}" />
+                        <Button Grid.Column="2" Classes="ghost tool" Command="{Binding DismissBulkSnoozeCommand}"
+                                AutomationProperties.Name="{local:UiString '关闭暂缓提示'}">
+                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <Border HorizontalAlignment="Stretch" Margin="10,3,10,7" Padding="8,4"
+                        Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="5"
                         IsVisible="{Binding HasSidebarArchiveUndo}">
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                         <TextBlock Text="{Binding SidebarArchiveNotice}" FontSize="12" TextTrimming="CharacterEllipsis"
@@ -530,7 +552,7 @@
                                 Command="{Binding ToggleSettingsCommand}">
                             <local:SymbolIcon Classes="icon" Width="15" Height="15" IconKey="WorkspaceSettingsIcon" />
                         </Button>
-                        <Button Classes="ghost tool" Width="27" Height="30"
+                        <Button x:Name="SidebarPullRequestsButton" Classes="ghost tool" Width="27" Height="30"
                                 ToolTip.Tip="{local:UiString '拉取请求'}" AutomationProperties.Name="{local:UiString '拉取请求'}"
                                 IsVisible="{Binding Settings.ShowSidebarPullRequests}"
                                 Command="{Binding ShowToolCommand}" CommandParameter="Pull requests">

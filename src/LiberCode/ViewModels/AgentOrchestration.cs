@@ -86,9 +86,11 @@ public sealed partial class MainWindowViewModel
         // Close admission before either lifetime invokes synchronous
         // callbacks, which can reenter this owner or try to resume work.
         if (Interlocked.Exchange(ref _closingOrchestration, 1) != 0) return;
+        CancelFileTreeDecoration();
         ClearVoiceRetry();
         Settings.StopProviderBackgroundRefresh();
         _threadSnoozeTimer?.Stop();
+        DismissBulkSnooze();
         _usageLimitTimer?.Stop();
         FlushDeferredPickerSelections();
         FlushComposerTextDraft();

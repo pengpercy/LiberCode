@@ -26,8 +26,10 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     internal string? BaselineObject { get; }
     internal string? CheckoutRoot { get; }
     internal string? FullVersionPath { get; }
+    internal string? FullVersionPreviousPath { get; }
     public bool OffersFullVersions => FullVersionPath is not null && BaselineObject is not null && CheckoutRoot is not null &&
-        !IsBinary && (Status is "A" or "D" || Status == "M" && (AddedLines > 0 || RemovedLines > 0));
+        !IsBinary && (Status is "A" or "D" || Status == "M" && (AddedLines > 0 || RemovedLines > 0) ||
+            Status == "R" && CanVerifyFullVersionSource);
     public bool ShowsFullVersionsControl => OffersFullVersions && IsExpanded;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsFullVersions))]
@@ -35,7 +37,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     public bool ShowsFullVersions => FullVersions is not null;
     [ObservableProperty] private bool _isReadingFullVersions;
     [ObservableProperty] private bool _isFullVersionSourceStale;
-    internal IReadOnlyList<GitFileDiffLine> ReviewSourceRows { get; }
+    internal GitFileDiffEntry ReviewEntry { get; }
+    internal IReadOnlyList<GitFileDiffLine> ReviewSourceRows => ReviewEntry.Lines;
     internal bool CanVerifyFullVersionSource { get; }
 
     internal bool PathIsWorkingDirectoryRelative { get; }
@@ -81,7 +84,8 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
     private bool _isExpanded;
 
     public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null,
-        string? checkoutRoot = null, string? baselineObject = null, string? fullVersionPath = null)
+        string? checkoutRoot = null, string? baselineObject = null, string? fullVersionPath = null,
+        string? fullVersionPreviousPath = null)
     {
         Status = entry.Status;
         IsBinary = entry.IsBinary;
@@ -93,15 +97,18 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
         CheckoutRoot = checkoutRoot;
         BaselineObject = baselineObject;
         FullVersionPath = fullVersionPath;
+        FullVersionPreviousPath = fullVersionPreviousPath;
         PathIsWorkingDirectoryRelative = entry.PathIsWorkingDirectoryRelative;
         ChangeKind = ChangedFileClassifier.Classify(entry.RelativePath);
         AddedLines = entry.AddedLines;
         LineCountsUnavailable = entry.LineCountsUnavailable;
         RemovedLines = entry.RemovedLines;
         Lines = entry.Lines.Select(l => new DiffLine(l.LineNumber, l.Marker, l.Content)).ToArray();
-        ReviewSourceRows = entry.Lines;
-        CanVerifyFullVersionSource = entry.Status == "M" && !entry.IsBinary &&
-            entry.AddedLines + entry.RemovedLines > 0 &&
+        ReviewEntry = entry;
+        CanVerifyFullVersionSource = !entry.IsBinary &&
+            (entry.Status == "M" && (entry.AddedLines > 0 || entry.RemovedLines > 0) ||
+             entry.Status == "R" && FullVersionPreviousPath is not null &&
+                !entry.OmitsDisplayedLines && !entry.LineCountsUnavailable) &&
             entry.Lines.Count(line => line.Marker == "+") == entry.AddedLines &&
             entry.Lines.Count(line => line.Marker == "-") == entry.RemovedLines;
         _isExpanded = expanded;
@@ -305,6 +312,14 @@ public sealed partial class MainWindowViewModel
 
     public bool NoMatchingPullRequests => HasPullRequestFilter && InspectorRecentPullRequests.Count > 0 &&
         VisibleInspectorPullRequests.Count == 0;
+
+    private sealed record KeyboardPullRequestListOwner(string? ProjectId, string Checkout, string? ThreadId, long Visit);
+    private KeyboardPullRequestListOwner? _keyboardPullRequestListOwner;
+
+    private bool KeyboardPullRequestListOwnsCurrentView => _keyboardPullRequestListOwner is { } owner &&
+        IsRightPanelOpen && IsPullRequestTab && owner.ProjectId == CurrentProject?.Id &&
+        owner.ThreadId == ActiveThread?.ThreadId && owner.Visit == ComposerDraftVisit &&
+        ProjectWorkspace.PathComparer.Equals(owner.Checkout, InspectorWorkingDirectory);
 
     private bool _showingOfflinePullRequestList;
     private (string? Project, string Checkout, bool Remote, bool Archived)? _richPullRequestScope;
@@ -579,11 +594,22 @@ public sealed partial class MainWindowViewModel
             GitWorkspaceFileDiffSnapshot? trackedFrame = null;
             try
             {
-                var snapshot = await _gitWorkspace.GetWorkspaceFileDiffSnapshotAsync(root, basis?.FullName, tracked =>
+                var scan = await _gitWorkspace.BeginWorkspaceFileDiffAsync(root, basis?.FullName, metadataOnly: false, timeout.Token);
+                if (scan.CompletionToken is not { } completion)
                 {
-                    trackedFrame = tracked;
-                    Dispatcher.UIThread.Post(() => Publish(tracked, scanPending: true));
-                }, timeout.Token);
+                    Dispatcher.UIThread.Post(PublishUnavailable);
+                    return;
+                }
+                var tracked = scan.Tracked;
+                trackedFrame = tracked;
+                Dispatcher.UIThread.Post(() => Publish(tracked, scanPending: true));
+                var final = await completion.CompleteAsync(completionDelta: true, timeout.Token);
+                var snapshot = final.CompletionMode switch
+                {
+                    GitWorkspaceDiffCompletionMode.Unchanged => final with { Entries = tracked.Entries },
+                    GitWorkspaceDiffCompletionMode.AppendFiles => final with { Entries = [.. tracked.Entries, .. final.Entries] },
+                    _ => final
+                };
                 Dispatcher.UIThread.Post(() => Publish(snapshot, scanPending: false));
             }
             catch (OperationCanceledException) when (!cancelled.IsCancellationRequested &&
@@ -706,7 +732,8 @@ public sealed partial class MainWindowViewModel
                     : null;
                 // Sorting the list is only presentation; preserve the existing
                 // initial-detail target from the source snapshot when present.
-                if (error is null && surface == "PR" && !HasPullRequestFilter && SelectedPullRequest is null && prs.Count > 0)
+                if (error is null && surface == "PR" && !HasPullRequestFilter && !KeyboardPullRequestListOwnsCurrentView &&
+                    SelectedPullRequest is null && prs.Count > 0)
                     SelectedPullRequest = InspectorRecentPullRequests.FirstOrDefault(item =>
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??

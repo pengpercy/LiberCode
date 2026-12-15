@@ -125,6 +125,15 @@ public sealed partial class SqliteOrchestrationEngine
         return changed;
     }
 
+    /// <summary>Replaces exactly the visible pre-edit snapshot, using the ordinary draft format.</summary>
+    public bool TryReplaceComposerDraftBody(string threadId, string original, string? replyTurnId,
+        IReadOnlyList<ComposerQueueAttachment> attachments, string body)
+    {
+        var storedBody = original.Length != 0 || replyTurnId is not null || attachments.Count != 0 ? original : null;
+        var expected = new ComposerDraftWriteGuard(storedBody, replyTurnId, SerializeComposerFiles(attachments) as string);
+        return TryReplaceComposerDraftBody(threadId, expected, body);
+    }
+
     public void WriteComposerDraft(string threadId, string body, string? replyTurnId = null, IReadOnlyList<ComposerQueueAttachment>? attachments = null)
     {
         using var conn = OpenConnection();

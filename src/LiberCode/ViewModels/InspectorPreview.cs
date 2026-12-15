@@ -29,7 +29,7 @@ public sealed partial class MainWindowViewModel
     public ObservableCollection<InlineFileReference> OpenFiles { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta),
+    [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta), nameof(SideModelTriggerLabel),
         nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread), nameof(HasSideApproval), nameof(SideApproval), nameof(HasSideAgentParent),
         nameof(SideConversationStatus), nameof(SideConversationStatusDriver), nameof(IsSideReplyAvailable))]
     private ThreadRecord? _sideThread;
@@ -64,6 +64,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshLiveInspector()
     {
+        RevalidateRecordedEdit();
         RefreshWorkspaceTextCreationScope();
         RefreshGitLabScope();
         if (IsStaticPreview) return;
@@ -181,6 +182,11 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        if (!value)
+        {
+            _keyboardPullRequestListOwner = null;
+            SetRecordedReview(null);
+        }
         RefreshWorkspaceTextCreationScope();
         if (!value)
         {
@@ -201,6 +207,8 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "PR") _keyboardPullRequestListOwner = null;
+        if (value != "Diff") SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();
         if (value != "Diff")
         {

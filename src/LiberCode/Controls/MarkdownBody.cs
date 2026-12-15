@@ -35,6 +35,15 @@ public sealed partial class MarkdownBody : ContentControl
     public static readonly StyledProperty<bool> RouteConversationIssueLinksProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(RouteConversationIssueLinks));
 
+    public static readonly StyledProperty<bool> OfferCodexArtifactTemplatesProperty =
+        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OfferCodexArtifactTemplates));
+
+    public bool OfferCodexArtifactTemplates
+    {
+        get => GetValue(OfferCodexArtifactTemplatesProperty);
+        set => SetValue(OfferCodexArtifactTemplatesProperty, value);
+    }
+
     public static readonly StyledProperty<bool> PreviewMarkdownFencesProperty =
         AvaloniaProperty.Register<MarkdownBody, bool>(nameof(PreviewMarkdownFences));
 
@@ -69,6 +78,8 @@ public sealed partial class MarkdownBody : ContentControl
     private bool _renderedOpenExternally;
     private bool _renderedPreviewMarkdownFences;
     private bool _renderedStreamingReply;
+    private bool _renderedArtifactTemplates;
+    private int _firstArtifactActionBlock = -1;
     private ChatTurnViewModel? _renderedTurn;
     private IEnumerable<ProviderInstanceInfo>? _renderedModelProviders;
     private bool _renderDirty;
@@ -104,6 +115,7 @@ public sealed partial class MarkdownBody : ContentControl
         base.OnPointerPressed(e);
         // Text blocks already handle their own presses. Start a drag from the nearest block in the gaps.
         if (!e.Handled && e.Pointer.Type == PointerType.Mouse &&
+            !InlineFileChip.IsEditorCitationPointerSource(e.Source) &&
             e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
             FindNearestBlock(e.GetPosition(this))?.BeginSelectionFromGap(e);
     }
@@ -265,7 +277,7 @@ public sealed partial class MarkdownBody : ContentControl
         }
         else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
-            change.Property == IsStreamingReplyProperty)
+            change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty)
         {
             if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
@@ -306,8 +318,11 @@ public sealed partial class MarkdownBody : ContentControl
             ReferenceEquals(_renderedFiles, files) &&
             _renderedOpenExternally == openExternally &&
             _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
-            _renderedStreamingReply == IsStreamingReply && (!IsStreamingReply || ReferenceEquals(_renderedTurn, turn)) &&
-            (!openExternally || ReferenceEquals(_renderedTurn, turn) || !source.Contains("t3-thread://", StringComparison.Ordinal)))
+            _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
+            (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
+            (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
+                !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal) &&
+                !source.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal)))
         {
             _canReusePrefix = true;
             return;
@@ -321,6 +336,7 @@ public sealed partial class MarkdownBody : ContentControl
             _renderedTurn = turn;
             return;
         }
+        var held = CaptureLiveSelection();
         var reuse = _canReusePrefix;
         _renderedModelProviders = ModelProviders;
         _canReusePrefix = true;
@@ -328,10 +344,12 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedTurn = turn;
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
-        Content = Render(source, files, reusePrefix: reuse);
+        _renderedArtifactTemplates = OfferCodexArtifactTemplates;
+        Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+        if (held is not null) RestoreLiveSelection(held);
     }
 
-    private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix)
+    private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix, bool retainPanel)
     {
         // Preserve settled native controls, but reconsider boundaries affected
         // by the mutable final line or a parser's one-line lookahead.
@@ -341,6 +359,10 @@ public sealed partial class MarkdownBody : ContentControl
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
         var lines = SplitLines(maskedSource);
         var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
+        // An enabled template button is bound to the exact authored reply.
+        // Keep the unrelated prefix, but never retain an action across a reply revision.
+        if (_firstArtifactActionBlock >= 0) keep = Math.Min(keep, _firstArtifactActionBlock);
+        _firstArtifactActionBlock = -1;
         while (keep > 0 && _renderedBlocks[keep - 1].NextLine >= _renderedLineCount - 1)
             keep--;
         if (keep > 0)
@@ -374,7 +396,7 @@ public sealed partial class MarkdownBody : ContentControl
         var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
         if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
 
-        var body = append ? _renderedBody! : new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
+        var body = append || retainPanel ? _renderedBody! : new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
         if (!append) DisposeOwnedBitmaps();
         while (body.Children.Count > keep) body.Children.RemoveAt(body.Children.Count - 1);
         _findBlocks.RemoveRange(findCount, _findBlocks.Count - findCount);
@@ -385,7 +407,9 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedFiles = files;
 
         _renderedLineCount = lines.Length;
-        var threadLiteralLines = OpenChatLinksExternally && Turn is not null && maskedSource.Contains("t3-thread://", StringComparison.Ordinal)
+        var threadLiteralLines = OpenChatLinksExternally && Turn is not null &&
+            (maskedSource.Contains("t3-thread://", StringComparison.Ordinal) ||
+             maskedSource.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal))
             ? NativeThreadLinks.LiteralLines(lines) : null;
         for (var lineIndex = startLine; lineIndex < lines.Length;)
         {
@@ -426,17 +450,7 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadCodexArtifactCard(lines[lineIndex], 0, out var template))
             {
-                var preview = new FindTextBlock
-                {
-                    Text = template.CopyLabel, SelectionOwner = this, FindQuery = FindQuery,
-                    FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap,
-                    Classes = { "codexArtifactTemplateLabel" },
-                };
-                _findBlocks.Add(preview);
-                var card = new Border { Child = preview, CornerRadius = new CornerRadius(6),
-                    Padding = new Thickness(9, 5), BorderThickness = new Thickness(1) };
-                card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
-                body.Children.Add(card);
+                body.Children.Add(BuildCodexArtifactTemplate(template, source));
                 lineIndex++;
             }
             else if (ReadInsight(lines, ref lineIndex) is { } insight)
@@ -722,6 +736,8 @@ public sealed partial class MarkdownBody : ContentControl
         var separators = SplitCells(lines[index + 1]);
         var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
         var tableRows = new List<FindTextBlock[]>();
+        var wrapText = Turn is not null && OpenChatLinksExternally && !InertAttachment;
+        var wrappingCells = new List<Border>();
         var copying = false;
         Func<Task> copyPng = CopyPng;
         Func<bool> canCopyPng = () => !copying && TablePngSize(table, out _, out _);
@@ -732,7 +748,20 @@ public sealed partial class MarkdownBody : ContentControl
             AddRow(cells, isHeader: false);
             index++;
         }
-        return HorizontalScroller(table);
+        var scroller = HorizontalScroller(table);
+        if (wrappingCells.Count > 0)
+        {
+            scroller.SizeChanged += (_, change) =>
+            {
+                if (change.PreviousSize.Width == change.NewSize.Width || !double.IsFinite(change.NewSize.Width)
+                    || change.NewSize.Width <= 0) return;
+                // Auto columns keep their natural short widths. The scroll viewer still owns
+                // tables whose minimum column widths exceed the chat lane.
+                var width = Math.Clamp(Math.Floor(change.NewSize.Width / columns.Length), 72, 384);
+                foreach (var cell in wrappingCells) cell.MaxWidth = width;
+            };
+        }
+        return scroller;
 
         void AddRow(string[] cells, bool isHeader)
         {
@@ -761,6 +790,15 @@ public sealed partial class MarkdownBody : ContentControl
                     Padding = new Thickness(8, 6),
                     BorderThickness = new Thickness(0, 0, 0, 1)
                 };
+                // The native text layout also supplies the pixels to Copy table as PNG.
+                // Keep embedded controls at their natural width instead of clipping them.
+                if (wrapText && (text.Inlines is not { } inlines || !inlines.Any(inline => inline is InlineUIContainer)))
+                {
+                    text.TextWrapping = TextWrapping.Wrap;
+                    text.VerticalAlignment = VerticalAlignment.Top;
+                    cell.MaxWidth = 384;
+                    wrappingCells.Add(cell);
+                }
                 cell[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
                 Grid.SetColumn(cell, column);
                 Grid.SetRow(cell, row);
@@ -917,6 +955,10 @@ public sealed partial class MarkdownBody : ContentControl
         var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
         if (isProse) block.Classes.Add("markdownProse");
         _findBlocks.Add(block);
+        // In an unbound or non-prose chat block a hosted thread URL must stay text;
+        // never hand it off to the system browser just because its owner is missing.
+        var readThreads = threadLiteralLines is not null ||
+            OpenChatLinksExternally && text.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal);
         var plain = new System.Text.StringBuilder();
         var offset = 0;
         for (var index = 0; index < text.Length;)
@@ -925,7 +967,7 @@ public sealed partial class MarkdownBody : ContentControl
             Inline? inline = null;
             string? inlineLabel = null;
             int? textLength = null;
-            if (!inert && threadLiteralLines is not null &&
+            if (!inert && readThreads &&
                 TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
             {
                 // A transcript reference is never delegated to URL/file navigation.
@@ -938,7 +980,53 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
-                inline = new InlineUIContainer(BuildInlineCodePill(block, codeText))
+                var code = BuildInlineCodePill(block, codeText);
+                if (!inert && !InertAttachment && OpenChatLinksExternally && Turn is { } owner &&
+                    owner.Record.ReferencedFiles.Count > 0 && codeText is { Length: > 0 and <= 4096 })
+                {
+                    var literal = code;
+                    var surface = new Grid { Children = { literal } };
+                    MainWindowViewModel? workspace = null;
+                    InlineFileChip? chip = null;
+                    surface.AttachedToVisualTree += (_, _) =>
+                    {
+                        workspace = TopLevel.GetTopLevel(surface)?.DataContext as MainWindowViewModel;
+                        if (workspace is not null) workspace.PropertyChanged += OwnerChanged;
+                        Refresh();
+                    };
+                    surface.DetachedFromVisualTree += (_, _) =>
+                    {
+                        if (workspace is not null) workspace.PropertyChanged -= OwnerChanged;
+                        workspace = null;
+                        Refresh();
+                    };
+
+                    void OwnerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                    {
+                        if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread)) Refresh();
+                    }
+
+                    void Refresh()
+                    {
+                        var file = ReferenceEquals(Turn, owner) && workspace is { } vm
+                            ? vm.MatchRawEditorCitation(owner, codeText) : null;
+                        if (file is not null && workspace?.BindLocalEditorCitation(owner, codeText, file, raw: true) is null)
+                            file = null;
+                        if (file is not null && chip?.File == file) return;
+                        if (chip is not null) surface.Children.Remove(chip);
+                        chip = file is null ? null : new InlineFileChip
+                        {
+                            EditorCitation = (this, owner, codeText), RawCodeSpelling = codeText, File = file
+                        };
+                        literal.IsVisible = chip is null;
+                        if (chip is not null) surface.Children.Add(chip);
+                    }
+
+                    block.AddRawCitation(offset + plain.Length,
+                        () => chip?.Content is Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true });
+                    code = surface;
+                }
+                inline = new InlineUIContainer(code)
                 {
                     BaselineAlignment = BaselineAlignment.Center
                 };
@@ -981,15 +1069,23 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 var label = link.Label;
                 var href = link.Destination;
-                var file = ResolveChatFileReference(href, files, out var shortened);
-                // Shortened references get the owner-bound, inspector-only citation route, not external actions.
-                inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
-                    : ChatWebUrls.TryCreate(href, out var uri)
-                        ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
-                        : TryBuildLocalImageLink(block, label, href) is { } imageLink
-                            ? new InlineUIContainer(imageLink)
-                            : new Run(label);
-                if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
+                if (OpenChatLinksExternally && Turn is { } owner && ResolveEditorCitation(href, files) is { } editorFile)
+                {
+                    inline = new InlineUIContainer(new InlineFileChip { EditorCitation = (this, owner, href), File = editorFile });
+                    inlineLabel = FileReferenceLabel(editorFile);
+                }
+                else
+                {
+                    var file = ResolveChatFileReference(href, files, out var shortened);
+                    // Shortened references get the owner-bound, inspector-only citation route, not external actions.
+                    inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
+                        : ChatWebUrls.TryCreate(href, out var uri)
+                            ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
+                            : TryBuildLocalImageLink(block, label, href) is { } imageLink
+                                ? new InlineUIContainer(imageLink)
+                                : new Run(label);
+                    if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
+                }
                 end = link.End;
             }
 

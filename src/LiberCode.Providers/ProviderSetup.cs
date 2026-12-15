@@ -136,8 +136,16 @@ public sealed partial class ProviderSetup(string dataDirectory)
 
     public static string[] ParseArguments(string text) => CliArguments.Tokenize(text);
 
+    // Match Claude's settings field exactly: blank or 100000–1000000 in ASCII,
+    // without suffixes, leading zeroes or culture-specific number formatting.
+    private static bool ValidAutoCompactWindow(ProviderDriverKind kind, string? value) =>
+        string.IsNullOrEmpty(value) || kind == ProviderDriverKind.Claude &&
+        (value == "1000000" || value.Length == 6 && value[0] != '0' && value.All(char.IsAsciiDigit));
+
     public static string? Validate(ProviderDriverKind kind, ProviderConfiguration config, string secret)
     {
+        if (!ValidAutoCompactWindow(kind, config.AutoCompactWindow))
+            return "Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。";
         try
         {
             var args = ParseArguments(config.LaunchArguments);
@@ -197,7 +205,8 @@ public sealed partial class ProviderSetup(string dataDirectory)
     public ProviderLaunch? CreateLaunch(ProviderInstanceInfo instance, string secret, bool forTurn = true)
     {
         var config = instance.Configuration ?? new();
-        if (ValidateLocalPaths(instance.Driver, config) is not null) return null;
+        if (!ValidAutoCompactWindow(instance.Driver, config.AutoCompactWindow) ||
+            ValidateLocalPaths(instance.Driver, config) is not null) return null;
         if (config.RemoteHost.Length > 0) return CreateRemoteLaunch(instance, forTurn);
         if (instance.Driver == ProviderDriverKind.Cursor && config.LoginMethod == "sdk")
             return CreateCursorSdkTurn(instance, secret);
@@ -217,6 +226,9 @@ public sealed partial class ProviderSetup(string dataDirectory)
             }
             else if (config.HomePath.Length > 0) environment["CODEX_HOME"] = ExpandHome(config.HomePath);
         }
+        // Prefer Claude's environment override, leaving user --settings and Thinking arguments intact.
+        if (forTurn && config.AutoCompactWindow is { Length: > 0 } window)
+            environment["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = window;
         if (instance.Driver == ProviderDriverKind.Claude && !string.IsNullOrWhiteSpace(config.HomePath))
             environment["CLAUDE_CONFIG_DIR"] = ResolveLocalClaudeHome(config.HomePath);
         if (instance.Driver == ProviderDriverKind.Antigravity)

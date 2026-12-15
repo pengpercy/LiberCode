@@ -1206,12 +1206,16 @@ public sealed partial class MainWindowViewModel
                         break;
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
-                        CaptureActivity(evt);
+                        var recordedEventAt = DateTimeOffset.Now;
+                        CaptureActivity(evt, recordedEventAt);
                         if (evt.CodexViewedImageIndex is not null && preparedWorkspace.Host is null && !request.IsDelegated &&
                             selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
                             model.ObserveViewedImage(toolActivities, evt, attachments, reportedNativeTurn);
                         if (preparedWorkspace.Host is null && selection.Driver is ProviderDriverKind.Muse or ProviderDriverKind.Codex)
                             model.ObserveRecordedEdit(toolActivities, evt, directory);
+                        if (preparedWorkspace.Host is null && !request.IsDelegated &&
+                            selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
+                            model.ObservePendingRecordedEdit(toolActivities, evt, directory, id, recordedEventAt);
                         break;
                 }
                 RefreshSideConversationPresentation(id);
@@ -1523,9 +1527,9 @@ public sealed partial class MainWindowViewModel
         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, status);
         return status;
 
-        void CaptureActivity(ProviderStreamEvent evt)
+        void CaptureActivity(ProviderStreamEvent evt, DateTimeOffset? observedAt = null)
         {
-            var timestamp = DateTimeOffset.Now.ToString("O");
+            var timestamp = (observedAt ?? DateTimeOffset.Now).ToString("O");
             if (evt.Kind == ProviderStreamEventKind.ReasoningDelta)
             {
                 if (ReasoningActivityProjection.Apply(activities, evt.MessageId ?? evt.ActivityId, evt.Text,

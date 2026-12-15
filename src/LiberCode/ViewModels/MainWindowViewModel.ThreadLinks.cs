@@ -12,6 +12,13 @@ public sealed partial class MainWindowViewModel
             ActiveThread is not { } owner || !ActiveTurns.Contains(source) || !IsAvailableLocalThread(owner))
             return null;
 
+        // ActiveTurns can still refer to a removed conversation while the
+        // workspace projection updates. Recheck its loaded identity each time.
+        if (link.Hosted && (Threads.FirstOrDefault(row => row.ThreadId == owner.ThreadId) is not { } loaded ||
+            loaded.ProjectId != owner.ProjectId || loaded.LocalSideChatParentId != owner.LocalSideChatParentId ||
+            !IsAvailableLocalThread(loaded) || !loaded.Turns.Any(turn => turn.TurnId == source.Record.TurnId &&
+                turn.AssistantMarkdown == source.Record.AssistantMarkdown))) return null;
+
         foreach (var id in NativeThreadLinks.LocalCandidates(link))
         {
             // Never load a record remembered from another database or guess by
@@ -34,7 +41,10 @@ public sealed partial class MainWindowViewModel
         if (ResolveNativeThreadLink(source, link) is not { } target) return;
         if (target.LocalSideChatParentId is not { } parent)
         {
-            SelectThreadCommand.Execute(target);
+            // A draft flush may outlive the transcript or its loaded destination.
+            _ = SelectThreadAfterDraftAsync(target, fromSidebar: false, stillAvailable: () =>
+                ResolveNativeThreadLink(source, link) is { LocalSideChatParentId: null } current &&
+                current.ThreadId == target.ThreadId && current.ProjectId == target.ProjectId);
             return;
         }
 
@@ -51,8 +61,35 @@ public sealed partial class MainWindowViewModel
         }
         catch (DbException) { return; }
 
+        var enteringSide = changingSide || !IsRightPanelOpen || !IsSideThreadTab;
         if (changingSide) SelectSideThread(target);
-        _ = SelectInspectorTabFromUserAsync("Side Thread");
+        var opening = SelectInspectorTabFromUserAsync("Side Thread");
+        // This route has already refused an owned file edit. If opening ever
+        // needs an asynchronous decision, do not steal focus when it finishes.
+        if (enteringSide && opening.IsCompletedSuccessfully && opening.Result &&
+            CaptureSideReplyFocusOwner() is { } owner && owner.Child == target.ThreadId)
+            OwnedSideReplyFocusRequested?.Invoke(owner);
+    }
+
+    internal readonly record struct SideReplyFocusOwner(string Parent, string Child, string Project, long Visit);
+    internal event Action<SideReplyFocusOwner>? OwnedSideReplyFocusRequested;
+
+    internal SideReplyFocusOwner? CaptureSideReplyFocusOwner()
+    {
+        if (!IsRightPanelOpen || !IsSideThreadTab || IsOrchestrationClosing || PersistentEngine is null ||
+            !TryGetSideReplyScope(out var parent, out var child) ||
+            parent.LocalSideChatParentId is not null || child.LocalSideChatParentId != parent.ThreadId ||
+            child.ForkedFrom is not null || child.ImportedConversation is not null || child.IsSettled ||
+            parent.ProjectId != child.ProjectId || !IsAvailableLocalThread(parent) || !IsAvailableLocalThread(child))
+            return null;
+        return new(parent.ThreadId, child.ThreadId, parent.ProjectId, ComposerDraftVisit);
+    }
+
+    internal bool OwnsDurableSideReplyFocus(SideReplyFocusOwner owner)
+    {
+        if (CaptureSideReplyFocusOwner() != owner || PersistentEngine is not { } store) return false;
+        try { return store.CanRevealLocalSideChat(owner.Parent, owner.Project, owner.Child); }
+        catch (DbException) { return false; }
     }
 
     internal string? DraftThreadReference(ThreadRecord source)

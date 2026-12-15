@@ -30,6 +30,19 @@ public sealed partial class MainWindowViewModel
         else if (AttachmentFeedback == message) AttachmentFeedback = "";
     }
 
+    internal ThreadRecord? LoadedQuoteThread(ChatTurnViewModel turn)
+    {
+        if (IsStaticPreview || IsOrchestrationClosing || !CanWriteMainConversation || IsViewingNativeAgent ||
+            ActiveThread is not { LocalSideChatParentId: null } current || !ActiveTurns.Contains(turn) || !turn.CanForkResponse ||
+            !turn.HasAssistantText || Threads.FirstOrDefault(t => t.ThreadId == current.ThreadId) is not { } loaded ||
+            loaded.LocalSideChatParentId is not null || loaded.ProjectId != current.ProjectId || !IsAvailableLocalThread(loaded))
+            return null;
+        var record = turn.Record;
+        return loaded.Turns.Any(item => item.TurnId == record.TurnId && item.AssistantMarkdown == record.AssistantMarkdown &&
+            item.WorkLog?.FinalMarkdown == record.WorkLog?.FinalMarkdown && item.Execution?.Status == record.Execution?.Status)
+            ? loaded : null;
+    }
+
     internal bool BeginReply(ChatTurnViewModel turn)
     {
         if (ActiveThread is not { } thread || !CanWriteMainConversation || HasProviderQuestion || PendingAction?.IsQuestion == true ||
