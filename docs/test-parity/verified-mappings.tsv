@@ -1568,7 +1568,7 @@ d5e0d89bbfcc944a	apps/web/src/lib/terminalFocus.test.ts	82	partial_verified	nati
 33301df019940c3c	apps/web/src/lib/toolCallDiff.test.ts	6	verified	ChatControlChecks.NativeRecordedEditDiff	原生工作步骤展示已完成 Muse 编辑的显式前后片段差异，有空格的相对路径保留，实测 +1/−0。不打开或写入文件，不持久化原片段。
 e90240a6521407af	apps/web/src/lib/toolCallDiff.test.ts	24	verified	native-recorded-hunks; T3RecordedToolDiffBoundariesTests; CodexRecordedHunkTests; RecordedEditDiffTests	真实展开已完成的本机工具步骤时，不读仓库即可显示单文件已记录修改：普通更新保留 old.ts、重命名头指向 new.ts，两者均逐字显示 before/after 和增删各一行。边界含不完整、有界和路径词法；未添加文件权限，也不属于真实提供方或重启历史验收。
 89009869c188d514	apps/web/src/lib/toolCallDiff.test.ts	44	verified	native-recorded-file-diff; CodexRecordedFileTests	冻结的 8 种原文分别按新增和删除转换，实际展开本机工具步骤核对含空格路径、对应侧行数和逐行文本；伪补丁正文按文字保留，缺末尾换行亦不丢。此行只验证单文件内容到可见差异，不涉及实际提供商或文件写入。
-529b5c962adbb427	apps/web/src/lib/toolCallDiff.test.ts	81	gap_confirmed		无 T3 传输截断标记移除。
+529b5c962adbb427	apps/web/src/lib/toolCallDiff.test.ts	81	verified	native-recorded-truncated-edit; T3RecordedToolDiffBoundariesTests; ToolActivityProjectionTests	Linux 双主题：只移除精确尾部传输标记，新增文件显示已截断的只读 +first/+second 前缀补丁；仅有更新内容及前后片段分别显示记录内容，不伪造补丁。首次已完成同文件记录被保留，重复或矛盾事件不能提升源码或暂存权限。仅冻结 :81–103。
 c81cfdf7da598908	apps/web/src/lib/toolCallDiff.test.ts	105	partial_verified	T3RecordedToolDiffBoundariesTests	本机纯 parser 区分块内文字伪头，不执行 T3 聊天工作区相对头改写。
 ce58f7e424b143bb	apps/web/src/lib/toolCallDiff.test.ts	167	gap_confirmed		无 OpenCode Index 输出拆分及合成模式。
 9fa339d0bc28c2e7	apps/web/src/lib/toolCallDiff.test.ts	216	partial_verified	T3RecordedToolDiffBoundariesTests	本机短合法及未知输出保持字面，非完整上游渲染矩阵。

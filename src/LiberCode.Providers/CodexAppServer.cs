@@ -1473,7 +1473,8 @@ public sealed partial class CodexCliDriver
             }
         }
         catch (InvalidOperationException) { return null; } // malformed escaped UTF-16
-        if (content is null || !RecordedEditDiff.CanDisplayWholeFile(content)) return null;
+        if (content is null || !(RecordedEditDiff.CanDisplayWholeFile(content) ||
+            operation == "add" && RecordedEditDiff.CanDisplayTruncatedAdd(content))) return null;
         if (operation == "update")
             return content.StartsWith("@@ ", StringComparison.Ordinal)
                 ? new(file, null, null, content) { Operation = ProviderNativeFileOperation.Update, MovePath = destination }

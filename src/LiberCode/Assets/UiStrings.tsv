@@ -2424,3 +2424,6 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 未能保存置顶。置顶未更改。	Could not save the pin. It was not changed.
 已附图片	Attached image
 搜索归档条目	Search archive entries
+记录的输出已截断（仅供预览）	Recorded output truncated (preview only)
+记录的原内容	Recorded content before
+记录的更新后内容	Recorded content after

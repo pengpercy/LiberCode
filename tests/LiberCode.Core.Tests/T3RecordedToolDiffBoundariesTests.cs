@@ -7,6 +7,41 @@ namespace LiberCode.Core.Tests;
 
 public sealed class T3RecordedToolDiffBoundariesTests
 {
+    // Frozen toolCallDiff.test.ts:81–105 (529b5c962adbb427).
+    [Fact]
+    public void TruncatedRecordedContentIsCutOnlyAtTheExactTransportSuffix()
+    {
+        const string workspace = "/synthetic/workspace";
+        const string file = "a.ts";
+        const string suffix = "\n… output truncated for transport";
+        var add = RecordedTruncatedEditPreview.FromText(workspace, file, null, "first\nsecond" + suffix, addedFile: true);
+        Assert.NotNull(add);
+        Assert.True(add.IsTruncated);
+        Assert.Null(add.Before);
+        Assert.Null(add.After);
+        Assert.NotNull(add.Patch);
+        Assert.DoesNotContain("output truncated", add.Patch);
+        Assert.Collection(UnifiedDiffParser.Parse(add.Patch),
+            row => Assert.Equal(new ParsedDiffLine("1", "+", "first"), row),
+            row => Assert.Equal(new ParsedDiffLine("2", "+", "second"), row));
+
+        var after = RecordedTruncatedEditPreview.FromText(workspace, file, null, "content" + suffix, addedFile: false);
+        Assert.NotNull(after);
+        Assert.True(after.IsTruncated);
+        Assert.Null(after.Patch);
+        Assert.Null(after.Before);
+        Assert.Equal("content", after.After);
+
+        var edit = RecordedTruncatedEditPreview.FromText(workspace, file, "before" + suffix, "after", addedFile: false);
+        Assert.NotNull(edit);
+        Assert.True(edit.IsTruncated);
+        Assert.Null(edit.Patch);
+        Assert.Equal("before", edit.Before);
+        Assert.Equal("after", edit.After);
+
+        Assert.Null(RecordedTruncatedEditPreview.FromText(workspace, file, null, "body" + suffix + "\n", addedFile: false));
+    }
+
     [Fact]
     public void AlreadyRecordedPatchRowsKeepRenamedPathAndLiteralPayloadSeparate()
     {

@@ -1207,12 +1207,22 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
                         var recordedEventAt = DateTimeOffset.Now;
+                        // Capture authority before the general timeline projection
+                        // can merge incoming ChangedFiles onto an existing row.
+                        var ownsTruncatedRecord = preparedWorkspace.Host is null && !request.IsDelegated &&
+                            ownsRun && !token.IsCancellationRequested &&
+                            (selection.Driver == ProviderDriverKind.Muse ||
+                             selection.Driver == ProviderDriverKind.Codex && evt.IsOwnedCodexRecordedEdit) &&
+                            evt is { Kind: ProviderStreamEventKind.ToolCallCompleted, Activity: ActivityKind.FileEdit,
+                                ToolFailed: false, NativeFileChange: { } recordedChange, ChangedFiles: [var recordedPath] } &&
+                            recordedChange.File == recordedPath &&
+                            toolActivities.CanBindFirstFileCompletion(activities, evt.ActivityId, recordedPath);
                         CaptureActivity(evt, recordedEventAt);
                         if (evt.CodexViewedImageIndex is not null && preparedWorkspace.Host is null && !request.IsDelegated &&
                             selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
                             model.ObserveViewedImage(toolActivities, evt, attachments, reportedNativeTurn);
                         if (preparedWorkspace.Host is null && selection.Driver is ProviderDriverKind.Muse or ProviderDriverKind.Codex)
-                            model.ObserveRecordedEdit(toolActivities, evt, directory);
+                            model.ObserveOwnedRecordedEdit(toolActivities, evt, directory, ownsTruncatedRecord);
                         if (preparedWorkspace.Host is null && !request.IsDelegated &&
                             selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
                             model.ObservePendingRecordedEdit(toolActivities, evt, directory, id, recordedEventAt);

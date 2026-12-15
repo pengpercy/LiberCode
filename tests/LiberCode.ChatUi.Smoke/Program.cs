@@ -89,6 +89,11 @@ if (only == "native-recorded-edit-review")
     ChatControlChecks.NativeRecordedEditReview();
     return 0;
 }
+if (only == "native-recorded-truncated-edit")
+{
+    ChatControlChecks.NativeRecordedTruncatedEdit();
+    return 0;
+}
 if (only == "native-recorded-edit-diff")
 {
     ChatControlChecks.NativeRecordedEditDiff();
