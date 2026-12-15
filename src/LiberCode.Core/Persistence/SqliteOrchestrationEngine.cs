@@ -449,6 +449,32 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         return cmd.ExecuteScalar() as string;
     }
 
+    /// <summary>Apply a bounded, synchronous setting mutation under the database write lock.
+    /// Return null from the transform to refuse the update.</summary>
+    public bool TryTransformSetting(string key, Func<string?, string?> transform, int? timeoutSeconds = null)
+    {
+        using var conn = OpenConnection();
+        if (timeoutSeconds is { } timeout) conn.DefaultTimeout = timeout;
+        using var transaction = conn.BeginTransaction(deferred: false);
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = "SELECT value FROM app_settings WHERE key = $key;";
+        cmd.Parameters.AddWithValue("$key", key);
+        var current = cmd.ExecuteScalar() as string;
+        if (transform(current) is not { } next) return false;
+        if (!string.Equals(current, next, StringComparison.Ordinal))
+        {
+            cmd.CommandText = """
+                INSERT INTO app_settings (key, value) VALUES ($key, $value)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+                """;
+            cmd.Parameters.AddWithValue("$value", next);
+            cmd.ExecuteNonQuery();
+        }
+        transaction.Commit();
+        return true;
+    }
+
     public void WriteSetting(string key, string value) => WriteSettings([(key, value)]);
 
     public void WriteSettings(IEnumerable<(string Key, string Value)> settings)

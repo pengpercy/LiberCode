@@ -867,6 +867,11 @@ if (only == "native-visible-file-counts")
     ChatControlChecks.NativeVisibleFileCounts();
     return 0;
 }
+if (only == "native-visible-file-legacy-ranges")
+{
+    ChatControlChecks.NativeVisibleFileLegacyRanges();
+    return 0;
+}
 if (only == "native-visible-file-literal-options")
 {
     ChatControlChecks.NativeVisibleFileLiteralOptions();
@@ -885,6 +890,11 @@ if (only == "native-rename-local-branch")
 if (only == "native-create-local-branch")
 {
     ChatControlChecks.NativeCreateBranch();
+    return 0;
+}
+if (only == "native-files-refresh-retains-expanded-rows")
+{
+    ChatControlChecks.NativeFilesRefreshRetainsExpandedRows();
     return 0;
 }
 if (only == "native-files-ignore-decoration")
@@ -1097,6 +1107,11 @@ if (only == "native-terminal-prose-address")
     ChatControlChecks.TerminalCompilerLocation(checkAddress: true);
     return 0;
 }
+if (only == "native-terminal-printed-web-link")
+{
+    ChatControlChecks.NativeTerminalPrintedWebLink();
+    return 0;
+}
 if (only == "native-terminal-location-hover")
 {
     ChatControlChecks.NativeTerminalLocationHover();
@@ -1110,6 +1125,11 @@ if (only == "native-terminal-compiler-location")
 if (only == "native-draft-svg-retry")
 {
     ChatControlChecks.NativeDraftSvgRetry();
+    return 0;
+}
+if (only == "native-zip-compact-tree")
+{
+    ChatControlChecks.NativeZipCompactTree();
     return 0;
 }
 if (only == "native-archive-normalized-paths")
@@ -1222,6 +1242,11 @@ if (only == "native-conversation-start-cold")
     ChatControlChecks.NativeConversationStartCold();
     return 0;
 }
+if (only == "native-image-only-first-message-title")
+{
+    ChatControlChecks.NativeImageOnlyFirstMessageTitle();
+    return 0;
+}
 if (only == "native-conversation-start")
 {
     ChatControlChecks.NativeConversationStart();
@@ -1235,6 +1260,11 @@ if (only == "native-palette-messages")
 if (only == "native-palette-project-threads")
 {
     ChatControlChecks.NativePaletteProjectThreads();
+    return 0;
+}
+if (only == "native-execution-environment-pin-order")
+{
+    ChatControlChecks.NativeExecutionEnvironmentPinOrder();
     return 0;
 }
 if (only == "native-new-thread-execution-environment-default")
@@ -1484,6 +1514,22 @@ if (only == "native-codex-artifact-template-draft")
     ChatControlChecks.NativeCodexArtifactTemplateDraft();
     return 0;
 }
+if (only == "native-draft-image-undo")
+{
+    ChatControlChecks.NativeDraftImageUndo();
+    return 0;
+}
+if (only == "native-draft-image-text")
+{
+    ChatControlChecks.NativeDraftImageText();
+    return 0;
+}
+if (only == "native-draft-image-text-overlap")
+{
+    ChatControlChecks.NativeDraftImageText(eraseMixed: false);
+    ChatControlChecks.NativeDraftImageText(eraseMixed: true);
+    return 0;
+}
 if (only == "native-draft-image-ink")
 {
     ChatControlChecks.NativeDraftImageInk();
@@ -1532,6 +1578,23 @@ if (only == "native-theme-boot-choice")
 if (only == "native-attachment-send-edits")
 {
     ChatControlChecks.NativeAttachmentSendEdits();
+    return 0;
+}
+if (only == "native-attachment-oversize-local-path")
+{
+    ChatControlChecks.NativeOversizedAttachmentLocalPath();
+    return 0;
+}
+if (only == "native-attachment-oversize-path-failure-oracles")
+{
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("failure-oracles");
+    return 0;
+}
+if (only == "native-attachment-oversize-path-denials")
+{
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("launcher");
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("server");
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("symlink");
     return 0;
 }
 if (only == "native-attachment-combined-quota")
@@ -1842,6 +1905,16 @@ if (only == "native-thread-details-refresh-ownership")
 if (only == "native-workspace-focus-cycle")
 {
     ChatControlChecks.NativeWorkspaceFocusCycle();
+    return 0;
+}
+if (only == "native-inspector-collapse-composer-focus")
+{
+    ChatControlChecks.NativeInspectorCollapseComposerFocus();
+    return 0;
+}
+if (only is "native-workspace-focus-panel-removed" or "native-workspace-focus-timeline-removed" or "native-workspace-focus-timeline-disabled" or "native-workspace-focus-new-owner")
+{
+    ChatControlChecks.NativeWorkspaceRemovedActionFocus(only);
     return 0;
 }
 if (only == "native-details-focus-recovery")

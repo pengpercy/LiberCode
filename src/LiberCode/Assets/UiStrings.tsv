@@ -771,6 +771,11 @@ ChatGPT 登录未完成，请重试。	ChatGPT sign-in did not complete. Try aga
 闪电	Lightning
 灰色	Gray
 红色	Red
+主题色	Theme color
+白色	White
+黑色	Black
+文字标注	Text label
+添加文字标注 (T)	Add a text label (T)
 橙色	Orange
 琥珀色	Amber
 黄色	Yellow
@@ -2413,3 +2418,9 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 完成	Done
 
 运行于	Run on
+置顶 {0}	Pin {0}
+取消置顶 {0}	Unpin {0}
+暂时无法保存置顶：设置正在被其他窗口使用。置顶未更改，请重试。	Settings are busy. The pin was not changed. Try again.
+未能保存置顶。置顶未更改。	Could not save the pin. It was not changed.
+已附图片	Attached image
+搜索归档条目	Search archive entries

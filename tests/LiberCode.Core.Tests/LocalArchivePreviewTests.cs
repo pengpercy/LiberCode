@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 using System.Runtime.InteropServices;
 using LiberCode.Core.Preview;
@@ -8,6 +10,68 @@ namespace LiberCode.Core.Tests;
 
 public sealed class LocalArchivePreviewTests
 {
+    [Theory]
+    [InlineData(false, CompressionLevel.NoCompression)]
+    [InlineData(false, CompressionLevel.Optimal)]
+    [InlineData(true, CompressionLevel.Optimal)]
+    public void ClassicBclZipKeepsOrdinaryInventoryAndAnOwnedSnapshot(bool streaming, CompressionLevel level)
+    {
+        const string member = "docs/checksum.txt";
+        const uint crc = 0xCBF43926; // CRC-32/ISO-HDLC, standard "123456789" check vector.
+        using var output = new MemoryStream();
+        using Stream? streamingOutput = streaming ? new NonSeekableZipOutput(output) : null;
+        using (var writer = new ZipArchive(streamingOutput ?? output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            // Put the nonempty checked member first so its local header is
+            // directly observable without writing or handcrafting ZIP records.
+            using (var body = writer.CreateEntry(member, level).Open())
+                body.Write("123456789"u8);
+            writer.CreateEntry("docs/", CompressionLevel.NoCompression);
+            using (var body = writer.CreateEntry("about.txt", CompressionLevel.NoCompression).Open())
+                body.Write("ordinary archive"u8);
+        }
+
+        var input = output.ToArray();
+        var flags = BinaryPrimitives.ReadUInt16LittleEndian(input.AsSpan(6, 2));
+        Assert.Equal(streaming, (flags & 8) != 0); // real BCL classic descriptor versus a finalized local header.
+        using (var standard = new ZipArchive(new MemoryStream(input, writable: false), ZipArchiveMode.Read))
+            Assert.Equal(crc, standard.GetEntry(member)!.Crc32);
+
+        var archive = LocalArchivePreview.Open("ordinary.zip", input);
+        Assert.True(archive.IsZip);
+        Assert.Equal(new[] { member, "docs/", "about.txt" }, archive.Entries.Select(entry => entry.Path));
+        Assert.Equal(new[] { 9, 0, 16 }, archive.Entries.Select(entry => entry.Size));
+        Assert.Equal(new[] { false, true, false }, archive.Entries.Select(entry => entry.Directory));
+        // The only archive given to Open was the pristine standard BCL output.
+        // Reuse the caller's disposable buffer only after Open has returned.
+        Array.Clear(input);
+
+        var folder = Assert.Single(LocalArchiveNavigation.ReadChildren(archive, "").Where(row => row.IsDirectory));
+        Assert.Equal("docs", folder.Path);
+        Assert.Equal(member, Assert.Single(LocalArchiveNavigation.ReadChildren(archive, folder.FolderKey!)).Entry!.Path);
+        Assert.Equal(LocalArchiveEntryResult.Available, archive.ReadEntry(member, out var checkedText));
+        Assert.True(checkedText.Span.SequenceEqual("123456789"u8));
+        Assert.Equal(LocalArchiveEntryResult.Available, archive.ReadEntry("about.txt", out var about));
+        Assert.True(about.Span.SequenceEqual("ordinary archive"u8));
+        Assert.Equal(LocalArchiveEntryResult.Unavailable, archive.ReadEntry("docs/", out var empty));
+        Assert.True(empty.IsEmpty);
+    }
+
+    private sealed class NonSeekableZipOutput(Stream destination) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => destination.Flush();
+        public override void Write(byte[] buffer, int offset, int count) => destination.Write(buffer, offset, count);
+        public override void Write(ReadOnlySpan<byte> buffer) => destination.Write(buffer);
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
     [Fact]
     public void BrowserGroupsDisplayAliasesWithoutRebindingExactMemberBytes()
     {

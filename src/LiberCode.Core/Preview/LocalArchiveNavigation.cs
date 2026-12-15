@@ -2,6 +2,16 @@ namespace LiberCode.Core.Preview;
 
 public sealed record LocalArchiveBrowserRow(string Path, string? FolderKey, LocalArchiveEntry? Entry)
 {
+    public string AutomationId => $"InspectorArchiveRow:{Path}";
+    public string CaptionPrefix { get; init; } = "";
+    public string Caption { get; init; } = Path;
+    public int FileCount { get; init; }
+    public int Indent { get; init; }
+    public string Disclosure { get; init; } = "";
+    public bool HasDisclosure => Disclosure.Length != 0;
+    public bool HasCaptionPrefix => CaptionPrefix.Length != 0;
+    public string DirectoryCount => IsDirectory && Disclosure.Length != 0
+        ? FileCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
     public bool IsDirectory => FolderKey is not null;
     public int? Size => Entry?.Size;
     public DateTimeOffset? Modified => Entry?.Modified;

@@ -839,11 +839,15 @@
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <Button x:Name="InspectorArchiveParent" Classes="ghost tool" Height="24"
                                                         Content="{local:UiString '上一级目录'}" AutomationProperties.Name="{local:UiString '上一级目录'}"
-                                                        Command="{Binding BrowseInspectorArchiveParentCommand}" IsEnabled="{Binding CanBrowseInspectorArchiveParent}" />
+                                                        Command="{Binding BrowseInspectorArchiveParentCommand}" IsEnabled="{Binding CanBrowseInspectorArchiveParent}"
+                                                        IsVisible="{Binding !IsInspectorCompactZip}" />
                                                 <Button x:Name="InspectorArchiveBack" Classes="ghost tool" Height="24"
                                                         Content="{local:UiString '返回归档'}" AutomationProperties.Name="{local:UiString '返回归档'}"
                                                         Command="{Binding BackToInspectorArchiveCommand}" IsVisible="{Binding !!SelectedInspectorArchiveEntry}" />
                                             </StackPanel>
+                                            <TextBox x:Name="InspectorArchiveFilter" IsVisible="{Binding IsInspectorCompactZip}" MaxLength="160"
+                                                     Text="{Binding InspectorArchiveFilter}" PlaceholderText="{local:UiString '搜索归档条目'}"
+                                                     AutomationProperties.Name="{local:UiString '搜索归档条目'}" />
                                             <ListBox x:Name="InspectorArchiveMembers" MaxHeight="296"
                                                      ItemsSource="{Binding InspectorArchiveRows}"
                                                      SelectedItem="{Binding SelectedInspectorArchiveRow, Mode=TwoWay}"
@@ -851,10 +855,17 @@
                                                 <ListBox.ItemTemplate><DataTemplate x:DataType="preview:LocalArchiveBrowserRow">
                                                     <Button Classes="ghost archive-member-open" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenInspectorArchiveRowCommand}"
-                                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Path}">
+                                                            CommandParameter="{Binding}" AutomationProperties.Name="{Binding Path}"
+                                                            AutomationProperties.AutomationId="{Binding AutomationId}">
                                                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                                            <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Size}" />
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Border Width="{Binding Indent}" />
+                                                                <TextBlock Classes="muted archive-disclosure" Text="{Binding Disclosure}" IsVisible="{Binding HasDisclosure}" />
+                                                                <TextBlock Classes="muted" Text="{Binding CaptionPrefix}" IsVisible="{Binding HasCaptionPrefix}" />
+                                                                <TextBlock Text="{Binding Caption}" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Size}" IsVisible="{Binding !IsDirectory}" />
+                                                            <TextBlock Grid.Column="1" Classes="muted" Text="{Binding DirectoryCount}" IsVisible="{Binding IsDirectory}" />
                                                             <TextBlock Grid.Column="2" Classes="muted" Text="{Binding Modified}" />
                                                         </Grid>
                                                     </Button>

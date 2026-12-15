@@ -172,6 +172,13 @@ public sealed partial class MainWindowViewModel
 
         var root = InspectorWorkingDirectory;
         var project = CurrentProject;
+        if (project is { IsRemote: false } && Path.IsPathFullyQualified(root))
+        {
+            EnsureLocalFileTreeLoaded(root, project.Id, forceRefresh);
+            return;
+        }
+
+        CancelFileTreeReload();
         var sameOwner = string.Equals(_fileTreeLoadedRoot, root, StringComparison.Ordinal) &&
             _fileTreeLoadedProjectId == project?.Id;
         if (!forceRefresh && sameOwner && _fileTreeRoots.Count > 0)
@@ -183,7 +190,7 @@ public sealed partial class MainWindowViewModel
         _fileTreeLoadedRoot = root;
         _fileTreeLoadedProjectId = project?.Id;
         _fileTreeRoots.Clear();
-        _gitignoreNames = LoadTopLevelGitignoreNames(root);
+        _gitignoreNames = new(StringComparer.OrdinalIgnoreCase);
         if (!IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested &&
             project is { IsRemote: false } && HasLocalGitMarker(root))
             _fileTreeDecorationLifetime = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
@@ -208,18 +215,24 @@ public sealed partial class MainWindowViewModel
                 if (string.IsNullOrEmpty(name) || name == ".git") continue;
                 var isDir = Directory.Exists(entry);
                 var rel = Path.GetRelativePath(root, entry);
-                var dimmed = _fileTreeDecorationLifetime is null &&
-                    (DefaultDimmedNames.Contains(name) || _gitignoreNames.Contains(name));
-                var node = new FileTreeNode(name, entry, rel, isDir, depth, dimmed);
-                nodes.Add(node);
+                nodes.Add(CreateUnfilteredFileTreeNode(name, entry, rel, isDir, depth));
             }
         }
         catch { /* Ignore inaccessible directories */ }
 
         nodes.Sort((a, b) => FileTreeDisplayOrder.Compare(a.Name, a.IsDirectory, b.Name, b.IsDirectory));
+        RequestFileTreeDecoration(root, directory, nodes);
+        return nodes;
+    }
+
+    private FileTreeNode CreateUnfilteredFileTreeNode(string name, string full, string relative, bool directory, int depth) =>
+        new(name, full, relative, directory, depth, _fileTreeDecorationLifetime is null &&
+            (DefaultDimmedNames.Contains(name) || _gitignoreNames.Contains(name)));
+
+    private void RequestFileTreeDecoration(string root, string directory, IReadOnlyList<FileTreeNode> nodes)
+    {
         if (_fileTreeDecorationLifetime is { } lifetime && nodes.Count != 0)
             _ = DecorateFileTreeListingAsync(root, directory, _fileTreeLoadedProjectId!, nodes, lifetime);
-        return nodes;
     }
 
     private void CancelFileTreeDecoration()
@@ -272,26 +285,6 @@ public sealed partial class MainWindowViewModel
             });
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-    }
-
-    private static HashSet<string> LoadTopLevelGitignoreNames(string root)
-    {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var gitignore = Path.Combine(root, ".gitignore");
-            if (!File.Exists(gitignore)) return set;
-            foreach (var raw in File.ReadLines(gitignore))
-            {
-                var line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith('#') || line.StartsWith('!')) continue;
-                line = line.TrimStart('/').TrimEnd('/');
-                if (!line.Contains('/') && !line.Contains('*') && !line.Contains('?'))
-                    set.Add(line);
-            }
-        }
-        catch { }
-        return set;
     }
 
     private void RebuildVisibleFileTree()
@@ -450,6 +443,10 @@ public sealed partial class MainWindowViewModel
                 node.ChildrenLoaded = true;
                 node.Children.Clear();
                 node.Children.AddRange(EnumerateDirectoryNodes(InspectorWorkingDirectory, node.FullPath, node.Depth + 1));
+                // A scan already captured its loaded folders. Admit a trailing
+                // scan rather than silently replacing this new disclosure.
+                if (_fileTreeReload is { Sequence.IsPending: true } owner)
+                    RequestFileTreeReload(owner);
             }
             RebuildVisibleFileTree();
             return;

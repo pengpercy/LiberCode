@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using LiberCode.Contracts;
 
 namespace LiberCode.ViewModels;
 
@@ -7,6 +8,26 @@ public sealed partial class MainWindowViewModel
     internal sealed record ComposerImport(string? Context, CancellationTokenSource Stop)
     {
         public CancellationToken Token => Stop.Token;
+    }
+
+    internal sealed record LocalAttachmentPathOwner(string ProjectId, string Root, string ProviderId, long Visit);
+
+    internal LocalAttachmentPathOwner? CaptureLocalAttachmentPathOwner(ComposerImport import)
+    {
+        // A pathname is meaningful only on the selected machine. Never pass a
+        // local path to SSH, a scoped runtime, a question, or an unknown launcher.
+        if (!ReferenceEquals(_composerImport, import) || import.Token.IsCancellationRequested ||
+            import.Context != ComposerContextId || IsStaticPreview || IsScheduledWorker || IsOrchestrationClosing ||
+            !CanWriteMainConversation || ActiveRuntimeMode != RuntimeMode.FullAccess || IsPlanMode || IsMultiModel ||
+            HasProviderQuestion || HasPendingPreviewAction || IsEditingQueuedPrompt || IsBrowsingComposerHistory ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } project ||
+            ActiveThread is { } thread && (_archivedThreads.Contains(thread.ThreadId) || _delegations.FindByChild(thread.ThreadId) is not null) ||
+            SelectedProvider is not { Driver: ProviderDriverKind.Codex } provider || !IsPickerProviderAllowed(provider) ||
+            project.Configuration.IsProviderDisabled(provider.InstanceId) ||
+            (provider.Configuration is not null && provider.Configuration is not
+                { RemoteHost.Length: 0, LaunchArguments.Length: 0, BinaryPath.Length: 0, ServerUrl.Length: 0 }))
+            return null;
+        return new(project.Id, project.Location, provider.InstanceId, _composerDraftVisit);
     }
 
     private ComposerImport? _composerImport;

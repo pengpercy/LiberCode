@@ -15,6 +15,17 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _inspectorArchiveEntryStatus = "";
     public bool HasInspectorArchive => InspectorArchive is not null;
     private string _inspectorArchiveFolder = "";
+    private LocalZipTree? _zipTree;
+    private CancellationTokenSource? _zipEntryRead;
+    private readonly SemaphoreSlim _zipEntryReadSlot = new(1, 1);
+    private readonly HashSet<string> _collapsedZipFolders = new(StringComparer.Ordinal);
+    [ObservableProperty] private string _inspectorArchiveFilter = "";
+    public bool IsInspectorCompactZip => _zipTree is not null;
+
+    partial void OnInspectorArchiveFilterChanged(string value)
+    {
+        if (_zipTree is not null) SetInspectorArchiveFolder("");
+    }
     [ObservableProperty] private IReadOnlyList<LocalArchiveBrowserRow> _inspectorArchiveRows = [];
     [ObservableProperty] private LocalArchiveBrowserRow? _selectedInspectorArchiveRow;
     public bool CanBrowseInspectorArchiveParent => _inspectorArchiveFolder.Length > 0;
@@ -29,7 +40,15 @@ public sealed partial class MainWindowViewModel
     private void OpenInspectorArchiveRow(LocalArchiveBrowserRow? row)
     {
         if (row is null || !InspectorArchiveRows.Any(candidate => ReferenceEquals(candidate, row))) return;
-        if (row.FolderKey is { } key) SetInspectorArchiveFolder(key);
+        if (row.FolderKey is { } key)
+        {
+            if (_zipTree is null) SetInspectorArchiveFolder(key);
+            else if (string.IsNullOrWhiteSpace(InspectorArchiveFilter))
+            {
+                if (!_collapsedZipFolders.Add(key)) _collapsedZipFolders.Remove(key);
+                SetInspectorArchiveFolder("");
+            }
+        }
         else SelectedInspectorArchiveRow = row;
     }
 
@@ -49,7 +68,8 @@ public sealed partial class MainWindowViewModel
         SelectedInspectorArchiveRow = null;
         SelectedInspectorArchiveEntry = null;
         _inspectorArchiveFolder = key;
-        InspectorArchiveRows = InspectorArchive is { } archive ? LocalArchiveNavigation.ReadChildren(archive, key) : [];
+        InspectorArchiveRows = _zipTree is not null ? _zipTree.Rows(_collapsedZipFolders, InspectorArchiveFilter)
+            : InspectorArchive is { } archive ? LocalArchiveNavigation.ReadChildren(archive, key) : [];
         OnPropertyChanged(nameof(CanBrowseInspectorArchiveParent));
     }
 
@@ -58,17 +78,67 @@ public sealed partial class MainWindowViewModel
     {
         SelectedInspectorArchiveEntry = null;
         InspectorArchiveEntryText = InspectorArchiveEntryStatus = "";
+        _zipTree = null;
+        _collapsedZipFolders.Clear();
+        InspectorArchiveFilter = "";
         InspectorArchive = value;
+        if (value is { IsZip: true }) _zipTree = new(value);
+        OnPropertyChanged(nameof(IsInspectorCompactZip));
         SetInspectorArchiveFolder("");
     }
 
     partial void OnSelectedInspectorArchiveEntryChanged(LocalArchiveEntry? value)
     {
+        var previous = _zipEntryRead;
+        _zipEntryRead = null;
+        previous?.Cancel();
         InspectorArchiveEntryText = InspectorArchiveEntryStatus = "";
         if (InspectorArchive is not { } archive || value is null
             || !archive.Entries.Any(entry => ReferenceEquals(entry, value))) return;
 
+        if (archive.IsZip)
+        {
+            _ = LoadSelectedZipMemberAsync(archive, value);
+            return;
+        }
         var outcome = archive.ReadEntry(value.Path, out var data);
+        ShowInspectorArchiveEntry(outcome, data);
+    }
+
+    private async Task LoadSelectedZipMemberAsync(LocalArchivePreview archive, LocalArchiveEntry entry)
+    {
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        _zipEntryRead = work;
+        var ct = work.Token;
+        work.CancelAfter(TimeSpan.FromSeconds(4));
+        bool Current() => ReferenceEquals(work, _zipEntryRead) && !_hostLifetime.IsCancellationRequested &&
+            ReferenceEquals(InspectorArchive, archive) && ReferenceEquals(SelectedInspectorArchiveEntry, entry);
+        try
+        {
+            await _zipEntryReadSlot.WaitAsync(ct);
+            (LocalArchiveEntryResult Result, ReadOnlyMemory<byte> Data) preview;
+            try
+            {
+                preview = await Task.Run(() =>
+                {
+                    var result = archive.ReadEntry(entry.Path, out var data, ct);
+                    return (result, data);
+                }, ct);
+            }
+            finally { _zipEntryReadSlot.Release(); }
+            if (!Current()) return;
+            ct.ThrowIfCancellationRequested();
+            ShowInspectorArchiveEntry(preview.Result, preview.Data);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            if (Current()) InspectorArchiveEntryStatus = UiText.T("归档条目无法预览。");
+        }
+        finally { if (ReferenceEquals(work, _zipEntryRead)) _zipEntryRead = null; }
+    }
+
+    private void ShowInspectorArchiveEntry(LocalArchiveEntryResult outcome, ReadOnlyMemory<byte> data)
+    {
         if (outcome != LocalArchiveEntryResult.Available)
         {
             InspectorArchiveEntryStatus = UiText.T(outcome == LocalArchiveEntryResult.TooLarge

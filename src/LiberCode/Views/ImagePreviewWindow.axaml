@@ -149,11 +149,30 @@
             <StackPanel Spacing="5">
                 <TextBlock x:Name="DraftInkError" IsVisible="False" Foreground="#FFFF9898" AutomationProperties.LiveSetting="Polite"
                            Text="{local:UiString '无法保存图片批注。原草稿未改动。'}" />
+                <TextBox x:Name="ImageInkTextInput" IsVisible="False" MaxLength="120" PlaceholderText="{local:UiString '文字标注'}"
+                         AutomationProperties.Name="{local:UiString '文字标注'}" TextChanged="DraftInkTextChanged" />
+                <StackPanel x:Name="ImageInkColors" IsVisible="False" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+                    <Button x:Name="ImageInkTheme" Classes="viewerTool inkTool" Click="ChooseDraftLabelColor"
+                            AutomationProperties.Name="{local:UiString '主题色'}" ToolTip.Tip="{local:UiString '主题色'}"><Ellipse Width="14" Height="14" Fill="#2563EB" /></Button>
+                    <Button x:Name="ImageInkRed" Classes="viewerTool inkTool" Click="ChooseDraftLabelColor"
+                            AutomationProperties.Name="{local:UiString '红色'}" ToolTip.Tip="{local:UiString '红色'}"><Ellipse Width="14" Height="14" Fill="#EF4444" /></Button>
+                    <Button x:Name="ImageInkOrange" Classes="viewerTool inkTool" Click="ChooseDraftLabelColor"
+                            AutomationProperties.Name="{local:UiString '橙色'}" ToolTip.Tip="{local:UiString '橙色'}"><Ellipse Width="14" Height="14" Fill="#F59E0B" /></Button>
+                    <Button x:Name="ImageInkGreen" Classes="viewerTool inkTool" Click="ChooseDraftLabelColor"
+                            AutomationProperties.Name="{local:UiString '绿色'}" ToolTip.Tip="{local:UiString '绿色'}"><Ellipse Width="14" Height="14" Fill="#22C55E" /></Button>
+                    <Button x:Name="ImageInkWhite" Classes="viewerTool inkTool" Click="ChooseDraftLabelColor"
+                            AutomationProperties.Name="{local:UiString '白色'}" ToolTip.Tip="{local:UiString '白色'}"><Ellipse Width="14" Height="14" Fill="#FFFFFF" /></Button>
+                    <Button x:Name="ImageInkBlack" Classes="viewerTool inkTool" Click="ChooseDraftLabelColor"
+                            AutomationProperties.Name="{local:UiString '黑色'}" ToolTip.Tip="{local:UiString '黑色'}"><Ellipse Width="14" Height="14" Fill="#000000" /></Button>
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
                     <Button x:Name="ImageInkPen" Classes="viewerTool inkTool" Padding="8,0"
                             Click="ChooseDraftInkPen" Content="{local:UiString '画笔'}" />
                     <Button x:Name="ImageInkErase" Classes="viewerTool inkTool" Padding="8,0"
                             Click="ChooseDraftInkEraser" Content="{local:UiString '擦除笔画'}" />
+                    <Button x:Name="ImageInkText" Classes="viewerTool inkTool" Padding="8,0" Click="ChooseDraftInkText"
+                            Content="{local:UiString '文字标注'}" AutomationProperties.Name="{local:UiString '添加文字标注 (T)'}"
+                            ToolTip.Tip="{local:UiString '添加文字标注 (T)'}" />
                     <Button x:Name="ImageInkCancel" Classes="viewerTool inkTool" Padding="8,0"
                             Click="CancelDraftInk" Content="{local:UiString '取消'}" />
                     <Button x:Name="ImageInkDone" Classes="viewerTool inkTool" Padding="8,0"

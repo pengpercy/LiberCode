@@ -11,7 +11,8 @@ internal static partial class ChatControlChecks
     // Frozen terminal-links.test.ts:47. Real VT hit tests on a native checkout;
     // no browser, external launch, provider or shell.
     private static void TerminalMixedLinks(string root, string outside, MainWindowViewModel vm, TerminalTab tab,
-        TerminalCanvas canvas, RawInputModifiers modifier, Action<int, int, RawInputModifiers> click)
+        TerminalCanvas canvas, RawInputModifiers modifier, Action<int, int, RawInputModifiers> click,
+        List<Uri> browser)
     {
         const string quoted = "Jane Doe/index.ts:12";
         const string url = "https://example.com/docs";
@@ -48,6 +49,8 @@ internal static partial class ChatControlChecks
         Pump(100);
         Require(Requests() == before && vm.ActiveInspectorFile is null && vm.OpenFiles.Count == 0,
             "neither an ordinary click nor quotes, separators, URL host or path can request a local file");
+        Require(browser.Select(uri => uri.AbsoluteUri).SequenceEqual([url, url]),
+            "only explicit modifier clicks on the URL reach the injected link sink; no OS launcher is involved");
 
         click(3, row.IndexOf(' '), modifier);
         Require(Requests() == before + 1, "the mixed row must expose the complete quoted location through its interior space");

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -107,7 +108,7 @@ public sealed partial class MainWindowViewModel
                     if (++files > VisibleContentFileLimit) return true;
                     var bytes = await ReadVisibleSourceAsync(node, root, work.Token);
                     if (bytes is null) { limited = true; continue; }
-                    var decoded = DecodeInspectorText(bytes, truncated: false);
+                    var decoded = DecodeVisibleContentText(bytes);
                     if (decoded.Failure != InspectorTextFailure.None) { limited = true; continue; }
                     var lines = PreviewTextDecoder.SplitSourceLines(decoded.Text);
                     // Count matching lines, not spans. When the click budget fills, finish
@@ -171,13 +172,45 @@ public sealed partial class MainWindowViewModel
             InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception) { return null; }
     }
 
+    private static InspectorTextSnapshot DecodeVisibleContentText(ReadOnlySpan<byte> bytes)
+    {
+        var decoded = DecodeInspectorText(bytes, truncated: false);
+        if (decoded.Failure == InspectorTextFailure.None)
+            return decoded with { IsUtf8 = HasInspectorUtf8Encoding(bytes) };
+
+        // Only this complete, size-limited search snapshot may be displayed
+        // lossily. Never reinterpret a malformed explicit encoding or binary.
+        if (decoded.Failure != InspectorTextFailure.InvalidEncoding ||
+            bytes.Length is < 16 or > VisibleContentByteLimit ||
+            !HasInspectorUtf8Encoding(bytes) || bytes.StartsWith("\uFEFF"u8) ||
+            bytes.StartsWith("MZ"u8) || bytes.StartsWith("%PDF-"u8) ||
+            bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8) ||
+            bytes.StartsWith("RIFF"u8))
+            return decoded;
+
+        var ascii = 0;
+        foreach (var value in bytes)
+        {
+            if (value is >= 0x20 and <= 0x7e or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                ascii++;
+            else if (value < 0xa0) // C0, DEL, or C1 controls
+                return decoded;
+        }
+        if ((long)ascii * 100 < (long)bytes.Length * 85) return decoded;
+
+        // T3's match ranges refer to its UTF-8 replacement text, not a
+        // guessed Latin-1 encoding. Search and opening use this same string;
+        // the original bytes remain the only identity and never get edited.
+        return new(Encoding.UTF8.GetString(bytes), false, IsUtf8: false);
+    }
+
     private static async Task<ContentPreview?> PrepareContentPreviewAsync(ContentTarget target, string root, CancellationToken token)
     {
         var bytes = await ReadVisibleSourceAsync(target.Node, root, token);
         if (bytes is null || !SHA256.HashData(bytes).AsSpan().SequenceEqual(target.Digest)) return null;
-        var snapshot = DecodeInspectorText(bytes, truncated: false);
+        var snapshot = DecodeVisibleContentText(bytes);
         return snapshot.Failure == InspectorTextFailure.None
-            ? new(snapshot.Text, FormatInspectorText(snapshot), HasInspectorUtf8Encoding(bytes)) : null;
+            ? new(snapshot.Text, FormatInspectorText(snapshot), snapshot.IsUtf8) : null;
     }
 
     [RelayCommand]

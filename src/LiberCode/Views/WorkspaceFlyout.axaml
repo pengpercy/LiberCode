@@ -110,16 +110,10 @@
                             Content="{local:UiString '运行于'}" AutomationProperties.Name="{local:UiString '运行于'}"
                             IsEnabled="{Binding CanChooseNewThreadExecutionEnvironment}">
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedLeft">
+                            <Flyout Placement="BottomEdgeAlignedLeft" Opening="PrepareExecutionEnvironmentChoices"
+                                    Opened="FocusExecutionEnvironmentChoice">
                                 <ScrollViewer MaxHeight="220">
-                                    <ItemsControl ItemsSource="{Binding NewThreadExecutionEnvironments}">
-                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:NewThreadExecutionEnvironmentChoice">
-                                            <Button Name="NewThreadExecutionEnvironmentChoice" Classes="ghost row"
-                                                    Content="{Binding Label}" AutomationProperties.Name="{Binding Label}"
-                                                    Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).SelectNewThreadExecutionEnvironmentCommand}"
-                                                    CommandParameter="{Binding}" />
-                                        </DataTemplate></ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <StackPanel KeyDown="HandleExecutionEnvironmentKeys" />
                                 </ScrollViewer>
                             </Flyout>
                         </Button.Flyout>

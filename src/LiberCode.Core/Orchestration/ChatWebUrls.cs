@@ -18,9 +18,13 @@ public static class ChatWebUrls
         return true;
     }
 
-    public static bool TryReadBare(string text, int start, out int end, out Uri uri)
+    public static bool TryReadBare(string text, int start, out int end, out Uri uri) =>
+        TryReadBare(text, start, out end, out uri, out _);
+
+    // Terminal consumers need the raw boundary before trailing punctuation is trimmed.
+    internal static bool TryReadBare(string text, int start, out int end, out Uri uri, out int scannedEnd)
     {
-        end = start;
+        scannedEnd = end = start;
         uri = null!;
         if (start > 0 && !char.IsWhiteSpace(text[start - 1]) && text[start - 1] is not ('(' or '[' or '{' or '<' or '\'' or '"' or '：' or '（' or '【' or '《' or '“' or '‘' or '「' or '『' or '，' or '、' or '；'))
             return false;
@@ -39,6 +43,7 @@ public static class ChatWebUrls
             else if (ch == ']' && brackets-- <= 0) break;
             if (end - start >= MaximumUrlLength) return false;
         }
+        scannedEnd = end;
         while (end > start && text[end - 1] is '.' or ',' or '?' or '!' or ';' or ':') end--;
         return end > start && TryCreate(text[start..end], out uri);
     }

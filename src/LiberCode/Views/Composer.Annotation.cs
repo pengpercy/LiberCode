@@ -25,13 +25,13 @@ public partial class Composer
             () => shown.TryOpenImageStream(out var stream) ? stream : null, () => shown.LocalPath,
             draftEdit: target is null ? null : SaveDraftInk);
 
-        async Task<Bitmap?> SaveDraftInk(int width, int height, Point[][] strokes, CancellationToken token)
+        async Task<Bitmap?> SaveDraftInk(int width, int height, DraftImageInk.Edits edits, CancellationToken token)
         {
             if (target is not { } captured || !OwnsPreview(captured)) return null;
             Bitmap? preview = null;
             try
             {
-                var bytes = await Task.Run(() => EncodeDraftInkAsync(captured.Original, width, height, strokes, token), token);
+                var bytes = await Task.Run(() => EncodeDraftInkAsync(captured.Original, width, height, edits, token), token);
                 token.ThrowIfCancellationRequested();
                 if (bytes is null || !OwnsPreview(captured)) return null;
                 // Prepare the display before committing; a decode failure cannot
@@ -68,7 +68,7 @@ public partial class Composer
     }
 
     private static async Task<byte[]?> EncodeDraftInkAsync(ComposerAttachment source, int width, int height,
-        Point[][] strokes, CancellationToken token)
+        DraftImageInk.Edits edits, CancellationToken token)
     {
         if (source.QueueSnapshot is not { MimeType: "image/png", SizeBytes: > 0 and <= ComposerAttachment.MaxImageBytes } exact ||
             !source.TryOpenImageStream(out var stream)) return null;
@@ -84,6 +84,6 @@ public partial class Composer
             RasterHeaderDimensions.ReadExifOrientation(input.AsSpan(0,
                 Math.Min(input.Length, RasterHeaderDimensions.MaximumHeaderBytes))) != (int)SKEncodedOrigin.TopLeft)
             return null;
-        return DraftImageInk.Encode(input, width, height, strokes);
+        return DraftImageInk.Encode(input, width, height, edits);
     }
 }
