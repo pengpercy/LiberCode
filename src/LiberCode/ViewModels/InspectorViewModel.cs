@@ -1229,6 +1229,7 @@ public sealed partial class MainWindowViewModel
         {
             ActiveInspectorFile = null;
             IsViewingInspectorFile = false;
+            CancelFileTreeReload();
             FileTreeSearchQuery = "";
             CancelFileTreeDecoration();
             _fileTreeLoadedRoot = "";

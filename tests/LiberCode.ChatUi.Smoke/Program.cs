@@ -887,6 +887,11 @@ if (only == "native-create-local-branch")
     ChatControlChecks.NativeCreateBranch();
     return 0;
 }
+if (only == "native-files-refresh-retains-expanded-rows")
+{
+    ChatControlChecks.NativeFilesRefreshRetainsExpandedRows();
+    return 0;
+}
 if (only == "native-files-ignore-decoration")
 {
     ChatControlChecks.NativeFilesIgnoreDecoration();

@@ -4693,7 +4693,7 @@ e3f20b092d1553f0	apps/web/src/components/files/FileBrowserPanel.browser.test.tsx
 78ea0a80eb0d05d7	apps/web/src/components/files/fileTreePathReconciliation.test.ts	12	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
 89a8ffd93a2c0274	apps/web/src/components/files/fileTreePathReconciliation.test.ts	20	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
 29262ce74eec5637	apps/web/src/components/files/fileTreePathReconciliation.test.ts	25	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
-b50027fc2380fd93	apps/web/src/components/files/useDirectoryEntries.browser.test.tsx	122	gap_confirmed	-	Native local lazy folder expansion, no remote mutation coalescing/concurrency or session retry.
+b50027fc2380fd93	apps/web/src/components/files/useDirectoryEntries.browser.test.tsx	122	verified	T3NativeFileTreeReloadTests; NativeFilesRefreshRetainsExpandedRows	本地 Files 的生产读取序列验证两次排队刷新仅发布第三次结果；原生双主题点刷新后保留展开及选中并显示真实磁盘变更。未验证远端传输。
 b75142d4d608608a	apps/web/src/components/files/useDirectoryEntries.browser.test.tsx	153	gap_confirmed	-	Native local lazy folder expansion, no remote mutation coalescing/concurrency or session retry.
 a0e3efb9e2000824	apps/web/src/components/files/useDirectoryEntries.browser.test.tsx	200	gap_confirmed	-	Native local lazy folder expansion, no remote mutation coalescing/concurrency or session retry.
 95c138f9a45621d5	apps/web/src/components/files/projectFilesQueryState.refresh.test.tsx	144	partial_verified	-	Native same-root retained state and manual refresh, no mutation-revision invalidation.
