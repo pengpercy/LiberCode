@@ -32,13 +32,20 @@ internal static partial class ChatControlChecks
             menu.Open(row);
             Pump(155);
             var items = menu.Items.OfType<MenuItem>().ToArray();
-            Require(menu.IsOpen && items.Length >= 3, "the file row opens its actual context menu");
-            Require(Label(items[0], "打开", "Open") && Label(items[1], "在 Finder 中显示", "Reveal in Finder") &&
-                Label(items[2], "打开方式", "Open With") && items.Take(3).All(item => item.IsEffectivelyEnabled),
-                "existing local open, reveal and Open With labels are visible and enabled");
-            Require(ReferenceEquals(items[0].Tag, fixture) && ReferenceEquals(items[1].Tag, fixture),
+            Require(menu.IsOpen && items.Length >= 4, "the file row opens its actual context menu");
+            var open = items.Single(item => Label(item, "打开", "Open"));
+            var preview = items.Single(item => item.Name == "OpenInspectorFileAsPreview" &&
+                Label(item, "作为临时预览打开", "Open as temporary preview"));
+            var reveal = items.Single(item => Label(item, "在 Finder 中显示", "Reveal in Finder"));
+            var openWith = items.Single(item => Label(item, "打开方式", "Open With"));
+            Require(new[] { open, preview, reveal, openWith }.All(item => item.IsEffectivelyVisible && item.IsEffectivelyEnabled) &&
+                Array.IndexOf(items, open) < Array.IndexOf(items, preview) &&
+                Array.IndexOf(items, preview) < Array.IndexOf(items, reveal) &&
+                Array.IndexOf(items, reveal) < Array.IndexOf(items, openWith),
+                "existing local actions stay visible, enabled and in order around the new temporary preview");
+            Require(ReferenceEquals(open.Tag, fixture) && ReferenceEquals(preview.Tag, fixture) && ReferenceEquals(reveal.Tag, fixture),
                 "action metadata retains the exact inert local file row");
-            Require(items[2].Items.OfType<MenuItem>().Select(item => item.Header as string).SequenceEqual(["VS Code", "Rider", "Finder"]),
+            Require(openWith.Items.OfType<MenuItem>().Select(item => item.Header as string).SequenceEqual(["VS Code", "Rider", "Finder"]),
                 "Open With lists the existing native choices without activating a command");
 
             menu.Close();
