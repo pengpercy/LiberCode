@@ -1907,6 +1907,11 @@ if (only == "native-inspector-collapse-composer-focus")
     ChatControlChecks.NativeInspectorCollapseComposerFocus();
     return 0;
 }
+if (only is "native-workspace-focus-panel-removed" or "native-workspace-focus-timeline-removed" or "native-workspace-focus-timeline-disabled" or "native-workspace-focus-new-owner")
+{
+    ChatControlChecks.NativeWorkspaceRemovedActionFocus(only);
+    return 0;
+}
 if (only == "native-details-focus-recovery")
 {
     ChatControlChecks.NativeDetailsFocusRecovery();
