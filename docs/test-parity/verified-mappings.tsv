@@ -844,7 +844,7 @@ a8b1e9d580194d8d	apps/web/src/components/chat/useComposerStash.browser.test.tsx	
 636cab267114b86e	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	368	gap_confirmed	-	没有发送自动路由到可用 Worktree 基准。
 0dd2ca72084ee3af	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	412	gap_confirmed	-	没有跨机器多模型选中态迁移。
 87f61a0664b87961	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	432	partial_verified	T3NativeDraftRouteMetadataTests	保留本机约束，未跨机器迁移模型。
-ccbaeeed2e720bd6	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	458	partial_verified	T3NativeDraftRouteMetadataTests	默认工作区按本机项目处理，不等于切换到另一机器后采用默认。
+ccbaeeed2e720bd6	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	458	verified	NativeNewThreadExecutionEnvironmentDefault	高级新建会话手动选择已登记设备的目标项目，采用该项目的默认独立工作树，不复制来源路径或草稿，选择不发起 SSH；Linux Avalonia Headless 双主题。
 213f8da5ac0245a1	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	477	partial_verified	T3NativeDraftRouteMetadataTests	已显式工作区与未指定能区分，未切换机器。
 5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	sidebar-title	本机点击切换并通过右键开始重命名，后续界面渲染不抢焦点；不是双击或首次加载后自动聚焦。
 9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。

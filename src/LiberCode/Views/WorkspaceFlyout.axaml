@@ -106,8 +106,27 @@
                 </Grid>
                 <Border Classes="rule" Width="272" HorizontalAlignment="Left" Margin="10,0" />
                 <StackPanel Spacing="8" Margin="10,8,10,12">
+                    <Button x:Name="NewThreadExecutionEnvironmentButton" Classes="ghost" HorizontalAlignment="Stretch"
+                            Content="{local:UiString '运行于'}" AutomationProperties.Name="{local:UiString '运行于'}"
+                            IsEnabled="{Binding CanChooseNewThreadExecutionEnvironment}">
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                <ScrollViewer MaxHeight="220">
+                                    <ItemsControl ItemsSource="{Binding NewThreadExecutionEnvironments}">
+                                        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:NewThreadExecutionEnvironmentChoice">
+                                            <Button Name="NewThreadExecutionEnvironmentChoice" Classes="ghost row"
+                                                    Content="{Binding Label}" AutomationProperties.Name="{Binding Label}"
+                                                    Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).SelectNewThreadExecutionEnvironmentCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </DataTemplate></ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                     <ComboBox Classes="compact" HorizontalAlignment="Stretch" ItemsSource="{Binding NewThreadProjectOptions}"
-                              SelectedItem="{Binding NewThreadProject}" AutomationProperties.Name="{local:UiString '选择会话项目'}">
+                              SelectedItem="{Binding NewThreadProject}" IsEnabled="{Binding CanChooseNewThreadExecutionEnvironment}"
+                              AutomationProperties.Name="{local:UiString '选择会话项目'}">
                         <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ProjectOption">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <local:ProjectBadge Appearance="{Binding Icon}" Width="14" Height="14" />

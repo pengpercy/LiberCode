@@ -2411,3 +2411,5 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 擦除笔画	Erase a stroke
 无法保存图片批注。原草稿未改动。	Could not save the image annotation. The original draft was not changed.
 完成	Done
+
+运行于	Run on

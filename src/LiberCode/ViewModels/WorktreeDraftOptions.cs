@@ -294,14 +294,14 @@ public sealed partial class MainWindowViewModel
         RefreshGitLabScope();
     }
 
-    private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project, string[]? restoredRepositories = null)
+    private WorktreeDraftOptions? CreateWorktreeOptions(ProjectOption? project, string[]? restoredRepositories = null, bool load = true)
     {
         if (project?.Location is not { Length: > 0 }) return null;
         var options = new WorktreeDraftOptions(project, () => Settings.DeviceThreadWorkspace,
             () => Settings.EnvironmentThreadWorkspace(project.Configuration.RemoteHost),
             root => Settings.CheckoutThreadWorkspace(root, project.Configuration.RemoteHost));
         if (restoredRepositories is not null) options.SetRestoredRepositories(restoredRepositories);
-        _ = options.LoadAsync(_hostLifetime.Token);
+        if (load) _ = options.LoadAsync(_hostLifetime.Token);
         return options;
     }
 
