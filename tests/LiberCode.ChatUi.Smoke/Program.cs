@@ -897,6 +897,11 @@ if (only == "native-project-content-search")
     ChatControlChecks.NativeProjectContentSearch();
     return 0;
 }
+if (only == "plan-anchor-budget")
+{
+    ChatControlChecks.PlanAnchorBudget();
+    return 0;
+}
 if (only == "native-file-tree-search-projection")
 {
     ChatControlChecks.NativeFileTreeSearchProjection();
