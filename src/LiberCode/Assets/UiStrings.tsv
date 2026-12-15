@@ -2427,3 +2427,4 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 记录的输出已截断（仅供预览）	Recorded output truncated (preview only)
 记录的原内容	Recorded content before
 记录的更新后内容	Recorded content after
+在文件树中定位	Reveal in Files Tree

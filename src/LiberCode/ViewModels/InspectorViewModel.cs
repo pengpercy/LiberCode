@@ -628,6 +628,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
+        ++_fileTreeRevealViewEpoch;
         ResetInspectorTextEdit(keepDraft: true);
         ReloadInspectorFilePreview(value);
     }

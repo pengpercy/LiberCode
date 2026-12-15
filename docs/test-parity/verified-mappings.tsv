@@ -4633,7 +4633,7 @@ cfeacbd48b210b6e	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.t
 9b19ce755742c93e	apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts	6557	partial_verified	-	Native scoped counters, cancellation and keyed response/tool rows are not full T3 event/state protocol.
 d6bf87fcb13c6578	apps/mobile-nitro/src/features/files/fileTree.test.ts	6	verified	T3NativeFileTreeDisplayOrderTests	Native natural captions sort folders before files; no exact ancestor-expanded search projection.
 ebac32f0501ed35b	apps/mobile-nitro/src/features/files/fileTree.test.ts	20	partial_verified	-	Native natural captions sort folders before files; no exact ancestor-expanded search projection.
-942e5eb56be51470	apps/mobile-nitro/src/features/files/fileTree.test.ts	62	gap_confirmed	-	Native natural captions sort folders before files; no exact ancestor-expanded search projection.
+942e5eb56be51470	apps/mobile-nitro/src/features/files/fileTree.test.ts	62	verified	native-files-reveal-source	Linux 原生 Files：验证 src/auth/login.ts 的祖先顺序为 src、src/auth，根文件和空路径无祖先；真实源码标题菜单展开当前本地授权文件的祖先并定位原始完整路径，不选同名邻居，不改已打开标签、草稿或文件。未声明其他移动端搜索投影等价。
 1b1fbc51b5e3c954	apps/mobile/src/features/files/filePath.test.ts	11	partial_verified	-	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
 637e4ae35d63d8be	apps/mobile/src/features/files/filePath.test.ts	27	verified	T3MarkdownLinksTests	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
 3853fc3f68e1a344	apps/mobile/src/features/files/filePath.test.ts	35	partial_verified	-	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.

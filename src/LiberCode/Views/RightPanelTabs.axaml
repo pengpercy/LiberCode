@@ -642,7 +642,7 @@
                         </ScrollViewer>
                     </StackPanel>
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding VisibleFileTreeNodes}" Margin="0,4,0,12">
+                        <ItemsControl x:Name="InspectorFileTreeRows" ItemsSource="{Binding VisibleFileTreeNodes}" Margin="0,4,0,12">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
