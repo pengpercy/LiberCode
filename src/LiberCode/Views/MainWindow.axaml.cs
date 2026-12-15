@@ -53,6 +53,10 @@ public partial class MainWindow : Window
 
     private SettingsWindow? _settingsWindow;
     private WorkspaceCommandPalette? _commandPalette;
+    private readonly NativeMenuItem? _paletteNativeMenuItem;
+    private readonly NativeMenuItem? _searchNativeMenuItem;
+    private readonly KeyGesture? _paletteNativeGesture;
+    private readonly KeyGesture? _searchNativeGesture;
     private MainWindowViewModel? _workspace;
     private object? _pendingInspectorClose;
     private TaskCompletionSource<bool>? _conversationDeletion;
@@ -110,6 +114,12 @@ public partial class MainWindow : Window
     {
         _macSidebarShortcuts = macSidebarShortcuts;
         InitializeComponent();
+        var menuItems = NativeMenu.GetMenu(this)?.Items.OfType<NativeMenuItem>()
+            .SelectMany(item => item.Menu?.Items.OfType<NativeMenuItem>() ?? []).ToArray() ?? [];
+        _paletteNativeMenuItem = menuItems.FirstOrDefault(item => item.Gesture is { Key: Key.P } gesture && gesture.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift));
+        _searchNativeMenuItem = menuItems.FirstOrDefault(item => item.Gesture is { Key: Key.K, KeyModifiers: KeyModifiers.Meta });
+        _paletteNativeGesture = _paletteNativeMenuItem?.Gesture;
+        _searchNativeGesture = _searchNativeMenuItem?.Gesture;
         WireConversationTitleRename();
         WireSidebarWindowReturn();
         WireInspectorAddMenuKeys();
@@ -271,6 +281,7 @@ public partial class MainWindow : Window
         _workspace = workspace;
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
+        RefreshPaletteMenuGestures(workspace?.Settings);
         if (workspace is null)
             return;
 
@@ -462,11 +473,21 @@ public partial class MainWindow : Window
 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(SettingsViewModel.PaletteShortcutText))
+            RefreshPaletteMenuGestures(_workspace?.Settings);
         if (args.PropertyName == nameof(SettingsViewModel.InterfaceFontOverride))
             ApplyInterfaceFont(this, _workspace?.Settings);
         if (sender is SettingsViewModel settings && args.PropertyName == nameof(SettingsViewModel.DeviceTheme) &&
             Application.Current is { } app)
             app.RequestedThemeVariant = App.ResolveDeviceTheme(settings.DeviceTheme);
+    }
+
+    private void RefreshPaletteMenuGestures(SettingsViewModel? settings)
+    {
+        if (_paletteNativeMenuItem is { } palette)
+            palette.Gesture = settings?.HasCustomPaletteShortcut == true ? null : _paletteNativeGesture;
+        if (_searchNativeMenuItem is { } search)
+            search.Gesture = settings?.PaletteUsesSearchShortcut == true ? null : _searchNativeGesture;
     }
 
     private void ShowSettings(MainWindowViewModel workspace)
@@ -1044,7 +1065,25 @@ public partial class MainWindow : Window
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
 
-        if (!workspace.IsOverlayOpen && !workspace.IsModelPickerOpen && WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
+        var paletteSettings = workspace.Settings;
+        if (paletteSettings.HasCustomPaletteShortcut && paletteSettings.MatchesPaletteShortcut(args))
+        {
+            // A configured chord has one owner. If text owns focus, leave the event
+            // to the editor rather than falling through to a second workspace action.
+            var target = args.Source as Visual;
+            var focus = FocusManager?.GetFocusedElement() as Visual;
+            if (!workspace.IsOverlayOpen && !workspace.IsSettingsOpen && !workspace.IsModelPickerOpen &&
+                !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+                !IsSidebarShortcutOwnedByTerminal(target) && !IsSidebarShortcutOwnedByTerminal(focus) &&
+                !IsPaletteEditable(target) && !IsPaletteEditable(focus))
+            {
+                workspace.OpenCommandPaletteCommand.Execute(null);
+                args.Handled = true;
+            }
+            return;
+        }
+        if (!paletteSettings.HasCustomPaletteShortcut && !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen &&
+            WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
         {
             workspace.OpenCommandPaletteCommand.Execute(null);
@@ -1110,6 +1149,7 @@ public partial class MainWindow : Window
         {
             switch (args.Key)
             {
+                case Key.K when workspace.Settings.PaletteUsesSearchShortcut: return;
                 case Key.K: workspace.OpenSearchCommand.Execute(null); break;
                 case Key.N: workspace.OpenConversationStartCommand.Execute(null); break;
                 case Key.Enter when Inspector.FocusedSideReply is { } reply:
@@ -1248,6 +1288,10 @@ public partial class MainWindow : Window
     private bool IsSidebarPrimaryKey(Key key) => _macSidebarShortcuts
         ? key is Key.LWin or Key.RWin
         : key is Key.LeftCtrl or Key.RightCtrl;
+
+    private static bool IsPaletteEditable(Visual? origin) =>
+        origin is TextBox { IsReadOnly: false } ||
+        origin?.GetVisualAncestors().OfType<TextBox>().Any(input => !input.IsReadOnly) == true;
 
     private static bool IsSidebarShortcutOwnedByTerminal(Visual? origin) =>
         origin is TerminalDrawer or LiberCode.Controls.TerminalCanvas ||

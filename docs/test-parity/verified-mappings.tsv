@@ -1469,7 +1469,7 @@ f4a15eaeed622fc3	apps/web/src/keybindings.test.ts	466	verified	T3WebShortcutNati
 95c16ee81d78530c	apps/web/src/keybindings.test.ts	568	partial_verified	T3WebShortcutNativeTests; picker-shortcut-file	已有原生队列发送；不同的焦点仲裁。
 2c4124bb6bb34683	apps/web/src/keybindings.test.ts	626	verified	T3WebShortcutNativeTests	真实 matcher 识别合成 AltGr，不争抢按键；未测操作系统实键。
 9b869387eda2f243	apps/web/src/keybindings.test.ts	645	gap_confirmed		没有网页惰性上下文读取分发。
-a9826242eee25386	apps/web/src/keybindingsFocus.test.ts	40	gap_confirmed	-	原生没有配置式 editableFocus 上下文条件自动推断。
+a9826242eee25386	apps/web/src/keybindingsFocus.test.ts	40	verified	NativePaletteEditableFocus	真实 Settings 录制 Mod+K；就地拒绝文本编辑焦点，从非编辑控件进入命令面板。Linux Avalonia Headless 双主题。
 0cf7fcf7590280a5	apps/web/src/keybindingsFocus.test.ts	58	partial_verified	MainWindow.axaml.cs	原生编辑时可用部分全局键，非网页条件与对应和弦。
 73d962f57a3f7922	apps/web/src/keyboardLayout.test.ts	16	partial_verified	T3ExplicitKeyboardLayoutSymbolsTests	本机匹配显式合成布局字符，不复用旧缓存；不是浏览器布局 API 或键盘采集。
 0060cbe4d67526e6	apps/web/src/lib/assistantTextSelection.test.ts	201	partial_verified	T3AssistantSelectionRangeTests; markdown	选择到下一原生文本块 offset 0 时不额外带分隔，无网页下一答复节点选择。

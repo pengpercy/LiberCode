@@ -1836,6 +1836,7 @@ Muse Code 未返回模型。请在此设备上运行 `muse login`，然后刷新
 录制快捷键	Record shortcut
 请按快捷键	Press a shortcut
 按下快捷键组合，或按 Esc 取消。	Press a key combination, or Escape to cancel.
+自定义快捷键仅在未编辑文本时触发。	Custom shortcuts only work outside text editors.
 快捷键动作	Shortcut Action
 当前快捷键	Current Shortcut
 导入后	After Import

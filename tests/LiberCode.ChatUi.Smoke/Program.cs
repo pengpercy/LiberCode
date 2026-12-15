@@ -109,6 +109,16 @@ if (only == "native-alternate-picker-shortcut")
     ChatControlChecks.NativeAlternatePickerShortcut();
     return 0;
 }
+if (only == "native-palette-editable-focus")
+{
+    ChatControlChecks.NativePaletteEditableFocus();
+    return 0;
+}
+if (only == "native-palette-shortcut-reset")
+{
+    ChatControlChecks.NativePaletteShortcutReset();
+    return 0;
+}
 if (only == "native-model-shortcut-recording")
 {
     ChatControlChecks.NativeModelShortcutRecording();
