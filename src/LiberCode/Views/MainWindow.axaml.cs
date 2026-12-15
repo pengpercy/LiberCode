@@ -166,6 +166,7 @@ public partial class MainWindow : Window
             Sidebar.SetSidebarShortcutBadges(false);
         };
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
+        WireInspectorComposerFocus();
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, CancelTerminalFocusForComposerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, CancelPendingTerminalFocusForInput, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -186,6 +187,7 @@ public partial class MainWindow : Window
         Closing += FlushInspectorOnWindowClosing;
         Closed += (_, _) =>
         {
+            CancelInspectorComposerFocus();
             _pendingInspectorClose = null;
             BindSideReplyFocusOwner(null);
             CancelManualDrawerFocus();
@@ -369,6 +371,7 @@ public partial class MainWindow : Window
                 _archiveUndoOwnsEditor = workspace.HasSidebarArchiveUndo;
                 break;
             case nameof(MainWindowViewModel.ComposerText):
+                CancelInspectorComposerFocus(); // A draft edit supersedes the captured caret, even if later undone.
                 // Includes paste from a menu and dropped text, not just keyboard edits.
                 _archiveUndoOwnsEditor = false;
                 break;
@@ -388,6 +391,7 @@ public partial class MainWindow : Window
                 RefreshConversationVisit();
                 break;
             case nameof(MainWindowViewModel.IsRightPanelOpen):
+                TrackInspectorComposerFocus(workspace);
                 MoveDetailsButton(workspace.IsRightPanelOpen);
                 goto case nameof(MainWindowViewModel.IsSidebarOpen);
             case nameof(MainWindowViewModel.IsRightPanelMaximized):

@@ -1849,6 +1849,11 @@ if (only == "native-workspace-focus-cycle")
     ChatControlChecks.NativeWorkspaceFocusCycle();
     return 0;
 }
+if (only == "native-inspector-collapse-composer-focus")
+{
+    ChatControlChecks.NativeInspectorCollapseComposerFocus();
+    return 0;
+}
 if (only == "native-details-focus-recovery")
 {
     ChatControlChecks.NativeDetailsFocusRecovery();

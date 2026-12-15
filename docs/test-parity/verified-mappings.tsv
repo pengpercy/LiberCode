@@ -4385,7 +4385,7 @@ a7b07328ff3c53a6	apps/mobile/src/lib/filePreview.test.ts	596	partial_verified	-	
 867c32c75ba3d216	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	30	verified	native-inspector-source-find; native-inspector-source-find-case	Linux Headless 本机已加载只读源码行：点行后 Mod+F、即时高亮，输入框和 Aa 的 Mod+A 分流，整文件含末尾换行复制，整选保留时失焦输入框独立 Copy，Esc 关闭。非浏览器或虚拟滚动全量搜索。
 9046c463b9c87c4f	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	88	partial_verified	-	Native rerenders document styled text; no mounted virtual full-file selection or inspector find context.
 378bd44243bedf8c	apps/web/src/components/files/ReadOnlySourcePreview.browser.test.tsx	120	verified	native-inspector-source-selection	在真实只读源码行或行号区域全选并复制完整已校验文本，覆盖 301 行及尾换行，超出已显示行仍完整。旧快照变化拒绝，局部选择与可编辑控件不受影响。
-34880d04f0d5ac6e	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	33	gap_confirmed	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
+34880d04f0d5ac6e	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	33	verified	NativeInspectorCollapseComposerFocus	从原生输入框打开检查器并在面板内取得焦点，点击真实标题栏关闭按钮后，恢复同一输入框的焦点、光标与选区。Linux Avalonia Headless 双主题。
 25c875ea29845bd7	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	42	gap_confirmed	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
 ec515e9f1be13db8	apps/web/src/components/preview/PreviewPanelShell.browser.test.tsx	53	partial_verified	-	Native bounds and drag clamps without T3 panel shell focus restoration or CSS close ownership.
 8ddada252b0514af	apps/mobile/src/lib/modelOptions.test.ts	305	gap_confirmed	-	Native unavailable placeholder but no T3 configured project/organization policy reason.
