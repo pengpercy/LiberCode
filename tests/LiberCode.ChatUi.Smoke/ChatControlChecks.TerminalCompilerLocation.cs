@@ -38,6 +38,8 @@ internal static partial class ChatControlChecks
 
             var drawer = new TerminalDrawer { DataContext = workspace };
             var window = new Window { Width = 745, Height = 350, Content = drawer };
+            var browser = new List<Uri>();
+            ChatBrowserLink.SetLauncher(window, browser.Add);
             window.Show();
             try
             {
@@ -49,7 +51,7 @@ internal static partial class ChatControlChecks
                 var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
                 if (checkMixedLinks)
                 {
-                    TerminalMixedLinks(root, outside, workspace, tab, canvas, mod, ClickCell);
+                    TerminalMixedLinks(root, outside, workspace, tab, canvas, mod, ClickCell, browser);
                     Require(engine.GetThread(conversation.ThreadId)!.Turns.Count == 0 && tab.WorkingDirectory is null,
                         "no terminal process, input or message send was needed");
                     return;

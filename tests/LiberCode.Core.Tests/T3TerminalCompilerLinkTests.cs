@@ -5,6 +5,30 @@ namespace LiberCode.Core.Tests;
 
 public sealed class T3TerminalCompilerLinkTests
 {
+    // Frozen terminal-links.test.ts:58–74 (627fa53f81e6cb92).
+    [Fact]
+    public void MixedPrintedUrlAndSourceExcludeAllPrintedPunctuation()
+    {
+        const string literal = "(https://example.com/docs), ./src/main.ts:12.";
+        const int width = 80;
+        var buffer = new VtScreenBuffer(cols: width, rows: 3);
+        buffer.FeedText(literal);
+        var screen = buffer.GetSnapshot(0);
+        Assert.Equal(literal, buffer.ExtractText(0, 0, 0, literal.Length - 1, 0));
+        var url = new TerminalPrintedWebLink(new Uri("https://example.com/docs"), 1, 25);
+        var source = new TerminalCompilerLink("./src/main.ts", 12, null, 28, 44);
+
+        for (var col = 0; col < width; col++)
+        {
+            var printed = TerminalPrintedWebLink.AtCell(screen, (0, col));
+            Assert.Equal(col is >= 1 and < 25 ? url : null, printed);
+            if (printed is not null) Assert.Equal("https://example.com/docs", printed.Uri.AbsoluteUri);
+            var expectedSource = col is >= 28 and < 44 ? source : null;
+            Assert.Equal(expectedSource, TerminalCompilerLink.At(literal, col, windows: false));
+            Assert.Equal(expectedSource, TerminalCompilerLink.AtCell(screen, (0, col), windows: false));
+        }
+    }
+
     // Frozen terminal-links.test.ts:237. The end offset excludes the colon, not the closing parenthesis.
     [Theory]
     [InlineData("src/main.ts(42,7): error TS2322: Type mismatch", "src/main.ts", 42, 7)]

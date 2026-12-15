@@ -1727,7 +1727,7 @@ ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	verified	T3TerminalCompi
 89421f9de065884a	apps/web/src/terminal-links.test.ts	29	verified	ChatControlChecks.TerminalCompilerLocation	原生终端识别带空格引号路径内的精确文件及行列，不吞引号和尾标点；Linux 真原生点击和 Windows 词法逐格对照，未做 Windows 实机验收。
 2df055f5b458de70	apps/web/src/terminal-links.test.ts	40	verified	native-terminal-prose-address	冻结散文原句的地址不被识别为本地源码；原生 Ctrl 点击不会打开工作区同名文件，显式相对路径和真实源码仍可正常打开。不覆盖 Windows 实机或任意散文语法。
 19964b3a6ec579f2	apps/web/src/terminal-links.test.ts	47	partial_verified	native-terminal-mixed-links; native-terminal-compiler-location; native-terminal-prose-address; native-terminal-location-hover; native-terminal-node-frame; native-terminal-python-frame; TerminalMixedLinkTests	同一终端行中的带引号定位和独立工作区相对路径分别命中，URL 仅隔离不打开；宽字符折行不把截短路径误作可打开文件。验证 Windows 词法及 Linux 原生点击，保留本机文件归属和普通文本限制；无实际 Windows 点击或 URL 导航。
-627fa53f81e6cb92	apps/web/src/terminal-links.test.ts	58	gap_confirmed		无 T3 自动去掉尾随标点。
+627fa53f81e6cb92	apps/web/src/terminal-links.test.ts	58	verified	MixedPrintedUrlAndSourceExcludeAllPrintedPunctuation; native-terminal-printed-web-link	Linux 原生终端：逐格确认 URL https://example.com/docs 占 [1,25)，./src/main.ts:12 占 [28,44)，句点及其他外围标点均不可点击；明确修饰键点击分别交给惰性 URL 接收器和原生第 12 行定位，输出行、终端会话或主修饰键变化会取消旧点击。未联网或启动实际浏览器，不声明 Windows/OSC8 等价。
 f6d1f50da6cc3877	apps/web/src/terminal-links.test.ts	76	gap_confirmed		无自动匹配括号和界限。
 17976c8ae31ee562	apps/web/src/terminal-links.test.ts	85	gap_confirmed		无 Markdown 终端标签与目标的链接识别。
 fe9c3f5ffaf217e5	apps/web/src/terminal-links.test.ts	96	partial_verified	native-terminal-node-frame	Linux 原生终端从单行 Node ESM file URI 堆栈定位当前工作区普通 .mjs 的行列，验证编码空格、版本标记、越界拒绝和失效归属；不含 Windows 或 Markdown 裸链接。

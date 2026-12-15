@@ -27,7 +27,7 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
 
     // The final field separator in "./main.go:10:5: undefined: x" is
     // not part of the clickable region or the position.
-    [GeneratedRegex(@"(?<![^\s(])(?<path>(?:\./)?[\p{L}\p{N}_@.\[\]-]+(?:/[\p{L}\p{N}_@.\[\]-]+)*):(?<line>[0-9]{1,9})(?::(?<column>[0-9]{1,9}))?(?=:(?:\s|$)|\s|\)|$)",
+    [GeneratedRegex(@"(?<![^\s(])(?<path>(?:\./)?[\p{L}\p{N}_@.\[\]-]+(?:/[\p{L}\p{N}_@.\[\]-]+)*):(?<line>[0-9]{1,9})(?::(?<column>[0-9]{1,9}))?(?=:(?:\s|$)|\.(?:\s|$)|\s|\)|$)",
         RegexOptions.CultureInvariant, 50)]
     private static partial Regex DiagnosticLocations();
 
