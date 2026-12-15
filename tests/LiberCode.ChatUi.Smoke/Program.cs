@@ -867,6 +867,11 @@ if (only == "native-visible-file-counts")
     ChatControlChecks.NativeVisibleFileCounts();
     return 0;
 }
+if (only == "native-visible-file-legacy-ranges")
+{
+    ChatControlChecks.NativeVisibleFileLegacyRanges();
+    return 0;
+}
 if (only == "native-visible-file-literal-options")
 {
     ChatControlChecks.NativeVisibleFileLiteralOptions();
