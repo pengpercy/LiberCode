@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.1.50
+
+### 中文
+
+#### 检查器、ZIP 归档预览与文件树
+
+- 支持在检查器中以紧凑、可搜索的目录树浏览本地 ZIP 归档文件（支持单链目录折叠、实时过滤，并内置中央目录结构、CRC32、路径与重叠区间安全校验）。
+- 合并本地文件树刷新期间保留用户已展开的目录状态，避免频繁刷新导致目录折叠。
+- 检查器「文件」搜索对有界非 UTF-8 编码文本文件保留准确的行号与匹配范围。
+
+#### 输入框、附件与草稿 PNG 标注
+
+- 草稿 PNG 图片标注支持使用 `Cmd/Ctrl+Z` 撤销上一笔，并完善绘制指针追踪与撤销清空后的按钮焦点恢复。
+- 草稿 PNG 图片标注新增文本标签绘制，支持在输入过程中实时切换标签颜色。
+- 附加超大本地文件时提供插入本地路径引用的选项，避免直接被体积上限阻断。
+- 纯图片首条消息自动生成会话标题，同时保持原始消息载荷不变。
+
+#### 内置终端、工作区焦点与执行环境
+
+- 内置终端支持在源码诊断位置旁识别并打开精确打印的 `http(s)` 网页链接，自动排除含凭据或可能被行尾折断的链接。
+- 支持置顶已配置的执行环境设备，并在操作时不移动当前已打开的菜单。
+- 关闭检查器面板时自动恢复原所属输入框焦点；当当前聚焦的工作区操作控件消失时自动回收工作区键盘焦点。
+
+### English
+
+#### Inspector, ZIP archive preview, and Files tree
+
+- Browse local ZIP archives in a compact, searchable archive tree in the Inspector (with single-child path folding, live filtering, and strict central directory, CRC32, path, and overlap validation).
+- Retain expanded Files directories across coalesced local file tree refreshes.
+- Preserve Files search match ranges for bounded non-UTF-8 text files.
+
+#### Composer, attachments, and draft PNG annotations
+
+- Undo the last draft PNG annotation stroke with `Cmd/Ctrl+Z`, with improved pointer tracking and toolbar focus restoration.
+- Added text labels to draft PNG annotations with live recoloring while typing.
+- Offer local path references when importing oversized composer attachments.
+- Automatically title an image-only first message without altering its payload.
+
+#### Integrated terminal, workspace focus, and execution environments
+
+- Open exact printed `http(s)` web links alongside source locations in the native terminal, rejecting links with embedded credentials or ambiguous line-end wraps.
+- Pin configured execution devices in the menu without shifting an already-open menu.
+- Restore the originating composer focus when closing the Inspector, and recover workspace focus when an owned action control disappears.
+
 ## 0.1.49
 
 ### 中文
