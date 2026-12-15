@@ -18,6 +18,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     private (int Offset, int Length)[]? _findSpans;
     private List<(int Offset, string Label)>? _inlineLabels;
     private int? _dragStart;
+    private List<(int Offset, Func<bool> Active)>? _rawCitations;
     internal bool IsSelectingText => _dragStart is not null;
     private Control[]? _quoteActions;
     private MenuItem? _copyMenuItem;
@@ -107,6 +108,9 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         return Math.Clamp(hit.TextPosition, 0, TextLength);
     }
 
+    internal void AddRawCitation(int offset, Func<bool> active) =>
+        (_rawCitations ??= []).Add((offset, active));
+
     internal void AddInlineLabel(int offset, string label)
     {
         (_inlineLabels ??= []).Add((offset, label));
@@ -139,9 +143,30 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        // An enabled citation button owns its press, including the drag
+        // threshold. Do not move text selection capture onto the parent.
+        if (InlineFileChip.IsEditorCitationPointerSource(e.Source)) return;
         var isLeft = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
         if (isLeft) SelectionOwner?.ClearBlockSelection();
         base.OnPointerPressed(e);
+        if (!IsSourceLine && isLeft && e.ClickCount == 3 && e.Pointer.Type == PointerType.Mouse &&
+            _rawCitations is { Count: > 0 })
+        {
+            var hit = OffsetAt(e.GetPosition(this));
+            var lines = TextLayout.TextLines;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+                var start = line.FirstTextSourceIndex;
+                var end = Math.Min(TextLength, start + line.Length - line.NewLineLength);
+                if (hit < start || hit >= end && (i != lines.Count - 1 || hit != end)) continue;
+                if (hit >= end || !_rawCitations.Any(c => c.Offset >= start && c.Offset < end && c.Active())) break;
+                SetCurrentValue(SelectionStartProperty, start);
+                SetCurrentValue(SelectionEndProperty, end);
+                e.Handled = true;
+                break;
+            }
+        }
         _dragStart = isLeft && e.ClickCount == 1 && e.Pointer.Type == PointerType.Mouse ? SelectionStart : null;
     }
 

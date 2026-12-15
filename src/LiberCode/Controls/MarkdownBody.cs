@@ -115,6 +115,7 @@ public sealed partial class MarkdownBody : ContentControl
         base.OnPointerPressed(e);
         // Text blocks already handle their own presses. Start a drag from the nearest block in the gaps.
         if (!e.Handled && e.Pointer.Type == PointerType.Mouse &&
+            !InlineFileChip.IsEditorCitationPointerSource(e.Source) &&
             e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
             FindNearestBlock(e.GetPosition(this))?.BeginSelectionFromGap(e);
     }
@@ -979,7 +980,53 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
-                inline = new InlineUIContainer(BuildInlineCodePill(block, codeText))
+                var code = BuildInlineCodePill(block, codeText);
+                if (!inert && !InertAttachment && OpenChatLinksExternally && Turn is { } owner &&
+                    owner.Record.ReferencedFiles.Count > 0 && codeText is { Length: > 0 and <= 4096 })
+                {
+                    var literal = code;
+                    var surface = new Grid { Children = { literal } };
+                    MainWindowViewModel? workspace = null;
+                    InlineFileChip? chip = null;
+                    surface.AttachedToVisualTree += (_, _) =>
+                    {
+                        workspace = TopLevel.GetTopLevel(surface)?.DataContext as MainWindowViewModel;
+                        if (workspace is not null) workspace.PropertyChanged += OwnerChanged;
+                        Refresh();
+                    };
+                    surface.DetachedFromVisualTree += (_, _) =>
+                    {
+                        if (workspace is not null) workspace.PropertyChanged -= OwnerChanged;
+                        workspace = null;
+                        Refresh();
+                    };
+
+                    void OwnerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+                    {
+                        if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread)) Refresh();
+                    }
+
+                    void Refresh()
+                    {
+                        var file = ReferenceEquals(Turn, owner) && workspace is { } vm
+                            ? vm.MatchRawEditorCitation(owner, codeText) : null;
+                        if (file is not null && workspace?.BindLocalEditorCitation(owner, codeText, file, raw: true) is null)
+                            file = null;
+                        if (file is not null && chip?.File == file) return;
+                        if (chip is not null) surface.Children.Remove(chip);
+                        chip = file is null ? null : new InlineFileChip
+                        {
+                            EditorCitation = (this, owner, codeText), RawCodeSpelling = codeText, File = file
+                        };
+                        literal.IsVisible = chip is null;
+                        if (chip is not null) surface.Children.Add(chip);
+                    }
+
+                    block.AddRawCitation(offset + plain.Length,
+                        () => chip?.Content is Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true });
+                    code = surface;
+                }
+                inline = new InlineUIContainer(code)
                 {
                     BaselineAlignment = BaselineAlignment.Center
                 };
