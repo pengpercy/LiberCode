@@ -1575,6 +1575,11 @@ if (only == "native-attachment-preview-sizing")
     ChatControlChecks.T3AttachmentPreviewSizing();
     return 0;
 }
+if (only == "native-typography")
+{
+    ChatControlChecks.NativeTypography();
+    return 0;
+}
 if (only == "native-interface-font-choices")
 {
     ChatControlChecks.NativeInterfaceFontChoices();

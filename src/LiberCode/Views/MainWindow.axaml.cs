@@ -284,6 +284,7 @@ public partial class MainWindow : Window
         _workspace = workspace;
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
+        ApplyTypography(workspace?.Settings);
         RefreshPaletteMenuGestures(workspace?.Settings);
         if (workspace is null)
             return;
@@ -476,12 +477,35 @@ public partial class MainWindow : Window
         else window.ClearValue(Window.FontFamilyProperty);
     }
 
+    private const string TerminalTypographyResource = "WorkspaceTerminalFontSize";
+
+    private void ApplyTypography(SettingsViewModel? settings)
+    {
+        if (settings?.TypographyEnabled != true)
+        {
+            // Preserve the desktop's established density until the user opts in.
+            ClearValue(MarkdownBody.CodeBlockFontSizeProperty);
+            ClearValue(MarkdownBody.CodeWordBreakProperty);
+            Resources.Remove(TerminalTypographyResource);
+            Resources.Remove(App.ProseTypographyResource);
+            return;
+        }
+
+        var typography = settings.Typography;
+        SetValue(MarkdownBody.CodeBlockFontSizeProperty, typography.CodeFontSize);
+        SetValue(MarkdownBody.CodeWordBreakProperty, typography.CodeWordBreak);
+        Resources[TerminalTypographyResource] = typography.TerminalFontSize;
+        Resources[App.ProseTypographyResource] = typography.BaseFontSize;
+    }
+
     private void SettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(SettingsViewModel.PaletteShortcutText))
             RefreshPaletteMenuGestures(_workspace?.Settings);
         if (args.PropertyName == nameof(SettingsViewModel.InterfaceFontOverride))
             ApplyInterfaceFont(this, _workspace?.Settings);
+        if (args.PropertyName is nameof(SettingsViewModel.Typography) or nameof(SettingsViewModel.TypographyEnabled))
+            ApplyTypography(_workspace?.Settings);
         if (sender is SettingsViewModel settings && args.PropertyName == nameof(SettingsViewModel.DeviceTheme) &&
             Application.Current is { } app)
             app.RequestedThemeVariant = App.ResolveDeviceTheme(settings.DeviceTheme);

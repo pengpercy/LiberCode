@@ -209,6 +209,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
             Settings.BindDefaultPermission(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindInterfaceFont(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindTypography(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindUsageLimitRecoveryPreferences(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.UsageLimitRecoveryPreferencesChanged += () =>
             {

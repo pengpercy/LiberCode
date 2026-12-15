@@ -20,6 +20,14 @@ namespace LiberCode.Controls;
 
 public sealed partial class MarkdownBody : ContentControl
 {
+    public static readonly AttachedProperty<double> CodeBlockFontSizeProperty =
+        AvaloniaProperty.RegisterAttached<MarkdownBody, Control, double>(
+            "CodeBlockFontSize", 12, inherits: true,
+            validate: value => double.IsFinite(value) && value is >= 8 and <= 18);
+
+    public static readonly AttachedProperty<bool> CodeWordBreakProperty =
+        AvaloniaProperty.RegisterAttached<MarkdownBody, Control, bool>("CodeWordBreak", inherits: true);
+
     public static readonly StyledProperty<ChatTurnViewModel?> TurnProperty =
         AvaloniaProperty.Register<MarkdownBody, ChatTurnViewModel?>(nameof(Turn));
 
@@ -68,7 +76,7 @@ public sealed partial class MarkdownBody : ContentControl
     private readonly List<FindTextBlock> _findBlocks = [];
     private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
     private readonly List<Bitmap> _ownedBitmaps = [];
-    private readonly HashSet<(int Line, string Language)> _wrappedFences = [];
+    private readonly Dictionary<(int Line, string Language), bool> _fenceWrapOverrides = [];
     private (int First, int Last)? _selectedBlocks;
     private StackPanel? _renderedBody;
     private string _renderedSource = "";
@@ -279,7 +287,7 @@ public sealed partial class MarkdownBody : ContentControl
             change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
             change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty)
         {
-            if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _wrappedFences.Clear();
+            if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _fenceWrapOverrides.Clear();
             if (change.Property != SourceTextProperty) _canReusePrefix = false;
             _renderDirty = true;
             if (!IsVisible) return;
@@ -647,7 +655,7 @@ public sealed partial class MarkdownBody : ContentControl
         };
         var text = new FindTextBlock
         {
-            SelectionOwner = this, FindQuery = FindQuery, FontSize = 12, LineHeight = 18,
+            SelectionOwner = this, FindQuery = FindQuery,
             TextWrapping = TextWrapping.NoWrap, Classes = { "mono" }
         };
         _findBlocks.Add(text);
@@ -666,16 +674,47 @@ public sealed partial class MarkdownBody : ContentControl
         var wrap = new ToggleButton
         {
             Content = wrapIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
-            IsChecked = _wrappedFences.Contains(key), Cursor = new Cursor(StandardCursorType.Hand),
+            Cursor = new Cursor(StandardCursorType.Hand),
             Classes = { "ghost", "tool", "markdownCodeWrap" }
         };
-        UpdateWrap();
-        wrap.IsCheckedChanged += (_, _) => UpdateWrap();
-        void UpdateWrap()
+        var applyingDefault = false;
+        UpdateCodeFont();
+        UpdateWrapFromSettings();
+        text.PropertyChanged += (_, change) =>
         {
+            if (change.Property == CodeBlockFontSizeProperty) UpdateCodeFont();
+            else if (change.Property == CodeWordBreakProperty) UpdateWrapFromSettings();
+        };
+        wrap.IsCheckedChanged += (_, _) =>
+        {
+            if (applyingDefault) return;
             var enabled = wrap.IsChecked == true;
-            if (enabled) _wrappedFences.Add(key);
-            else _wrappedFences.Remove(key);
+            _fenceWrapOverrides[key] = enabled;
+            ApplyWrap(enabled);
+        };
+
+        void UpdateCodeFont()
+        {
+            var size = text.GetValue(CodeBlockFontSizeProperty);
+            text.FontSize = size;
+            text.LineHeight = size * 1.5;
+            gutter.InvalidateMeasure();
+            gutter.InvalidateVisual();
+        }
+
+        void UpdateWrapFromSettings()
+        {
+            var enabled = _fenceWrapOverrides.TryGetValue(key, out var manual)
+                ? manual
+                : text.GetValue(CodeWordBreakProperty);
+            applyingDefault = true;
+            try { wrap.IsChecked = enabled; }
+            finally { applyingDefault = false; }
+            ApplyWrap(enabled);
+        }
+
+        void ApplyWrap(bool enabled)
+        {
             text.TextWrapping = enabled ? TextWrapping.Wrap : TextWrapping.NoWrap;
             scroll.HorizontalScrollBarVisibility = enabled ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             if (enabled) scroll.Offset = new Vector(0, scroll.Offset.Y);

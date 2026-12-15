@@ -120,5 +120,5 @@ internal sealed class MarkdownCodeGutter : Control
     }
 
     private FormattedText Format(string value, IBrush color) => new(value, CultureInfo.InvariantCulture,
-        FlowDirection.LeftToRight, new Typeface(_code.FontFamily), 11, color);
+        FlowDirection.LeftToRight, new Typeface(_code.FontFamily), _code.FontSize * 11 / 12, color);
 }
