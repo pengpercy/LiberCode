@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.1.49
+
+### 中文
+
+#### 输入框、附件标注、@ 引用与侧聊
+
+- 发送前支持在图片预览窗口中对草稿 PNG 附件进行涂鸦绘制与擦除标注（带像素尺寸、笔画数与文件大小安全上限）。
+- 输入框 `@` 补全菜单新增模型引用与已注册本地项目目录引用；在输入框与会话记录中完整保留带方括号的模型变体名称。
+- 输入框选中文本后支持一键包裹行内代码并保持原选区；手写闭合代码块围栏后按回车直接开始正文而非误提交消息。
+- 本地语音听写结果精确插入到原所属输入框光标位置；支持将 Codex 模板内容追加到当前所属输入框草稿。
+- 侧聊（Side Chat）的模型与推理强度选择器保持独立；打开侧聊时自动聚焦到侧聊输入框，并将 `F6` 焦点循环保持在侧聊控件范围内。
+
+#### 会话时间线、引用与文本选择
+
+- 助手流式输出更新时，在文本无歧义变化的情况下保持当前已聚焦的文本选区。
+- 支持带上下文复制助手回复引用，并仅在对应已加载回复中重新选中定位；在可拖拽的本地文件引用芯片旁保持整行聊天文本选择能力。
+- 复制聊天表格为 PNG 时按可见区域宽度自动换行单元格内容。
+- 仅在当前活动的本地检查器中打开已记录的编辑器文件链接；仅在已授权的本地会话记录中打开托管的 T3 会话链接。
+
+#### Changes 变更审查、文件树与 Git
+
+- 源码优先的「变更」列表按文件 import 依赖关系及对应测试文件智能排序。
+- 「变更」视图支持在差异块（hunks）之间内联展开已校验的未改动上下文行，并对超长差异行进行有界截断展示同时保留完整原文与精确复制。
+- 支持独立审查已记录的编辑步骤并仅打开其精确引用的项目文件；在 Codex 实时编辑期间保持「变更」中已选中文件项直至写入完成。
+- 本地重命名文件的「变更」视图支持分别打开精确的旧版与新版完整文件内容，并补全未暂存重命名的工作区差异。
+- 文件树异步遵循所属本地仓库的 Git ignore 归属规则，准确置灰被忽略文件。
+- 合并排队中的 Git 详情刷新请求且避免复用陈旧结果；选择已检出分支时直接打开对应已有会话，无需切换 Git 分支。
+
+#### 侧栏、工作区导航、快捷键与提供方配置
+
+- 侧栏支持批量休眠所选本地会话（撤销时仅还原各自唤醒时间），并支持保存与复用自定义休眠预设；支持将置顶本地会话拖入「活跃」区域以取消置顶。
+- 同一侧栏搜索刷新期间保持消息搜索结果的顺序与目标稳定。
+- 支持按 `F6` 在原生工作区各主要区域间循环切换键盘焦点；从侧栏键盘导航进入 Pull Request 面板后自动聚焦 PR 列表。
+- 在 macOS 上聚焦内置终端时仍保留 `Cmd+B` 切换侧栏快捷键；命令面板快捷键支持尊重可编辑焦点；「新增面板」快捷键兼容拉丁与非拉丁键盘布局。
+- 新建会话选择执行环境时默认采用目标工作区的默认环境；支持为每个 Claude 实例单独配置自动压缩窗口（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`）。
+
+### English
+
+#### Composer, image annotations, @ mentions, and side chat
+
+- Draw and erase annotations on owned draft PNG attachments inside the image preview window before sending (with pixel, stroke, and output size bounds).
+- Offer model references and registered local project folders in the composer `@` menu, and keep bracketed model variants intact across the composer and transcript.
+- Wrap selected composer text in inline code without losing the selection, and start prose instead of submitting after a handwritten code fence.
+- Insert local dictation at the original owned composer caret, and append Codex templates to the owned composer draft.
+- Keep the side chat model and reasoning picker independent; focus owned side chat on open and keep `F6` focus cycling within its controls.
+
+#### Timeline, citations, and text selection
+
+- Preserve a focused live assistant text selection across unambiguous streaming updates.
+- Copy assistant quotes with context and reselect them only within their loaded reply, and preserve whole-line chat selection beside draggable local citation chips.
+- Wrap native chat table cells within the visible lane when copying tables as PNG.
+- Follow recorded editor file links only in the active local Inspector, and open hosted T3 thread links only in authorized local transcripts.
+
+#### Changes review, Files tree, and Git
+
+- Order source-first Changes by imports and the tests covering them.
+- Expand verified unchanged context inline between Changes hunks, and bound long hunk lines for display while preserving exact source and copy.
+- Review recorded edits separately while opening only their exact referenced project file, and keep the selected live Codex edit in Changes until its file item completes.
+- Open exact old and new full file versions for local renamed Changes files, and complete native workspace diffs with exact unstaged renames.
+- Respect Git ignore ownership asynchronously in the Files tree.
+- Coalesce queued Git Details reads without reusing stale results, and open the existing conversation for an already checked-out branch without switching Git.
+
+#### Sidebar, workspace navigation, shortcuts, and provider settings
+
+- Bulk-snooze selected local conversations with per-conversation wake-time undo, save and reuse custom snooze presets from the sidebar, and unpin local conversations by dragging them into Active.
+- Keep sidebar message search targets stable while the same search refreshes.
+- Cycle keyboard focus through the native workspace with `F6`, and focus the pull request list after keyboard navigation from the sidebar.
+- Keep `Cmd+B` sidebar toggling in a focused macOS terminal, allow the command palette shortcut to respect editable focus, and honor advertised Add Panel shortcuts on Latin and non-Latin keyboard layouts.
+- Use the destination workspace default when choosing a new thread environment, and configure a per-instance Claude auto-compact window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`).
+
 ## 0.1.48
 
 ### 中文
