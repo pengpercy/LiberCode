@@ -1227,6 +1227,11 @@ if (only == "native-conversation-start-cold")
     ChatControlChecks.NativeConversationStartCold();
     return 0;
 }
+if (only == "native-image-only-first-message-title")
+{
+    ChatControlChecks.NativeImageOnlyFirstMessageTitle();
+    return 0;
+}
 if (only == "native-conversation-start")
 {
     ChatControlChecks.NativeConversationStart();

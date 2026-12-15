@@ -2417,3 +2417,4 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 取消置顶 {0}	Unpin {0}
 暂时无法保存置顶：设置正在被其他窗口使用。置顶未更改，请重试。	Settings are busy. The pin was not changed. Try again.
 未能保存置顶。置顶未更改。	Could not save the pin. It was not changed.
+已附图片	Attached image

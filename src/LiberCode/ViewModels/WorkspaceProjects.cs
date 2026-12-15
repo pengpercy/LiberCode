@@ -636,7 +636,15 @@ public sealed partial class MainWindowViewModel
             }
             if (moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
             if (project.Id == ScratchProjectId && (!IsOwnedScratchProject(project) || !MovedDraftStillOwned())) return null;
-            var created = _engine.CreateThread(project.Id, project.Name, TitleFromPrompt(prompt), selection, mode);
+            // The title is presentation only. Keep the authored text and the
+            // already prepared attachment untouched for storage and dispatch.
+            var title = !submission.IsAgentWake && submission.ReplyTo is null && submission.Actions.Count == 0 &&
+                string.IsNullOrWhiteSpace(originalText) && string.IsNullOrWhiteSpace(prompt) &&
+                submission.Attachments is [{ IsImage: true }] &&
+                submission.PreparedAttachments is [{ IsImage: true }]
+                ? UiText.T("已附图片")
+                : TitleFromPrompt(prompt);
+            var created = _engine.CreateThread(project.Id, project.Name, title, selection, mode);
             if (interaction == InteractionMode.Plan)
                 created = _engine.SetInteractionMode(created.ThreadId, interaction);
             if (worktree is not null)
