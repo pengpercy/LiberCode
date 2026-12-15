@@ -1504,6 +1504,17 @@ if (only == "native-draft-image-undo")
     ChatControlChecks.NativeDraftImageUndo();
     return 0;
 }
+if (only == "native-draft-image-text")
+{
+    ChatControlChecks.NativeDraftImageText();
+    return 0;
+}
+if (only == "native-draft-image-text-overlap")
+{
+    ChatControlChecks.NativeDraftImageText(eraseMixed: false);
+    ChatControlChecks.NativeDraftImageText(eraseMixed: true);
+    return 0;
+}
 if (only == "native-draft-image-ink")
 {
     ChatControlChecks.NativeDraftImageInk();

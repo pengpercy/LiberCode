@@ -62,15 +62,17 @@ public sealed class ZoomImageCanvas : Control
     private IPointer? _inkPointer;
     internal DraftImageInk? Ink { get; private set; }
     internal bool EraseInk { get; set; }
+    internal bool LabelInk { get; set; }
+    internal event Action<Point>? InkLabelRequested;
     internal bool InkInputEnabled { get; set; }
     internal event Action? InkGestureFinished;
 
     internal void SetInk(DraftImageInk? value)
     {
-        Ink?.End();
+        Ink?.Dispose();
         ReleaseInkCapture();
         Ink = value;
-        EraseInk = false;
+        EraseInk = LabelInk = false;
         InkInputEnabled = value is not null;
         InvalidateVisual();
     }
@@ -306,7 +308,8 @@ public sealed class ZoomImageCanvas : Control
                 e.Pointer.Type == PointerType.Mouse &&
                 e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
                 InkPoint(e.GetPosition(this)) is not { } point) return;
-            if (EraseInk)
+            if (LabelInk) InkLabelRequested?.Invoke(point);
+            else if (EraseInk)
             {
                 ink.Erase(point, Math.Clamp(6 / _zoom, 3, 12));
                 InkGestureFinished?.Invoke();

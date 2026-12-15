@@ -79,7 +79,7 @@ public partial class ImagePreviewWindow : Window
         Func<FileStream?> openRaster,
         Func<string?> getFullPath,
         bool readOnly = false,
-        Func<int, int, Point[][], CancellationToken, Task<Bitmap?>>? draftEdit = null)
+        Func<int, int, DraftImageInk.Edits, CancellationToken, Task<Bitmap?>>? draftEdit = null)
     {
         var window = new ImagePreviewWindow(bitmap, title, openRaster, getFullPath, readOnly);
         window.ConfigureDraftInk(draftEdit);
@@ -185,7 +185,7 @@ public partial class ImagePreviewWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Space)
+        if (e.Key == Key.Space && Viewer.Ink is null)
         {
             e.Handled = true;
             Viewer.SetSpaceHeld(false);
