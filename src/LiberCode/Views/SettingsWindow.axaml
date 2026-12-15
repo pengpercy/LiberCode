@@ -433,6 +433,19 @@
                                 </Border>
                                 <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
                                     <Grid DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel"
+                                          ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock Text="{local:UiString '朗读助手的中间回复'}" FontSize="13" FontWeight="Medium" />
+                                            <TextBlock Text="{local:UiString '让屏幕阅读器播报当前会话中已完成的 Codex 中间回复，不播报已有历史。'}"
+                                                       FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Name="AnnounceAssistantProgressOption" VerticalAlignment="Center"
+                                                  IsChecked="{Binding AnnounceAssistantProgress, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{local:UiString '朗读助手的中间回复'}" />
+                                    </Grid>
+                                </Border>
+                                <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
+                                    <Grid DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel"
                                           ColumnDefinitions="*,Auto" ColumnSpacing="16" RowDefinitions="Auto,Auto">
                                         <StackPanel Spacing="3" VerticalAlignment="Center">
                                             <TextBlock Text="{local:UiString '界面字体'}" FontSize="13" FontWeight="Medium" />

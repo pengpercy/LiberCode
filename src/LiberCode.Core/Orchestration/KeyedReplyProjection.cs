@@ -21,6 +21,9 @@ public sealed class KeyedReplyProjection
 
     public bool HasKeyedMessages => _byId.Count > 0;
     public IReadOnlyList<TurnProgressMessage> Progress { get; private set; } = [];
+    public IReadOnlyList<int> ProgressOrdinals { get; private set; } = [];
+    public int StartedCount => _ordered.Count;
+    public int? FinalOrdinal => _final?.Ordinal;
     public string FinalText => _final?.Text ?? "";
     public string FinalTimestamp => _final?.Timestamp ?? "";
 
@@ -95,10 +98,15 @@ public sealed class KeyedReplyProjection
         if (final is not null && ReferenceEquals(_final, final) && ReferenceEquals(changed, final)) return true;
 
         _final = final;
-        var progress = _ordered.Where(item => !ReferenceEquals(item, final) && !string.IsNullOrWhiteSpace(item.Text))
-            .Select(item => new TurnProgressMessage(item.AfterActivityCount, item.Text.Trim(), item.Timestamp)).ToArray();
-        progressChanged = !Progress.SequenceEqual(progress);
-        if (progressChanged) Progress = progress;
+        var entries = _ordered.Where(item => !ReferenceEquals(item, final) && !string.IsNullOrWhiteSpace(item.Text)).ToArray();
+        var progress = entries.Select(item => new TurnProgressMessage(item.AfterActivityCount, item.Text.Trim(), item.Timestamp)).ToArray();
+        var ordinals = entries.Select(item => item.Ordinal).ToArray();
+        progressChanged = !Progress.SequenceEqual(progress) || !ProgressOrdinals.SequenceEqual(ordinals);
+        if (progressChanged)
+        {
+            Progress = progress;
+            ProgressOrdinals = ordinals;
+        }
         return finalChanged || progressChanged;
     }
 }

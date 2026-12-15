@@ -104,6 +104,7 @@ public partial class MessagesTimeline : UserControl
 
     private void TurnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
+        ObserveAssistantProgressTail();
         var visit = _follow.Visit;
         if (!OwnsViewport(visit) || _rebuildMinimapVisit == visit) return;
         _rebuildMinimapVisit = visit;
@@ -224,11 +225,13 @@ public partial class MessagesTimeline : UserControl
         base.OnAttachedToVisualTree(e);
         _attachedView = true;
         if (_workspace is { } workspace) ResetThreadScroll(workspace);
+        ObserveAssistantProgressTail();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
+        ObserveAssistantProgressTail();
         CancelOwnedAttachmentPreview();
         CancelConversationOpening();
         _follow.Open(null);
@@ -253,6 +256,7 @@ public partial class MessagesTimeline : UserControl
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            ResetAssistantProgressAnnouncements();
             CancelOwnedAttachmentPreview();
             CancelConversationOpening();
             ClearFindPlanReveal();
@@ -277,11 +281,14 @@ public partial class MessagesTimeline : UserControl
             workspace.ThreadFindViewportIndex = () => _viewportIndex;
             ResetThreadScroll(workspace);
         }
+        ObserveAssistantProgressTail();
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (sender is not MainWindowViewModel workspace || !ReferenceEquals(workspace, _workspace)) return;
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit))
+            ObserveAssistantProgressTail();
         if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
             (_openingThreadId is not null || _threadId != workspace.ActiveThread?.ThreadId))
         {

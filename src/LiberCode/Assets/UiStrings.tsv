@@ -2430,3 +2430,6 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 记录的原内容	Recorded content before
 记录的更新后内容	Recorded content after
 在文件树中定位	Reveal in Files Tree
+朗读助手的中间回复	Announce intermediate assistant replies
+让屏幕阅读器播报当前会话中已完成的 Codex 中间回复，不播报已有历史。	Let your screen reader announce completed intermediate Codex replies in the current conversation without reading existing history.
+助手：{0}	Assistant: {0}

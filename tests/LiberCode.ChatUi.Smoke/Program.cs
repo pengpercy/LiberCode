@@ -39,6 +39,11 @@ if (only == "native-assistant-quote")
     ChatControlChecks.NativeAssistantQuote();
     return 0;
 }
+if (only == "native-timeline-progress-announcement")
+{
+    ChatControlChecks.NativeTimelineProgressAnnouncement();
+    return 0;
+}
 if (only == "native-streaming-selection")
 {
     ChatControlChecks.NativeStreamingSelection();

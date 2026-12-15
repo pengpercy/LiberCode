@@ -14,6 +14,8 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
+    internal bool IsAssistantProgressHostOpen => !IsOrchestrationClosing;
+
     private readonly IOrchestrationEngine _engine;
     private SqliteOrchestrationEngine? PersistentEngine => IsStaticPreview ? null : _engine as SqliteOrchestrationEngine;
     private bool _syncingThread;
@@ -131,6 +133,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
         var projectOrderStore = PersistentEngine;
+        Settings.InitializeAssistantProgressAnnouncements(projectOrderStore?.ReadSetting(SettingsViewModel.AssistantProgressAnnouncementsKey),
+            projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.AssistantProgressAnnouncementsKey, value));
         Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),

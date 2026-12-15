@@ -819,7 +819,7 @@ d8ce479f8be4ba6e	apps/web/src/components/chat/timelineViewport.test.ts	41	verifi
 1c98899db9134b7b	apps/web/src/components/chat/timelineViewport.test.ts	55	partial_verified	native-timeline-wheel-routing	原生仅在该方向有余量时交给滚动容器，不实现网页输入类别分类。
 bf41fc9cbd65e892	apps/web/src/components/chat/timelineViewport.test.ts	64	partial_verified	native-timeline-viewport-input	原生区分空白和滚动条；未覆盖网页 PageDown、触摸与点击矩阵。
 8fc9cb8987fcb790	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	57	partial_verified	LiveWorkDisclosure; native-turn-detail-caption	原生有合成阶段标题和礼貌播报标记，未实现 T3 对各步骤的语音命名。
-5ad6e65a69c88e7c	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	82	gap_confirmed	-	原生没有播报回合中间消息已完成的对应投影。
+5ad6e65a69c88e7c	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	82	verified	native-timeline-progress-announcement; CodexAssistantProgressOwnershipTests	Linux 主时间线在明确开启设置后，真实本地 Codex 传输夹具确认同轮中间回复完成，后接同轮工具或下一条流式回复都只发一次原生无障碍通知；不播报未完成、最终或错轮内容。未声明其他代理或系统屏幕阅读器发声验证。
 a963708cf6879bdd	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	113	gap_confirmed	-	原生无网页历史尾部和新增标记跟踪器。
 f0b751d2fc8cc75b	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	163	partial_verified	native-turn-detail-caption	原生同一可见状态不重复更新，未验证屏幕阅读器或网页多级播报的逐条顺序。
 6c6a92cc468e4d41	apps/web/src/components/chat/turnDetailAnnouncement.test.ts	174	gap_confirmed	-	当前夹具不验证打开时已有历史的播报抑制。
