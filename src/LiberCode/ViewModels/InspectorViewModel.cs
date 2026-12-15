@@ -629,6 +629,7 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
         ++_fileTreeRevealViewEpoch;
+        SynchronizeInspectorFileTabs();
         ResetInspectorTextEdit(keepDraft: true);
         ReloadInspectorFilePreview(value);
     }
@@ -889,8 +890,9 @@ public sealed partial class MainWindowViewModel
     private Task OpenFileInRightPanelAsync(InlineFileReference file) => OpenFileInRightPanelCoreAsync(file, null);
 
     private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains,
-        ContentPreview? searchPreview = null)
+        ContentPreview? searchPreview = null, bool asPreview = false, bool reselectTab = false)
     {
+        ResetStaleInspectorFileTabs();
         if (ownerRemains?.Invoke() == false) return;
         var request = ++_inspectorOpenFileRequest;
         if (!IsStaticPreview)
@@ -929,17 +931,30 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        if (ownerRemains?.Invoke() == false) return;
+        if (request != _inspectorOpenFileRequest || ownerRemains?.Invoke() == false) return;
+        if (searchPreview is not null && ownerRemains?.Invoke() != true) return;
         // Reselect by path, updating the target line without adding a duplicate tab.
         var previous = OpenFiles.FirstOrDefault(item => item.FullPath == file.FullPath);
+        if (previous is not null && previous == file) file = previous;
+        _openFileScope = CaptureOpenFileScope();
+        if (previous is null && asPreview && _previewInspectorFile is { } oldPreview)
+        {
+            var slot = IndexOfOwnedFileTab(oldPreview);
+            if (slot >= 0) OpenFiles.RemoveAt(slot);
+            _previewInspectorFile = null;
+        }
+        if (ReferenceEquals(previous, _previewInspectorFile) && previous is not null)
+            _previewInspectorFile = asPreview || reselectTab ? file : null;
+        else if (previous is null && asPreview)
+            _previewInspectorFile = file;
+
         if (previous is null)
             OpenFiles.Add(file);
-        else if (previous != file)
+        else if (!ReferenceEquals(previous, file))
             OpenFiles[OpenFiles.IndexOf(previous)] = file;
         if (searchPreview is null) ActiveInspectorFile = file;
         else
         {
-            if (request != _inspectorOpenFileRequest || ownerRemains?.Invoke() != true) return;
             _openingContent = (file, searchPreview);
             try
             {
@@ -948,6 +963,7 @@ public sealed partial class MainWindowViewModel
             }
             finally { _openingContent = null; }
         }
+        SynchronizeInspectorFileTabs();
         IsViewingInspectorFile = true;
         SelectInspectorTab("Files");
     }
@@ -1211,6 +1227,7 @@ public sealed partial class MainWindowViewModel
 
     private void RefreshInspector(bool switchedThread)
     {
+        ResetStaleInspectorFileTabs();
         RevalidateRecordedEdit();
         SyncPreviewProject();
         if (ActiveTerminal is { } active && !CanShowActionTerminal(active))
@@ -1234,7 +1251,10 @@ public sealed partial class MainWindowViewModel
             FileTreeSearchQuery = "";
             CancelFileTreeDecoration();
             _fileTreeLoadedRoot = "";
+            _previewInspectorFile = null;
+            _openFileScope = null;
             OpenFiles.Clear();
+            SynchronizeInspectorFileTabs();
             ClearViewedAgent();
             SideThread = null;
             SideReply = "";

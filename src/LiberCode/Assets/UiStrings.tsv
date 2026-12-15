@@ -2433,3 +2433,8 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 朗读助手的中间回复	Announce intermediate assistant replies
 让屏幕阅读器播报当前会话中已完成的 Codex 中间回复，不播报已有历史。	Let your screen reader announce completed intermediate Codex replies in the current conversation without reading existing history.
 助手：{0}	Assistant: {0}
+保持打开	Keep open
+作为临时预览打开	Open as temporary preview
+临时预览	Temporary preview
+文件页签	File tab
+当前页签	Selected tab

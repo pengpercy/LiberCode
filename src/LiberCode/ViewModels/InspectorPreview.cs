@@ -12,6 +12,23 @@ namespace LiberCode.ViewModels;
 public sealed record InspectorTab(string Id, string Label, string Icon, bool IsSelected);
 public sealed record InspectorFileLine(int Number, string Text, bool IsTarget);
 
+public sealed partial class InspectorOpenFileTab(InlineFileReference file) : ObservableObject
+{
+    public InlineFileReference File { get; } = file;
+    public string Caption => File.FileName;
+    public string FullPath => File.FullPath;
+    public string AccessibleName =>
+        $"{(IsPreview ? UiText.T("临时预览") : UiText.T("文件页签"))}: {FullPath}" +
+        (IsSelected ? $", {UiText.T("当前页签")}" : "");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    private bool _isSelected;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    private bool _isPreview;
+}
+
 public sealed partial class MainWindowViewModel
 {
     public static readonly (string Id, string Label, string Icon)[] Surfaces =
@@ -303,18 +320,107 @@ public sealed partial class MainWindowViewModel
             ToggleRightPanelCore();
     }
 
+    private InlineFileReference? _previewInspectorFile;
+    private (string? Project, string? Context, long Visit, string Checkout)? _openFileScope;
+    private (string? Project, string? Context, long Visit, string Checkout) CaptureOpenFileScope() =>
+        (CurrentProject?.Id, ComposerContextId, ComposerDraftVisit, InspectorWorkingDirectory);
+
+    public ObservableCollection<InspectorOpenFileTab> InspectorOpenFileTabs { get; } = [];
+
+    private void SynchronizeInspectorFileTabs()
+    {
+        var currentFiles = new HashSet<InlineFileReference>(OpenFiles, ReferenceEqualityComparer.Instance);
+        for (var i = InspectorOpenFileTabs.Count - 1; i >= 0; i--)
+            if (!currentFiles.Contains(InspectorOpenFileTabs[i].File)) InspectorOpenFileTabs.RemoveAt(i);
+        for (var i = 0; i < OpenFiles.Count; i++)
+        {
+            var file = OpenFiles[i];
+            if (i >= InspectorOpenFileTabs.Count || !ReferenceEquals(InspectorOpenFileTabs[i].File, file))
+                InspectorOpenFileTabs.Insert(i, new(file));
+            var tab = InspectorOpenFileTabs[i];
+            tab.IsSelected = ReferenceEquals(ActiveInspectorFile, file);
+            tab.IsPreview = ReferenceEquals(_previewInspectorFile, file);
+        }
+    }
+
+    private void ResetStaleInspectorFileTabs()
+    {
+        if (_openFileScope is not { } scope || scope == CaptureOpenFileScope()) return;
+        var retireViewer = ActiveInspectorFile is { } active && IndexOfOwnedFileTab(active) >= 0;
+        _openFileScope = null;
+        _previewInspectorFile = null;
+        OpenFiles.Clear();
+        SynchronizeInspectorFileTabs();
+        if (!retireViewer) return;
+        ActiveInspectorFile = null; // The editor's existing change hook retains the old scoped draft.
+        IsViewingInspectorFile = false;
+    }
+
+    private int IndexOfOwnedFileTab(InlineFileReference file)
+    {
+        for (var index = 0; index < OpenFiles.Count; index++)
+            if (ReferenceEquals(OpenFiles[index], file)) return index;
+        return -1;
+    }
+
+    private bool OwnsInspectorFileTabs() => IsRightPanelOpen && IsFilesTab && IsFileViewerVisible &&
+        !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested && _openFileScope == CaptureOpenFileScope();
+
+    internal bool CanKeepInspectorFileTab(InlineFileReference file) =>
+        OwnsInspectorFileTabs() && ReferenceEquals(_previewInspectorFile, file) && IndexOfOwnedFileTab(file) >= 0;
+
+    internal void KeepInspectorFileTab(InlineFileReference file)
+    {
+        ResetStaleInspectorFileTabs();
+        if (!CanKeepInspectorFileTab(file)) return;
+        _previewInspectorFile = null;
+        SynchronizeInspectorFileTabs();
+    }
+
+    internal Task SelectInspectorFileTabAsync(InlineFileReference file)
+    {
+        ResetStaleInspectorFileTabs();
+        var epoch = _fileTreeRevealViewEpoch;
+        var project = CurrentProject;
+        bool OwnsTab() => epoch == _fileTreeRevealViewEpoch && ReferenceEquals(project, CurrentProject) &&
+            OwnsInspectorFileTabs() && IndexOfOwnedFileTab(file) >= 0;
+        if (!OwnsTab() || ReferenceEquals(ActiveInspectorFile, file)) return Task.CompletedTask;
+        return OpenFileInRightPanelCoreAsync(file, OwnsTab, reselectTab: true);
+    }
+
+    internal Task PreviewInspectorTreeFileAsync(FileTreeNode node)
+    {
+        ResetStaleInspectorFileTabs();
+        var scope = CaptureOpenFileScope();
+        var epoch = _fileTreeRevealViewEpoch;
+        var project = CurrentProject;
+        bool OwnsNode() => IsRightPanelOpen && IsFilesTab && !IsViewingInspectorFile &&
+            !IsOrchestrationClosing && !_hostLifetime.IsCancellationRequested && scope == CaptureOpenFileScope() &&
+            epoch == _fileTreeRevealViewEpoch && ReferenceEquals(project, CurrentProject) &&
+            !node.IsDirectory && VisibleFileTreeNodes.Any(row => ReferenceEquals(row, node));
+        if (!OwnsNode()) return Task.CompletedTask;
+        return OpenFileInRightPanelCoreAsync(CreateFileReference(node.FullPath), OwnsNode, asPreview: true);
+    }
+
     [RelayCommand]
     private async Task CloseFileAsync(InlineFileReference file)
     {
-        if (!OpenFiles.Contains(file) || !await FlushInspectorTextBeforeCloseAsync(file))
-            return;
-        // Saving can finish after the tab collection has changed.
-        var index = OpenFiles.IndexOf(file);
-        if (index < 0)
-            return;
+        ResetStaleInspectorFileTabs();
+        if (!OwnsInspectorFileTabs() || IndexOfOwnedFileTab(file) < 0) return;
+        var request = ++_inspectorOpenFileRequest;
+        var editKey = CaptureInspectorEditKey();
+        var epoch = _fileTreeRevealViewEpoch;
+        var project = CurrentProject;
+        if (!await FlushInspectorTextBeforeCloseAsync(file) || request != _inspectorOpenFileRequest ||
+            epoch != _fileTreeRevealViewEpoch || !ReferenceEquals(project, CurrentProject) ||
+            editKey != CaptureInspectorEditKey() || !OwnsInspectorFileTabs()) return;
+        var index = IndexOfOwnedFileTab(file);
+        if (index < 0) return;
+        if (ReferenceEquals(_previewInspectorFile, file)) _previewInspectorFile = null;
         OpenFiles.RemoveAt(index);
-        if (ActiveInspectorFile?.FullPath == file.FullPath)
+        if (ReferenceEquals(ActiveInspectorFile, file))
             ActiveInspectorFile = OpenFiles.Count == 0 ? null : OpenFiles[Math.Max(0, index - 1)];
+        SynchronizeInspectorFileTabs();
         if (ActiveInspectorFile is null)
             IsViewingInspectorFile = false;
     }

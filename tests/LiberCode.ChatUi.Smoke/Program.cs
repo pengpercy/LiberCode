@@ -2649,6 +2649,11 @@ if (only == "native-preview-address-shortcut")
     ChatControlChecks.NativePreviewAddressShortcut();
     return 0;
 }
+if (only == "native-inspector-keep-file-open")
+{
+    ChatControlChecks.NativeInspectorKeepFileOpen();
+    return 0;
+}
 if (only == "native-inspector-tabs")
 {
     ChatControlChecks.T3NativeInspectorTabLifecycle();

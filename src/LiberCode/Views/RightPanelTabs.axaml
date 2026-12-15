@@ -10,6 +10,12 @@
         </Style>
         <Style Selector="Button.panel-drop-before"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2,0,0,0" /></Style>
         <Style Selector="Button.panel-drop-after"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,2,0" /></Style>
+        <Style Selector="Button.inspector-file-tab.selected">
+            <Setter Property="Background" Value="{DynamicResource AccentSelectionBrush}" />
+        </Style>
+        <Style Selector="Button.inspector-file-tab.preview TextBlock.inspector-file-tab-caption">
+            <Setter Property="FontStyle" Value="Italic" />
+        </Style>
         <!-- Surface tabs: icon-only chips, 53 px wide; the active chip shrinks to 34 px and gains the selected tint. -->
         <Style Selector="Button.inspector-tab">
             <Setter Property="Width" Value="53" /><Setter Property="Height" Value="29" /><Setter Property="Padding" Value="0" />
@@ -655,6 +661,8 @@
                                     <Button.ContextMenu>
                                         <ContextMenu Closed="FileTreeContextMenuClosed">
                                             <MenuItem Header="{local:UiString '打开'}" Click="FileTreeOpenClick" Tag="{Binding}" />
+                                            <MenuItem Name="OpenInspectorFileAsPreview" Header="{local:UiString '作为临时预览打开'}" Click="PreviewInspectorTreeFileClick"
+                                                      Tag="{Binding}" IsVisible="{Binding !IsDirectory}" />
                                             <MenuItem Header="{local:UiString '在 Finder 中显示'}" Click="FileTreeRevealInFinderClick" Tag="{Binding}" />
                                             <MenuItem Header="{local:UiString '打开方式'}">
                                                 <MenuItem Header="VS Code" Click="FileTreeOpenWithEditorClick" Tag="{Binding}" />
@@ -686,6 +694,31 @@
 
                 <!-- File viewer mode -->
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
+                    <StackPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="InspectorOpenFileTabs" ItemsSource="{Binding InspectorOpenFileTabs}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:InspectorOpenFileTab">
+                                        <Button Classes="ghost tool inspector-file-tab" Margin="2,2,0,0"
+                                                MaxWidth="160" Classes.selected="{Binding IsSelected}" Classes.preview="{Binding IsPreview}"
+                                                Tag="{Binding File}" ToolTip.Tip="{Binding FullPath}" AutomationProperties.Name="{Binding AccessibleName}" Click="SelectInspectorFileTabClick">
+                                            <Button.ContextMenu>
+                                                <ContextMenu Opened="InspectorFileTabMenuOpened">
+                                                    <MenuItem Name="KeepInspectorFileOpen" Header="{local:UiString '保持打开'}"
+                                                              Tag="{Binding File}" IsVisible="False" Click="KeepInspectorFileTabClick" />
+                                                    <MenuItem Header="{local:UiString '关闭文件'}" Tag="{Binding File}"
+                                                              Click="CloseInspectorFileTabClick" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                            <TextBlock Classes="inspector-file-tab-caption" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                             <Grid x:Name="InspectorSourceFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
@@ -763,6 +796,7 @@
                             </Button>
                         </Grid>
                     </Border>
+                    </StackPanel>
                     <Grid x:Name="InspectorReadOnlyMarkdown" Grid.Row="1" IsVisible="False" RowDefinitions="Auto,Auto,*">
                         <Grid ColumnDefinitions="*,Auto" Margin="12,4">
                             <TextBlock x:Name="InspectorReadOnlyMarkdownStatus" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
