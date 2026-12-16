@@ -289,6 +289,8 @@ Esc 关闭	Esc to close
 归档所选会话？	Archive selected conversations?
 会话已归档	Conversation archived
 无法撤销归档，请重试。	Could not undo the archive. Try again.
+会话已收尾	Conversation settled
+关闭收尾提示	Dismiss settle notice
 撤销归档	Undo archive
 关闭归档提示	Dismiss archive notice
 删除会话？	Delete conversation?

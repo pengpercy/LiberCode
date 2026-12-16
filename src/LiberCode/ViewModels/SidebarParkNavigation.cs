@@ -25,7 +25,7 @@ public sealed partial class MainWindowViewModel
 
         // Preserve the original write and project actions, including for
         // background rows; a rejected or redundant write grants no selection.
-        var changed = snoozeUntil is null ? TrySetSettled(source, true) :
+        var changed = snoozeUntil is null ? (TryPassiveSidebarSettleWithUndo(source) ?? TrySetSettled(source, true)) :
             tryCommitSnooze?.Invoke() ?? TrySnooze(source, snoozeUntil);
         if (!changed || target is null || selection != _threadSelectionRequest || !OwnsForeground() ||
             PersistentEngine is not { } store || _threadUiStates.GetValueOrDefault(source.ThreadId) is not { } state ||

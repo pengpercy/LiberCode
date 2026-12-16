@@ -783,6 +783,11 @@ if (only == "native-sidebar-bulk-snooze")
     ChatControlChecks.NativeSidebarBulkSnooze();
     return 0;
 }
+if (only == "native-sidebar-passive-settle-undo")
+{
+    ChatControlChecks.NativeSidebarPassiveSettleUndo();
+    return 0;
+}
 if (only == "native-sidebar-snooze-presets")
 {
     ChatControlChecks.NativeSidebarSnoozePresets();
