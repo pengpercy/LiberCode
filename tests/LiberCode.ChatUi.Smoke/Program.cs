@@ -953,6 +953,11 @@ if (only == "native-file-tree-search-projection")
     ChatControlChecks.NativeFileTreeSearchProjection();
     return 0;
 }
+if (only == "native-fork-repository-identity")
+{
+    ChatControlChecks.NativeForkRepositoryIdentity();
+    return 0;
+}
 if (only == "native-feature-branch-name-suggestion")
 {
     ChatControlChecks.NativeFeatureBranchNameSuggestion();

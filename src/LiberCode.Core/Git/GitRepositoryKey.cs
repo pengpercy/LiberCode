@@ -158,6 +158,41 @@ public static partial class GitRepositoryKey
             ? null : StripGitSuffix(value).ToLowerInvariant();
     }
 
+    internal static GitDisplayRepositoryIdentity? ForLocalRepositoryDisplay(string value)
+    {
+        const int displayLimit = 2048;
+        if (value.Length is 0 or > displayLimit || value.Any(char.IsControl) ||
+            Parse(value) is not { } canonical ||
+            !canonical.Host.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-')) return null;
+
+        string path, address;
+        if (value.Contains("://", StringComparison.Ordinal))
+        {
+            if (ReadNetworkMetadata(value) is not { Scheme: "http" or "https" or "ssh" or "git" } network)
+                return null;
+            path = network.Path.Trim('/');
+            // Reconstruct from the parsed host and strict path below; do not include
+            // account names, passwords, ports or query/fragment fields.
+            address = network.Scheme + "://" + network.Host + "/" + path;
+        }
+        else
+        {
+            var scp = Scp().Match(value);
+            if (!scp.Success) return null;
+            path = scp.Groups[2].Value.Split('?', 2)[0].Trim('/');
+            // Keep only a conventional Git account if it was expressly configured.
+            // Any other username is removed from the display projection.
+            address = (value.StartsWith("git@", StringComparison.Ordinal) ? "git@" : "") +
+                      canonical.Host + ":" + path;
+        }
+        // Only unambiguous repository segments qualify for these local labels.
+        // In particular do not expose percent-escaped/control or path-only metadata.
+        var segments = path.Split('/');
+        if (segments.Length < 2 || segments.Any(segment => segment.Length == 0 || segment is "." or ".." ||
+                !segment.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))) return null;
+        return new(canonical.Host + "/" + canonical.Path, StripGitSuffix(path), address);
+    }
+
     /// <summary>Processes ordered NUL-separated output of git config --get-regexp, without reading includes itself.</summary>
     internal static string? SelectConfiguredRemote(string output)
     {

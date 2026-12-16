@@ -171,6 +171,22 @@
             <StackPanel IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
                 <Border Height="1" Margin="0,6" Background="{DynamicResource DetailsDividerBrush}" />
                 <StackPanel Margin="6,0" Spacing="0">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,3,10,3"
+                          IsVisible="{Binding HasDetailsPrimaryRepository}">
+                        <TextBlock Text="{local:UiString '仓库'}" Classes="muted" FontSize="11" />
+                        <TextBlock Grid.Column="1" Name="DetailsRepositoryIdentityText" FontSize="11"
+                                   Text="{Binding DetailsPrimaryRepositoryName}"
+                                   ToolTip.Tip="{Binding DetailsPrimaryRepositoryAddress}"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,3,10,3"
+                          IsVisible="{Binding HasDetailsForkOrigin}">
+                        <TextBlock Text="{local:UiString '派生仓库（origin）'}" Classes="muted" FontSize="11" />
+                        <TextBlock Grid.Column="1" Name="DetailsForkOriginIdentityText" FontSize="11"
+                                   Text="{Binding DetailsForkOriginName}"
+                                   ToolTip.Tip="{Binding DetailsForkOriginAddress}"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Grid>
                     <!-- Branch switcher -->
                     <Button x:Name="BranchDropdownButton" Classes="ghost row" Height="32" Padding="10,0" CornerRadius="8"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"

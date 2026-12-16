@@ -2125,6 +2125,8 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 无法读取此目录的 Git 差异。	Git diff is unavailable for this folder.
 Codex 钩子停止了操作	A Codex hook stopped an operation
 搜索分支	Search branches
+仓库	Repository
+派生仓库（origin）	Fork (origin)
 创建分支“{0}”	Create branch "{0}"
 建议功能分支名	Suggest feature branch name
 未能创建本地分支；未切换当前检出。	Could not create the local branch. The checkout was not changed.
