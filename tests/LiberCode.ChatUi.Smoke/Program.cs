@@ -933,6 +933,11 @@ if (only == "native-file-tree-search-projection")
     ChatControlChecks.NativeFileTreeSearchProjection();
     return 0;
 }
+if (only == "native-feature-branch-name-suggestion")
+{
+    ChatControlChecks.NativeFeatureBranchNameSuggestion();
+    return 0;
+}
 if (only == "native-rename-local-branch")
 {
     ChatControlChecks.NativeRenameLocalBranch();

@@ -475,7 +475,7 @@ a2d78a681b5363d1	apps/web/src/components/GitActionsControl.logic.test.ts	105	ver
 2310ac5cddde498e	apps/web/src/components/GitActionsControl.logic.test.ts	156	gap_confirmed		无同样 Git 派生禁用状态。
 0f0ecbdc6b172330	apps/web/src/components/GitActionsControl.logic.test.ts	176	gap_confirmed		原生准备发布范围一律需要相应确认，不是网页默认 ref 特殊决定。
 df8147b1ef103721	apps/web/src/components/GitActionsControl.logic.test.ts	188	gap_confirmed		本机只显示当前分支，不修改已存线程分支元数据合同。
-2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	partial_verified	T3GitActionsDisplayBoundaryTests	原生离线名称助手为同样占用标签生成下一候选，但未联到生产动作。
+2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	verified	native-feature-branch-name-suggestion	Linux light/dark actual branch flyout suggests exact collision-safe -3 against real local refs; suggesting does not mutate Git.
 ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	partial_verified	ChatControlChecks.NativeUnreadDiffStats	原生 Changes 和会话详情对因读取边界省略的大文件不冒充 +0/-0 或精确总数，仍在 Changes 显示已读取的小文件行数；不覆盖远端 filesOmitted 汇总。
 3a4e60180207f85e	apps/web/src/components/KeybindingsUpdateToast.logic.test.ts	22	partial_verified	picker-shortcut-file	原生已有快捷键设置去除重复行内提示，原因变化和恢复即时更新；不是全局限时 Toast 或服务端文件监听。
 9e01646fd4129f4e	apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts	65	gap_confirmed	-	原生无无本地命令的托管运行时一键更新资格。

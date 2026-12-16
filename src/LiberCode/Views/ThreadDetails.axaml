@@ -184,10 +184,14 @@
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu">
                                 <StackPanel Width="210" Spacing="4">
-                                    <TextBox Classes="compact" Margin="4,2" MaxLength="200"
+                                    <TextBox x:Name="DetailsBranchSearchInput" Classes="compact" Margin="4,2" MaxLength="200"
                                              PlaceholderText="{local:UiString '搜索分支'}"
                                              AutomationProperties.Name="{local:UiString '搜索分支'}"
                                              Text="{Binding DetailsBranchSearch, Mode=TwoWay}" />
+                                    <Button x:Name="SuggestDetailsFeatureBranchButton" Classes="ghost row"
+                                            IsVisible="{Binding CanSuggestDetailsFeatureBranch}" Click="SuggestFeatureBranchClick"
+                                            Content="{local:UiString '建议功能分支名'}"
+                                            AutomationProperties.Name="{local:UiString '建议功能分支名'}" />
                                     <Button x:Name="CreateDetailsLocalBranchButton" Classes="ghost row"
                                             IsVisible="{Binding CanCreateDetailsLocalBranch}" Click="CreateLocalBranchClick"
                                             Content="{Binding DetailsNewBranchLabel}"
