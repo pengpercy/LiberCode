@@ -124,6 +124,7 @@ public sealed partial class MarkdownBody : ContentControl
         // Text blocks already handle their own presses. Start a drag from the nearest block in the gaps.
         if (!e.Handled && e.Pointer.Type == PointerType.Mouse &&
             !InlineFileChip.IsEditorCitationPointerSource(e.Source) &&
+            !InlineCodeSelection.OwnsInput(e.Source) &&
             e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
             FindNearestBlock(e.GetPosition(this))?.BeginSelectionFromGap(e);
     }
@@ -1430,9 +1431,12 @@ public sealed partial class MarkdownBody : ContentControl
 
     private static Control BuildInlineCodePill(FindTextBlock paragraph, string codeText)
     {
-        var label = new TextBlock
+        var label = new InlineCodeSelection(paragraph)
         {
             Text = codeText,
+            Classes = { "markdownInlineCodeText" },
+            Focusable = true,
+            IsTabStop = false,
             FontSize = Math.Max(10.5, paragraph.FontSize * 0.88),
             VerticalAlignment = VerticalAlignment.Center
         };

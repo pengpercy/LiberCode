@@ -146,7 +146,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     {
         // An enabled citation button owns its press, including the drag
         // threshold. Do not move text selection capture onto the parent.
-        if (InlineFileChip.IsEditorCitationPointerSource(e.Source)) return;
+        if (InlineFileChip.IsEditorCitationPointerSource(e.Source) || InlineCodeSelection.OwnsInput(e.Source)) return;
         var isLeft = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
         if (isLeft) SelectionOwner?.ClearBlockSelection();
         base.OnPointerPressed(e);
@@ -179,7 +179,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     internal static void DismissSelectionOnBackgroundPress(object? sender, PointerPressedEventArgs e)
     {
-        if (e.Source is FindTextBlock || sender is not Control surface ||
+        if (e.Source is FindTextBlock || InlineCodeSelection.OwnsInput(e.Source) || sender is not Control surface ||
             e.GetCurrentPoint(surface).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
             TopLevel.GetTopLevel(surface)?.FocusManager?.GetFocusedElement() is not FindTextBlock focused)
             return;

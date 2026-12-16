@@ -49,6 +49,11 @@ if (only == "native-streaming-selection")
     ChatControlChecks.NativeStreamingSelection();
     return 0;
 }
+if (only == "native-inline-code-partial-copy")
+{
+    await ChatControlChecks.NativeInlineCodePartialCopy();
+    return 0;
+}
 if (only == "native-list-code-selection")
 {
     await ChatControlChecks.NativeListCodeSelection();
