@@ -1735,7 +1735,7 @@ e69395c5bc7cb320	apps/web/src/terminal-links.test.ts	114	gap_confirmed		不把�
 fff81b4911b64aa3	apps/web/src/terminal-links.test.ts	124	gap_confirmed		无默认链接命中后选区递补。
 63b9330e62cc8510	apps/web/src/terminal-links.test.ts	139	verified	native-terminal-python-frame	原生 Python traceback 的带引号本地文件路径用 Ctrl/Cmd 点击可准确跳转同行号。普通点击、引号、越界和符号链接不打开。
 df3a62da05c26a35	apps/web/src/terminal-links.test.ts	149	verified	T3TerminalCompilerLinkTests.EmbeddedWindowsDiagnosticHitsOnlyTheCompletePathAndLocation	原生解析层逐格验证嵌入的正斜线盘符路径和行号；不声称 Windows 桌面导航通过。
-5aef7407003e08ae	apps/web/src/terminal-links.test.ts	163	gap_confirmed		无终端行内富文本标记剥离。
+5aef7407003e08ae	apps/web/src/terminal-links.test.ts	163	verified	native-terminal-emphasis-web-link; TerminalPrintedEmphasisWebLinkTests	Linux dual-theme mounted native terminal opens the exact emphasis-wrapped HTTP URL from the first/final interior cells; wrapper, padding and malformed cases stay inert. Exact Core range and literal-star behavior. No shell command or external network dispatched.
 c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	verified	native-terminal-compiler-location; T3TerminalCompilerLinkTests	终端实际匹配 ./main.go:10:5，末尾诊断分隔冒号和正文不算链接。修饰键打开当前工作区内的精确文件、行、列；越界折行片段不被误认。
 d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
 273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	verified	TerminalLogicalLinkTests;native-terminal-wrapped-web-link	Linux Core 从任一物理行重组同一完整逻辑文本并核对两段偏移；原生深浅主题真实软折行的两段用修饰键均命中同一完整 HTTP(S) 地址，显式换行的续行不拼接。启动由本地记录器捕获。
