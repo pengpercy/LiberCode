@@ -301,6 +301,31 @@ public sealed class InteractivePtySession : IDisposable
         }
     }
 
+    /// <summary>Writes an already formatted application mouse report only to this live local native PTY.</summary>
+    public async Task TryWriteMouseReportAsync(byte[] bytes, long expectedRevision, CancellationToken attachment)
+    {
+        if (bytes.Length is < 6 or > 32 || !CanWriteMouseReport() || attachment.IsCancellationRequested) return;
+        var entered = false;
+        try
+        {
+            await _writeGate.WaitAsync(attachment).ConfigureAwait(false);
+            entered = true;
+            if (!CanWriteMouseReport() || attachment.IsCancellationRequested || _native is not { } local ||
+                !Buffer.OwnsMousePacket(bytes, expectedRevision)) return;
+            await local.WriteAsync(bytes, attachment).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is IOException or ObjectDisposedException or
+            InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception) { }
+        finally
+        {
+            if (entered) _writeGate.Release();
+        }
+
+        bool CanWriteMouseReport() => Volatile.Read(ref _disposed) == 0 && !Completion.IsCompleted &&
+            Kind is InteractiveTerminalKind.LinuxNativePty or InteractiveTerminalKind.MacPty or
+                InteractiveTerminalKind.WindowsConPty;
+    }
+
     /// <summary>Admits input to its own terminal. A long startup write may finish later than admission.</summary>
     public Task<TerminalUserInputResult>? SubmitStartupInputAsync(byte[] bytes, out bool mayDefer)
     {

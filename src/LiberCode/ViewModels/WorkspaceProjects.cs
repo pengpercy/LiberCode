@@ -388,6 +388,14 @@ public sealed partial class MainWindowViewModel
 
     internal bool CanFocusInspectorTerminal(TerminalTab terminal) => CanShowActionTerminal(terminal);
 
+    internal bool OwnsLocalTerminalMouse(TerminalTab target) =>
+        !IsStaticPreview && !IsOrchestrationClosing && (IsTerminalOpen || IsRightPanelOpen && IsInspectorTerminal) &&
+        !IsOverlayOpen && !IsSettingsOpen && !IsModelPickerOpen && !IsComposerMenuOpen && !HasProviderQuestion &&
+        !HasPendingPreviewAction && CurrentProject is { IsRemote: false, IsArchived: false } &&
+        target is { CanReportLocalMouse: true, LifecycleRoute: null, RemoteHost: null, InteractiveRoute: { Host: null } route } &&
+        route.Matches(CurrentInteractiveTerminalRoute()) && Terminals.Contains(target) &&
+        (ReferenceEquals(ActiveTerminal, target) || ReferenceEquals(SecondaryTerminal, target));
+
     private bool CanShowActionTerminal(TerminalTab terminal)
     {
         if (terminal.LifecycleRoute is { } action)

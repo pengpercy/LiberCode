@@ -1766,7 +1766,7 @@ ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verif
 48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	verified	TerminalDragRowTests; native-terminal-selection-scroll-drag	真实原生终端鼠标拖选固定在同一文本行，备用屏幕滚动两行后剪贴板精确保留三条，加滚后锚点被逐出则不复制另一行。
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed	-	原生终端没有点击前的异步路径查证。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed	-	没有识别并重组成软换行链接。
-3d34ebecf1c9d06c	apps/web/src/terminal/ghostty/surface.test.ts	625	gap_confirmed	-	本机鼠标移动只用于选择，不发终端鼠标报告或去重。
+3d34ebecf1c9d06c	apps/web/src/terminal/ghostty/surface.test.ts	625	verified	native-terminal-mouse-reporting; TerminalMouseReportingTests	Linux mounted owned local terminal emits exact enabled SGR motion once per cell, resets after a real press, and distinguishes raw legacy from UTF-8 delivery. Mouse mode off and Shift retain ordinary selection.
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	verified	native-terminal-fractional-wheel	Linux 原生鼠标路由四次 5/16 行亚行增量精确滚动一行并保留余量，后续可见行验证继续累计；方向反转、标准滚轮与会话重绑分别验证。
 4664dcd129611bbb	apps/web/src/terminal/ghostty/surface.test.ts	662	partial_verified	T3TerminalLocalClickSelectionTests	原生根据 Avalonia 点击次数选词或可见行，未实现 Ghostty 的坐标和时间识别。
 261fb1fdc4abfbbc	apps/web/src/terminalUiStateStore.test.ts	26	partial_verified	T3NativeTerminalDisplayClose	无终端的原生显示默认态存在，未按带范围会话持久保存。

@@ -145,6 +145,15 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     // transient drawer's default session; preserve it across route switches.
     internal bool KeepCompletedInspectorTranscript { get; set; }
     internal Task<int?> NaturalExit => _naturalExit.Task;
+
+    internal bool CanReportLocalMouse => !_disposed && _ptySession is { IsCompletedSuccessfully: true } ready &&
+        ready.Result.Kind is (InteractiveTerminalKind.LinuxNativePty or InteractiveTerminalKind.MacPty or
+            InteractiveTerminalKind.WindowsConPty) && !ready.Result.Completion.IsCompleted;
+
+    internal Task SendOwnedMouseReportAsync(byte[] bytes, long revision, CancellationToken token) =>
+        CanReportLocalMouse && _ptySession is { IsCompletedSuccessfully: true } ready
+            ? ready.Result.TryWriteMouseReportAsync(bytes, revision, token)
+            : Task.CompletedTask;
     internal bool TryTrackOwnedDrawerExit() => Interlocked.Exchange(ref _ownedDrawerExitTracked, 1) == 0;
 
     internal Task WaitForStartupAsync(CancellationToken token)

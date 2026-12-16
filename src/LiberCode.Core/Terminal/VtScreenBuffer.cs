@@ -40,7 +40,7 @@ public sealed record TerminalRenderSnapshot(
 /// <summary>
 /// NativeAOT-safe VT100 / xterm-256color / truecolor terminal screen buffer.
 /// </summary>
-public sealed class VtScreenBuffer
+public sealed partial class VtScreenBuffer
 {
     private const int MaxScrollback = 2000;
     private const int MaximumCsiCharacters = 256;
@@ -556,6 +556,7 @@ public sealed class VtScreenBuffer
             case 'c':
                 _cursorBlock = _cursorBlinking = false;
                 _focusReportingMode = false;
+                ResetTerminalMouseMode();
                 _dragSurface++;
                 _screen = AllocateScreen(_rows, _cols);
                 _cursorCol = 0;
@@ -624,12 +625,16 @@ public sealed class VtScreenBuffer
             if (final is 'h' or 'l')
             {
                 var enable = final == 'h';
+                var ordinaryDecParameters = IsSimpleDecMouseParameters(paramStr);
                 foreach (var p in args)
                 {
                     switch (p)
                     {
                         case 1: _applicationCursorKeys = enable; break;
                         case 25: _cursorVisible = enable; break;
+                        case 1000 or 1002 or 1003 or 1005 or 1006 when ordinaryDecParameters:
+                            ApplyTerminalMouseMode(p, enable);
+                            break;
                         case 1004: _focusReportingMode = enable; break;
                         case 47:
                         case 1047:

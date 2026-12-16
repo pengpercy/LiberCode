@@ -1243,6 +1243,11 @@ if (only == "native-terminal-wrapped-web-link")
     ChatControlChecks.NativeTerminalWrappedWebLink();
     return 0;
 }
+if (only == "native-terminal-mouse-reporting")
+{
+    ChatControlChecks.NativeTerminalMouseReporting();
+    return 0;
+}
 if (only == "native-terminal-background-query")
 {
     ChatControlChecks.NativeTerminalBackgroundQuery();

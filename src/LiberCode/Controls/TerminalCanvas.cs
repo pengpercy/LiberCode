@@ -220,7 +220,7 @@ public sealed partial class TerminalCanvas : Control
         ClipToBounds = true;
         Cursor = _terminalTextCursor;
         DataContextChanged += RetireCompilerHover;
-        DataContextChanged += (_, _) => CancelPrintedWebPress();
+        DataContextChanged += (_, _) => { CancelPrintedWebPress(); RetireTerminalMouse(); };
         MeasureCellMetrics();
     }
 
@@ -295,6 +295,7 @@ public sealed partial class TerminalCanvas : Control
         if (_boundSession is not null)
         {
             _boundSession.ScreenBuffer.Changed += OnScreenChanged;
+            _boundSession.ScreenBuffer.ResetMouseReportHistory();
             SyncReportedBackground();
             SyncViewportSize();
         }
@@ -313,6 +314,7 @@ public sealed partial class TerminalCanvas : Control
 
     private void DetachSession()
     {
+        RetireTerminalMouse();
         _reportedSurfaceBackground = null;
         StopCursorBlink();
         if (_cursorTimer is not null) _cursorTimer.Tick -= BlinkCursor;
@@ -598,6 +600,7 @@ public sealed partial class TerminalCanvas : Control
         if (ReferenceEquals(e.Source, this))
         {
             StopCursorBlink();
+            RetireTerminalMouse();
             ReportTerminalFocus(focused: false);
             InvalidateVisual();
         }
@@ -623,6 +626,7 @@ public sealed partial class TerminalCanvas : Control
         ClearCompilerHover();
         base.OnPointerPressed(e);
         Focus();
+        if (TryReportMousePress(e)) return;
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             var cell = PointToCell(e.GetPosition(this));
@@ -659,6 +663,7 @@ public sealed partial class TerminalCanvas : Control
         base.OnPointerMoved(e);
         if (!_selecting)
         {
+            if (TryReportMouseMotion(e)) return;
             UpdateCompilerHover(e);
             return;
         }
@@ -688,6 +693,7 @@ public sealed partial class TerminalCanvas : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (TryReportMouseRelease(e)) return;
         var click = _compilerPress;
         var webClick = ReferenceEquals(e.Pointer.Captured, this) ? _printedWebPress : null;
         _compilerPress = null;
@@ -717,6 +723,7 @@ public sealed partial class TerminalCanvas : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        if (ReferenceEquals(_mouseDown?.Pointer, e.Pointer)) RetireTerminalMouse();
         if (!ReferenceEquals(_selectionPointer, e.Pointer)) return;
         _selectionPointer = null;
         _compilerPress = null;
