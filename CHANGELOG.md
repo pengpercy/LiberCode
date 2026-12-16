@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.1.52
+
+### 中文
+
+#### 检查器、文件树、搜索与变更审查
+
+- 前序内容发生编辑后自动重定位源码行范围 Review，使其持续附着在原目标代码范围上。
+- 观测磁盘上的干净文本文件修订并自动刷新，同时不保留多余的撤销历史。
+- 当单个目录子树被删除时，原地裁剪「文件」树中的已移除分支，不重置其余存活行的展开与选中状态。
+- 在「文件」树模糊搜索结果中高亮匹配的文件名与路径字符。
+- 「变更」面板跳转列表（Changes Jump）支持可选目录折叠。
+
+#### 会话时间线、语法高亮、选择与剪贴板
+
+- TypeScript 代码块流式输出时复用已稳定前缀的词法分析结果，减少长代码块实时高亮的重复计算。
+- 跨列表项选中复制时同时保留纯文本列表标记与语义化 HTML。
+- 支持从行内代码（inline code）中精确复制局部选中文本。
+- 同块会话内查找（Find）在包含原始 CRLF 换行的文本中准确高亮匹配位置。
+- 轮次执行失败时保持未决的尾随命令条目可见，便于定位失败原因。
+
+#### 输入框、侧栏、Git 与语音词典
+
+- 支持在设置中为输入框提交快捷键配置作用域重映射。
+- 语音词典的术语与别名完整保留标点符号。
+- 侧栏支持将「活跃（Active）」会话拖入「已结案（Settled）」分组。
+- 新建本地特性分支时自动建议防命名冲突的分支名称；精确展示上游仓库与独立 Fork 仓库身份。
+
+### English
+
+#### Inspector, Files tree, search, and Changes review
+
+- Automatically relocate scoped source range reviews after preceding edits so notes stay attached to their target lines.
+- Observe clean external inspector text revisions without retaining stale undo history.
+- Prune a single removed Files subtree in place without resetting surviving rows.
+- Highlight fuzzy file name and path matches in Files search results.
+- Added optional folder collapse to the Changes Jump list.
+
+#### Timeline, syntax highlighting, selection, and clipboard
+
+- Reuse exact lexical work for stable prefixes during TypeScript streaming syntax highlights.
+- Preserve plain list markers and semantic HTML when copying across Markdown list selections.
+- Support copying exact partial selections from inline code spans.
+- Highlight same-block Find matches accurately across original CRLF line endings.
+- Keep unresolved trailing commands visible on failed turns.
+
+#### Composer, sidebar, Git, and voice dictionary
+
+- Allow scoped composer submission shortcut remaps in Settings.
+- Preserve punctuation in voice dictionary terms and aliases.
+- Insert Active conversations into the Settled shelf via drag-and-drop in the sidebar.
+- Suggest collision-safe local feature branch names, and display exact upstream and distinct fork repository identities.
+
 ## 0.1.51
 
 ### 中文
