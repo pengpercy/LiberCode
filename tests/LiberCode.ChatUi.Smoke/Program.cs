@@ -487,6 +487,11 @@ if (only == "native-thread-context-drop")
     ChatControlChecks.NativeThreadContextDrop();
     return 0;
 }
+if (only == "native-settled-drop-to-active")
+{
+    ChatControlChecks.NativeSettledDropToActive();
+    return 0;
+}
 if (only == "native-pinned-drop-to-active")
 {
     ChatControlChecks.NativePinnedDropToActive();

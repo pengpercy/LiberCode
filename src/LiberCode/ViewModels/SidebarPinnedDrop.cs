@@ -14,23 +14,28 @@ public sealed partial class MainWindowViewModel
 
     internal PinDragOrigin? CapturePinDrag(ThreadRow source)
     {
-        if (PersistentEngine is null || IsStaticPreview || !source.Thread.IsPinned ||
-            !VisibleRecentThreads.Any(row => ReferenceEquals(row, source)) || !CanPlacePinDragRow(source)) return null;
+        var restoreSettled = source.Thread.IsSettled;
+        if (PersistentEngine is null || IsStaticPreview ||
+            (restoreSettled ? source.Thread.IsPinned : !source.Thread.IsPinned) ||
+            !(restoreSettled ? VisibleSettledThreads : VisibleRecentThreads).Any(row => ReferenceEquals(row, source)) ||
+            !CanPlacePinDragRow(source, restoreSettled)) return null;
         var before = Threads.ToArray();
         var slots = Enumerable.Range(0, before.Length).Where(index => before[index].ProjectId == source.Thread.ProjectId &&
-            VisibleRecentThreads.Any(row => ReferenceEquals(row.Thread, before[index]) && CanPlacePinDragRow(row))).ToArray();
+            (restoreSettled && ReferenceEquals(before[index], source.Thread) ||
+             VisibleRecentThreads.Any(row => ReferenceEquals(row.Thread, before[index]) &&
+                (!restoreSettled || !row.Thread.IsPinned) && CanPlacePinDragRow(row)))).ToArray();
         if (slots.Length < 2 || slots.Length > 512) return null;
         return new(source, ComposerDraftVisit, ComposerContextId, before, slots,
             slots.Select(index => _threadUiStates.GetValueOrDefault(before[index].ThreadId)).ToArray());
     }
 
-    private bool CanPlacePinDragRow(ThreadRow row) =>
+    private bool CanPlacePinDragRow(ThreadRow row, bool settled = false) =>
         !IsOrchestrationClosing && !IsSearchingThreads && !HasSidebarTagScope && !IsBatchSelection &&
         row.Project is { IsRemote: false, IsArchived: false } && row.Thread.ImportedConversation is null &&
         row.Thread.LocalSideChatParentId is null && IsAvailableLocalThread(row.Thread) &&
         row.Thread.Status is (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or
             ThreadStatus.Failed or ThreadStatus.Cancelled) &&
-        !row.Thread.IsSettled && !row.IsRunning && !row.HasPendingTitleInput && !IsSnoozed(row.Thread);
+        row.Thread.IsSettled == settled && !row.IsRunning && !row.HasPendingTitleInput && !IsSnoozed(row.Thread);
 
     internal PinDragPlacement? PlanPinToActive(PinDragOrigin origin, ThreadRow target, bool after)
     {
@@ -40,7 +45,7 @@ public sealed partial class MainWindowViewModel
         if (!lane.Remove(origin.Source.Thread)) return null;
         var at = lane.IndexOf(target.Thread);
         if (at < 0) return null;
-        lane.Insert(at + (after ? 1 : 0), origin.Source.Thread with { IsPinned = false });
+        lane.Insert(at + (after ? 1 : 0), origin.Source.Thread with { IsPinned = false, IsSettled = false });
         var order = (ThreadRecord[])origin.Before.Clone();
         var positions = GetThreadOrderSlots(origin.Before);
         var assigned = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -68,7 +73,9 @@ public sealed partial class MainWindowViewModel
         var id = origin.Source.Thread.ThreadId;
         try
         {
-            if (!store.TryDropPinnedSidebarThread(placement.Writes, id)) return false;
+            if (origin.Source.Thread.IsSettled
+                ? !store.TryDropSettledSidebarThread(placement.Writes, id)
+                : !store.TryDropPinnedSidebarThread(placement.Writes, id)) return false;
         }
         catch (DbException error)
         {
@@ -77,10 +84,16 @@ public sealed partial class MainWindowViewModel
         }
         foreach (var row in placement.Writes)
         {
-            var unpin = row.Thread.ThreadId == id;
-            if (!unpin && row.NextRank == row.State?.SortIndex) continue;
+            var source = row.Thread.ThreadId == id;
+            if (!source && row.NextRank == row.State?.SortIndex) continue;
             var prior = row.State ?? new ThreadUiState(row.Thread.IsPinned, false, false, null, true, null, null, null);
-            _threadUiStates[row.Thread.ThreadId] = prior with { SortIndex = row.NextRank, IsPinned = prior.IsPinned && !unpin };
+            _threadUiStates[row.Thread.ThreadId] = prior with
+            {
+                SortIndex = row.NextRank,
+                IsPinned = !source && prior.IsPinned,
+                IsSettled = !source && prior.IsSettled,
+                SettledAt = source ? null : prior.SettledAt
+            };
         }
         for (var index = 0; index < placement.Order.Length; index++)
             if (!ReferenceEquals(Threads[index], placement.Order[index])) Threads[index] = placement.Order[index];
@@ -91,9 +104,10 @@ public sealed partial class MainWindowViewModel
 
     private bool PinDragStillCurrent(PinDragOrigin origin, ThreadRow target) =>
         origin.Visit == ComposerDraftVisit && origin.Owner == ComposerContextId &&
-        VisibleRecentThreads.Any(row => ReferenceEquals(row, origin.Source)) &&
+        (origin.Source.Thread.IsSettled ? VisibleSettledThreads : VisibleRecentThreads)
+            .Any(row => ReferenceEquals(row, origin.Source)) &&
         VisibleRecentThreads.Any(row => ReferenceEquals(row, target)) &&
-        CanPlacePinDragRow(origin.Source) && CanPlacePinDragRow(target) &&
+        CanPlacePinDragRow(origin.Source, origin.Source.Thread.IsSettled) && CanPlacePinDragRow(target) &&
         Threads.Count == origin.Before.Length && Threads.Select((thread, i) => ReferenceEquals(thread, origin.Before[i])).All(x => x) &&
         origin.Slots.Select((index, i) => _threadUiStates.GetValueOrDefault(origin.Before[index].ThreadId) == origin.States[i]).All(x => x);
 }
