@@ -10,7 +10,10 @@ using LiberCode.Core.Integrations;
 namespace LiberCode.ViewModels;
 
 public sealed record InspectorTab(string Id, string Label, string Icon, bool IsSelected);
-public sealed record InspectorFileLine(int Number, string Text, bool IsTarget);
+public sealed record InspectorFileLine(int Number, string Text, bool IsTarget)
+{
+    internal int SourceRevision { get; init; }
+}
 
 public sealed partial class InspectorOpenFileTab(InlineFileReference file) : ObservableObject
 {
@@ -192,7 +195,7 @@ public sealed partial class MainWindowViewModel
                 var separator = trimmed.IndexOf(' ');
                 if (separator < 0 || !int.TryParse(trimmed.AsSpan(0, separator), out var number))
                     return new InspectorFileLine(0, trimmed, false);
-                return new InspectorFileLine(number, trimmed[Math.Min(separator + 2, trimmed.Length)..], target == number.ToString());
+                return new InspectorFileLine(number, trimmed[Math.Min(separator + 2, trimmed.Length)..], target == number.ToString()) { SourceRevision = _fileRequest };
             }).ToArray();
         }
     }
@@ -204,6 +207,7 @@ public sealed partial class MainWindowViewModel
         {
             _keyboardPullRequestListOwner = null;
             SetRecordedReview(null);
+            CancelSourceLineReview();
         }
         RefreshWorkspaceTextCreationScope();
         if (!value)

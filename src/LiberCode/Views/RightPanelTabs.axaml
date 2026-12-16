@@ -964,10 +964,17 @@
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
                                                           IsVisible="{Binding !HasInspectorStyledDocument}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
-                                                    <Grid ColumnDefinitions="37,*" MinHeight="20" Background="Transparent">
-                                                        <Border Grid.ColumnSpan="2" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
+                                                    <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="37,22,*" MinHeight="20" Background="Transparent">
+                                                        <Border Grid.ColumnSpan="3" Background="{DynamicResource SelectedRowBrush}" IsVisible="{Binding IsTarget}" />
                                                         <TextBlock Classes="muted mono" Text="{Binding Number}" FontSize="10" Margin="9,0,0,0" VerticalAlignment="Center" />
-                                                        <local:FindTextBlock Grid.Column="1" Classes="mono" IsSourceLine="True" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                        <Button Grid.Column="1" x:Name="SourceLineReviewGutter" Classes="ghost" Click="SourceLineReviewGutterClick"
+                                                                Loaded="SourceLineReviewGutterLoaded" Padding="0" MinWidth="0" MinHeight="20"
+                                                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                                VerticalContentAlignment="Center" Content="+"
+                                                                ToolTip.Tip="{local:UiString '添加行评审备注'}" />
+                                                        <local:FindTextBlock Grid.Column="2" Classes="mono" IsSourceLine="True" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap" Margin="0,2,6,2" />
+                                                        <ContentControl x:Name="SourceLineReviewHost" Grid.Row="1" Grid.Column="2"
+                                                                        HorizontalContentAlignment="Stretch" Loaded="SourceLineReviewHostLoaded" />
                                                     </Grid>
                                                 </DataTemplate></ItemsControl.ItemTemplate>
                                             </ItemsControl>
