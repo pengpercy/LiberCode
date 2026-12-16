@@ -240,7 +240,7 @@
         </DataTemplate>
         <DataTemplate x:Key="ParkedRow" x:DataType="vm:ThreadRow">
             <Grid Classes="settled" ColumnDefinitions="*,Auto" Margin="0,0,0,1">
-                <Button Grid.ColumnSpan="2" Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}"
+                <local:SessionRowButton Grid.ColumnSpan="2" Classes="ghost row threadRow" Classes.selected="{Binding IsSelected}"
                         Classes.batch="{Binding IsBatchSelected}" Height="36"
                         Click="OpenThread" Loaded="InitializeRow">
                     <Grid>
@@ -264,7 +264,7 @@
                             </Border>
                         </Panel>
                     </Grid>
-                </Button>
+                </local:SessionRowButton>
                 <Button Grid.Column="1" Classes="ghost tool undoSettle" Width="35" Height="27" Margin="0,0,3,0"
                         FontSize="12" ToolTip.Tip="{Binding RestoreAction}" AutomationProperties.Name="{Binding RestoreAction}" Click="RestoreParkedRow">
                     <local:SymbolIcon Classes="icon" IconKey="UndoIcon" />

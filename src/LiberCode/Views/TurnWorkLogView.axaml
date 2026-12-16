@@ -242,10 +242,12 @@
                            AutomationProperties.LiveSetting="Polite" />
             </Grid>
         </StackPanel>
-        <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding ShowTerminalStatus}"
-                   Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
-                   AutomationProperties.LiveSetting="Polite" />
-        <local:SmoothDisclosure IsExpanded="{Binding ShowWorkDetails}">
+        <Panel IsVisible="{Binding !HasFailedCommandTail}">
+            <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding ShowTerminalStatus}"
+                       Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Panel>
+        <local:SmoothDisclosure IsExpanded="{Binding ShowWorkRowsDisclosure}">
             <Grid RowDefinitions="Auto,Auto">
                 <Border Classes="workOuterPlaceholder" IsVisible="{Binding IsPreparingWorkRows}" Height="118"
                         IsHitTestVisible="False" Padding="12,5">
@@ -334,6 +336,11 @@
                 </ItemsControl>
             </Grid>
         </local:SmoothDisclosure>
+        <Panel IsVisible="{Binding HasFailedCommandTail}">
+            <TextBlock Text="{Binding TerminalStatusLabel}" IsVisible="{Binding ShowTerminalStatus}"
+                       Classes="muted" FontSize="13" TextWrapping="Wrap" Margin="4,1"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Panel>
         <ContentControl Content="{Binding CollapsedWatchReply}" IsVisible="{Binding !!CollapsedWatchReply}"
                         HorizontalContentAlignment="Stretch">
             <ContentControl.ContentTemplate>

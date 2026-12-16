@@ -13,9 +13,11 @@ public sealed partial class MainWindowViewModel
         !IsSavingInspectorText && _inspectorEditSnapshot is { } snapshot && InspectorTextDraft == snapshot.Text;
 
     [RelayCommand]
-    private async Task ReloadInspectorTextFromDiskAsync()
+    private Task ReloadInspectorTextFromDiskAsync() => ReloadInspectorTextAsync();
+
+    private async Task ReloadInspectorTextAsync(Func<bool>? observesCurrentEditor = null)
     {
-        if (!CanReloadInspectorText || _inspectorEditKey is not { } key || CaptureInspectorEditKey() != key ||
+        if (observesCurrentEditor?.Invoke() == false || !CanReloadInspectorText || _inspectorEditKey is not { } key || CaptureInspectorEditKey() != key ||
             _inspectorEditSnapshot is not { } saved || _inspectorEditCancellation is not { } visit)
             return;
         var revision = _inspectorTextInputRevision;
@@ -25,11 +27,17 @@ public sealed partial class MainWindowViewModel
         var token = visit.Token;
         try
         {
-            var current = await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, token);
+            using var deadline = observesCurrentEditor is null ? null : CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline?.CancelAfter(TimeSpan.FromSeconds(2));
+            var current = observesCurrentEditor is null
+                ? await WorkspaceTextEdit.ReadAsync(key.Path, key.Root, token)
+                : await WorkspaceTextEdit.ReadObservedAsync(saved, deadline!.Token);
             if (!ReferenceEquals(_inspectorTextReloadRequest, request) || !ReferenceEquals(_inspectorEditCancellation, visit) ||
                 token.IsCancellationRequested || CaptureInspectorEditKey() != key || !IsInspectorTextEditing ||
                 IsSavingInspectorText || _inspectorTextInputRevision != revision || InspectorTextDraft != saved.Text ||
-                !ReferenceEquals(_inspectorEditSnapshot, saved)) return;
+                !ReferenceEquals(_inspectorEditSnapshot, saved) || observesCurrentEditor?.Invoke() == false) return;
+            if (observesCurrentEditor is not null &&
+                (current is null || current.Identity != saved.Identity || current.Digest == saved.Digest)) return;
             if (current is null)
             {
                 InspectorTextSaveStatus = GitPublicationText("无法重新读取此文件。", "Could not reload this file.");
@@ -59,7 +67,7 @@ public sealed partial class MainWindowViewModel
             }
             InspectorTextSaveStatus = GitPublicationText("已从磁盘重新加载。", "Reloaded from disk.");
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (observesCurrentEditor is not null || token.IsCancellationRequested) { }
         finally
         {
             if (ReferenceEquals(_inspectorTextReloadRequest, request))

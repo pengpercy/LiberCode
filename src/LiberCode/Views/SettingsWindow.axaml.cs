@@ -519,6 +519,40 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private static bool IsVoiceDictionaryEnter(TextBox input, KeyEventArgs args) =>
+        ReferenceEquals(args.Source, input) && input.IsFocused && args.Key == Key.Enter &&
+        args.KeyModifiers == KeyModifiers.None && !EditingInterfaceFont(input);
+
+    private void CommitVoiceDictionaryTerm(object? sender, KeyEventArgs args)
+    {
+        if (sender is not TextBox input || !IsVoiceDictionaryEnter(input, args)) return;
+        args.Handled = true;
+        if (_settings?.AddVoiceWord(input.Text) == true) input.Text = "";
+    }
+
+    private void BeginVoiceDictionaryAlias(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Parent: Grid parent } ||
+            parent.Children.OfType<TextBox>().FirstOrDefault() is not { } input) return;
+        input.IsVisible = true;
+        input.Focus(NavigationMethod.Pointer);
+    }
+
+    private void CommitVoiceDictionaryAlias(object? sender, KeyEventArgs args)
+    {
+        if (sender is not TextBox { DataContext: LiberCode.Core.Composer.LocalDictationWord owner } input ||
+            !IsVoiceDictionaryEnter(input, args)) return;
+        args.Handled = true;
+        if (_settings?.AddVoiceWord(input.Text, owner) == true)
+            this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(box =>
+                box.Name == "VoiceDictionaryTermInput" && box.IsEffectivelyVisible)?.Focus();
+    }
+
+    private void RemoveVoiceDictionaryWord(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: LiberCode.Core.Composer.LocalDictationWord owner }) _settings?.DeleteVoiceWord(owner);
+    }
+
     private Button? _recordingPickerShortcut;
     private object? _recordingPickerIdleContent;
 
@@ -536,6 +570,11 @@ public partial class SettingsWindow : Window
 
     private void ResetPaletteShortcutClick(object? sender, RoutedEventArgs args) =>
         _settings?.ApplyPaletteShortcut(SettingsViewModel.DefaultPaletteBinding);
+
+    private void ResetComposerActionShortcutClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: SettingRowViewModel row }) _settings?.ApplyComposerShortcut(row, "");
+    }
 
     private void BeginShortcutRecording(Button button)
     {
@@ -571,6 +610,14 @@ public partial class SettingsWindow : Window
         args.Handled = true;
         if (args.Key == Key.Escape)
             CancelPickerShortcutRecording();
+        else if (_settings is { } settings && settings.OwnsComposerShortcutRow(row))
+        {
+            if (SettingsViewModel.ReadRecordedComposerShortcut(args) is { } composerChord)
+            {
+                CancelPickerShortcutRecording();
+                settings.ApplyComposerShortcut(row, composerChord);
+            }
+        }
         else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
         {
             CancelPickerShortcutRecording();

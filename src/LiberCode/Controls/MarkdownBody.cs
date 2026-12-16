@@ -124,6 +124,7 @@ public sealed partial class MarkdownBody : ContentControl
         // Text blocks already handle their own presses. Start a drag from the nearest block in the gaps.
         if (!e.Handled && e.Pointer.Type == PointerType.Mouse &&
             !InlineFileChip.IsEditorCitationPointerSource(e.Source) &&
+            !InlineCodeSelection.OwnsInput(e.Source) &&
             e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
             FindNearestBlock(e.GetPosition(this))?.BeginSelectionFromGap(e);
     }
@@ -353,7 +354,13 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
-        Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+        _previousTypeScriptFence = _currentTypeScriptFence;
+        _currentTypeScriptFence = null;
+        try
+        {
+            Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+        }
+        finally { _previousTypeScriptFence = null; }
         if (held is not null) RestoreLiveSelection(held);
     }
 
@@ -515,8 +522,10 @@ public sealed partial class MarkdownBody : ContentControl
                     paragraph.Add(lines[lineIndex].Trim());
                 var prose = InertAttachment && JoinGitLabProse && paragraph.Count > 1
                     ? GitLabParagraph(lines, firstParagraphLine, paragraph) : string.Join('\n', paragraph);
-                body.Children.Add(InlineText(prose, files,
-                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine));
+                var paragraphControl = InlineText(prose, files,
+                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine);
+                paragraphControl.IsRichListParagraph = !InertAttachment;
+                body.Children.Add(paragraphControl);
             }
             _renderedBlocks.Add((lineIndex, _findBlocks.Count));
         }
@@ -663,7 +672,7 @@ public sealed partial class MarkdownBody : ContentControl
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title } };
         text.FlowDirection = FlowDirection.LeftToRight;
         text.Classes.Add("markdownCodeText");
-        MarkdownCodePresentation.ApplySyntax(text, language, code);
+        MarkdownCodePresentation.ApplySyntax(text, language, code, OwnTypeScriptFence(language, openingLine, isClosed));
         var scroll = HorizontalScroller(text);
         var gutter = new MarkdownCodeGutter(text, code);
         var codeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { gutter, scroll } };
@@ -908,7 +917,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private Control BuildList(string[] lines, ref int index, IReadOnlyList<InlineFileReference> files)
     {
-        var levels = new List<(int Indent, int? Number)>();
+        var levels = new List<(int Indent, int? Number, int? Displayed)>();
         var items = new StackPanel { Spacing = 4 };
         var hasPriorBlock = false;
         while (index < lines.Length)
@@ -918,10 +927,10 @@ public sealed partial class MarkdownBody : ContentControl
             while (levels.Count > 0 && levels[^1].Indent > item.Indent)
                 levels.RemoveAt(levels.Count - 1);
             if (levels.Count == 0 || levels[^1].Indent < item.Indent)
-                levels.Add((item.Indent, item.Number));
+                levels.Add((item.Indent, item.Number, null));
             var previous = levels[^1].Number;
             int? number = item.Number is null ? null : previous ?? item.Number;
-            levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number);
+            levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number, number);
             var marker = item.TaskChecked is { } done ? done ? "☑" : "☐" : number is null ? "•" : $"{number}.";
             var copyMarker = item.TaskChecked is { } isCheckedForCopy ? isCheckedForCopy ? "- [x] " : "- [ ] "
                 : number is { } displayedNumber ? FormattableString.Invariant($"{displayedNumber}. ") : "- ";
@@ -973,7 +982,12 @@ public sealed partial class MarkdownBody : ContentControl
                 if (_findBlocks.Count > before)
                 {
                     if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
-                    if (firstItemBlock && block.FenceLanguage is null) _findBlocks[before].SelectionListMarker = copyMarker;
+                    if (firstItemBlock && block.FenceLanguage is null)
+                    {
+                        _findBlocks[before].SelectionListMarker = copyMarker;
+                        if (!InertAttachment && item.TaskChecked is null && item.Blocks.Count == 1)
+                            _findBlocks[before].RichListOrdinals = levels.Select(entry => entry.Displayed).ToArray();
+                    }
                     else if (!firstItemBlock && block.FenceLanguage is not null) _findBlocks[before].ListCodeLeadIndex = itemLead;
                 }
                 firstItemBlock = false;
@@ -1430,9 +1444,12 @@ public sealed partial class MarkdownBody : ContentControl
 
     private static Control BuildInlineCodePill(FindTextBlock paragraph, string codeText)
     {
-        var label = new TextBlock
+        var label = new InlineCodeSelection(paragraph)
         {
             Text = codeText,
+            Classes = { "markdownInlineCodeText" },
+            Focusable = true,
+            IsTabStop = false,
             FontSize = Math.Max(10.5, paragraph.FontSize * 0.88),
             VerticalAlignment = VerticalAlignment.Center
         };

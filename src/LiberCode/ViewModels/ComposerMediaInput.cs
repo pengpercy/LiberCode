@@ -27,7 +27,7 @@ public sealed partial class MainWindowViewModel
     private long _composerVoiceTextRevision;
     private sealed record VoiceSavedDraft(SqliteOrchestrationEngine Store, string Id, ComposerDraftWriteGuard? Thread,
         string? ProjectRevision = null, ComposerQueueAttachment[]? ProjectFiles = null);
-    private (ComposerVoiceAnchor Anchor, RetainedComposerAudio Audio, string Language, VoiceSavedDraft? Saved)? _pendingVoiceRetry;
+    private (ComposerVoiceAnchor Anchor, RetainedComposerAudio Audio, string Language, VoiceSavedDraft? Saved, LocalDictationWord[] Vocabulary)? _pendingVoiceRetry;
 
     internal ComposerVoiceAnchor? OfferComposerVoiceCaret(int position)
     {
@@ -239,6 +239,7 @@ public sealed partial class MainWindowViewModel
         }
         var language = retry?.Language ?? Settings.ReadComposerPreferences().VoiceLanguage;
         if (IsAttachmentImporting || BeginComposerMedia(voice: true, retrying: retry is not null) is not { } active) return;
+        var vocabulary = retry?.Vocabulary ?? Settings.CaptureVoiceVocabulary();
         var pending = retry?.Audio;
         _pendingVoiceRetry = null;
         ComposerVoiceResult? result = null;
@@ -256,14 +257,15 @@ public sealed partial class MainWindowViewModel
             }
             if (result is { Status: ComposerMediaStatus.Ready, Text: { Length: > 0 } transcript })
             {
-                if (!ComposerTranscriptSpacing.TryInsert(ComposerText, anchor.Position, transcript, language, out var text) ||
+                if (!ComposerTranscriptSpacing.TryInsert(ComposerText, anchor.Position,
+                        LocalDictationVocabulary.Apply(transcript, vocabulary), language, out var text) ||
                     !CommitVoiceTranscript(anchor, saved, text))
                     ReportChangedVoiceDraft();
                 return;
             }
             if (result.Retry is { } sameCapture)
             {
-                _pendingVoiceRetry = (anchor, sameCapture, language, saved);
+                _pendingVoiceRetry = (anchor, sameCapture, language, saved, vocabulary);
                 result = result with { Retry = null };
             }
             ReportMediaStatus(result.Status, voice: true);

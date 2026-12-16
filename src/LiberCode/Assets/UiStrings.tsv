@@ -1024,6 +1024,14 @@ Git 仓库	Git repository
 会话工作区	Thread workspace
 本次工作树	Worktree for this thread
 基准分支（可选）	Base branch (optional)
+评审行范围	Review line range
+起始行	First line
+结束行	Last line
+添加评审备注	Add review comment
+重新核对源文件	Recheck source file
+请选择当前文件中唯一的有效行范围。	Choose a unique valid line range in the current file.
+正在核对评审范围…	Checking the review range…
+无法确认评审范围，未移动备注。	Could not confirm the review range. The comment was not moved.
 基准分支	Base branch
 请选择这个会话要使用的仓库。	Choose the repositories for this thread.
 此页面暂无设置	No settings on this page yet
@@ -1654,6 +1662,7 @@ Webhook 地址	Webhook URL
 对比	vs
 刷新改动	Refresh Changes
 跳转到改动文件	Jump to changed file
+允许折叠文件夹	Enable folder collapse
 折叠或展开全部	Toggle Expand All
 复制路径	Copy Path
 返回 PR 列表	Back to PRs
@@ -2124,7 +2133,10 @@ GitLab 返回了无法确认归属的结果或重定向，未显示数据。	Git
 无法读取此目录的 Git 差异。	Git diff is unavailable for this folder.
 Codex 钩子停止了操作	A Codex hook stopped an operation
 搜索分支	Search branches
+仓库	Repository
+派生仓库（origin）	Fork (origin)
 创建分支“{0}”	Create branch "{0}"
+建议功能分支名	Suggest feature branch name
 未能创建本地分支；未切换当前检出。	Could not create the local branch. The checkout was not changed.
 此工作区正在拉取，完成后再切换分支。	This checkout is pulling changes. Wait before switching branches.
 此工作区正在切换分支，完成后再拉取。	This checkout is switching branches. Wait before pulling changes.
@@ -2439,3 +2451,14 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 临时预览	Temporary preview
 文件页签	File tab
 当前页签	Selected tab
+包含仅路径匹配的文件	Include files matched only by path
+忙碌时的替代发送	Alternate send during a run
+后台发送	Send in background
+本机语音词典	Local voice dictionary
+添加词语或短语	Add a word or phrase to the dictionary
+添加别名	Add an alias
+移除词语	Remove word
+请输入未使用的有效词语或别名。	Enter a valid, unused word or alias.
+语音词典已更改，请重试。	The voice dictionary changed. Try again.
+无法保存语音词典。	Could not save the voice dictionary.
+无法读取语音词典。	Could not read the voice dictionary.

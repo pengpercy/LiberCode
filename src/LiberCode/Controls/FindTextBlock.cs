@@ -80,7 +80,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         // A native follow-up's formatting spans are text, not an embedded
         // control. Only controls take a replacement-character layout slot.
         var text = Text ?? string.Concat(Inlines?.Select(LayoutText) ?? []);
-        return _findSpans = ThreadFind.LayoutOccurrences(text, query, _inlineLabels).ToArray();
+        return _findSpans = ThreadFind.LayoutOccurrences(text, query, _inlineLabels,
+            ordinaryProse: ChatPlainText is not null).ToArray();
 
         static string LayoutText(Inline inline) => inline switch
         {
@@ -145,7 +146,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     {
         // An enabled citation button owns its press, including the drag
         // threshold. Do not move text selection capture onto the parent.
-        if (InlineFileChip.IsEditorCitationPointerSource(e.Source)) return;
+        if (InlineFileChip.IsEditorCitationPointerSource(e.Source) || InlineCodeSelection.OwnsInput(e.Source)) return;
         var isLeft = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
         if (isLeft) SelectionOwner?.ClearBlockSelection();
         base.OnPointerPressed(e);
@@ -178,7 +179,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     internal static void DismissSelectionOnBackgroundPress(object? sender, PointerPressedEventArgs e)
     {
-        if (e.Source is FindTextBlock || sender is not Control surface ||
+        if (e.Source is FindTextBlock || InlineCodeSelection.OwnsInput(e.Source) || sender is not Control surface ||
             e.GetCurrentPoint(surface).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
             TopLevel.GetTopLevel(surface)?.FocusManager?.GetFocusedElement() is not FindTextBlock focused)
             return;
@@ -347,6 +348,13 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     private async void CopySelection()
     {
         if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } owner) return;
+        if (TryGetRichListClipboard() is { } rich)
+        {
+            if (!await WindowClipboardWrites.For(owner).TryCopyTextAsync(rich.Text,
+                    value => MarkdownBody.WriteHtmlTableClipboardAsync(clipboard, rich.Html, value)))
+                System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
+            return;
+        }
         if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && SelectionListMarker is null)
         {
             if (!CanCopy) return;

@@ -113,6 +113,13 @@ public partial class RightPanelTabs
         scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(offset, 0, max));
     }
 
+    private void ToggleDiffJumpDirectoryClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not ToggleButton { IsEffectivelyVisible: true, IsEffectivelyEnabled: true, DataContext: DiffJumpRow row } ||
+            DiffJumpToFile.Flyout is not { IsOpen: true } || _workspace is not { } owner) return;
+        owner.ToggleDiffJumpFolder(row);
+    }
+
     private void JumpToDiffFileClick(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: DiffFileGroupViewModel { IsShown: true } file } ||

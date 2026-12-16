@@ -87,7 +87,7 @@ public static class ThreadFind
             foreach (var block in blocks)
             {
                 cancellation.ThrowIfCancellationRequested();
-                foreach (var offset in Occurrences(block, query))
+                foreach (var (offset, _) in MatchLayoutText(block, query, ordinaryProse: isUser))
                 {
                     cancellation.ThrowIfCancellationRequested();
                     yield return new(turnId, isUser, occurrence++, blockOffset + offset, ProgressIndex: progress,
@@ -312,11 +312,11 @@ public static class ThreadFind
     // An embedded link occupies one layout character even when its visible
     // label has several characters. Match the label, then map back to that slot.
     public static IEnumerable<(int Offset, int Length)> LayoutOccurrences(string layoutText, string query,
-        IReadOnlyList<(int Offset, string Label)>? inlineLabels)
+        IReadOnlyList<(int Offset, string Label)>? inlineLabels, bool ordinaryProse = false)
     {
         if (inlineLabels is not { Count: > 0 })
         {
-            foreach (var offset in Occurrences(layoutText, query)) yield return (offset, query.Length);
+            foreach (var span in MatchLayoutText(layoutText, query, ordinaryProse)) yield return span;
             yield break;
         }
 
@@ -337,8 +337,39 @@ public static class ThreadFind
                 positions.Add(index);
             }
         }
-        foreach (var offset in Occurrences(expanded.ToString(), query))
-            yield return (positions[offset], positions[offset + query.Length - 1] - positions[offset] + 1);
+        foreach (var (offset, length) in MatchLayoutText(expanded.ToString(), query, ordinaryProse))
+            yield return (positions[offset], positions[offset + length - 1] - positions[offset] + 1);
+    }
+
+    private static IEnumerable<(int Offset, int Length)> MatchLayoutText(string text, string query, bool ordinaryProse)
+    {
+        if (!ordinaryProse || !text.Contains('\n'))
+        {
+            foreach (var offset in Occurrences(text, query)) yield return (offset, query.Length);
+            yield break;
+        }
+
+        // Prose projects LF and CRLF as one matching space. Keep a boundary
+        // table so painting still addresses unmodified UTF-16 layout text.
+        var normalized = new StringBuilder(text.Length);
+        var rawBoundaries = new List<int>(text.Length) { 0 };
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+            {
+                i++;
+                c = '\n';
+            }
+            normalized.Append(c == '\n' ? ' ' : c);
+            rawBoundaries.Add(i + 1);
+        }
+
+        foreach (var offset in Occurrences(normalized.ToString(), query))
+        {
+            var raw = rawBoundaries[offset];
+            yield return (raw, rawBoundaries[offset + query.Length] - raw);
+        }
     }
 
     // Fold only one UTF-16 unit to one unit: offsets still address the displayed text.

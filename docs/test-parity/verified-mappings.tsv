@@ -386,8 +386,8 @@ e4db5c7821321c05	apps/web/src/components/ChatMarkdown.browser.test.tsx	606	verif
 c7a3c53bfe1f4db1	apps/web/src/components/ChatMarkdown.browser.test.tsx	666	verified	native-model-mentions	实际会话段落和表格中本地已知模型各显示一个可访问详情控件，不泄漏原始标记到可见正文；复制和查找保留原文，不切换模型。
 e4b208d2466ebe1f	apps/web/src/components/ChatMarkdown.browser.test.tsx	682	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	选取保留原生标签，但不模拟 DOM 三击。
 db17663f6d6ef6c1	apps/web/src/components/ChatMarkdown.browser.test.tsx	718	verified	NativeRawCitationDragTripleClick	当前回合精确登记的本地文件引用支持 File+Copy 拖动；实际三击相邻正文复制完整显示行，旧工作区拖动被拒。Linux Avalonia Headless，系统拖放交付用边界观察。
-1a72a5f273ecabaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	757	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	内联代码 pill 可整体复制，无 pill 文本内局部鼠标选择。
-8ea5d380e04a7fad	apps/web/src/components/ChatMarkdown.browser.test.tsx	770	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	实际原生选择含行首时复制列表可见符号，内部局部选择不加符号；无祖先编号或 HTML 恢复。
+1a72a5f273ecabaf	apps/web/src/components/ChatMarkdown.browser.test.tsx	757	verified	native-inline-code-partial-copy	Linux dual-theme native markdown copies exact forward/reverse partial inline-code drag ranges; whole pill and surrounding prose are preserved.
+8ea5d380e04a7fad	apps/web/src/components/ChatMarkdown.browser.test.tsx	770	verified	native-markdown-list-rich-copy	Linux dual-theme native clipboard verifies six list ranges with visible plain markers and independently roundtripped semantic HTML.
 5efb7f743e893ccf	apps/web/src/components/ChatMarkdown.browser.test.tsx	838	partial_verified	markdown; ChatBrowserLinks; T3MarkdownLinks	原生按选定表格单元制表/换行，不重建 Markdown 表或 HTML。
 e46a580ff1178d54	apps/web/src/components/ChatMarkdown.browser.test.tsx	941	gap_confirmed		无 Cursor/VS Code 编辑器协议链接交接。
 f8b83e82c5d60c48	apps/web/src/components/ChatMarkdown.browser.test.tsx	952	verified	markdown	未知或非文件编辑器目标只作为惰性标签，不生成操作。
@@ -475,7 +475,7 @@ a2d78a681b5363d1	apps/web/src/components/GitActionsControl.logic.test.ts	105	ver
 2310ac5cddde498e	apps/web/src/components/GitActionsControl.logic.test.ts	156	gap_confirmed		无同样 Git 派生禁用状态。
 0f0ecbdc6b172330	apps/web/src/components/GitActionsControl.logic.test.ts	176	gap_confirmed		原生准备发布范围一律需要相应确认，不是网页默认 ref 特殊决定。
 df8147b1ef103721	apps/web/src/components/GitActionsControl.logic.test.ts	188	gap_confirmed		本机只显示当前分支，不修改已存线程分支元数据合同。
-2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	partial_verified	T3GitActionsDisplayBoundaryTests	原生离线名称助手为同样占用标签生成下一候选，但未联到生产动作。
+2f19e8ae79a0a57e	apps/web/src/components/GitActionsControl.logic.test.ts	201	verified	native-feature-branch-name-suggestion	Linux light/dark actual branch flyout suggests exact collision-safe -3 against real local refs; suggesting does not mutate Git.
 ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	partial_verified	ChatControlChecks.NativeUnreadDiffStats	原生 Changes 和会话详情对因读取边界省略的大文件不冒充 +0/-0 或精确总数，仍在 Changes 显示已读取的小文件行数；不覆盖远端 filesOmitted 汇总。
 3a4e60180207f85e	apps/web/src/components/KeybindingsUpdateToast.logic.test.ts	22	partial_verified	picker-shortcut-file	原生已有快捷键设置去除重复行内提示，原因变化和恢复即时更新；不是全局限时 Toast 或服务端文件监听。
 9e01646fd4129f4e	apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts	65	gap_confirmed	-	原生无无本地命令的托管运行时一键更新资格。
@@ -499,7 +499,7 @@ ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verifi
 18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。
 134753e484e0c486	apps/web/src/components/Sidebar.drag.test.ts	299	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生置顶行按目标中点调整排序，不是网页 83px 静止间距。
 e2330015e7a9d674	apps/web/src/components/Sidebar.drag.test.ts	311	gap_confirmed		原生按当前边界拒绝置顶拖到 active。
-24a02fa402d1291c	apps/web/src/components/Sidebar.drag.test.ts	332	gap_confirmed		原生未实现拖入 settled 的 slim rank 策略。
+24a02fa402d1291c	apps/web/src/components/Sidebar.drag.test.ts	332	verified	native-active-drop-to-settled	Linux light/dark native full Active drag previews insertion in Settled with canonical slim pitch and fixed hit surfaces; drop persists exact insertion and Core verifies whole-shelf/order CAS.
 5b090293e78f406c	apps/web/src/components/Sidebar.drag.test.ts	352	verified	native-settled-drop-to-active;SidebarSettledDropTests	Linux 双主题从真实已收尾行拖入活跃区时按完整卡片高度预览、不移动命中区域；取消无写入，放下才原子恢复并重排，重开后顺序保留。Core 覆盖精确行归属和并发冲突。
 e8e6f62bea9dadaa	apps/web/src/components/Sidebar.drag.test.ts	371	gap_confirmed		无网页变换几何缓存。
 f5c2947d2b48d207	apps/web/src/components/Sidebar.drag.test.ts	387	gap_confirmed		无拖动已分组的整组成员投影。
@@ -672,7 +672,7 @@ e539bbc18896fd22	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	246
 fca731c76d6ad6e2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2728	partial_verified	PendingBackgroundWork	原生后台唤醒独立，无上游通知锚点排序。
 f1c284047437caed	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2794	partial_verified	ConversationPreview	同轮能显示原生工作树准备暂停，不分别保留工作树准备多阶段行。
 3f1f5463b20b2791	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3023	partial_verified	UsageLimit	原生提示保留在折叠外，不是上游通用错误历史与迟到工具矩阵。
-f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3256	gap_confirmed		无上游末尾失败、运行与已完成活动按此规则独立分组。
+f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3256	verified	native-failed-trailing-command-disclosure	Linux light/dark native recorded timeline verifies nine stored status vectors, separate unresolved trailing commands, real disclosures and retained order after a newer turn.
 4dfd098c901cce38	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3548	partial_verified	MessagesTimeline.axaml	本机 parent-run 子任务独立显示，但不是该上游 app_owned 组修剪。
 d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3561	gap_confirmed		本机子任务逐条显示，无启动批次挂起归组。
 999c8a41ab0cd091	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3570	gap_confirmed		本机略过空思考，没有上游 textOmitted 行。
@@ -792,7 +792,7 @@ b9254ad73dba2dc6	apps/web/src/components/chat/threadFind.test.ts	23	partial_veri
 42c7669ebaf59670	apps/web/src/components/chat/threadFind.test.ts	44	gap_confirmed	-	无 T3 查找请求的服务端技能目录协商。
 65832b318b2fe2a0	apps/web/src/components/chat/threadFind.test.ts	64	gap_confirmed	-	无 T3 老服务端技能上传回退。
 1aa4d55c66f1ad00	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	14	verified	native-find-visible-ranges	原生跨格式片段生成冻结输入的三处有序高亮。
-4c8006d6c2077569	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	26	partial_verified	native-find-visible-ranges	保留 CRLF 和其后的范围；无网页跨 CRLF 归一化为空格匹配。
+4c8006d6c2077569	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	26	verified	native-find-crlf-highlights	Linux dual-theme native Find highlights suffix and complete original CRLF phrase inside one prose block; literal text and separate blocks remain isolated.
 c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	gap_confirmed	-	原生虚拟行不具备网页视口 Highlight Registry 和离屏 Range 重新登记契约。
 279780d802eff6dd	apps/web/src/components/chat/threadFindStore.test.ts	29	partial_verified	ThreadFindViewModel.cs	原生主时间线查找可依据当前视口焦点重开，未等价网页逐条可视范围存储。
 35535e9b4785ce3d	apps/web/src/components/chat/threadFindStore.test.ts	52	partial_verified	RightPanelTabs.axaml; MessagesTimeline.axaml.cs	原生侧聊与主视口回调分离；不是同一双注册时间线的共享 store。
@@ -873,7 +873,7 @@ cffad092cd17c81a	apps/web/src/components/composerInlineTokenPaste.test.ts	44	gap
 60ebc036b9c15a03	apps/web/src/components/desktopUpdate.logic.test.ts	31	partial_verified	native-update-retry-presentation	本机有效可重试失败提示打开详情，未运行上游重试调度。
 a3679c8602f8d74e	apps/web/src/components/desktopUpdate.logic.test.ts	44	gap_confirmed		无 T3 桥接器接受又回报拒绝的异步状态。
 72901020ea0a0891	apps/web/src/components/desktopUpdate.logic.test.ts	83	partial_verified	native-update-retry-presentation	新可用版本不误用旧安装件；只验证本机被动可用性。
-18354de1e38546f4	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	28	partial_verified	native-diff-disclosure	原生文件折叠切换会话并重挂载后保留，未实现目录子层折叠。
+18354de1e38546f4	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	28	verified	native-diff-jump-folder-collapse	Linux light/dark real Changes compare Jump navigator optionally collapses a folder and preserves its same-comparison remount state without mutating Git.
 6f1d14560a6a855e	apps/web/src/components/diffs/DiffFileTree.browser.test.tsx	42	partial_verified	native-diff-disclosure	暂不可见原生文件重新出现后保留精确范围内的选择；未实现目录和分页。
 0213ea385fc4db04	apps/web/src/components/diffs/diffFileTree.logic.test.ts	6	partial_verified	native-diff-refresh	新增文件只新增对应本机行，保持未变文件实例和展开，不含目录节点父先子后。
 efb6d996c7aeb108	apps/web/src/components/diffs/useCodeViewScrollRestore.test.ts	72	verified	native-diff-reading-position	原生 Diff 重开时各会话和 checkout 恢复自己的滚动位置，不借其他范围的位置。
@@ -907,7 +907,7 @@ d86303b8580e69c8	apps/web/src/components/files/AttachmentFilePreview.office.brow
 481f7c352408266d	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	445	gap_confirmed	-	无原生 Word 预览分页。
 869e3c4dedbbaa59	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	481	gap_confirmed	-	无原生加密 Word 密码预览流程。
 b20cf1fac2b84b67	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	282	verified	native-inspector-editor-find	原生文件编辑器内 Mod+F 聚焦当前文件自己的输入框；面板重新获焦回到同一编辑器，保留搜索词，继续输入只改当前草稿，不打开文件树或会话搜索。
-2603a9055ec273f0	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	331	partial_verified	native-inspector-reload-undo	Linux 原生编辑器在同一已挂载的编辑视图显式从磁盘重载，旧撤销记录不会作用于新内容；重载后新改动仍可撤销。未覆盖 T3 自动/浏览器刷新语义。
+2603a9055ec273f0	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	331	verified	native-inspector-external-reload-undo	Linux light/dark mounted clean editor automatically reloads same-inode bytes and resets undo, preserving dirty conflicts; Core verifies identity, replacement and symlink fences. No native atomic-rename or other-platform claim.
 48f6dd5904b1b66f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	361	partial_verified	T3BrowserPreviewTextBoundaryTests	原生读取保持混合 CRLF/LF 字面数据，未执行浏览器在线重载。
 dd85d6f8905b8e19	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	386	verified	native-inspector-source-line-review	Linux 深浅主题：对已加载的本地源码从真实行号打开行批注。磁盘重载删除原行时撤下未发送批注，现存行打开独立的新编辑器，不写源码或影响差异批注。
 f9209d1166004a97	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	420	verified	native-inspector-source-viewport	通过原生 Files 文件树打开两个不同源码文件，各自保持真实滚动位置；同工作区视图重建后恢复，显式行定位优先。
@@ -921,7 +921,7 @@ e7d2e7b30b79b600	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx
 a9c7cea7389b5a9f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	748	gap_confirmed		无原生 HTML iframe 同样文档展示。
 6da17d3faa8dff15	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	798	partial_verified	T3BrowserPreviewTextBoundaryTests	原生保持很长 CR-only Markdown 字面团块；独立整文件复制非浏览器键盘全选。
 a896a34bdd43c2e7	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	827	verified	ChatControlChecks.NativeMarkdownRelativeImage	完整小 Markdown 预览中从 Markdown 文件自身目录读取合法相对光栅图，真实同名颜色见证。拒绝网络、绝对路径、越界和外部符号链接。
-5e7dca18f60f74d5	apps/web/src/components/files/FilePreviewPanel.test.ts	14	gap_confirmed		源码已核对：本机只保留 scoped Git 工作区及快照过期保护，没有能持久化行范围、原定位及新定位的文件批注，不能用临时行号计算冒充。
+5e7dca18f60f74d5	apps/web/src/components/files/FilePreviewPanel.test.ts	14	verified	native-inspector-source-range-review	Linux dual-theme mounted source review retains literal note and relocates exact L7-L16 to L11-L20 after four preceding rows; ambiguous relocation is refused.
 9d233a6f3487a0dc	apps/web/src/components/files/FilePreviewPanel.test.ts	52	verified	T3WorkspaceFilePreviewTests.WorkspaceRootOpensExplorerAndNestedAbsoluteFileKeepsItsPath	两参数实测：当前检出根打开文件树；其绝对路径的子文件精确选择对应标签。
 427dfd1bf0fe60e0	apps/web/src/components/files/FilePreviewPanel.test.ts	78	platform_specific		T3 Web 宿主签名资产种类与工作区外 fallback；本机文件预览不因聊天链接扩展授权到根目录外。
 276906996216d6f4	apps/web/src/components/files/FilePreviewPanel.test.ts	89	platform_specific		T3 Web 草稿环境与 cwd 签名资产传输没有相同的本机接口，包括工作区外文件路径。
@@ -935,7 +935,7 @@ d8078b3d71c3d4c5	apps/web/src/components/files/FilePreviewPanel.test.ts	386	veri
 e705d9e35822c57a	apps/web/src/components/files/FilePreviewPanel.test.ts	459	gap_confirmed		EPUB 本机模型不读取样式表，不实现 T3 浏览器嵌套媒体条件的 CSS 拼接；惰性文字不计这一断言通过。
 1ed50e17b86c7b56	apps/web/src/components/files/FilePreviewPanel.test.ts	482	gap_confirmed		本机不解析 EPUB CSS 或执行浏览器样式，损坏 namespace 与大量注释的 CSS 精确行为仍未移植。
 a79e7952d44443a3	apps/web/src/components/files/FilePreviewPanel.test.ts	502	partial_verified	T3EpubPreviewTests.ReadsTheExactSpineInOrderWithoutOpeningActiveOrRemoteResources; ChatControlChecks.WorkspaceExtendedInspectorPreviews	保留 EPUB spine 章节顺序、合法转义路径及可见内容；真实本机预览是惰性文字，过滤主动内容但不生成上游浏览器 HTML/CSS。
-dbfebba60276b4f4	apps/web/src/components/files/ProjectFilePicker.logic.test.ts	10	partial_verified	T3ProjectFileNameSearchTests	本机原有文件树支持有序跳字匹配，冻结路径及名称的索引可验证，未做视觉高亮和上游预筛结果回退。
+dbfebba60276b4f4	apps/web/src/components/files/ProjectFilePicker.logic.test.ts	10	verified	T3ProjectFileNameSearchTests;native-fuzzy-file-name-highlights	Linux light/dark preserves the default sparse tree; explicit relative-path mode shows all four frozen candidates and exact name/path emphasis, and turning off/clearing restores the default without opening a file. Exact Core verifies caller-supplied result ordering and match ranges; native tree ordering is not asserted.
 9dc1f5ca71b73d3f	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	13	verified	ChatControlChecks.NativeRenderedMarkdownFind	真实渲染预览中 Enter/Shift+Enter 双向跳过空块并在首尾回绕，支持同块多处命中。
 fe8e721d0c76ae06	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	28	partial_verified	native-large-markdown-find	原生大 Markdown 在已授权加载的源码中查找，定位远处虚拟段及源码片段，回绕和复位已验证；不声称网页渲染文本的重计数或高亮。
 71634f54a50aa3bf	apps/web/src/components/files/RenderedMarkdownFind.logic.test.ts	46	verified	ChatControlChecks.NativeRenderedMarkdownFind	本机可编辑 Markdown 渲染预览内查找，在已挂载面板刷新使当前行失配时挪到下一处，文件缩短时回到首个命中。
@@ -1158,7 +1158,7 @@ cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test
 a4c4b964ce6f2d72	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	87	gap_confirmed	-	没有按目标环境保存基准和级别。
 d68c986153640528	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	225	gap_confirmed	-	没有下载后测试模型和筛选间保留测试录音。
 ab99585199915c36	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	396	gap_confirmed	-	没有按服务端级别载入中继模型。
-5def449b56187f19	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	515	gap_confirmed	-	没有保存用户词典术语和别名的对应入口。
+5def449b56187f19	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	515	verified	native-voice-dictionary-punctuation	Linux dual-theme native Chat voice dictionary preserves punctuation in the saved term and alias after SQLite reopen; offline dictation and Core alias behavior separately regression-tested.
 73ed05b6333003d1	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	540	gap_confirmed	-	原生使用系统默认设备，不按保存的顺序找可用麦克风。
 7f0745504bcbb849	apps/web/src/components/settings/customModelEditor.logic.test.ts	17	partial_verified	ChatControlChecks.NativeCustomModelLabel	本机自定义模型显示名按实例及精确 ID 保存、清空、重开后回显到设置与 picker；模型 ID、档位和默认值不变。未实现任意能力描述。
 7b2fd2419ae1c063	apps/web/src/components/settings/customModelSaves.logic.test.ts	37	gap_confirmed	-	原生保存整个实例，无网页模型异步队列、回执及配置回显对账。
@@ -1297,7 +1297,7 @@ ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	verified	nat
 997f8c4e106399f7	apps/web/src/composer-list-split.browser.test.ts	85	partial_verified	native-composer-list-literal	原生 Shift+Enter 字面换行保持实际标记，无富文本结构拆分。
 59fac3d276a2e84c	apps/web/src/composer-logic.test.ts	58	partial_verified	ComposerEnterPolicy; Composer source	原生区分发送、原生编辑和拦截，非 T3 完整快速/后台矩阵。
 bb0eba44d26aed3d	apps/web/src/composer-logic.test.ts	77	verified	native-draft-background-shortcut	Linux light/dark local project draft shortcut sends one background turn without selecting it; Core verifies stale receipt refusal and single-winner promotion, not remote or worktree parity.
-97e027b901d5212e	apps/web/src/composer-logic.test.ts	93	gap_confirmed		无同一网页范围任意 remap 发送捷径。
+97e027b901d5212e	apps/web/src/composer-logic.test.ts	93	verified	native-composer-send-remaps	Linux dual-theme native composer proves scoped alternate/background remaps, old action chords removed, and existing foreground behavior preserved.
 18f73842385d9401	apps/web/src/composer-logic.test.ts	152	gap_confirmed		无浏览器软键盘完整组合。
 307ea2a75f25f9fc	apps/web/src/composer-logic.test.ts	171	partial_verified	ComposerEnterPolicy; Composer source	原生有 IME 和重复按键防守，不声称网页 keycode/软键盘。
 045ad8bd4421a735	apps/web/src/composer-logic.test.ts	181	partial_verified	ComposerEnterPolicy; Composer source	本机队列和聚焦回退与 T3 意图不同。
@@ -4690,7 +4690,7 @@ bc8396899206eef8	apps/mobile-nitro/src/features/files/zipTree.test.ts	14	verifie
 f6e8446b2cb4cac7	apps/mobile/src/features/files/useFileTreeEntries.test.tsx	324	partial_verified	-	Native same-root retained mutable tree, not immutable loader/retry or per-environment restore.
 6f3cf53c58471e40	apps/mobile/src/features/files/useFileTreeEntries.test.tsx	367	gap_confirmed	-	Native same-root retained mutable tree, not immutable loader/retry or per-environment restore.
 e3f20b092d1553f0	apps/web/src/components/files/FileBrowserPanel.browser.test.tsx	107	partial_verified	T3NativeFileTreeSearchDisplayOwnerTests	Native stale file search publication retires after query clear, no T3 incremental bulk-list preservation.
-78ea0a80eb0d05d7	apps/web/src/components/files/fileTreePathReconciliation.test.ts	12	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
+78ea0a80eb0d05d7	apps/web/src/components/files/fileTreePathReconciliation.test.ts	12	verified	native-files-refresh-prunes-subtree	Linux dual-theme real Files refresh emits one recursive subtree removal while preserving unaffected loaded row identities, selection and focus.
 89a8ffd93a2c0274	apps/web/src/components/files/fileTreePathReconciliation.test.ts	20	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
 29262ce74eec5637	apps/web/src/components/files/fileTreePathReconciliation.test.ts	25	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
 b50027fc2380fd93	apps/web/src/components/files/useDirectoryEntries.browser.test.tsx	122	verified	T3NativeFileTreeReloadTests; NativeFilesRefreshRetainsExpandedRows	本地 Files 的生产读取序列验证两次排队刷新仅发布第三次结果；原生双主题点刷新后保留展开及选中并显示真实磁盘变更。未验证远端传输。
@@ -5667,7 +5667,7 @@ f18125cb77117421	apps/server/src/project/RepositoryIdentityResolver.test.ts	55	g
 844e1a5fdec68c80	apps/server/src/project/RepositoryIdentityResolver.test.ts	130	partial_verified	T3DevHomeGitEnvironmentTests.NativeWorkspaceFindsExactNestedLinkedRootAndIndependentCheckoutIdentity	Native uses --show-toplevel and --show-prefix; the existing nested fixture verifies the exact root and same local repository identity, not the expected hosted normalized key in the same scenario.
 10d7c2bf18f51ae7	apps/server/src/project/RepositoryIdentityResolver.test.ts	160	partial_verified	ProjectSettingsTests.CheckoutOverridesAreSeparateForLinkedWorktreesOfTheSameRepository	Native absent path returns before Git and non-Git returns null, but no remote deliberately yields local common-directory identity so linked worktrees can group, not T3 null.
 c65da5b9d595b081	apps/server/src/project/RepositoryIdentityResolver.test.ts	199	gap_confirmed		No upstream priority; rereads local config and prefers origin, so adding/replacing upstream does not give T3 primary identity.
-96cb85285a33660d	apps/server/src/project/RepositoryIdentityResolver.test.ts	237	gap_confirmed		GitCheckoutIdentity has one repository field and no independent sanitized fork-origin metadata.
+96cb85285a33660d	apps/server/src/project/RepositoryIdentityResolver.test.ts	237	verified	native-fork-repository-identity	Linux dual-theme Git Details display canonical upstream and distinct sanitized fork origin for the selected checkout; exact Core identity, no Git mutation.
 7713714f6e960aa5	apps/server/src/project/RepositoryIdentityResolver.test.ts	261	partial_verified	T3SharedGitTests.RealCheckoutUsesOriginThenFirstOtherRemoteWithoutFetching	Origin fork is already picked by default, but no gh-resolved marker is consulted, so no T3 configured preference semantics.
 e7eda41ed8426e7d	apps/server/src/project/RepositoryIdentityResolver.test.ts	281	partial_verified	T3SharedGitTests.ProducesDisplayKeysWithoutUsingTransport	Canonical nested path retained, but no case-preserving displayLabel, owner or last-segment name on checkout identity.
 73647c9d48e25058	apps/mobile/src/lib/composerContext.test.ts	65	partial_verified	T3ComposerContextReferencesTests.CountsEscapedReplyTextAndKeepsAllLineBreaksInsideTheQuote	ComposerSubmissionValidator.cs:20–32 caps UTF-16 expanded prompt/reply at 120000; not aggregate structured context wire bytes/records.
@@ -6569,7 +6569,7 @@ fe7e4f8da1c4f093	apps/server/src/speech/synthesisTimings.test.ts	40	gap_confirme
 d27e1e819dc41883	apps/mobile/src/lib/useMediaVideoPlayback.test.tsx	242	gap_confirmed		Native generic preview formats recognize video types (PreviewFileFormat.cs:79–85,142–148), but current local media preview policy renders recognized images only (LocalMediaPreviewPolicy.cs:29–60); no in-thread UI state retaining paused video position/player identity when hidden.
 53f1ec93abd51fc6	apps/mobile/src/lib/useMediaVideoPlayback.test.tsx	260	gap_confirmed		No native thread-video position/pause model is attached to window focus or app inactivity; format detection (PreviewFileFormat.cs:79–85) is separate from the T3 focus-sensitive paused/explicit-resume presentation.
 ac7fe43fb00a1aa6	apps/web/src/lib/incrementalHighlighting.test.ts	31	partial_verified	MarkdownCodeHighlightTests.RecognizesSyntaxWithoutChangingOriginalOffsets	Native MarkdownCodePresentation.cs:17–19 applies token spans to native text, not incremental Shiki HTML. Existing syntax coverage is not every streaming prefix across all languages and both web themes.
-9097e1b5751022cd	apps/web/src/lib/incrementalHighlighting.test.ts	51	gap_confirmed		Native MarkdownCodePresentation.cs:17–19 recomputes lexical spans from the current input; no cached incremental highlight document whose completed-line edits or truncation are verified against full rendering.
+9097e1b5751022cd	apps/web/src/lib/incrementalHighlighting.test.ts	51	verified	native-streamed-typescript-highlight	Linux dual-theme mounted TypeScript streaming matches full styles over seven frozen revisions, measuring actual scan reuse and reset; exact Core spans and UTF-16 offsets pass.
 00269c1521546306	apps/web/src/lib/incrementalHighlighting.test.ts	79	partial_verified	MarkdownCodeHighlightTests.PlainAndUnrecognizedLanguagesStayPlainAndLargeDocumentsAreBounded	The native highlighter safely returns plain spans for unsupported languages; it neither creates nor disposes an incremental document for an unloaded grammar.
 90b3d9534747787c	apps/web/src/terminal/ghostty/surface.test.ts	376	platform_specific		DOM/Ghostty arbitration between native paste DOM events and asynchronous browser clipboard reads has no equivalent native terminal DOM surface; TerminalCanvas.cs:429–433,492–497 has one native clipboard route instead.
 3d9d480fe3d171d8	apps/web/src/terminal/ghostty/surface.test.ts	393	platform_specific		The paired V/Meta browser keyup and menu paste repeat window is an Electron/Ghostty event contract; native TerminalCanvas.cs:429–434 routes an Avalonia key event directly rather than keeping this web dedupe state.

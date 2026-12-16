@@ -975,10 +975,13 @@ public sealed partial class MainWindowViewModel
 
     internal event Action? ComposerDispatchAccepted;
 
-    internal bool CanSendPlainProjectDraftInBackground =>
+    internal bool CanSendPlainProjectDraftInBackground => !Settings.HasConfiguredComposerBackgroundRemap &&
+        Settings.ReadComposerPreferences().SendShortcut == ComposerSendShortcut.ModifierAlways &&
+        CanSendRemappedProjectDraftInBackground;
+
+    internal bool CanSendRemappedProjectDraftInBackground =>
         !IsStaticPreview && !IsScheduledWorker && PersistentEngine is not null && ActiveThread is null &&
         DraftProject is { IsRemote: false, IsArchived: false } &&
-        Settings.ReadComposerPreferences().SendShortcut == ComposerSendShortcut.ModifierAlways &&
         Attachments.Count == 0 && ReplyDraft is null && !HasFreshComposerContext &&
         !string.IsNullOrWhiteSpace(ComposerText) && !ComposerText.TrimStart().StartsWith('/') &&
         !ComposerTriggerDetection.TryParseSideChat(ComposerText, out _);
@@ -998,8 +1001,11 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("请在问题卡片中回答，普通草稿不会发送。");
             return;
         }
-        var background = action == "background";
-        if (background && !CanSendPlainProjectDraftInBackground) return;
+        var background = action is "background" or "background-remapped";
+        var backgroundRemap = action == "background-remapped" ? Settings.CurrentComposerBackgroundRemap : null;
+        if (background && (action == "background-remapped"
+            ? backgroundRemap is null || !CanSendRemappedProjectDraftInBackground
+            : !CanSendPlainProjectDraftInBackground)) return;
         var originalText = ComposerText;
         if (ComposerSlashCommands.TryParseLeading(originalText.TrimStart(), out var excluded) &&
             excluded.Name.Equals("feedback", StringComparison.OrdinalIgnoreCase))
@@ -1155,7 +1161,7 @@ public sealed partial class MainWindowViewModel
             {
                 if (starterDraft is not { Revision: not null } captured || selections.Count != 1 ||
                     submission.Actions.Count != 0) return;
-                await SendPlainProjectDraftInBackgroundAsync(project, captured, selection, submission, originatingVisit);
+                await SendPlainProjectDraftInBackgroundAsync(project, captured, selection, submission, originatingVisit, backgroundRemap);
                 return;
             }
             sidebarPromotion?.Begin(starterDraft);
@@ -1449,7 +1455,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task SendPlainProjectDraftInBackgroundAsync(ProjectOption project, ProjectComposerDraftSnapshot draft,
-        ModelSelection selection, ComposerSubmission submission, long visit)
+        ModelSelection selection, ComposerSubmission submission, long visit, string? remappedChord)
     {
         if (PersistentEngine is not { } store || project.Id == ScratchProjectId) return;
         var options = ComposerWorktreeOptions;
@@ -1467,7 +1473,9 @@ public sealed partial class MainWindowViewModel
         {
             if (localCheckout is null && await ResolveMovedDraftWorkspaceAsync(project)) return;
             if (_hostLifetime.IsCancellationRequested || !ReferenceEquals(PersistentEngine, store) ||
-                !CanSendPlainProjectDraftInBackground || !ReferenceEquals(DraftProject, project) ||
+                (remappedChord is null ? !CanSendPlainProjectDraftInBackground :
+                    remappedChord != Settings.CurrentComposerBackgroundRemap || !CanSendRemappedProjectDraftInBackground) ||
+                !ReferenceEquals(DraftProject, project) ||
                 !Projects.Contains(project) || project.Location != location || ActiveRuntimeMode != mode ||
                 _draftInteractionMode != interaction || !Directory.Exists(location) ||
                 _composerDraftVisit != visit || ProjectDraftId != draft.Context || ComposerText != draft.Text ||

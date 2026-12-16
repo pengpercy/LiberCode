@@ -44,6 +44,7 @@ internal static partial class ChatControlChecks
                     while [ ! -f "$0.release" ]; do sleep .03; done
                 fi
                 case "$6" in
+                    en) printf '%s\n' '"Oh Really"' ;;
                     de) printf '%s\n' Weitere ;;
                     ko) printf '%s\n' '검토해 주세요' ;;
                     ja) printf '%s\n' 'テストも' ;;
@@ -54,6 +55,9 @@ internal static partial class ChatControlChecks
             File.WriteAllText(model, "offline fixture");
             var database = Path.Combine(root.FullName, "fixture.db");
             using var store = new SqliteOrchestrationEngine(database);
+            // Seed fixed, literal local settings like the separately mounted Settings witness.
+            // The recognizer output is synthetic and never includes untrusted shell interpolation.
+            store.WriteSetting("voice:custom-words", """[{"term":"O'Reilly","aliases":["\"Oh Really\""]}]""");
             var selection = new ModelSelection("fixture", ProviderDriverKind.Codex, "fixture", "");
             var first = store.CreateThread("fixture", "Fixture", "Dictation owner", selection);
             var other = store.CreateThread("fixture", "Fixture", "Other draft", selection);
@@ -79,6 +83,7 @@ internal static partial class ChatControlChecks
 
             foreach (var (locale, before, position, expected) in new[]
             {
+                ("en", "Before", 6, "Before O'Reilly"),
                 ("de", "Änderungen", 0, "Weitere Änderungen"),
                 ("ko", "코드를", 3, "코드를 검토해 주세요"),
                 ("ja", "修正キャッシュ", 7, "修正キャッシュテストも")
@@ -135,7 +140,7 @@ internal static partial class ChatControlChecks
             using (var readback = SqliteOrchestrationEngine.OpenCurrentSchema(database))
                 Require(readback.ReadComposerDraft(other.ThreadId) == "Other must stay" &&
                     readback.ListThreads().All(t => t.Turns.Count == 0) && readback.ReadComposerQueue().Count == 0 &&
-                    File.ReadAllLines(whisper + ".languages").SequenceEqual(["de", "ko", "ja", "de", "de", "de"]) &&
+                    File.ReadAllLines(whisper + ".languages").SequenceEqual(["en", "de", "ko", "ja", "de", "de", "de"]) &&
                     !spool.EnumerateFileSystemInfos().Any(),
                     "nothing is sent, queued, spilled to disk, given another language or committed to the wrong draft");
 

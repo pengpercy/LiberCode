@@ -215,11 +215,20 @@ internal static partial class ChatControlChecks
                         continue;
                     }
                     var midpoint = Center(source, window);
-                    var point = previous is not { } prior ? midpoint : midpoint + new Vector(
-                        (prior.X <= midpoint.X ? 0.25 : -0.25) * source.Bounds.Width, 0);
+                    var point = midpoint;
                     if (previous is { } lastDown)
-                        Require(Math.Abs(point.X - lastDown.X) > doubleSize.Width,
-                            "the next native mouse press is outside the platform double-click rectangle");
+                    {
+                        // Trailing hover actions are independent Buttons; retrying
+                        // the same fraction may keep hitting an action, never its row.
+                        var fraction = new[] { .38, .24, .49, .14, .55, .30 }[attempt % 6];
+                        var vertical = new[] { .5, .32, .68 }[(attempt / 6) % 3];
+                        if (source.TranslatePoint(new Point(source.Bounds.Width * fraction,
+                            source.Bounds.Height * vertical), window) is not { } candidate ||
+                            (Math.Abs(candidate.X - lastDown.X) <= doubleSize.Width &&
+                             Math.Abs(candidate.Y - lastDown.Y) <= doubleSize.Height))
+                            continue;
+                        point = candidate;
+                    }
                     window.MouseMove(point);
                     Pump(35);
                     var pressedButton = (window.InputHitTest(point) as Visual)?.FindAncestorOfType<Button>(includeSelf: true);

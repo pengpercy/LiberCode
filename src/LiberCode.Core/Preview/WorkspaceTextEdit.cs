@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using LiberCode.Core.Projects;
 
 namespace LiberCode.Core.Preview;
 
@@ -44,6 +45,23 @@ public static class WorkspaceTextEdit
         {
             return null;
         }
+    }
+
+    /// <summary>Only the saved identity may produce bytes for a watcher-driven refresh.</summary>
+    public static async Task<WorkspaceTextSnapshot?> ReadObservedAsync(WorkspaceTextSnapshot saved, CancellationToken token)
+    {
+        if (saved.FilePath.Split(Path.DirectorySeparatorChar).Any(WorkspaceTextCreate.ReservedGitName) ||
+            await ProjectContentSearch.ReadOwnedBytesAsync(saved.Root, saved.FilePath, saved.Identity, token)
+                .ConfigureAwait(false) is not { } bytes || Array.IndexOf(bytes, (byte)0) >= 0)
+            return null;
+        try
+        {
+            var bom = bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble);
+            var offset = bom ? Encoding.UTF8.Preamble.Length : 0;
+            return saved with { Text = StrictUtf8.GetString(bytes, offset, bytes.Length - offset),
+                Digest = Digest(bytes), Utf8Bom = bom };
+        }
+        catch (DecoderFallbackException) { return null; }
     }
 
     public static async Task<WorkspaceTextSaveOutcome> SaveAsync(WorkspaceTextSnapshot snapshot, string text,

@@ -254,19 +254,31 @@
                                 <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedRight">
-                                        <ScrollViewer Width="270" MaxHeight="260" VerticalScrollBarVisibility="Auto"
-                                                      x:DataType="vm:MainWindowViewModel">
+                                        <StackPanel Width="270" x:DataType="vm:MainWindowViewModel">
+                                        <CheckBox x:Name="DiffFolderCollapseMode" IsChecked="{Binding DiffFolderCollapseMode, Mode=TwoWay}"
+                                                  Content="{local:UiString '允许折叠文件夹'}" />
+                                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                                             <ItemsControl ItemsSource="{Binding DiffJumpRows}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:DiffJumpRow">
                                                         <Grid Name="DiffJumpRow" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
                                                               MinHeight="26" Margin="{Binding Indent}" AutomationProperties.Name="{Binding Node.Path}">
-                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding IsDirectory}"
+                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding ShowStaticDirectory}"
                                                                   ToolTip.Tip="{Binding Node.Path}">
                                                                 <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12" Height="12" VerticalAlignment="Center" />
                                                                 <TextBlock Grid.Column="1" Text="{Binding Node.Name}" FontWeight="SemiBold"
                                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                             </Grid>
+                                                            <ToggleButton x:Name="ToggleDiffJumpDirectory" Classes="ghost row"
+                                                                          IsVisible="{Binding CanCollapse}" IsChecked="{Binding IsExpanded, Mode=OneWay}"
+                                                                          AutomationProperties.Name="{Binding Node.Path}" ToolTip.Tip="{Binding Node.Path}"
+                                                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                          Click="ToggleDiffJumpDirectoryClick">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                    <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12" Height="12" />
+                                                                    <TextBlock Text="{Binding Node.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                </StackPanel>
+                                                            </ToggleButton>
                                                             <ContentControl Content="{Binding File}" IsVisible="{Binding !IsDirectory}"
                                                                             HorizontalContentAlignment="Stretch">
                                                                 <ContentControl.ContentTemplate>
@@ -289,6 +301,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </ScrollViewer>
+                                        </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>
@@ -592,6 +605,9 @@
                                           AutomationProperties.Name="{local:UiString '搜索整个工作区的文件内容'}"
                                           IsChecked="{Binding IsFileContentSearchMode, Mode=TwoWay}" />
                             <StackPanel Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding !IsFileContentSearchMode}">
+                                <CheckBox x:Name="IncludeAncestorFilePathMatches" IsVisible="{Binding !!FileTreeSearchQuery}"
+                                          IsChecked="{Binding IncludeAncestorFilePathMatches, Mode=TwoWay}"
+                                          Content="{local:UiString '包含仅路径匹配的文件'}" />
                                 <TextBlock x:Name="FileTreeSearchLimitHint" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding FileTreeSearchHasMoreMatches}" AutomationProperties.LiveSetting="Polite"
                                            Text="{local:UiString '还有更多匹配项，请缩小搜索范围。'}" />
@@ -708,7 +724,8 @@
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:FileTreeNode">
                                 <Button Classes="ghost row file-tree-row" Classes.selected="{Binding IsSelected}" Height="28" Margin="8,0" Padding="{Binding RowPadding}" CornerRadius="6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                        Loaded="EnableFileMentionDrag" ContextRequested="FileTreeRowContextRequested"
+                                        Loaded="EnableFileMentionDrag" DataContextChanged="FileTreeSearchLabelChanged"
+                                        AutomationProperties.Name="{Binding AccessibleName}" ContextRequested="FileTreeRowContextRequested"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ActivateFileTreeNodeCommand}"
                                         CommandParameter="{Binding}">
                                     <Button.ContextMenu>
@@ -736,8 +753,9 @@
                                                               Stroke="{Binding AccentBrush, FallbackValue={DynamicResource SecondaryTextBrush}, TargetNullValue={DynamicResource SecondaryTextBrush}}"
                                                               IsVisible="{Binding !IsDirectory}" />
                                         </Panel>
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" />
+                                        <local:FileTreeMatchText x:Name="FileTreeMatchName" Grid.Column="1"
+                                                   Value="{Binding Name}" MatchIndices="{Binding NameMatchIndices}"
+                                                   FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </Grid>
                                 </Button>
                             </DataTemplate></ItemsControl.ItemTemplate>
@@ -883,6 +901,36 @@
                             <TextBlock Name="InspectorCopyStatus" Classes="muted" TextWrapping="Wrap"
                                        Text="{Binding InspectorCopyFeedback}" IsVisible="{Binding !!InspectorCopyFeedback}"
                                        AutomationProperties.LiveSetting="Polite" />
+
+                            <Expander Name="SourceRangeReviewPanel" Header="{local:UiString '评审行范围'}"
+                                      IsVisible="{Binding CanStartSourceRangeReview}">
+                                <StackPanel Spacing="5">
+                                    <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
+                                        <TextBox Name="SourceRangeReviewFirst" MaxLength="3" Text="{Binding SourceRangeReviewFirst, Mode=TwoWay}"
+                                                 AutomationProperties.Name="{local:UiString '起始行'}" PlaceholderText="{local:UiString '起始行'}" />
+                                        <TextBox Grid.Column="1" Name="SourceRangeReviewLast" MaxLength="3" Text="{Binding SourceRangeReviewLast, Mode=TwoWay}"
+                                                 AutomationProperties.Name="{local:UiString '结束行'}" PlaceholderText="{local:UiString '结束行'}" />
+                                        <Button Grid.Column="2" Name="StartSourceRangeReview" Classes="ghost"
+                                                Content="{local:UiString '添加评审备注'}" Command="{Binding StartSourceRangeReviewCommand}" />
+                                    </Grid>
+                                    <StackPanel IsVisible="{Binding HasSourceRangeReviewTextForm}" Spacing="5">
+                                        <TextBlock Name="SourceRangeReviewLabel" Text="{Binding SourceRangeReviewLabel}" />
+                                        <TextBox Name="SourceRangeReviewEditor" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MaxLength="4000" Text="{Binding SourceRangeReviewText, Mode=TwoWay}"
+                                                 AutomationProperties.Name="{local:UiString '撰写审查备注'}" />
+                                        <WrapPanel>
+                                            <Button Name="ReloadSourceRangeReview" Classes="ghost" Content="{local:UiString '重新核对源文件'}"
+                                                    IsEnabled="{Binding CanReloadSourceRangeReview}" Command="{Binding ReloadSourceRangeReviewCommand}" />
+                                            <Button Name="CopySourceRangeReview" Classes="ghost" Content="{local:UiString '复制评审备注'}"
+                                                    IsEnabled="{Binding CanCopySourceRangeReview}" Click="CopySourceRangeReviewClick" />
+                                            <Button Name="CancelSourceRangeReview" Classes="ghost" Content="{local:UiString '取消'}"
+                                                    Command="{Binding ClearSourceRangeReviewCommand}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <TextBlock Name="SourceRangeReviewStatus" Text="{Binding SourceRangeReviewStatus}"
+                                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Expander>
 
                             <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !!InspectorTextSaveStatus}">
                                 <TextBlock Name="InspectorTextSaveStatus" Classes="muted" TextWrapping="Wrap"

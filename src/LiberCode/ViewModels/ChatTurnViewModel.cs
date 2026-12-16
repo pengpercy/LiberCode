@@ -455,11 +455,13 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     }
     public ProviderDriverKind? Driver => Enum.TryParse<ProviderDriverKind>(Record.ProviderLabel, out var kind) ? kind : null;
     public bool ShowWorkHeader => HasWorkRows && !IsLive &&
-        (IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
+        (_hasFailedCommandTail || IsUsageLimitFailure || Record.Execution?.Status is not (ThreadStatus.Interrupted or ThreadStatus.Cancelled or ThreadStatus.Failed));
     public bool ShowWorkDetails => HasWorkRows && (!ShowWorkHeader || IsWorkDisclosureOpen);
+    public bool HasFailedCommandTail => _hasFailedCommandTail;
+    public bool ShowWorkRowsDisclosure => ShowWorkDetails || (_hasFailedCommandTail && _collapsedFailedCommandTail.Count != 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkHeader), nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers), nameof(HasFinalReply), nameof(CanForkResponse))]
     [NotifyPropertyChangedFor(nameof(CanRefillPrompt), nameof(CanEditPrompt), nameof(ShowTerminalStatus), nameof(RunInterruption), nameof(ShowUsageLimitWarning), nameof(ShowProviderRetry),
         nameof(ProviderRetryLabel), nameof(ProviderRetryFailed), nameof(ProviderRetryDetail),
         nameof(HasProviderRetryDetail))]
@@ -479,14 +481,17 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private readonly Dictionary<TurnActivityViewModel, TurnActivityGroupViewModel> _workGroups = [];
     private readonly ObservableCollection<object> _workRows = [];
     private bool _hasPresentedWork;
+    private bool _hasFailedCommandTail;
+    private IReadOnlyList<object> _collapsedFailedCommandTail = [];
     private bool HasWorkRows => _workRows.Count > 0;
-    public IReadOnlyList<object> PresentedWorkRows => !IsPreparingWorkRows && (_hasPresentedWork || ShowWorkDetails)
-        ? _workRows : [];
+    public IReadOnlyList<object> PresentedWorkRows => IsPreparingWorkRows ? []
+        : _hasFailedCommandTail && !ShowWorkDetails ? _collapsedFailedCommandTail
+        : _hasPresentedWork || ShowWorkDetails ? _workRows : [];
     public IReadOnlyList<TurnActivityViewModel> VisibleActivities => _visibleActivities;
     public void ShowLiveStage(int count) => SetLiveActivities(Activities.Take(count).Select(activity => activity.Item).ToArray());
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers))]
+    [NotifyPropertyChangedFor(nameof(ShowWorkDetails), nameof(ShowWorkRowsDisclosure), nameof(PresentedWorkRows), nameof(ShowCollapsedSteers))]
     private bool _isWorkExpanded;
 
     partial void OnIsWorkExpandedChanged(bool value)
@@ -631,6 +636,17 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         var activityIndex = 0;
         var steerIndex = 0;
         var steers = DisplaySteers;
+        var finalReplyCheckpoint = progress.LastOrDefault(note => !string.IsNullOrWhiteSpace(note.Markdown));
+        var tailStart = finalReplyCheckpoint?.AfterActivityCount ?? -1;
+        // This is presentation of observed, durable command states in the
+        // final reply's tail, not inferred provider state or a replay of tools.
+        _hasFailedCommandTail = !IsLive && !IsUsageLimitFailure && Record.Execution?.Status == ThreadStatus.Failed &&
+            steers.Count == 0 && tailStart > 0 && tailStart < VisibleActivities.Count &&
+            VisibleActivities.Skip(tailStart).All(entry =>
+                entry.IsCommand && entry.Item.Lifecycle is
+                    TurnActivityLifecycle.Running or TurnActivityLifecycle.Completed or TurnActivityLifecycle.Failed &&
+                !(_compactionIds?.Contains(entry.Item.Id) ?? false));
+        List<object> collapsedTail = [];
         for (var noteIndex = 0; noteIndex < progress.Count; noteIndex++)
         {
             AddSteers(noteIndex);
@@ -649,11 +665,14 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         AddActivities(VisibleActivities.Count);
         foreach (var stale in _workGroups.Keys.Where(key => !groupsSeen.Contains(key)).ToArray())
             _workGroups.Remove(stale);
+        _collapsedFailedCommandTail = collapsedTail;
         TimelineWorkCollections.Reconcile(_workRows, rows);
         RefreshViewedImages();
         RefreshLiveWorkTail();
         OnPropertyChanged(nameof(ShowWorkHeader));
         OnPropertyChanged(nameof(ShowWorkDetails));
+        OnPropertyChanged(nameof(HasFailedCommandTail));
+        OnPropertyChanged(nameof(ShowWorkRowsDisclosure));
         OnPropertyChanged(nameof(PresentedWorkRows));
 
         void AddSteers(int upToProgress)
@@ -691,21 +710,33 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
                     continue;
                 }
                 if (activity.IsReasoning && string.IsNullOrWhiteSpace(activity.Item.Detail)) continue;
+                if (_hasFailedCommandTail && activityIndex >= tailStart &&
+                    activity.Item.Lifecycle is TurnActivityLifecycle.Running or TurnActivityLifecycle.Failed)
+                {
+                    CommitWorkGroup(tail: true);
+                    if (!HideTool(activity.Item))
+                    {
+                        activity.IsStandalone = true;
+                        rows.Add(activity);
+                        collapsedTail.Add(activity);
+                    }
+                    continue;
+                }
                 // Keep progress and steer offsets in the original activity space.
                 // Anchor before filtering so an open group keeps its disclosure
                 // even when the first activity is the one that disappears.
                 groupAnchor ??= activity;
                 if (!HideTool(activity.Item)) activities.Add(activity);
             }
-            CommitWorkGroup();
+            CommitWorkGroup(tail: _hasFailedCommandTail && end > tailStart);
         }
 
-        void CommitWorkGroup()
+        void CommitWorkGroup(bool tail = false)
         {
             var anchor = groupAnchor;
             groupAnchor = null;
             if (anchor is null || activities.Count == 0) return;
-            if (activities.Count == 1 && !activities[0].IsReasoning && !_workGroups.ContainsKey(anchor))
+            if (activities.Count == 1 && !activities[0].IsReasoning && (tail || !_workGroups.ContainsKey(anchor)))
             {
                 activities[0].IsStandalone = true;
                 rows.Add(activities[0]);

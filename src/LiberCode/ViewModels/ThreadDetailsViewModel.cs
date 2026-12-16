@@ -271,6 +271,25 @@ public sealed partial class MainWindowViewModel
         if (reloadIfOpen && checkout is not null && IsThreadDetailsOpen) RefreshThreadDetails();
     }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailsPrimaryRepositoryName), nameof(DetailsPrimaryRepositoryAddress),
+        nameof(DetailsForkOriginName), nameof(DetailsForkOriginAddress),
+        nameof(HasDetailsPrimaryRepository), nameof(HasDetailsForkOrigin))]
+    private GitLocalForkIdentity? _detailsLocalForkIdentity;
+
+    public bool HasDetailsPrimaryRepository => DetailsLocalForkIdentity is not null;
+    public bool HasDetailsForkOrigin => DetailsLocalForkIdentity?.Origin is not null;
+    public string DetailsPrimaryRepositoryName => DetailsLocalForkIdentity?.Primary.DisplayName ?? "";
+    public string DetailsPrimaryRepositoryAddress => DetailsLocalForkIdentity?.Primary.DisplayRemote ?? "";
+    public string DetailsForkOriginName => DetailsLocalForkIdentity?.Origin?.DisplayName ?? "";
+    public string DetailsForkOriginAddress => DetailsLocalForkIdentity?.Origin?.DisplayRemote ?? "";
+
+    partial void OnIsThreadDetailsOpenChanged(bool value)
+    {
+        if (value) RefreshThreadDetails();
+        else DetailsLocalForkIdentity = null;
+    }
+
     public void RefreshThreadDetails() => _ = RequestThreadDetailsRefreshAsync();
 
     internal Task RequestThreadDetailsRefreshAsync()
@@ -300,10 +319,11 @@ public sealed partial class MainWindowViewModel
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         var owner = new DetailsRefreshOwner(CurrentProject?.Id, ActiveThread?.ThreadId, ComposerDraftVisit, root);
         var pickerVersion = _detailsBranchPickerVersion;
+        var showRepositoryIdentity = IsThreadDetailsOpen;
         return _detailsRefreshQueue.RequestAsync(owner, () =>
         {
             var localFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = Task.Run(() => LoadThreadDetailsGitAndPrCoreAsync(root, version, worktreeBranches, pickerVersion, localFinished, owner));
+            _ = Task.Run(() => LoadThreadDetailsGitAndPrCoreAsync(root, version, worktreeBranches, pickerVersion, localFinished, owner, showRepositoryIdentity));
             return localFinished.Task;
         });
     }
@@ -320,6 +340,7 @@ public sealed partial class MainWindowViewModel
     {
         SetSyncedDraft(null);
         IsDetailsGitAvailable = false;
+        DetailsLocalForkIdentity = null;
         DetailsBranchName = "";
         DetailsDetachedCommit = null;
         DetailsBranchSearch = "";
@@ -347,7 +368,7 @@ public sealed partial class MainWindowViewModel
 
     private async Task LoadThreadDetailsGitAndPrCoreAsync(string root, int version,
         IReadOnlyList<KeyValuePair<string, ThreadUiState>> worktreeBranches, int pickerVersion,
-        TaskCompletionSource? localFinished, DetailsRefreshOwner? owner)
+        TaskCompletionSource? localFinished, DetailsRefreshOwner? owner, bool showRepositoryIdentity = false)
     {
         bool StillOwnsProjection() => version == _detailsRefreshVersion &&
             (owner is null || (!IsStaticPreview && CurrentProject?.IsRemote != true &&
@@ -402,9 +423,13 @@ public sealed partial class MainWindowViewModel
             if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
             var canUpdateWorktree = !detached && await Read(ct => IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, ct));
 
+            var repositoryIdentity = showRepositoryIdentity
+                ? await Read(ct => _gitWorkspace.ReadLocalForkIdentityAsync(root, ct)) : null;
+
             await ProjectLocalAsync(() =>
             {
                 if (!StillOwnsProjection() || !TryPublishThreadDetailsGitAvailability(version, true)) return;
+                if (showRepositoryIdentity && IsThreadDetailsOpen) DetailsLocalForkIdentity = repositoryIdentity;
                 if (pickerVersion == _detailsBranchPickerVersion)
                 {
                     CurrentDetailsBranchPullRequest = null;

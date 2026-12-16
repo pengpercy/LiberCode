@@ -128,6 +128,35 @@ public static class ProjectContentSearch
         catch (Exception error) when (IsUnavailable(error)) { return null; }
     }
 
+    internal static async Task<byte[]?> ReadOwnedBytesAsync(string root, string path, string identity,
+        CancellationToken token)
+    {
+        if (!IsSupported || SafeRoot(root) is not { } fullRoot || identity.Length > 63) return null;
+        try
+        {
+            var relative = Path.GetRelativePath(fullRoot, path);
+            if (!SafeRelative(relative)) return null;
+            using var helper = Start("--read-identity", fullRoot, relative, identity);
+            try
+            {
+                var bytes = new byte[FileBytes + 1];
+                var length = 0;
+                while (length < bytes.Length)
+                {
+                    var got = await helper.StandardOutput.BaseStream.ReadAsync(bytes.AsMemory(length), token)
+                        .ConfigureAwait(false);
+                    if (got == 0) break;
+                    length += got;
+                }
+                if (length > FileBytes) return null;
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                return helper.ExitCode == 0 ? bytes[..length] : null;
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return null; }
+    }
+
     private static string? SafeRoot(string root)
     {
         try

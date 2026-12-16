@@ -80,7 +80,56 @@ public static class MarkdownCodeHighlight
         return frozen;
     }
 
-    private static IReadOnlyList<MarkdownCodeSpan> Parse(string name, string source)
+    public readonly record struct TypeScriptWork(int ReusedCharacters, int ScannedCharacters);
+
+    /// <summary>One current TypeScript fence. No global cache holds its raw source.</summary>
+    public sealed class TypeScriptDocument
+    {
+        private string _source = "";
+        private IReadOnlyList<MarkdownCodeSpan> _spans = [];
+        private int _neutralLine, _neutralSpanCount;
+
+        public TypeScriptWork LastWork { get; private set; }
+
+        public IReadOnlyList<MarkdownCodeSpan> Update(string source)
+        {
+            var reusable = source.Length <= MaxStyledCharacters && _neutralLine > 0 &&
+                source.Length >= _neutralLine &&
+                source.AsSpan(0, _neutralLine).SequenceEqual(_source.AsSpan(0, _neutralLine));
+            var start = reusable ? _neutralLine : 0;
+            var retained = reusable ? _neutralSpanCount : 0;
+            var work = new LexWork(start, retained);
+            var suffix = Parse("typescript", source, start, retained, work);
+            var result = retained == 0
+                ? Array.AsReadOnly(suffix.ToArray())
+                : Array.AsReadOnly(_spans.Take(retained).Concat(suffix).ToArray());
+            LastWork = new(start, work.ScannedTo - start);
+            if (source.Length is > 0 and <= MaxStyledCharacters)
+            {
+                _source = source;
+                _spans = result;
+                _neutralLine = work.NeutralLine;
+                _neutralSpanCount = work.NeutralSpanCount;
+            }
+            else
+            {
+                _source = "";
+                _spans = [];
+                _neutralLine = _neutralSpanCount = 0;
+            }
+            return result;
+        }
+    }
+
+    private sealed class LexWork(int start, int retained)
+    {
+        public int ScannedTo = start;
+        public int NeutralLine = start;
+        public int NeutralSpanCount = retained;
+    }
+
+    private static IReadOnlyList<MarkdownCodeSpan> Parse(string name, string source,
+        int from = 0, int retained = 0, LexWork? work = null)
     {
         if (name is "sh" or "bash" or "shell" or "zsh" or "shellscript" or "fish")
             return Shell(source);
@@ -107,7 +156,8 @@ public static class MarkdownCodeHighlight
 
         var result = new List<MarkdownCodeSpan>();
         var text = Prefix(source);
-        for (var i = 0; i < text.Length && result.Count < MaxStyledSpans;)
+        var i = from;
+        while (i < text.Length && retained + result.Count < MaxStyledSpans)
         {
             var start = i;
             var tone = MarkdownCodeTone.Plain;
@@ -173,9 +223,18 @@ public static class MarkdownCodeHighlight
             {
                 i++;
                 if ("=+-*/<>!&|%~^".Contains(ch)) tone = MarkdownCodeTone.Operator;
+                // A TypeScript checkpoint exists only where the native lexer
+                // actually visits LF at top level. Multiline strings/comments
+                // consume their internal LFs without passing through here.
+                if (work is not null && ch == '\n')
+                {
+                    work.NeutralLine = i;
+                    work.NeutralSpanCount = retained + result.Count;
+                }
             }
             if (tone != MarkdownCodeTone.Plain) result.Add(new(start, i - start, tone));
         }
+        if (work is not null) work.ScannedTo = i;
         return result;
     }
 

@@ -117,6 +117,21 @@ public partial class ThreadDetails : UserControl
         finally { button.IsEnabled = path.IsEnabled = choices.IsEnabled = true; }
     }
 
+    private async void SuggestFeatureBranchClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } button ||
+            DataContext is not MainWindowViewModel workspace ||
+            BranchDropdownButton.Flyout is not Flyout { IsOpen: true } flyout) return;
+        var visit = _branchCreationFlyoutVisit;
+        button.IsEnabled = false;
+        try
+        {
+            await workspace.SuggestDetailsFeatureBranchAsync(() => visit == _branchCreationFlyoutVisit &&
+                flyout.IsOpen && IsEffectivelyVisible && ReferenceEquals(DataContext, workspace));
+        }
+        finally { button.IsEnabled = true; }
+    }
+
     private async void CreateLocalBranchClick(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } button ||
