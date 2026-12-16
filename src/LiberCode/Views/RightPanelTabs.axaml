@@ -449,7 +449,7 @@
                                 </DataTemplate>
                             </ContentControl.ContentTemplate>
                         </ContentControl>
-                        <ItemsControl ItemsSource="{Binding ReviewDiffFiles}">
+                        <ItemsControl x:Name="DiffReviewFileList" ItemsSource="{Binding ReviewDiffFiles}">
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DiffFileGroupViewModel">
                                 <StackPanel x:Name="DiffChangeFileRow" Spacing="0" IsVisible="{Binding IsShown}">
                                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1">
@@ -522,7 +522,7 @@
                                                Classes="muted" Margin="12,5" TextWrapping="Wrap" />
                                     <TextBlock x:Name="DiffPendingLineText" Text="{local:UiString '差异内容尚未加载。'}"
                                                IsVisible="{Binding IsWaitingForDiffLines}" Classes="muted" Margin="12,5" TextWrapping="Wrap" />
-                                    <ItemsControl ItemsSource="{Binding DisplayRows}" IsVisible="{Binding IsExpanded}">
+                                    <ItemsControl ItemsSource="{Binding PresentedRows}" IsVisible="{Binding IsExpanded}">
                                         <ItemsControl.DataTemplates>
                                             <DataTemplate x:DataType="vm:DiffContextOffer" DataType="vm:DiffContextOffer">
                                                 <Button x:Name="ExpandDiffContextButton" Classes="ghost" HorizontalAlignment="Stretch"
@@ -549,6 +549,10 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
+                <TextBlock x:Name="DiffBodyLoadingStatus" Grid.Row="1" IsVisible="False" IsHitTestVisible="False"
+                           HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8"
+                           Classes="muted" Text="{local:UiString '正在加载差异…'}"
+                           AutomationProperties.Name="{local:UiString '正在加载差异…'}" AutomationProperties.LiveSetting="Polite" />
             </Grid>
 
             <!-- Files: T3-aligned instant lazy file tree + search + clean file viewer. -->

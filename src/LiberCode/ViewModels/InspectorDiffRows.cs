@@ -221,7 +221,8 @@ public sealed partial class MainWindowViewModel
                 ? previous
                 : new DiffFileGroupViewModel(entry, expanded, previewPath,
                     previewPath is null ? null : Path.GetRelativePath(directory, previewPath).Replace(Path.DirectorySeparatorChar, '/'),
-                    checkoutRoot, baselineObject, versionPath, previousVersionPath);
+                    checkoutRoot, baselineObject, versionPath, previousVersionPath,
+                    deferBodyPresentation: !IsStaticPreview && CurrentProject?.IsRemote != true);
         }
 
         var keep = desired.ToHashSet();
@@ -251,6 +252,10 @@ public sealed partial class MainWindowViewModel
         UpdateDiffTestFileVisibility();
         RefreshReviewOrder(keep);
     }
+
+    private int _diffBodyFrameRequest;
+    internal int? CurrentDiffBodyFrameRequest =>
+        _diffBodyFrameRequest == _workspaceRequest ? _diffBodyFrameRequest : null;
 
     private bool _publishingDiffRows;
     private ObservableCollection<DiffFileGroupViewModel>? _reviewDiffFiles;

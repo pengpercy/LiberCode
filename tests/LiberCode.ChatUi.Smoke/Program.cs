@@ -517,6 +517,12 @@ if (only == "native-diff-base-deferred")
     ChatControlChecks.DiffBaseDeferred();
     return 0;
 }
+if (only == "native-diff-viewport-lazy-bodies")
+{
+    ChatControlChecks.NativeDiffViewportLazyBodies();
+    ChatControlChecks.NativeDiffSameViewportRedraw();
+    return 0;
+}
 if (only == "native-diff-inline-context")
 {
     ChatControlChecks.NativeDiffInlineContext();

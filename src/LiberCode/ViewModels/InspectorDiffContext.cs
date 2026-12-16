@@ -15,6 +15,21 @@ public sealed partial class DiffFileGroupViewModel
 {
     [ObservableProperty] private bool _isDiffSourceUnavailable;
     private IReadOnlyList<object>? _displayRows;
+    private readonly bool _deferBodyPresentation;
+    private IReadOnlyList<object>? _presentedRows;
+
+    // Keep the headers and raw patch available independently of visual-body creation.
+    public IReadOnlyList<object> PresentedRows => _deferBodyPresentation ? _presentedRows ?? [] : DisplayRows;
+
+    internal bool IsDiffBodyPresentationPending => _deferBodyPresentation && _presentedRows is null &&
+        IsExpanded && IsShown && !IsBinary && Lines.Count > 0;
+
+    internal void PresentDiffBody()
+    {
+        if (!IsDiffBodyPresentationPending) return;
+        _presentedRows = DisplayRows;
+        OnPropertyChanged(nameof(PresentedRows));
+    }
 
     // Presentation only. Review, staging and whitespace counts still consume the original patch.
     public IReadOnlyList<object> DisplayRows => _displayRows ??= CreateDisplayRows();
@@ -73,7 +88,9 @@ public sealed partial class DiffFileGroupViewModel
     partial void OnIgnoreWhitespaceInPreviewChanged(bool value)
     {
         _displayRows = null;
+        _presentedRows = null;
         OnPropertyChanged(nameof(DisplayRows));
+        OnPropertyChanged(nameof(PresentedRows));
     }
 
     partial void OnIsExpandedChanged(bool value)
