@@ -19,7 +19,12 @@ public sealed partial class MainWindowViewModel
 
     private InspectorExternalTextWatch? _inspectorExternalTextWatch;
 
-    partial void OnIsInspectorTextEditingChanged(bool value) => RefreshInspectorExternalTextWatch();
+    partial void OnIsInspectorTextEditingChanged(bool value)
+    {
+        if (value) ClearSourceRangeReview();
+        else NotifySourceRangeReview();
+        RefreshInspectorExternalTextWatch();
+    }
 
     private void RefreshInspectorExternalTextWatch()
     {

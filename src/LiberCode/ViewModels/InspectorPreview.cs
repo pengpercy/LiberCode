@@ -209,6 +209,7 @@ public sealed partial class MainWindowViewModel
             _keyboardPullRequestListOwner = null;
             SetRecordedReview(null);
             CancelSourceLineReview();
+            ClearSourceRangeReview();
         }
         RefreshWorkspaceTextCreationScope();
         if (!value)

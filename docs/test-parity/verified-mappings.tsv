@@ -921,7 +921,7 @@ e7d2e7b30b79b600	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx
 a9c7cea7389b5a9f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	748	gap_confirmed		无原生 HTML iframe 同样文档展示。
 6da17d3faa8dff15	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	798	partial_verified	T3BrowserPreviewTextBoundaryTests	原生保持很长 CR-only Markdown 字面团块；独立整文件复制非浏览器键盘全选。
 a896a34bdd43c2e7	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	827	verified	ChatControlChecks.NativeMarkdownRelativeImage	完整小 Markdown 预览中从 Markdown 文件自身目录读取合法相对光栅图，真实同名颜色见证。拒绝网络、绝对路径、越界和外部符号链接。
-5e7dca18f60f74d5	apps/web/src/components/files/FilePreviewPanel.test.ts	14	gap_confirmed		源码已核对：本机只保留 scoped Git 工作区及快照过期保护，没有能持久化行范围、原定位及新定位的文件批注，不能用临时行号计算冒充。
+5e7dca18f60f74d5	apps/web/src/components/files/FilePreviewPanel.test.ts	14	verified	native-inspector-source-range-review	Linux dual-theme mounted source review retains literal note and relocates exact L7-L16 to L11-L20 after four preceding rows; ambiguous relocation is refused.
 9d233a6f3487a0dc	apps/web/src/components/files/FilePreviewPanel.test.ts	52	verified	T3WorkspaceFilePreviewTests.WorkspaceRootOpensExplorerAndNestedAbsoluteFileKeepsItsPath	两参数实测：当前检出根打开文件树；其绝对路径的子文件精确选择对应标签。
 427dfd1bf0fe60e0	apps/web/src/components/files/FilePreviewPanel.test.ts	78	platform_specific		T3 Web 宿主签名资产种类与工作区外 fallback；本机文件预览不因聊天链接扩展授权到根目录外。
 276906996216d6f4	apps/web/src/components/files/FilePreviewPanel.test.ts	89	platform_specific		T3 Web 草稿环境与 cwd 签名资产传输没有相同的本机接口，包括工作区外文件路径。

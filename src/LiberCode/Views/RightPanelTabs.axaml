@@ -902,6 +902,36 @@
                                        Text="{Binding InspectorCopyFeedback}" IsVisible="{Binding !!InspectorCopyFeedback}"
                                        AutomationProperties.LiveSetting="Polite" />
 
+                            <Expander Name="SourceRangeReviewPanel" Header="{local:UiString '评审行范围'}"
+                                      IsVisible="{Binding CanStartSourceRangeReview}">
+                                <StackPanel Spacing="5">
+                                    <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="5">
+                                        <TextBox Name="SourceRangeReviewFirst" MaxLength="3" Text="{Binding SourceRangeReviewFirst, Mode=TwoWay}"
+                                                 AutomationProperties.Name="{local:UiString '起始行'}" PlaceholderText="{local:UiString '起始行'}" />
+                                        <TextBox Grid.Column="1" Name="SourceRangeReviewLast" MaxLength="3" Text="{Binding SourceRangeReviewLast, Mode=TwoWay}"
+                                                 AutomationProperties.Name="{local:UiString '结束行'}" PlaceholderText="{local:UiString '结束行'}" />
+                                        <Button Grid.Column="2" Name="StartSourceRangeReview" Classes="ghost"
+                                                Content="{local:UiString '添加评审备注'}" Command="{Binding StartSourceRangeReviewCommand}" />
+                                    </Grid>
+                                    <StackPanel IsVisible="{Binding HasSourceRangeReviewTextForm}" Spacing="5">
+                                        <TextBlock Name="SourceRangeReviewLabel" Text="{Binding SourceRangeReviewLabel}" />
+                                        <TextBox Name="SourceRangeReviewEditor" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MaxLength="4000" Text="{Binding SourceRangeReviewText, Mode=TwoWay}"
+                                                 AutomationProperties.Name="{local:UiString '撰写审查备注'}" />
+                                        <WrapPanel>
+                                            <Button Name="ReloadSourceRangeReview" Classes="ghost" Content="{local:UiString '重新核对源文件'}"
+                                                    IsEnabled="{Binding CanReloadSourceRangeReview}" Command="{Binding ReloadSourceRangeReviewCommand}" />
+                                            <Button Name="CopySourceRangeReview" Classes="ghost" Content="{local:UiString '复制评审备注'}"
+                                                    IsEnabled="{Binding CanCopySourceRangeReview}" Click="CopySourceRangeReviewClick" />
+                                            <Button Name="CancelSourceRangeReview" Classes="ghost" Content="{local:UiString '取消'}"
+                                                    Command="{Binding ClearSourceRangeReviewCommand}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <TextBlock Name="SourceRangeReviewStatus" Text="{Binding SourceRangeReviewStatus}"
+                                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </Expander>
+
                             <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !!InspectorTextSaveStatus}">
                                 <TextBlock Name="InspectorTextSaveStatus" Classes="muted" TextWrapping="Wrap"
                                            Text="{Binding InspectorTextSaveStatus}" AutomationProperties.LiveSetting="Polite" />

@@ -631,6 +631,7 @@ public sealed partial class MainWindowViewModel
         ++_fileTreeRevealViewEpoch;
         SynchronizeInspectorFileTabs();
         CancelSourceLineReview();
+        ClearSourceRangeReview();
         ResetInspectorTextEdit(keepDraft: true);
         ReloadInspectorFilePreview(value);
     }
@@ -653,6 +654,7 @@ public sealed partial class MainWindowViewModel
         InspectorSelectableSource = null;
         _reviewSnapshot = null;
         NotifySourceLineReview();
+        NotifySourceRangeReview();
         ResetInspectorPdf();
         InspectorStyledDocument = null;
         _liveFileText = "";
@@ -672,6 +674,7 @@ public sealed partial class MainWindowViewModel
                 InspectorSourceViewportReady = true;
                 CanEditInspectorText = opening.Preview.IsUtf8;
                 UpdateSourceLineReviewAfterLoad();
+                UpdateSourceRangeReviewAfterLoad();
                 OnPropertyChanged(nameof(InspectorFileText));
                 OnPropertyChanged(nameof(InspectorFileLines));
                 return;
@@ -763,6 +766,7 @@ public sealed partial class MainWindowViewModel
             _reviewSnapshot = review;
             InspectorSourceViewportReady = sourceViewportReady;
             UpdateSourceLineReviewAfterLoad();
+            UpdateSourceRangeReviewAfterLoad();
             _largeMarkdownSource = largeMarkdown;
             if (largeMarkdown is not null) OnPropertyChanged(nameof(CanPreviewLargeMarkdown));
             CanEditInspectorText = canEditText;
@@ -861,7 +865,11 @@ public sealed partial class MainWindowViewModel
         _keyboardPullRequestListOwner = tab == "PR" && keyboardPullRequestList && SelectedPullRequest is null
             ? new(CurrentProject?.Id, InspectorWorkingDirectory, ActiveThread?.ThreadId, ComposerDraftVisit) : null;
         if (tab == "Diff") SetRecordedReview(null);
-        if (tab != "Files") CancelSourceLineReview();
+        if (tab != "Files")
+        {
+            CancelSourceLineReview();
+            ClearSourceRangeReview();
+        }
         if (tab == "Preview") SyncPreviewProject();
         ActiveRightPanelTab = tab;
         IsRightPanelOpen = true;
@@ -1250,6 +1258,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(CurrentProjectActions));
         if (switchedThread)
         {
+            ClearSourceRangeReview();
             ActiveInspectorFile = null;
             IsViewingInspectorFile = false;
             CancelFileTreeReload();

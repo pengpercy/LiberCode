@@ -878,6 +878,11 @@ if (only == "native-inspector-selection-copy-regression")
     ChatControlChecks.NativeInspectorCopyRegression();
     return 0;
 }
+if (only == "native-inspector-source-range-review")
+{
+    ChatControlChecks.NativeInspectorSourceRangeReview();
+    return 0;
+}
 if (only == "native-inspector-source-line-review")
 {
     ChatControlChecks.NativeInspectorSourceLineReview();

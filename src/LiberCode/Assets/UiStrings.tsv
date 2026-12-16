@@ -1024,6 +1024,14 @@ Git 仓库	Git repository
 会话工作区	Thread workspace
 本次工作树	Worktree for this thread
 基准分支（可选）	Base branch (optional)
+评审行范围	Review line range
+起始行	First line
+结束行	Last line
+添加评审备注	Add review comment
+重新核对源文件	Recheck source file
+请选择当前文件中唯一的有效行范围。	Choose a unique valid line range in the current file.
+正在核对评审范围…	Checking the review range…
+无法确认评审范围，未移动备注。	Could not confirm the review range. The comment was not moved.
 基准分支	Base branch
 请选择这个会话要使用的仓库。	Choose the repositories for this thread.
 此页面暂无设置	No settings on this page yet

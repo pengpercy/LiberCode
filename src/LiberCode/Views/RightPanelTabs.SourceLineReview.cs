@@ -14,6 +14,24 @@ namespace LiberCode.Views;
 
 public partial class RightPanelTabs
 {
+    private async void CopySourceRangeReviewClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button button || _workspace is not { } workspace ||
+            TopLevel.GetTopLevel(this) is not Window owner) return;
+        bool Mounted() => ReferenceEquals(_workspace, workspace) && ReferenceEquals(DataContext, workspace) &&
+            button.IsEffectivelyVisible && CurrentSourceViewport() is not null && TopLevel.GetTopLevel(button) == owner;
+        if (!Mounted()) return;
+        try
+        {
+            if (!await workspace.CopySourceRangeReviewAsync(Mounted, text => WriteInspectorClipboardAsync(owner, text)) && Mounted())
+                workspace.SourceRangeReviewStatus = UiText.T("无法复制评审备注。");
+        }
+        catch (Exception)
+        {
+            if (Mounted()) workspace.SourceRangeReviewStatus = UiText.T("无法复制评审备注。");
+        }
+    }
+
     private void SourceLineReviewGutterLoaded(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: InspectorFileLine row } button) return;
