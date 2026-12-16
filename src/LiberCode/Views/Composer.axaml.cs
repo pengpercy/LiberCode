@@ -283,6 +283,13 @@ public partial class Composer : UserControl
             return;
         }
         var modifier = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
+        if (!imeOwnsKey && args.KeyModifiers == (modifier | KeyModifiers.Alt) &&
+            !workspace.IsComposerMenuOpen && workspace.CanSendPlainProjectDraftInBackground)
+        {
+            if (!repeated) workspace.SendPromptCommand.Execute("background");
+            args.Handled = true;
+            return;
+        }
         if (!imeOwnsKey && sendModifiers == KeyModifiers.None && args.KeyModifiers == modifier &&
             workspace.CanSendActiveFollowUp && !workspace.IsComposerMenuOpen &&
             ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count))

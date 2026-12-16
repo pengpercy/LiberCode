@@ -1296,7 +1296,7 @@ ca0498d319d6018d	apps/web/src/composer-list-continuation.test.ts	96	verified	nat
 0d743e6ccf6ede34	apps/web/src/composer-list-split.browser.test.ts	75	partial_verified	native-composer-list-literal	现有本机正文多行带空行保留原文，无富文本自动列表退出。
 997f8c4e106399f7	apps/web/src/composer-list-split.browser.test.ts	85	partial_verified	native-composer-list-literal	原生 Shift+Enter 字面换行保持实际标记，无富文本结构拆分。
 59fac3d276a2e84c	apps/web/src/composer-logic.test.ts	58	partial_verified	ComposerEnterPolicy; Composer source	原生区分发送、原生编辑和拦截，非 T3 完整快速/后台矩阵。
-bb0eba44d26aed3d	apps/web/src/composer-logic.test.ts	77	gap_confirmed		无网页草稿 modifier-to-background 派发，本线未扩大。
+bb0eba44d26aed3d	apps/web/src/composer-logic.test.ts	77	verified	native-draft-background-shortcut	Linux light/dark local project draft shortcut sends one background turn without selecting it; Core verifies stale receipt refusal and single-winner promotion, not remote or worktree parity.
 97e027b901d5212e	apps/web/src/composer-logic.test.ts	93	gap_confirmed		无同一网页范围任意 remap 发送捷径。
 18f73842385d9401	apps/web/src/composer-logic.test.ts	152	gap_confirmed		无浏览器软键盘完整组合。
 307ea2a75f25f9fc	apps/web/src/composer-logic.test.ts	171	partial_verified	ComposerEnterPolicy; Composer source	原生有 IME 和重复按键防守，不声称网页 keycode/软键盘。

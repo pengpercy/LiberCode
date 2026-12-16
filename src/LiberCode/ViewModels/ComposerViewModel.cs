@@ -975,6 +975,14 @@ public sealed partial class MainWindowViewModel
 
     internal event Action? ComposerDispatchAccepted;
 
+    internal bool CanSendPlainProjectDraftInBackground =>
+        !IsStaticPreview && !IsScheduledWorker && PersistentEngine is not null && ActiveThread is null &&
+        DraftProject is { IsRemote: false, IsArchived: false } &&
+        Settings.ReadComposerPreferences().SendShortcut == ComposerSendShortcut.ModifierAlways &&
+        Attachments.Count == 0 && ReplyDraft is null && !HasFreshComposerContext &&
+        !string.IsNullOrWhiteSpace(ComposerText) && !ComposerText.TrimStart().StartsWith('/') &&
+        !ComposerTriggerDetection.TryParseSideChat(ComposerText, out _);
+
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SendPrompt(string? action)
     {
@@ -990,6 +998,8 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("请在问题卡片中回答，普通草稿不会发送。");
             return;
         }
+        var background = action == "background";
+        if (background && !CanSendPlainProjectDraftInBackground) return;
         var originalText = ComposerText;
         if (ComposerSlashCommands.TryParseLeading(originalText.TrimStart(), out var excluded) &&
             excluded.Name.Equals("feedback", StringComparison.OrdinalIgnoreCase))
@@ -1141,6 +1151,13 @@ public sealed partial class MainWindowViewModel
             // or silently send a draft in a different workspace.
             if (ComposerWorktreeOptions?.WorktreeBlocked == true) return;
             starterDraft = CaptureProjectComposerDraft(project);
+            if (background)
+            {
+                if (starterDraft is not { Revision: not null } captured || selections.Count != 1 ||
+                    submission.Actions.Count != 0) return;
+                await SendPlainProjectDraftInBackgroundAsync(project, captured, selection, submission, originatingVisit);
+                return;
+            }
             sidebarPromotion?.Begin(starterDraft);
             if (await CreateProjectThreadFromComposerAsync(project, selection, submission, starterDraft) is not { } result)
                 return;
@@ -1429,6 +1446,61 @@ public sealed partial class MainWindowViewModel
         DismissComposerSuggestions();
         IsRecordingVoice = false;
         IsModelPickerOpen = false;
+    }
+
+    private async Task SendPlainProjectDraftInBackgroundAsync(ProjectOption project, ProjectComposerDraftSnapshot draft,
+        ModelSelection selection, ComposerSubmission submission, long visit)
+    {
+        if (PersistentEngine is not { } store || project.Id == ScratchProjectId) return;
+        var options = ComposerWorktreeOptions;
+        var localCheckout = options?.WorkspaceOverride;
+        var location = project.Location;
+        var mode = ActiveRuntimeMode;
+        var interaction = _draftInteractionMode;
+        // Never reinterpret a worktree/repository request as an ordinary local checkout.
+        if (localCheckout == true || options?.BaseBranchOverride is not null ||
+            options?.SelectedRepositories is not null || !Directory.Exists(location)) return;
+
+        ThreadRecord? created;
+        var prompt = new QueuedPrompt(Guid.NewGuid(), selection, submission);
+        try
+        {
+            if (localCheckout is null && await ResolveMovedDraftWorkspaceAsync(project)) return;
+            if (_hostLifetime.IsCancellationRequested || !ReferenceEquals(PersistentEngine, store) ||
+                !CanSendPlainProjectDraftInBackground || !ReferenceEquals(DraftProject, project) ||
+                !Projects.Contains(project) || project.Location != location || ActiveRuntimeMode != mode ||
+                _draftInteractionMode != interaction || !Directory.Exists(location) ||
+                _composerDraftVisit != visit || ProjectDraftId != draft.Context || ComposerText != draft.Text ||
+                CurrentSelection() != selection || !IsSameProjectComposerRevision(draft) ||
+                !ReferenceEquals(ComposerWorktreeOptions, options) || options?.WorkspaceOverride != localCheckout ||
+                options?.BaseBranchOverride is not null || options?.SelectedRepositories is not null ||
+                ComposerWorktreeOptions?.WorktreeBlocked == true || IsProjectProviderDisabled(project.Id, selection.InstanceId) ||
+                !IsPickerProviderAllowed(selection.InstanceId, selection.Driver)) return;
+            created = store.TryCreateThreadAndQueuePlainProjectDraft(ToStoredPrompt("", prompt), project.Id,
+                project.Name, TitleFromPrompt(submission.Text), draft.Text, draft.Revision!, mode, interaction);
+            if (created is null) return;
+        }
+        catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            if (_composerDraftVisit == visit && ProjectDraftId == draft.Context)
+                AttachmentFeedback = UiText.T("无法保存队列更改，原内容未清空。");
+            return;
+        }
+
+        // Do not publish a visible thread until the draft and receipt transaction commits.
+        _queues.Add(created.ThreadId, [MarkPersisted(prompt)]);
+        _drafts.Remove(draft.Context);
+        _draftAttachments.Remove(draft.Context);
+        _replyDrafts.Remove(draft.Context);
+        RememberProjectComposerRevision(draft.ProjectId, null);
+        SetComposerDraftFields("", null, persist: false);
+        DismissComposerSuggestions();
+        Threads.Insert(0, created);
+        PersistThreadOrder();
+        UpdateThreadRows();
+        NotifyQueue();
+        ComposerDispatchAccepted?.Invoke();
+        TryRunNextQueuedPrompt(created.ThreadId);
     }
 
     private void SendPreviewTurn(ComposerSubmission submission, IReadOnlyList<ModelSelection> selections,
