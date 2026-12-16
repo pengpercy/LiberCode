@@ -54,6 +54,11 @@ if (only == "native-inline-code-partial-copy")
     await ChatControlChecks.NativeInlineCodePartialCopy();
     return 0;
 }
+if (only == "native-markdown-list-rich-copy")
+{
+    await ChatControlChecks.NativeMarkdownListRichCopy();
+    return 0;
+}
 if (only == "native-list-code-selection")
 {
     await ChatControlChecks.NativeListCodeSelection();

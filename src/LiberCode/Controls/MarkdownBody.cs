@@ -516,8 +516,10 @@ public sealed partial class MarkdownBody : ContentControl
                     paragraph.Add(lines[lineIndex].Trim());
                 var prose = InertAttachment && JoinGitLabProse && paragraph.Count > 1
                     ? GitLabParagraph(lines, firstParagraphLine, paragraph) : string.Join('\n', paragraph);
-                body.Children.Add(InlineText(prose, files,
-                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine));
+                var paragraphControl = InlineText(prose, files,
+                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine);
+                paragraphControl.IsRichListParagraph = !InertAttachment;
+                body.Children.Add(paragraphControl);
             }
             _renderedBlocks.Add((lineIndex, _findBlocks.Count));
         }
@@ -909,7 +911,7 @@ public sealed partial class MarkdownBody : ContentControl
 
     private Control BuildList(string[] lines, ref int index, IReadOnlyList<InlineFileReference> files)
     {
-        var levels = new List<(int Indent, int? Number)>();
+        var levels = new List<(int Indent, int? Number, int? Displayed)>();
         var items = new StackPanel { Spacing = 4 };
         var hasPriorBlock = false;
         while (index < lines.Length)
@@ -919,10 +921,10 @@ public sealed partial class MarkdownBody : ContentControl
             while (levels.Count > 0 && levels[^1].Indent > item.Indent)
                 levels.RemoveAt(levels.Count - 1);
             if (levels.Count == 0 || levels[^1].Indent < item.Indent)
-                levels.Add((item.Indent, item.Number));
+                levels.Add((item.Indent, item.Number, null));
             var previous = levels[^1].Number;
             int? number = item.Number is null ? null : previous ?? item.Number;
-            levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number);
+            levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number, number);
             var marker = item.TaskChecked is { } done ? done ? "☑" : "☐" : number is null ? "•" : $"{number}.";
             var copyMarker = item.TaskChecked is { } isCheckedForCopy ? isCheckedForCopy ? "- [x] " : "- [ ] "
                 : number is { } displayedNumber ? FormattableString.Invariant($"{displayedNumber}. ") : "- ";
@@ -974,7 +976,12 @@ public sealed partial class MarkdownBody : ContentControl
                 if (_findBlocks.Count > before)
                 {
                     if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
-                    if (firstItemBlock && block.FenceLanguage is null) _findBlocks[before].SelectionListMarker = copyMarker;
+                    if (firstItemBlock && block.FenceLanguage is null)
+                    {
+                        _findBlocks[before].SelectionListMarker = copyMarker;
+                        if (!InertAttachment && item.TaskChecked is null && item.Blocks.Count == 1)
+                            _findBlocks[before].RichListOrdinals = levels.Select(entry => entry.Displayed).ToArray();
+                    }
                     else if (!firstItemBlock && block.FenceLanguage is not null) _findBlocks[before].ListCodeLeadIndex = itemLead;
                 }
                 firstItemBlock = false;

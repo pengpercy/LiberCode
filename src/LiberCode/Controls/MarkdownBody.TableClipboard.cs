@@ -7,7 +7,7 @@ namespace LiberCode.Controls;
 
 public partial class MarkdownBody
 {
-    private static async Task WriteHtmlTableClipboardAsync(IClipboard clipboard, string html, string plain)
+    internal static async Task WriteHtmlTableClipboardAsync(IClipboard clipboard, string html, string plain)
     {
         try
         {

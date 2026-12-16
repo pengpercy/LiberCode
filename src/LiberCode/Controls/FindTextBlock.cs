@@ -348,6 +348,13 @@ public sealed partial class FindTextBlock : SelectableTextBlock
     private async void CopySelection()
     {
         if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } owner) return;
+        if (TryGetRichListClipboard() is { } rich)
+        {
+            if (!await WindowClipboardWrites.For(owner).TryCopyTextAsync(rich.Text,
+                    value => MarkdownBody.WriteHtmlTableClipboardAsync(clipboard, rich.Html, value)))
+                System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
+            return;
+        }
         if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && SelectionListMarker is null)
         {
             if (!CanCopy) return;
