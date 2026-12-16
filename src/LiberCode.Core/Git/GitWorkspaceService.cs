@@ -597,7 +597,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
     }
 
     private async Task<(int ExitCode, string StdOut, string StdErr, bool UsesEmptyTree, string? Baseline)> ReadDiffFromHeadAsync(string directory,
-        string[] options, string[] paths, CancellationToken ct, bool isPatch = false, bool isMetadata = false)
+        string[] options, string[] paths, CancellationToken ct, bool isPatch = false, bool isMetadata = false,
+        bool pinLocalMetadataHead = false)
     {
         var environment = new Dictionary<string, string> { ["LC_ALL"] = "C", ["GIT_OPTIONAL_LOCKS"] = "0" };
         if (isPatch || isMetadata)
@@ -619,15 +620,20 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
                 !usesEmptyTree && IsFullObjectId(baseline) ? baseline : null);
         }
 
-        async Task<string> Head()
+        async Task<string?> Head()
         {
-            if (!(isPatch || isMetadata) || !_machine.SupportsLosslessLocalOutput) return "HEAD";
+            // A local metadata-only consumer can pin a full ASCII object ID
+            // even through a string command adapter. Filename decoding stays
+            // subject to the separate lossless-output boundary.
+            if (!(isPatch || isMetadata) || !(_machine.SupportsLosslessLocalOutput ||
+                (pinLocalMetadataHead && !_machine.IsRemote))) return "HEAD";
             var (code, output, _) = await Git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
             var sha = output.TrimEnd('\r', '\n');
-            return code == 0 && IsFullObjectId(sha) ? sha : "HEAD";
+            return code == 0 && IsFullObjectId(sha) ? sha : pinLocalMetadataHead ? null : "HEAD";
         }
 
-        var head = await Diff(await Head());
+        var head = await Head() is { } pinned ? await Diff(pinned) :
+            (ExitCode: -1, StdOut: "", StdErr: "", UsesEmptyTree: false, Baseline: (string?)null);
         if (head.ExitCode == 0) return head;
         // An unborn branch has staged files but no HEAD tree. Generate the
         // empty tree's ID without writing an object, in the repo's own format.
@@ -637,7 +643,8 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         if (empty.ExitCode != 0 || tree.Length is not (40 or 64) || !tree.All(char.IsAsciiHexDigit))
             return head;
         var preview = await Diff(tree, usesEmptyTree: true);
-        return await ReadUnbornBranchAsync() == branch ? preview : await Diff(await Head());
+        if (await ReadUnbornBranchAsync() == branch) return preview;
+        return await Head() is { } current ? await Diff(current) : head;
 
         async Task<string?> ReadUnbornBranchAsync()
         {

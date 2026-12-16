@@ -55,7 +55,7 @@ internal static partial class ChatControlChecks
                     linked.Token.ThrowIfCancellationRequested();
                     if (args.SequenceEqual(["rev-parse", "--abbrev-ref", "HEAD"]))
                         Interlocked.Increment(ref branchStarts);
-                    var statusRead = args.Contains("--no-relative") && args.Contains("--find-renames") && args.Contains("--src-prefix=a/");
+                    var statusRead = args.Contains("--no-relative") && args.Contains("--find-renames") && args.Contains("--raw") && args.Contains("--numstat") && args.Contains("-z");
                     var ordinal = statusRead ? Interlocked.Increment(ref diffStarts) : 0;
                     var result = await ProjectMachine.Local.RunAsync(repo, "git", args, linked.Token, input: input,
                         environment: LocalEnvironment(environment));
@@ -79,7 +79,7 @@ internal static partial class ChatControlChecks
             var details = new ThreadDetails { DataContext = owner };
             window = new Window { Width = 440, Height = 900, Content = details };
             window.Show(); // The actual Details visual attach requests the first snapshot.
-            Await(() => firstRead.Task.IsCompletedSuccessfully, "mounted Details starts the exact real local Git diff");
+            Await(() => firstRead.Task.IsCompletedSuccessfully, "mounted Details starts the exact real local Git metadata summary");
             Require(firstRead.Task.Result.Length == 0 && Volatile.Read(ref branchStarts) == 1,
                 "the held first Git snapshot is clean, with a single local load");
             File.AppendAllText(tracked, "fresh-a\nfresh-b\n");
@@ -105,8 +105,8 @@ internal static partial class ChatControlChecks
             var observed = diffs.ToArray();
             Require(Volatile.Read(ref branchStarts) == 2 && observed.Length == 2 &&
                     observed[0].Length == 0 &&
-                    observed[1].Contains("+fresh-a", StringComparison.Ordinal) &&
-                    observed[1].Contains("+fresh-b", StringComparison.Ordinal),
+                    observed[1].Contains("2\t0\ttracked.txt\0", StringComparison.Ordinal) &&
+                    !observed[1].Contains("fresh-a", StringComparison.Ordinal) && !observed[1].Contains("fresh-b", StringComparison.Ordinal),
                 $"both queued requests share the one fresh Git read; got {branchStarts} starts and {observed.Length} diffs");
             Console.WriteLine("Native Details renders a fresh shared trailing Git read after the held clean snapshot.");
 

@@ -2048,6 +2048,11 @@ if (only == "native-question-digit-focus")
     ChatControlChecks.T3QuestionDigitFocus();
     return 0;
 }
+if (only == "native-details-summary-only")
+{
+    ChatControlChecks.NativeDetailsSummaryOnly();
+    return 0;
+}
 if (only == "native-details-coalesced-refresh")
 {
     ChatControlChecks.NativeDetailsCoalescedRefresh();

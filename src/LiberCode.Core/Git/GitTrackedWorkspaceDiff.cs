@@ -8,8 +8,12 @@ public sealed partial class GitWorkspaceService
     // The working tree is relative to its own HEAD (or the unborn empty tree).
     // A range-view hint never changes that baseline; branch comparison is a
     // separate operation, where an invalid selected ref still fails closed.
-    public async Task<GitWorkspaceFileDiffSnapshot> GetTrackedWorkingTreeDiffAsync(string workingDirectory,
-        string? comparisonHint, bool metadataOnly, CancellationToken ct = default)
+    public Task<GitWorkspaceFileDiffSnapshot> GetTrackedWorkingTreeDiffAsync(string workingDirectory,
+        string? comparisonHint, bool metadataOnly, CancellationToken ct = default) =>
+        GetTrackedWorkingTreeDiffCoreAsync(workingDirectory, metadataOnly, ct);
+
+    private async Task<GitWorkspaceFileDiffSnapshot> GetTrackedWorkingTreeDiffCoreAsync(string workingDirectory,
+        bool metadataOnly, CancellationToken ct, bool pinLocalMetadataHead = false)
     {
         if (!metadataOnly)
         {
@@ -24,8 +28,9 @@ public sealed partial class GitWorkspaceService
         try
         {
             result = await ReadDiffFromHeadAsync(workingDirectory,
-                ["--literal-pathspecs", "diff", "--no-relative", "--no-color", "--no-ext-diff", "--no-textconv",
-                    "--find-renames", "--raw", "--numstat", "-z"], [], ct, isMetadata: true);
+                ["--literal-pathspecs", "-c", "core.fsmonitor=false", "diff", "--no-relative", "--no-color", "--no-ext-diff", "--no-textconv",
+                    "--find-renames", "--raw", "--numstat", "-z"], [], ct, isMetadata: true,
+                pinLocalMetadataHead: pinLocalMetadataHead);
         }
         catch (InvalidDataException) { return Unavailable(); }
         var (code, data, _, usesEmptyTree, baselineObject) = result;
@@ -35,6 +40,9 @@ public sealed partial class GitWorkspaceService
             try { data = new UTF8Encoding(false, true).GetString(Encoding.Latin1.GetBytes(data)); }
             catch (DecoderFallbackException) { return Unavailable(); }
         }
+        else if (pinLocalMetadataHead &&
+                 (data.Contains('\uFFFD') || Encoding.UTF8.GetByteCount(data) > 2 * 1024 * 1024))
+            return Unavailable();
         if (ParseTrackedMetadata(data) is not { } tracked) return Unavailable();
         return new(tracked, false)
         {

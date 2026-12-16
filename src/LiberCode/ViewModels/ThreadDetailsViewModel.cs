@@ -399,7 +399,7 @@ public sealed partial class MainWindowViewModel
             }
 
             var branches = await Read(ct => _gitWorkspace.ListLocalBranchesAsync(root, ct));
-            var diffs = await Read(ct => _gitWorkspace.GetWorkspaceFileDiffsAsync(root, ct));
+            var summary = await Read(ct => _gitWorkspace.ReadWorkspaceChangeSummaryAsync(root, ct));
             var detached = branch == "HEAD";
             // Do not scan the entire ref inventory on ordinary branch refresh.
             // Only detached presentation needs the exact checkout observation.
@@ -410,16 +410,14 @@ public sealed partial class MainWindowViewModel
                 ? await Read(ct => _gitWorkspace.GetNoUpstreamDefaultDeltaAsync(root, branch, ct)) : null;
             var repositoryDefault = trackingBranch is { Ahead: not null, Behind: not null }
                 ? await Read(ct => _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, ct)) : null;
-            var cleanAhead = diffs.Count == 0 &&
+            var cleanAhead = summary.IsAvailable && summary.FileCount == 0 && !summary.CountsIncomplete &&
                 await Read(ct => _gitWorkspace.IsCleanAheadForPushAsync(root, branch, trackingBranch, ct));
             // Reuse the branch observation needed by the PR lookup, without
             // waiting for a hosting request before exposing the local action.
             var synced = trackingBranch is { Ahead: 0, Behind: 0 };
             var shipping = synced ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
             var defaultPublication = await Read(ct => GitQuickPublication.ObserveDefaultPublicationAsync(root, shipping, trackingBranch, ct));
-            var missingCounts = diffs.Any(d => d.LineCountsUnavailable);
-            var added = diffs.Sum(d => d.AddedLines);
-            var removed = diffs.Sum(d => d.RemovedLines);
+            var missingCounts = !summary.IsAvailable || summary.CountsIncomplete;
             if (recoverRename is not null && await Read(ct => _gitWorkspace.GetCurrentBranchAsync(root, ct)) != branch) return;
             var canUpdateWorktree = !detached && await Read(ct => IsCurrentWorktreeBranchObservationAsync(root, branch, worktreeBranches, ct));
 
@@ -435,12 +433,12 @@ public sealed partial class MainWindowViewModel
                     CurrentDetailsBranchPullRequest = null;
                     if (canUpdateWorktree) ApplyDetailsWorktreeBranches(worktreeBranches, branch);
                     ApplyDetailsBranchSnapshot(branch, branches, trackingBranch, defaultDelta, repositoryDefault);
-                    ApplyDetailsPublicationActions(trackingBranch, diffs.Count > 0, cleanAhead, defaultPublication);
+                    ApplyDetailsPublicationActions(trackingBranch, summary.HasChanges, cleanAhead, defaultPublication);
                     DetailsDetachedCommit = detached ? observed?.Snapshot.HeadObjectId : null;
                     recoverRename?.Invoke(branch);
                 }
-                DetailsAddedLabel = missingCounts ? UiText.T("统计不全") : $"+{added:N0}";
-                DetailsRemovedLabel = missingCounts ? "" : $"-{removed:N0}";
+                DetailsAddedLabel = missingCounts ? UiText.T("统计不全") : $"+{summary.AddedLines:N0}";
+                DetailsRemovedLabel = missingCounts ? "" : $"-{summary.RemovedLines:N0}";
             });
 
             // Hosted PR enrichment must not hold the local refresh queue open.
@@ -534,7 +532,7 @@ public sealed partial class MainWindowViewModel
             var repositoryDefault = upstream is { Ahead: not null, Behind: not null }
                 ? await Read(ct => _gitWorkspace.GetRepositoryDefaultDeltaAsync(root, branch, ct)) : null;
             var behindWithLocalChanges = upstream?.Behind > 0 &&
-                (await Read(ct => _gitWorkspace.GetWorkspaceFileDiffsAsync(root, ct))).Count > 0;
+                (await Read(ct => _gitWorkspace.ReadWorkspaceChangeSummaryAsync(root, ct))).HasChanges;
             var cleanAhead = await Read(ct => _gitWorkspace.IsCleanAheadForPushAsync(root, branch, upstream, ct));
             var shipping = upstream is { Ahead: 0, Behind: 0 }
                 ? await Read(ct => _gitWorkspace.ObserveShippingBranchAsync(root, branch, ct)) : null;
