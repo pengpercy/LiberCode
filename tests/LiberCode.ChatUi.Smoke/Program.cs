@@ -1923,6 +1923,11 @@ if (only == "native-thread-sender-disclosure")
     ChatControlChecks.NativeThreadSenderDisclosure();
     return 0;
 }
+if (only == "native-find-crlf-highlights")
+{
+    ChatControlChecks.NativeFindCrlfHighlights();
+    return 0;
+}
 if (only == "native-find-visible-ranges")
 {
     ChatControlChecks.T3NativeFindVisibleRanges();

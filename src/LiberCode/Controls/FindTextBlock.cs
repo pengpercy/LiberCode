@@ -80,7 +80,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         // A native follow-up's formatting spans are text, not an embedded
         // control. Only controls take a replacement-character layout slot.
         var text = Text ?? string.Concat(Inlines?.Select(LayoutText) ?? []);
-        return _findSpans = ThreadFind.LayoutOccurrences(text, query, _inlineLabels).ToArray();
+        return _findSpans = ThreadFind.LayoutOccurrences(text, query, _inlineLabels,
+            ordinaryProse: ChatPlainText is not null).ToArray();
 
         static string LayoutText(Inline inline) => inline switch
         {
