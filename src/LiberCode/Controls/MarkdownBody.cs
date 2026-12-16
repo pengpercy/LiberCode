@@ -354,7 +354,13 @@ public sealed partial class MarkdownBody : ContentControl
         _renderedPreviewMarkdownFences = PreviewMarkdownFences;
         _renderedStreamingReply = IsStreamingReply;
         _renderedArtifactTemplates = OfferCodexArtifactTemplates;
-        Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+        _previousTypeScriptFence = _currentTypeScriptFence;
+        _currentTypeScriptFence = null;
+        try
+        {
+            Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+        }
+        finally { _previousTypeScriptFence = null; }
         if (held is not null) RestoreLiveSelection(held);
     }
 
@@ -666,7 +672,7 @@ public sealed partial class MarkdownBody : ContentControl
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title } };
         text.FlowDirection = FlowDirection.LeftToRight;
         text.Classes.Add("markdownCodeText");
-        MarkdownCodePresentation.ApplySyntax(text, language, code);
+        MarkdownCodePresentation.ApplySyntax(text, language, code, OwnTypeScriptFence(language, openingLine, isClosed));
         var scroll = HorizontalScroller(text);
         var gutter = new MarkdownCodeGutter(text, code);
         var codeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { gutter, scroll } };
