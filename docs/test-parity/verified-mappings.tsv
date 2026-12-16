@@ -901,7 +901,7 @@ fa62e486513abadf	apps/web/src/components/files/AttachmentFilePreview.browser.tes
 2a9daca2ed9906ca	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	48	partial_verified	T3OdsPreviewTests.RejectsOversizedDecodedXmlDuplicateContentOrForgedZipEntryCount	仅原生 ODS 压缩包限制，并非 DOCX 或 JSZip 限制。
 7e28c419a132a0f6	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	73	gap_confirmed	-	无 Office 内嵌光栅图片解码路径。
 6e712d72bec60a81	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	93	gap_confirmed	-	无原生 DOCX 段落及 DOM 预算。
-13ea45083a6ad066	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	176	gap_confirmed	-	无原生 DOCX 样式化预览。
+13ea45083a6ad066	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	176	verified	native-docx-files-preview; DocxDocumentPreviewTests	Linux native Files renders the ordinary Word package body, expected known style text and referenced header, footer, footnote, endnote and comment without a warning or a file write. Python-style and template-table variants are also exercised. Native inert rendering, not ZIP rewriting or complete Word layout.
 4ee876a2ab361713	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	316	partial_verified	T3OdsPreviewTests.BoundsSheetCountCellTextAndTextBudgetIndependently	仅原生 ODS 工作表与单元格限制，不验证 XLSX XFD200 重写。
 d86303b8580e69c8	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	368	partial_verified	native-office-date-display	原生 ODS 保留日期字面值与时区偏移，不涉及 XLSX 串号或样式。
 481f7c352408266d	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	445	gap_confirmed	-	无原生 Word 预览分页。

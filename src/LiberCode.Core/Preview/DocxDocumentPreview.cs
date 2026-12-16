@@ -1,0 +1,224 @@
+using System.Globalization;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace LiberCode.Core.Preview;
+
+public sealed record DocxPreviewLine(string Text, bool Bold, int? FontHalfPoints, string? ColorHex);
+
+/// <summary>A bounded, read-only projection of ordinary Word text. Package part names never become file paths.</summary>
+public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
+{
+    public const int MaximumArchiveBytes = 16 * 1024 * 1024;
+    private const int MaximumXmlBytes = 2 * 1024 * 1024;
+    private const int MaximumXmlNodes = 48_000;
+    private const int MaximumLines = 4000;
+    private const int MaximumTextCharacters = 180_000;
+    private const string RelationshipsPart = "word/_rels/document.xml.rels";
+    private const string RelationshipType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    private static readonly XNamespace Word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace Package = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    public IReadOnlyList<string> RetainedParts { get; private init; } = [];
+
+    public static DocxDocumentPreview Read(Stream input, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        using var copy = new MemoryStream();
+        var block = new byte[8192];
+        int read;
+        while ((read = input.Read(block)) > 0)
+        {
+            token.ThrowIfCancellationRequested();
+            if (copy.Length + read > MaximumArchiveBytes) throw Invalid();
+            copy.Write(block, 0, read);
+        }
+        token.ThrowIfCancellationRequested();
+        var archive = LocalArchivePreview.Open("document.zip", copy.ToArray());
+        var files = archive.Entries.Where(entry => !entry.Directory).ToDictionary(entry => entry.Path, StringComparer.Ordinal);
+        var retained = new HashSet<string>(StringComparer.Ordinal);
+        var inputBytes = 0;
+        var lines = new List<DocxPreviewLine>();
+        var totalCharacters = 0;
+        try
+        {
+            var doc = Xml("word/document.xml", Word + "document", required: true)!;
+            var body = doc.Element(Word + "body") ?? throw Invalid();
+            var links = ReadRelationships(Xml(RelationshipsPart, Package + "Relationships"));
+            var styles = new Dictionary<string, XElement>(StringComparer.Ordinal);
+            if (Xml("word/styles.xml", Word + "styles") is { } styleRoot)
+                foreach (var style in styleRoot.Elements(Word + "style"))
+                {
+                    var id = (string?)style.Attribute(Word + "styleId");
+                    if (id is { Length: > 0 and <= 128 } && !styles.TryAdd(id, style)) throw Invalid();
+                    if (styles.Count > 1024) throw Invalid();
+                }
+
+            var requestedNotes = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+            {
+                ["footnotes"] = new(StringComparer.Ordinal), ["endnotes"] = new(StringComparer.Ordinal),
+                ["comments"] = new(StringComparer.Ordinal)
+            };
+            var visitedParts = new HashSet<string>(StringComparer.Ordinal);
+            Blocks(body, captureNotes: true);
+            foreach (var section in body.Elements(Word + "sectPr").Concat(
+                         body.Elements(Word + "p").Elements(Word + "pPr").Elements(Word + "sectPr")))
+            foreach (var reference in section.Elements())
+            {
+                var role = reference.Name == Word + "headerReference" ? "header" :
+                    reference.Name == Word + "footerReference" ? "footer" : null;
+                if (role is null || (string?)reference.Attribute(Rel + "id") is not { } id ||
+                    !links.TryGetValue(id, out var link) || link.Role != role || !visitedParts.Add(link.Path)) continue;
+                if (Xml(link.Path, Word + (role == "header" ? "hdr" : "ftr")) is { } member)
+                    Blocks(member, captureNotes: false);
+            }
+            foreach (var (role, ids) in requestedNotes)
+            {
+                if (ids.Count == 0 || !links.Values.Any(link => link.Role == role && link.Path == $"word/{role}.xml")) continue;
+                if (Xml($"word/{role}.xml", Word + role) is not { } member) continue;
+                foreach (var note in member.Elements(Word + role[..^1]))
+                    if ((string?)note.Attribute(Word + "id") is { } id && ids.Remove(id)) Blocks(note, captureNotes: false);
+            }
+            token.ThrowIfCancellationRequested();
+            return new(lines.AsReadOnly()) { RetainedParts = Array.AsReadOnly(retained.Order(StringComparer.Ordinal).ToArray()) };
+
+            void Blocks(XElement parent, bool captureNotes)
+            {
+                foreach (var blockNode in parent.Elements())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (blockNode.Name == Word + "p") Paragraph(blockNode, default, captureNotes);
+                    else if (blockNode.Name == Word + "tbl")
+                    {
+                        var tableId = Value(blockNode.Element(Word + "tblPr")?.Element(Word + "tblStyle"));
+                        var tableMarks = ResolveStyle(tableId, "table", 0);
+                        foreach (var cell in blockNode.Elements(Word + "tr").Elements(Word + "tc"))
+                        foreach (var paragraph in cell.Elements(Word + "p"))
+                            Paragraph(paragraph, tableMarks, captureNotes);
+                    }
+                }
+            }
+
+            void Paragraph(XElement paragraph, Marks inherited, bool captureNotes)
+            {
+                var property = paragraph.Element(Word + "pPr");
+                var paragraphMarks = inherited.Overlay(ResolveStyle(Value(property?.Element(Word + "pStyle")), "paragraph", 0))
+                    .Overlay(ReadMarks(property?.Element(Word + "rPr")));
+                foreach (var run in paragraph.Elements(Word + "r").Concat(
+                             paragraph.Elements(Word + "hyperlink").Elements(Word + "r"))
+                         .OrderBy(run => run, XNode.DocumentOrderComparer))
+                {
+                    if (captureNotes)
+                    foreach (var child in run.Elements())
+                    {
+                        var role = child.Name == Word + "footnoteReference" ? "footnotes" :
+                            child.Name == Word + "endnoteReference" ? "endnotes" :
+                            child.Name == Word + "commentReference" ? "comments" : null;
+                        if (role is not null && (string?)child.Attribute(Word + "id") is { Length: > 0 and <= 16 } id)
+                            requestedNotes[role].Add(id);
+                    }
+                    var propertyRun = run.Element(Word + "rPr");
+                    var marks = paragraphMarks.Overlay(ResolveStyle(Value(propertyRun?.Element(Word + "rStyle")), "character", 0))
+                        .Overlay(ReadMarks(propertyRun));
+                    var text = string.Concat(run.Elements().Select(element => element.Name == Word + "t" ? element.Value :
+                        element.Name == Word + "tab" ? "\t" : element.Name == Word + "br" ? "\n" : ""));
+                    if (text.Length == 0) continue;
+                    if (text.Length > MaximumTextCharacters - totalCharacters || lines.Count == MaximumLines) throw Invalid();
+                    totalCharacters += text.Length;
+                    lines.Add(new(text, marks.Bold ?? false, marks.HalfPoints, marks.Color));
+                }
+            }
+
+            Marks ResolveStyle(string? id, string type, int depth)
+            {
+                if (depth == 8 || id is null || !styles.TryGetValue(id, out var style) ||
+                    (string?)style.Attribute(Word + "type") != type) return default;
+                var marks = ResolveStyle(Value(style.Element(Word + "basedOn")), type, depth + 1)
+                    .Overlay(ReadMarks(style.Element(Word + "rPr")));
+                if (type == "table" && style.Elements(Word + "tblStylePr").FirstOrDefault(item =>
+                        (string?)item.Attribute(Word + "type") == "wholeTable") is { } whole)
+                    marks = marks.Overlay(ReadMarks(whole.Element(Word + "rPr")));
+                return marks;
+            }
+        }
+        catch (XmlException error) { throw Invalid(error); }
+
+        XElement? Xml(string name, XName expectedRoot, bool required = false)
+        {
+            if (!files.TryGetValue(name, out var entry)) return required ? throw Invalid() : null;
+            if (entry.Size <= 0 || entry.Size > MaximumXmlBytes || inputBytes + entry.Size > 8 * 1024 * 1024 ||
+                archive.ReadEntry(name, out var bytes, token) != LocalArchiveEntryResult.Available) throw Invalid();
+            inputBytes += entry.Size;
+            var options = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+                MaxCharactersInDocument = MaximumXmlBytes, IgnoreComments = true, IgnoreProcessingInstructions = true };
+            using var member = new MemoryStream(bytes.ToArray(), writable: false);
+            using (var validation = XmlReader.Create(member, options))
+            {
+                var nodes = 0;
+                while (validation.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (++nodes > MaximumXmlNodes || validation.Depth > 40 || validation.AttributeCount > 64)
+                        throw Invalid();
+                }
+            }
+            member.Position = 0;
+            using var reader = XmlReader.Create(member, options);
+            var root = XDocument.Load(reader, LoadOptions.PreserveWhitespace).Root;
+            if (root?.Name != expectedRoot) throw Invalid();
+            retained.Add(name);
+            return root;
+        }
+    }
+
+    private static Dictionary<string, (string Role, string Path)> ReadRelationships(XElement? root)
+    {
+        var known = new Dictionary<string, (string Role, string Path)>(StringComparer.Ordinal);
+        if (root is null) return known;
+        foreach (var relationship in root.Elements(Package + "Relationship"))
+        {
+            if ((string?)relationship.Attribute("Id") is not { Length: > 0 and <= 128 } id ||
+                (string?)relationship.Attribute("Type") is not { } type || !type.StartsWith(RelationshipType, StringComparison.Ordinal) ||
+                (string?)relationship.Attribute("TargetMode") is not (null or "Internal") ||
+                (string?)relationship.Attribute("Target") is not { Length: > 0 and <= 64 } target) continue;
+            var role = type[RelationshipType.Length..];
+            var admissible = role is "header" or "footer" ? NumberedPart(target, role) :
+                (role is "footnotes" or "endnotes" or "comments") && target == role + ".xml";
+            if (admissible && !known.TryAdd(id, (role, "word/" + target))) throw Invalid();
+            if (known.Count > 64) throw Invalid();
+        }
+        return known;
+
+        static bool NumberedPart(string target, string role)
+        {
+            if (!target.StartsWith(role, StringComparison.Ordinal) || !target.EndsWith(".xml", StringComparison.Ordinal))
+                return false;
+            var digits = target.AsSpan(role.Length, target.Length - role.Length - 4);
+            return digits.Length <= 4 && digits.IndexOfAnyExceptInRange('0', '9') < 0;
+        }
+    }
+
+    private readonly record struct Marks(bool? Bold, int? HalfPoints, string? Color)
+    {
+        public Marks Overlay(Marks other) =>
+            new(other.Bold ?? Bold, other.HalfPoints ?? HalfPoints, other.Color ?? Color);
+    }
+
+    private static string? Value(XElement? property) => (string?)property?.Attribute(Word + "val");
+
+    private static Marks ReadMarks(XElement? properties)
+    {
+        var bold = properties?.Element(Word + "b");
+        var size = Value(properties?.Element(Word + "sz"));
+        var color = Value(properties?.Element(Word + "color"));
+        return new(bold is null ? null : Value(bold) switch { null or "true" or "1" or "on" => true,
+                "false" or "0" or "off" => false, _ => null },
+            int.TryParse(size, NumberStyles.None, CultureInfo.InvariantCulture, out var points) && points is >= 8 and <= 192
+                ? points : null,
+            color is { Length: 6 } && color.All(char.IsAsciiHexDigit) ? "#" + color.ToUpperInvariant() : null);
+    }
+
+    private static InvalidDataException Invalid(Exception? cause = null) =>
+        new("Invalid, unsupported, or over-limit Word document preview.", cause);
+}

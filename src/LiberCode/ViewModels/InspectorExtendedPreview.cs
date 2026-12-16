@@ -5,7 +5,7 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Odp, Epub, Archive }
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Docx, Odp, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null, LocalArchivePreview? Archive = null);
 
     private static ExtendedInspectorFormat? GetExtendedInspectorFormat(string path) =>
@@ -15,6 +15,7 @@ public sealed partial class MainWindowViewModel
             PreviewFileKind.Rtf => ExtendedInspectorFormat.Rtf,
             PreviewFileKind.Ods => ExtendedInspectorFormat.Ods,
             PreviewFileKind.Odt => ExtendedInspectorFormat.Odt,
+            PreviewFileKind.Docx => ExtendedInspectorFormat.Docx,
             PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
             PreviewFileKind.Epub => ExtendedInspectorFormat.Epub,
             PreviewFileKind.Archive when Path.GetExtension(path).ToLowerInvariant() is ".zip" or ".tar" or ".gz" or ".tgz" => ExtendedInspectorFormat.Archive,
@@ -32,6 +33,7 @@ public sealed partial class MainWindowViewModel
             ExtendedInspectorFormat.Rtf => RtfTextPreview.MaximumBytes,
             ExtendedInspectorFormat.Ods => OdsPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odt => OdtPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Docx => DocxDocumentPreview.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odp => OdpPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Epub => EpubPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Archive => LocalArchivePreview.MaximumArchiveBytes,
@@ -57,6 +59,26 @@ public sealed partial class MainWindowViewModel
         {
             using var archive = new MemoryStream(bytes, writable: false);
             var rich = BoundStyledDisplay(ProjectOdtPreview(OdtPreviewReader.Read(archive)));
+            return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
+        }
+        if (format == ExtendedInspectorFormat.Docx)
+        {
+            var rich = await Task.Run(() =>
+            {
+                using var archive = new MemoryStream(bytes, writable: false);
+                var document = DocxDocumentPreview.Read(archive);
+                var runs = new List<DocumentTextRun>();
+                foreach (var line in document.Lines)
+                {
+                    var marks = line.Bold ? DocumentTextMarks.Bold : DocumentTextMarks.None;
+                    foreach (var part in line.Text.ReplaceLineEndings("\n").Split('\n'))
+                    {
+                        if (part.Length != 0) runs.Add(new(part, marks));
+                        runs.Add(new("\n", DocumentTextMarks.None));
+                    }
+                }
+                return BoundStyledDisplay(new StyledTextDocument(runs));
+            });
             return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
         }
         if (format == ExtendedInspectorFormat.Odp)
