@@ -19,6 +19,7 @@ public partial class Composer : UserControl
     private bool _enterHeld;
     private bool _suppressEnterRepeat;
     private bool _focusEffortOnOpen;
+    private Key? _heldComposerActionKey;
 
     public Composer()
     {
@@ -35,10 +36,12 @@ public partial class Composer : UserControl
         MessageInput.AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == Key.Enter) _enterHeld = _suppressEnterRepeat = false;
+            if (args.Key == _heldComposerActionKey) _heldComposerActionKey = null;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         MessageInput.LostFocus += (_, _) =>
         {
             _enterHeld = _suppressEnterRepeat = false;
+            _heldComposerActionKey = null;
             (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
         };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
@@ -259,6 +262,33 @@ public partial class Composer : UserControl
             workspace.SendPromptCommand.Execute("queue");
     }
 
+    internal bool TryHandleComposerActionRemap(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (args.Handled || !ReferenceEquals(DataContext, workspace) || ImeOwnsEditorKey(args.Key) ||
+            !MessageInput.IsFocused || !ReferenceEquals(args.Source, MessageInput) ||
+            args.KeyModifiers != KeyModifiers.Alt || WorkspaceShortcutKeys.IsAltGraphText(args) ||
+            !MessageInput.IsEffectivelyVisible || !MessageInput.IsEffectivelyEnabled ||
+            workspace.IsComposerMenuOpen || workspace.IsModelPickerOpen || workspace.IsOverlayOpen ||
+            workspace.IsSettingsOpen || workspace.HasProviderQuestion || !workspace.CanWriteMainConversation)
+            return false;
+
+        if (_heldComposerActionKey == args.Key)
+        {
+            args.Handled = true;
+            return true;
+        }
+        var action = workspace.Settings.MatchesComposerAlternate(args) && workspace.CanSendActiveFollowUp &&
+                     ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count)
+            ? workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer"
+            : workspace.Settings.MatchesComposerBackground(args) && workspace.CanSendRemappedProjectDraftInBackground
+                ? "background-remapped" : null;
+        if (action is null) return false;
+        _heldComposerActionKey = args.Key;
+        args.Handled = true;
+        workspace.SendPromptCommand.Execute(action);
+        return true;
+    }
+
     private void HandleEditorEnter(MainWindowViewModel workspace, KeyEventArgs args, bool imeOwnsKey)
     {
         var typedFence = _typedFence;
@@ -294,7 +324,11 @@ public partial class Composer : UserControl
             workspace.CanSendActiveFollowUp && !workspace.IsComposerMenuOpen &&
             ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count))
         {
-            workspace.SendPromptCommand.Execute(workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer");
+            // Once the alternate action is remapped, the ordinary primary
+            // chord keeps its normal send semantics instead of reversing it.
+            if (!repeated || !workspace.Settings.HasComposerAlternateRemap)
+                workspace.SendPromptCommand.Execute(workspace.Settings.HasComposerAlternateRemap ? null :
+                    workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer");
             args.Handled = true;
             return;
         }

@@ -2442,3 +2442,5 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 文件页签	File tab
 当前页签	Selected tab
 包含仅路径匹配的文件	Include files matched only by path
+忙碌时的替代发送	Alternate send during a run
+后台发送	Send in background

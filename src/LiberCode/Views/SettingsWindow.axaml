@@ -360,6 +360,40 @@
                                         </StackPanel>
                                     </Border>
                                     <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
+                                            DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                            x:DataType="vm:SettingsViewModel" IsVisible="{Binding CanRecordComposerActions}">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="{local:UiString '忙碌时的替代发送'}" FontWeight="SemiBold" />
+                                            <StackPanel Spacing="4" DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ComposerAlternateShortcutRow}" x:DataType="vm:SettingRowViewModel">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Value}" VerticalAlignment="Center" />
+                                                    <Button Name="RecordComposerAlternateShortcut" Classes="ghost"
+                                                            Content="{local:UiString '录制'}" Click="BeginPaletteShortcutRecording"
+                                                            LostFocus="PickerShortcutRecorderLostFocus"
+                                                            AutomationProperties.HelpText="{local:UiString '按下快捷键组合，或按 Esc 取消。'}" />
+                                                    <Button Name="ResetComposerAlternateShortcut" Classes="ghost"
+                                                            Content="{local:UiString '恢复默认'}" Click="ResetComposerActionShortcutClick" />
+                                                </StackPanel>
+                                                <TextBlock Classes="muted" Text="{Binding Help}" TextWrapping="Wrap"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                            </StackPanel>
+                                            <TextBlock Text="{local:UiString '后台发送'}" FontWeight="SemiBold" />
+                                            <StackPanel Spacing="4" DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ComposerBackgroundShortcutRow}" x:DataType="vm:SettingRowViewModel">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Value}" VerticalAlignment="Center" />
+                                                    <Button Name="RecordComposerBackgroundShortcut" Classes="ghost"
+                                                            Content="{local:UiString '录制'}" Click="BeginPaletteShortcutRecording"
+                                                            LostFocus="PickerShortcutRecorderLostFocus"
+                                                            AutomationProperties.HelpText="{local:UiString '按下快捷键组合，或按 Esc 取消。'}" />
+                                                    <Button Name="ResetComposerBackgroundShortcut" Classes="ghost"
+                                                            Content="{local:UiString '恢复默认'}" Click="ResetComposerActionShortcutClick" />
+                                                </StackPanel>
+                                                <TextBlock Classes="muted" Text="{Binding Help}" TextWrapping="Wrap"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
                                             x:DataType="vm:SettingsViewModel" IsVisible="{Binding HasPickerShortcutFileStore}"
                                             DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}">
                                         <StackPanel Spacing="7">

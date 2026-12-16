@@ -1216,6 +1216,11 @@ public partial class MainWindow : Window
             var input = origin as TextBox ?? origin?.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
             var composingText = args.Key is Key.ImeProcessed or Key.DeadCharProcessed || ChatComposer.IsModelSearchComposing ||
                 input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true;
+            // Only an eligible exact Composer owner consumes a remapped
+            // action before the window's generic project-action routing.
+            if (!composingText && !terminalFocused && IsActive && IsVisible && !DetailsPopup.IsOpen &&
+                _commandPalette is not { IsVisible: true } && !OpenedPopups.Any(p => p.IsLightDismissEnabled) &&
+                ChatComposer.TryHandleComposerActionRemap(workspace, args)) return;
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
             if (args.Handled || composingText) return;
             if (terminalFocused)

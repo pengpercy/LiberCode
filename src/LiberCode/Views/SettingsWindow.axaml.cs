@@ -537,6 +537,11 @@ public partial class SettingsWindow : Window
     private void ResetPaletteShortcutClick(object? sender, RoutedEventArgs args) =>
         _settings?.ApplyPaletteShortcut(SettingsViewModel.DefaultPaletteBinding);
 
+    private void ResetComposerActionShortcutClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: SettingRowViewModel row }) _settings?.ApplyComposerShortcut(row, "");
+    }
+
     private void BeginShortcutRecording(Button button)
     {
         if (ReferenceEquals(button, _recordingPickerShortcut))
@@ -571,6 +576,14 @@ public partial class SettingsWindow : Window
         args.Handled = true;
         if (args.Key == Key.Escape)
             CancelPickerShortcutRecording();
+        else if (_settings is { } settings && settings.OwnsComposerShortcutRow(row))
+        {
+            if (SettingsViewModel.ReadRecordedComposerShortcut(args) is { } composerChord)
+            {
+                CancelPickerShortcutRecording();
+                settings.ApplyComposerShortcut(row, composerChord);
+            }
+        }
         else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)
         {
             CancelPickerShortcutRecording();

@@ -222,6 +222,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting, sqlite);
             Settings.PickerShortcutsChanged += RefreshPicker;
             Settings.BindPaletteShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindComposerActionShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName != nameof(SettingsViewModel.PaletteShortcutText)) return;

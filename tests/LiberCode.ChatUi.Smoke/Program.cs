@@ -124,6 +124,11 @@ if (only == "native-alternate-picker-shortcut")
     ChatControlChecks.NativeAlternatePickerShortcut();
     return 0;
 }
+if (only == "native-composer-send-remap-settings")
+{
+    ChatControlChecks.NativeComposerSendRemapSettings();
+    return 0;
+}
 if (only == "native-palette-editable-focus")
 {
     ChatControlChecks.NativePaletteEditableFocus();
@@ -1106,6 +1111,11 @@ if (only == "native-context-tokens")
 if (only == "native-claude-resume-context-owner")
 {
     ChatControlChecks.NativeClaudeResumeContextOwner();
+    return 0;
+}
+if (only == "native-composer-send-remaps")
+{
+    ChatControlChecks.NativeComposerSendRemaps();
     return 0;
 }
 if (only == "native-draft-background-shortcut")
