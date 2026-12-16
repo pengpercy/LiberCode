@@ -101,7 +101,8 @@ public sealed partial class MainWindowViewModel
     private HashSet<string> _gitignoreNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly FileTreeSearchDisplayOwner _fileSearchOwner = new();
 
-    public ObservableCollection<FileTreeNode> VisibleFileTreeNodes { get; } = [];
+    private readonly VisibleFileTreeCollection _visibleFileTreeNodes = new();
+    public ObservableCollection<FileTreeNode> VisibleFileTreeNodes => _visibleFileTreeNodes;
 
     [ObservableProperty]
     private string _fileTreeSearchQuery = "";
@@ -259,7 +260,7 @@ public sealed partial class MainWindowViewModel
     private void RequestFileTreeDecoration(string root, string directory, IReadOnlyList<FileTreeNode> nodes)
     {
         if (_fileTreeDecorationLifetime is { } lifetime && nodes.Count != 0)
-            _ = DecorateFileTreeListingAsync(root, directory, _fileTreeLoadedProjectId!, nodes, lifetime);
+            _ = DecorateFileTreeListingAsync(root, directory, _fileTreeLoadedProjectId!, nodes.ToArray(), lifetime);
     }
 
     private void CancelFileTreeDecoration()

@@ -105,6 +105,8 @@ public sealed partial class MainWindowViewModel
     private void ApplyFileTreeReload(FileTreeReloadOwner owner,
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
     {
+        if (TryApplySingleFileTreeRemoval(owner, listings, ignoredNames, hasGitMarker)) return;
+
         var current = CaptureLoadedFileTreeFolders();
         CancelFileTreeDecoration();
         _gitignoreNames = ignoredNames;

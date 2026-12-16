@@ -4690,7 +4690,7 @@ bc8396899206eef8	apps/mobile-nitro/src/features/files/zipTree.test.ts	14	verifie
 f6e8446b2cb4cac7	apps/mobile/src/features/files/useFileTreeEntries.test.tsx	324	partial_verified	-	Native same-root retained mutable tree, not immutable loader/retry or per-environment restore.
 6f3cf53c58471e40	apps/mobile/src/features/files/useFileTreeEntries.test.tsx	367	gap_confirmed	-	Native same-root retained mutable tree, not immutable loader/retry or per-environment restore.
 e3f20b092d1553f0	apps/web/src/components/files/FileBrowserPanel.browser.test.tsx	107	partial_verified	T3NativeFileTreeSearchDisplayOwnerTests	Native stale file search publication retires after query clear, no T3 incremental bulk-list preservation.
-78ea0a80eb0d05d7	apps/web/src/components/files/fileTreePathReconciliation.test.ts	12	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
+78ea0a80eb0d05d7	apps/web/src/components/files/fileTreePathReconciliation.test.ts	12	verified	native-files-refresh-prunes-subtree	Linux dual-theme real Files refresh emits one recursive subtree removal while preserving unaffected loaded row identities, selection and focus.
 89a8ffd93a2c0274	apps/web/src/components/files/fileTreePathReconciliation.test.ts	20	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
 29262ce74eec5637	apps/web/src/components/files/fileTreePathReconciliation.test.ts	25	gap_confirmed	-	No T3 per-path bulk listing delta and cost/rebuild thresholds.
 b50027fc2380fd93	apps/web/src/components/files/useDirectoryEntries.browser.test.tsx	122	verified	T3NativeFileTreeReloadTests; NativeFilesRefreshRetainsExpandedRows	本地 Files 的生产读取序列验证两次排队刷新仅发布第三次结果；原生双主题点刷新后保留展开及选中并显示真实磁盘变更。未验证远端传输。

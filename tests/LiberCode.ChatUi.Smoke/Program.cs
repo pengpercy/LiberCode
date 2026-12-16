@@ -983,6 +983,11 @@ if (only == "native-create-local-branch")
     ChatControlChecks.NativeCreateBranch();
     return 0;
 }
+if (only == "native-files-refresh-prunes-subtree")
+{
+    ChatControlChecks.NativeFilesRefreshPrunesSubtree();
+    return 0;
+}
 if (only == "native-files-refresh-retains-expanded-rows")
 {
     ChatControlChecks.NativeFilesRefreshRetainsExpandedRows();
