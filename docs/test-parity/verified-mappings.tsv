@@ -907,7 +907,7 @@ d86303b8580e69c8	apps/web/src/components/files/AttachmentFilePreview.office.brow
 481f7c352408266d	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	445	gap_confirmed	-	无原生 Word 预览分页。
 869e3c4dedbbaa59	apps/web/src/components/files/AttachmentFilePreview.office.browser.test.tsx	481	gap_confirmed	-	无原生加密 Word 密码预览流程。
 b20cf1fac2b84b67	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	282	verified	native-inspector-editor-find	原生文件编辑器内 Mod+F 聚焦当前文件自己的输入框；面板重新获焦回到同一编辑器，保留搜索词，继续输入只改当前草稿，不打开文件树或会话搜索。
-2603a9055ec273f0	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	331	partial_verified	native-inspector-reload-undo	Linux 原生编辑器在同一已挂载的编辑视图显式从磁盘重载，旧撤销记录不会作用于新内容；重载后新改动仍可撤销。未覆盖 T3 自动/浏览器刷新语义。
+2603a9055ec273f0	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	331	verified	native-inspector-external-reload-undo	Linux light/dark mounted clean editor automatically reloads same-inode bytes and resets undo, preserving dirty conflicts; Core verifies identity, replacement and symlink fences. No native atomic-rename or other-platform claim.
 48f6dd5904b1b66f	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	361	partial_verified	T3BrowserPreviewTextBoundaryTests	原生读取保持混合 CRLF/LF 字面数据，未执行浏览器在线重载。
 dd85d6f8905b8e19	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	386	verified	native-inspector-source-line-review	Linux 深浅主题：对已加载的本地源码从真实行号打开行批注。磁盘重载删除原行时撤下未发送批注，现存行打开独立的新编辑器，不写源码或影响差异批注。
 f9209d1166004a97	apps/web/src/components/files/FilePreviewPanel.browser.test.tsx	420	verified	native-inspector-source-viewport	通过原生 Files 文件树打开两个不同源码文件，各自保持真实滚动位置；同工作区视图重建后恢复，显式行定位优先。

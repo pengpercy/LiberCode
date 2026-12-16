@@ -2660,6 +2660,11 @@ if (only == "native-markdown-task-save")
     ChatControlChecks.NativeMarkdownTaskSave();
     return 0;
 }
+if (only == "native-inspector-external-reload-undo")
+{
+    ChatControlChecks.NativeInspectorExternalReloadUndo();
+    return 0;
+}
 if (only == "native-inspector-reload-undo")
 {
     ChatControlChecks.NativeInspectorReloadUndo();

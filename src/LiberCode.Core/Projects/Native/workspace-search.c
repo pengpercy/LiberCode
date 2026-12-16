@@ -11,6 +11,8 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
+#include <sys/sysmacros.h>
+#include <inttypes.h>
 #include <unistd.h>
 
 enum { LIMIT=65536, MAX_PATH_BYTES=4095, MAX_COMPONENT_BYTES=255 };
@@ -61,7 +63,7 @@ static int equal(const struct statx *a,const struct statx *b) {
            a->stx_ctime.tv_sec==b->stx_ctime.tv_sec &&
            a->stx_ctime.tv_nsec==b->stx_ctime.tv_nsec;
 }
-/* CLI: --read ROOT REL (raw), --scan ROOT.
+/* CLI: --read ROOT REL (raw), --read-identity ROOT REL DEV:INO, --scan ROOT.
  * Scan is repeated uint32 LE path-length, uint32 LE body-length, then UTF8
  * root-relative path bytes and raw body bytes. Terminal record: 0,status (0
  * traversal complete; 1 budget/I/O/race made it incomplete). Exit 0 only if a
@@ -191,7 +193,8 @@ int main(int argc,char **argv) {
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];
     int scan=argc==3 && !strcmp(argv[1],"--scan");
-    int read=argc==4 && !strcmp(argv[1],"--read");
+    int owned=argc==5 && !strcmp(argv[1],"--read-identity");
+    int read=owned || (argc==4 && !strcmp(argv[1],"--read"));
     if ((!scan && !read) || argv[2][0]!='/' || !argv[2][1] ||
         strlen(argv[2])>MAX_PATH_BYTES || !utf8((const unsigned char *)argv[2]) ||
         (read && (!argv[3][0] || argv[3][0]=='/' || strlen(argv[3])>MAX_PATH_BYTES ||
@@ -209,7 +212,14 @@ int main(int argc,char **argv) {
     } else {
         struct statx st; size_t used;
         int fd=read_probe(anchor,argv[3],state.mount);
-        if (fd<0 || !regular(fd,&st) || !snapshot(&state,fd,&st,&used)) return 4;
+        if (fd<0 || !regular(fd,&st)) return 4;
+        if (owned) {
+            char identity[64];
+            int length=snprintf(identity,sizeof identity,"%ju:%ju",
+                (uintmax_t)makedev(st.stx_dev_major,st.stx_dev_minor),(uintmax_t)st.stx_ino);
+            if (length<=0 || (size_t)length>=sizeof identity || strcmp(identity,argv[4])) return 4;
+        }
+        if (!snapshot(&state,fd,&st,&used)) return 4;
         close(fd);
         if (fwrite(state.bytes,1,used,stdout)!=used || fflush(stdout)<0) return 5;
     }

@@ -203,6 +203,7 @@ public sealed partial class MainWindowViewModel
     partial void OnIsRightPanelOpenChanged(bool value)
     {
         ++_fileTreeRevealViewEpoch;
+        RefreshInspectorExternalTextWatch();
         if (!value)
         {
             _keyboardPullRequestListOwner = null;
@@ -230,6 +231,7 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRightPanelTabChanged(string value)
     {
         ++_fileTreeRevealViewEpoch;
+        RefreshInspectorExternalTextWatch();
         if (value != "PR") _keyboardPullRequestListOwner = null;
         if (value != "Diff") SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();
