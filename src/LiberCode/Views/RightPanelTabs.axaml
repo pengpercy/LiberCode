@@ -254,19 +254,31 @@
                                 <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="13" Height="13" />
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedRight">
-                                        <ScrollViewer Width="270" MaxHeight="260" VerticalScrollBarVisibility="Auto"
-                                                      x:DataType="vm:MainWindowViewModel">
+                                        <StackPanel Width="270" x:DataType="vm:MainWindowViewModel">
+                                        <CheckBox x:Name="DiffFolderCollapseMode" IsChecked="{Binding DiffFolderCollapseMode, Mode=TwoWay}"
+                                                  Content="{local:UiString '允许折叠文件夹'}" />
+                                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
                                             <ItemsControl ItemsSource="{Binding DiffJumpRows}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:DiffJumpRow">
                                                         <Grid Name="DiffJumpRow" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
                                                               MinHeight="26" Margin="{Binding Indent}" AutomationProperties.Name="{Binding Node.Path}">
-                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding IsDirectory}"
+                                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding ShowStaticDirectory}"
                                                                   ToolTip.Tip="{Binding Node.Path}">
                                                                 <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12" Height="12" VerticalAlignment="Center" />
                                                                 <TextBlock Grid.Column="1" Text="{Binding Node.Name}" FontWeight="SemiBold"
                                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                             </Grid>
+                                                            <ToggleButton x:Name="ToggleDiffJumpDirectory" Classes="ghost row"
+                                                                          IsVisible="{Binding CanCollapse}" IsChecked="{Binding IsExpanded, Mode=OneWay}"
+                                                                          AutomationProperties.Name="{Binding Node.Path}" ToolTip.Tip="{Binding Node.Path}"
+                                                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                          Click="ToggleDiffJumpDirectoryClick">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                    <local:SymbolIcon Classes="icon" IconKey="FolderIcon" Width="12" Height="12" />
+                                                                    <TextBlock Text="{Binding Node.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                </StackPanel>
+                                                            </ToggleButton>
                                                             <ContentControl Content="{Binding File}" IsVisible="{Binding !IsDirectory}"
                                                                             HorizontalContentAlignment="Stretch">
                                                                 <ContentControl.ContentTemplate>
@@ -289,6 +301,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </ScrollViewer>
+                                        </StackPanel>
                                     </Flyout>
                                 </Button.Flyout>
                             </Button>

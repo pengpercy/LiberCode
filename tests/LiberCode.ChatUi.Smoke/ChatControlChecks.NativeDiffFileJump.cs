@@ -63,7 +63,7 @@ internal static partial class ChatControlChecks
             Require(jump?.Flyout is Flyout, "the actual Changes toolbar offers a jump to changed file menu");
             var flyout = (Flyout)jump!.Flyout!;
             flyout.ShowAt(jump);
-            var content = (ScrollViewer)flyout.Content!;
+            var content = (Control)flyout.Content!;
             Button? item = null;
             Wait(() => (item = content.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
                 ReferenceEquals(button.DataContext, chosen) && AutomationProperties.GetName(button) == requested)) is not null,
