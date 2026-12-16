@@ -672,7 +672,7 @@ e539bbc18896fd22	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	246
 fca731c76d6ad6e2	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2728	partial_verified	PendingBackgroundWork	原生后台唤醒独立，无上游通知锚点排序。
 f1c284047437caed	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	2794	partial_verified	ConversationPreview	同轮能显示原生工作树准备暂停，不分别保留工作树准备多阶段行。
 3f1f5463b20b2791	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3023	partial_verified	UsageLimit	原生提示保留在折叠外，不是上游通用错误历史与迟到工具矩阵。
-f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3256	gap_confirmed		无上游末尾失败、运行与已完成活动按此规则独立分组。
+f86fe84f41bfc1ec	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3256	verified	native-failed-trailing-command-disclosure	Linux light/dark native recorded timeline verifies nine stored status vectors, separate unresolved trailing commands, real disclosures and retained order after a newer turn.
 4dfd098c901cce38	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3548	partial_verified	MessagesTimeline.axaml	本机 parent-run 子任务独立显示，但不是该上游 app_owned 组修剪。
 d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3561	gap_confirmed		本机子任务逐条显示，无启动批次挂起归组。
 999c8a41ab0cd091	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	3570	gap_confirmed		本机略过空思考，没有上游 textOmitted 行。
