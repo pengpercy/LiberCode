@@ -1158,7 +1158,7 @@ cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test
 a4c4b964ce6f2d72	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	87	gap_confirmed	-	没有按目标环境保存基准和级别。
 d68c986153640528	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	225	gap_confirmed	-	没有下载后测试模型和筛选间保留测试录音。
 ab99585199915c36	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	396	gap_confirmed	-	没有按服务端级别载入中继模型。
-5def449b56187f19	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	515	gap_confirmed	-	没有保存用户词典术语和别名的对应入口。
+5def449b56187f19	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	515	verified	native-voice-dictionary-punctuation	Linux dual-theme native Chat voice dictionary preserves punctuation in the saved term and alias after SQLite reopen; offline dictation and Core alias behavior separately regression-tested.
 73ed05b6333003d1	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	540	gap_confirmed	-	原生使用系统默认设备，不按保存的顺序找可用麦克风。
 7f0745504bcbb849	apps/web/src/components/settings/customModelEditor.logic.test.ts	17	partial_verified	ChatControlChecks.NativeCustomModelLabel	本机自定义模型显示名按实例及精确 ID 保存、清空、重开后回显到设置与 picker；模型 ID、档位和默认值不变。未实现任意能力描述。
 7b2fd2419ae1c063	apps/web/src/components/settings/customModelSaves.logic.test.ts	37	gap_confirmed	-	原生保存整个实例，无网页模型异步队列、回执及配置回显对账。

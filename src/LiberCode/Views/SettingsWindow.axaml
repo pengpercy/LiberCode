@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:providers="using:LiberCode.Providers" xmlns:contracts="using:LiberCode.Contracts" xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:providers="using:LiberCode.Providers" xmlns:contracts="using:LiberCode.Contracts" xmlns:composer="using:LiberCode.Core.Composer"
+        xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LiberCode.Views.SettingsWindow" x:DataType="vm:SettingsViewModel"
         x:Name="SettingsRoot" Title="{local:UiString '设置'}" Width="880" Height="690" MinWidth="700" MinHeight="480" WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="46"
@@ -566,6 +567,45 @@
                                                    AutomationProperties.LiveSetting="Polite" />
                                     </StackPanel>
                                 </Border>
+                                <Panel IsVisible="{Binding IsChatSection}">
+                                    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
+                                            DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                            x:DataType="vm:SettingsViewModel" IsVisible="{Binding HasVoiceVocabularySettings}">
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Text="{local:UiString '本机语音词典'}" FontWeight="SemiBold" />
+                                            <TextBox Name="VoiceDictionaryTermInput" MaxLength="100" KeyDown="CommitVoiceDictionaryTerm"
+                                                     PlaceholderText="{local:UiString '添加词语或短语'}"
+                                                     AutomationProperties.Name="{local:UiString '添加词语或短语'}" />
+                                            <ItemsControl ItemsSource="{Binding VoiceVocabularyRows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="composer:LocalDictationWord">
+                                                        <StackPanel Spacing="3">
+                                                            <TextBlock Text="{Binding Term}" TextWrapping="Wrap" />
+                                                            <ItemsControl ItemsSource="{Binding Aliases}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <TextBlock Name="VoiceDictionarySavedAlias" Text="{ReflectionBinding}" TextWrapping="Wrap" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
+                                                                <Button Name="VoiceDictionaryAddAlias" Classes="ghost" Click="BeginVoiceDictionaryAlias"
+                                                                        Content="{local:UiString '添加别名'}" AutomationProperties.HelpText="{Binding Term}" />
+                                                                <Button Grid.Column="1" Name="VoiceDictionaryRemoveTerm" Classes="ghost" Click="RemoveVoiceDictionaryWord"
+                                                                        Content="{local:UiString '移除词语'}" AutomationProperties.HelpText="{Binding Term}" />
+                                                                <TextBox Grid.Column="2" Name="VoiceDictionaryAliasInput" IsVisible="False"
+                                                                         MaxLength="100" KeyDown="CommitVoiceDictionaryAlias"
+                                                                         PlaceholderText="{local:UiString '添加别名'}" AutomationProperties.Name="{Binding Term}" />
+                                                            </Grid>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                                       Text="{Binding VoiceVocabularyFeedback}" />
+                                        </StackPanel>
+                                    </Border>
+                                </Panel>
                                 <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding !IsProviderSection}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">
                                         <StackPanel Spacing="6" Margin="0,0,0,15">

@@ -2444,3 +2444,11 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 包含仅路径匹配的文件	Include files matched only by path
 忙碌时的替代发送	Alternate send during a run
 后台发送	Send in background
+本机语音词典	Local voice dictionary
+添加词语或短语	Add a word or phrase to the dictionary
+添加别名	Add an alias
+移除词语	Remove word
+请输入未使用的有效词语或别名。	Enter a valid, unused word or alias.
+语音词典已更改，请重试。	The voice dictionary changed. Try again.
+无法保存语音词典。	Could not save the voice dictionary.
+无法读取语音词典。	Could not read the voice dictionary.

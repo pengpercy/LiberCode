@@ -229,6 +229,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 OnPropertyChanged(nameof(SearchShortcut));
                 OnPropertyChanged(nameof(CommandPaletteShortcutHint));
             };
+            Settings.BindVoiceVocabulary(
+                () => sqlite.ReadSetting(LiberCode.Core.Composer.LocalDictationVocabulary.SettingKey),
+                sqlite.TryWriteVoiceVocabulary);
             Settings.BindComposerPreferences(ComposerPreferences.Read(sqlite.ReadSetting),
                 preferences => sqlite.WriteSettings(preferences.StorageEntries()));
             var preferences = Settings.CurrentPages
