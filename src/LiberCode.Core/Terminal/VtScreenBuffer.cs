@@ -92,6 +92,15 @@ public sealed class VtScreenBuffer
     private uint _currentBg;
     private TerminalCellFlags _currentFlags;
 
+    // The mounted UI supplies its exact background paint color. The
+    // unmounted buffer starts with the desktop's reference light color.
+    private (byte Red, byte Green, byte Blue) _reportedBackground = (0xfc, 0xfc, 0xfc);
+
+    public void SetReportedBackground(byte red, byte green, byte blue)
+    {
+        lock (_sync) _reportedBackground = (red, green, blue);
+    }
+
     private ParseState _state = ParseState.Ground;
     private readonly StringBuilder _csiBuf = new(32);
     private readonly StringBuilder _oscBuf = new(128);
@@ -380,7 +389,7 @@ public sealed class VtScreenBuffer
             case ParseState.OscString:
                 if (ch is '\a' or '\u009C')
                 {
-                    ExecuteOsc(ref newTitle);
+                    ExecuteOsc(ref newTitle, ref responses);
                     _state = ParseState.Ground;
                 }
                 else if (ch == '\x1B') _state = ParseState.OscEscape;
@@ -389,7 +398,7 @@ public sealed class VtScreenBuffer
             case ParseState.OscEscape:
                 if (ch == '\\')
                 {
-                    ExecuteOsc(ref newTitle);
+                    ExecuteOsc(ref newTitle, ref responses);
                     _state = ParseState.Ground;
                 }
                 else
@@ -563,9 +572,19 @@ public sealed class VtScreenBuffer
         }
     }
 
-    private void ExecuteOsc(ref string? newTitle)
+    private void ExecuteOsc(ref string? newTitle, ref List<byte[]>? responses)
     {
         var raw = _oscBuf.ToString();
+        if (raw == "11;?")
+        {
+            // OSC 11 setters remain unsupported. This exact read-only query
+            // reports the theme, never the current SGR or screen-cell color.
+            var (red, green, blue) = _reportedBackground;
+            responses ??= [];
+            responses.Add(Encoding.ASCII.GetBytes(FormattableString.Invariant(
+                $"\x1B]11;rgb:{red * 257:x4}/{green * 257:x4}/{blue * 257:x4}\x1B\\")));
+            return;
+        }
         var sep = raw.IndexOf(';');
         if (sep <= 0) return;
         var code = raw[..sep];

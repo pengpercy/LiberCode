@@ -263,7 +263,27 @@ public sealed partial class TerminalCanvas : Control
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void OnThemeChanged(object? sender, EventArgs e) => InvalidateVisual();
+    internal static Color SurfaceBackgroundFor(ThemeVariant? theme) => theme == ThemeVariant.Dark
+        ? Color.FromRgb(23, 23, 25)
+        : Color.FromRgb(252, 252, 252);
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        SyncReportedBackground();
+        InvalidateVisual();
+    }
+
+    private Color? _reportedSurfaceBackground;
+
+    private void SyncReportedBackground()
+    {
+        var color = SurfaceBackgroundFor(ActualThemeVariant);
+        if (_reportedSurfaceBackground == color || _boundSession is not { } terminal ||
+            !ReferenceEquals(terminal, Session) || !IsEffectivelyVisible ||
+            TopLevel.GetTopLevel(this) is null) return;
+        terminal.ScreenBuffer.SetReportedBackground(color.R, color.G, color.B);
+        _reportedSurfaceBackground = color;
+    }
 
     private void RebindSession()
     {
@@ -275,6 +295,7 @@ public sealed partial class TerminalCanvas : Control
         if (_boundSession is not null)
         {
             _boundSession.ScreenBuffer.Changed += OnScreenChanged;
+            SyncReportedBackground();
             SyncViewportSize();
         }
         InvalidateVisual();
@@ -292,6 +313,7 @@ public sealed partial class TerminalCanvas : Control
 
     private void DetachSession()
     {
+        _reportedSurfaceBackground = null;
         StopCursorBlink();
         if (_cursorTimer is not null) _cursorTimer.Tick -= BlinkCursor;
         _cursorTimer = null;
@@ -382,12 +404,15 @@ public sealed partial class TerminalCanvas : Control
     {
         base.Render(context);
         var isDark = ActualThemeVariant == ThemeVariant.Dark;
-        var bgBrush = isDark ? SolidColorBrush.Parse("#171719") : SolidColorBrush.Parse("#FCFCFC");
+        var bgBrush = new SolidColorBrush(SurfaceBackgroundFor(ActualThemeVariant));
         var defaultFg = isDark ? Color.Parse("#E4E4E7") : Color.Parse("#18181B");
         var selectionColor = isDark ? Color.FromArgb(95, 56, 189, 248) : Color.FromArgb(51, 37, 63, 99);
         var cursorColor = isDark ? Color.FromArgb(200, 228, 228, 231) : Color.Parse("#26384E");
 
         context.FillRectangle(bgBrush, new Rect(Bounds.Size));
+        // An ancestor can reveal this canvas without changing its own
+        // visibility property. Reconfirm only if the painted color changed.
+        SyncReportedBackground();
         if (_boundSession is null) return;
 
         var snap = _boundSession.ScreenBuffer.GetAlignedDragSnapshot(_scrollOffset, _dragStartRow, _dragEndRow,

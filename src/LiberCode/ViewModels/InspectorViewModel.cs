@@ -92,6 +92,15 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         _output = _transcript.ReadForPublication();
 
         if (projectLifecycle) return;
+
+        // A local PTY can ask for its background before the canvas is bound.
+        // Seed the buffer from the app palette on its UI thread; the attached
+        // canvas then supplies its actual paint color, including host overrides.
+        if (Dispatcher.UIThread.CheckAccess() && Avalonia.Application.Current is { } app)
+        {
+            var color = LiberCode.Controls.TerminalCanvas.SurfaceBackgroundFor(app.ActualThemeVariant);
+            ScreenBuffer.SetReportedBackground(color.R, color.G, color.B);
+        }
         if (string.IsNullOrWhiteSpace(workingDirectory))
         {
             if (!string.IsNullOrWhiteSpace(initialOutput))

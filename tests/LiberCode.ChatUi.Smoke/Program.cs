@@ -1238,6 +1238,11 @@ if (only == "native-terminal-wrapped-web-link")
     ChatControlChecks.NativeTerminalWrappedWebLink();
     return 0;
 }
+if (only == "native-terminal-background-query")
+{
+    ChatControlChecks.NativeTerminalBackgroundQuery();
+    return 0;
+}
 if (only == "native-terminal-emphasis-web-link")
 {
     ChatControlChecks.NativeTerminalEmphasisWebLink();

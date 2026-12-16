@@ -5440,7 +5440,7 @@ b284aa996c2a3bd3	apps/server/src/terminal/OutputProtocol.test.ts	525	gap_confirm
 695b5ac954a1ec78	apps/server/src/orchestration-v2/runOutput.test.ts	10	gap_confirmed	-	No T3 closed/open result extra-key projection.
 42bbffa0adfa552a	apps/mobile/src/features/terminal/terminalOutputWriter.test.ts	23	partial_verified	-	Native bounded screen always rendered, not mobile output splice/new writer replay.
 dd8668182f8594a8	apps/mobile/src/features/terminal/useTerminalSurfaceBuffer.test.ts	61	partial_verified	-	Native screen binding resets selection/scroll, not cached mobile target.
-c4dcb1058da192d0	apps/web/src/terminal/ghostty/core.test.ts	347	gap_confirmed	-	No OSC 11 background query.
+c4dcb1058da192d0	apps/web/src/terminal/ghostty/core.test.ts	347	verified	native-terminal-background-query; TerminalBackgroundQueryTests	Linux mounted ordinary terminal replies once through its owning PTY to exact OSC 11 with the actual theme background across BEL/ST. Core covers explicit RGB conversion and unchanged terminal cells/title/course of other supported responses.
 44e1ef700f9cc464	apps/web/src/terminal/ghostty/renderer.browser.test.ts	52	verified	native-terminal-cursor-blink	Linux Headless：聚焦空白终端的竖条和方块光标在 1.25/2.2 倍缩放下由真实计时器切相，同一保留位图熄灭时非背景像素归零并可复亮。仅原生像素行为，非 Ghostty 脏行实现、实体屏或真实 PTY。
 ded85e9857371031	packages/provider-acp/src/server/clientTerminals.test.ts	130	partial_verified	-	Native bounded typed ACP text, not per-instance byte cap/terminal-ID substitution.
 01ee71b68c0b5df3	packages/provider-acp/src/server/clientTerminals.test.ts	322	partial_verified	-	Native bounded typed ACP text, not per-instance byte cap/terminal-ID substitution.
