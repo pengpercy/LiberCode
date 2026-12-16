@@ -21,6 +21,17 @@ public partial class Composer : UserControl
     private bool _focusEffortOnOpen;
     private Key? _heldComposerActionKey;
 
+    internal void FocusCitationCommentEditor(MainWindowViewModel owner)
+    {
+        var visit = _draftUndoScopeRevision;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (visit == _draftUndoScopeRevision && ReferenceEquals(DataContext, owner) && owner.IsCitationCommentOpen &&
+                CitationCommentInput.IsEffectivelyVisible && CitationCommentInput.IsEffectivelyEnabled)
+                CitationCommentInput.Focus();
+        }, DispatcherPriority.Loaded);
+    }
+
     public Composer()
     {
         InitializeComponent();

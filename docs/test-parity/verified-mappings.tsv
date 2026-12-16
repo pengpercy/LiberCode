@@ -571,7 +571,7 @@ a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	7
 1fdf8403fe3a58f2	apps/web/src/components/backgroundThreadAnnouncement.test.ts	52	gap_confirmed	-	当前的无障碍活动区不监听后台会话。
 17eee9c66f89a996	apps/web/src/components/backgroundThreadAnnouncement.test.ts	72	gap_confirmed	-	原生没有按后台运行去重的播报。
 28b4de1619af2399	apps/web/src/components/backgroundThreadAnnouncement.test.ts	86	gap_confirmed	-	没有首次观察、重连和离开抑制逻辑。
-3b59df39cc2abe38	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	169	gap_confirmed	-	原生回复引用不是可编辑的独立引用批注；缺少来源临时不可见时的批注草稿。
+3b59df39cc2abe38	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	169	verified	native-citation-comment-unmount; ComposerDraftDeferredWriteTests.ExactBodyReplacementPreservesReplyAndRawAttachmentAndRejectsPeer	Linux mounted assistant quote comment is retained unsaved through actual same-owner source row unmount, then explicitly saved exactly once in the current SQLite draft without dispatch. The exact existing draft CAS regression preserves reply/attachment and rejects a peer write.
 b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	186	gap_confirmed	-	原生没有该批注编辑器与独立保存快捷键。
 0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
 e99b71a5316a70ad	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	104	partial_verified	RuntimeIndicators; CommandSyntax	原生有单行省略及独立输出展开，但无宽度相关详情按钮或等待任务弹窗。

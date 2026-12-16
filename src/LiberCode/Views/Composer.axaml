@@ -437,6 +437,22 @@
                         </Button>
                     </Grid>
                 </Border>
+                <Border x:Name="CitationCommentPanel" IsVisible="{Binding IsCitationCommentOpen}" Margin="14,8,14,0"
+                        Padding="8" CornerRadius="6" Background="{DynamicResource SubtleSurfaceBrush}">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="{Binding CitationCommentQuote}" Classes="muted" TextWrapping="Wrap"
+                                   MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        <TextBox x:Name="CitationCommentInput" Classes="compact" MinHeight="46" MaxHeight="110" MaxLength="2000"
+                                 AcceptsReturn="True" TextWrapping="Wrap" Text="{Binding CitationCommentText, Mode=TwoWay}"
+                                 PlaceholderText="{local:UiString '批注所选文字'}" AutomationProperties.Name="{local:UiString '批注所选文字'}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5">
+                            <Button x:Name="CancelCitationCommentButton" Classes="ghost" Command="{Binding CancelCitationCommentCommand}"
+                                    Content="{local:UiString '取消'}" />
+                            <Button x:Name="SaveCitationCommentButton" Classes="soft" Command="{Binding SaveCitationCommentCommand}"
+                                    Content="{local:UiString '保存'}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
                 <StackPanel Margin="7,11,8,8" Spacing="4">
                     <ScrollViewer MaxHeight="162" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Attachments}">

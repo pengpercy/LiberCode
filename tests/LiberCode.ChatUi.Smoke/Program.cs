@@ -34,6 +34,11 @@ if (only == "native-hosted-thread")
     ChatControlChecks.NativeHostedThread();
     return 0;
 }
+if (only == "native-citation-comment-unmount")
+{
+    ChatControlChecks.NativeCitationCommentUnmount();
+    return 0;
+}
 if (only == "native-assistant-quote")
 {
     ChatControlChecks.NativeAssistantQuote();

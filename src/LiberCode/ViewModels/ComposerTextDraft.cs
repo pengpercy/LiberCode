@@ -292,6 +292,7 @@ public sealed partial class MainWindowViewModel
         // An async attachment check for an earlier visit must not send even
         // after a switch away and back to an identical, restored draft.
         InvalidateComposerVoice();
+        CancelCitationComment();
         _composerDraftVisit++;
         RefreshProjectContentSearchScope();
         ResetVisibleContents(clearQuery: true);

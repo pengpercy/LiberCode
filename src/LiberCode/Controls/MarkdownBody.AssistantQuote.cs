@@ -17,7 +17,7 @@ public sealed partial class MarkdownBody
         var request = ++_quoteRequest;
         if (IsStreamingReply || InertAttachment || Parent is not Border { Name: "SearchAssistantMessage" } frame ||
             Turn is not { } turn || this.FindAncestorOfType<MessagesTimeline>() is not { DataContext: MainWindowViewModel vm } timeline ||
-            vm.LoadedQuoteThread(turn) is not { } thread || TopLevel.GetTopLevel(block) is not { Clipboard: { } clipboard } root ||
+            vm.LoadedQuoteThread(turn) is not { } thread || TopLevel.GetTopLevel(block) is not { } root ||
             SourceText is not { Length: <= AssistantTextSelector.BlockLimit } source) return null;
         var record = turn.Record;
         if (!Current() || SelectionText(block) is not { } text) return null;
@@ -35,16 +35,34 @@ public sealed partial class MarkdownBody
         var last = Math.Max(block.SelectionStart, block.SelectionEnd);
         var selected = AssistantTextSelector.Capture(text, first, last);
         var citation = selected is null ? null : new AssistantQuoteLink("local", threadId, turnId, selected);
+        var clipboard = root.Clipboard;
+        var canCite = selected is { Text.Length: <= 8000 } && citation?.LocateLocal(threadId, turnId, text) == (first, last);
         var copy = new MenuItem
         {
             Name = "CopyAssistantQuote", Header = UiText.T("复制引用（含会话和消息 ID 及前后文）"),
-            IsEnabled = selected is { Text.Length: <= 8000 } && citation?.LocateLocal(threadId, turnId, text) == (first, last)
+            IsEnabled = clipboard is not null && canCite
         };
-        var locate = new MenuItem { Name = "LocateAssistantQuote", Header = UiText.T("在本条回复中定位剪贴板引用") };
+        var locate = new MenuItem
+        {
+            Name = "LocateAssistantQuote", Header = UiText.T("在本条回复中定位剪贴板引用"), IsEnabled = clipboard is not null
+        };
+        var comment = new MenuItem
+        {
+            Name = "CommentOnAssistantQuote", Header = UiText.T("批注所选文字"), IsEnabled = canCite
+        };
+        comment.Click += (_, _) =>
+        {
+            if (!menu.IsOpen || !comment.IsEnabled || !Current() || SelectionText(block) != text ||
+                Math.Min(block.SelectionStart, block.SelectionEnd) != first ||
+                Math.Max(block.SelectionStart, block.SelectionEnd) != last || citation is null) return;
+            menu.Close();
+            if (!Current() || !vm.TryOpenCitationComment(turn, citation, text)) return;
+            if (root is MainWindow window) window.FindControl<Composer>("ChatComposer")?.FocusCitationCommentEditor(vm);
+        };
 
         copy.Click += async (_, _) =>
         {
-            if (!menu.IsOpen || !copy.IsEnabled || !Current() || SelectionText(block) != text ||
+            if (clipboard is null || !menu.IsOpen || !copy.IsEnabled || !Current() || SelectionText(block) != text ||
                 Math.Min(block.SelectionStart, block.SelectionEnd) != first ||
                 Math.Max(block.SelectionStart, block.SelectionEnd) != last || citation?.Serialize() is not { } marker) return;
             menu.Close();
@@ -56,7 +74,7 @@ public sealed partial class MarkdownBody
         {
             // Clipboard contents never activate a link. Only this explicit menu
             // action can read one marker and select literal text in this same block.
-            if (!menu.IsOpen || !Current()) return;
+            if (clipboard is null || !menu.IsOpen || !Current()) return;
             menu.Close();
             if (!Current() || !block.IsFocused) return;
             var before = (block.SelectionStart, block.SelectionEnd);
@@ -81,6 +99,6 @@ public sealed partial class MarkdownBody
             block.SelectionEnd = range.End;
             block.BringIntoView(block.TextLayout.HitTestTextPosition(range.Start));
         };
-        return [new Separator(), copy, locate];
+        return [new Separator(), copy, locate, comment];
     }
 }
