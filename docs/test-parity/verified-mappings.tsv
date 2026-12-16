@@ -1251,7 +1251,7 @@ f31b9481c12398dc	apps/web/src/components/ui/dialog.browser.test.tsx	9	partial_ve
 56ff13ce4d837028	apps/web/src/components/ui/sidebar.browser.test.tsx	9	partial_verified	native-sidebar-remount	原生同一工作区内存可恢复状态，无重建 ViewModel 或浏览器持久化契约。
 09a1d56c604f7c20	apps/web/src/components/ui/toast.browser.test.tsx	8	partial_verified	native-composer-inline-feedback	挂载前设置的原生输入框提示会保留；不是主体全局 Toast 队列。
 a9c2a2bb776be4f1	apps/web/src/components/ui/toast.browser.test.tsx	16	partial_verified	native-composer-inline-feedback	本机提示展示完整长文本；无网页行数限制选项或多条同时展示。
-841cbffcdc2e5ce1	apps/web/src/components/ui/tooltip.browser.test.tsx	27	gap_confirmed	-	原生文件提示的路径为不可选择文本；独立复制菜单不是提示内三击全选。
+841cbffcdc2e5ce1	apps/web/src/components/ui/tooltip.browser.test.tsx	27	verified	native-files-path-tooltip-selection	Linux mounted existing Files search path hint stays open when the pointer enters, triple click selects and copies the exact full literal path, and pointer exit dismisses without file access, navigation, or draft mutation.
 412fa1bc03440ffb	apps/web/src/components/ui/tooltip.browser.test.tsx	50	gap_confirmed	-	原生控件提示不区分鼠标与键盘滚动，也没有共享 ScrollDismissArea。
 69e2e21203395586	apps/web/src/components/ui/tooltip.browser.test.tsx	90	partial_verified	WorkspaceSidebar.axaml.cs; ThreadHoverCard.cs	原生已有父级会话悬停卡和嵌套动作提示；不具备网页共享提供器所有权或跳过退出的事件验证。
 ef7ad80f78ef9342	apps/web/src/components/workflows/WorkflowDefinitionEditor.logic.test.ts	6	verified	native-workflow-conflict	两真实原生窗口间的定义变更：干净编辑器跟随，脏稿留存并阻止覆盖，自己的保存不报冲突。真实 SQLite 原子比较拒绝旧写入；不执行工作流。

@@ -62,6 +62,7 @@ public partial class RightPanelTabs : UserControl
         WireDiffBodyPresentation();
         WireInspectorSourceViewport();
         WireReadOnlyMarkdown();
+        WireFileTreePathHints();
         FileTreeSearchField.LostFocus += (_, _) => _fileTreeSearchEscapeHeld = false;
         FileTreeSearchField.AddHandler(KeyUpEvent, (_, args) =>
         {
@@ -70,6 +71,7 @@ public partial class RightPanelTabs : UserControl
         AttachedToVisualTree += (_, _) => _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
         DetachedFromVisualTree += (_, _) =>
         {
+            CloseFileTreePathHint();
             _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: false);
             ClearGitLabDescription();
             CloseSideModelFlyout();
@@ -77,6 +79,7 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            CloseFileTreePathHint();
             CloseSideModelFlyout();
             ClearGitLabDescription();
             CancelInspectorTerminalFocus();
@@ -218,6 +221,12 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (_fileTreePathHint is not null && args.PropertyName is
+            (nameof(MainWindowViewModel.FileTreeSearchQuery) or nameof(MainWindowViewModel.IsFileContentSearchMode) or
+             nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
+             nameof(MainWindowViewModel.IsFileTreeVisible) or nameof(MainWindowViewModel.ActiveThread) or
+             nameof(MainWindowViewModel.DraftProject) or nameof(MainWindowViewModel.IsSettingsOpen) or
+             nameof(MainWindowViewModel.IsOverlayOpen) or nameof(MainWindowViewModel.IsModelPickerOpen))) CloseFileTreePathHint();
         // A Changes → Files → Changes transition can finish before the queued
         // pass runs. Re-entering the same scope still needs a new observed layout.
         if (_diffBodyPass is not null && args.PropertyName is

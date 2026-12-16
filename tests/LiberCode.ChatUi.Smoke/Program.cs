@@ -968,6 +968,11 @@ if (only == "plan-anchor-budget")
     ChatControlChecks.PlanAnchorBudget();
     return 0;
 }
+if (only == "native-files-path-tooltip-selection")
+{
+    ChatControlChecks.NativeFilesPathTooltipSelection();
+    return 0;
+}
 if (only == "native-fuzzy-file-name-highlights")
 {
     ChatControlChecks.NativeFuzzyFileNameHighlights();

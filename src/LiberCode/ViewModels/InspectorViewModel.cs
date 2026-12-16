@@ -566,6 +566,9 @@ public sealed partial class MainWindowViewModel
     private string _inspectorWorkspaceStatus = "";
 
     internal string InspectorViewportCheckout => InspectorWorkingDirectory;
+    internal bool CanShowLocalFileTreePathHint => !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false };
+
     internal string? InspectorSourceViewportProjectId => CurrentProject is { IsRemote: false } project ? project.Id : null;
     internal bool InspectorSourceViewportReady { get; private set; }
     // Keep only the bounded, fully decoded snapshot. Numbered presentation

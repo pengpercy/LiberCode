@@ -717,7 +717,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsFileContentSearchMode}">
+                    <ScrollViewer x:Name="FileTreePathHintScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsFileContentSearchMode}">
                         <ItemsControl x:Name="InspectorFileTreeRows" ItemsSource="{Binding VisibleFileTreeNodes}" Margin="0,4,0,12">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
@@ -1768,6 +1768,14 @@
                     </Border>
                 </StackPanel>
             </Grid>
+            <Popup x:Name="FileTreePathHintPopup" ShouldUseOverlayLayer="True" Placement="BottomEdgeAlignedLeft"
+                   VerticalOffset="2" IsLightDismissEnabled="False">
+                <Border x:Name="FileTreePathHintBody" Padding="8,6" CornerRadius="6" Background="{DynamicResource SurfaceCardBrush}"
+                        BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" MaxWidth="450">
+                    <SelectableTextBlock x:Name="FileTreeSelectablePath" Focusable="True" IsTabStop="False"
+                                         TextWrapping="Wrap" FontSize="12" />
+                </Border>
+            </Popup>
         </Grid>
     </Border>
 </UserControl>

@@ -34,15 +34,19 @@ public partial class RightPanelTabs
         row.PointerReleased += (_, _) => { if (_fileMentionPress?.Button == row) _fileMentionPress = null; };
         row.PointerCaptureLost += (_, _) => { if (_fileMentionPress?.Button == row) _fileMentionPress = null; };
         row.PointerMoved += StartFileMentionDrag;
+        WireFileTreePathHintRow(row);
     }
 
-    private static void FileTreeSearchLabelChanged(object? sender, EventArgs args)
+    private void FileTreeSearchLabelChanged(object? sender, EventArgs args)
     {
         if (sender is not Button row) return;
+        if (ReferenceEquals(_fileTreePathHint?.Row, row)) CloseFileTreePathHint();
         ToolTip.SetTip(row, row.DataContext is FileTreeNode { IsNameSearchResult: true } node
             ? new LiberCode.Controls.FileTreeMatchText { Name = "FileTreeMatchPath", Value = node.SearchDisplayPath,
                 MatchIndices = node.PathMatchIndices, MaxWidth = 450, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
             : null);
+        ToolTip.SetServiceEnabled(row, row.DataContext is not FileTreeNode { IsNameSearchResult: true } ||
+            _workspace?.CanShowLocalFileTreePathHint != true);
     }
 
     private async void StartFileMentionDrag(object? sender, PointerEventArgs args)
