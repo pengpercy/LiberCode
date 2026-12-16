@@ -278,8 +278,10 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     internal TurnSteerMessage CaptureNativeFollowUpBoundary()
     {
+        _nativeAssistantProgress = null;
+        _pendingAssistantContinuation = null;
         if (_keyedReply.SealForUserInput())
-            SyncReplyProjection(null, true, rebuild: false);
+            SyncReplyProjection(null, true, rebuild: false, announce: false);
         var boundary = new TurnSteerMessage("", VisibleActivities.Count, _liveProgress.Count,
             DateTimeOffset.Now.ToString("O"), SessionOnly: true);
         if (_pendingFollowUp is { } pending)
@@ -724,22 +726,65 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private string? _lastAssistantUpdate;
     internal IReadOnlyList<TurnProgressMessage> ProgressMessages => IsLive ? _liveProgress : Record.WorkLog?.ProgressMessages ?? [];
     private KeyedReplyProjection _keyedReply = new();
+    internal IReadOnlyList<int> LiveAssistantProgressOrdinals => _keyedReply.ProgressOrdinals;
+    internal int StartedAssistantReplyCount => _keyedReply.StartedCount;
+    internal int? CurrentAssistantReplyOrdinal => _keyedReply.FinalOrdinal;
+    internal event Action<ChatTurnViewModel, bool>? LiveAssistantProgressChanged;
+    private sealed record NativeAssistantProgress(string TurnId, string ItemId, int Ordinal, bool Completed);
+    private NativeAssistantProgress? _nativeAssistantProgress;
+    private sealed record PendingAssistantContinuation(string TurnId, string NextItemId, int CompletedOrdinal);
+    private PendingAssistantContinuation? _pendingAssistantContinuation;
 
-    internal void AppendReply(string text, bool startsMessage = false)
+    internal void AppendOwnedAssistantReply(string text, bool startsMessage, string turnId, string itemId)
     {
+        var before = _keyedReply.FinalOrdinal;
+        var prior = _nativeAssistantProgress;
+        var pending = _pendingAssistantContinuation;
+        var continued = startsMessage && prior is { Completed: true } && prior.TurnId == turnId &&
+            prior.ItemId != itemId && prior.Ordinal == before ||
+            !startsMessage && pending is not null && pending.TurnId == turnId &&
+            pending.NextItemId == itemId && pending.CompletedOrdinal == before;
+        AppendReplyCore(text, startsMessage, announce: continued);
+        if (_keyedReply.FinalOrdinal is { } after &&
+            (after != before || prior is not null && prior.TurnId == turnId && prior.ItemId == itemId && prior.Ordinal == after))
+            _nativeAssistantProgress = new(turnId, itemId, after, false);
+        else if (continued && before is { } completed && string.IsNullOrWhiteSpace(text))
+        {
+            // Leading whitespace is not a new visible block yet. Keep the
+            // receipt only for the exact next item until it projects text.
+            _pendingAssistantContinuation = new(turnId, itemId, completed);
+        }
+    }
+
+    internal void CompleteOwnedAssistantReply(string turnId, string itemId)
+    {
+        if (_nativeAssistantProgress is { } prior && prior.TurnId == turnId && prior.ItemId == itemId &&
+            prior.Ordinal == _keyedReply.FinalOrdinal)
+            _nativeAssistantProgress = prior with { Completed = true };
+    }
+
+    internal void AppendReply(string text, bool startsMessage = false) =>
+        AppendReplyCore(text, startsMessage, announce: false);
+
+    private void AppendReplyCore(string text, bool startsMessage, bool announce)
+    {
+        _nativeAssistantProgress = null;
+        _pendingAssistantContinuation = null;
         var timestamp = DateTimeOffset.Now.ToString("O");
         if (_keyedReply.AppendUnkeyed(text, startsMessage, VisibleActivities.Count, timestamp, out var progressChanged))
-            SyncReplyProjection(timestamp, progressChanged);
+            SyncReplyProjection(timestamp, progressChanged, announce: announce);
     }
 
     internal void ApplyKeyedReply(string messageId, string text, bool replace)
     {
         var timestamp = DateTimeOffset.Now.ToString("O");
+        _nativeAssistantProgress = null;
+        _pendingAssistantContinuation = null;
         if (_keyedReply.Apply(messageId, text, replace, VisibleActivities.Count, timestamp, out var progressChanged))
-            SyncReplyProjection(timestamp, progressChanged);
+            SyncReplyProjection(timestamp, progressChanged, announce: false);
     }
 
-    private void SyncReplyProjection(string? timestamp, bool progressChanged, bool rebuild = true)
+    private void SyncReplyProjection(string? timestamp, bool progressChanged, bool rebuild = true, bool announce = false)
     {
         if (timestamp is not null) _lastAssistantUpdate = timestamp;
         StreamingText = _keyedReply.FinalText;
@@ -747,12 +792,22 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
         _liveProgress.Clear();
         _liveProgress.AddRange(_keyedReply.Progress);
         if (rebuild) RebuildWorkRows(_liveProgress);
+        LiveAssistantProgressChanged?.Invoke(this, announce);
     }
 
-    internal void SetLiveActivities(IReadOnlyList<TurnActivityItem> items)
+    internal void SetLiveActivities(IReadOnlyList<TurnActivityItem> items) =>
+        SetLiveActivitiesWithOwnedContinuation(items, null);
+
+    internal void SetLiveActivitiesWithOwnedContinuation(IReadOnlyList<TurnActivityItem> items, string? ownedAssistantContinuationTurn)
     {
+        var completed = _nativeAssistantProgress is { Completed: true } prior &&
+            prior.TurnId == ownedAssistantContinuationTurn && prior.Ordinal == _keyedReply.FinalOrdinal;
         if (items.Count > VisibleActivities.Count && _keyedReply.SealUnkeyedMessage())
-            SyncReplyProjection(null, true, rebuild: false);
+        {
+            _nativeAssistantProgress = null;
+            _pendingAssistantContinuation = null;
+            SyncReplyProjection(null, true, rebuild: false, announce: completed);
+        }
         _visibleActivities = ReconcileActivities(VisibleActivities, items, Record.ReferencedFiles);
         SetGeneratedImages(items);
         RebuildWorkRows(_liveProgress);

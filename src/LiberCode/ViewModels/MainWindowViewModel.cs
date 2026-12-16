@@ -14,6 +14,8 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel : ViewModelBase
 {
+    internal bool IsAssistantProgressHostOpen => !IsOrchestrationClosing;
+
     private readonly IOrchestrationEngine _engine;
     private SqliteOrchestrationEngine? PersistentEngine => IsStaticPreview ? null : _engine as SqliteOrchestrationEngine;
     private bool _syncingThread;
@@ -131,6 +133,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             return;
         }
         var projectOrderStore = PersistentEngine;
+        Settings.InitializeAssistantProgressAnnouncements(projectOrderStore?.ReadSetting(SettingsViewModel.AssistantProgressAnnouncementsKey),
+            projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.AssistantProgressAnnouncementsKey, value));
         Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
@@ -146,6 +150,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.InitializeGlobalProjectActions(ProjectConfiguration.Read(PersistentEngine?.ReadSetting(ProjectConfiguration.GlobalActionsKey)));
         Settings.GlobalProjectActionsChanged += configuration =>
             PersistentEngine?.WriteSetting(ProjectConfiguration.GlobalActionsKey, configuration.Serialize());
+        Settings.NewGlobalProjectActionSaved += (expected, configuration) =>
+        {
+            if (PersistentEngine?.TryWriteNewGlobalProjectAction(expected, configuration) == false)
+                throw new IOException(UiText.T("项目操作已在另一窗口变更或无法读取，请重新打开设置后重试。"));
+        };
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
@@ -159,6 +168,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.VerifyRemoteCheckout = VerifyRemoteCheckoutAsync;
         Settings.ProjectIconChanged += SaveProjectIcon;
         Settings.ProjectConfigurationChanged += SaveProjectConfiguration;
+        Settings.NewProjectActionSaved += (project, configuration, inheritedActionsBaseline) =>
+            SaveProjectConfigurationCore(project, configuration, addingAction: true, inheritedActionsBaseline);
         Settings.ProjectRemovalRequested += RemoveWorkspaceProjects;
         if (PersistentEngine is not null)
         {
@@ -198,6 +209,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
             Settings.BindDefaultPermission(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindInterfaceFont(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindTypography(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindUsageLimitRecoveryPreferences(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.UsageLimitRecoveryPreferencesChanged += () =>
             {

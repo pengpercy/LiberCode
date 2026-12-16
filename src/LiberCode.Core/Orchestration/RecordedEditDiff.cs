@@ -4,6 +4,16 @@ using LiberCode.Core.Preview;
 
 namespace LiberCode.Core.Orchestration;
 
+/// <summary>Only a mounted activity can display these incomplete fragments; they are not a checkout comparison.</summary>
+public sealed record RecordedTruncatedEditPreview(string? Patch, string? Before, string? After)
+{
+    public bool IsTruncated => true;
+    public int DisplayCharacters => (Patch?.Length ?? 0) + (Before?.Length ?? 0) + (After?.Length ?? 0);
+    public static RecordedTruncatedEditPreview? FromText(string workspace, string path, string? before,
+        string? after, bool addedFile = false) =>
+        RecordedEditDiff.FromTruncatedText(workspace, path, before, after, addedFile);
+}
+
 /// <summary>A display-only provider comparison, never a checkout patch or file capability.</summary>
 public sealed class RecordedEditDiff
 {
@@ -16,10 +26,15 @@ public sealed class RecordedEditDiff
     public bool IsWholeFile { get; private init; }
     public const int MaximumFileCharacters = 16 * 1024;
     private const int MaximumFileLines = 160;
+    private const string TransportSuffix = "\n… output truncated for transport";
 
-    public static bool CanDisplayWholeFile(string content)
+    public static bool CanDisplayWholeFile(string content) => SafeText(content, allowInteriorTransportText: false);
+
+    private static bool SafeText(string content, bool allowInteriorTransportText)
     {
-        if (content.Length > MaximumFileCharacters || Incomplete(content)) return false;
+        if (content.Length > MaximumFileCharacters || content.Contains('\0') ||
+            content.StartsWith(TimelineToolOutput.TruncationMarker, StringComparison.Ordinal) ||
+            !allowInteriorTransportText && Incomplete(content)) return false;
         var lines = content.Length == 0 || content.EndsWith('\n') ? 0 : 1;
         for (var i = 0; i < content.Length; i++)
         {
@@ -44,9 +59,12 @@ public sealed class RecordedEditDiff
 
     // Codex add/delete diff fields contain raw file text, even when that text
     // is itself a patch. Only the typed operation decides which side is absent.
-    public static RecordedEditDiff? FromWholeFile(string workspace, string path, string content, bool added)
+    public static RecordedEditDiff? FromWholeFile(string workspace, string path, string content, bool added) =>
+        CanDisplayWholeFile(content) && DisplayPath(workspace, path) is { } label
+            ? BuildWholeFilePatch(label, content, added) : null;
+
+    private static RecordedEditDiff BuildWholeFilePatch(string label, string content, bool added)
     {
-        if (!CanDisplayWholeFile(content) || DisplayPath(workspace, path) is not { } label) return null;
         var oldName = Quoted("a/" + label);
         var newName = Quoted("b/" + label);
         var patch = new StringBuilder().Append("diff --git ").Append(oldName).Append(' ').Append(newName)
@@ -67,6 +85,36 @@ public sealed class RecordedEditDiff
         }
         return new(patch.ToString(), added ? count : 0, added ? 0 : count) { IsWholeFile = true };
     }
+
+    public static bool CanDisplayTruncatedAdd(string content) =>
+        content.Length <= MaximumFileCharacters && StripTransportSuffix(content) is { Length: > 0 } prefix &&
+        SafeText(prefix, allowInteriorTransportText: true);
+
+    internal static RecordedTruncatedEditPreview? FromTruncatedText(string workspace, string path, string? before,
+        string? after, bool addedFile)
+    {
+        if (DisplayPath(workspace, path) is not { } label ||
+            before?.Length > MaximumFileCharacters || after?.Length > MaximumFileCharacters) return null;
+        var beforePrefix = StripTransportSuffix(before);
+        var afterPrefix = StripTransportSuffix(after);
+        if (beforePrefix is null && afterPrefix is null) return null;
+        var left = beforePrefix ?? before;
+        var right = afterPrefix ?? after;
+        if (left is not null && !SafeText(left, allowInteriorTransportText: true) ||
+            right is not null && !SafeText(right, allowInteriorTransportText: true)) return null;
+        if (addedFile)
+        {
+            // Only a typed addition can show a patch, and its preview is not
+            // a complete file, even if the visible prefix is a valid patch body.
+            return before is null && afterPrefix is { Length: > 0 }
+                ? new(BuildWholeFilePatch(label, afterPrefix, added: true).Patch, null, null) : null;
+        }
+        return new(null, left, right);
+    }
+
+    private static string? StripTransportSuffix(string? text) =>
+        text is not null && text.EndsWith(TransportSuffix, StringComparison.Ordinal)
+            ? text[..^TransportSuffix.Length] : null;
 
     private static string Quoted(string side)
     {

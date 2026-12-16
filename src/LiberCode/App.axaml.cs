@@ -16,6 +16,8 @@ namespace LiberCode;
 
 public partial class App : Application
 {
+    internal const string ProseTypographyResource = "WorkspaceProseFontSize";
+
     public Win32PlatformOptions? WindowsOptions { get; set; }
 
     private DesktopWebLinkActivation? _desktopWebLinks;
@@ -38,6 +40,7 @@ public partial class App : Application
         AppDiagnostics.AttachDispatcher();
         AppDiagnostics.Phase("avalonia-resources");
         AvaloniaXamlLoader.Load(this);
+        Resources[ProseTypographyResource] = 14d;
         if (!IsPreview)
         {
             _desktopWebLinks = new DesktopWebLinkActivation();

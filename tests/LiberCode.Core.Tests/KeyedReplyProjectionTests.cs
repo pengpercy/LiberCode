@@ -102,6 +102,56 @@ public class KeyedReplyProjectionTests
     }
 
     [Fact]
+    public void EqualVisibleRepliesHaveDistinctOrdinalsAndSteerKeepsTheOriginalOrdinal()
+    {
+        var model = new KeyedReplyProjection();
+        Assert.True(model.Apply("reply-a", "same", true, 0, "timestamp", out _));
+        Assert.True(model.Apply("reply-b", "same", true, 0, "timestamp", out var changed));
+        Assert.True(changed);
+        Assert.True(model.Apply("reply-c", "same", true, 0, "timestamp", out changed));
+        Assert.True(changed);
+
+        // The rows are identical on all visible fields, so text, time and tool position
+        // cannot be used as an identity for a reply that already appeared.
+        Assert.Equal(2, model.Progress.Count);
+        Assert.Equal(model.Progress[0], model.Progress[1]);
+        Assert.Equal("same", model.FinalText);
+        Assert.Equal(new[] { 0, 1 }, Ordinals());
+        Assert.Equal(2, Assert.IsType<int>(ReadOrdinalProperty("FinalOrdinal")));
+        Assert.Equal(3, Assert.IsType<int>(ReadOrdinalProperty("StartedCount")));
+
+        Assert.True(model.SealForUserInput());
+        Assert.Equal("", model.FinalText);
+        Assert.Null(ReadOrdinalProperty("FinalOrdinal"));
+        Assert.Equal(new[] { 0, 1, 2 }, Ordinals());
+        Assert.Equal(3, Assert.IsType<int>(ReadOrdinalProperty("StartedCount")));
+
+        Assert.True(model.Apply("reply-d", "same", true, 0, "timestamp", out changed));
+        Assert.False(changed);
+        Assert.Equal(new[] { 0, 1, 2 }, Ordinals());
+        Assert.Equal(3, Assert.IsType<int>(ReadOrdinalProperty("FinalOrdinal")));
+        Assert.Equal(4, Assert.IsType<int>(ReadOrdinalProperty("StartedCount")));
+
+        Assert.True(model.Apply("reply-b", "revised", true, 0, "later", out changed));
+        Assert.True(changed);
+        Assert.Equal("revised", model.Progress[1].Markdown);
+        Assert.Equal(new[] { 0, 1, 2 }, Ordinals());
+        Assert.Equal(3, Assert.IsType<int>(ReadOrdinalProperty("FinalOrdinal")));
+        Assert.Equal(4, Assert.IsType<int>(ReadOrdinalProperty("StartedCount")));
+
+        IReadOnlyList<int> Ordinals() =>
+            Assert.IsAssignableFrom<IReadOnlyList<int>>(ReadOrdinalProperty("ProgressOrdinals"));
+
+        object? ReadOrdinalProperty(string name)
+        {
+            // Keep the exact same test runnable on the prior product for old-red evidence.
+            var property = typeof(KeyedReplyProjection).GetProperty(name);
+            Assert.True(property is not null, $"reply projection must expose {name}");
+            return property!.GetValue(model);
+        }
+    }
+
+    [Fact]
     public void RefusesUnboundedInputBeforeReplacingExistingText()
     {
         var model = new KeyedReplyProjection();

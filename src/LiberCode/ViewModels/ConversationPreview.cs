@@ -960,6 +960,9 @@ public sealed partial class MainWindowViewModel
             await foreach (var evt in driver.ExecuteTurnAsync(request, token))
             {
                 var ownsRun = OwnsProviderRun(id, run);
+                var ownsAssistantProgressEvent = selection.Driver == ProviderDriverKind.Codex && preparedWorkspace.Host is null &&
+                    !request.IsDelegated && ownsRun && !token.IsCancellationRequested &&
+                    !providerClock.ProviderCompleted && nativeFollowUpOwner?.AwaitingReceipt != true;
                 if (ownsRun && explicitClaudeCompaction is { } compactTurn && evt.Kind == ProviderStreamEventKind.Completed &&
                     (evt.ClaudeCompaction is not { } receipt || receipt.NativeSessionId != compactTurn.Snapshot.NativeSessionId))
                     throw new InvalidOperationException(UiText.T("未收到 Claude 的本机压缩确认，草稿尚未发送。"));
@@ -1186,8 +1189,16 @@ public sealed partial class MainWindowViewModel
                             model.ObserveLiveProviderOutput("正在回复…");
                         if (evt.MessageId is { } messageId)
                             model.ApplyKeyedReply(messageId, evt.Text, evt.ReplacesMessage);
+                        else if (evt.OwnedAssistantItemId is { } assistantItem && evt.NativeTurnId is { } assistantTurn &&
+                            ownsAssistantProgressEvent)
+                            model.AppendOwnedAssistantReply(evt.Text, evt.StartsMessage, assistantTurn, assistantItem);
                         else
                             model.AppendReply(evt.Text, evt.StartsMessage);
+                        break;
+                    case ProviderStreamEventKind.OwnedAssistantMessageCompleted:
+                        if (evt.OwnedAssistantItemId is { } completedItem && evt.NativeTurnId is { } completedTurn &&
+                            ownsAssistantProgressEvent)
+                            model.CompleteOwnedAssistantReply(completedTurn, completedItem);
                         break;
                     case ProviderStreamEventKind.Completed:
                         if (selection.Driver == ProviderDriverKind.Codex && evt.CodexWatchReply is not null)
@@ -1207,12 +1218,23 @@ public sealed partial class MainWindowViewModel
                     case ProviderStreamEventKind.ToolCallStarted:
                     case ProviderStreamEventKind.ToolCallCompleted:
                         var recordedEventAt = DateTimeOffset.Now;
-                        CaptureActivity(evt, recordedEventAt);
+                        // Capture authority before the general timeline projection
+                        // can merge incoming ChangedFiles onto an existing row.
+                        var ownsTruncatedRecord = preparedWorkspace.Host is null && !request.IsDelegated &&
+                            ownsRun && !token.IsCancellationRequested &&
+                            (selection.Driver == ProviderDriverKind.Muse ||
+                             selection.Driver == ProviderDriverKind.Codex && evt.IsOwnedCodexRecordedEdit) &&
+                            evt is { Kind: ProviderStreamEventKind.ToolCallCompleted, Activity: ActivityKind.FileEdit,
+                                ToolFailed: false, NativeFileChange: { } recordedChange, ChangedFiles: [var recordedPath] } &&
+                            recordedChange.File == recordedPath &&
+                            toolActivities.CanBindFirstFileCompletion(activities, evt.ActivityId, recordedPath);
+                        CaptureActivity(evt, recordedEventAt,
+                            evt.IsOwnedAssistantContinuationWork && ownsAssistantProgressEvent ? evt.NativeTurnId : null);
                         if (evt.CodexViewedImageIndex is not null && preparedWorkspace.Host is null && !request.IsDelegated &&
                             selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
                             model.ObserveViewedImage(toolActivities, evt, attachments, reportedNativeTurn);
                         if (preparedWorkspace.Host is null && selection.Driver is ProviderDriverKind.Muse or ProviderDriverKind.Codex)
-                            model.ObserveRecordedEdit(toolActivities, evt, directory);
+                            model.ObserveOwnedRecordedEdit(toolActivities, evt, directory, ownsTruncatedRecord);
                         if (preparedWorkspace.Host is null && !request.IsDelegated &&
                             selection.Driver == ProviderDriverKind.Codex && ownsRun && !token.IsCancellationRequested)
                             model.ObservePendingRecordedEdit(toolActivities, evt, directory, id, recordedEventAt);
@@ -1527,7 +1549,7 @@ public sealed partial class MainWindowViewModel
         if (inbound is not null) _threadMailbox.SetStatus(inbound.RunId, status);
         return status;
 
-        void CaptureActivity(ProviderStreamEvent evt, DateTimeOffset? observedAt = null)
+        void CaptureActivity(ProviderStreamEvent evt, DateTimeOffset? observedAt = null, string? ownedAssistantContinuationTurn = null)
         {
             var timestamp = (observedAt ?? DateTimeOffset.Now).ToString("O");
             if (evt.Kind == ProviderStreamEventKind.ReasoningDelta)
@@ -1565,7 +1587,7 @@ public sealed partial class MainWindowViewModel
             // The projection keeps the first local row ID across duplicate starts and
             // completion. Remember that ID for display only, not in persisted history.
             if (compaction && activities.Count > previousCount) model.RegisterLiveCompaction(incoming.Id);
-            model.SetLiveActivities(activities);
+            model.SetLiveActivitiesWithOwnedContinuation(activities, ownedAssistantContinuationTurn);
             if (compaction) model.ResumeAfterCompactionEvent();
         }
     }

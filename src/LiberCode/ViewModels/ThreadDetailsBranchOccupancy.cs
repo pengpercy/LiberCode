@@ -9,7 +9,7 @@ public enum DetailsBranchOccupancy { Local, ThisCheckout, OtherCheckout }
 internal sealed class BranchOccupancySnapshot : Dictionary<string, DetailsBranchOccupancy>
 {
     public GitWorktreeEntry? Source { get; set; }
-    public Dictionary<string, (GitWorktreeEntry Checkout, string ThreadId)> Targets { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, (GitWorktreeEntry Checkout, string ThreadId, bool MainCheckout)> Targets { get; } = new(StringComparer.Ordinal);
 }
 
 public sealed partial class MainWindowViewModel
@@ -18,6 +18,7 @@ public sealed partial class MainWindowViewModel
         new Dictionary<string, DetailsBranchOccupancy>(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, DetailsBranchOccupancy> _detailsLocalBranchOccupancy = EmptyBranchOccupancy;
     private string? _detailsOccupancyDirectory;
+    internal Action? MainCheckoutNavigationProbeCompletedForFixture { get; set; }
     public IReadOnlyDictionary<string, DetailsBranchOccupancy> DetailsLocalBranchOccupancy => _detailsLocalBranchOccupancy;
 
     private void ShowDetailsLocalBranchOccupancy(string? directory = null,
@@ -62,9 +63,29 @@ public sealed partial class MainWindowViewModel
             if (group.Take(2).ToArray() is not [var other] || result.GetValueOrDefault(group.Key) != DetailsBranchOccupancy.OtherCheckout ||
                 !targets.TryGetValue(other.Path, out var owner) || owner is null || owner.ThreadId == active.ThreadId || !IsBranchThread(owner) ||
                 _threadUiStates[owner.ThreadId].Branch != group.Key) continue;
-            result.Targets.Add(group.Key, (other, owner.ThreadId));
+            result.Targets.Add(group.Key, (other, owner.ThreadId, false));
         }
+        // A primary checkout normally has no stored WorktreePath. Its
+        // explicit existing dialogue is a distinct route, not a Git switch.
+        if (CurrentProject is { IsRemote: false, IsArchived: false } project && project.Id == active.ProjectId &&
+            _threadUiStates.GetValueOrDefault(active.ThreadId)?.WorktreePath is { Length: > 0 } sourcePath &&
+            ProjectMachine.Local.SamePath(sourcePath, checkout) &&
+            listed.FirstOrDefault() is { Branch: { Length: > 0 } defaultBranch } main &&
+            result.GetValueOrDefault(defaultBranch) == DetailsBranchOccupancy.OtherCheckout &&
+            !result.Targets.ContainsKey(defaultBranch) && UniqueMainCheckoutThread(project.Id, defaultBranch) is { } mainOwner &&
+            await _gitWorkspace.IsDefaultMainWorktreeAsync(project.Location, main, token))
+            result.Targets.Add(defaultBranch, (main, mainOwner.ThreadId, true));
         return result;
+    }
+
+    private ThreadRecord? UniqueMainCheckoutThread(string project, string branch)
+    {
+        var candidates = Threads.Where(thread => thread.ProjectId == project && _delegations.FindByChild(thread.ThreadId) is null &&
+            _threadUiStates.GetValueOrDefault(thread.ThreadId) is not { IsArchived: true } and not { WorktreePath.Length: > 0 })
+            .Take(2).ToArray();
+        return candidates is [var only] && IsBranchThread(only) && !only.IsBorrowedWorktree &&
+            _threadUiStates.GetValueOrDefault(only.ThreadId) is { WorktreePath: null, Branch: { } recorded } && recorded == branch
+            ? only : null;
     }
 
     private bool IsBranchThread(ThreadRecord thread) => thread is { LocalSideChatParentId: null, ImportedConversation: null, ForkedFrom: null } &&
@@ -119,19 +140,44 @@ public sealed partial class MainWindowViewModel
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             var path = offer.Checkout.Path;
-            if (!await GitDetailsReadLane.Picker.RunAsync(ct =>
-                    _gitWorkspace.ConfirmWorktreeNavigationAsync(project.Location, directory, source, offer.Checkout, ct), timeout.Token) ||
+            async Task<bool> VerifyCheckout(CancellationToken token)
+            {
+                if (offer.MainCheckout &&
+                    (BranchCheckoutReturn.Resolve(project.Location, directory, path, isDefault: true, branchWorktreePath: path) is not
+                        { ReuseExistingWorktree: true, NextWorktreePath: null, StaysInActiveCheckout: false } ||
+                     !await _gitWorkspace.IsDefaultMainWorktreeAsync(project.Location, offer.Checkout, token))) return false;
+                return await _gitWorkspace.ConfirmWorktreeNavigationAsync(project.Location, directory, source, offer.Checkout, token);
+            }
+            if (!await GitDetailsReadLane.Picker.RunAsync(VerifyCheckout, timeout.Token) ||
                 !Owns() || selection != _threadSelectionRequest) return Refuse();
-            if (!await Task.Run(() => store.ConfirmsWorktreeThreadRoute(project.Id, project.Location,
-                    active.ThreadId, directory, source.Branch, offer.ThreadId, path, branch), timeout.Token) ||
-                timeout.IsCancellationRequested || !Owns() || selection != _threadSelectionRequest || HasEditor() ||
-                BranchThreadOwners(project.Id).GetValueOrDefault(path) is not { } target || target.ThreadId != offer.ThreadId ||
-                !IsBranchThread(target) ||
-                _threadUiStates[target.ThreadId].Branch != branch || ComposerDirectory(target) != path) return Refuse();
+            using var mainEpoch = offer.MainCheckout ? await Task.Run(() => store.ObserveMainWorktreeThreadRoute(project.Id,
+                project.Location, active.ThreadId, directory, source.Branch, offer.ThreadId, path, branch), timeout.Token) : null;
+            if (offer.MainCheckout
+                ? mainEpoch is null
+                : !await Task.Run(() => store.ConfirmsWorktreeThreadRoute(project.Id, project.Location,
+                    active.ThreadId, directory, source.Branch, offer.ThreadId, path, branch), timeout.Token))
+                return Refuse();
+            if (offer.MainCheckout) MainCheckoutNavigationProbeCompletedForFixture?.Invoke();
+            if (timeout.IsCancellationRequested || !Owns() || selection != _threadSelectionRequest || HasEditor()) return Refuse();
+            var target = offer.MainCheckout ? UniqueMainCheckoutThread(project.Id, branch) :
+                BranchThreadOwners(project.Id).GetValueOrDefault(path);
+            if (target is null || target.ThreadId != offer.ThreadId || !IsBranchThread(target) ||
+                _threadUiStates[target.ThreadId].Branch != branch ||
+                !ProjectMachine.Local.SamePath(ComposerDirectory(target), offer.MainCheckout ? project.Location : path))
+                return Refuse();
 
             return await SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == offer.ThreadId, () =>
             {
-                if (!Owns() || HasEditor()) return false;
+                if (!Owns() || HasEditor() || timeout.IsCancellationRequested) return false;
+                // The source has no active editor (so the navigation helper has
+                // not awaited a write). Check the exact proof connection for
+                // any peer commit since its off-thread read, then select inline.
+                // A subsequent cross-process commit is not serialized with UI selection.
+                if (mainEpoch is not null && !mainEpoch.StillCurrent())
+                {
+                    DetailsGitFeedback = UiText.T("无法确认现有工作树的会话归属。未变更文件。");
+                    return false;
+                }
                 SelectThread(target, fromSidebar: false, explicitEntry: true);
                 return ActiveThread?.ThreadId == offer.ThreadId;
             });

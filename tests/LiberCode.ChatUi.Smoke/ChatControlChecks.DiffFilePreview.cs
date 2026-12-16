@@ -2,7 +2,9 @@ using LiberCode.Core.Git;
 using Avalonia.Input.Platform;
 using System.Diagnostics;
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
@@ -92,6 +94,9 @@ internal static partial class ChatControlChecks
             Require(ReferenceEquals(insideNotes, remaining) && remaining.IsExpanded,
                 "Removing a same-spelled outer diff row keeps the nested file's expansion and identity.");
 
+            const BindingFlags instancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
+            var workspaceRequest = typeof(MainWindowViewModel).GetField("_workspaceRequest", instancePrivate)!;
+            var rowsRequest = typeof(MainWindowViewModel).GetField("_diffRowsRequest", instancePrivate)!;
             Preview("frontend/Dockerfile", tracked, fromTitle: true);
             workspace.SelectInspectorTabCommand.Execute("Diff");
             Preview("notes.txt", untracked);
@@ -114,9 +119,7 @@ internal static partial class ChatControlChecks
             Preview(newRelative, Path.Combine(root, newRelative), fromTitle: true, displayTitle: renamedTitle);
 
             workspace.SelectInspectorTabCommand.Execute("Diff");
-            const BindingFlags instancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
-            var expectedRequest = (int)typeof(MainWindowViewModel).GetField("_workspaceRequest", instancePrivate)!.GetValue(workspace)!;
-            var rowsRequest = typeof(MainWindowViewModel).GetField("_diffRowsRequest", instancePrivate)!;
+            var expectedRequest = (int)workspaceRequest.GetValue(workspace)!;
             Wait(() => (int)rowsRequest.GetValue(workspace)! == expectedRequest &&
                 !workspace.IsDiffLoading && workspace.InspectorDiffFiles.Count > 0,
                 "the exact refreshed native diff is ready for an absolute-path snapshot");
@@ -125,15 +128,8 @@ internal static partial class ChatControlChecks
             var entry = new GitFileDiffEntry("A", source, 1, 0, [new("1", "+", "export const fixture = 1;")]);
             var apply = typeof(MainWindowViewModel).GetMethod("ApplyInspectorDiffRows", BindingFlags.Instance | BindingFlags.NonPublic)!;
             apply.Invoke(workspace, [nested, "HEAD", new[] { entry }, root, null]);
-            Pump(100);
-            var absoluteRow = workspace.InspectorDiffFiles.Single(item => item.RelativePath == source && item.OffersFilePreview);
-            var visual = inspector.GetVisualDescendants().OfType<StackPanel>().Single(item =>
-                item.Name == "DiffChangeFileRow" && ReferenceEquals(item.DataContext, absoluteRow));
-            var copy = visual.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "CopyDiffWorkspacePathButton" ||
-                item.Tag is string path && path == source);
-            copy.BringIntoView();
-            Pump(70);
-            Click(window!, copy);
+            PressDiffAction(source, candidate => candidate.Name == "CopyDiffWorkspacePathButton" ||
+                candidate.Tag is string path && path == source, "the absolute in-workspace diff has a mounted copy action");
             var clipboard = window!.Clipboard ?? throw new InvalidOperationException("Headless clipboard is unavailable.");
             var actual = clipboard.TryGetTextAsync();
             Wait(() => actual.IsCompleted, "the native clipboard returns the copied path");
@@ -143,20 +139,45 @@ internal static partial class ChatControlChecks
 
             void Preview(string relative, string expected, bool fromTitle = false, string? displayTitle = null)
             {
-                var row = workspace.InspectorDiffFiles.Single(value => value.RelativePath == relative && value.OffersFilePreview);
-                Pump(100);
-                var button = fromTitle
-                    ? inspector.GetVisualDescendants().OfType<Button>().Single(candidate => candidate.DataContext == row &&
-                        candidate.Content is TextBlock label && label.Text == (displayTitle ?? relative))
-                    : inspector.GetVisualDescendants().OfType<Button>()
-                        .SingleOrDefault(value => value.Name == "OpenDiffFilePreviewButton" && value.DataContext == row);
-                Require(button is { IsVisible: true, IsEnabled: true }, "diff row exposes an in-app file preview action");
-                button!.BringIntoView();
-                Pump(60);
-                Click(window!, button!, settleMs: 0);
+                PressDiffAction(relative, fromTitle
+                    ? candidate => candidate.Content is TextBlock label && label.Text == (displayTitle ?? relative)
+                    : candidate => candidate.Name == "OpenDiffFilePreviewButton",
+                    $"diff row '{relative}' exposes a mounted in-app file preview action");
                 Wait(() => workspace.IsFilesTab && workspace.ActiveInspectorFile?.FullPath == expected,
                     fromTitle ? "The changed file title opens the exact in-project file in the native preview."
                         : "diff preview opens the exact file in the native Files tab");
+            }
+
+            void PressDiffAction(string relative, Func<Button, bool> isAction, string failure)
+            {
+                // The tracked-only intermediate may detach an untracked row's button even when its model is reused.
+                var currentRequest = (int)workspaceRequest.GetValue(workspace)!;
+                var timeout = Stopwatch.StartNew();
+                while (timeout.Elapsed < TimeSpan.FromSeconds(8))
+                {
+                    if ((int)workspaceRequest.GetValue(workspace)! == currentRequest &&
+                        (int)rowsRequest.GetValue(workspace)! == currentRequest && workspace.IsDiffTab && !workspace.IsDiffLoading &&
+                        workspace.InspectorDiffFiles.SingleOrDefault(row => row.RelativePath == relative && row.OffersFilePreview) is { } row)
+                    {
+                        var target = inspector.GetVisualDescendants().OfType<Button>().SingleOrDefault(candidate =>
+                            ReferenceEquals(candidate.DataContext, row) && candidate.IsEffectivelyVisible &&
+                            candidate.IsEffectivelyEnabled && isAction(candidate));
+                        if (target is not null)
+                        {
+                            var center = new Point(target.Bounds.Width / 2, target.Bounds.Height / 2);
+                            if (target.TranslatePoint(center, window!) is { } point && window!.InputHitTest(point) is Visual hit &&
+                                (ReferenceEquals(hit, target) || target.IsVisualAncestorOf(hit)))
+                            {
+                                // Do not pump the UI between checking the mounted hit target and dispatching the click.
+                                Click(window!, target, settleMs: 0);
+                                return;
+                            }
+                            target.BringIntoView();
+                        }
+                    }
+                    Pump(20);
+                }
+                throw new InvalidOperationException(failure);
             }
 
             string Git(params string[] args)

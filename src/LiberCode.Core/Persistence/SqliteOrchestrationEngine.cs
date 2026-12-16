@@ -771,24 +771,7 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
         ModelSelection selection,
         RuntimeMode defaultMode = RuntimeMode.Auto)
     {
-        var id = $"thread:{Guid.NewGuid():N}";
-        var monogram = projectName.Length >= 2 ? projectName[..2].ToUpperInvariant() : projectName.ToUpperInvariant();
-        var record = new ThreadRecord(
-            ThreadId: id,
-            ProjectId: projectId,
-            ProjectName: projectName,
-            ProjectMonogram: monogram,
-            Title: title,
-            DeviceLabel: Environment.MachineName,
-            Status: ThreadStatus.Idle,
-            UpdatedRelative: "刚刚",
-            Selection: selection,
-            RuntimeMode: defaultMode,
-            InteractionMode: InteractionMode.Default,
-            IsPinned: false,
-            IsSettled: false,
-            ParticipatingDrivers: [selection.Driver],
-            Turns: []) { LastActivityAt = DateTimeOffset.UtcNow };
+        var record = NewThreadRecord(projectId, projectName, title, selection, defaultMode, InteractionMode.Default);
 
         lock (_sync)
         {
@@ -801,6 +784,29 @@ public sealed partial class SqliteOrchestrationEngine : IOrchestrationEngine, ID
             tx.Commit();
         }
         return record;
+    }
+
+    private static ThreadRecord NewThreadRecord(string projectId, string projectName, string title,
+        ModelSelection selection, RuntimeMode defaultMode, InteractionMode interaction)
+    {
+        var id = $"thread:{Guid.NewGuid():N}";
+        var monogram = projectName.Length >= 2 ? projectName[..2].ToUpperInvariant() : projectName.ToUpperInvariant();
+        return new ThreadRecord(
+            ThreadId: id,
+            ProjectId: projectId,
+            ProjectName: projectName,
+            ProjectMonogram: monogram,
+            Title: title,
+            DeviceLabel: Environment.MachineName,
+            Status: ThreadStatus.Idle,
+            UpdatedRelative: "刚刚",
+            Selection: selection,
+            RuntimeMode: defaultMode,
+            InteractionMode: interaction,
+            IsPinned: false,
+            IsSettled: false,
+            ParticipatingDrivers: [selection.Driver],
+            Turns: []) { LastActivityAt = DateTimeOffset.UtcNow };
     }
 
     // Tests can exercise sustained writer contention without waiting on the normal SQLite timeout.

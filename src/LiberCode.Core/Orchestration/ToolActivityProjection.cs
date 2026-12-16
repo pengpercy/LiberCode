@@ -8,7 +8,23 @@ public sealed class ToolActivityProjection
     private readonly Dictionary<string, Entry> _keyed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<int>> _anonymousInFlight = new(StringComparer.Ordinal);
 
-    private readonly record struct Entry(int Index, bool Completed);
+    private readonly record struct Entry(int Index, bool Completed, string? FirstFile, bool FileBindingChanged = false);
+
+    /// <summary>
+    /// Read before Apply: an exact completion-only ID can supply its first file;
+    /// an existing activity must still be the same originally named running file.
+    /// A replay or a contradictory earlier event cannot mint another binding.
+    /// </summary>
+    public bool CanBindFirstFileCompletion(IList<TurnActivityItem> activities, string? correlationId, string file)
+    {
+        if (correlationId is not { Length: > 0 and <= 512 } || string.IsNullOrWhiteSpace(correlationId) ||
+            correlationId.Any(char.IsControl) || string.IsNullOrWhiteSpace(file)) return false;
+        if (!_keyed.TryGetValue(correlationId, out var entry)) return true;
+        return !entry.Completed && !entry.FileBindingChanged && entry.FirstFile == file &&
+            (uint)entry.Index < (uint)activities.Count &&
+            activities[entry.Index] is { Kind: ActivityKind.FileEdit, Lifecycle: TurnActivityLifecycle.Running,
+                ChangedFiles: [var current] } && current == file;
+    }
 
     public int? CompletedIndex(string? correlationId) =>
         correlationId is not null && _keyed.TryGetValue(correlationId, out var row) && row.Completed ? row.Index : null;
@@ -56,13 +72,23 @@ public sealed class ToolActivityProjection
         {
             if (!_keyed.TryGetValue(correlationId, out var entry))
             {
-                _keyed.Add(correlationId, new(activities.Count, completed));
+                var firstFile = incoming is { Kind: ActivityKind.FileEdit, ChangedFiles: [var named] } ? named : null;
+                _keyed.Add(correlationId, new(activities.Count, completed, firstFile));
                 activities.Add(incoming);
                 return true;
             }
 
             var becameTerminal = completed && !entry.Completed;
-            if (becameTerminal) _keyed[correlationId] = entry with { Completed = true };
+            var changedBinding = entry.FirstFile is { } first &&
+                (incoming.Kind is not (ActivityKind.FileEdit or ActivityKind.Tool) ||
+                 incoming.ChangedFiles is { Count: > 0 } namedFiles &&
+                 (namedFiles is not [var only] || only != first));
+            if (becameTerminal || changedBinding && !entry.FileBindingChanged)
+                _keyed[correlationId] = entry with
+                {
+                    Completed = entry.Completed || completed,
+                    FileBindingChanged = entry.FileBindingChanged || changedBinding
+                };
             // A late start can fill missing metadata, not replace the known outcome.
             var preferIncoming = (!entry.Completed || completed) &&
                 (activities[entry.Index].Lifecycle != TurnActivityLifecycle.Failed || incoming.Lifecycle == TurnActivityLifecycle.Failed);

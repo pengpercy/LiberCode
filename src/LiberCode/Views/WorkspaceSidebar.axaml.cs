@@ -59,6 +59,7 @@ public partial class WorkspaceSidebar : UserControl
         DataContextChanged += (_, _) =>
         {
             ResetPassiveSidebarShift();
+            ClearSettledDropPreview();
             ClearPinDropPreview();
             _pinDragOrigin = null;
             StopSelectionSlide();
@@ -345,6 +346,7 @@ public partial class WorkspaceSidebar : UserControl
             if (control is Button rowButton)
             {
                 ClearDropHighlight(rowButton);
+                ClearSettledDropPreview(rowButton);
                 ClearPinDropPreview(rowButton);
             }
         });
@@ -549,6 +551,17 @@ public partial class WorkspaceSidebar : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        // Native transport can complete after this same sidebar is remounted.
+        // An old Settled press/receipt must not survive a visual visit.
+        if (_dragging?.IsSettled == true || _draftPress is { } press &&
+            press.Owner.VisibleSettledThreads.Any(row => row.Thread.ThreadId == press.Source))
+        {
+            ClearSettledDropPreview();
+            _pinDragOrigin = null;
+            _rowDrag = null;
+            _dragStart = null;
+            _draftPress = null;
+        }
         ResetPassiveSidebarShift();
         BindRouteReveal(null);
         StopSelectionSlide();
@@ -714,7 +727,8 @@ public partial class WorkspaceSidebar : UserControl
             return;
         }
 
-        _dragStart = !row.IsRunning && !row.Thread.IsSettled && row.SnoozedUntil is null ? args : null;
+        _dragStart = !row.IsRunning && row.SnoozedUntil is null &&
+            (!row.Thread.IsSettled || SettledShelfRows.IsVisualAncestorOf(button)) ? args : null;
         _draftPress = _dragStart is not null && Workspace is { } owner
             ? new(owner, owner.ComposerDraftVisit, owner.ComposerContextId, row.Thread.ThreadId) : null;
         _pressLocation = args.GetPosition(this);
@@ -738,7 +752,8 @@ public partial class WorkspaceSidebar : UserControl
         _draftPress = null;
         _dragging = row.Thread;
         args.Pointer.Capture(null);
-        PinnedDragLabel.IsVisible = true;
+        // A settled drag uses the existing hit layout; the pin label would insert a real row.
+        PinnedDragLabel.IsVisible = !row.Thread.IsSettled;
         ToolTip.SetIsOpen(button, false);
         button.Classes.Add("dragging");
         var transfer = new DataTransfer();
@@ -746,9 +761,10 @@ public partial class WorkspaceSidebar : UserControl
         try
         {
             if (press is null || !ReferenceEquals(Workspace, press.Owner) || press.Source != row.Thread.ThreadId) return;
-            var token = press.Context is not null && press.Matches(Workspace, row.Thread.ThreadId) &&
-                press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
             _pinDragOrigin = press.Owner.CapturePinDrag(row);
+            if (row.Thread.IsSettled && _pinDragOrigin is null) return;
+            var token = !row.Thread.IsSettled && press.Context is not null && press.Matches(Workspace, row.Thread.ThreadId) &&
+                press.Owner.DraftThreadReference(row.Thread) is not null ? Guid.NewGuid().ToString("N") : null;
             var pinToken = _pinDragOrigin is null ? null : Guid.NewGuid().ToString("N");
             _rowDrag = new(press, token, pinToken);
             if (token is not null) transfer.Add(DataTransferItem.Create(DraftGrantFormat, token));
@@ -765,6 +781,7 @@ public partial class WorkspaceSidebar : UserControl
         }
         finally
         {
+            ClearSettledDropPreview();
             ClearPinDropPreview();
             _pinDragOrigin = null;
             _rowDrag = null;
@@ -782,6 +799,14 @@ public partial class WorkspaceSidebar : UserControl
         var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
         ClearDropHighlight(button);
         args.Handled = true;
+        if (source is { IsSettled: true })
+        {
+            ClearPinDropPreview();
+            args.DragEffects = ReferenceEquals(button.DataContext, row) && TryShowSettledDropPreview(button, row, source, after)
+                ? DragDropEffects.Move : DragDropEffects.None;
+            return;
+        }
+        ClearSettledDropPreview();
         if (source is { IsPinned: true } && !row.Thread.IsPinned)
         {
             args.DragEffects = ReferenceEquals(button.DataContext, row) && TryShowPinDropPreview(button, row, source, after)
@@ -810,9 +835,21 @@ public partial class WorkspaceSidebar : UserControl
         args.Handled = true;
         args.DragEffects = DragDropEffects.None;
         var preview = _pinDropPreview;
+        var settled = _settledDropPreview;
+        ClearSettledDropPreview();
         ClearPinDropPreview();
         if (ResolveRowDrop(args.DataTransfer, consume: true) is not { } source || !ReferenceEquals(button.DataContext, row))
             return;
+        if (source.IsSettled)
+        {
+            if (settled is not null && ReferenceEquals(settled.Target, button) &&
+                button.IsAttachedToVisualTree() && button.IsEffectivelyVisible && RecentThreadScroll.IsVisualAncestorOf(button) &&
+                ReferenceEquals(settled.Placement.Target, row) && settled.Placement.After == after &&
+                ReferenceEquals(settled.Placement.Origin.Source.Thread, source) &&
+                Workspace?.CommitPinToActive(settled.Placement) == true)
+                args.DragEffects = DragDropEffects.Move;
+            return;
+        }
         if (source.IsPinned && !row.Thread.IsPinned)
         {
             if (preview is not null && ReferenceEquals(preview.Target, button) &&
@@ -902,6 +939,7 @@ public partial class WorkspaceSidebar : UserControl
                 Add(copy, "分支", () => Copy(copyBranch));
             Add(copy, "会话", () => Copy(string.Join("\n\n", thread.Turns.Select(turn => $"{turn.UserMessage}\n{turn.AssistantMarkdown}"))));
             Add(copy, "会话 ID", () => Copy(thread.ThreadId));
+            AddReviewedTranscriptMenu(menu, workspace, button, row);
             if (!row.CheckoutMissing && workspace.ThreadFolderPromotionAction(thread) is { } promotionAction)
                 Add(menu, promotionAction, () => workspace.PromoteThreadFolder(thread));
             Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));

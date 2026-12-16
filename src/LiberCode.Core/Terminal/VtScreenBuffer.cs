@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace LiberCode.Core.Terminal;
@@ -19,6 +20,9 @@ public readonly record struct TerminalCell(char Char, uint Fg, uint Bg, Terminal
     public static readonly TerminalCell Empty = new(' ', 0, 0, TerminalCellFlags.None);
 }
 
+/// <summary>A real auto-wrap edge; the final column is exclusive and may precede wide-character padding.</summary>
+public readonly record struct TerminalRowWrap(bool IsContinuation, int? WrapsToNextAfterColumn);
+
 public sealed record TerminalRenderSnapshot(
     int Columns,
     int Rows,
@@ -28,6 +32,7 @@ public sealed record TerminalRenderSnapshot(
     int ScrollbackCount,
     TerminalCell[][] Lines)
 {
+    public IReadOnlyList<TerminalRowWrap> RowWraps { get; init; } = [];
     public bool CursorBlock { get; init; }
     public bool CursorBlinking { get; init; }
 }
@@ -57,6 +62,8 @@ public sealed class VtScreenBuffer
     private readonly Decoder _utf8Decoder = Encoding.UTF8.GetDecoder();
     private readonly char[] _decodeBuf = new char[4096];
     private readonly List<TerminalCell[]> _scrollback = [];
+    private sealed record WrapEdge(WeakReference<TerminalCell[]> Previous, int EndColumn);
+    private readonly ConditionalWeakTable<TerminalCell[], WrapEdge> _softWraps = new();
     private TerminalCell[][] _screen;
     private TerminalCell[][]? _altSavedScreen;
     private int _altSavedCursorCol;
@@ -73,6 +80,7 @@ public sealed class VtScreenBuffer
     private int _scrollTop;
     private int _scrollBottom;
     private bool _pendingWrap;
+    private bool _overwriteWrapOnPrint;
     private bool _cursorVisible = true;
     private bool _cursorBlock;
     private bool _cursorBlinking;
@@ -247,18 +255,23 @@ public sealed class VtScreenBuffer
             var totalScrollback = _inAltScreen ? 0 : _scrollback.Count;
             var clampedOffset = Math.Clamp(scrollOffsetFromBottom, 0, totalScrollback);
             var lines = new TerminalCell[_rows][];
+            TerminalRowWrap[]? wraps = null;
+            TerminalCell[]? LogicalRow(int index) => index < 0 || index >= totalScrollback + _rows ? null :
+                index < totalScrollback ? _scrollback[index] : _screen[index - totalScrollback];
+
+            int? WrapEnd(TerminalCell[]? previous, TerminalCell[]? next) =>
+                previous?.Length == _cols && next?.Length == _cols &&
+                _softWraps.TryGetValue(next, out var edge) && edge.Previous.TryGetTarget(out var observed) &&
+                ReferenceEquals(previous, observed) ? edge.EndColumn : null;
 
             for (var r = 0; r < _rows; r++)
             {
                 var virtualIndex = totalScrollback - clampedOffset + r;
-                TerminalCell[] source;
-                if (virtualIndex < totalScrollback)
-                    source = _scrollback[virtualIndex];
-                else
-                {
-                    var screenRow = virtualIndex - totalScrollback;
-                    source = screenRow >= 0 && screenRow < _rows ? _screen[screenRow] : CreateEmptyRow(_cols);
-                }
+                var source = LogicalRow(virtualIndex)!;
+                var continuation = WrapEnd(LogicalRow(virtualIndex - 1), source).HasValue;
+                var wrapsToNext = WrapEnd(source, LogicalRow(virtualIndex + 1));
+                if (continuation || wrapsToNext.HasValue)
+                    (wraps ??= new TerminalRowWrap[_rows])[r] = new(continuation, wrapsToNext);
 
                 if (start is not null && start.Surface == _dragSurface && ReferenceEquals(start.Row, source)) startRow = r;
                 if (end is not null && end.Surface == _dragSurface && ReferenceEquals(end.Row, source)) endRow = r;
@@ -273,7 +286,7 @@ public sealed class VtScreenBuffer
             return new TerminalRenderSnapshot(
                 _cols, _rows, _cursorCol, cursorRow,
                 _cursorVisible && clampedOffset == 0,
-                totalScrollback, lines) { CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking };
+                totalScrollback, lines) { CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking, RowWraps = wraps ?? [] };
         }
     }
 
@@ -421,6 +434,7 @@ public sealed class VtScreenBuffer
                 _state = ParseState.IgnoredControlString;
                 return;
             case '\r':
+                _overwriteWrapOnPrint = true;
                 _cursorCol = 0;
                 _pendingWrap = false;
                 return;
@@ -430,10 +444,12 @@ public sealed class VtScreenBuffer
                 LineFeed();
                 return;
             case '\b':
+                _overwriteWrapOnPrint = true;
                 _pendingWrap = false;
                 if (_cursorCol > 0) _cursorCol--;
                 return;
             case '\t':
+                _overwriteWrapOnPrint = true;
                 _pendingWrap = false;
                 var nextTab = ((_cursorCol / 8) + 1) * 8;
                 _cursorCol = Math.Min(nextTab, _cols - 1);
@@ -447,11 +463,17 @@ public sealed class VtScreenBuffer
 
         if (ch < 0x20 || ch is >= '\x7F' and <= '\u009F') return;
 
+        if (_overwriteWrapOnPrint)
+        {
+            BreakCurrentWrap();
+            _overwriteWrapOnPrint = false;
+        }
         var wide = IsWideChar(ch);
         if (_pendingWrap || (wide && _cursorCol == _cols - 1))
         {
+            var wrapEnd = _pendingWrap ? _cols : _cursorCol;
             _cursorCol = 0;
-            LineFeed();
+            LineFeed(wrapEnd);
             _pendingWrap = false;
         }
 
@@ -503,6 +525,7 @@ public sealed class VtScreenBuffer
                 _state = ParseState.Ground;
                 return;
             case '8':
+                _overwriteWrapOnPrint = true;
                 _cursorCol = Math.Clamp(_savedCursorCol, 0, _cols - 1);
                 _cursorRow = Math.Clamp(_savedCursorRow, 0, _rows - 1);
                 _pendingWrap = false;
@@ -601,6 +624,8 @@ public sealed class VtScreenBuffer
             return;
         }
 
+        if (final is 'A' or 'B' or 'C' or 'D' or 'E' or 'F' or 'G' or '`' or 'd' or 'H' or 'f' or 'r' or 'u')
+            _overwriteWrapOnPrint = true;
         switch (final)
         {
             case 'A':
@@ -839,18 +864,38 @@ public sealed class VtScreenBuffer
         _pendingWrap = false;
     }
 
-    private void LineFeed()
+    private void LineFeed(int? automaticWrapEnd = null)
     {
         _pendingWrap = false;
+        _overwriteWrapOnPrint = false;
+        var previous = _screen[_cursorRow];
         if (_cursorRow == _scrollBottom)
             ScrollUp(1);
         else if (_cursorRow < _rows - 1)
             _cursorRow++;
+        var next = _screen[_cursorRow];
+        if (ReferenceEquals(previous, next)) return;
+        _softWraps.Remove(next);
+        // An addressed overwrite can wrap into an old, partially occupied
+        // row. Its untouched suffix is not continuation text from this write.
+        if (automaticWrapEnd is { } end && Array.TrueForAll(next, static cell =>
+                cell.Char == ' ' && (cell.Flags & TerminalCellFlags.WideContinuation) == 0))
+            _softWraps.Add(next, new(new WeakReference<TerminalCell[]>(previous), end));
+    }
+
+    private void BreakCurrentWrap()
+    {
+        var current = _screen[_cursorRow];
+        _softWraps.Remove(current);
+        if (_cursorRow + 1 < _rows && _softWraps.TryGetValue(_screen[_cursorRow + 1], out var edge) &&
+            edge.Previous.TryGetTarget(out var previous) && ReferenceEquals(current, previous))
+            _softWraps.Remove(_screen[_cursorRow + 1]);
     }
 
     private void ReverseIndex()
     {
         _pendingWrap = false;
+        _overwriteWrapOnPrint = true;
         if (_cursorRow == _scrollTop)
             ScrollDown(1);
         else if (_cursorRow > 0)
@@ -911,6 +956,7 @@ public sealed class VtScreenBuffer
 
     private void InsertChars(int count)
     {
+        BreakCurrentWrap();
         var row = _screen[_cursorRow];
         count = Math.Min(count, _cols - _cursorCol);
         for (var c = _cols - 1; c >= _cursorCol + count; c--)
@@ -921,6 +967,7 @@ public sealed class VtScreenBuffer
 
     private void DeleteChars(int count)
     {
+        BreakCurrentWrap();
         var row = _screen[_cursorRow];
         count = Math.Min(count, _cols - _cursorCol);
         for (var c = _cursorCol; c < _cols - count; c++)
@@ -931,6 +978,7 @@ public sealed class VtScreenBuffer
 
     private void EraseChars(int count)
     {
+        BreakCurrentWrap();
         var row = _screen[_cursorRow];
         var end = Math.Min(_cols, _cursorCol + count);
         for (var c = _cursorCol; c < end; c++)
@@ -963,6 +1011,7 @@ public sealed class VtScreenBuffer
 
     private void EraseInLine(int mode)
     {
+        BreakCurrentWrap();
         var row = _screen[_cursorRow];
         var start = mode == 0 ? _cursorCol : 0;
         var end = mode == 1 ? Math.Min(_cols - 1, _cursorCol) : _cols - 1;

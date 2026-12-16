@@ -6,6 +6,78 @@ namespace LiberCode.Core.Tests;
 
 public sealed class ToolActivityProjectionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FirstFileCompletionBindsOnlyOnceWhetherOrNotStartWasObserved(bool startObserved)
+    {
+        var projection = new ToolActivityProjection();
+        var items = new List<TurnActivityItem>();
+        var display = new TurnActivityItem("local-row", ActivityKind.FileEdit, "a.ts", "a.ts", "recorded",
+            ChangedFiles: ["a.ts"]);
+        if (startObserved)
+        {
+            Assert.True(projection.Apply(items, display, "provider-item", "file_change", completed: false));
+            Assert.Equal(TurnActivityLifecycle.Running, Assert.Single(items).Lifecycle);
+        }
+
+        Assert.True(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+        Assert.True(projection.Apply(items, display, "provider-item", "file_change", completed: true));
+        var completed = Assert.Single(items);
+        Assert.Equal(TurnActivityLifecycle.Completed, completed.Lifecycle);
+        Assert.Equal(["a.ts"], completed.ChangedFiles);
+        Assert.Null(completed.CommandOutput);
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+        Assert.False(projection.Apply(items, display, "provider-item", "file_change", completed: true));
+    }
+
+    [Fact]
+    public void TerminalFileBDoesNotAcquirePreviewAuthorityFromRunningFileA()
+    {
+        var projection = new ToolActivityProjection();
+        var items = new List<TurnActivityItem>();
+        var a = new TurnActivityItem("local-row", ActivityKind.FileEdit, "a.ts", "a.ts", "recorded",
+            ChangedFiles: ["a.ts"]);
+        var b = a with { Title = "b.ts", Detail = "b.ts", ChangedFiles = ["b.ts"] };
+        projection.Apply(items, a, "provider-item", "file_change", completed: false);
+
+        Assert.True(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "b.ts"));
+        projection.Apply(items, b, "provider-item", "file_change", completed: true);
+        var projected = Assert.Single(items);
+        Assert.Equal(["b.ts"], projected.ChangedFiles); // ordinary display can merge; that is not a grant.
+        Assert.Equal(TurnActivityLifecycle.Completed, projected.Lifecycle);
+        Assert.Null(projected.CommandOutput);
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "b.ts"));
+    }
+
+    [Fact]
+    public void ReturningToTheOriginalRunningFileDoesNotEraseAnInconsistentBinding()
+    {
+        var projection = new ToolActivityProjection();
+        var items = new List<TurnActivityItem>();
+        var a = new TurnActivityItem("local-row", ActivityKind.FileEdit, "a.ts", "a.ts", "recorded",
+            ChangedFiles: ["a.ts"]);
+        var b = a with { Title = "b.ts", Detail = "b.ts", ChangedFiles = ["b.ts"] };
+        projection.Apply(items, a, "provider-item", "file_change", completed: false);
+        Assert.True(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+
+        projection.Apply(items, b, "provider-item", "file_change", completed: false);
+        Assert.Equal(["b.ts"], Assert.Single(items).ChangedFiles);
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "b.ts"));
+
+        projection.Apply(items, a, "provider-item", "file_change", completed: false);
+        var projected = Assert.Single(items);
+        Assert.Equal(TurnActivityLifecycle.Running, projected.Lifecycle);
+        Assert.Equal(["a.ts"], projected.ChangedFiles);
+        Assert.Null(projected.CommandOutput);
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+        projection.Apply(items, a, "provider-item", "file_change", completed: true);
+        Assert.False(projection.CanBindFirstFileCompletion(items, "provider-item", "a.ts"));
+    }
+
     [Fact]
     public void RepeatedKeyedStartAndCompletionKeepChronologicalRowAndMergeDetails()
     {

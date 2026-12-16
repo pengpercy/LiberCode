@@ -174,6 +174,40 @@ public sealed partial class SqliteOrchestrationEngine
         return true;
     }
 
+    public ThreadRecord? TryCreateThreadAndQueuePlainProjectDraft(StoredComposerPrompt prompt,
+        string projectId, string projectName, string title, string body, string revision,
+        RuntimeMode runtimeMode, InteractionMode interactionMode)
+    {
+        if (string.IsNullOrEmpty(revision) || prompt.Attachments is { Length: > 0 } || prompt.ReplyTurnId is not null)
+            return null;
+        var record = NewThreadRecord(projectId, projectName, title, prompt.Selection, runtimeMode, interactionMode);
+        lock (_sync)
+        {
+            using var conn = OpenConnection();
+            using var tx = conn.BeginTransaction(deferred: false);
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandTimeout = 1;
+            cmd.CommandText = """
+                DELETE FROM project_composer_drafts
+                WHERE project_id = $project AND body = $body AND revision = $revision
+                  AND COALESCE(json_array_length(attachments_json), 0) = 0;
+                """;
+            cmd.Parameters.AddWithValue("$project", projectId);
+            cmd.Parameters.AddWithValue("$body", body);
+            cmd.Parameters.AddWithValue("$revision", revision);
+            if (cmd.ExecuteNonQuery() != 1) return null;
+            var json = JsonSerializer.Serialize(record, LiberCodeJsonContext.Default.ThreadRecord);
+            UpsertThreadInternal(conn, tx, record, json);
+            AppendEventInternal(conn, tx, record.ThreadId, "thread.created", json);
+            RebuildFtsInternal(conn, tx, record);
+            if (!InsertComposerPrompt(conn, tx, prompt with { ThreadId = record.ThreadId }, promote: false))
+                return null;
+            tx.Commit();
+        }
+        return record;
+    }
+
     public bool TryClaimComposerPrompt(string threadId, Guid id) =>
         TryClaimComposerPromptCore(threadId, id, applyStagedModel: false, out _) == ComposerQueueClaim.Claimed;
 

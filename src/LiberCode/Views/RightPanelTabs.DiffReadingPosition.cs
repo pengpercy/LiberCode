@@ -14,6 +14,9 @@ public partial class RightPanelTabs
     private MainWindowViewModel? _diffReadingOwner;
     private MainWindowViewModel.DiffReadingScope? _visibleDiffReadingScope;
     private bool _diffReadingRestored;
+    private sealed record PendingReadingBody(MainWindowViewModel Owner, MainWindowViewModel.DiffReadingScope Scope,
+        long Visit, string CompareRef, int FrameRequest);
+    private PendingReadingBody? _pendingReadingBody;
 
     private void WireDiffReadingInput()
     {
@@ -36,7 +39,11 @@ public partial class RightPanelTabs
         void KeepUserPosition()
         {
             if (!scroll.IsEffectivelyVisible || scroll.ScrollBarMaximum.Y <= 0 ||
-                _workspace is not { CurrentDiffReadingScope: { } scope } owner || !owner.CancelDeferredDiffReveal()) return;
+                _workspace is not { CurrentDiffReadingScope: { } scope } owner) return;
+            var pendingBody = owner.CurrentDiffBodyFrameRequest is { } request &&
+                _pendingReadingBody == new PendingReadingBody(owner, scope, owner.ComposerDraftVisit, owner.DiffCompareRef, request);
+            if (!owner.CancelDeferredDiffReveal() && !pendingBody) return;
+            _pendingReadingBody = null;
             _diffReadingOwner = owner;
             _visibleDiffReadingScope = scope;
             _diffReadingRestored = true;
@@ -52,6 +59,7 @@ public partial class RightPanelTabs
             _diffReadingOwner = _workspace;
             _visibleDiffReadingScope = scope;
             _diffReadingRestored = false;
+            _pendingReadingBody = null;
         }
 
         if (scope is null || !scroll.IsEffectivelyVisible || !scroll.IsAttachedToVisualTree() ||
@@ -72,16 +80,35 @@ public partial class RightPanelTabs
         if (_diffReadingRestored) return;
         var max = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
         var remembered = owner.GetDiffReadingPosition(scope.Value);
-        if (max == 0 && remembered.Offset > 0) return;
+        var currentBodyFrame = scroll.IsArrangeValid && owner.CurrentDiffBodyFrameRequest is not null;
+        // A fresh authoritative projection may now fit entirely. Keep the
+        // initial-layout guard for provisional or non-deferred projections.
+        if (max == 0 && remembered.Offset > 0 && !currentBodyFrame) return;
         var offset = remembered.Offset;
         if (remembered.Anchor is { } anchor)
         {
+            // A retained line anchor is not absent just because its expanded
+            // file body has not yet been presented. Bring its header into the
+            // viewport so the bounded presentation pass can do the work, then
+            // use the existing exact line/marker restoration on the next layout.
+            var candidate = owner.InspectorDiffFiles.Where(row => row.IsShown &&
+                string.Equals(row.RelativePath, anchor.Path, StringComparison.Ordinal)).Take(2).ToArray();
+            if (candidate is [{ IsDiffBodyPresentationPending: true } pending] &&
+                owner.CurrentDiffBodyFrameRequest is { } request)
+            {
+                _pendingReadingBody = new(owner, scope.Value, owner.ComposerDraftVisit, owner.DiffCompareRef, request);
+                if (FindArrangedDiffHeader(pending)?.TranslatePoint(default, scroll) is { } pendingOrigin &&
+                    double.IsFinite(pendingOrigin.Y))
+                    scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(scroll.Offset.Y + pendingOrigin.Y, 0, max));
+                return;
+            }
             // If a line vanished or is ambiguous, keep the existing pixel fallback.
             var matching = VisibleDiffLines(scroll).Where(line =>
                 line.Path == anchor.Path && line.Number == anchor.Number && line.Marker == anchor.Marker).Take(2).ToArray();
             if (matching.Length == 1)
                 offset = scroll.Offset.Y + matching[0].Top - anchor.Top;
         }
+        _pendingReadingBody = null;
         _diffReadingRestored = true;
         scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(offset, 0, max));
     }
@@ -100,15 +127,14 @@ public partial class RightPanelTabs
     {
         var scroll = InspectorDiffScroll;
         if (!scroll.IsEffectivelyVisible || scroll.Viewport.Height <= 0 || !scroll.IsArrangeValid) return false;
-        var rowPanel = scroll.GetVisualDescendants().OfType<StackPanel>().FirstOrDefault(panel =>
-            panel.Name == "DiffChangeFileRow" && panel.IsEffectivelyVisible && ReferenceEquals(panel.DataContext, file));
-        if (rowPanel is not { IsArrangeValid: true, Bounds.Height: > 0 } ||
-            rowPanel.TranslatePoint(default, scroll) is not { } origin || !double.IsFinite(origin.Y)) return false;
+        if (FindArrangedDiffHeader(file)?.TranslatePoint(default, scroll) is not { } origin ||
+            !double.IsFinite(origin.Y)) return false;
 
         // Navigate the existing diff viewport, not the selection, file viewer
         // or disclosure. Equal basenames or display labels never choose a row.
         var y = Math.Clamp(scroll.Offset.Y + origin.Y, 0, scroll.ScrollBarMaximum.Y);
         owner.CancelDeferredDiffReveal();
+        _pendingReadingBody = null;
         _diffReadingOwner = owner;
         _visibleDiffReadingScope = scope;
         _diffReadingRestored = true;
@@ -116,6 +142,11 @@ public partial class RightPanelTabs
         scroll.Offset = new Vector(scroll.Offset.X, y);
         return true;
     }
+
+    private StackPanel? FindArrangedDiffHeader(DiffFileGroupViewModel file) =>
+        InspectorDiffScroll.GetVisualDescendants().OfType<StackPanel>().FirstOrDefault(panel =>
+            panel.Name == "DiffChangeFileRow" && panel.IsEffectivelyVisible && panel.IsArrangeValid &&
+            panel.Bounds.Height > 0 && ReferenceEquals(panel.DataContext, file));
 
     private void RememberDiffReadingOffset(object? sender, ScrollChangedEventArgs args)
     {

@@ -1,0 +1,183 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using LiberCode.Core.Preview;
+
+namespace LiberCode.Core.Projects;
+
+public sealed record ProjectContentMatch(string RelativePath, int LineNumber, string Line,
+    IReadOnlyList<FileWordRange> Ranges, string Sha256);
+
+public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatch> Matches,
+    bool IsIncomplete, bool RootUnavailable);
+
+public sealed record VerifiedProjectContentPreview(string FullPath, string Text);
+
+/// <summary>Bounded literal search confined to a securely opened Linux checkout.</summary>
+public static class ProjectContentSearch
+{
+    private const int FileBytes = 64 * 1024;
+    private const int TotalBytes = 8 * 1024 * 1024;
+    private const int MaxFiles = 512;
+    private const int MaxPathBytes = 4095;
+    private const int MaxMatches = 500;
+    private const int MaxLineLength = 4096;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static string Helper => Path.Combine(AppContext.BaseDirectory, "libercode-workspace-search");
+
+    public static bool IsSupported => OperatingSystem.IsLinux() && File.Exists(Helper);
+
+    public static async Task<ProjectContentSearchResult> SearchAsync(string root, string query,
+        bool matchCase, bool wholeWord, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(query) || query.Length > VisibleFileContents.MaximumWordLength ||
+            query.Any(char.IsControl)) return new([], false, false);
+        if (!IsSupported || SafeRoot(root) is not { } fullRoot) return new([], false, true);
+
+        var matches = new List<ProjectContentMatch>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var remaining = TotalBytes;
+        var incomplete = false;
+        try
+        {
+            using var helper = Start("--scan", fullRoot);
+            try
+            {
+                var output = helper.StandardOutput.BaseStream;
+                var header = new byte[8];
+                while (true)
+                {
+                    await output.ReadExactlyAsync(header, token).ConfigureAwait(false);
+                    var pathBytes = BinaryPrimitives.ReadUInt32LittleEndian(header);
+                    var size = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4));
+                    if (pathBytes == 0)
+                    {
+                        if (size > 1 || await output.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false) != 0)
+                            return new([], false, true);
+                        await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                        if (helper.ExitCode != 0) return new([], false, true);
+                        return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
+                            .ThenBy(hit => hit.LineNumber).ToArray(), incomplete || size == 1, false);
+                    }
+
+                    if (pathBytes > MaxPathBytes || size > FileBytes || size > remaining || seen.Count >= MaxFiles)
+                        return new([], false, true);
+                    remaining -= (int)size;
+                    var path = new byte[(int)pathBytes];
+                    await output.ReadExactlyAsync(path, token).ConfigureAwait(false);
+                    var relative = StrictUtf8.GetString(path);
+                    if (!SafeRelative(relative) || !seen.Add(relative)) return new([], false, true);
+                    var bytes = new byte[(int)size];
+                    await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                    if (Decode(bytes) is not { } text) continue;
+
+                    using var reader = new StringReader(text);
+                    var lineNumber = 0;
+                    string? digest = null;
+                    while (reader.ReadLine() is { } line)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        lineNumber++;
+                        if (line.Length > MaxLineLength) { incomplete = true; continue; }
+                        var ranges = VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped);
+                        if (ranges.Count == 0) continue;
+                        if (matches.Count == MaxMatches) { incomplete = true; break; }
+                        incomplete |= clipped;
+                        digest ??= Convert.ToHexString(SHA256.HashData(bytes));
+                        matches.Add(new(relative, lineNumber, line, ranges, digest));
+                    }
+                }
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return new([], false, true); }
+    }
+
+    public static async Task<VerifiedProjectContentPreview?> OpenVerifiedPreviewAsync(string root,
+        ProjectContentMatch match, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!IsSupported || SafeRoot(root) is not { } fullRoot || !SafeRelative(match.RelativePath) ||
+            match.Sha256 is not { Length: 64 }) return null;
+        try
+        {
+            using var helper = Start("--read", fullRoot, match.RelativePath);
+            try
+            {
+                var bytes = new byte[FileBytes + 1];
+                var length = 0;
+                while (length < bytes.Length)
+                {
+                    var got = await helper.StandardOutput.BaseStream.ReadAsync(bytes.AsMemory(length), token)
+                        .ConfigureAwait(false);
+                    if (got == 0) break;
+                    length += got;
+                }
+                if (length > FileBytes) return null;
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                var data = bytes.AsMemory(0, length);
+                if (helper.ExitCode != 0 ||
+                    !string.Equals(Convert.ToHexString(SHA256.HashData(data.Span)), match.Sha256, StringComparison.Ordinal) ||
+                    Decode(data.Span) is not { } text) return null;
+                return new(Path.Combine(fullRoot, match.RelativePath), text);
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return null; }
+    }
+
+    private static string? SafeRoot(string root)
+    {
+        try
+        {
+            if (!Path.IsPathFullyQualified(root) || root.StartsWith("//", StringComparison.Ordinal) || root.Any(char.IsControl))
+                return null;
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            return full == Path.GetPathRoot(full) || StrictUtf8.GetByteCount(full) > MaxPathBytes ||
+                !LocalPdfPreviewSource.IsLocalMount(full) ? null : full;
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return null; }
+    }
+
+    private static bool SafeRelative(string relative) => relative.Length != 0 && relative[0] != '/' &&
+        !relative.Any(ch => char.IsControl(ch) || ch == '\\') &&
+        relative.Split('/').All(name => name is not ("" or "." or "..") &&
+            !string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase)) &&
+        StrictUtf8.GetByteCount(relative) <= MaxPathBytes;
+
+    private static string? Decode(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Contains((byte)0)) return null;
+        try
+        {
+            var text = StrictUtf8.GetString(bytes);
+            return text.StartsWith('\uFEFF') ? text[1..] : text;
+        }
+        catch (DecoderFallbackException) { return null; }
+    }
+
+    private static Process Start(params string[] args)
+    {
+        var info = new ProcessStartInfo(Helper)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true,
+            WorkingDirectory = AppContext.BaseDirectory
+        };
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        return Process.Start(info) ?? throw new IOException("Cannot invoke workspace search.");
+    }
+
+    private static void Stop(Process process)
+    {
+        try { if (!process.HasExited) process.Kill(); }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
+    private static bool IsUnavailable(Exception error) =>
+        error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or
+            System.ComponentModel.Win32Exception or InvalidOperationException;
+}

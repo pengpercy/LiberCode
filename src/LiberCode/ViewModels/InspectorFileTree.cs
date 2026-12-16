@@ -112,7 +112,11 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(IsFileTreeVisible), nameof(IsFileViewerVisible))]
     private bool _isViewingInspectorFile;
 
-    partial void OnIsViewingInspectorFileChanged(bool value) => RefreshWorkspaceTextCreationScope();
+    partial void OnIsViewingInspectorFileChanged(bool value)
+    {
+        ++_fileTreeRevealViewEpoch;
+        RefreshWorkspaceTextCreationScope();
+    }
 
     public bool IsFileTreeVisible => !IsViewingInspectorFile;
     public bool IsFileViewerVisible => IsViewingInspectorFile && ActiveInspectorFile is not null;

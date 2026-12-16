@@ -32,7 +32,8 @@ public enum ProviderStreamEventKind
     NativeFollowUpReplyBoundary,
     MuseSessionRecovered,
     PromptAccepted,
-    CodexAsyncQuestion
+    CodexAsyncQuestion,
+    OwnedAssistantMessageCompleted
 }
 
 public sealed record ClaudeTitleSyncIntent(string TitleAtSend, string? PreviousTitle, string? ExpectedNativeSession,
@@ -61,6 +62,10 @@ public sealed record ProviderStreamEvent(
     public int? CodexViewedImageIndex { get; internal init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsOwnedCodexRecordedEdit { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? OwnedAssistantItemId { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOwnedAssistantContinuationWork { get; internal init; }
     public ProviderResumeRefusal? ResumeRefusal { get; init; }
     public bool ExplicitCodexStopConfirmed { get; init; }
     public ClaudeContextSnapshot? ClaudeContext { get; init; }

@@ -59,6 +59,7 @@ public partial class RightPanelTabs : UserControl
         InitializeComponent();
         WireDiffBasePicker();
         WireDiffReadingInput();
+        WireDiffBodyPresentation();
         WireInspectorSourceViewport();
         WireReadOnlyMarkdown();
         FileTreeSearchField.LostFocus += (_, _) => _fileTreeSearchEscapeHeld = false;
@@ -209,6 +210,11 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        // A Changes → Files → Changes transition can finish before the queued
+        // pass runs. Re-entering the same scope still needs a new observed layout.
+        if (_diffBodyPass is not null && args.PropertyName is
+            (nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen)))
+            RetireDiffBodyPass();
         if (args.PropertyName is nameof(MainWindowViewModel.SideThread) or nameof(MainWindowViewModel.ActiveThread)
             or nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen)
             or nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsOverlayOpen)

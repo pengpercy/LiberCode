@@ -26,7 +26,19 @@ public sealed partial class TerminalCanvas : Control
         AvaloniaProperty.Register<TerminalCanvas, TerminalTab?>(nameof(Session));
 
     private static readonly FontFamily MonoFont = new("SF Mono, Menlo, JetBrains Mono, Consolas, monospace");
-    private const double FontSize = 13.0;
+    // Unbound canvases retain their legacy size; a bound preference is a DIP size.
+    private const double DefaultTerminalFontSize = 13.0;
+
+    public static readonly StyledProperty<double> TerminalFontSizeProperty =
+        AvaloniaProperty.Register<TerminalCanvas, double>(nameof(TerminalFontSize), DefaultTerminalFontSize,
+            coerce: (_, value) => double.IsFinite(value) ? Math.Clamp(value, 6, 14) : DefaultTerminalFontSize);
+
+    public double TerminalFontSize
+    {
+        get => GetValue(TerminalFontSizeProperty);
+        set => SetValue(TerminalFontSizeProperty, value);
+    }
+
     private const double PaddingX = 14.0;
     private const double PaddingY = 10.0;
 
@@ -212,12 +224,29 @@ public sealed partial class TerminalCanvas : Control
         MeasureCellMetrics();
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != TerminalFontSizeProperty) return;
+
+        MeasureCellMetrics();
+        _compilerPress = null;
+        CancelPrintedWebPress();
+        ClearCompilerHover();
+        _wheelRowRemainder = 0;
+        // The single and split layouts share sessions. An invisible canvas must
+        // not resize the PTY using its previous layout's dimensions.
+        if (IsEffectivelyVisible) SyncViewportSize();
+        InvalidateVisual();
+    }
+
     private void MeasureCellMetrics()
     {
+        var scale = TerminalFontSize / DefaultTerminalFontSize;
         var ft = new FormattedText("M", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(MonoFont), FontSize, Brushes.Black);
-        _cellWidth = Math.Max(6.5, ft.WidthIncludingTrailingWhitespace);
-        _cellHeight = Math.Max(18.0, Math.Ceiling(ft.Height + 3.0));
+            new Typeface(MonoFont), TerminalFontSize, Brushes.Black);
+        _cellWidth = Math.Max(6.5 * scale, ft.WidthIncludingTrailingWhitespace);
+        _cellHeight = Math.Max(Math.Ceiling(18.0 * scale), Math.Ceiling(ft.Height + 3.0 * scale));
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -454,7 +483,7 @@ public sealed partial class TerminalCanvas : Control
                 var weight = (flags & TerminalCellFlags.Bold) != 0 ? FontWeight.SemiBold : FontWeight.Normal;
                 var style = (flags & TerminalCellFlags.Italic) != 0 ? FontStyle.Italic : FontStyle.Normal;
                 var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                    new Typeface(MonoFont, style, weight), FontSize, new SolidColorBrush(fgColor));
+                    new Typeface(MonoFont, style, weight), TerminalFontSize, new SolidColorBrush(fgColor));
 
                 if (cursorInk >= 0)
                 {

@@ -172,7 +172,8 @@ public sealed partial class MainWindowViewModel
             {
                 case WorkspaceTextSaveOutcome.Saved when closeEditor:
                     ResetInspectorTextEdit(keepDraft: false);
-                    OnActiveInspectorFileChanged(ActiveInspectorFile);
+                    // Saving refreshes this file without changing which tab owns the close request.
+                    ReloadInspectorFilePreview(ActiveInspectorFile);
                     InspectorTextSaveStatus = GitPublicationText("已保存。", "Saved.");
                     break;
                 case WorkspaceTextSaveOutcome.Saved:

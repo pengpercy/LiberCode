@@ -953,6 +953,8 @@ Shell 命令	Shell command
 收尾时运行	Run when the conversation settles
 收尾时停止	Stop when the conversation settles
 请输入操作名称和命令。	Enter a name and command for this action.
+项目操作已在另一窗口变更或无法读取，请重新打开设置后重试。	Project actions changed in another window or could not be read. Reopen settings and try again.
+无法为此项目操作分配唯一标识，请换一个名称。	Could not assign this project action a unique ID. Try a different name.
 快捷键格式无效，例如 Ctrl+Shift+R。	Enter a shortcut such as Ctrl+Shift+R.
 此快捷键已被另一个项目操作使用。	Another project action already uses this shortcut.
 请输入有效的 HTTP 或 HTTPS 预览地址。	Enter a valid HTTP or HTTPS preview URL.
@@ -2129,6 +2131,7 @@ Codex 钩子停止了操作	A Codex hook stopped an operation
 展开 {0}	Expand {0}
 收起 {0}	Collapse {0}
 差异内容尚未加载。	Diff content has not loaded yet.
+正在加载差异…	Loading diff…
 默认分支	Default branch
 更改对比目标	Change comparison target
 搜索 Git 引用…	Search Git refs…
@@ -2424,3 +2427,15 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 未能保存置顶。置顶未更改。	Could not save the pin. It was not changed.
 已附图片	Attached image
 搜索归档条目	Search archive entries
+记录的输出已截断（仅供预览）	Recorded output truncated (preview only)
+记录的原内容	Recorded content before
+记录的更新后内容	Recorded content after
+在文件树中定位	Reveal in Files Tree
+朗读助手的中间回复	Announce intermediate assistant replies
+让屏幕阅读器播报当前会话中已完成的 Codex 中间回复，不播报已有历史。	Let your screen reader announce completed intermediate Codex replies in the current conversation without reading existing history.
+助手：{0}	Assistant: {0}
+保持打开	Keep open
+作为临时预览打开	Open as temporary preview
+临时预览	Temporary preview
+文件页签	File tab
+当前页签	Selected tab

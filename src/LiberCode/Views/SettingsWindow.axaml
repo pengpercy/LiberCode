@@ -433,6 +433,19 @@
                                 </Border>
                                 <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
                                     <Grid DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel"
+                                          ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                                            <TextBlock Text="{local:UiString '朗读助手的中间回复'}" FontSize="13" FontWeight="Medium" />
+                                            <TextBlock Text="{local:UiString '让屏幕阅读器播报当前会话中已完成的 Codex 中间回复，不播报已有历史。'}"
+                                                       FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                        <CheckBox Grid.Column="1" Name="AnnounceAssistantProgressOption" VerticalAlignment="Center"
+                                                  IsChecked="{Binding AnnounceAssistantProgress, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{local:UiString '朗读助手的中间回复'}" />
+                                    </Grid>
+                                </Border>
+                                <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
+                                    <Grid DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel"
                                           ColumnDefinitions="*,Auto" ColumnSpacing="16" RowDefinitions="Auto,Auto">
                                         <StackPanel Spacing="3" VerticalAlignment="Center">
                                             <TextBlock Text="{local:UiString '界面字体'}" FontSize="13" FontWeight="Medium" />
@@ -484,6 +497,40 @@
                                                    IsVisible="{Binding HasInterfaceFontError}" AutomationProperties.LiveSetting="Polite"
                                                    Margin="0,5,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
                                     </Grid>
+                                </Border>
+                                <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
+                                    <StackPanel DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel" Spacing="7">
+                                        <CheckBox Name="TypographyEnableOption" IsChecked="{Binding TypographyEnabled, Mode=TwoWay}"
+                                                  Content="{local:UiString '自定义会话、代码和终端字号'}" />
+                                        <StackPanel IsEnabled="{Binding TypographyEnabled}" Spacing="7">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <TextBlock Text="{local:UiString '会话基础字号'}" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Column="1" Name="TypographyBaseInput" Width="98" Minimum="11" Maximum="22" Increment="1"
+                                                               AutomationProperties.Name="{local:UiString '会话基础字号'}"
+                                                               Value="{Binding TypographyBase, Mode=TwoWay}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+                                                <TextBlock Text="{local:UiString '代码字号'}" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Column="1" Name="TypographyCodeInput" Width="98" Minimum="8" Maximum="18" Increment="1"
+                                                               AutomationProperties.Name="{local:UiString '代码字号'}"
+                                                               Value="{Binding TypographyCode, Mode=TwoWay}" />
+                                                <Button Grid.Column="2" Name="TypographyResetCode" Command="{Binding ResetTypographyCodeCommand}"
+                                                        Content="{local:UiString '跟随基础字号'}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
+                                                <TextBlock Text="{local:UiString '终端字号'}" VerticalAlignment="Center" />
+                                                <NumericUpDown Grid.Column="1" Name="TypographyTerminalInput" Width="98" Minimum="6" Maximum="14" Increment="0.5"
+                                                               AutomationProperties.Name="{local:UiString '终端字号'}"
+                                                               Value="{Binding TypographyTerminal, Mode=TwoWay}" />
+                                                <Button Grid.Column="2" Name="TypographyResetTerminal" Command="{Binding ResetTypographyTerminalCommand}"
+                                                        Content="{local:UiString '跟随基础字号'}" />
+                                            </Grid>
+                                            <CheckBox Name="TypographyWrapOption" IsChecked="{Binding TypographyWrap, Mode=TwoWay}"
+                                                      Content="{local:UiString '默认换行显示代码块'}" />
+                                        </StackPanel>
+                                        <TextBlock Name="TypographyErrorText" Text="{Binding TypographyError}" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
                                 </Border>
                                 <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding !IsProviderSection}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingsCard">

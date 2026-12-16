@@ -85,8 +85,9 @@ public sealed partial class DiffFileGroupViewModel : ObservableObject
 
     public DiffFileGroupViewModel(GitFileDiffEntry entry, bool expanded, string? previewPath = null, string? workspacePath = null,
         string? checkoutRoot = null, string? baselineObject = null, string? fullVersionPath = null,
-        string? fullVersionPreviousPath = null)
+        string? fullVersionPreviousPath = null, bool deferBodyPresentation = false)
     {
+        _deferBodyPresentation = deferBodyPresentation;
         Status = entry.Status;
         IsBinary = entry.IsBinary;
         IsNowExecutable = entry.IsNowExecutable;
@@ -643,6 +644,9 @@ public sealed partial class MainWindowViewModel
                     SetBranchHistoryScope(root, request, branch, basis?.FullName, frame.BaselineObject);
                 }
                 var rowIdentity = frame.UsesEmptyTree ? "empty-tree" : $"{basis?.FullName ?? "HEAD"}:{branch}";
+                // Tracked-only frames can already display patch bodies, without
+                // enabling actions that require the final workspace snapshot.
+                _diffBodyFrameRequest = request;
                 ReconcileInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject, frame.IsIncomplete);
                 var status = new List<string>(4);
                 if (frame.IsIncomplete)

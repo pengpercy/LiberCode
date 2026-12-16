@@ -2,6 +2,32 @@ namespace LiberCode.Core.Git;
 
 public sealed partial class GitWorkspaceService
 {
+    // A linked checkout has a .git file, not the main checkout's ordinary .git directory.
+    // Bind the projected default to today's stored repository identity before showing or using it.
+    public async Task<bool> IsDefaultMainWorktreeAsync(string projectDirectory, GitWorktreeEntry target, CancellationToken token)
+    {
+        try
+        {
+            if (_machine.IsRemote || target.Branch is null || !_machine.IsAbsolute(target.Path) ||
+                await GetRepositoryRootAsync(projectDirectory, token) is not { } checkout ||
+                !_machine.SamePath(checkout, target.Path)) return false;
+            var dotGit = Path.Combine(target.Path, ".git");
+            if (!Directory.Exists(dotGit) ||
+                (File.GetAttributes(dotGit) & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 ||
+                await ReadWorktreeOwnershipAsync(projectDirectory, token) is not { } owner ||
+                !_machine.SamePath(owner.Root, target.Path) || !_machine.SamePath(owner.CommonDirectory, dotGit) ||
+                owner.Reference != "refs/heads/" + target.Branch) return false;
+            var choices = await ListDiffBaseReferencesAsync(projectDirectory, token);
+            return choices.Any(choice => choice.IsDefault && choice.FullName == owner.Reference);
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException)
+        {
+            // A disappearing main checkout must not hide other available picker entries.
+            return false;
+        }
+    }
+
     // Confirm both registrations in the project's repository, not just the
     // presence of a local branch (which is visible from every linked checkout).
     public async Task<bool> ConfirmWorktreeNavigationAsync(string project, string directory,

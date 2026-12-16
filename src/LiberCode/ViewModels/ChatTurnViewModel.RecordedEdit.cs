@@ -48,13 +48,29 @@ public sealed partial class ChatTurnViewModel
         row.SetPendingRecordedOffer(null);
     }
 
-    internal void ObserveRecordedEdit(ToolActivityProjection projection, ProviderStreamEvent evt, string workspace)
+    internal void ObserveRecordedEdit(ToolActivityProjection projection, ProviderStreamEvent evt, string workspace) =>
+        ObserveOwnedRecordedEdit(projection, evt, workspace, allowsTruncatedPreview: false);
+
+    internal void ObserveOwnedRecordedEdit(ToolActivityProjection projection, ProviderStreamEvent evt, string workspace,
+        bool allowsTruncatedPreview)
     {
         if (evt is not { Kind: ProviderStreamEventKind.ToolCallCompleted, Activity: ActivityKind.FileEdit } ||
             projection.CompletedIndex(evt.ActivityId) is not { } index || (uint)index >= (uint)VisibleActivities.Count ||
             VisibleActivities[index] is not { IsEdit: true } row) return;
 
-        _recordedEditCharacters -= row.RecordedEditPatch?.Length ?? 0;
+        var otherRecordedEditCharacters = _recordedEditCharacters - row.RecordedEditDisplayCharacters;
+        // An activity that was admitted as incomplete cannot be promoted to
+        // authoritative review by a later completion without fresh authority.
+        // Keep that provenance even when an unrelated relabel clears its text.
+        if (row.HasAdmittedTruncatedRecordedEdit && !allowsTruncatedPreview)
+        {
+            if (!row.CanRetainTruncatedRecordedEdit)
+            {
+                row.ShowRecordedEdit(null);
+                _recordedEditCharacters = otherRecordedEditCharacters;
+            }
+            return;
+        }
         var diff = evt is { ToolFailed: false, NativeFileChange: { } edit, ChangedFiles: [var file] } &&
             row.Item is { Lifecycle: TurnActivityLifecycle.Completed, ChangedFiles: [var recorded] } &&
             file == edit.File && file == recorded
@@ -70,13 +86,33 @@ public sealed partial class ChatTurnViewModel
                         RecordedEditDiff.FromHunks(workspace, file, edit.MovePath, hunks),
                     _ => null
                 } : null;
-        if (diff is not null && _recordedEditCharacters + diff.Patch.Length > 128 * 1024) diff = null;
+        if (diff is not null && otherRecordedEditCharacters + diff.Patch.Length > 128 * 1024) diff = null;
+        RecordedTruncatedEditPreview? truncated = null;
+        if (diff is null && allowsTruncatedPreview && !IsReadOnlyConversation && !Record.IsInherited &&
+            evt is { ToolFailed: false, NativeFileChange: { MovePath: null } change, ChangedFiles: [var path],
+                ActivityId: { Length: > 0 and <= 512 } activityId } &&
+            !string.IsNullOrWhiteSpace(activityId) && !activityId.Any(char.IsControl) &&
+            row.Item is { Lifecycle: TurnActivityLifecycle.Completed, Id.Length: > 0, ChangedFiles: [var displayedPath] } &&
+            change.File == path && displayedPath == path &&
+            VisibleActivities.Count(candidate => candidate.Item.Id == row.Item.Id) == 1)
+        {
+            if (change is { Operation: ProviderNativeFileOperation.Add, OldText: null, Patch: null, NewText: { } addition })
+                truncated = RecordedTruncatedEditPreview.FromText(workspace, path, null, addition, addedFile: true);
+            else if (change is { Operation: ProviderNativeFileOperation.Edit, Patch: null })
+                truncated = RecordedTruncatedEditPreview.FromText(workspace, path, change.OldText, change.NewText);
+            if (truncated is not null && otherRecordedEditCharacters + truncated.DisplayCharacters > 128 * 1024)
+                truncated = null;
+        }
         // Only in-place edits have one unambiguous path. Never parse paths from patch text.
         var source = diff is not null && evt.NativeFileChange is
             { Operation: ProviderNativeFileOperation.Edit or ProviderNativeFileOperation.Update,
                 MovePath: null, File: { } name } ? RecordedEditSource.FromActivity(workspace, name) : null;
-        row.ShowRecordedEdit(diff, source);
-        _recordedEditCharacters += diff?.Patch.Length ?? 0;
+        // A terminal replay without fresh captured authority cannot erase or
+        // rebind the first incomplete preview while the same file is displayed.
+        // A genuine change of row label must not show A's contents under B.
+        if (diff is null && row.CanRetainTruncatedRecordedEdit) return;
+        row.ShowRecordedEdit(diff, source, truncated, truncated is null ? null : evt.NativeFileChange?.File);
+        _recordedEditCharacters = otherRecordedEditCharacters + row.RecordedEditDisplayCharacters;
     }
 }
 
@@ -85,6 +121,20 @@ internal sealed record PendingRecordedEditOffer(LiveRecordedEditTarget Target, s
 public sealed partial class TurnActivityViewModel
 {
     private RecordedEditDiff? _recordedEdit;
+    private RecordedTruncatedEditPreview? _truncatedRecordedEdit;
+    private string? _truncatedRecordedFile;
+    internal bool HasAdmittedTruncatedRecordedEdit { get; private set; }
+    internal bool CanRetainTruncatedRecordedEdit => _truncatedRecordedEdit is not null &&
+        Item is { Lifecycle: TurnActivityLifecycle.Completed, ChangedFiles: [var current] } &&
+        current == _truncatedRecordedFile;
+    internal int RecordedEditDisplayCharacters => (_recordedEdit?.Patch.Length ?? 0) +
+        (_truncatedRecordedEdit?.DisplayCharacters ?? 0);
+    public bool HasTruncatedRecordedEdit => _truncatedRecordedEdit is not null;
+    public string? TruncatedRecordedPatch => _truncatedRecordedEdit?.Patch;
+    public string? TruncatedRecordedBefore => _truncatedRecordedEdit?.Before;
+    public string? TruncatedRecordedAfter => _truncatedRecordedEdit?.After;
+    public bool HasTruncatedRecordedBefore => TruncatedRecordedBefore is not null;
+    public bool HasTruncatedRecordedAfter => TruncatedRecordedAfter is not null;
     internal PendingRecordedEditOffer? PendingRecordedOffer { get; private set; }
     public bool CanAwaitRecordedEdit => PendingRecordedOffer is not null && Item.Lifecycle == TurnActivityLifecycle.Running;
 
@@ -101,11 +151,22 @@ public sealed partial class TurnActivityViewModel
         ? UiText.IsEnglish ? "Recorded file change" : "记录的文件变更"
         : UiText.IsEnglish ? "Recorded edit (snippets only)" : "记录的编辑（仅片段）";
 
-    internal void ShowRecordedEdit(RecordedEditDiff? value, RecordedEditSource? source = null)
+    internal void ShowRecordedEdit(RecordedEditDiff? value, RecordedEditSource? source = null,
+        RecordedTruncatedEditPreview? truncated = null, string? truncatedFile = null)
     {
-        if (_recordedEdit == value) return;
+        if (_recordedEdit == value && _truncatedRecordedEdit == truncated && _truncatedRecordedFile == truncatedFile &&
+            RecordedSource == source) return;
         _recordedEdit = value;
-        RecordedSource = source;
+        _truncatedRecordedEdit = truncated;
+        _truncatedRecordedFile = truncatedFile;
+        HasAdmittedTruncatedRecordedEdit |= truncated is not null;
+        RecordedSource = value is not null ? source : null;
+        OnPropertyChanged(nameof(HasTruncatedRecordedEdit));
+        OnPropertyChanged(nameof(TruncatedRecordedPatch));
+        OnPropertyChanged(nameof(TruncatedRecordedBefore));
+        OnPropertyChanged(nameof(TruncatedRecordedAfter));
+        OnPropertyChanged(nameof(HasTruncatedRecordedBefore));
+        OnPropertyChanged(nameof(HasTruncatedRecordedAfter));
         OnPropertyChanged(nameof(CanReviewRecordedEdit));
         OnPropertyChanged(nameof(RecordedEditLabel));
         OnPropertyChanged(nameof(RecordedEditPatch));

@@ -51,7 +51,11 @@ public sealed partial class MainWindowViewModel
         new GitWorkspaceService(ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost))
             .IsCheckoutRootAsync(project.Location, root, token);
 
-    private void SaveProjectConfiguration(ProjectOption project, ProjectConfiguration configuration)
+    private void SaveProjectConfiguration(ProjectOption project, ProjectConfiguration configuration) =>
+        SaveProjectConfigurationCore(project, configuration, addingAction: false);
+
+    private void SaveProjectConfigurationCore(ProjectOption project, ProjectConfiguration configuration, bool addingAction,
+        ProjectConfiguration? inheritedActionsBaseline = null)
     {
         if (!Projects.Contains(project))
             throw new IOException(UiText.T("项目已移除。"));
@@ -66,8 +70,12 @@ public sealed partial class MainWindowViewModel
                     Pinned = before.Pinned != configuration.Pinned ? configuration.Pinned : member.Configuration.Pinned,
                     Archived = before.Archived != configuration.Archived ? configuration.Archived : member.Configuration.Archived
                 };
-        if (PersistentEngine?.TryWriteProjectConfigurations(updates.Select(entry => (entry.Key.Id, entry.Value))) == false)
+        if (PersistentEngine?.TryWriteProjectConfigurations(updates.Select(entry => (entry.Key.Id, entry.Value)),
+            addingAction ? (project.Id, before) : null, inheritedActionsBaseline) == false)
+        {
+            if (addingAction) throw new IOException(UiText.T("项目操作已在另一窗口变更或无法读取，请重新打开设置后重试。"));
             throw new UnreadableProjectSettingsException();
+        }
         foreach (var (member, settings) in updates)
         {
             member.ApplyConfiguration(settings);

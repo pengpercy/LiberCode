@@ -99,11 +99,15 @@ public partial class MessagesTimeline : UserControl
     private const int MaxPassiveOffsetsPerFrame = 3;
     private int _passiveOffsetsInFrame;
     private bool _passiveOffsetResetPosted;
+    private WorkDisclosureAnchor? _pendingWorkDisclosureOffset;
+    internal Action<Action> SchedulePassiveOffsetBudgetReset { get; set; } =
+        static reset => Dispatcher.UIThread.Post(reset, DispatcherPriority.Background);
     private readonly HashSet<Button> _copyingResponses = [];
     private readonly HashSet<(string RowKey, string PlanItemId)> _manuallyExpandedPlans = [];
 
     private void TurnsChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
+        ObserveAssistantProgressTail();
         var visit = _follow.Visit;
         if (!OwnsViewport(visit) || _rebuildMinimapVisit == visit) return;
         _rebuildMinimapVisit = visit;
@@ -224,11 +228,13 @@ public partial class MessagesTimeline : UserControl
         base.OnAttachedToVisualTree(e);
         _attachedView = true;
         if (_workspace is { } workspace) ResetThreadScroll(workspace);
+        ObserveAssistantProgressTail();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
+        ObserveAssistantProgressTail();
         CancelOwnedAttachmentPreview();
         CancelConversationOpening();
         _follow.Open(null);
@@ -253,6 +259,7 @@ public partial class MessagesTimeline : UserControl
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
+            ResetAssistantProgressAnnouncements();
             CancelOwnedAttachmentPreview();
             CancelConversationOpening();
             ClearFindPlanReveal();
@@ -277,11 +284,14 @@ public partial class MessagesTimeline : UserControl
             workspace.ThreadFindViewportIndex = () => _viewportIndex;
             ResetThreadScroll(workspace);
         }
+        ObserveAssistantProgressTail();
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (sender is not MainWindowViewModel workspace || !ReferenceEquals(workspace, _workspace)) return;
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.ComposerDraftVisit))
+            ObserveAssistantProgressTail();
         if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
             (_openingThreadId is not null || _threadId != workspace.ActiveThread?.ThreadId))
         {
@@ -634,7 +644,7 @@ public partial class MessagesTimeline : UserControl
         _lastUserNavigation = Stopwatch.GetTimestamp();
     }
 
-    private void ApplyPassiveOffset(double target)
+    private void ApplyPassiveOffset(double target, WorkDisclosureAnchor? disclosure = null)
     {
         if (!double.IsFinite(target)) return;
         var max = MessageScroll.ScrollBarMaximum.Y;
@@ -644,16 +654,24 @@ public partial class MessagesTimeline : UserControl
         // heights across a viewport boundary. Bound synchronous scroll repairs
         // within one render cycle so LayoutUpdated cannot trigger Avalonia's
         // infinite-layout-loop crash.
-        if (_passiveOffsetsInFrame >= MaxPassiveOffsetsPerFrame) return;
+        if (_passiveOffsetsInFrame >= MaxPassiveOffsetsPerFrame)
+        {
+            if (disclosure is not null) _pendingWorkDisclosureOffset = disclosure;
+            return;
+        }
         _passiveOffsetsInFrame++;
         if (!_passiveOffsetResetPosted)
         {
             _passiveOffsetResetPosted = true;
-            Dispatcher.UIThread.Post(() =>
+            SchedulePassiveOffsetBudgetReset(() =>
             {
                 _passiveOffsetsInFrame = 0;
                 _passiveOffsetResetPosted = false;
-            }, DispatcherPriority.Background);
+                var pending = _pendingWorkDisclosureOffset;
+                _pendingWorkDisclosureOffset = null;
+                if (pending is not null && ReferenceEquals(pending, _workDisclosureAnchor) && OwnsViewport(pending.Visit))
+                    KeepWorkDisclosureHeader();
+            });
         }
         _passiveOffset = y;
         SetScrollOffset(y);
@@ -1338,13 +1356,14 @@ public partial class MessagesTimeline : UserControl
         // of a new Offset and an old viewport transform. When the row is temporarily
         // unrealized, use the last target for this visit until layout has it again.
         _repairingWorkDisclosure = true;
-        try { ApplyPassiveOffset(anchor.RepairedOffset); }
+        try { ApplyPassiveOffset(anchor.RepairedOffset, anchor); }
         finally { _repairingWorkDisclosure = false; }
     }
 
     private void ClearWorkDisclosureAnchor()
     {
         _workDisclosureAnchor = null;
+        _pendingWorkDisclosureOffset = null;
         _workDisclosureEnd?.Dispose();
         _workDisclosureEnd = null;
     }

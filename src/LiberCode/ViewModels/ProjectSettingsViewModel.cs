@@ -74,6 +74,8 @@ public sealed partial class SettingsViewModel
     private ProjectConfiguration _globalProjectActions = new();
 
     internal event Action<ProjectConfiguration>? GlobalProjectActionsChanged;
+    internal event Action<ProjectConfiguration, ProjectConfiguration>? NewGlobalProjectActionSaved;
+    internal event Action<ProjectOption, ProjectConfiguration, ProjectConfiguration?>? NewProjectActionSaved;
     internal Func<ProjectOption, CancellationToken, Task<IReadOnlyList<ManagedProjectWorktree>>>? ManagedWorktreeReader { get; set; }
     internal Func<ProjectOption, ManagedProjectWorktree, Task>? WorktreeCleanupRequested { get; set; }
     internal void InitializeGlobalProjectActions(ProjectConfiguration settings) => _globalProjectActions = settings;
@@ -415,15 +417,22 @@ public sealed partial class SettingsViewModel
                     project.Configuration.IsLayoutApproved(item.Kind, item.Command!))).ToArray();
     }
 
-    private bool SaveProject(Func<ProjectConfiguration, ProjectConfiguration> update)
+    private bool SaveProject(Func<ProjectConfiguration, ProjectConfiguration> update, bool addingAction = false)
     {
         if (_loadingProject || SelectedProject is not { } project || ProjectConfigurationChanged is not { } save)
             return false;
+        var before = project.Configuration;
+        var inheritedActionsBaseline = addingAction && !before.OverridesActions && before.Actions.Length == 0
+            ? _globalProjectActions : null;
         _pendingProjectRestore = null;
         ProjectSettingsFeedback = "";
         try
         {
-            save(project, update(project.Configuration));
+            var configuration = update(before);
+            if (addingAction && NewProjectActionSaved is { } create)
+                create(project, configuration, inheritedActionsBaseline);
+            else
+                save(project, configuration);
             UpdateProjectDetails();
             return true;
         }
@@ -447,7 +456,7 @@ public sealed partial class SettingsViewModel
         }
     }
 
-    private bool SaveProjectActions(ProjectAction[] actions, ProjectAction? edited = null)
+    private bool SaveProjectActions(ProjectAction[] actions, ProjectAction? edited = null, bool addingAction = false)
     {
         if (SelectedProject is { } selected)
             return SaveProject(settings =>
@@ -464,12 +473,15 @@ public sealed partial class SettingsViewModel
                         approvals[edited.Id] = ProjectLifecycleConsent.Fingerprint(edited, selected.Id, selected.Location);
                 }
                 return settings with { Actions = actions, OverridesActions = true, ActionApprovals = approvals };
-            });
+            }, addingAction);
 
         try
         {
             var settings = _globalProjectActions with { Actions = actions };
-            GlobalProjectActionsChanged?.Invoke(settings);
+            if (addingAction && NewGlobalProjectActionSaved is { } create)
+                create(_globalProjectActions, settings);
+            else
+                GlobalProjectActionsChanged?.Invoke(settings);
             _globalProjectActions = settings;
             ProjectSettingsFeedback = "";
             UpdateProjectDetails();
@@ -782,13 +794,23 @@ public sealed partial class SettingsViewModel
             ProjectSettingsFeedback = UiText.T("请输入有效的 HTTP 或 HTTPS 预览地址。");
             return;
         }
-        var item = new ProjectAction(_actionId ?? Guid.NewGuid().ToString("N"), ActionName.Trim(), ActionCommand.Trim(), ActionIcon,
+        var existing = ProjectActions;
+        // Action dispatch uses the effective list for this exact project
+        // route (or inherited global actions), never an unrelated checkout.
+        var actionId = _actionId ?? ProjectActionIds.Next(ActionName, existing.Select(action => action.Id));
+        if (actionId is null)
+        {
+            ProjectSettingsFeedback = UiText.T("无法为此项目操作分配唯一标识，请换一个名称。");
+            return;
+        }
+        var item = new ProjectAction(actionId, ActionName.Trim(), ActionCommand.Trim(), ActionIcon,
             shortcut.Length == 0 ? null : shortcut, ActionOnWorktreeCreate, ActionOnSettle, ActionStopOnSettle,
             ActionRunInBackground, url.Length == 0 ? null : url, ActionAutoOpenPreview);
         // Each automatic role belongs to at most one action in the saved list.
-        var actions = ProjectActions.Select(action => action.Id == item.Id ? item : ReleaseClaimedProjectRoles(action, item));
-        if (_actionId is null) actions = actions.Append(item);
-        if (SaveProjectActions(actions.ToArray(), item))
+        var actions = existing.Select(action => action.Id == item.Id ? item : ReleaseClaimedProjectRoles(action, item));
+        var addingAction = _actionId is null;
+        if (addingAction) actions = actions.Append(item);
+        if (SaveProjectActions(actions.ToArray(), item, addingAction))
             IsProjectActionEditorOpen = false;
     }
 

@@ -22,4 +22,23 @@
     <InternalsVisibleTo Include="LiberCode.ChatUi.Smoke" />
   </ItemGroup>
 
+  <!-- The handle-relative reader is built only for matching Linux hosts.
+       Unsupported hosts never fall back to a pathname-based workspace scan. -->
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)')">
+    <BuildLinuxWorkspaceSearch Condition="'$(BuildLinuxWorkspaceSearch)' == ''">true</BuildLinuxWorkspaceSearch>
+    <LinuxWorkspaceSearchSource>$(MSBuildProjectDirectory)/Projects/Native/workspace-search.c</LinuxWorkspaceSearchSource>
+    <LinuxWorkspaceSearchDirectory>$(BaseIntermediateOutputPath)native-search/$(Configuration)/$(RuntimeIdentifier)</LinuxWorkspaceSearchDirectory>
+    <LinuxWorkspaceSearchFile>$(LinuxWorkspaceSearchDirectory)/libercode-workspace-search</LinuxWorkspaceSearchFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BuildLinuxWorkspaceSearch)' == 'true' and '$(LinuxWorkspaceSearchFile)' != ''">
+    <Content Include="$(LinuxWorkspaceSearchFile)" Link="libercode-workspace-search"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Target Name="BuildNativeLinuxWorkspaceSearch"
+          Condition="'$(BuildLinuxWorkspaceSearch)' == 'true' and '$(LinuxWorkspaceSearchFile)' != ''"
+          BeforeTargets="AssignTargetPaths" Inputs="$(LinuxWorkspaceSearchSource);$(MSBuildProjectFullPath)" Outputs="$(LinuxWorkspaceSearchFile)">
+    <MakeDir Directories="$(LinuxWorkspaceSearchDirectory)" />
+    <Exec Command="cc -std=c11 -O2 -Wall -Wextra -Werror &quot;$(LinuxWorkspaceSearchSource)&quot; -o &quot;$(LinuxWorkspaceSearchFile)&quot;" />
+  </Target>
+
 </Project>

@@ -789,6 +789,11 @@ public sealed partial class CodexCliDriver
                 if (ObserveImage(method, body) is { } generated) yield return generated;
                 if (changedItem.Text("type") == "contextCompaction" && (eventTurn != turnId || !HasCurrentAuth()))
                     continue;
+                var ownsAssistantNotification = !stopping && !request.IsDelegated && hasLocalAuthority &&
+                    request.Launch?.Remote is null &&
+                    frame.Field("id").ValueKind is JsonValueKind.Undefined or JsonValueKind.Null &&
+                    body.Text("threadId") == threadId && eventTurn == turnId && HasCurrentAuth();
+                var assistantItemId = ownsAssistantNotification ? AssistantReplyItemId(method, body) : null;
                 if (ProjectNotification(method, body, streamedItems) is { } item)
                 {
                     // The legacy path-only projection tolerates a missing turn ID;
@@ -799,8 +804,17 @@ public sealed partial class CodexCliDriver
                     if (item.Activity == ActivityKind.FileEdit)
                         item = BindOwnedRecordedEdit(item, body.Text("threadId"), eventTurn, threadId, turnId,
                             !stopping && HasCurrentAuth() && request.Launch?.Remote is null && !request.IsDelegated);
+                    if (assistantItemId is not null && item.Kind == ProviderStreamEventKind.TextDelta)
+                        item = item with { OwnedAssistantItemId = assistantItemId, NativeTurnId = turnId };
+                    if (ownsAssistantNotification && (changedItem.Text("type") is
+                        "commandExecution" or "fileChange" or "mcpToolCall" or "dynamicToolCall" or "webSearch") &&
+                        (item.Kind is ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.ToolCallCompleted))
+                        item = item with { IsOwnedAssistantContinuationWork = true, NativeTurnId = turnId };
                     yield return declinedReviewReason is null ? item : item with { Detail = declinedReviewReason };
                 }
+                if (assistantItemId is not null && method == "item/completed")
+                    yield return new ProviderStreamEvent(ProviderStreamEventKind.OwnedAssistantMessageCompleted, "",
+                        NativeTurnId: turnId) { OwnedAssistantItemId = assistantItemId };
             }
             RetireSteering();
             ct.ThrowIfCancellationRequested();
@@ -1473,7 +1487,8 @@ public sealed partial class CodexCliDriver
             }
         }
         catch (InvalidOperationException) { return null; } // malformed escaped UTF-16
-        if (content is null || !RecordedEditDiff.CanDisplayWholeFile(content)) return null;
+        if (content is null || !(RecordedEditDiff.CanDisplayWholeFile(content) ||
+            operation == "add" && RecordedEditDiff.CanDisplayTruncatedAdd(content))) return null;
         if (operation == "update")
             return content.StartsWith("@@ ", StringComparison.Ordinal)
                 ? new(file, null, null, content) { Operation = ProviderNativeFileOperation.Update, MovePath = destination }
@@ -1494,6 +1509,15 @@ public sealed partial class CodexCliDriver
                 item is { Activity: ActivityKind.FileEdit, ToolName: "file_change",
                     Kind: ProviderStreamEventKind.ToolCallStarted or ProviderStreamEventKind.ToolCallCompleted }
         };
+
+    private static string? AssistantReplyItemId(string method, JsonElement body)
+    {
+        var item = body.Field("item");
+        var id = method == "item/agentMessage/delta" ? body.Text("itemId")
+            : method == "item/completed" && item.Text("type") == "agentMessage" &&
+                item.Text("delivery") != "async" && item.Text("phase") != "final_answer" ? item.Text("id") : null;
+        return id is { Length: > 0 and <= 512 } && !string.IsNullOrWhiteSpace(id) && !id.Any(char.IsControl) ? id : null;
+    }
 
     internal static ProviderStreamEvent? ProjectNotification(string method, JsonElement body, HashSet<string> streamed)
     {

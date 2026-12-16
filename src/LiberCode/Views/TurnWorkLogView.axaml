@@ -141,6 +141,29 @@
                                                                      Text="{Binding RecordedEditPatch}" TextWrapping="NoWrap" />
                                             </ScrollViewer>
                                         </StackPanel>
+                                        <StackPanel IsVisible="{Binding HasTruncatedRecordedEdit}" Spacing="4">
+                                            <TextBlock Classes="muted recordedEditTruncatedNotice" FontSize="11"
+                                                       Text="{local:UiString '记录的输出已截断（仅供预览）'}" />
+                                            <ScrollViewer MaxHeight="240" HorizontalScrollBarVisibility="Auto"
+                                                          IsVisible="{Binding !!TruncatedRecordedPatch}">
+                                                <SelectableTextBlock Classes="mono recordedEditTruncatedPatch" FontSize="11.5"
+                                                                     Text="{Binding TruncatedRecordedPatch}" TextWrapping="NoWrap" />
+                                            </ScrollViewer>
+                                            <StackPanel IsVisible="{Binding HasTruncatedRecordedBefore}" Spacing="2">
+                                                <TextBlock Classes="muted" Text="{local:UiString '记录的原内容'}" FontSize="11" />
+                                                <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Auto">
+                                                    <SelectableTextBlock Classes="mono recordedEditTruncatedBefore" FontSize="11.5"
+                                                                         Text="{Binding TruncatedRecordedBefore}" TextWrapping="NoWrap" />
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                            <StackPanel IsVisible="{Binding HasTruncatedRecordedAfter}" Spacing="2">
+                                                <TextBlock Classes="muted" Text="{local:UiString '记录的更新后内容'}" FontSize="11" />
+                                                <ScrollViewer MaxHeight="180" HorizontalScrollBarVisibility="Auto">
+                                                    <SelectableTextBlock Classes="mono recordedEditTruncatedAfter" FontSize="11.5"
+                                                                         Text="{Binding TruncatedRecordedAfter}" TextWrapping="NoWrap" />
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </StackPanel>
                                         <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding Detail}" IsVisible="{Binding HasDetailText}" />
                                         <Button Classes="soft" Content="{local:UiString '打开差异'}" HorizontalAlignment="Right" IsVisible="{Binding HasFile}"
                                                 Command="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).OpenDiffInRightPanelCommand}"
