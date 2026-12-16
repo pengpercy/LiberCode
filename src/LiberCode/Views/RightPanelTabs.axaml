@@ -592,6 +592,9 @@
                                           AutomationProperties.Name="{local:UiString '搜索整个工作区的文件内容'}"
                                           IsChecked="{Binding IsFileContentSearchMode, Mode=TwoWay}" />
                             <StackPanel Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding !IsFileContentSearchMode}">
+                                <CheckBox x:Name="IncludeAncestorFilePathMatches" IsVisible="{Binding !!FileTreeSearchQuery}"
+                                          IsChecked="{Binding IncludeAncestorFilePathMatches, Mode=TwoWay}"
+                                          Content="{local:UiString '包含仅路径匹配的文件'}" />
                                 <TextBlock x:Name="FileTreeSearchLimitHint" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding FileTreeSearchHasMoreMatches}" AutomationProperties.LiveSetting="Polite"
                                            Text="{local:UiString '还有更多匹配项，请缩小搜索范围。'}" />
@@ -708,7 +711,8 @@
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:FileTreeNode">
                                 <Button Classes="ghost row file-tree-row" Classes.selected="{Binding IsSelected}" Height="28" Margin="8,0" Padding="{Binding RowPadding}" CornerRadius="6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                        Loaded="EnableFileMentionDrag" ContextRequested="FileTreeRowContextRequested"
+                                        Loaded="EnableFileMentionDrag" DataContextChanged="FileTreeSearchLabelChanged"
+                                        AutomationProperties.Name="{Binding AccessibleName}" ContextRequested="FileTreeRowContextRequested"
                                         Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).ActivateFileTreeNodeCommand}"
                                         CommandParameter="{Binding}">
                                     <Button.ContextMenu>
@@ -736,8 +740,9 @@
                                                               Stroke="{Binding AccentBrush, FallbackValue={DynamicResource SecondaryTextBrush}, TargetNullValue={DynamicResource SecondaryTextBrush}}"
                                                               IsVisible="{Binding !IsDirectory}" />
                                         </Panel>
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" />
+                                        <local:FileTreeMatchText x:Name="FileTreeMatchName" Grid.Column="1"
+                                                   Value="{Binding Name}" MatchIndices="{Binding NameMatchIndices}"
+                                                   FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                     </Grid>
                                 </Button>
                             </DataTemplate></ItemsControl.ItemTemplate>

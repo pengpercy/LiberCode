@@ -21,7 +21,9 @@ public partial class RightPanelTabs
 
     private void EnableFileMentionDrag(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button row || _wiredFileMentionRows.TryGetValue(row, out _)) return;
+        if (sender is not Button row) return;
+        FileTreeSearchLabelChanged(row, EventArgs.Empty);
+        if (_wiredFileMentionRows.TryGetValue(row, out _)) return;
         _wiredFileMentionRows.Add(row, new object());
         row.AddHandler(PointerPressedEvent, (_, input) =>
         {
@@ -32,6 +34,15 @@ public partial class RightPanelTabs
         row.PointerReleased += (_, _) => { if (_fileMentionPress?.Button == row) _fileMentionPress = null; };
         row.PointerCaptureLost += (_, _) => { if (_fileMentionPress?.Button == row) _fileMentionPress = null; };
         row.PointerMoved += StartFileMentionDrag;
+    }
+
+    private static void FileTreeSearchLabelChanged(object? sender, EventArgs args)
+    {
+        if (sender is not Button row) return;
+        ToolTip.SetTip(row, row.DataContext is FileTreeNode { IsNameSearchResult: true } node
+            ? new LiberCode.Controls.FileTreeMatchText { Name = "FileTreeMatchPath", Value = node.SearchDisplayPath,
+                MatchIndices = node.PathMatchIndices, MaxWidth = 450, TextWrapping = Avalonia.Media.TextWrapping.Wrap }
+            : null);
     }
 
     private async void StartFileMentionDrag(object? sender, PointerEventArgs args)

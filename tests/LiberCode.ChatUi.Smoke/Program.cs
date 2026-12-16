@@ -928,6 +928,11 @@ if (only == "plan-anchor-budget")
     ChatControlChecks.PlanAnchorBudget();
     return 0;
 }
+if (only == "native-fuzzy-file-name-highlights")
+{
+    ChatControlChecks.NativeFuzzyFileNameHighlights();
+    return 0;
+}
 if (only == "native-file-tree-search-projection")
 {
     ChatControlChecks.NativeFileTreeSearchProjection();

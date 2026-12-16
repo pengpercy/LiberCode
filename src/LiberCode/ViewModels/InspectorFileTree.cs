@@ -17,6 +17,11 @@ public sealed partial class FileTreeNode : ObservableObject
     public string RelativePath { get; }
     public bool IsDirectory { get; }
     public int Depth { get; }
+    public string SearchDisplayPath { get; }
+    public bool IsNameSearchResult { get; }
+    public IReadOnlyList<int> NameMatchIndices { get; }
+    public IReadOnlyList<int> PathMatchIndices { get; }
+    public string AccessibleName => IsNameSearchResult ? SearchDisplayPath : Name;
     private bool _isDimmed;
     public bool IsDimmed
     {
@@ -43,7 +48,8 @@ public sealed partial class FileTreeNode : ObservableObject
     internal bool ChildrenLoaded;
     internal List<FileTreeNode> Children { get; } = [];
 
-    public FileTreeNode(string name, string fullPath, string relativePath, bool isDirectory, int depth, bool isDimmed)
+    public FileTreeNode(string name, string fullPath, string relativePath, bool isDirectory, int depth, bool isDimmed,
+        ProjectFileNameSearch? search = null, string? searchDisplayPath = null)
     {
         Name = name;
         FullPath = fullPath;
@@ -51,6 +57,11 @@ public sealed partial class FileTreeNode : ObservableObject
         IsDirectory = isDirectory;
         Depth = depth;
         IsDimmed = isDimmed;
+        IsNameSearchResult = search is not null;
+        SearchDisplayPath = searchDisplayPath ?? name;
+        NameMatchIndices = search is not null && name.Length <= 1024 ? search.FindMatchIndices(name) ?? [] : [];
+        PathMatchIndices = search is not null && SearchDisplayPath.Length <= 4095
+            ? search.FindMatchIndices(SearchDisplayPath) ?? [] : [];
         (IconKey, FileBadge, AccentBrush) = ResolveVisual(name, isDirectory);
     }
 
@@ -59,16 +70,16 @@ public sealed partial class FileTreeNode : ObservableObject
         if (isDirectory) return ("ChevronIcon", "", null);
         var lower = name.ToLowerInvariant();
         if (lower is ".gitignore" or ".gitattributes" or ".gitmodules")
-            return ("BranchIcon", "", SolidColorBrush.Parse("#E45B38"));
+            return ("BranchIcon", "", new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#E45B38")));
         var ext = Path.GetExtension(lower);
         return ext switch
         {
-            ".md" or ".markdown" => ("FileIcon", "", SolidColorBrush.Parse("#16A34A")),
-            ".json" or ".jsonc" or ".yaml" or ".yml" or ".toml" => ("CodeIcon", "", SolidColorBrush.Parse("#D97706")),
+            ".md" or ".markdown" => ("FileIcon", "", new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#16A34A"))),
+            ".json" or ".jsonc" or ".yaml" or ".yml" or ".toml" => ("CodeIcon", "", new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#D97706"))),
             ".cs" or ".fs" or ".ts" or ".tsx" or ".js" or ".jsx" or ".py" or ".go" or ".rs" or ".axaml" or ".xaml" or ".xml" or ".csproj" or ".sln" or ".props" or ".targets"
-                => ("CodeIcon", "", SolidColorBrush.Parse("#0284C7")),
-            ".sh" or ".zsh" or ".bash" or ".ps1" or ".cmd" or ".bat" => ("TerminalIcon", "", SolidColorBrush.Parse("#059669")),
-            ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".svg" or ".ico" or ".bmp" => ("ImageFileIcon", "", SolidColorBrush.Parse("#9333EA")),
+                => ("CodeIcon", "", new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#0284C7"))),
+            ".sh" or ".zsh" or ".bash" or ".ps1" or ".cmd" or ".bat" => ("TerminalIcon", "", new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#059669"))),
+            ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".svg" or ".ico" or ".bmp" => ("ImageFileIcon", "", new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Color.Parse("#9333EA"))),
             _ => ("FileIcon", "", null)
         };
     }
@@ -94,6 +105,17 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     private string _fileTreeSearchQuery = "";
+
+    // Opt in to whole relative-path hits even when only the ancestor matched
+    // the fuzzy query. Never change the default sparse tree-search projection.
+    [ObservableProperty]
+    private bool _includeAncestorFilePathMatches;
+
+    partial void OnIncludeAncestorFilePathMatchesChanged(bool value)
+    {
+        if (!string.IsNullOrWhiteSpace(FileTreeSearchQuery))
+            OnFileTreeSearchQueryChanged(FileTreeSearchQuery);
+    }
 
     [ObservableProperty]
     private bool _fileTreeSearchHasMoreMatches;
@@ -142,7 +164,7 @@ public sealed partial class MainWindowViewModel
             foreach (var file in InspectorFiles.Where(f =>
                 query.Matches(f.FileName) || query.Matches(f.FullPath)))
             {
-                VisibleFileTreeNodes.Add(new FileTreeNode(file.FileName, file.FullPath, file.FullPath, false, 0, false));
+                VisibleFileTreeNodes.Add(new FileTreeNode(file.FileName, file.FullPath, file.FullPath, false, 0, false, query));
             }
             RestoreVisibleFileTreeSelection();
             if (VisibleFileTreeNodes.Count == 0)
@@ -159,7 +181,8 @@ public sealed partial class MainWindowViewModel
         }
         FileTreeSearchStatus = UiText.T("正在搜索文件…");
         var ignoredNames = _gitignoreNames;
-        _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version));
+        var includeAncestorMatches = IncludeAncestorFilePathMatches;
+        _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version, includeAncestorMatches));
     }
 
     private void EnsureFileTreeLoaded(bool forceRefresh = false)
@@ -318,7 +341,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task SearchWorkspaceFilesAsync(string root, ProjectFileNameSearch query,
-        HashSet<string> ignoredNames, long version)
+        HashSet<string> ignoredNames, long version, bool includeAncestorMatches)
     {
         const int maximumMatches = 80;
         const int maximumDepth = 64;
@@ -351,9 +374,12 @@ public sealed partial class MainWindowViewModel
                     var isDirectory = (attributes & FileAttributes.Directory) != 0;
                     if (isDirectory && DefaultDimmedNames.Contains(name)) continue;
                     var relative = prefix.Length == 0 ? name : prefix + "/" + name;
-                    // An inherited path-prefix hit does not admit every child
-                    // of a matching directory. A filename hit is independent.
-                    if (query.Matches(name) || !parentMatches && query.Matches(relative))
+                    // Default tree projection keeps a matching directory
+                    // sparse. Explicit path mode only relaxes that display
+                    // filter for admitted files, never traversal or directory
+                    // filtering, root ownership, budgets, or open authority.
+                    if (query.Matches(name) ||
+                        (!parentMatches || includeAncestorMatches && !isDirectory) && query.Matches(relative))
                     {
                         if (count == maximumMatches)
                         {
@@ -365,7 +391,7 @@ public sealed partial class MainWindowViewModel
                         {
                             var siblings = depth == 0 ? roots : AdmitDirectory(prefix, depth - 1).Children;
                             siblings.Add(new FileTreeNode(name, entry, Path.GetRelativePath(root, entry),
-                                false, depth, IsDimmed(name)));
+                                false, depth, IsDimmed(name), query, relative));
                         }
                         ++count;
                     }
@@ -401,7 +427,7 @@ public sealed partial class MainWindowViewModel
             var name = relative[(at + 1)..];
             var nativeRelative = relative.Replace('/', Path.DirectorySeparatorChar);
             var node = new FileTreeNode(name, Path.Combine(root, nativeRelative), nativeRelative, true, depth,
-                IsDimmed(name));
+                IsDimmed(name), query, relative);
             admittedDirectories.Add(relative, node);
             (at < 0 ? roots : AdmitDirectory(relative[..at], depth - 1).Children).Add(node);
             return node;
