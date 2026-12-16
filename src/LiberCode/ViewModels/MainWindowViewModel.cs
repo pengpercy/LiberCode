@@ -18,6 +18,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 
     private readonly IOrchestrationEngine _engine;
     private SqliteOrchestrationEngine? PersistentEngine => IsStaticPreview ? null : _engine as SqliteOrchestrationEngine;
+    internal bool AutoRenderLargeMarkdown => Settings.AutoRenderLargeMarkdown;
     private bool _syncingThread;
     private readonly ProviderSetup _providerSetup;
     private readonly ProviderSecrets _providerSecrets;
@@ -137,6 +138,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.AssistantProgressAnnouncementsKey, value));
         Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
+        Settings.InitializeAutoRenderLargeMarkdown(IsImportedPreview ? null : projectOrderStore);
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
         InitializeNewThreadProjectPickerOrder();
@@ -158,6 +160,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(SettingsViewModel.ProjectActions)) OnPropertyChanged(nameof(CurrentProjectActions));
+            if (args.PropertyName == nameof(SettingsViewModel.AutoRenderLargeMarkdown))
+                OnPropertyChanged(nameof(AutoRenderLargeMarkdown));
             if (args.PropertyName == nameof(SettingsViewModel.HideSuccessfulTools))
             {
                 var hide = Settings.HideSuccessfulTools;

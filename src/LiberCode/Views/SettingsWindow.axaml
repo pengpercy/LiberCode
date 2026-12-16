@@ -534,6 +534,15 @@
                                     </Grid>
                                 </Border>
                                 <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
+                                    <StackPanel DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel">
+                                        <CheckBox Name="AutoRenderLargeMarkdownToggle"
+                                                  IsChecked="{Binding AutoRenderLargeMarkdown, Mode=TwoWay}"
+                                                  IsEnabled="{Binding CanConfigureAutoRenderLargeMarkdown}"
+                                                  AutomationProperties.Name="{local:UiString '自动渲染大型 Markdown 预览'}"
+                                                  Content="{local:UiString '自动渲染大型 Markdown 预览'}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
                                     <StackPanel DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel" Spacing="7">
                                         <CheckBox Name="TypographyEnableOption" IsChecked="{Binding TypographyEnabled, Mode=TwoWay}"
                                                   Content="{local:UiString '自定义会话、代码和终端字号'}" />

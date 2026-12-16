@@ -1,6 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using LiberCode.Contracts;
 using LiberCode.Core.Preview;
 using LiberCode.ViewModels;
 using Avalonia.Interactivity;
@@ -10,8 +13,52 @@ namespace LiberCode.Views;
 
 public partial class RightPanelTabs
 {
+    private MainWindowViewModel? _autoMarkdownOwner;
+    private InlineFileReference? _autoMarkdownFile;
+    private string? _autoMarkdownContext;
+    private bool _autoMarkdownConsumed;
+    private long _autoMarkdownRevision;
+
+    private void ObserveAutoMarkdownSource(MainWindowViewModel? workspace)
+    {
+        var file = workspace?.ActiveInspectorFile;
+        var context = workspace?.ComposerContextId;
+        if (ReferenceEquals(_autoMarkdownOwner, workspace) && ReferenceEquals(_autoMarkdownFile, file) &&
+            _autoMarkdownContext == context) return;
+        _autoMarkdownOwner = workspace;
+        _autoMarkdownFile = file;
+        _autoMarkdownContext = context;
+        _autoMarkdownConsumed = false;
+        ++_autoMarkdownRevision;
+    }
+
+    private void QueueAutoMarkdownPreview(MainWindowViewModel workspace)
+    {
+        if (_autoMarkdownConsumed || !workspace.AutoRenderLargeMarkdown ||
+            workspace.ActiveInspectorFile is not { Column: null } file || !string.IsNullOrEmpty(file.LineRange)) return;
+        var context = workspace.ComposerContextId;
+        var revision = ++_autoMarkdownRevision;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (revision != _autoMarkdownRevision || _autoMarkdownConsumed || !this.IsAttachedToVisualTree() ||
+                !IsEffectivelyVisible || !ReferenceEquals(workspace, _workspace) ||
+                !ReferenceEquals(file, workspace.ActiveInspectorFile) || workspace.ComposerContextId != context ||
+                !workspace.AutoRenderLargeMarkdown || !workspace.CanPreviewLargeMarkdown ||
+                !InspectorMarkdownPreviewToggle.IsEffectivelyVisible || InspectorMarkdownPreviewToggle.IsChecked == true) return;
+            _autoMarkdownConsumed = true;
+            InspectorMarkdownPreviewToggle.IsChecked = true;
+            RefreshInspectorMarkdown(reset: false);
+        }, DispatcherPriority.Loaded);
+    }
+
     private void ToggleInspectorMarkdownPreview(object? sender, RoutedEventArgs args)
     {
+        ObserveAutoMarkdownSource(_workspace);
+        if (_workspace?.CanPreviewLargeMarkdown == true)
+        {
+            _autoMarkdownConsumed = true;
+            ++_autoMarkdownRevision;
+        }
         if (InspectorMarkdownPreviewToggle.IsChecked == true) InspectorEditorFind.IsVisible = false;
         RefreshInspectorMarkdown(reset: false);
     }
@@ -31,6 +78,7 @@ public partial class RightPanelTabs
             return;
         }
         var workspace = _workspace;
+        ObserveAutoMarkdownSource(workspace);
         var large = workspace?.CanPreviewLargeMarkdown == true;
         var available = large || workspace?.CanPreviewInspectorMarkdown == true;
         if (reset || !available) InspectorMarkdownPreviewToggle.IsChecked = false;
@@ -50,6 +98,7 @@ public partial class RightPanelTabs
             body.AdoptUnchangedTasks(previous);
         _previewTaskScope = scope;
         InspectorMarkdownHost.Child = body;
+        if (reset && large && workspace is not null) QueueAutoMarkdownPreview(workspace);
     }
 
     private static MarkdownBody CreateLocalMarkdownBody(MainWindowViewModel workspace)
@@ -127,8 +176,14 @@ public partial class RightPanelTabs
             row is null ? null : row.Literal
                 ? new SelectableTextBlock { Text = row.Source, TextWrapping = TextWrapping.Wrap, Classes = { "mono" } }
                 : new MarkdownBody { InertAttachment = true, ReadOnlyLocalTasks = true, MinHeight = 18, SourceText = row.Source });
+        AttachedToVisualTree += (_, _) =>
+        {
+            if (_workspace is { AutoRenderLargeMarkdown: true, CanPreviewLargeMarkdown: true })
+                RefreshInspectorMarkdown(reset: true);
+        };
         DetachedFromVisualTree += (_, _) =>
         {
+            ++_autoMarkdownRevision;
             if (InspectorReadOnlyMarkdown.IsVisible) CloseReadOnlyMarkdown();
         };
     }
