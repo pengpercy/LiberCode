@@ -1564,7 +1564,7 @@ e55f10074a34a22b	apps/web/src/lib/terminalFocus.test.ts	58	verified	ChatControlC
 d5e0d89bbfcc944a	apps/web/src/lib/terminalFocus.test.ts	82	partial_verified	native-drawer-entry; native-drawer-target; native-drawer-thread-focus-return; native-closed-drawer-focus-fallback; native-terminal-pending-focus; ProjectActionRouteTests	显式重进原先实际显示且仍可见的本机抽屉时，仅聚焦同一活动终端一次；新的输入或聚焦意图在保存等待或延迟挂载期间可撤销这次自动焦点。原有历史焦点规则不变，不覆盖 T3 独立每会话持久展开位或真实 PTY。
 36234d2e67eadc57	apps/web/src/lib/terminalFocus.test.ts	95	partial_verified	T3PanelTerminalFocusOnClose	关闭非活动标签不抢焦点；关闭活动标签回到剩余终端时聚焦，缺少持久跨会话范围。
 88d710ed59051391	apps/web/src/lib/threadContextAttachment.test.ts	9	gap_confirmed	-	没有保持结构化继承行及排除提供方会话的 NDJSON 附件。
-2757b3198dc0c058	apps/web/src/lib/threadContextAttachment.test.ts	65	gap_confirmed	-	没有按环境、会话和更新时间生成该附件的名称。
+2757b3198dc0c058	apps/web/src/lib/threadContextAttachment.test.ts	65	verified	ApprovedConversationAttachmentTests;native-reviewed-transcript-attachment	Linux Core 核对同版本命名稳定、环境或更新时间变化区分和安全文件名；原生深浅主题明确审阅后将对应名称与逐字节一致的 JSONL 附到当前草稿，不会发送。
 33301df019940c3c	apps/web/src/lib/toolCallDiff.test.ts	6	verified	ChatControlChecks.NativeRecordedEditDiff	原生工作步骤展示已完成 Muse 编辑的显式前后片段差异，有空格的相对路径保留，实测 +1/−0。不打开或写入文件，不持久化原片段。
 e90240a6521407af	apps/web/src/lib/toolCallDiff.test.ts	24	verified	native-recorded-hunks; T3RecordedToolDiffBoundariesTests; CodexRecordedHunkTests; RecordedEditDiffTests	真实展开已完成的本机工具步骤时，不读仓库即可显示单文件已记录修改：普通更新保留 old.ts、重命名头指向 new.ts，两者均逐字显示 before/after 和增删各一行。边界含不完整、有界和路径词法；未添加文件权限，也不属于真实提供方或重启历史验收。
 89009869c188d514	apps/web/src/lib/toolCallDiff.test.ts	44	verified	native-recorded-file-diff; CodexRecordedFileTests	冻结的 8 种原文分别按新增和删除转换，实际展开本机工具步骤核对含空格路径、对应侧行数和逐行文本；伪补丁正文按文字保留，缺末尾换行亦不丢。此行只验证单文件内容到可见差异，不涉及实际提供商或文件写入。

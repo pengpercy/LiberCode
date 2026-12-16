@@ -902,6 +902,7 @@ public partial class WorkspaceSidebar : UserControl
                 Add(copy, "分支", () => Copy(copyBranch));
             Add(copy, "会话", () => Copy(string.Join("\n\n", thread.Turns.Select(turn => $"{turn.UserMessage}\n{turn.AssistantMarkdown}"))));
             Add(copy, "会话 ID", () => Copy(thread.ThreadId));
+            AddReviewedTranscriptMenu(menu, workspace, button, row);
             if (!row.CheckoutMissing && workspace.ThreadFolderPromotionAction(thread) is { } promotionAction)
                 Add(menu, promotionAction, () => workspace.PromoteThreadFolder(thread));
             Add(menu, "项目设置", () => workspace.OpenProjectSettings(row.Project));
