@@ -289,14 +289,46 @@
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="11,10,11,8">
                 <Border Classes="searchField" Height="30" CornerRadius="7" Padding="8,0"
                         ToolTip.Tip="{Binding SearchShortcut}">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                         <local:SymbolIcon Classes="icon" IconKey="SearchIcon" Width="14" Height="14"
                                           VerticalAlignment="Center" IsHitTestVisible="False" />
                         <TextBox Grid.Column="1" x:Name="ThreadSearchField" Classes="flat" FontSize="12"
                                  MinWidth="0" MinHeight="0" VerticalContentAlignment="Center" MaxLength="200"
                                  Text="{Binding SearchQuery, Mode=TwoWay}" PlaceholderText="{local:UiString '搜索'}"
                                  AutomationProperties.Name="{local:UiString '搜索会话'}" />
-                        <Button Grid.Column="2" Classes="ghost tool" Width="21" Height="21" Padding="0"
+                        <Button Grid.Column="2" x:Name="SidebarRecentSearchesButton" Classes="ghost tool" Width="21" Height="21" Padding="0"
+                                IsVisible="{Binding HasRecentSidebarSearches}"
+                                ToolTip.Tip="{local:UiString '最近搜索'}" AutomationProperties.Name="{local:UiString '最近搜索'}">
+                            <local:SymbolIcon Classes="icon xs" IconKey="ClockIcon" />
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft" VerticalOffset="4" FlyoutPresenterClasses="dropdown compactMenu"
+                                        Opening="PrepareRecentSidebarSearches">
+                                    <StackPanel x:Name="SidebarRecentSearchesMenu" MinWidth="180" MaxWidth="260" Spacing="4" Margin="6">
+                                        <TextBlock Classes="muted" Margin="6,2" Text="{local:UiString '最近搜索'}" />
+                                        <ScrollViewer MaxHeight="220" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding RecentSidebarSearches}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="x:String">
+                                                        <Button x:Name="SidebarRecentSearchQuery" Classes="ghost row" HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Stretch" Content="{Binding}" AutomationProperties.Name="{Binding}"
+                                                                Click="ChooseRecentSidebarSearch">
+                                                            <Button.ContentTemplate>
+                                                                <DataTemplate x:DataType="x:String">
+                                                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                                                                </DataTemplate>
+                                                            </Button.ContentTemplate>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <Button x:Name="SidebarClearRecentSearchesButton" Classes="ghost row" HorizontalAlignment="Stretch"
+                                                Content="{local:UiString '清除最近搜索'}" Click="ClearRecentSidebarSearches" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Grid.Column="3" Classes="ghost tool" Width="21" Height="21" Padding="0"
                                 IsVisible="{Binding IsSearchingThreads}" Click="ClearThreadSearch"
                                 ToolTip.Tip="{local:UiString '清除搜索'}" AutomationProperties.Name="{local:UiString '清除搜索'}">
                             <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />

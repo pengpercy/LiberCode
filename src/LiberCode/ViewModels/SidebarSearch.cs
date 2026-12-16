@@ -53,7 +53,7 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void ClearSearch() => SearchQuery = "";
+    private void ClearSearch() => DismissSidebarSearch();
 
     partial void OnSearchQueryChanged(string value)
     {
@@ -321,5 +321,6 @@ public sealed partial class MainWindowViewModel
             ActiveThread?.ThreadId != result.Row.Thread.ThreadId || !Current()) return;
         if (result.Message is { } match)
             OpenThreadFindAt(query, match, result.Query.LiteralQuery);
+        await RememberRecentSidebarSearchAsync(query);
     }
 }

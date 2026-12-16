@@ -2233,6 +2233,11 @@ if (only == "native-sidebar-search-order")
     ChatControlChecks.NativeSidebarSearchOrder();
     return 0;
 }
+if (only == "native-sidebar-search-history")
+{
+    ChatControlChecks.NativeSidebarSearchHistory();
+    return 0;
+}
 if (only == "native-sidebar-search-retention")
 {
     ChatControlChecks.T3NativeSidebarSearchRetention();

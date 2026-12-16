@@ -75,9 +75,11 @@ public partial class WorkspaceSidebar : UserControl
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested -= FocusThreadSearch;
             _searchWorkspace = Workspace;
             if (_searchWorkspace is not null) _searchWorkspace.SidebarSearchFocusRequested += FocusThreadSearch;
+            if (TopLevel.GetTopLevel(this) is not null) BindRecentSidebarSearches(Workspace);
         };
         ThreadSearchField.AddHandler(KeyDownEvent, HandleThreadSearchKey, RoutingStrategies.Tunnel);
         ThreadSearchField.TextChanged += (_, _) => ThreadSearchScroll.ScrollToHome();
+        ThreadSearchField.GotFocus += (_, _) => RefreshRecentSidebarSearches();
     }
 
     private void FitShelfViewports()
@@ -290,6 +292,40 @@ public partial class WorkspaceSidebar : UserControl
     {
         StopWaitingForRouteArrange();
         PostPendingRouteReveal();
+    }
+
+    private MainWindowViewModel? _recentSearchObserver;
+
+    private void BindRecentSidebarSearches(MainWindowViewModel? workspace)
+    {
+        if (ReferenceEquals(_recentSearchObserver, workspace)) return;
+        _recentSearchObserver?.StopSidebarSearchHistoryObservation();
+        _recentSearchObserver = workspace;
+        if (workspace is null) return;
+        workspace.StartSidebarSearchHistoryObservation();
+    }
+
+    private void RefreshRecentSidebarSearches()
+    {
+        if (Workspace is { } workspace) _ = workspace.RefreshRecentSidebarSearchesAsync();
+    }
+
+    private void PrepareRecentSidebarSearches(object? sender, EventArgs args) => RefreshRecentSidebarSearches();
+
+    private void ChooseRecentSidebarSearch(object? sender, RoutedEventArgs args)
+    {
+        if (Workspace is not { } workspace || sender is not Button { Content: string query }) return;
+        workspace.ApplyRecentSidebarSearch(query);
+        SidebarRecentSearchesButton.Flyout?.Hide();
+        FocusThreadSearch();
+    }
+
+    private void ClearRecentSidebarSearches(object? sender, RoutedEventArgs args)
+    {
+        if (Workspace is not { } workspace) return;
+        SidebarRecentSearchesButton.Flyout?.Hide();
+        _ = workspace.ClearRecentSidebarSearchesAsync();
+        FocusThreadSearch();
     }
 
     private void FocusThreadSearch() =>
@@ -618,6 +654,7 @@ public partial class WorkspaceSidebar : UserControl
     {
         base.OnAttachedToVisualTree(e);
         BindRouteReveal(Workspace);
+        BindRecentSidebarSearches(Workspace);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -642,6 +679,7 @@ public partial class WorkspaceSidebar : UserControl
         ResetPassiveSidebarShift();
         BindRouteReveal(null);
         StopSelectionSlide();
+        BindRecentSidebarSearches(null);
         base.OnDetachedFromVisualTree(e);
     }
 

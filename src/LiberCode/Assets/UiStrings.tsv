@@ -852,6 +852,8 @@ Diff 未显示超过 256 MiB 的未跟踪文件。	Diff omits untracked files la
 请输入 1 到 100000 个字符。	Enter 1 to 100,000 characters.
 搜索	Search
 清除搜索	Clear search
+最近搜索	Recent searches
+清除最近搜索	Clear recent searches
 会话搜索结果	Thread search results
 正在搜索会话消息…	Searching thread messages…
 你	You
