@@ -1152,6 +1152,11 @@ if (only == "native-terminal-prose-address")
     ChatControlChecks.TerminalCompilerLocation(checkAddress: true);
     return 0;
 }
+if (only == "native-terminal-wrapped-web-link")
+{
+    ChatControlChecks.NativeTerminalWrappedWebLink();
+    return 0;
+}
 if (only == "native-terminal-printed-web-link")
 {
     ChatControlChecks.NativeTerminalPrintedWebLink();

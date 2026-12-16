@@ -5,12 +5,23 @@ namespace LiberCode.Core.Terminal;
 /// <summary>Recognizes printed HTTP(S) in one terminal row. No tracking or external IO.</summary>
 public sealed record TerminalPrintedWebLink(Uri Uri, int Start, int End)
 {
+    public TerminalLinkCell? LogicalStart { get; init; }
+    public TerminalLinkCell? LogicalEnd { get; init; }
+
     private const int MaximumRowLength = 2048;
     private const int MaximumCandidateStarts = 32;
 
     public static TerminalPrintedWebLink? AtCell(TerminalRenderSnapshot screen, (int Row, int Col) cell)
     {
         if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
+        if (TerminalLogicalLink.IsSoftWrapped(screen, cell.Row))
+        {
+            if (TerminalLogicalLink.AtCell(screen, cell) is not { Uri: { } target } wrapped) return null;
+            var start = wrapped.Start.Row == cell.Row ? wrapped.Start.Column : 0;
+            var end = wrapped.End.Row == cell.Row ? wrapped.End.Column + 1
+                : screen.RowWraps[cell.Row].WrapsToNextAfterColumn!.Value;
+            return new(target, start, end) { LogicalStart = wrapped.Start, LogicalEnd = wrapped.End };
+        }
         var row = screen.Lines[cell.Row];
         if (row.Length is 0 or > MaximumRowLength || (uint)cell.Col >= (uint)row.Length) return null;
         var text = string.Create(row.Length, row, static (span, cells) =>

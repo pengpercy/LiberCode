@@ -1738,7 +1738,7 @@ df3a62da05c26a35	apps/web/src/terminal-links.test.ts	149	verified	T3TerminalComp
 5aef7407003e08ae	apps/web/src/terminal-links.test.ts	163	gap_confirmed		无终端行内富文本标记剥离。
 c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	verified	native-terminal-compiler-location; T3TerminalCompilerLinkTests	终端实际匹配 ./main.go:10:5，末尾诊断分隔冒号和正文不算链接。修饰键打开当前工作区内的精确文件、行、列；越界折行片段不被误认。
 d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
-273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	partial_verified	T3TerminalLinkSelectionBoundaryTests	原生手动可取得跨行原文，保留换行；无 T3 wrapped link 重组和从任一行定位。
+273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	verified	TerminalLogicalLinkTests;native-terminal-wrapped-web-link	Linux Core 从任一物理行重组同一完整逻辑文本并核对两段偏移；原生深浅主题真实软折行的两段用修饰键均命中同一完整 HTTP(S) 地址，显式换行的续行不拼接。启动由本地记录器捕获。
 5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	verified	ChatControlChecks.TerminalCompilerLocation	Linux 原生终端真实修饰键点击 TypeScript path(42,7) 打开当前工作区文件，精确行列位置与源码行高亮；同一语法覆盖 C# 诊断。
 c7ad54cd7b5b5831	apps/web/src/terminal/ghostty/core.test.ts	81	verified	T3NativeTerminalCursorKeyEncodingTests	合成验证 Ctrl+方向键保留修饰符，普通与应用光标模式一致。
 3fac0b1ed707b66a	apps/web/src/terminal/ghostty/core.test.ts	103	gap_confirmed	-	无 macOS Option/Cmd 在命令提示行和全屏应用间不同编码。
