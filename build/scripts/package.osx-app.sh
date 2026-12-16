@@ -60,14 +60,15 @@ DMG_NAME="LiberCode_$VERSION.$RUNTIME.dmg"
 rm -f "$DMG_NAME"
 DMG_SOURCE="$(mktemp -d "${TMPDIR:-/tmp}/libercode-dmg-source.XXXXXX")"
 trap 'rm -rf "$DMG_SOURCE"' EXIT
-cp -R "LiberCode.app" "$DMG_SOURCE/"
+mv "LiberCode.app" "$DMG_SOURCE/"
 ln -s /Applications "$DMG_SOURCE/Applications"
+DMG_SIZE_MB=$(( $(du -sm "$DMG_SOURCE" | awk '{print $1}') + 64 ))
 
 hdiutil_attempt=1
 hdiutil_max_attempts=5
 while true; do
     rm -f "$DMG_NAME"
-    if hdiutil create -volname "LiberCode" -srcfolder "$DMG_SOURCE" -ov -format ULMO "$DMG_NAME"; then
+    if hdiutil create -volname "LiberCode" -srcfolder "$DMG_SOURCE" -size "${DMG_SIZE_MB}m" -ov -format ULMO "$DMG_NAME"; then
         break
     fi
     if (( hdiutil_attempt >= hdiutil_max_attempts )); then
