@@ -2258,6 +2258,11 @@ if (only == "native-delayed-route-reveal")
     ChatControlChecks.NativeDelayedRouteReveal();
     return 0;
 }
+if (only == "native-hidden-route-reveal")
+{
+    ChatControlChecks.NativeHiddenRouteReveal();
+    return 0;
+}
 if (only == "native-scoped-route-reveal")
 {
     ChatControlChecks.NativeScopedRouteReveal();

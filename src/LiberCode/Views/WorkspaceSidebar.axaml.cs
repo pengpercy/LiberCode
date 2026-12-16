@@ -33,6 +33,8 @@ public partial class WorkspaceSidebar : UserControl
     private string? _routeActiveThreadId;
     private int _routeRevealRevision;
     private string? _waitingForRouteRow;
+    private bool _routeRevealPosted;
+    private bool _routeRevealAwaitingArrange;
     private int _selectionAnimation;
     private Rect? _selectionPosition;
     private readonly TranslateTransform _selectionOffset = new();
@@ -41,6 +43,10 @@ public partial class WorkspaceSidebar : UserControl
     {
         InitializeComponent();
         SizeChanged += (_, _) => FitShelfViewports();
+        PropertyChanged += (_, change) =>
+        {
+            if (change.Property == IsVisibleProperty && IsVisible) PostPendingRouteReveal();
+        };
         ShelfNotices.SizeChanged += (_, _) => FitShelfViewports();
         RunningShelfRows.SizeChanged += (_, _) => FitShelfViewports();
         SnoozedShelfRows.SizeChanged += (_, _) => FitShelfViewports();
@@ -185,6 +191,13 @@ public partial class WorkspaceSidebar : UserControl
             QueueSidebarShortcutBadgeRefresh();
         if (args.PropertyName == nameof(MainWindowViewModel.IsSearchingThreads))
             CancelRouteReveal();
+        else if (args.PropertyName == nameof(MainWindowViewModel.IsSidebarOpen))
+        {
+            // A close cancels an older request. A new route chosen while closed
+            // is retained for the next open, without moving the hidden viewport.
+            if (_routeWorkspace?.IsSidebarOpen == true) PostPendingRouteReveal();
+            else CancelRouteReveal();
+        }
         else if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread) &&
             _routeWorkspace?.ActiveThread?.ThreadId != _routeActiveThreadId)
         {
@@ -197,31 +210,86 @@ public partial class WorkspaceSidebar : UserControl
     {
         ++_routeRevealRevision;
         _waitingForRouteRow = null;
+        _routeRevealPosted = false;
+        StopWaitingForRouteArrange();
     }
 
     private void QueueRouteReveal(string threadId)
     {
-        if (_routeWorkspace is not { } workspace || workspace.IsSearchingThreads) return;
+        if (_routeWorkspace is not { IsSearchingThreads: false } workspace ||
+            workspace.ActiveThread?.ThreadId != threadId) return;
         CancelRouteReveal();
+        _waitingForRouteRow = threadId;
+        PostPendingRouteReveal();
+    }
+
+    private void PostPendingRouteReveal()
+    {
+        if (_routeRevealPosted || _waitingForRouteRow is null ||
+            _routeWorkspace is not { IsSidebarOpen: true } || !RecentThreadScroll.IsEffectivelyVisible) return;
+        _routeRevealPosted = true;
         var revision = _routeRevealRevision;
         Dispatcher.UIThread.Post(() =>
         {
-            if (revision != _routeRevealRevision || !ReferenceEquals(workspace, _routeWorkspace) ||
-                workspace.ActiveThread?.ThreadId != threadId || !RecentThreadScroll.IsEffectivelyVisible ||
-                RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault() is not { } viewport) return;
-            if (FindSessionRow(viewport, threadId) is not { } row)
-            {
-                // A committed route can precede its sidebar projection. Wait for
-                // that row's mount, not a timer or the next unrelated layout.
-                _waitingForRouteRow = threadId;
-                return;
-            }
-            if (row.Bounds.Height <= 0 || row.TranslatePoint(default, viewport) is not { } top || viewport.Bounds.Height <= 0) return;
-            var delta = top.Y < 0 ? top.Y : Math.Max(0, top.Y + row.Bounds.Height - viewport.Bounds.Height);
-            if (Math.Abs(delta) <= 0.5) return;
-            var offset = RecentThreadScroll.Offset;
-            RecentThreadScroll.Offset = new Vector(offset.X, Math.Clamp(offset.Y + delta, 0, RecentThreadScroll.ScrollBarMaximum.Y));
+            if (revision != _routeRevealRevision) return;
+            _routeRevealPosted = false;
+            TryRevealPendingRoute();
         }, DispatcherPriority.Loaded);
+    }
+
+    private void TryRevealPendingRoute()
+    {
+        if (_waitingForRouteRow is not { } threadId || _routeWorkspace is not { IsSearchingThreads: false } workspace ||
+            workspace.ActiveThread?.ThreadId != threadId)
+        {
+            CancelRouteReveal();
+            return;
+        }
+        if (!workspace.IsSidebarOpen || !RecentThreadScroll.IsEffectivelyVisible) return;
+        if (!RecentThreadScroll.IsArrangeValid ||
+            RecentThreadScroll.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault()
+                is not { IsArrangeValid: true, Bounds.Height: > 0 } viewport ||
+            RecentThreadScroll.Viewport.Height <= 0)
+        {
+            WaitForRouteArrange();
+            return;
+        }
+        // A committed route may precede its sidebar projection. InitializeRow
+        // retries only when that exact row mounts; no timer or unrelated layout.
+        if (FindSessionRow(viewport, threadId) is not { } row) return;
+        if (!row.IsArrangeValid || row.Bounds.Height <= 0 ||
+            row.TranslatePoint(default, viewport) is not { } top || !double.IsFinite(top.Y))
+        {
+            WaitForRouteArrange();
+            return;
+        }
+        // Consume before setting the offset: its notifications cannot replay
+        // this selection, even if it was already inside the viewport.
+        CancelRouteReveal();
+        var delta = top.Y < 0 ? top.Y : Math.Max(0, top.Y + row.Bounds.Height - viewport.Bounds.Height);
+        if (Math.Abs(delta) <= 0.5) return;
+        var offset = RecentThreadScroll.Offset;
+        RecentThreadScroll.Offset = new Vector(offset.X, Math.Clamp(offset.Y + delta, 0, RecentThreadScroll.ScrollBarMaximum.Y));
+    }
+
+    private void WaitForRouteArrange()
+    {
+        if (_routeRevealAwaitingArrange) return;
+        _routeRevealAwaitingArrange = true;
+        RecentThreadScroll.LayoutUpdated += OnPendingRouteLayout;
+    }
+
+    private void StopWaitingForRouteArrange()
+    {
+        if (!_routeRevealAwaitingArrange) return;
+        _routeRevealAwaitingArrange = false;
+        RecentThreadScroll.LayoutUpdated -= OnPendingRouteLayout;
+    }
+
+    private void OnPendingRouteLayout(object? sender, EventArgs args)
+    {
+        StopWaitingForRouteArrange();
+        PostPendingRouteReveal();
     }
 
     private void FocusThreadSearch() =>
@@ -331,7 +399,7 @@ public partial class WorkspaceSidebar : UserControl
 
         if (sender is not Button { DataContext: ThreadRow row } button) return;
         if (_waitingForRouteRow == row.Thread.ThreadId && row.IsSelected && RecentThreadScroll.IsVisualAncestorOf(button))
-            QueueRouteReveal(row.Thread.ThreadId);
+            PostPendingRouteReveal();
         if (button.Tag is true) return;
         button.Tag = true;
         SetupHover(button, row);

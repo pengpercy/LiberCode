@@ -1231,7 +1231,7 @@ cf2bc47739593e93	apps/web/src/components/sidebar/mainAppLocation.browser.test.ts
 104fbd50641b9e3d	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	36	verified	native-sidebar-in-place-reveal	真实桌面侧栏中，远处行先在视口之外；程序另选该会话后等待真实布局与行实现，最终滚至视口。普通侧栏点击保留原始偏移；未涉及相邻移动端隐藏 surface 的用例。
 c4656aa1092001e5	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	52	partial_verified	native-sidebar-in-place-reveal	可见合成侧栏行只选择一次且保留滚动，没有网页 pendingKey 或滚动方法 instrumentation。
 d8909868c0d82b6e	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	70	verified	native-delayed-route-reveal	原生侧栏保留当前会话的定位请求，目标进入列表后再滚动到可见处，只消费一次。搜索、手动滚动或切换会话均会取消。
-ae18b8317232989c	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	88	gap_confirmed	-	原生没有浏览器 content-visibility 与移动端表层开合生命周期。
+ae18b8317232989c	apps/web/src/components/sidebar/routeReveal.browser.test.tsx	88	verified	native-hidden-route-reveal	Linux dual-theme mounted native sidebar reveals the exact distant owned route on first visible layout and consumes it once; stale/hidden scopes, drafts and focus stay isolated. Native equivalent, not browser CSS or macOS/Windows runtime proof.
 66ec40471d20fda5	apps/web/src/components/sidebar/updateEverything.logic.test.ts	64	gap_confirmed	-	原生本机稳定版本检查不等价同渠道服务器批量升级候选。
 c8231e778f2f831a	apps/web/src/components/sidebar/updateEverything.logic.test.ts	76	gap_confirmed	-	无按远程设备资格与跳过原因组装更新计划。
 48f445d643e271fa	apps/web/src/components/sidebar/updateEverything.logic.test.ts	139	gap_confirmed	-	无跨设备夜间版回稳定版兼容策略。
