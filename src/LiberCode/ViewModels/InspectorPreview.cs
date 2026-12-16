@@ -202,6 +202,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        if (!value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
         RefreshInspectorExternalTextWatch();
         if (!value)
@@ -231,6 +232,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        if (value != "Files") RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
         RefreshInspectorExternalTextWatch();
         if (value != "PR") _keyboardPullRequestListOwner = null;

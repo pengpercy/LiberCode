@@ -124,12 +124,30 @@ public static class LocalFileTreeListing
         return result;
     }
 
-    public static IReadOnlyList<LocalFileTreeEntry> ReadDirectory(string root, string directory, CancellationToken token)
+    public static IReadOnlyList<LocalFileTreeEntry> ReadDirectory(string root, string directory, CancellationToken token) =>
+        ReadDirectoryCore(root, directory, token, null);
+
+    /// <summary>Reads one complete directory snapshot, refusing instead of returning a truncated listing.</summary>
+    public static IReadOnlyList<LocalFileTreeEntry> ReadDirectory(string root, string directory, CancellationToken token,
+        int maximumEntries)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumEntries);
+        token.ThrowIfCancellationRequested();
+        return ReadDirectoryCore(root, directory, token, maximumEntries).AsReadOnly();
+    }
+
+    private static List<LocalFileTreeEntry> ReadDirectoryCore(string root, string directory, CancellationToken token,
+        int? remaining)
     {
         List<LocalFileTreeEntry> entries = [];
         foreach (var full in Directory.EnumerateFileSystemEntries(directory))
         {
             token.ThrowIfCancellationRequested();
+            if (remaining is int budget)
+            {
+                if (budget == 0) throw new InvalidDataException("The directory listing exceeds its entry limit.");
+                remaining = budget - 1; // Filtered entries still consume enumeration budget.
+            }
             var name = Path.GetFileName(full);
             if (string.IsNullOrEmpty(name) || name == ".git") continue;
             entries.Add(new(name, full, Path.GetRelativePath(root, full), Directory.Exists(full)));

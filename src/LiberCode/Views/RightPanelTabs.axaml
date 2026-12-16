@@ -757,6 +757,17 @@
                                         <local:FileTreeMatchText x:Name="FileTreeMatchName" Grid.Column="1"
                                                    Value="{Binding Name}" MatchIndices="{Binding NameMatchIndices}"
                                                    FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="FileTreeDirectoryLoading" Grid.Column="2" IsHitTestVisible="False"
+                                                   Text="{local:UiString '正在加载文件夹…'}" Classes="muted"
+                                                   AutomationProperties.LiveSetting="Polite" FontSize="11" MaxWidth="132"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                            <TextBlock.IsVisible>
+                                                <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                                    <Binding Path="IsDirectoryLoading" />
+                                                    <Binding Path="IsExpanded" />
+                                                </MultiBinding>
+                                            </TextBlock.IsVisible>
+                                        </TextBlock>
                                         <TextBlock x:Name="FileTreeDirectoryUnavailable" Grid.Column="2"
                                                    IsHitTestVisible="False" Text="{local:UiString '目录暂不可用'}"
                                                    AutomationProperties.LiveSetting="Polite"
@@ -765,6 +776,7 @@
                                             <TextBlock.IsVisible>
                                                 <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
                                                     <Binding Path="HasDirectoryLoadError" />
+                                                    <Binding Path="!IsDirectoryLoading" />
                                                     <Binding Path="IsExpanded" />
                                                 </MultiBinding>
                                             </TextBlock.IsVisible>

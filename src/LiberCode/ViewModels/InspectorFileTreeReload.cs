@@ -47,6 +47,7 @@ public sealed partial class MainWindowViewModel
 
     private void CancelFileTreeReload()
     {
+        RetireFileTreeDirectoryLoads();
         var previous = Interlocked.Exchange(ref _fileTreeReload, null);
         if (previous is null) return;
         try { _ = BackgroundCancellation.Request(previous.Lifetime); }
@@ -105,6 +106,7 @@ public sealed partial class MainWindowViewModel
     private void ApplyFileTreeReload(FileTreeReloadOwner owner,
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings, HashSet<string> ignoredNames, bool hasGitMarker)
     {
+        RetireFileTreeDirectoryLoads();
         if (TryApplySingleFileTreeRemoval(owner, listings, ignoredNames, hasGitMarker)) return;
 
         var current = CaptureLoadedFileTreeFolders();

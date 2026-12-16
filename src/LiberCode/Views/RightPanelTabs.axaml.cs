@@ -67,7 +67,13 @@ public partial class RightPanelTabs : UserControl
         {
             if (args.Key == Key.Escape) _fileTreeSearchEscapeHeld = false;
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        DetachedFromVisualTree += (_, _) => { ClearGitLabDescription(); CloseSideModelFlyout(); };
+        AttachedToVisualTree += (_, _) => _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: false);
+            ClearGitLabDescription();
+            CloseSideModelFlyout();
+        };
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
@@ -76,10 +82,12 @@ public partial class RightPanelTabs : UserControl
             CancelInspectorTerminalFocus();
             if (_workspace is not null)
             {
+                _workspace.SetFileTreeDirectoryLoadSurface(this, attached: false);
                 if (DiffCompareTargetButton.Flyout is { IsOpen: true } current) current.Hide();
                 _workspace.PropertyChanged -= WorkspaceChanged;
             }
             _workspace = DataContext as MainWindowViewModel;
+            if (this.IsAttachedToVisualTree()) _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
             RefreshInspectorMarkdown(reset: true);
             ResetInspectorSourceViewport();
             ResetInspectorEditorFind();

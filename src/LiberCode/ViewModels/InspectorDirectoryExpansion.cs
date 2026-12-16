@@ -4,38 +4,156 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private bool TryReadExpandedLocalFolder(FileTreeReloadOwner owner, FileTreeNode node)
+    // Limit actual directory enumeration across all native windows. A retired
+    // worker keeps its slot until the filesystem operation physically exits.
+    private static readonly SemaphoreSlim FileTreeDirectoryReadSlots = new(2, 2);
+    private const int MaximumPendingFolderRows = 16;
+    private const int MaximumFolderEntries = 4096;
+    private readonly Dictionary<(FileTreeReloadOwner Owner, string Relative), FolderReadSlot> _fileTreeDirectoryLoads = [];
+    private object? _fileTreeDirectoryLoadSurface;
+
+    private sealed record FolderReadAttempt(object Surface, FileTreeNode Row, string FullPath, string Relative,
+        CancellationTokenSource Lifetime, CancellationToken Token);
+
+    private sealed class FolderReadSlot
     {
-        if (!OwnsFileTreeReload(owner) || !node.IsExpanded) return false;
-        try
-        {
-            if (!IsOrdinaryTreeFolder(owner, node)) return false;
-            // This existing reader throws instead of returning a partial list.
-            // A genuinely empty, complete enumeration remains a cache hit.
-            var entries = LocalFileTreeListing.ReadDirectory(owner.Root, node.FullPath, owner.Token);
-            if (!OwnsFileTreeReload(owner) || !node.IsExpanded || !IsOrdinaryTreeFolder(owner, node)) return false;
-            var children = entries.Select(entry => CreateUnfilteredFileTreeNode(entry.Name, entry.FullPath,
-                entry.RelativePath, entry.IsDirectory, node.Depth + 1)).ToList();
-            node.Children.Clear();
-            node.Children.AddRange(children);
-            node.ChildrenLoaded = true;
-            RequestFileTreeDecoration(owner.Root, node.FullPath, children);
-            return true;
-        }
-        catch (OperationCanceledException) when (owner.Token.IsCancellationRequested) { return false; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
-            NotSupportedException or System.ComponentModel.Win32Exception) { return false; }
+        internal FolderReadAttempt? Active;
+        internal FolderReadAttempt? Desired;
     }
 
-    private static bool IsOrdinaryTreeFolder(FileTreeReloadOwner owner, FileTreeNode node)
+    internal void SetFileTreeDirectoryLoadSurface(object owner, bool attached)
     {
-        if (node.RelativePath.Length is 0 or > 4096 || !ProjectWorkspace.ContainsFolder(owner.Root, node.FullPath) ||
-            !ProjectWorkspace.PathComparer.Equals(Path.GetRelativePath(owner.Root, node.FullPath), node.RelativePath))
+        if (attached ? ReferenceEquals(_fileTreeDirectoryLoadSurface, owner) :
+            !ReferenceEquals(_fileTreeDirectoryLoadSurface, owner)) return;
+        _fileTreeDirectoryLoadSurface = attached ? owner : null;
+        RetireFileTreeDirectoryLoads();
+    }
+
+    private bool IsVisibleDirectoryOwner(FileTreeReloadOwner owner, FileTreeNode row, object surface) =>
+        ReferenceEquals(_fileTreeDirectoryLoadSurface, surface) &&
+        OwnsFileTreeReload(owner) && IsRightPanelOpen && IsFilesTab && IsFileTreeVisible && row.IsExpanded &&
+        string.IsNullOrWhiteSpace(FileTreeSearchQuery) && VisibleFileTreeNodes.Contains(row);
+
+    private void StartExpandedLocalFolder(FileTreeReloadOwner owner, FileTreeNode row)
+    {
+        if (_fileTreeDirectoryLoadSurface is not { } surface ||
+            !IsVisibleDirectoryOwner(owner, row, surface) || row.ChildrenLoaded) return;
+        var key = (owner, row.RelativePath);
+        if (!_fileTreeDirectoryLoads.TryGetValue(key, out var slot))
+        {
+            if (_fileTreeDirectoryLoads.Count >= MaximumPendingFolderRows)
+            {
+                row.HasDirectoryLoadError = true;
+                return;
+            }
+            _fileTreeDirectoryLoads.Add(key, slot = new());
+        }
+        if (slot.Desired is { } desired && ReferenceEquals(desired.Row, row)) return;
+        RetireFolderRead(slot);
+        var lifetime = CancellationTokenSource.CreateLinkedTokenSource(owner.Token);
+        slot.Desired = new(surface, row, row.FullPath, row.RelativePath, lifetime, lifetime.Token);
+        row.IsDirectoryLoading = true;
+        StartDesiredFolderRead(key, slot);
+    }
+
+    private void StartDesiredFolderRead((FileTreeReloadOwner Owner, string Relative) key, FolderReadSlot slot)
+    {
+        if (slot.Active is not null || slot.Desired is not { } attempt) return;
+        slot.Active = attempt;
+        _ = ReadExpandedFolderAsync(key, slot, attempt);
+    }
+
+    private void RetireFolderRead(FolderReadSlot slot)
+    {
+        if (slot.Desired is not { } pending) return;
+        slot.Desired = null;
+        pending.Row.IsDirectoryLoading = false;
+        pending.Lifetime.Cancel();
+        if (!ReferenceEquals(slot.Active, pending)) pending.Lifetime.Dispose();
+    }
+
+    private void RetireFileTreeDirectoryLoads()
+    {
+        foreach (var slot in _fileTreeDirectoryLoads.Values.ToArray()) RetireFolderRead(slot);
+    }
+
+    private void RetireInvisibleFileTreeDirectoryLoads()
+    {
+        foreach (var (key, slot) in _fileTreeDirectoryLoads.ToArray())
+            if (slot.Desired is { } pending && !IsVisibleDirectoryOwner(key.Owner, pending.Row, pending.Surface))
+                RetireFolderRead(slot);
+    }
+
+    private async Task ReadExpandedFolderAsync((FileTreeReloadOwner Owner, string Relative) key, FolderReadSlot slot,
+        FolderReadAttempt attempt)
+    {
+        IReadOnlyList<LocalFileTreeEntry>? entries = null;
+        try
+        {
+            await FileTreeDirectoryReadSlots.WaitAsync(attempt.Token);
+            try
+            {
+                entries = await Task.Run(() =>
+                {
+                    attempt.Token.ThrowIfCancellationRequested();
+                    if (!IsOrdinaryTreeFolder(key.Owner.Root, attempt.FullPath, attempt.Relative)) return null;
+                    var result = LocalFileTreeListing.ReadDirectory(key.Owner.Root, attempt.FullPath, attempt.Token,
+                        MaximumFolderEntries);
+                    return IsOrdinaryTreeFolder(key.Owner.Root, attempt.FullPath, attempt.Relative) ? result : null;
+                }, attempt.Token);
+            }
+            finally { FileTreeDirectoryReadSlots.Release(); }
+        }
+        catch (OperationCanceledException) when (attempt.Token.IsCancellationRequested) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or
+            ArgumentException or NotSupportedException or System.ComponentModel.Win32Exception) { }
+
+        try
+        {
+            if (!ReferenceEquals(slot.Desired, attempt)) return;
+            slot.Desired = null;
+            var row = attempt.Row;
+            if (!attempt.Token.IsCancellationRequested && IsVisibleDirectoryOwner(key.Owner, row, attempt.Surface) &&
+                !row.ChildrenLoaded)
+            {
+                if (entries is null) row.HasDirectoryLoadError = true;
+                else
+                {
+                    var children = entries.Select(entry => CreateUnfilteredFileTreeNode(entry.Name,
+                        entry.FullPath, entry.RelativePath, entry.IsDirectory, row.Depth + 1)).ToList();
+                    row.Children.Clear();
+                    row.Children.AddRange(children);
+                    row.ChildrenLoaded = true;
+                    row.HasDirectoryLoadError = false;
+                    RequestFileTreeDecoration(key.Owner.Root, row.FullPath, children);
+                    if (key.Owner.Sequence.IsPending) RequestFileTreeReload(key.Owner);
+                    RebuildVisibleFileTree();
+                }
+            }
+            row.IsDirectoryLoading = false;
+        }
+        finally
+        {
+            slot.Active = null;
+            attempt.Lifetime.Dispose();
+            // Only a new explicit expansion can add another desired attempt;
+            // stale completion neither republishes nor clears that attempt.
+            if (slot.Desired is { } next && !IsVisibleDirectoryOwner(key.Owner, next.Row, next.Surface))
+                RetireFolderRead(slot);
+            if (slot.Desired is null) _fileTreeDirectoryLoads.Remove(key);
+            else StartDesiredFolderRead(key, slot);
+        }
+    }
+
+    private static bool IsOrdinaryTreeFolder(string root, string fullPath, string relative)
+    {
+        if (relative.Length is 0 or > 4096 || !ProjectWorkspace.ContainsFolder(root, fullPath) ||
+            !ProjectWorkspace.PathComparer.Equals(Path.GetRelativePath(root, fullPath), relative))
             return false;
         // Walk only the known checkout-relative parents. This is ordinary
         // tree metadata, not an increased file-content authorization.
-        var path = owner.Root;
-        foreach (var component in node.RelativePath.Split(Path.DirectorySeparatorChar))
+        var path = root;
+        foreach (var component in relative.Split(Path.DirectorySeparatorChar))
         {
             if (component is "" or "." or ".." || component.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
                 component.Any(char.IsControl)) return false;
@@ -44,7 +162,7 @@ public sealed partial class MainWindowViewModel
             if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device | FileAttributes.Directory)) !=
                 FileAttributes.Directory) return false;
         }
-        return ProjectWorkspace.PathComparer.Equals(path, node.FullPath);
+        return ProjectWorkspace.PathComparer.Equals(path, fullPath);
     }
 
     private Dictionary<string, bool> CaptureFailedFileTreeFolders()

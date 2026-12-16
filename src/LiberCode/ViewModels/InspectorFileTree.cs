@@ -21,9 +21,22 @@ public sealed partial class FileTreeNode : ObservableObject
     public bool IsNameSearchResult { get; }
     public IReadOnlyList<int> NameMatchIndices { get; }
     public IReadOnlyList<int> PathMatchIndices { get; }
-    public string AccessibleName => HasDirectoryLoadError
+    public string AccessibleName => IsDirectoryLoading
+        ? $"{Name} — {UiText.T("正在加载文件夹…")}"
+        : HasDirectoryLoadError
         ? $"{Name} — {UiText.T("目录暂不可用")}"
         : IsNameSearchResult ? SearchDisplayPath : Name;
+
+    private bool _isDirectoryLoading;
+    public bool IsDirectoryLoading
+    {
+        get => _isDirectoryLoading;
+        internal set
+        {
+            if (SetProperty(ref _isDirectoryLoading, value))
+                OnPropertyChanged(nameof(AccessibleName));
+        }
+    }
 
     private bool _hasDirectoryLoadError;
     public bool HasDirectoryLoadError
@@ -150,6 +163,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsViewingInspectorFileChanged(bool value)
     {
+        if (value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
         RefreshWorkspaceTextCreationScope();
     }
@@ -159,6 +173,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnFileTreeSearchQueryChanged(string value)
     {
+        RetireFileTreeDirectoryLoads();
         FileTreeSearchFailed = false;
         FileTreeSearchHasMoreMatches = false;
         FileTreeSearchStatus = "";
@@ -333,6 +348,7 @@ public sealed partial class MainWindowViewModel
         VisibleFileTreeNodes.Clear();
         ResetVisibleContents();
         AppendNodes(_fileTreeRoots);
+        RetireInvisibleFileTreeDirectoryLoads();
         RestoreVisibleFileTreeSelection();
     }
 
@@ -487,11 +503,9 @@ public sealed partial class MainWindowViewModel
             {
                 if (_fileTreeReload is { } owner)
                 {
-                    node.HasDirectoryLoadError = !TryReadExpandedLocalFolder(owner, node);
-                    // Only a newly completed cached listing may become part
-                    // of a coalesced scan. Never enqueue a failed disclosure.
-                    if (node.ChildrenLoaded && owner.Sequence.IsPending)
-                        RequestFileTreeReload(owner);
+                    // Keep this command free to collapse immediately while
+                    // the separately owned filesystem read is outstanding.
+                    StartExpandedLocalFolder(owner, node);
                 }
                 else
                 {
@@ -511,6 +525,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void RefreshFileTree()
     {
+        RetireFileTreeDirectoryLoads();
         EnsureFileTreeLoaded(forceRefresh: true);
     }
 
