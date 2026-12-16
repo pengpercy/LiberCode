@@ -993,6 +993,11 @@ if (only == "native-create-local-branch")
     ChatControlChecks.NativeCreateBranch();
     return 0;
 }
+if (only == "native-files-folder-retry")
+{
+    ChatControlChecks.NativeFilesFolderRetry();
+    return 0;
+}
 if (only == "native-files-refresh-prunes-subtree")
 {
     ChatControlChecks.NativeFilesRefreshPrunesSubtree();

@@ -2467,3 +2467,4 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 无法保存语音词典。	Could not save the voice dictionary.
 无法读取语音词典。	Could not read the voice dictionary.
 自动渲染大型 Markdown 预览	Automatically render large Markdown previews
+目录暂不可用	Directory unavailable

@@ -21,7 +21,20 @@ public sealed partial class FileTreeNode : ObservableObject
     public bool IsNameSearchResult { get; }
     public IReadOnlyList<int> NameMatchIndices { get; }
     public IReadOnlyList<int> PathMatchIndices { get; }
-    public string AccessibleName => IsNameSearchResult ? SearchDisplayPath : Name;
+    public string AccessibleName => HasDirectoryLoadError
+        ? $"{Name} — {UiText.T("目录暂不可用")}"
+        : IsNameSearchResult ? SearchDisplayPath : Name;
+
+    private bool _hasDirectoryLoadError;
+    public bool HasDirectoryLoadError
+    {
+        get => _hasDirectoryLoadError;
+        internal set
+        {
+            if (SetProperty(ref _hasDirectoryLoadError, value))
+                OnPropertyChanged(nameof(AccessibleName));
+        }
+    }
     private bool _isDimmed;
     public bool IsDimmed
     {
@@ -467,17 +480,25 @@ public sealed partial class MainWindowViewModel
         {
             // Search ancestors are revealed by matching descendants, not by
             // the unfiltered expansion state controlled by the user.
-            if (!string.IsNullOrWhiteSpace(FileTreeSearchQuery)) return;
+            if (!string.IsNullOrWhiteSpace(FileTreeSearchQuery) ||
+                _fileTreeReload is { } stale && !OwnsFileTreeReload(stale)) return;
             node.IsExpanded = !node.IsExpanded;
             if (node.IsExpanded && !node.ChildrenLoaded)
             {
-                node.ChildrenLoaded = true;
-                node.Children.Clear();
-                node.Children.AddRange(EnumerateDirectoryNodes(InspectorWorkingDirectory, node.FullPath, node.Depth + 1));
-                // A scan already captured its loaded folders. Admit a trailing
-                // scan rather than silently replacing this new disclosure.
-                if (_fileTreeReload is { Sequence.IsPending: true } owner)
-                    RequestFileTreeReload(owner);
+                if (_fileTreeReload is { } owner)
+                {
+                    node.HasDirectoryLoadError = !TryReadExpandedLocalFolder(owner, node);
+                    // Only a newly completed cached listing may become part
+                    // of a coalesced scan. Never enqueue a failed disclosure.
+                    if (node.ChildrenLoaded && owner.Sequence.IsPending)
+                        RequestFileTreeReload(owner);
+                }
+                else
+                {
+                    node.ChildrenLoaded = true;
+                    node.Children.Clear();
+                    node.Children.AddRange(EnumerateDirectoryNodes(InspectorWorkingDirectory, node.FullPath, node.Depth + 1));
+                }
             }
             RebuildVisibleFileTree();
             return;

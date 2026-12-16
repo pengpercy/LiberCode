@@ -55,6 +55,7 @@ public sealed partial class MainWindowViewModel
         var token = deadline.Token;
         var ancestors = WorkspaceFileTreeReveal.AncestorDirectories(owner.Relative);
         var paths = ancestors.Select(path => path.Replace('/', Path.DirectorySeparatorChar)).ToHashSet(StringComparer.Ordinal);
+        if (CaptureFailedFileTreeFolders().Keys.Any(paths.Contains)) return null;
         IReadOnlyDictionary<string, IReadOnlyList<LocalFileTreeEntry>> listings;
         try
         {
@@ -80,7 +81,7 @@ public sealed partial class MainWindowViewModel
             var relative = logical.Replace('/', Path.DirectorySeparatorChar);
             var folder = siblings.FirstOrDefault(node => node.IsDirectory &&
                 ProjectWorkspace.PathComparer.Equals(node.RelativePath, relative));
-            if (folder is null || !listings.TryGetValue(relative, out var entries)) return null;
+            if (folder is null || folder.HasDirectoryLoadError || !listings.TryGetValue(relative, out var entries)) return null;
             var children = folder.ChildrenLoaded ? null : entries.Select(entry => CreateUnfilteredFileTreeNode(
                 entry.Name, entry.FullPath, entry.RelativePath, entry.IsDirectory, folder.Depth + 1)).ToList();
             chain.Add((folder, children));

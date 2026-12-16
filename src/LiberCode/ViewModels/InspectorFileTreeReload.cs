@@ -108,6 +108,7 @@ public sealed partial class MainWindowViewModel
         if (TryApplySingleFileTreeRemoval(owner, listings, ignoredNames, hasGitMarker)) return;
 
         var current = CaptureLoadedFileTreeFolders();
+        var failed = CaptureFailedFileTreeFolders();
         CancelFileTreeDecoration();
         _gitignoreNames = ignoredNames;
         if (hasGitMarker)
@@ -134,6 +135,11 @@ public sealed partial class MainWindowViewModel
                     node.ChildrenLoaded = true;
                     node.IsExpanded = expanded;
                     node.Children.AddRange(ProjectRows(entry.RelativePath, entry.FullPath, depth + 1));
+                }
+                else if (entry.IsDirectory && failed.TryGetValue(entry.RelativePath, out var failedExpanded))
+                {
+                    node.HasDirectoryLoadError = true;
+                    node.IsExpanded = failedExpanded;
                 }
                 rows.Add(node);
             }
