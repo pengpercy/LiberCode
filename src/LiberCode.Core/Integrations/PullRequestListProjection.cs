@@ -47,21 +47,108 @@ public static class PullRequestListProjection
 /// <summary>Filters visible fields locally; ranking itself never removes or replaces an input row.</summary>
 public sealed class PullRequestListQuery
 {
+    // Match the mounted search box's input limit. Programmatic longer values
+    // retain the old literal behavior rather than parsing a truncated query.
+    private const int MaximumQualifierQueryLength = 160;
+
     private readonly string _needle;
     private readonly string[] _terms;
+    private readonly LabelQualifier[] _labels;
+
+    private readonly record struct LabelQualifier(string Value, bool Excluded);
 
     public PullRequestListQuery(string? query)
     {
-        _needle = Fold(query?.Trim());
+        var source = query?.Trim() ?? "";
+        var (text, labels) = ReadLabelQualifiers(source);
+        _needle = Fold(text);
         _terms = _needle.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        _labels = labels;
     }
 
     public bool Matches(PullRequestDetail row)
     {
+        if (_labels.Length != 0)
+        {
+            // Null means no observed label metadata; it is not a confirmed
+            // empty list, including when the query only excludes labels.
+            if (row.Labels is not { } labels) return false;
+            foreach (var qualifier in _labels)
+            {
+                var present = labels.Any(label => Fold(label) == qualifier.Value);
+                if (present == qualifier.Excluded) return false;
+            }
+        }
         if (_terms.Length == 0) return true;
         // The display fallback for a missing author is not a login.
         var text = Fold($"#{row.Number} {row.Title} {row.Repository} {row.HeadRefName} {row.Author}");
         return _terms.All(term => text.Contains(term, StringComparison.Ordinal));
+    }
+
+    private static (string Text, LabelQualifier[] Labels) ReadLabelQualifiers(string source)
+    {
+        if (source.Length > MaximumQualifierQueryLength ||
+            !source.Contains("label:", StringComparison.OrdinalIgnoreCase))
+            return (source, []);
+
+        var qualifiers = new List<LabelQualifier>();
+        var remaining = new System.Text.StringBuilder(source.Length);
+        var copiedThrough = 0;
+        for (var start = 0; start < source.Length;)
+        {
+            if (char.IsWhiteSpace(source[start]))
+            {
+                start++;
+                continue;
+            }
+
+            var end = start;
+            var inQuotes = false;
+            while (end < source.Length && (inQuotes || !char.IsWhiteSpace(source[end])))
+            {
+                if (source[end] == '"') inQuotes = !inQuotes;
+                end++;
+            }
+
+            if (!inQuotes && TryReadLabelQualifier(source.AsSpan(start, end - start), out var qualifier))
+            {
+                remaining.Append(source, copiedThrough, start - copiedThrough);
+                copiedThrough = end;
+                qualifiers.Add(qualifier);
+            }
+            start = end;
+        }
+
+        if (qualifiers.Count == 0) return (source, []);
+        remaining.Append(source, copiedThrough, source.Length - copiedThrough);
+        // The separators around removed tokens should not degrade the title
+        // rank of the remaining text. Untouched literal queries keep their rank.
+        var text = string.Join(" ", remaining.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return (text, qualifiers.ToArray());
+    }
+
+    private static bool TryReadLabelQualifier(ReadOnlySpan<char> token, out LabelQualifier qualifier)
+    {
+        qualifier = default;
+        var excluded = token[0] == '-';
+        if (excluded) token = token[1..];
+        const string prefix = "label:";
+        if (!token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
+
+        var value = token[prefix.Length..];
+        if (value.IsEmpty) return false;
+        if (value[0] == '"')
+        {
+            if (value.Length < 3 || value[^1] != '"') return false;
+            value = value[1..^1];
+        }
+        else if (value.Contains(',')) return false; // Not an unquoted multi-label grammar.
+
+        if (value.Contains('"') || value.Trim().IsEmpty) return false;
+        foreach (var ch in value)
+            if (char.IsControl(ch)) return false;
+        qualifier = new(Fold(value.ToString()), excluded);
+        return true;
     }
 
     // Sort the actual row objects, not a second projection keyed by possibly ambiguous PR numbers.

@@ -269,15 +269,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     }
                 }
 
-                var labels = new List<string>();
-                if (Property(pr, "labels") is { ValueKind: JsonValueKind.Array } lblArr)
-                {
-                    foreach (var lbl in lblArr.EnumerateArray())
-                    {
-                        var name = Value(lbl, "name");
-                        if (!string.IsNullOrWhiteSpace(name)) labels.Add(name);
-                    }
-                }
+                var labels = ReadLabels(Property(pr, "labels"));
 
                 var checks = new List<PullRequestCheckItem>();
                 if (Property(pr, "statusCheckRollup") is { ValueKind: JsonValueKind.Array } chkArr)
@@ -745,6 +737,21 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 Value(pr, "headRefName") == branch && string.Equals(Value(pr, "headRefOid"), head, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(full, repo, StringComparison.OrdinalIgnoreCase);
         });
+    }
+
+    private static IReadOnlyList<string>? ReadLabels(JsonElement value)
+    {
+        // Only a completely observed array describes known label membership.
+        // An omitted or malformed entry cannot prove a label is absent.
+        if (value.ValueKind != JsonValueKind.Array) return null;
+        var labels = new List<string>();
+        foreach (var entry in value.EnumerateArray())
+        {
+            var name = Value(entry, "name");
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            labels.Add(name);
+        }
+        return labels;
     }
 
     private static JsonElement Property(JsonElement element, string key) =>

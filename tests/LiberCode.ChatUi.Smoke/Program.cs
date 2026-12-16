@@ -2088,6 +2088,11 @@ if (only == "native-deferred-draft-owner")
     ChatControlChecks.T3NativeDeferredDraftOwner();
     return 0;
 }
+if (only == "native-pr-label-query")
+{
+    ChatControlChecks.NativePrLabelQuery();
+    return 0;
+}
 if (only == "native-pr-query-ranking")
 {
     ChatControlChecks.NativePrQueryRanking();
