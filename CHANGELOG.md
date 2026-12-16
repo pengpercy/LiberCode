@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.1.51
+
+### 中文
+
+#### 检查器、文件树、搜索与变更审查
+
+- 检查器「文件」面板新增项目级文件内容搜索（Linux 原生句柄相对安全扫描器，严格校验挂载边界、路径安全及扫描体积上限）。
+- 检查器支持保持临时文件标签页打开，并在保存挂起的文本编辑后可靠完成标签页关闭。
+- 源码预览支持按选定行范围添加行级 Review 备注。
+- 支持在「文件」树中一键定位当前预览的源文件，并对截断的已记录编辑保留只读预览。
+- 「变更」面板将差异正文延迟渲染至可见视口，显著改善大变更集的渲染与滚动流畅度。
+
+#### 会话、草稿派发、时间线与侧栏
+
+- 支持使用 `Cmd/Ctrl+Alt+Enter` 后台原子派发本地项目草稿，在单次本地事务内完成草稿消费、会话创建与消息入队。
+- 支持将显式审查确认后的会话文本附加到当前草稿中。
+- 侧栏支持将已结案（Settled）会话直接拖入「活跃」区域以恢复活跃。
+- 在当前时间线中通过无障碍实时区域播报已完成的所属助手回复；被动滚动预算重置时自动重试计划卡片锚点定位。
+- 从关联工作树返回主分支时复用已有的主工作区上下文。
+
+#### 外观排版、内置终端与项目设置
+
+- 聊天代码块与内置终端的字号支持跟随设置中选择的基准字号联动缩放。
+- 内置终端中因行宽自动折行的打印 `http(s)` 网页链接保持完整可识别与可点击。
+- 为新建的项目快捷操作自动分配可读 ID。
+
+### English
+
+#### Inspector, Files tree, search, and Changes review
+
+- Added project file content search in the Files panel (backed on Linux by a handle-relative native scanner with strict mount-boundary, path, and size limits).
+- Keep temporary inspector file tabs open and reliably finish closing tabs after saving pending text edits.
+- Added scoped line review notes to read-only source previews.
+- Reveal the currently previewed source file in the Files tree, and preserve read-only previews of truncated recorded edits.
+- Defer Changes diff bodies to the visible viewport to improve rendering performance on large diffs.
+
+#### Conversations, draft dispatch, timeline, and sidebar
+
+- Dispatch local project drafts in the background with `Cmd/Ctrl+Alt+Enter`, atomically consuming the draft, creating the thread, and queuing the prompt.
+- Attach explicitly reviewed conversation text to an active composer draft.
+- Restore settled conversations in the sidebar by dragging them into Active.
+- Announce completed owned assistant replies in the current timeline via an accessibility live region, and retry plan-card anchoring when the passive scroll budget resets.
+- Reuse the existing main workspace when returning from a linked worktree.
+
+#### Typography, integrated terminal, and project settings
+
+- Let chat code blocks and integrated terminal typography scale with the chosen base font size in Settings.
+- Keep printed terminal `http(s)` URLs clickable across automatic soft wraps.
+- Assign human-readable IDs to newly created project actions.
+
 ## 0.1.50
 
 ### 中文
