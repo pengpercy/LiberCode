@@ -499,7 +499,7 @@ ff7996017c1b8a28	apps/web/src/components/Sidebar.drag.test.ts	166	partial_verifi
 18b85cd8b173fa80	apps/web/src/components/Sidebar.drag.test.ts	257	partial_verified	WorkspaceSidebar source; ThreadCommands	原生 DragLeave 清除提示行类和临时来源，非网页变换还原。
 134753e484e0c486	apps/web/src/components/Sidebar.drag.test.ts	299	partial_verified	WorkspaceSidebar source; ThreadCommands	真实原生置顶行按目标中点调整排序，不是网页 83px 静止间距。
 e2330015e7a9d674	apps/web/src/components/Sidebar.drag.test.ts	311	gap_confirmed		原生按当前边界拒绝置顶拖到 active。
-24a02fa402d1291c	apps/web/src/components/Sidebar.drag.test.ts	332	gap_confirmed		原生未实现拖入 settled 的 slim rank 策略。
+24a02fa402d1291c	apps/web/src/components/Sidebar.drag.test.ts	332	verified	native-active-drop-to-settled	Linux light/dark native full Active drag previews insertion in Settled with canonical slim pitch and fixed hit surfaces; drop persists exact insertion and Core verifies whole-shelf/order CAS.
 5b090293e78f406c	apps/web/src/components/Sidebar.drag.test.ts	352	verified	native-settled-drop-to-active;SidebarSettledDropTests	Linux 双主题从真实已收尾行拖入活跃区时按完整卡片高度预览、不移动命中区域；取消无写入，放下才原子恢复并重排，重开后顺序保留。Core 覆盖精确行归属和并发冲突。
 e8e6f62bea9dadaa	apps/web/src/components/Sidebar.drag.test.ts	371	gap_confirmed		无网页变换几何缓存。
 f5c2947d2b48d207	apps/web/src/components/Sidebar.drag.test.ts	387	gap_confirmed		无拖动已分组的整组成员投影。

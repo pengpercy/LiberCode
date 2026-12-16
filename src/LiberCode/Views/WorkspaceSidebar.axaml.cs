@@ -59,6 +59,8 @@ public partial class WorkspaceSidebar : UserControl
         DataContextChanged += (_, _) =>
         {
             ResetPassiveSidebarShift();
+            ClearActiveSettledPreview();
+            _activeSettledOrigin = null;
             ClearSettledDropPreview();
             ClearPinDropPreview();
             _pinDragOrigin = null;
@@ -347,6 +349,7 @@ public partial class WorkspaceSidebar : UserControl
             {
                 ClearDropHighlight(rowButton);
                 ClearSettledDropPreview(rowButton);
+                ClearActiveSettledPreview(rowButton);
                 ClearPinDropPreview(rowButton);
             }
         });
@@ -551,6 +554,12 @@ public partial class WorkspaceSidebar : UserControl
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        if (_activeSettledOrigin is not null)
+        {
+            ClearActiveSettledPreview();
+            _activeSettledOrigin = null;
+            _rowDrag = null;
+        }
         // Native transport can complete after this same sidebar is remounted.
         // An old Settled press/receipt must not survive a visual visit.
         if (_dragging?.IsSettled == true || _draftPress is { } press &&
@@ -753,7 +762,9 @@ public partial class WorkspaceSidebar : UserControl
         _dragging = row.Thread;
         args.Pointer.Capture(null);
         // A settled drag uses the existing hit layout; the pin label would insert a real row.
-        PinnedDragLabel.IsVisible = !row.Thread.IsSettled;
+        _activeSettledOrigin = press?.Matches(Workspace, row.Thread.ThreadId) == true
+            ? press.Owner.CaptureActiveSettledDrag(row) : null;
+        PinnedDragLabel.IsVisible = !row.Thread.IsSettled && _activeSettledOrigin is null;
         ToolTip.SetIsOpen(button, false);
         button.Classes.Add("dragging");
         var transfer = new DataTransfer();
@@ -781,6 +792,8 @@ public partial class WorkspaceSidebar : UserControl
         }
         finally
         {
+            ClearActiveSettledPreview();
+            _activeSettledOrigin = null;
             ClearSettledDropPreview();
             ClearPinDropPreview();
             _pinDragOrigin = null;
@@ -799,6 +812,15 @@ public partial class WorkspaceSidebar : UserControl
         var after = args.GetPosition(button).Y >= button.Bounds.Height / 2;
         ClearDropHighlight(button);
         args.Handled = true;
+        if (row.Thread.IsSettled && SettledShelfRows.IsVisualAncestorOf(button) && source is { IsSettled: false, IsPinned: false })
+        {
+            ClearSettledDropPreview();
+            ClearPinDropPreview();
+            args.DragEffects = TryPreviewActiveToSettled(button, row, source, after)
+                ? DragDropEffects.Move : DragDropEffects.None;
+            return;
+        }
+        ClearActiveSettledPreview();
         if (source is { IsSettled: true })
         {
             ClearPinDropPreview();
@@ -836,10 +858,23 @@ public partial class WorkspaceSidebar : UserControl
         args.DragEffects = DragDropEffects.None;
         var preview = _pinDropPreview;
         var settled = _settledDropPreview;
+        var activeSettled = _activeSettledPreview;
+        ClearActiveSettledPreview();
         ClearSettledDropPreview();
         ClearPinDropPreview();
         if (ResolveRowDrop(args.DataTransfer, consume: true) is not { } source || !ReferenceEquals(button.DataContext, row))
             return;
+        if (!source.IsSettled && !source.IsPinned && row.Thread.IsSettled && SettledShelfRows.IsVisualAncestorOf(button))
+        {
+            if (activeSettled is not null && ReferenceEquals(activeSettled.Target, button) &&
+                ReferenceEquals(activeSettled.Placement.Target, row) && activeSettled.Placement.After == after &&
+                ReferenceEquals(activeSettled.Placement.Origin, _activeSettledOrigin) &&
+                ReferenceEquals(activeSettled.Placement.Origin.Source.Thread, source) &&
+                button.IsAttachedToVisualTree() && button.IsEffectivelyVisible &&
+                Workspace?.CommitActiveToSettled(activeSettled.Placement) == true)
+                args.DragEffects = DragDropEffects.Move;
+            return;
+        }
         if (source.IsSettled)
         {
             if (settled is not null && ReferenceEquals(settled.Target, button) &&

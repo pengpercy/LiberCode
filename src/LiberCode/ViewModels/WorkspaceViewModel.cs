@@ -1350,6 +1350,7 @@ public sealed partial class MainWindowViewModel
         // unrelated title, unread marker, or background update.
         SyncVisibleRows(RecentThreads, recent, refreshLabels);
         SyncVisibleRows(RunningThreads, running, refreshLabels);
+        ApplyManualSettledOrder(orderedSettled);
         SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);
         RefreshShelves(refreshLabels);
         RefreshSidebarProjectDraftRows();
@@ -1399,6 +1400,7 @@ public sealed partial class MainWindowViewModel
         var sqlite = PersistentEngine;
         if (sqlite is not null)
         {
+            LoadManualSettledOrder(sqlite);
             _preferredProjectFilter = SidebarProjectScope.ReadSelection(sqlite.ReadSetting(SidebarProjectScope.SettingKey));
             _sidebarTagFilter = SqliteOrchestrationEngine.NormalizeThreadTag(sqlite.ReadSetting(SidebarTagSettingKey));
             _sidebarHiddenTags = (sqlite.ReadSetting(SidebarHiddenTagsSettingKey) ?? "").Split('\n')
