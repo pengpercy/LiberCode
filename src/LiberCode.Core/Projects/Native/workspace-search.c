@@ -4,6 +4,7 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <linux/magic.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -16,6 +17,21 @@
 #include <unistd.h>
 
 enum { LIMIT=65536, MAX_PATH_BYTES=4095, MAX_COMPONENT_BYTES=255 };
+#ifndef STATX_MNT_ID
+#define STATX_MNT_ID 0x00001000U
+static inline uint64_t statx_mnt_id(const struct statx *st) {
+    /* Linux UAPI struct statx places stx_mnt_id at fixed byte offset 144 (0x90). */
+    _Static_assert(offsetof(struct statx, stx_dev_minor) + 4 == 144, "unexpected struct statx offset");
+    _Static_assert(sizeof(struct statx) >= 152, "unexpected struct statx size");
+    uint64_t id;
+    memcpy(&id, (const unsigned char *)st + 144, sizeof id);
+    return id;
+}
+#else
+static inline uint64_t statx_mnt_id(const struct statx *st) {
+    return st->stx_mnt_id;
+}
+#endif
 #define MASK (STATX_BASIC_STATS | STATX_MNT_ID)
 static int utf8(const unsigned char *s) {
     while (*s) {
@@ -56,7 +72,7 @@ static int regular(int fd, struct statx *st) {
 }
 static int equal(const struct statx *a,const struct statx *b) {
     return a->stx_ino==b->stx_ino && a->stx_dev_major==b->stx_dev_major &&
-           a->stx_dev_minor==b->stx_dev_minor && a->stx_mnt_id==b->stx_mnt_id &&
+           a->stx_dev_minor==b->stx_dev_minor && statx_mnt_id(a)==statx_mnt_id(b) &&
            a->stx_size==b->stx_size &&
            a->stx_mtime.tv_sec==b->stx_mtime.tv_sec &&
            a->stx_mtime.tv_nsec==b->stx_mtime.tv_nsec &&
@@ -150,7 +166,7 @@ static int scan_dir(struct scan *state,int pinned,char *path,size_t prefix,unsig
         struct statx st;
         if (probe<0) { state->status=1; continue; }
         if (!metadata(probe,&st)) state->status=1;
-        else if (st.stx_mnt_id!=state->mount) { /* Excluded mount boundary. */ }
+        else if (statx_mnt_id(&st)!=state->mount) { /* Excluded mount boundary. */ }
         else if ((st.stx_mode&S_IFMT)==S_IFDIR)
             ok=scan_dir(state,probe,path,end,depth+1);
         else if ((st.stx_mode&S_IFMT)==S_IFREG && st.stx_nlink==1) {
@@ -184,7 +200,7 @@ static int read_probe(int anchor,const char *p,uint64_t mount) {
         int fd=openat(parent,name,O_PATH|O_CLOEXEC|O_NOFOLLOW|(slash?O_DIRECTORY:0));
         close(parent);
         if (fd<0) return -1;
-        if (!metadata(fd,&st) || st.stx_mnt_id!=mount) { close(fd); return -1; }
+        if (!metadata(fd,&st) || statx_mnt_id(&st)!=mount) { close(fd); return -1; }
         if (!slash) return fd;
         parent=fd; p=slash+1;
     }
@@ -205,7 +221,7 @@ int main(int argc,char **argv) {
     int anchor=walk(base,argv[2]+1,0);
     if (anchor<0) return 4;
     if (!metadata(anchor,&rootstat) || (state.procfd=proc_fd())<0) return 3;
-    state.mount=rootstat.stx_mnt_id;
+    state.mount=statx_mnt_id(&rootstat);
     if (scan) {
         if (!scan_dir(&state,anchor,path,0,0) || !emit(0,(uint32_t)state.status,NULL,NULL) ||
             fflush(stdout)<0) return 5;
