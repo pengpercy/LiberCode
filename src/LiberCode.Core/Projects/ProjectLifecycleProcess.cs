@@ -8,6 +8,10 @@ namespace LiberCode.Core.Projects;
 /// <summary>A local unattended action owns a POSIX process group and a bounded transcript.</summary>
 public static class ProjectLifecycleProcess
 {
+    public const int DefaultOutputLimitBytes = 16_384;
+
+    public readonly record struct Result(int ExitCode, string Output, bool StdoutTruncated, bool StderrTruncated);
+
     public const string LauncherArgument = "--libercode-project-action-session";
     private static string? _macHost;
     private static string? _macManagedEntry;
@@ -37,9 +41,14 @@ public static class ProjectLifecycleProcess
         wait
         """;
 
-    public static async Task<(int ExitCode, string Output)> RunAsync(string directory, string command, CancellationToken token)
+    public static Task<Result> RunAsync(string directory, string command, CancellationToken token) =>
+        RunAsync(directory, command, token, DefaultOutputLimitBytes);
+
+    internal static async Task<Result> RunAsync(string directory, string command, CancellationToken token, int outputLimitBytes)
     {
         token.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(outputLimitBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(outputLimitBytes, DefaultOutputLimitBytes);
         var marker = "libercode-project-action-exit-" + Guid.NewGuid().ToString("N") + ":";
         var start = new ProcessStartInfo
         {
@@ -62,8 +71,8 @@ public static class ProjectLifecycleProcess
         using var cancellation = token.Register(() => Stop(process));
         var status = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var capture = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var stdout = ReadOutputAsync(process.StandardOutput, marker, status, capture.Token);
-        var stderr = ReadOutputAsync(process.StandardError, null, null, capture.Token);
+        var stdout = ReadOutputAsync(process.StandardOutput, marker, status, outputLimitBytes, capture.Token);
+        var stderr = ReadOutputAsync(process.StandardError, null, null, outputLimitBytes, capture.Token);
         var exit = process.WaitForExitAsync();
         try
         {
@@ -76,8 +85,9 @@ public static class ProjectLifecycleProcess
             Stop(process);
             await exit.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
-            return (code, ((await stdout.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false)) +
-                "\n" + (await stderr.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false))).Trim());
+            var outResult = await stdout.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
+            var errResult = await stderr.WaitAsync(TimeSpan.FromSeconds(2), token).ConfigureAwait(false);
+            return new(code, (outResult.Text + "\n" + errResult.Text).Trim(), outResult.Truncated, errResult.Truncated);
         }
         finally
         {
@@ -108,18 +118,17 @@ public static class ProjectLifecycleProcess
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
-    private static async Task<string> ReadOutputAsync(StreamReader stream, string? marker, TaskCompletionSource<int>? status,
-        CancellationToken token)
+    private static async Task<(string Text, bool Truncated)> ReadOutputAsync(StreamReader stream, string? marker,
+        TaskCompletionSource<int>? status, int limitBytes, CancellationToken token)
     {
-        const int cap = 16_384;
-        var captured = new StringBuilder();
+        var captured = new Utf8Prefix(limitBytes);
         var buffer = new char[4096];
         var tail = "";
         while (await stream.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false) is var count && count > 0)
         {
             if (marker is null)
             {
-                captured.Append(buffer, 0, Math.Min(count, cap - captured.Length));
+                captured.Append(buffer.AsSpan(0, count));
                 continue;
             }
             var pending = tail + new string(buffer, 0, count);
@@ -128,18 +137,77 @@ public static class ProjectLifecycleProcess
             if (end >= 0 && int.TryParse(pending.AsSpan(markerLocation + marker.Length, end - markerLocation - marker.Length),
                     NumberStyles.None, CultureInfo.InvariantCulture, out var nativeCode) && nativeCode is >= 0 and <= 255)
             {
-                captured.Append(pending.AsSpan(0, Math.Min(markerLocation, cap - captured.Length)));
+                // The supervisor inserts exactly one LF before its private
+                // marker. It does not belong to the child's output budget.
+                var contentEnd = markerLocation > 0 && pending[markerLocation - 1] == '\n'
+                    ? markerLocation - 1 : markerLocation;
+                captured.Append(pending.AsSpan(0, contentEnd));
                 status!.TrySetResult(nativeCode);
                 marker = null;
                 tail = "";
                 continue;
             }
             var safe = Math.Max(0, pending.Length - marker.Length - 8);
-            captured.Append(pending.AsSpan(0, Math.Min(safe, cap - captured.Length)));
+            captured.Append(pending.AsSpan(0, safe));
             tail = pending[safe..];
         }
-        captured.Append(tail.AsSpan(0, Math.Min(tail.Length, cap - captured.Length)));
-        return captured.ToString();
+        captured.Append(tail);
+        return captured.Complete();
+    }
+
+    // StreamReader may split a UTF-16 surrogate pair at any chunk boundary.
+    // Keep an actual scalar prefix, never skip a wide scalar to fit later text.
+    internal sealed class Utf8Prefix(int remainingBytes)
+    {
+        private readonly StringBuilder _text = new();
+        private int _left = remainingBytes;
+        private char? _highSurrogate;
+        private bool _truncated;
+
+        public void Append(ReadOnlySpan<char> text)
+        {
+            if (_truncated) return;
+            foreach (var ch in text)
+            {
+                if (_highSurrogate is { } high)
+                {
+                    _highSurrogate = null;
+                    if (Rune.TryCreate(high, ch, out var pair))
+                    {
+                        if (!Capture(pair)) return;
+                        continue;
+                    }
+                    if (!Capture(Rune.ReplacementChar)) return;
+                }
+                if (char.IsHighSurrogate(ch)) _highSurrogate = ch;
+                else if (!Capture(Rune.TryCreate(ch, out var scalar) ? scalar : Rune.ReplacementChar)) return;
+            }
+        }
+
+        private bool Capture(Rune scalar)
+        {
+            var bytes = scalar.Utf8SequenceLength;
+            if (bytes > _left)
+            {
+                _truncated = true;
+                return false;
+            }
+            _left -= bytes;
+            Span<char> text = stackalloc char[2];
+            var count = scalar.EncodeToUtf16(text);
+            _text.Append(text[..count]);
+            return true;
+        }
+
+        public (string Text, bool Truncated) Complete()
+        {
+            if (_highSurrogate is not null)
+            {
+                _highSurrogate = null;
+                Capture(Rune.ReplacementChar);
+            }
+            return (_text.ToString(), _truncated);
+        }
     }
 
     public static bool TryRunMacLauncher(string[] args, out int exitCode)

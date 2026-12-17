@@ -139,6 +139,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         { _cancelLifecycle = cancel, LifecycleRoute = route };
 
     internal void AppendLifecycleText(string line) => AppendLine(line);
+    internal void AppendLifecycleStatus(string line) => AppendLine(line, hostStatus: true);
     internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
 
     // Once explicitly inspected, a transcript is no longer just the
@@ -377,10 +378,13 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         }
     }
 
-    private void AppendLine(string line)
+    private void AppendLine(string line) => AppendLine(line, hostStatus: false);
+
+    private void AppendLine(string line, bool hostStatus)
     {
         if (_disposed) return;
-        ScreenBuffer.FeedText(line + "\r\n");
+        if (hostStatus) ScreenBuffer.FeedHostStatusLine(line);
+        else ScreenBuffer.FeedText(line + "\r\n");
         if (_transcript.Append(line))
             Dispatcher.UIThread.Post(() =>
             {
