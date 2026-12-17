@@ -141,10 +141,20 @@ jobs:
             fi
             printf '%s reports application version %s\n' "$name" "$actual" | tee -a "$GITHUB_STEP_SUMMARY"
           }
+          detach_dmg() {
+            local mount=$1 attempt
+            for attempt in 1 2 3 4 5; do
+              if hdiutil detach "$mount"; then
+                return 0
+              fi
+              sleep 2
+            done
+            hdiutil detach -force "$mount"
+          }
           verify_dmg() (
             mount=$(mktemp -d "$RUNNER_TEMP/libercode-dmg.XXXXXX")
             hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$1"
-            trap 'hdiutil detach "$mount"' EXIT
+            trap 'detach_dmg "$mount"' EXIT
             verify_version "$1" "$mount"
           )
 
