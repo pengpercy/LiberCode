@@ -794,7 +794,7 @@ b9254ad73dba2dc6	apps/web/src/components/chat/threadFind.test.ts	23	partial_veri
 1aa4d55c66f1ad00	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	14	verified	native-find-visible-ranges	原生跨格式片段生成冻结输入的三处有序高亮。
 4c8006d6c2077569	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	26	verified	native-find-crlf-highlights	Linux dual-theme native Find highlights suffix and complete original CRLF phrase inside one prose block; literal text and separate blocks remain isolated.
 c0a94f9703009335	apps/web/src/components/chat/threadFindHighlights.browser.test.tsx	56	gap_confirmed	-	原生虚拟行不具备网页视口 Highlight Registry 和离屏 Range 重新登记契约。
-279780d802eff6dd	apps/web/src/components/chat/threadFindStore.test.ts	29	partial_verified	ThreadFindViewModel.cs	原生主时间线查找可依据当前视口焦点重开，未等价网页逐条可视范围存储。
+279780d802eff6dd	apps/web/src/components/chat/threadFindStore.test.ts	29	verified	native-find-reopen-visible-occurrence	原生会话查找保持原始查询空格；滚到同一普通回复第二处命中后，再按快捷键精确选中该处并聚焦，不触发重滚动。
 35535e9b4785ce3d	apps/web/src/components/chat/threadFindStore.test.ts	52	partial_verified	RightPanelTabs.axaml; MessagesTimeline.axaml.cs	原生侧聊与主视口回调分离；不是同一双注册时间线的共享 store。
 6aec50614c0ec305	apps/web/src/components/chat/threadFindStore.test.ts	72	gap_confirmed	-	原生主会话切换会关闭查找，但无 T3 对不同网页路由的保留策略。
 a40a896a1ee0287b	apps/web/src/components/chat/threadFindStore.test.ts	89	verified	T3SearchResultLiteralFindTests	侧栏消息查找打开会话内查找时保留原文分解重音，避免同前缀误命中。

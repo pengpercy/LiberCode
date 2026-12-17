@@ -2078,6 +2078,11 @@ if (only == "native-find-crlf-highlights")
     ChatControlChecks.NativeFindCrlfHighlights();
     return 0;
 }
+if (only == "native-find-reopen-visible-occurrence")
+{
+    ChatControlChecks.NativeFindReopenVisibleOccurrence();
+    return 0;
+}
 if (only == "native-find-visible-ranges")
 {
     ChatControlChecks.T3NativeFindVisibleRanges();

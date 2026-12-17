@@ -25,6 +25,8 @@ public sealed partial class MainWindowViewModel
     internal event Action? ThreadFindFocusRequested;
     internal string? FindRevealedWorkTurn { get; private set; }
     internal Func<int>? ThreadFindViewportIndex { get; set; }
+    internal Func<IReadOnlyList<ThreadFindHit>, string, int?>? ThreadFindViewportOccurrence { get; set; }
+    internal bool ReanchoringThreadFindInPlace { get; private set; }
 
     [ObservableProperty]
     private bool _isThreadFindOpen;
@@ -85,8 +87,24 @@ public sealed partial class MainWindowViewModel
     private void OpenThreadFind()
     {
         if (ActiveThread is null) return;
+        var reopen = IsThreadFindOpen;
         IsThreadFindOpen = true;
-        if (!string.IsNullOrWhiteSpace(ThreadFindQuery)) QueueThreadFind();
+        if (!string.IsNullOrWhiteSpace(ThreadFindQuery))
+        {
+            if (reopen && HasThreadFindMatches && _threadFindLiveRefresh is null &&
+                ThreadFindViewportOccurrence?.Invoke(_threadFindHits, ThreadFindQuery.Trim()) is { } index &&
+                (uint)index < (uint)_threadFindHits.Length)
+            {
+                // Publish the newly active occurrence, but don't scroll away
+                // from the exact mounted match the user is looking at.
+                _threadFindNavigation++;
+                ReanchoringThreadFindInPlace = true;
+                try { SetThreadFindIndex(index, scroll: false); }
+                finally { ReanchoringThreadFindInPlace = false; }
+                PublishFindAnnouncement(settled: true);
+            }
+            else QueueThreadFind();
+        }
         ThreadFindFocusRequested?.Invoke();
     }
 
