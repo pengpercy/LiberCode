@@ -1040,6 +1040,11 @@ if (only == "native-project-content-regex")
     ChatControlChecks.NativeProjectContentSearch(checkRegex: true);
     return 0;
 }
+if (only == "native-project-content-unicode-capitals")
+{
+    ChatControlChecks.NativeProjectContentSearch(checkUnicodeCapitals: true);
+    return 0;
+}
 if (only == "native-project-content-search-file-cap")
 {
     ChatControlChecks.NativeProjectContentSearch(checkFileCap: true);

@@ -16,7 +16,8 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false, bool checkFileCap = false)
+    internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false, bool checkFileCap = false,
+        bool checkUnicodeCapitals = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
         var fixture = Directory.CreateTempSubdirectory("libercode-project-contents-");
@@ -25,11 +26,21 @@ internal static partial class ChatControlChecks
         {
             var root = fixture.CreateSubdirectory("checkout").FullName;
             var notes = Path.Combine(root, "notes.md");
-            var words = Path.Combine(root, "words.ts");
-            File.WriteAllText(notes, "needle on its own\n");
-            File.WriteAllText(words, "header\nneedle, Needle\n");
-            File.WriteAllText(Path.Combine(root, "excluded.md"), "needles éneedle unneedle");
-            File.WriteAllText(Path.Combine(root, "needle-filename.txt"), "Filename match only.");
+            var words = Path.Combine(root, checkUnicodeCapitals ? "words.md" : "words.ts");
+            const string unicodeNotes = "Über alles\nÜBER\nCafé au lait\nη οδος εδω\n";
+            var unicodeWords = string.Concat(Enumerable.Repeat("Überall\n", 150)) + "Über\n";
+            if (checkUnicodeCapitals)
+            {
+                File.WriteAllText(notes, unicodeNotes);
+                File.WriteAllText(words, unicodeWords);
+            }
+            else
+            {
+                File.WriteAllText(notes, "needle on its own\n");
+                File.WriteAllText(words, "header\nneedle, Needle\n");
+                File.WriteAllText(Path.Combine(root, "excluded.md"), "needles éneedle unneedle");
+                File.WriteAllText(Path.Combine(root, "needle-filename.txt"), "Filename match only.");
+            }
             const string sourceLine = "call(Foo(bar));";
             var calls = Path.Combine(root, "src", "calls.ts");
             if (checkRegex)
@@ -59,13 +70,14 @@ internal static partial class ChatControlChecks
             {
                 vm.SelectInspectorTabCommand.Execute("Files");
                 var inspector = window.FindControl<RightPanelTabs>("Inspector")!;
+                var expectedFilename = checkUnicodeCapitals ? "words.md" : "needle-filename.txt";
                 WaitFor(() => Visible<TextBox>("FileTreeSearchField") is not null &&
-                    vm.VisibleFileTreeNodes.Any(node => node.RelativePath == "needle-filename.txt"),
+                    vm.VisibleFileTreeNodes.Any(node => node.RelativePath == expectedFilename),
                     "the native Files page defaults to the mounted filename tree");
                 var filename = Visible<TextBox>("FileTreeSearchField")!;
-                Enter(filename, "needle");
+                Enter(filename, checkUnicodeCapitals ? "words" : "needle");
                 WaitFor(() => vm.VisibleFileTreeNodes.Select(node => node.RelativePath)
-                    .SequenceEqual(["needle-filename.txt"]), "filename mode still filters paths, not contents");
+                    .SequenceEqual([expectedFilename]), "filename mode still filters paths, not contents");
                 var mode = Visible<ToggleButton>("FilesContentSearchModeButton") ??
                     throw new InvalidOperationException("W1029 red: mounted Files must offer explicit workspace Contents search.");
                 Require(mode.IsChecked == false, "Contents is explicitly opt-in from the default filename mode");
@@ -73,6 +85,93 @@ internal static partial class ChatControlChecks
                 WaitFor(() => mode.IsChecked == true && Visible<TextBox>("FilesContentSearchField") is not null &&
                     Visible<TextBox>("FileTreeSearchField") is null, "real Contents action opens its own input and hides filename filter");
                 var query = Visible<TextBox>("FilesContentSearchField")!;
+                if (checkUnicodeCapitals)
+                {
+                    // Frozen WorkspaceSearchIndex.test.ts:456, 7bc37141ae5c4799.
+                    var caseToggle = Visible<ToggleButton>("FilesContentSearchMatchCase")!;
+                    var wordToggle = Visible<ToggleButton>("FilesContentSearchWholeWord")!;
+                    var regexToggle = Visible<ToggleButton>("FilesContentSearchRegex")!;
+                    Require(caseToggle.IsChecked == false && wordToggle.IsChecked == false && regexToggle.IsChecked == false,
+                        "W1119 starts in literal Contents mode, with Match Case and Whole Word off.");
+                    var work = typeof(MainWindowViewModel).GetField("_projectSearchWork", hidden)!;
+                    string[] german = ["notes.md:1:0-4", "notes.md:2:0-4"];
+                    Search("Über");
+                    Require(Rows(notesOnly: true).SequenceEqual(german) &&
+                        Snapshot().Where(row => row.StartsWith("notes.md:", StringComparison.Ordinal)).SequenceEqual(german),
+                        "W1119 preflight: the mounted native uppercase form finds both frozen German ranges.");
+                    Console.WriteLine("W1119 native preflight: mounted Files found the two frozen German ranges for Über.");
+
+                    // Frozen plain search lowers the query and FFF folds ASCII only; lowercase ü must not acquire
+                    // uppercase Ü. This contrast comes from buildContentSearchQuery and its plain finder route.
+                    Search("über");
+                    if (Rows(notesOnly: true).SequenceEqual(german) && Snapshot().Contains(german[0]))
+                        Console.WriteLine("W1119 native old outcome: lowercase über incorrectly matches the mounted uppercase notes.");
+                    Require(vm.FileContentSearchResults.Count == 0 && Snapshot().Length == 0 &&
+                        vm.FileContentSearchStatus is "没有匹配结果" or "No matching results" or "No matching results.",
+                        "W1119 red: lowercase über must not acquire uppercase Ü in literal Contents with Match Case off.");
+
+                    Search("ÜBER");
+                    Require(Rows(notesOnly: true).SequenceEqual(german),
+                        "the uppercase spelling finds the identical frozen German ranges");
+                    Search("CAFÉ");
+                    Require(Rows().SequenceEqual(["notes.md:3:0-4"]),
+                        "typed accented capitals match the frozen mixed-case source");
+                    Search("ΟΔΟΣ");
+                    Require(Rows().SequenceEqual(["notes.md:4:2-6"]),
+                        "uppercase Greek reaches the final sigma at the frozen UTF-16 range");
+
+                    Activate(wordToggle);
+                    Require(wordToggle.IsChecked == true, "the mounted Whole Word toggle is on");
+                    Search("Über");
+                    Require(Rows().SequenceEqual(["notes.md:1:0-4", "notes.md:2:0-4", "words.md:151:0-4"]),
+                        "the real whole word after 150 longer words retains its frozen line and range");
+                    Activate(wordToggle);
+                    Require(wordToggle.IsChecked == false, "restore frozen literal options for Greek result navigation");
+                    var extended = Path.Combine(root, "extended.md");
+                    const string extendedText = "İ!\ni\u0307!\ni!\nÜber²\nÜber\u20dd\n";
+                    File.WriteAllText(extended, extendedText);
+                    Search("İ");
+                    Require(Rows().SequenceEqual(["extended.md:1:0-1", "extended.md:2:0-2"]),
+                        "dotted uppercase I finds its literal and decomposed lowercase forms at their actual UTF-16 widths");
+                    Search("i\u0307");
+                    Require(Rows().SequenceEqual(["extended.md:2:0-2"]),
+                        "a lowercase combining sequence does not match back to the uppercase scalar");
+                    Activate(wordToggle);
+                    Require(wordToggle.IsChecked == true, "confirm whole-word mode for the Unicode boundary check");
+                    Search("Über");
+                    Require(Rows().SequenceEqual(["notes.md:1:0-4", "notes.md:2:0-4", "words.md:151:0-4"]),
+                        "Unicode numbers and enclosing marks keep their preceding spelling inside a word");
+                    Activate(wordToggle);
+                    Require(wordToggle.IsChecked == false, "restore literal search options before opening the Greek row");
+                    Search("ΟΔΟΣ");
+                    WaitFor(() => Snapshot().SequenceEqual(["notes.md:4:2-6"]),
+                        "the Greek result mounts at the frozen UTF-16 rather than UTF-8 offsets");
+                    var result = Buttons().Single();
+                    Require(result.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "η οδος εδω"),
+                        "actual result renders the exact Greek line");
+                    Activate(result);
+                    WaitFor(() => vm.ActiveInspectorFile is { LineRange: "4", Column: 3 } active &&
+                        active.FullPath == notes && vm.IsFileViewerVisible &&
+                        vm.InspectorFileLines.Any(line => line is { Number: 4, IsTarget: true } && line.Text == "η οδος εδω"),
+                        "the real result opens line four at one-based UTF-16 column three, not its UTF-8 byte column");
+                    Require(File.ReadAllText(notes) == unicodeNotes && File.ReadAllText(words) == unicodeWords &&
+                        database.GetThread(thread.ThreadId)!.Turns.Count == 0 && database.ReadComposerQueue().Count == 0,
+                        "search and navigation preserve fixture sources and do not dispatch a conversation turn");
+                    Console.WriteLine("W1119 native Files Unicode capitals: frozen literal ranges, lowercase contrast, whole-word tail, UTF-16 navigation.");
+                    return;
+
+                    string[] Rows(bool notesOnly = false) => vm.FileContentSearchResults
+                        .Where(row => !notesOnly || row.RelativePath == "notes.md")
+                        .Select(row => $"{row.RelativePath}:{row.LineNumber}:{string.Join(',', row.Ranges.Select(range => $"{range.Start}-{range.End}"))}")
+                        .ToArray();
+
+                    void Search(string text)
+                    {
+                        Enter(query, text);
+                        WaitFor(() => query.Text == text && vm.FileContentSearchQuery == text && work.GetValue(vm) is null,
+                            "the exact native Contents query completed: " + text);
+                    }
+                }
                 if (checkFileCap)
                 {
                     var capWholeWord = Visible<ToggleButton>("FilesContentSearchWholeWord")!;

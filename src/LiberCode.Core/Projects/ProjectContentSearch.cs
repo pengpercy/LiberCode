@@ -38,6 +38,8 @@ public static class ProjectContentSearch
         if (!IsSupported || SafeRoot(root) is not { } fullRoot) return new([], false, true);
 
         var pattern = useRegex ? new VisibleFilePattern(query, wholeWord, matchCase) : null;
+        var literal = !useRegex && !matchCase && query.Any(c => c > 0x7f)
+            ? new ProjectSearchLiteral(query, wholeWord) : null;
         var matches = new List<ProjectContentMatch>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
@@ -84,9 +86,12 @@ public static class ProjectContentSearch
                         token.ThrowIfCancellationRequested();
                         lineNumber++;
                         if (line.Length > MaxLineLength) { incomplete = true; continue; }
-                        var ranges = pattern is null
-                            ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped)
-                            : pattern.Find(line, out clipped, token);
+                        bool clipped;
+                        var ranges = literal is not null
+                            ? literal.Find(line, out clipped, token)
+                            : pattern is null
+                                ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out clipped)
+                                : pattern.Find(line, out clipped, token);
                         if (ranges.Count == 0) continue;
                         // Only a further eligible row proves anything was
                         // omitted; exactly 100 hits still constitutes a complete file.
