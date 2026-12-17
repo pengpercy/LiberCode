@@ -4980,7 +4980,7 @@ d2339ddca8122eb4	apps/web/src/components/pullRequest/pullRequestReviewStore.test
 07febae0f078e635	packages/source-control-core/src/server/diffFileRevisions.test.ts	83	partial_verified	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
 3553edc3ac861d6c	packages/source-control-core/src/server/diffFileRevisions.test.ts	95	gap_confirmed	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
 ce02b83ffa2a5028	packages/source-control-core/src/server/diffFileRevisions.test.ts	113	partial_verified	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
-70bc8e7fa183ced3	packages/source-control-core/src/server/diffFileRevisions.test.ts	146	gap_confirmed	-	Native patch display bound and rename labels; no passive revision map/swapped lookup.
+70bc8e7fa183ced3	packages/source-control-core/src/server/diffFileRevisions.test.ts	146	verified	native-selected-commit-rename-path-collision	Linux 原生真实 Git 重命名提交中只显示选定目标的补丁区段，排除旧路径下的无关新增文件；同生产选择器精确核对 T3 双向重命名与删除冻结区段，且不改检出或索引。
 d2c3f2d5c345dd7d	apps/web/src/lib/turnDiffTree.test.ts	6	verified	native-diff-file-jump	原生 Changes 目录优先，正确聚合子项目增删计数，并保留叶子完整身份。
 25e17cad6585155d	apps/web/src/lib/turnDiffTree.test.ts	51	verified	native-diff-file-jump	原生 Changes 实测只折叠单链目录，分叉或同级文件处停止；叶子仍按完整路径跳转。
 a048e9b073238dae	apps/mobile/src/state/reviewTurnDiffs.test.ts	37	partial_verified	-	Native checkout-relative labels, not durable nested-project patch merge.

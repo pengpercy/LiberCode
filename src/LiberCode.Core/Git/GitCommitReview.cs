@@ -74,14 +74,44 @@ public sealed partial class GitWorkspaceService
         if (!IsInCommitReviewScope(previous, selection.Checkout, directory)) return null;
         var patch = await ReadCommitPatchAsync(selection.Checkout, selection.Base, selection.Head,
             previous == file.RelativePath ? [file.RelativePath] : [previous, file.RelativePath], token);
-        if (patch is null) return null;
-        if (file.IsBinary || file.IsGitLink) return new(patch, null);
+        if (patch is null || SelectCommitReviewPatchSection(patch, file) is not { } selectedPatch) return null;
+        if (file.IsBinary || file.IsGitLink) return new(selectedPatch, null);
 
         byte[]? old = file.Status == "A" ? [] : await ReadReviewBaseBlobAsync(selection.Checkout, selection.Base, previous, token);
         byte[]? next = file.Status == "D" ? [] : await ReadReviewBaseBlobAsync(selection.Checkout, selection.Head, file.RelativePath, token);
-        if (old is null || next is null) return new(patch, null);
-        try { return new(patch, new(PreviewTextDecoder.Decode(old).Text, PreviewTextDecoder.Decode(next).Text)); }
-        catch (InvalidDataException) { return new(patch, null); }
+        if (old is null || next is null) return new(selectedPatch, null);
+        try { return new(selectedPatch, new(PreviewTextDecoder.Decode(old).Text, PreviewTextDecoder.Decode(next).Text)); }
+        catch (InvalidDataException) { return new(selectedPatch, null); }
+    }
+
+    // A literal Git pathspec can still match descendants when a rename source
+    // becomes a directory. Publish only the unique selected destination section.
+    internal static string? SelectCommitReviewPatchSection(string patch, GitFileDiffEntry file)
+    {
+        const string header = "diff --git ";
+        if (patch.Length == 0 || !patch.StartsWith(header, StringComparison.Ordinal)) return null;
+
+        var parsed = new List<GitFileDiffEntry>(1);
+        string? selected = null;
+        for (var start = 0; start < patch.Length;)
+        {
+            var next = patch.IndexOf("\n" + header, start, StringComparison.Ordinal);
+            var end = next < 0 ? patch.Length : next + 1;
+            var section = patch[start..end];
+            parsed.Clear();
+            ParseMultiFileUnifiedDiff(section, parsed);
+            if (parsed.Count != 1) return null;
+            var row = parsed[0];
+            if (string.Equals(row.RelativePath, file.RelativePath, StringComparison.Ordinal))
+            {
+                if (selected is not null || row.Status != file.Status ||
+                    !string.Equals(row.PreviousPath, file.PreviousPath, StringComparison.Ordinal)) return null;
+                selected = section;
+            }
+            start = end;
+        }
+
+        return selected;
     }
 
     private async Task<(string Checkout, string Base, string Head, bool IsRoot)?> ReadCommitReviewPairAsync(
