@@ -1598,6 +1598,11 @@ if (only == "native-workflow-save-shortcut")
     ChatControlChecks.NativeWorkflowSaveShortcut();
     return 0;
 }
+if (only == "native-recall-without-context")
+{
+    ChatControlChecks.NativeRecallWithoutContext();
+    return 0;
+}
 if (only == "native-workflow-conflict")
 {
     ChatControlChecks.NativeWorkflowConflict();

@@ -18,11 +18,13 @@ public static class ComposerPromptHistory
         for (var i = turns.Count - 1; i >= 0; i--)
         {
             var turn = turns[i];
-            if (!CanRecall(turn) || string.Equals(previous, turn.UserMessage, StringComparison.Ordinal))
+            if (!CanRecall(turn)) continue;
+            var text = ComposerHistoryContext.WithoutDetachedChips(turn.UserMessage);
+            if (string.IsNullOrWhiteSpace(text) || string.Equals(previous, text, StringComparison.Ordinal))
                 continue;
 
-            previous = turn.UserMessage;
-            yield return new(turn.TurnId, turn.UserMessage);
+            previous = text;
+            yield return new(turn.TurnId, text);
         }
     }
 

@@ -61,6 +61,36 @@ public sealed class ComposerPromptHistoryTests
         Assert.Null(next);
     }
 
+    [Fact]
+    public void RecallsLiteralAuthorTextWithoutDanglingTerminalOrImageMarkers()
+    {
+        const string image = "![image](t3-context://v1/image/img-1)";
+        const string body = "Look at [Terminal](t3-context://v1/terminal/term-1) please\n    indented  code\n" + image;
+        var turns = new[] { Turn("body", body), Turn("image", image) };
+
+        Assert.Equal(new ComposerHistoryEntry("body", "Look at please\n    indented  code"),
+            Assert.Single(ComposerPromptHistory.NewestFirst(turns)));
+        Assert.Empty(ComposerPromptHistory.NewestFirst([turns[1]]));
+        Assert.Equal(body, turns[0].UserMessage);
+        Assert.Equal(image, turns[1].UserMessage);
+    }
+
+    [Fact]
+    public void KeepsAuthoredMarkersInCodeAndPreservesLiteralLineSeparators()
+    {
+        const string chip = "[Terminal](t3-context://v1/terminal/term-1)";
+        const string text = "`" + chip + "`\r\n```\r\n" + chip + "\r\n```\r\n    " + chip +
+            "\r\n\\" + chip + "\r\n[ordinary](https://example.invalid)\r\n" +
+            "[wrong](t3-context://v1/review-comment/review-1)\r\n";
+        const string dropped = "![image](t3-context://v1/image/img-1)";
+        var entry = Assert.Single(ComposerPromptHistory.NewestFirst([Turn("markup", text + dropped)]));
+        Assert.Equal(text[..^2], entry.Text);
+        var multilineCode = "`start\n" + chip + "\nend`";
+        var quotedFence = "> ```\n> " + chip + "\n> ```";
+        Assert.Equal(multilineCode, Assert.Single(ComposerPromptHistory.NewestFirst([Turn("inline", multilineCode)])).Text);
+        Assert.Equal(quotedFence, Assert.Single(ComposerPromptHistory.NewestFirst([Turn("quote", quotedFence)])).Text);
+    }
+
     private static ChatTurnRecord Turn(string id, string body, TurnExecutionInfo? execution = null) =>
         new(id, body, "assistant output", "Codex", "model", "", "", [], [], Execution: execution);
 }
