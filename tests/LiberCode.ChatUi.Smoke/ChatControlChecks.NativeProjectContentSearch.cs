@@ -17,7 +17,7 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false, bool checkFileCap = false,
-        bool checkUnicodeCapitals = false)
+        bool checkUnicodeCapitals = false, bool checkLegacy = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
         var fixture = Directory.CreateTempSubdirectory("libercode-project-contents-");
@@ -29,7 +29,17 @@ internal static partial class ChatControlChecks
             var words = Path.Combine(root, checkUnicodeCapitals ? "words.md" : "words.ts");
             const string unicodeNotes = "Über alles\nÜBER\nCafé au lait\nη οδος εδω\n";
             var unicodeWords = string.Concat(Enumerable.Repeat("Überall\n", 150)) + "Über\n";
-            if (checkUnicodeCapitals)
+            var legacy = Path.Combine(root, "latin1.ts");
+            var legacyBytes = System.Text.Encoding.Latin1.GetBytes("café needle\r\ncaféé needle needle\r\n");
+            var nulPath = Path.Combine(root, "nul.ts");
+            var nulBytes = "plain ASCII\0 needle\r\n"u8.ToArray();
+            if (checkLegacy)
+            {
+                File.WriteAllBytes(legacy, legacyBytes);
+                File.WriteAllBytes(nulPath, nulBytes);
+                File.WriteAllText(notes, "ordinaryprobe\n");
+            }
+            else if (checkUnicodeCapitals)
             {
                 File.WriteAllText(notes, unicodeNotes);
                 File.WriteAllText(words, unicodeWords);
@@ -70,12 +80,12 @@ internal static partial class ChatControlChecks
             {
                 vm.SelectInspectorTabCommand.Execute("Files");
                 var inspector = window.FindControl<RightPanelTabs>("Inspector")!;
-                var expectedFilename = checkUnicodeCapitals ? "words.md" : "needle-filename.txt";
+                var expectedFilename = checkLegacy ? "latin1.ts" : checkUnicodeCapitals ? "words.md" : "needle-filename.txt";
                 WaitFor(() => Visible<TextBox>("FileTreeSearchField") is not null &&
                     vm.VisibleFileTreeNodes.Any(node => node.RelativePath == expectedFilename),
                     "the native Files page defaults to the mounted filename tree");
                 var filename = Visible<TextBox>("FileTreeSearchField")!;
-                Enter(filename, checkUnicodeCapitals ? "words" : "needle");
+                Enter(filename, checkLegacy ? "latin1" : checkUnicodeCapitals ? "words" : "needle");
                 WaitFor(() => vm.VisibleFileTreeNodes.Select(node => node.RelativePath)
                     .SequenceEqual([expectedFilename]), "filename mode still filters paths, not contents");
                 var mode = Visible<ToggleButton>("FilesContentSearchModeButton") ??
@@ -85,6 +95,89 @@ internal static partial class ChatControlChecks
                 WaitFor(() => mode.IsChecked == true && Visible<TextBox>("FilesContentSearchField") is not null &&
                     Visible<TextBox>("FileTreeSearchField") is null, "real Contents action opens its own input and hides filename filter");
                 var query = Visible<TextBox>("FilesContentSearchField")!;
+                if (checkLegacy)
+                {
+                    // Frozen WorkspaceSearchIndex.test.ts:525, 0ab9ea76fe7a22c8.
+                    var work = typeof(MainWindowViewModel).GetField("_projectSearchWork", hidden)!;
+                    var caseToggle = Visible<ToggleButton>("FilesContentSearchMatchCase")!;
+                    var wordToggle = Visible<ToggleButton>("FilesContentSearchWholeWord")!;
+                    var regexToggle = Visible<ToggleButton>("FilesContentSearchRegex")!;
+                    if (caseToggle.IsChecked != true) Activate(caseToggle);
+                    Require(caseToggle.IsChecked == true && wordToggle.IsChecked == false && regexToggle.IsChecked == false,
+                        "W1120 fixture starts with the frozen case-sensitive literal options.");
+                    SearchLegacy("ordinaryprobe");
+                    WaitFor(() => Snapshot().SequenceEqual(["notes.md:1:0-13"]),
+                        "W1120 preflight: real mounted Contents finds the ordinary UTF-8 probe.");
+                    Console.WriteLine("W1120 native preflight: mounted Files found the ordinary UTF-8 probe.");
+
+                    string[] expected = ["latin1.ts:1:5-11", "latin1.ts:2:6-12,13-19"];
+                    SearchLegacy("needle");
+                    if (vm.FileContentSearchResults.Count == 0 && Snapshot().Length == 0 &&
+                        (vm.FileContentSearchStatus is "没有匹配结果" or "No matching results" or "No matching results.") &&
+                        caseToggle.IsChecked == true && regexToggle.IsChecked == false && wordToggle.IsChecked == false)
+                        Console.WriteLine("W1120 native old outcome: settled project search omitted both legacy CRLF lines.");
+                    Require(vm.FileContentSearchResults is [
+                            { RelativePath: "latin1.ts", LineNumber: 1, Ranges: [{ Start: 5, End: 11 }] },
+                            { RelativePath: "latin1.ts", LineNumber: 2, Ranges: [{ Start: 6, End: 12 }, { Start: 13, End: 19 }] }],
+                        "W1120 red: mounted project Contents must return the frozen literal ranges on legacy CRLF bytes.");
+                    WaitFor(() => Snapshot().SequenceEqual(expected), "both exact literal rows visibly mount");
+                    Activate(wordToggle);
+                    Activate(regexToggle);
+                    Require(wordToggle.IsChecked == true && regexToggle.IsChecked == true,
+                        "real options enable whole-word regex with Match Case still on");
+                    WaitFor(() => work.GetValue(vm) is null && Snapshot().SequenceEqual(expected),
+                        "whole-word regex re-search mounts the same frozen UTF-16 ranges");
+                    Require(vm.FileContentSearchResults.Count == 2 &&
+                        vm.FileContentSearchResults.All(row => row.RelativePath == "latin1.ts"),
+                        "neither literal nor regex search returns the ASCII needle from the NUL file");
+                    var legacyHitRow = Buttons().Single(button => Read(button.DataContext, "LineNumber") is 2);
+                    Require(legacyHitRow.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "caf�� needle needle"),
+                        "the mounted result renders replacement glyphs and unchanged surrounding text");
+                    Activate(legacyHitRow);
+                    WaitFor(() => vm.IsFileViewerVisible && vm.ActiveInspectorFile is { LineRange: "2", Column: 7 } selected &&
+                        selected.FullPath == legacy &&
+                        vm.InspectorFileLines.Any(line => line is { Number: 2, IsTarget: true } && line.Text == "caf�� needle needle"),
+                        "the actual project result opens the decoded source at the exact first UTF-16 hit column");
+                    Require(!vm.CanStartInspectorTextEdit && File.ReadAllBytes(legacy).AsSpan().SequenceEqual(legacyBytes),
+                        "legacy project preview remains read-only and preserves CRLF and invalid bytes");
+
+                    var close = inspector.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
+                        ReferenceEquals(button.Command, vm.CloseFileCommand) &&
+                        ReferenceEquals(button.CommandParameter, vm.ActiveInspectorFile));
+                    Activate(close);
+                    WaitFor(() => !vm.IsFileViewerVisible && vm.OpenFiles.Count == 0 && Visible<TextBox>("FilesContentSearchField") is not null,
+                        "closing the project preview returns to the real mounted Contents search");
+                    SearchLegacy("needl");
+                    SearchLegacy("needle");
+                    WaitFor(() => Snapshot().SequenceEqual(expected), "a fresh exact project search mounts the raw-byte receipt");
+                    var stale = Buttons().Single(button => Read(button.DataContext, "LineNumber") is 1);
+                    var mutated = (byte[])legacyBytes.Clone();
+                    mutated[3] = 0xe8;
+                    Require(System.Text.Encoding.UTF8.GetString(mutated) == System.Text.Encoding.UTF8.GetString(legacyBytes),
+                        "raw file changed but the replacement glyph and offsets are identical");
+                    File.WriteAllBytes(legacy, mutated);
+                    Require(stale.IsEffectivelyVisible && Snapshot().SequenceEqual(expected) && Buttons().Contains(stale),
+                        "the original mounted result is still visible with the previous raw-byte receipt");
+                    Activate(stale);
+                    WaitFor(() => Visible<TextBlock>("FilesContentSearchStatus")?.Text is
+                        "文件已更改，请重新搜索。" or "File changed. Search again.",
+                        "the actual stale click renders the file-changed warning rather than trusting identical decoded text");
+                    Require(!vm.IsFileViewerVisible && vm.OpenFiles.Count == 0 && vm.ActiveInspectorFile is null &&
+                        File.ReadAllBytes(legacy).AsSpan().SequenceEqual(mutated) &&
+                        File.ReadAllBytes(nulPath).AsSpan().SequenceEqual(nulBytes) &&
+                        database.GetThread(thread.ThreadId)!.Turns.Count == 0 && database.ReadComposerQueue().Count == 0,
+                        "the stale raw digest cannot open a preview, overwrite source bytes, or trigger a turn");
+                    Console.WriteLine("W1120 native Files legacy: literal and whole-word regex ranges, read-only navigation, raw-stale refusal.");
+                    return;
+
+                    void SearchLegacy(string text)
+                    {
+                        var current = Visible<TextBox>("FilesContentSearchField")!;
+                        Enter(current, text);
+                        WaitFor(() => current.Text == text && vm.FileContentSearchQuery == text && work.GetValue(vm) is null,
+                            "the mounted legacy project query completed: " + text);
+                    }
+                }
                 if (checkUnicodeCapitals)
                 {
                     // Frozen WorkspaceSearchIndex.test.ts:456, 7bc37141ae5c4799.

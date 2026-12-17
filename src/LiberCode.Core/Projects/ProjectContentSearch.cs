@@ -75,7 +75,7 @@ public static class ProjectContentSearch
                     if (!SafeRelative(relative) || !seen.Add(relative)) return new([], false, true);
                     var bytes = new byte[(int)size];
                     await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
-                    if (Decode(bytes) is not { } text) continue;
+                    if (Decode(bytes, relative) is not { } text) continue;
 
                     using var reader = new StringReader(text);
                     var lineNumber = 0;
@@ -137,7 +137,7 @@ public static class ProjectContentSearch
                 var data = bytes.AsMemory(0, length);
                 if (helper.ExitCode != 0 ||
                     !string.Equals(Convert.ToHexString(SHA256.HashData(data.Span)), match.Sha256, StringComparison.Ordinal) ||
-                    Decode(data.Span) is not { } text) return null;
+                    Decode(data.Span, match.RelativePath) is not { } text) return null;
                 return new(Path.Combine(fullRoot, match.RelativePath), text);
             }
             finally { Stop(helper); }
@@ -231,7 +231,7 @@ public static class ProjectContentSearch
             !string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase)) &&
         StrictUtf8.GetByteCount(relative) <= MaxPathBytes;
 
-    private static string? Decode(ReadOnlySpan<byte> bytes)
+    private static string? Decode(ReadOnlySpan<byte> bytes, string relativePath)
     {
         if (bytes.Contains((byte)0)) return null;
         try
@@ -239,7 +239,14 @@ public static class ProjectContentSearch
             var text = StrictUtf8.GetString(bytes);
             return text.StartsWith('\uFEFF') ? text[1..] : text;
         }
-        catch (DecoderFallbackException) { return null; }
+        catch (DecoderFallbackException)
+        {
+            // Only recognized source-like files gain the lossy search projection.
+            return PreviewFileFormat.Classify(relativePath) is PreviewFileKind.Text or PreviewFileKind.Markdown or
+                PreviewFileKind.Html or PreviewFileKind.Mermaid
+                ? PreviewTextDecoder.DecodeMalformedUtf8SearchSnapshot(bytes)
+                : null;
+        }
     }
 
     private static Process Start(params string[] args)

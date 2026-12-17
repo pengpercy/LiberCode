@@ -222,6 +222,33 @@ public static class PreviewTextDecoder
         return new string(chars, 0, length);
     }
 
+    /// <summary>
+    /// Projects a complete, small search snapshot after strict UTF-8 decoding failed.
+    /// Callers must already have classified it as source text and verified the original bytes.
+    /// </summary>
+    public static string? DecodeMalformedUtf8SearchSnapshot(ReadOnlySpan<byte> bytes)
+    {
+        // Do not reinterpret malformed explicitly marked text or recognizable binary data.
+        if (bytes.Length is < 16 or > 64 * 1024 || bytes.StartsWith("\uFEFF"u8) ||
+            bytes is [0xff, 0xfe, ..] or [0xfe, 0xff, ..] ||
+            bytes.StartsWith("MZ"u8) || bytes.StartsWith("%PDF-"u8) ||
+            bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8) || bytes.StartsWith("RIFF"u8))
+            return null;
+
+        var ascii = 0;
+        foreach (var value in bytes)
+        {
+            if (value is >= 0x20 and <= 0x7e or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                ascii++;
+            else if (value < 0xa0) // C0 (including NUL), DEL, or C1 controls
+                return null;
+        }
+
+        // The search range is in replacement text, not guessed Latin-1. The
+        // projection does not change the underlying bytes used to verify a hit.
+        return ascii * 100 >= bytes.Length * 85 ? Encoding.UTF8.GetString(bytes) : null;
+    }
+
     public static DecodedPreviewText Decode(ReadOnlySpan<byte> bytes, bool truncated = false)
     {
         truncated |= bytes.Length > MaximumBytes;
