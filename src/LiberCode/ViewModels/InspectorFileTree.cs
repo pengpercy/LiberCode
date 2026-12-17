@@ -171,6 +171,7 @@ public sealed partial class MainWindowViewModel
         ++_fileTreeRevealViewEpoch;
         RetireFilenameKeyboardSearch();
         RefreshInspectorDocxWatch();
+        RefreshObservedInspectorSource();
         RefreshWorkspaceTextCreationScope();
     }
 

@@ -664,6 +664,7 @@ public sealed partial class MainWindowViewModel
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
         StopInspectorDocxWatch();
+        ResetObservedInspectorSource();
         _inspectorDocxSelection = null;
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
@@ -742,6 +743,8 @@ public sealed partial class MainWindowViewModel
         InspectorFileVersion? largeMarkdown = null;
         ReviewSnapshot? review = null;
         string? selectableSource = null;
+        var observeUtf8 = false;
+        var observeUtf8Bom = false;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -782,7 +785,12 @@ public sealed partial class MainWindowViewModel
                 {
                     text = FormatInspectorText(preview);
                     sourceViewportReady = preview.Failure == InspectorTextFailure.None;
-                    if (sourceViewportReady && !preview.Truncated) selectableSource = preview.Text;
+                    if (sourceViewportReady && !preview.Truncated)
+                    {
+                        selectableSource = preview.Text;
+                        observeUtf8 = preview.IsStrictObservedUtf8;
+                        observeUtf8Bom = preview.Utf8Bom;
+                    }
                     if (preview.Digest is { } digest && modified == File.GetLastWriteTimeUtc(full))
                         review = new(new(full, identity, preview.Bytes, modified), digest);
                     if (markdown && sourceViewportReady &&
@@ -813,6 +821,7 @@ public sealed partial class MainWindowViewModel
             InspectorSelectableSource = selectableSource;
             _reviewSnapshot = review;
             InspectorSourceViewportReady = sourceViewportReady;
+            CaptureObservedInspectorSource(file, request, review, observeUtf8, observeUtf8Bom, selectableSource);
             UpdateSourceLineReviewAfterLoad();
             UpdateSourceRangeReviewAfterLoad();
             _largeMarkdownSource = largeMarkdown;

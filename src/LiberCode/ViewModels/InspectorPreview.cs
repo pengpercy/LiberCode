@@ -206,6 +206,7 @@ public sealed partial class MainWindowViewModel
         ++_fileTreeRevealViewEpoch;
         RefreshInspectorExternalTextWatch();
         RefreshInspectorDocxWatch();
+        RefreshObservedInspectorSource();
         if (!value)
         {
             _keyboardPullRequestListOwner = null;
@@ -237,6 +238,7 @@ public sealed partial class MainWindowViewModel
         ++_fileTreeRevealViewEpoch;
         RefreshInspectorExternalTextWatch();
         RefreshInspectorDocxWatch();
+        RefreshObservedInspectorSource();
         if (value != "PR") _keyboardPullRequestListOwner = null;
         if (value != "Diff") SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();

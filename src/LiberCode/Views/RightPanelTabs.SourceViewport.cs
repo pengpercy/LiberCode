@@ -58,7 +58,12 @@ public partial class RightPanelTabs
             nameof(MainWindowViewModel.DraftProject) or nameof(MainWindowViewModel.IsFileViewerVisible) or
             nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
             nameof(MainWindowViewModel.IsInspectorTextEditing) or nameof(MainWindowViewModel.InspectorFileLines))) return;
-        if (name == nameof(MainWindowViewModel.InspectorFileLines)) ClearPreviewFind();
+        if (name == nameof(MainWindowViewModel.InspectorFileLines))
+        {
+            ClearPreviewFind();
+            if (_sourceSelection is { } selection &&
+                !ReferenceEquals(selection.Text, _workspace?.InspectorSelectableSource)) ClearSourceSelection();
+        }
         if (CurrentSourceViewport() is not { } current || !ReferenceEquals(_sourceViewportFile, current.File) ||
             !MainWindowViewModel.SameSourceViewport(_sourceViewportOwner, current.Key))
             ClearActiveSourceViewport();
