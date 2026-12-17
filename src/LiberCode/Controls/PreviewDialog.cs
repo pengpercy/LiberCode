@@ -24,6 +24,44 @@ internal static partial class PreviewDialog
         return dialog.ShowDialog<bool>(owner);
     }
 
+    public static async Task ShowBlockedWorktreeLayoutAsync(Window owner, string projectName, CancellationToken token)
+    {
+        if (token.IsCancellationRequested || !owner.IsVisible || !owner.IsActive) return;
+        var dialog = Create("工作树创建命令未批准", "继续", out var body, out var accept, out var cancel,
+            dialogName: "WorktreeLayoutReview", cancelName: "WorktreeLayoutReviewCancel");
+        accept.IsVisible = accept.IsEnabled = accept.IsDefault = false;
+        cancel.IsDefault = true;
+        body.Children.Insert(1, new TextBlock
+        {
+            Text = projectName.Length <= 120 ? projectName : projectName[..120],
+            TextWrapping = TextWrapping.Wrap
+        });
+        body.Children.Insert(2, new TextBlock
+        {
+            Text = UiText.T("请在项目设置中查看工作树创建命令。本次不会发送消息，草稿会保留。"),
+            TextWrapping = TextWrapping.Wrap
+        });
+        dialog.Opened += (_, _) => cancel.Focus();
+        cancel.Click += (_, _) => dialog.Close(false);
+        var context = owner.DataContext;
+        void DismissIfVisible()
+        {
+            if (dialog.IsVisible) dialog.Close(false);
+        }
+        void OwnerChanged(object? sender, EventArgs args)
+        {
+            if (!ReferenceEquals(owner.DataContext, context)) DismissIfVisible();
+        }
+        owner.DataContextChanged += OwnerChanged;
+        using var closed = token.Register(() => Avalonia.Threading.Dispatcher.UIThread.Post(DismissIfVisible));
+        try
+        {
+            if (!token.IsCancellationRequested && owner.IsVisible && ReferenceEquals(owner.DataContext, context))
+                await dialog.ShowDialog<bool>(owner);
+        }
+        finally { owner.DataContextChanged -= OwnerChanged; }
+    }
+
     public static Task<int?> AskNumberAsync(Window owner, string title)
     {
         var dialog = Create(title, "确认", out var body, out var accept, out var cancel);

@@ -1815,7 +1815,7 @@ bb0da6d3200c971a	apps/web/src/workspaceBasenameLookup.test.ts	56	gap_confirmed	-
 25d0f74cf97a3605	apps/web/src/worktreeCleanup.test.ts	66	partial_verified	-	不同工作树不计入联系，缺少对应删除前候选预览。
 97cca41985fa3a48	apps/web/src/worktreeLayoutApproval.test.ts	102	partial_verified	ProjectSettingsTests	本机呈现准确命令与状态，非两条命令同时在发送前确认。
 7dde4d3f8dfcc602	apps/web/src/worktreeLayoutApproval.test.ts	126	partial_verified	ProjectSettingsTests	批准只适用于原文，界面未仅请求未批准命令。
-7b86d3edfef6c444	apps/web/src/worktreeLayoutApproval.test.ts	140	gap_confirmed	-	缺少相同发送前确认取消过程；原生不批准就拒绝。
+7b86d3edfef6c444	apps/web/src/worktreeLayoutApproval.test.ts	140	verified	native-worktree-layout-review-cancel	Linux real composer and owned review: cancel an unapproved local worktree layout, keep exact draft and former approvals; Git and SQLite unchanged, no layout command and no send. No new approval path.
 751b7adfd12ce318	apps/web/src/worktreeLayoutApproval.test.ts	150	gap_confirmed	-	无替换请求后丢弃迟到答复的弹窗身份。
 cacfc137253a4ed8	apps/web/src/worktreeLayoutApproval.test.ts	171	partial_verified	-	原生先核验已声明布局，非相同许可时直接继续的流程。
 167ccbbc319ebdb8	apps/web/src/worktreeLayoutApproval.test.ts	179	gap_confirmed	-	无 T3 按连接判断能否批准的元数据。

@@ -405,6 +405,11 @@ if (only == "native-thread-details-actual-upstream")
     ChatControlChecks.ThreadDetailsActualUpstream();
     return 0;
 }
+if (only == "native-worktree-layout-review-cancel")
+{
+    ChatControlChecks.NativeWorktreeLayoutReviewCancel();
+    return 0;
+}
 if (only == "native-worktree-availability")
 {
     ChatControlChecks.NativeWorktreeAvailability();

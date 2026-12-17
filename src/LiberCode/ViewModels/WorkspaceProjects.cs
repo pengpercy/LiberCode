@@ -519,8 +519,12 @@ public sealed partial class MainWindowViewModel
             : UiText.T("无法运行项目初始化操作。");
     }
 
+    internal Func<string, CancellationToken, Task>? PresentBlockedWorktreeLayout { get; set; }
+    private sealed class WorktreeLayoutSendStoppedException : Exception { }
+
     private async Task<ManagedProjectWorktree?> PrepareProjectWorktreeAsync(ProjectOption project, string? baseBranch,
-        IReadOnlySet<string>? repositories = null, bool? worktreeOverride = null, Func<bool>? canStart = null)
+        IReadOnlySet<string>? repositories = null, bool? worktreeOverride = null, Func<bool>? canStart = null,
+        Func<CancellationToken, Task>? reviewBlockedLayout = null)
     {
         if (PersistentEngine is not { } store || project.Location.Length == 0 || worktreeOverride == false) return null;
         var machine = ProviderSetup.ProjectMachineFor(project.Configuration.RemoteHost);
@@ -534,6 +538,14 @@ public sealed partial class MainWindowViewModel
             return null;
         }
         if (projectFile.Error is { } failure) throw new IOException($"t3.json: {failure}");
+        if (reviewBlockedLayout is not null && !machine.IsRemote && projectFile.File?.WorktreeLayout is { } layout &&
+            !project.Configuration.IsLayoutApproved("create", layout.Create))
+        {
+            await reviewBlockedLayout(timeout.Token);
+            // null here would send from the ordinary checkout. The blocked
+            // review never authorizes a command or an automatic retry.
+            throw new WorktreeLayoutSendStoppedException();
+        }
         var branch = $"libercode/session-{Guid.NewGuid():N}";
         var manager = await WorktreeManagerForAsync(machine, timeout.Token);
         ManagedProjectWorktree? planned = null;
@@ -600,6 +612,8 @@ public sealed partial class MainWindowViewModel
         var context = ProjectDraftId;
         var ownerHost = project.Configuration.RemoteHost;
         var originalText = ComposerText;
+        var reviewVisit = ComposerDraftVisit;
+        var layoutPresenter = PresentBlockedWorktreeLayout;
         var mode = ActiveRuntimeMode;
         var interaction = _draftInteractionMode;
         _creatingThread = true;
@@ -612,6 +626,26 @@ public sealed partial class MainWindowViewModel
                 store?.ReadProjectComposerDraftIdentity(project.Id)?.Model is not null;
             var location = project.Location;
             var attachments = submission.Attachments;
+            var initialOverride = options?.WorkspaceOverride;
+            var initialBranch = options?.BaseBranchOverride;
+            var initialRepositories = options?.SelectedRepositories?.ToArray();
+            bool ReviewStillOwned() => !_hostLifetime.IsCancellationRequested && !IsOrchestrationClosing &&
+                ComposerDraftVisit == reviewVisit && ActiveThread is null && ReferenceEquals(DraftProject, project) &&
+                Projects.Contains(project) &&
+                !project.IsArchived && !project.IsRemote && project.Location == location && ProjectDraftId == context &&
+                ComposerText == originalText && Attachments.SequenceEqual(attachments) && ReplyDraft == submission.ReplyTo &&
+                CurrentSelection() == selection && ActiveRuntimeMode == mode && _draftInteractionMode == interaction &&
+                ReferenceEquals(ComposerWorktreeOptions, options) && IsSameProjectComposerRevision(starterDraft);
+            bool OriginalOptionsStillOwned() => initialOverride == options?.WorkspaceOverride &&
+                initialBranch == options?.BaseBranchOverride &&
+                ((initialRepositories is null && options?.SelectedRepositories is null) ||
+                 (initialRepositories is not null && options?.SelectedRepositories?.SetEquals(initialRepositories) == true));
+            async Task PresentOwnedReviewAsync(Func<bool> current, CancellationToken token)
+            {
+                if (!token.IsCancellationRequested && ReviewStillOwned() && current() &&
+                    layoutPresenter is not null && ReferenceEquals(PresentBlockedWorktreeLayout, layoutPresenter))
+                    await layoutPresenter(project.Name, token);
+            }
             bool MovedDraftStillOwned() => !_hostLifetime.IsCancellationRequested && ActiveThread is null &&
                 DraftProject == project && Projects.Contains(project) && !project.IsArchived && !project.IsRemote &&
                 project.Location == location && ProjectDraftId == context && ComposerText == originalText &&
@@ -647,11 +681,15 @@ public sealed partial class MainWindowViewModel
                 else if (PrepareMovedDraftWorktreeOverride is { } prepare) worktree = await prepare(project, CanStartMovedWorktree);
                 else worktree = await PrepareProjectWorktreeAsync(project, chosenBranch,
                     chosenRepositories?.ToHashSet(ProjectWorkspace.PathComparer), worktreeOverride: true,
-                    canStart: CanStartMovedWorktree);
+                    canStart: CanStartMovedWorktree,
+                    reviewBlockedLayout: layoutPresenter is null ? null :
+                        token => PresentOwnedReviewAsync(CanStartMovedWorktree, token));
                 if (!CanStartMovedWorktree()) return null;
             }
             else worktree = await PrepareProjectWorktreeAsync(project, options?.BaseBranchOverride,
-                options?.SelectedRepositories, options?.WorkspaceOverride);
+                options?.SelectedRepositories, options?.WorkspaceOverride,
+                reviewBlockedLayout: layoutPresenter is null ? null :
+                    token => PresentOwnedReviewAsync(OriginalOptionsStillOwned, token));
             if (!Projects.Contains(project) || project.IsArchived) return null;
             if (submission.Attachments.Count > 0)
             {
@@ -702,6 +740,7 @@ public sealed partial class MainWindowViewModel
             }
             return (created, submission);
         }
+        catch (WorktreeLayoutSendStoppedException) { return null; }
         catch (ProjectSetupActionException error)
         {
             ReportProjectSetupFailure(project, ownerHost, error, draftContext: context);

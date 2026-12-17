@@ -280,6 +280,7 @@ public partial class MainWindow : Window
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
             _workspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
             _workspace.ConfirmComposerSideChat = null;
+            _workspace.PresentBlockedWorktreeLayout = null;
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
@@ -316,6 +317,10 @@ public partial class MainWindow : Window
             ? PreviewDialog.ConfirmAsync(this, "新建侧聊？", "发送至侧聊",
                 "将创建新的侧聊，不会向当前主会话发送。", defaultAccept: false)
             : Task.FromResult(false);
+        workspace.PresentBlockedWorktreeLayout = (project, token) =>
+            IsVisible && IsActive && ReferenceEquals(_workspace, workspace)
+                ? PreviewDialog.ShowBlockedWorktreeLayoutAsync(this, project, token)
+                : Task.CompletedTask;
         UpdatePaneLayout(workspace);
         PlaceConversationStart(workspace);
         RefreshConversationVisit();
