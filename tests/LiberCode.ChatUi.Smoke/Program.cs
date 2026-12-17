@@ -1488,6 +1488,11 @@ if (only == "native-palette-project-result")
     ChatControlChecks.NativePaletteProjectResult();
     return 0;
 }
+if (only == "native-palette-project-path-description")
+{
+    ChatControlChecks.NativePaletteProjectPathDescription(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
 if (only == "native-palette-project-threads")
 {
     ChatControlChecks.NativePaletteProjectThreads();

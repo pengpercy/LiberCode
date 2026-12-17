@@ -443,7 +443,7 @@ d2a327a62b121300	apps/web/src/components/CommandPalette.logic.test.ts	80	verifie
 d294823f2a966663	apps/web/src/components/CommandPalette.logic.test.ts	140	partial_verified	WorkspaceCommandPalette	原生现有 scope 排除精确子委派，未复刻网页 fork/subagent lineage。
 644e5386d1386647	apps/web/src/components/CommandPalette.logic.test.ts	185	verified	picker-shortcut-file	同等规则下词首的较老命中排在较新的词中匹配前。
 c0fe9aa3075d2f6d	apps/web/src/components/CommandPalette.logic.test.ts	225	partial_verified	WorkspaceCommandPalette	排除远程项目与已知子线程；无离开环境的 handoff 重建。
-b3a27c3aec90dd20	apps/web/src/components/CommandPalette.logic.test.ts	258	partial_verified	WorkspaceCommandPalette	原生搜索和描述都用缩略路径，非网页保留绝对路径描述。
+b3a27c3aec90dd20	apps/web/src/components/CommandPalette.logic.test.ts	258	verified	native-palette-project-path-description	本地已登记项目的命令面板说明显示完整路径；查询 code/web-app 可匹配，该路径的用户名 theo 和根目录 Users 不进入搜索，不打开项目。
 04ce48b87b909ce1	apps/web/src/components/CommandPalette.logic.test.ts	284	partial_verified	WorkspaceCommandPalette	没有授权项目时本机不搜索临时别名，未测试上游 scratch 可见标题。
 ba1a5ece5b1b2d7a	apps/web/src/components/CommandPalette.logic.test.ts	313	verified	native-palette-pull-request	在原生 PR 详情中显式关联会话，随后可用当前项目的 PR 编号或完整规范链接从命令面板找到同一本地会话；解除后消失，重启仍保留有效关联。
 c2e978b702f8b3a9	apps/web/src/components/CommandPalette.logic.test.ts	355	partial_verified	native-palette-project-threads; native-palette-new-thread; native-palette-messages; native-palette-composition; inspector-palette-latest; T3WorkspacePaletteSearchTests	本机命令面板可按项目切换会话；在项目、会话两层逐层返回时准确恢复每层输入和焦点，并按项目/会话身份防止串选。已验证键盘、输入法以及草稿保留；不覆盖跨环境或网页远程目录 ~/ 初值。

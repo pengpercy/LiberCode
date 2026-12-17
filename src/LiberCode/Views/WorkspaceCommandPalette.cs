@@ -399,13 +399,39 @@ internal sealed class WorkspaceCommandPalette : Window
             yield return new(project.Name, UiText.T("项目"), path, null, () =>
             {
                 if (Available()) _ = _workspace.OpenPaletteProjectResultAsync(project);
-            }, Available, path, Kind: 2);
+            }, Available, LocalProjectDetail(project.Location), Kind: 2);
             var settings = UiText.T("项目设置");
             yield return new($"{settings}: {project.Name}", settings, $"project settings {project.Name}", null, () =>
             {
                 if (Available()) _workspace.OpenProjectSettings(project);
             }, Available, path, Kind: 2);
         }
+    }
+
+    // This detail is intentionally not a search term. Registered local
+    // project locations are displayed literally only if they are plain paths.
+    private static string? LocalProjectDetail(string? path)
+    {
+        if (path is null || path.Length is < 2 or > 1024 || path.AsSpan().Trim().Length != path.Length) return null;
+        for (var i = 0; i < path.Length;)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(path.AsSpan(i), out var rune, out var length) !=
+                    System.Buffers.OperationStatus.Done ||
+                System.Text.Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.Control or
+                    System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or
+                    System.Globalization.UnicodeCategory.ParagraphSeparator)
+                return null;
+            i += length;
+        }
+
+        var drive = path.Length >= 4 && char.IsAsciiLetter(path[0]) &&
+            path[1] == ':' && path[2] is ('/' or '\\');
+        var posix = path[0] == '/' && path[1] is not ('/' or '\\') && !path.Contains('\\');
+        if (!drive && !posix) return null;
+        var tail = path[(drive ? 3 : 1)..];
+        if (tail.Contains(':') || tail.Split(['/', '\\'], StringSplitOptions.None).Any(part => part is "" or "." or ".."))
+            return null;
+        return path;
     }
 
     private bool Composing => _query.GetVisualDescendants().OfType<TextPresenter>()
