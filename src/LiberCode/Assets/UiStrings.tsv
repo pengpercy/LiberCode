@@ -2482,3 +2482,14 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 上一张图片	Previous image
 下一张图片	Next image
 正在预览浏览器中点击	Clicking in the preview browser
+导入编辑器主题	Import Editor Theme
+粘贴主题 JSONC，或选择本地文件。	Paste theme JSONC or choose a local file.
+打开主题文件	Open Theme File
+添加主题	Add Theme
+无法读取主题文件。	Could not read the theme file.
+主题无效或包含不支持的字段。	The theme is invalid or has unsupported fields.
+无法保存主题，名称可能重复。	Could not save the theme. The name may already be in use.
+本地编辑器主题	Local Editor Themes
+导入配色后可单独应用到工作区画布。	Apply an imported palette to the workspace canvas.
+应用主题	Apply Theme
+恢复内置主题	Restore Built-in Theme

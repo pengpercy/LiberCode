@@ -1816,6 +1816,11 @@ if (only == "native-sidebar-navigation-preferences")
     ChatControlChecks.NativeSidebarNavigationPreferences();
     return 0;
 }
+if (only is "native-editor-theme-import-paste" or "native-editor-theme-import-file")
+{
+    ChatControlChecks.NativeEditorThemeImport(only == "native-editor-theme-import-file");
+    return 0;
+}
 if (only == "native-theme-boot-choice")
 {
     ChatControlChecks.T3NativeThemeBootChoice();

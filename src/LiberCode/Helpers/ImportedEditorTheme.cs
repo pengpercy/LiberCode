@@ -1,0 +1,126 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace LiberCode.Helpers;
+
+public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
+{
+    internal const int MaximumBytes = 64 * 1024;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    public bool IsDark
+    {
+        get
+        {
+            static double Channel(uint v)
+            {
+                var s = (v & 255) / 255.0;
+                return s <= .04045 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4);
+            }
+            return .2126 * Channel(CanvasRgb >> 16) + .7152 * Channel(CanvasRgb >> 8) + .0722 * Channel(CanvasRgb) < .179;
+        }
+    }
+
+    internal static bool TryRead(ReadOnlyMemory<byte> data, [NotNullWhen(true)] out ImportedEditorTheme? theme)
+    {
+        theme = null;
+        if (data.Length is 0 or > MaximumBytes) return false;
+        if (data.Span.StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) data = data[3..];
+        try
+        {
+            _ = StrictUtf8.GetCharCount(data.Span);
+            using var document = JsonDocument.Parse(data, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 10
+            });
+            if (!Fields(document.RootElement, 3, out var root) ||
+                root.Keys.Any(k => k is not ("name" or "colors" or "tokenColors")) ||
+                !root.TryGetValue("name", out var n) || n.ValueKind != JsonValueKind.String ||
+                !TryNormalizeName(n.GetString(), out var name) ||
+                !root.TryGetValue("colors", out var c) || !Fields(c, 1, out var colors) ||
+                !colors.TryGetValue("editor.background", out var background) || !Rgb(background, out var rgb) ||
+                (root.TryGetValue("tokenColors", out var tokens) && !CanIgnoreTokens(tokens)))
+                return false;
+            theme = new(name, rgb);
+            return true;
+        }
+        catch (Exception error) when (error is JsonException or ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool TryNormalizeName(string? raw, [NotNullWhen(true)] out string? name)
+    {
+        name = null;
+        if (raw is null || raw.Length is 0 or > 80) return false;
+        for (var i = 0; i < raw.Length;)
+        {
+            if (Rune.DecodeFromUtf16(raw.AsSpan(i), out var rune, out var consumed) != OperationStatus.Done ||
+                Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format or
+                    UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                return false;
+            i += consumed;
+        }
+        var result = raw.Trim().Normalize(NormalizationForm.FormC);
+        if (result.Length is 0 or > 80) return false;
+        name = result;
+        return true;
+    }
+
+    private static bool Fields(JsonElement element, int limit, out Dictionary<string, JsonElement> fields)
+    {
+        fields = new(StringComparer.Ordinal);
+        if (element.ValueKind != JsonValueKind.Object) return false;
+        foreach (var property in element.EnumerateObject())
+            if (fields.Count >= limit || !fields.TryAdd(property.Name, property.Value)) return false;
+        return true;
+    }
+
+    private static bool Rgb(JsonElement value, out uint rgb)
+    {
+        rgb = 0;
+        if (value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: 7 } text ||
+            text[0] != '#') return false;
+        foreach (var ch in text.AsSpan(1))
+        {
+            var digit = ch is >= '0' and <= '9' ? ch - '0' :
+                ch is >= 'a' and <= 'f' ? ch - 'a' + 10 : ch is >= 'A' and <= 'F' ? ch - 'A' + 10 : -1;
+            if (digit < 0) return false;
+            rgb = (rgb << 4) | (uint)digit;
+        }
+        return true;
+    }
+
+    // Accept only bounded literal token metadata, but never apply or persist it.
+    private static bool CanIgnoreTokens(JsonElement tokens)
+    {
+        if (tokens.ValueKind != JsonValueKind.Array || tokens.GetArrayLength() > 128) return false;
+        foreach (var token in tokens.EnumerateArray())
+        {
+            if (!Fields(token, 2, out var data) || data.Keys.Any(k => k is not ("scope" or "settings")) ||
+                !data.TryGetValue("settings", out var raw) || !Fields(raw, 2, out var settings)) return false;
+            if (data.TryGetValue("scope", out var scope) && !ValidScope(scope)) return false;
+            foreach (var (key, value) in settings)
+                if (key == "foreground" ? !Rgb(value, out _) :
+                    key != "fontStyle" || value.ValueKind != JsonValueKind.String ||
+                    value.GetString() is not ("" or "italic" or "bold" or "underline" or "strikethrough"))
+                    return false;
+        }
+        return true;
+    }
+
+    private static bool ValidScope(JsonElement scope)
+    {
+        if (scope.ValueKind == JsonValueKind.Array)
+            return scope.GetArrayLength() is > 0 and <= 16 && scope.EnumerateArray().All(ValidSingleScope);
+        return ValidSingleScope(scope);
+    }
+
+    private static bool ValidSingleScope(JsonElement scope) =>
+        scope.ValueKind == JsonValueKind.String && scope.GetString() is { Length: > 0 and <= 96 } value &&
+        value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or ' ' or '_' or '-' or ',');
+}

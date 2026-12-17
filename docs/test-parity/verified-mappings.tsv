@@ -1153,7 +1153,7 @@ dc79bf032966b4eb	apps/web/src/components/settings/SidebarNavigationSettings.brow
 c0d03b70bec5aa42	apps/web/src/components/settings/StorageSettings.browser.test.tsx	145	gap_confirmed	-	原生无该浏览器产物的首次保留天数及 Enter 提交。
 f883354e46d28552	apps/web/src/components/settings/StorageSettings.browser.test.tsx	160	gap_confirmed	-	原生设置 Esc 行为不包含保留数值撤销及留在对话框。
 ba1e09f5f88f9437	apps/web/src/components/settings/StorageSettings.browser.test.tsx	218	gap_confirmed	-	原生工作树保留期固定选项不是箭头增加的待提交浏览器天数。
-cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	gap_confirmed	-	原生媒体仅内置主题，没有 T3 主题导入选择器。
+cbbb989c9ad2c2e7	apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx	48	verified	native-editor-theme-import-paste; native-editor-theme-import-file	原生外观支持粘贴和选取本地 JSONC，确认保存单份 JSONC Night 配色及精确 #002b36 画布；显式应用、重新打开、恢复内置主题均有验证。
 7b57754820a97d10	apps/web/src/components/settings/ThemeSearchSection.test.ts	55	gap_confirmed	-	仅同步过滤原生内置设置；未实现主题目录去抖请求和状态。
 a4c4b964ce6f2d72	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	87	gap_confirmed	-	没有按目标环境保存基准和级别。
 d68c986153640528	apps/web/src/components/settings/VoiceSettingsPanel.browser.test.tsx	225	gap_confirmed	-	没有下载后测试模型和筛选间保留测试录音。

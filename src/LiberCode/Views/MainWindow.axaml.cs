@@ -289,6 +289,7 @@ public partial class MainWindow : Window
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
         ApplyTypography(workspace?.Settings);
+        ApplyImportedCanvas(workspace?.Settings);
         RefreshPaletteMenuGestures(workspace?.Settings);
         if (workspace is null)
             return;
@@ -507,6 +508,8 @@ public partial class MainWindow : Window
     {
         if (args.PropertyName == nameof(SettingsViewModel.PaletteShortcutText))
             RefreshPaletteMenuGestures(_workspace?.Settings);
+        if (args.PropertyName == nameof(SettingsViewModel.ActiveImportedEditorTheme))
+            ApplyImportedCanvas(_workspace?.Settings);
         if (args.PropertyName == nameof(SettingsViewModel.InterfaceFontOverride))
             ApplyInterfaceFont(this, _workspace?.Settings);
         if (args.PropertyName is nameof(SettingsViewModel.Typography) or nameof(SettingsViewModel.TypographyEnabled))
