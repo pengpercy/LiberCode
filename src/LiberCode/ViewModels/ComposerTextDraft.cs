@@ -468,10 +468,10 @@ public sealed partial class MainWindowViewModel
     private ComposerQueueAttachment[] CachedDraftAttachments() => Attachments
         .Select(file => file.QueueSnapshot).OfType<ComposerQueueAttachment>().ToArray();
 
-    private void ClearComposerDraftFields()
+    private void ClearComposerDraftFields(bool persist = true)
     {
         InvalidateComposerVoice();
         CancelComposerDraftOperations(ComposerContextId);
-        SetComposerDraftFields("", null, files: []);
+        SetComposerDraftFields("", null, persist: persist, files: []);
     }
 }

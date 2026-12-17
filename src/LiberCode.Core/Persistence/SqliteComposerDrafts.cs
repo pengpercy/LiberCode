@@ -101,6 +101,41 @@ public sealed partial class SqliteOrchestrationEngine
         return changed == 1;
     }
 
+    /// <summary>Consumes only the exact nonempty draft of an available local conversation.</summary>
+    public bool TryConsumeLocalComposerDraft(string projectId, string threadId, ComposerDraftWriteGuard expected)
+    {
+        if (expected.Body is not { Length: > 0 } || expected.ReplyTurnId is not null || expected.AttachmentsJson is not null)
+            return false;
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        if (ReadComposerDraftWriteGuard(conn, tx, threadId) != expected) return false;
+
+        using var command = conn.CreateCommand();
+        command.Transaction = tx;
+        command.CommandTimeout = 1;
+        command.CommandText = """
+            DELETE FROM composer_drafts WHERE thread_id = $thread AND EXISTS (
+                SELECT 1 FROM threads t
+                LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+                LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+                WHERE t.thread_id = $thread AND t.project_id = $project
+                  AND COALESCE(u.is_archived, 0) = 0
+                  AND CASE WHEN json_valid(t.payload_json)
+                      THEN json_extract(t.payload_json, '$.localSideChatParentId') IS NULL ELSE 0 END
+                  AND CASE WHEN p.value IS NULL THEN 1 WHEN json_valid(p.value)
+                      THEN COALESCE(json_extract(p.value, '$.archived'), 0) = 0
+                        AND COALESCE(json_extract(p.value, '$.remoteHost'), '') = ''
+                      ELSE 0 END
+            );
+            """;
+        command.Parameters.AddWithValue("$thread", threadId);
+        command.Parameters.AddWithValue("$project", projectId);
+        var removed = command.ExecuteNonQuery() == 1;
+        tx.Commit();
+        return removed;
+    }
+
     /// <summary>Edits only an exact ordinary draft body; preserves stored metadata byte for byte.</summary>
     public bool TryReplaceComposerDraftBody(string threadId, ComposerDraftWriteGuard expected, string body)
     {

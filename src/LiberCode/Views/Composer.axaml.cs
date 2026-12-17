@@ -46,6 +46,12 @@ public partial class Composer : UserControl
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         CitationCommentInput.AddHandler(KeyDownEvent, HandleCitationCommentKey, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (args.Key == Key.Enter || args.Key == Key.LeftCtrl || args.Key == Key.RightCtrl)
+                _citationSendChordHeld = false;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        CitationCommentInput.LostFocus += (_, _) => _citationSendChordHeld = false;
         MessageInput.AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == Key.Enter) _enterHeld = _suppressEnterRepeat = false;
@@ -71,6 +77,8 @@ public partial class Composer : UserControl
         InputCard.AddHandler(DragDrop.DropEvent, DropIntoComposer, handledEventsToo: true);
     }
 
+    private bool _citationSendChordHeld;
+
     private bool CitationCommentEditorOwnsKey(KeyEventArgs args) =>
         CitationCommentInput.IsFocused && CitationCommentInput.IsEffectivelyVisible &&
         CitationCommentInput.IsEffectivelyEnabled &&
@@ -81,7 +89,8 @@ public partial class Composer : UserControl
 
     private void HandleCitationCommentKey(object? sender, KeyEventArgs args)
     {
-        if (args.Handled || args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
+        if (args.Handled || args.Key != Key.Enter ||
+            (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Control) ||
             !ReferenceEquals(sender, CitationCommentInput) ||
             DataContext is not MainWindowViewModel owner ||
             !ReferenceEquals(CitationCommentInput.DataContext, owner) ||
@@ -89,9 +98,32 @@ public partial class Composer : UserControl
             CitationCommentInput.GetVisualDescendants().OfType<TextPresenter>()
                 .Any(presenter => presenter.PreeditText is { Length: > 0 }))
             return;
-        // The existing command rechecks the exact draft visit, quote owner
-        // and persisted write guard. This path saves only; it never sends.
         args.Handled = true;
+        if (args.KeyModifiers == KeyModifiers.Control)
+        {
+            if (_citationSendChordHeld) return;
+            _citationSendChordHeld = true;
+            if (CitationCommentInput.Text is { Length: > 0 } || TopLevel.GetTopLevel(this) is not Window window)
+                return;
+            var visit = owner.ComposerDraftVisit;
+            var threadId = owner.ActiveThread?.ThreadId;
+            _ = owner.SendFromEmptyCitationCommentAsync(() => Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(DataContext, owner) || !ReferenceEquals(TopLevel.GetTopLevel(this), window) ||
+                    !window.IsActive || owner.ComposerDraftVisit != visit || owner.ActiveThread?.ThreadId != threadId ||
+                    owner.IsCitationCommentOpen || owner.IsOverlayOpen || owner.IsModelPickerOpen ||
+                    owner.ComposerText.Length != 0 || (MessageInput.Text?.Length ?? 0) != 0 ||
+                    !MessageInput.IsEffectivelyVisible || !MessageInput.IsEffectivelyEnabled ||
+                    ImeOwnsEditorKey(Key.None)) return;
+                var focused = window.FocusManager?.GetFocusedElement();
+                if (focused is not null && !ReferenceEquals(focused, window) &&
+                    !ReferenceEquals(focused, CitationCommentInput) && !ReferenceEquals(focused, MessageInput))
+                    return;
+                FocusEditorAtEnd();
+            }, DispatcherPriority.Loaded));
+            return;
+        }
+        // Unmodified Enter still saves only through the existing guarded command.
         var save = owner.SaveCitationCommentCommand;
         if (save.CanExecute(null)) save.Execute(null);
     }

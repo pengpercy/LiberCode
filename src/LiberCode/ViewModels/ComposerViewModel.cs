@@ -987,8 +987,12 @@ public sealed partial class MainWindowViewModel
         !ComposerTriggerDetection.TryParseSideChat(ComposerText, out _);
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task SendPrompt(string? action)
+    private Task SendPrompt(string? action) => SendPromptCore(action);
+
+    private async Task SendPromptCore(string? action, CitationCommentDraft? citation = null,
+        Action? onCitationAccepted = null)
     {
+        if (citation is not null && !CanDispatchOwnedCitationDraft(citation, ownDispatch: false)) return;
         // Only the normal, explicit send route can lift a pending Stop's
         // queue hold. An explicit steer or alternate shortcut cannot.
         var stoppedOwner = action is null && CanQueueOrdinarySendWhileStopping && ActiveThread is { } stopping
@@ -1113,6 +1117,7 @@ public sealed partial class MainWindowViewModel
         };
         if (!ValidateExpandedTerminalDraftSubmission(prompt, submission)) return;
         var selections = IsActiveThreadRunning || stoppedOwner is not null ? [selection] : ComposerSelections(selection);
+        if (citation is not null && (selections.Count != 1 || submission.Actions.Count != 0)) return;
         if (CurrentProject is { } policyProject &&
             selections.FirstOrDefault(target => IsProjectProviderDisabled(policyProject.Id, target.InstanceId)) is { } denied)
         {
@@ -1209,6 +1214,7 @@ public sealed partial class MainWindowViewModel
             return;
         }
         if (!DraftStillOwned() && originatingThread is not null) return;
+        if (citation is not null && !CanDispatchOwnedCitationDraft(citation, ownDispatch: true)) return;
 
         var wasQueued = false;
         if (ActiveThread is { } running && (IsRunning(running) || stoppedOwner is not null))
@@ -1233,6 +1239,7 @@ public sealed partial class MainWindowViewModel
         else
         {
             if (!ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id) || !CommitSelection()) return;
+            if (citation is not null && !TryConsumeOwnedCitationDraft(citation)) return;
             if (ActiveThread is { } thread && submission.FreshContextRequested)
                 ConsumeFreshComposerContext(thread.ThreadId);
             if (action is null && selections.Count == 1 && selections[0].Driver == ProviderDriverKind.Claude &&
@@ -1249,7 +1256,12 @@ public sealed partial class MainWindowViewModel
         }
         DismissComposerUsage();
         ComposerDispatchAccepted?.Invoke();
-        ClearComposer();
+        ClearComposer(persistDraft: citation is null);
+        if (citation is not null && ReferenceEquals(_citationComment, citation))
+        {
+            CancelCitationComment();
+            onCitationAccepted?.Invoke();
+        }
         if (wasQueued) AttachmentFeedback = UiText.T("本条已排队，未打断当前回复。");
         ConsumeProjectComposerDraft(starterDraft, submission);
 
@@ -1444,10 +1456,10 @@ public sealed partial class MainWindowViewModel
         RefreshQueuedPromptEditor();
     }
 
-    private void ClearComposer()
+    private void ClearComposer(bool persistDraft = true)
     {
         CancelComposerMedia();
-        ClearComposerDraftFields();
+        ClearComposerDraftFields(persistDraft);
         AttachmentFeedback = "";
         DismissComposerSuggestions();
         IsRecordingVoice = false;

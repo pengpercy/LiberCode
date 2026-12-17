@@ -34,6 +34,16 @@ if (only == "native-hosted-thread")
     ChatControlChecks.NativeHostedThread();
     return 0;
 }
+if (only == "native-empty-citation-send")
+{
+    ChatControlChecks.NativeCitationCommentUnmount(sendEmpty: true);
+    return 0;
+}
+if (only == "native-stale-citation-send-refusal")
+{
+    ChatControlChecks.NativeCitationCommentUnmount(sendEmpty: true, staleDraft: true);
+    return 0;
+}
 if (only == "native-citation-comment-unmount")
 {
     ChatControlChecks.NativeCitationCommentUnmount();
