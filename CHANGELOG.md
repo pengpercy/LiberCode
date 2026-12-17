@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.1.54
+
+### 中文
+
+#### 检查器、预览、搜索、主题与工作流
+
+- 项目文件内容搜索新增有界正则表达式模式，并支持 IME 安全的 `Enter` 打开首条匹配结果。
+- 已挂载的本地 DOCX 文档发生有界替换后支持安全自动刷新。
+- 检查器「文件」中的 PNG 图片预览自动适应检查器视口宽度；从已查看图片卡片可按顺序打开只读图片画廊。
+- 渲染后的本地 Markdown 预览支持全选并精确复制完整源码；渲染态代码块选区复制保留常规引用标记。
+- 支持导入本地 JSONC 编辑器画布配色主题。
+- 聚焦本地工作流草稿时支持按 `Cmd/Ctrl+S` 保存。
+- 折叠态 Pull Request 摘要评论展示惰性纯文本摘录。
+
+#### 输入框、排队编辑、引用评论与语音听写
+
+- 排队消息编辑显式保存时正确移除已删除的所属附件，并在保存后恢复原主输入框焦点。
+- 回溯历史提示词时仅还原原始撰写文本，不再附带已脱离的上下文标签。
+- 原生引用评论支持按普通 `Enter` 或点击外部区域保存，并支持在空评论框中直接发送已有引用草稿。
+- 正确处理本地语音听写启动过程中的重复长按操作。
+
+#### 会话时间线、工作日志与查找
+
+- 展开态工作日志支持展示字面 Bash 与完整脱敏 Zsh 命令正文，将 shell 查找命令从运行程序标签中过滤，并精确标注预览浏览器别名。
+- 会话内查找（Find）自动重锚定至当前可见匹配项。
+- 支持关闭当前所属的失败轮次提示条，且不遮挡后续新的失败通知。
+- 终端 grep 路径点击优先打开完整路径再进行前缀回退。
+
+#### 侧栏、命令面板、项目与 Git 操作
+
+- 支持根据项目标题创建私有本地托管项目目录（Linux x64）。
+- 项目快捷操作输出支持按字节有界截断并明确报告截断状态。
+- 选中文件提交被本地安全检查拒绝后保留已填写的提交说明与输入。
+- 持久化桌面侧栏显式显隐状态；侧栏会话标题原生双击重命名后保持输入框焦点。
+- 宽屏新建会话草稿页面展示项目详情；命令面板支持从项目结果直接打开最新会话、展示完整本地项目路径（不索引主目录前缀），并为显式关联的 Pull Request 展示被动状态。
+
+### English
+
+#### Inspector, previews, search, themes, and workflows
+
+- Added bounded regex mode to project content search and IME-safe `Enter` to open the first result.
+- Refresh mounted DOCX previews automatically after bounded safe local replacements.
+- Fit native Files PNG previews to the inspector viewport, and open ordered read-only image galleries from viewed image cards.
+- Support copying the exact whole source from rendered local Markdown previews, and preserve ordinary quote markers across rendered code selections.
+- Added importing local JSONC editor canvas themes.
+- Save focused local workflow drafts with `Cmd/Ctrl+S`.
+- Display inert plain-text excerpts for collapsed Pull Request summary comments.
+
+#### Composer, queued edits, citation comments, and dictation
+
+- Remove owned attachments from queued edits on explicit Save and restore focus to the owning main composer afterward.
+- Recall authored prompt history without detached context chips.
+- Save native citation comments on plain `Enter` or a plain outside press, and allow sending an existing owned citation draft from an empty comment field.
+- Handle repeated hold events cleanly during local dictation startup.
+
+#### Timeline, work logs, and conversation Find
+
+- Display literal Bash and intact redacted Zsh bodies in expanded work logs, keep shell lookups out of running program labels, and label exact preview browser aliases.
+- Reanchor open conversation Find to the currently visible occurrence.
+- Dismiss owned failed turn notices without hiding subsequent failures.
+- Open complete terminal grep paths before falling back to prefix matches.
+
+#### Sidebar, command palette, projects, and Git actions
+
+- Create a private managed local project folder from a title (Linux x64).
+- Report byte-bounded truncation for project action output.
+- Retain reviewed selected-file commit inputs after safe local rejections.
+- Persist explicit desktop sidebar visibility across remounts, and keep sidebar title edit focus after native double-click.
+- Show project details on wide new conversation drafts; in the command palette, open the latest listed conversation from project results, display full local project paths without indexing home prefixes, and show passive status for explicitly linked pull requests.
+
 ## 0.1.53
 
 ### 中文
