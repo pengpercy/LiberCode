@@ -67,7 +67,8 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
         return result with { Retry = null };
     }
 
-    public async Task<ComposerVoiceResult> RecordAndTranscribeAsync(string language, CancellationToken finish, CancellationToken cancel)
+    public async Task<ComposerVoiceResult> RecordAndTranscribeAsync(string language, CancellationToken finish,
+        CancellationToken cancel, Func<CancellationToken, Task>? recorderReady = null)
     {
         if (cancel.IsCancellationRequested) return new(ComposerMediaStatus.Canceled);
         if (!VoiceAvailable) return new(ComposerMediaStatus.Unavailable);
@@ -79,7 +80,7 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
         try
         {
             using var recording = CancellationTokenSource.CreateLinkedTokenSource(finish, cancel);
-            recording.CancelAfter(TimeSpan.FromSeconds(120));
+            recording.CancelAfter(TimeSpan.FromSeconds(recorderReady is null ? 120 : 5));
             using (var recorder = Start(tools.Recorder!, ["-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]))
             {
                 var error = ReadBoundedTextAsync(recorder.StandardError, 4096);
@@ -91,6 +92,14 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
                             .ConfigureAwait(false);
                         if (read == 0) break;
                         count += read;
+                        // A process handle alone does not prove the device opened.
+                        // Hold mode waits for the first complete PCM sample.
+                        if (count >= 2 && recorderReady is { } ready)
+                        {
+                            recorderReady = null;
+                            recording.CancelAfter(TimeSpan.FromSeconds(120));
+                            await ready(recording.Token).WaitAsync(recording.Token).ConfigureAwait(false);
+                        }
                     }
                     if (count < pcm.Length)
                     {

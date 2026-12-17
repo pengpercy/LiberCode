@@ -338,6 +338,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private const string EffortSetting = "显示推理强度";
     private const string HideToolsSetting = "隐藏成功的工具调用";
     private const string DetailsSetting = "工具调用详情";
+    private const string HoldLocalDictationSetting = "按住快捷键进行本机听写";
+    private bool _retainedHoldLocalDictation;
     private const string VoiceLanguageSetting = "本机听写语言";
     private const string SendWithModifier = "⌘Enter";
     private const string SendMultilineWithModifier = "多行时使用修饰键 + Enter";
@@ -391,6 +393,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
             return false;
         }
     }
+    internal bool HoldLocalDictation => OperatingSystem.IsLinux() && FindDeviceRow(ChatPage, HoldLocalDictationSetting).IsEnabled;
+
     internal ComposerPreferences ReadComposerPreferences() => new(
         FindDeviceRow(ChatPage, SendSetting).Value switch
         {
@@ -401,7 +405,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         FindDeviceRow(ChatPage, FollowUpSetting).Value == "中途引导" ? ComposerFollowUp.Steer : ComposerFollowUp.Queue,
         ShowEffort,
         ExpandToolDetails,
-        FindDeviceRow(ChatPage, VoiceLanguageSetting).Value, ShowSkillsInSlashMenu, HideSuccessfulTools);
+        FindDeviceRow(ChatPage, VoiceLanguageSetting).Value, ShowSkillsInSlashMenu, HideSuccessfulTools,
+        OperatingSystem.IsLinux() ? HoldLocalDictation : _retainedHoldLocalDictation);
 
     internal void BindComposerPreferences(ComposerPreferences saved, Action<ComposerPreferences> save)
     {
@@ -424,6 +429,20 @@ public sealed partial class SettingsViewModel : ViewModelBase
         hideTools.IsEnabled = saved.HideSuccessfulTools;
         details.Value = saved.ExpandToolDetails ? "展开" : "折叠";
         voiceLanguage.Value = LiberCode.Core.Composer.LocalDictationLanguage.Normalize(saved.VoiceLanguage);
+        _retainedHoldLocalDictation = saved.HoldLocalDictation;
+        if (OperatingSystem.IsLinux())
+        {
+            var hold = FindDeviceRow(ChatPage, HoldLocalDictationSetting);
+            hold.IsEnabled = saved.HoldLocalDictation;
+            hold.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(SettingRowViewModel.IsEnabled))
+                {
+                    save(ReadComposerPreferences());
+                    OnPropertyChanged(nameof(HoldLocalDictation));
+                }
+            };
+        }
 
         // Initialize every row before subscribing so restoring a saved value
         // cannot replace the remaining settings with their defaults on startup.
@@ -853,6 +872,10 @@ public sealed partial class SettingsViewModel : ViewModelBase
                     new(EffortSetting, "在模型按钮上显示推理强度。", true),
                     new(DetailsSetting, "选择工作记录的显示方式。", "折叠", "折叠", "展开"),
                     new(HideToolsSetting, "仅隐藏工作记录中已成功完成的工具调用，不删除历史。", false),
+                    ..(OperatingSystem.IsLinux()
+                        ? new SettingRowViewModel[] { new(HoldLocalDictationSetting,
+                            "在对话输入框内，按住 Ctrl+Shift+D 录音，松开后在本机转写。", false) }
+                        : []),
                     new(VoiceLanguageSetting, "开始录音时锁定本机转写语言。", "auto", "auto",
                         "en", "zh", "fr", "de", "es", "it", "ja", "ko", "pt")
                 ])

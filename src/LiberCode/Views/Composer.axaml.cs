@@ -40,6 +40,7 @@ public partial class Composer : UserControl
         ObserveComposerTyping();
         ObserveClosingFence();
         ObserveDictationCaret();
+        ObserveVoiceHold();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
@@ -91,7 +92,8 @@ public partial class Composer : UserControl
 
     internal bool DeferWorkspaceKeyToEditor(KeyEventArgs args) =>
         DeferQueuedEditKey(args) || QueueActionOwnsKey(args) ||
-        MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key));
+        MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key) ||
+            DataContext is MainWindowViewModel workspace && OwnsVoiceHoldChord(workspace, args));
 
     private bool ImeOwnsEditorKey(Key key) =>
         key is Key.ImeProcessed or Key.DeadCharProcessed ||
@@ -171,6 +173,12 @@ public partial class Composer : UserControl
         // Avalonia's native IME forwards processed keys to the platform only
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
+        if (OwnsVoiceHoldChord(workspace, args))
+        {
+            args.Handled = true;
+            StartVoiceHold(workspace);
+            return;
+        }
 
         if (!workspace.IsComposerMenuOpen && args.Key == Key.Back &&
             (args.KeyModifiers == KeyModifiers.None && TryExitCodeFence() ||
