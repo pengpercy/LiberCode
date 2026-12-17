@@ -543,7 +543,7 @@ d10925f3301f61b2	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	74	p
 392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
 055bffd3665f6720	apps/web/src/components/ThreadLinkPicker.logic.test.ts	6	gap_confirmed		本机历史引用只查可信已有精确 ID，不存在按标题选择、跨环境匹配提示。
 e6f064e36fb0997b	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	244	partial_verified	-	侧栏有等审批状态，没有系统角标与禁用时清除。
-2d6c90b22d76a833	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	264	gap_confirmed	-	无按排队请求标识通知一次的记录。
+2d6c90b22d76a833	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	264	partial_verified	native-delegated-request-announcement	Linux 原生侧栏无障碍提醒：已验证的委派子会话请求 A 只提醒一次，父会话轮次变化仍不重复；同一挂起窗口换成 B 再提醒一次，编辑焦点和审批所有权不变。不是浏览器操作系统通知，也未覆盖远程会话或其他原生平台。
 a42c55e22d048d5f	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	283	partial_verified	LocalThreadActivityTests	有父子活动状态优先级，不含跨断开监控完成通知去重。
 800780b39d0126bf	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	346	gap_confirmed	-	离线完成没有跨重连通知一次的台账。
 b1d4c632a6df58d8	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	393	partial_verified	T3NativeVisitProjection	本窗口会清自己已阅行，不含跨客户端通知撤销。

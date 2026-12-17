@@ -26,7 +26,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private BackgroundThreadAnnouncement.Snapshot BackgroundAnnouncementSnapshot(ThreadRecord thread,
-        LocalThreadActivityPhase phase, bool owned, PendingPreviewAction? pending, bool childApproval)
+        LocalThreadActivityPhase phase, bool owned, PendingPreviewAction? pending, string? childApprovalId)
     {
         BackgroundThreadAnnouncement.Request? request = null;
         string? requestId = null;
@@ -35,8 +35,11 @@ public sealed partial class MainWindowViewModel
             request = BackgroundThreadAnnouncement.Request.Approval;
             requestId = approval.Id.ToString();
         }
-        else if (childApproval)
+        else if (childApprovalId is not null)
+        {
             request = BackgroundThreadAnnouncement.Request.Approval;
+            requestId = childApprovalId;
+        }
         else if (owned && _providerQuestions.GetValueOrDefault(thread.ThreadId) is { Request.IsPending: true } question)
         {
             request = BackgroundThreadAnnouncement.Request.Input;

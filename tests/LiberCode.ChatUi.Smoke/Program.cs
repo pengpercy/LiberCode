@@ -2231,6 +2231,11 @@ if (only == "native-background-visit")
     ChatControlChecks.NativeBackgroundVisit();
     return 0;
 }
+if (only == "native-delegated-request-announcement")
+{
+    ChatControlChecks.NativeDelegatedRequestAnnouncement();
+    return 0;
+}
 if (only == "native-background-thread-announcement")
 {
     ChatControlChecks.NativeBackgroundThreadAnnouncement();

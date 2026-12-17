@@ -1172,10 +1172,32 @@ public sealed partial class MainWindowViewModel
         var agentChildren = _pendingActions.Count > 0 ||
             thread.Status is ThreadStatus.Running or ThreadStatus.Waiting or ThreadStatus.Completed
             ? _delegations.ListByParent(thread.ThreadId) : [];
-        var childApproval = _pendingActions.Count > 0 && agentChildren.Any(task =>
-            ProjectChildApproval(task) is { DecisionSubmitted: false });
+        string? childApprovalId = null;
+        string? firstChildId = null;
+        if (_pendingActions.Count > 0)
+        {
+            var announced = _backgroundAnnouncementMemory.GetValueOrDefault(thread.ThreadId)?.RequestId;
+            foreach (var task in agentChildren)
+            {
+                if (task.ChildThreadId is not { } childId ||
+                    ProjectChildApproval(task) is not { DecisionSubmitted: false, Approval: { } request }) continue;
+                // Keep the same selected request while it is still pending. Otherwise
+                // choose by ordinal child ID, independent of the task list order.
+                var key = $"child:{childId}:{request.Id}";
+                if (string.Equals(key, announced, StringComparison.Ordinal))
+                {
+                    childApprovalId = key;
+                    break;
+                }
+                if (firstChildId is null || StringComparer.Ordinal.Compare(childId, firstChildId) < 0)
+                {
+                    firstChildId = childId;
+                    childApprovalId = key;
+                }
+            }
+        }
         var phase = LocalThreadActivity.Resolve(thread.Status, question, approval,
-            thread.Status == ThreadStatus.Completed && agentChildren.Any(task => !task.IsNative && task.IsActive), childApproval);
+            thread.Status == ThreadStatus.Completed && agentChildren.Any(task => !task.IsNative && task.IsActive), childApprovalId is not null);
         var unread = _unreadThreads.Contains(thread.ThreadId);
         var planReady = phase == LocalThreadActivityPhase.Inactive && thread.Status == ThreadStatus.Completed &&
             thread.InteractionMode == InteractionMode.Plan && thread.ImportedConversation is null &&
@@ -1196,7 +1218,7 @@ public sealed partial class MainWindowViewModel
         };
         var project = GetOrAddProject(thread);
         if (announcements is not null && !project.IsRemote && !project.IsArchived && thread.ImportedConversation is null)
-            announcements.Add(BackgroundAnnouncementSnapshot(thread, phase, owned, pending, childApproval));
+            announcements.Add(BackgroundAnnouncementSnapshot(thread, phase, owned, pending, childApprovalId));
         var groupName = project.CheckoutIdentity is null ? null : Projects.Where(item => !item.IsArchived && item.GroupKey == project.GroupKey)
             .OrderByDescending(item => item.Configuration.Pinned).FirstOrDefault()?.Name;
         return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), phase != LocalThreadActivityPhase.Inactive)
