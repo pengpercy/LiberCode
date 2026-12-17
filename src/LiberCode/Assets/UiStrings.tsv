@@ -1409,6 +1409,8 @@ ACP v2 预览	ACP v2 Preview
 下移	Move down
 正在编辑排队消息	Editing queued message
 取消编辑	Cancel editing
+从排队消息移除附件 {0}	Remove attachment {0} from queued message
+请先保存排队消息的附件更改，再暂存。	Save the queued attachment changes before stashing the message.
 保存编辑	Save edits
 正在停止…	Stopping…
 正在确认原生引导…	Confirming live guidance…

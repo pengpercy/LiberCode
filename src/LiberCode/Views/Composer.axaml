@@ -273,6 +273,17 @@
                 <TextBox x:Name="QueuedEditInput" Text="{Binding QueuedEditText, Mode=TwoWay}"
                          FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="46" MaxHeight="100"
                          AutomationProperties.Name="{local:UiString '编辑排队消息'}" />
+                <ItemsControl ItemsSource="{Binding QueuedEditAttachmentRows}">
+                    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:QueuedEditAttachmentRow">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Button x:Name="QueuedEditRemoveAttachment" Grid.Column="1" Classes="ghost"
+                                    Content="{local:UiString '移除'}" AutomationProperties.Name="{Binding RemoveLabel}"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).RemoveQueuedEditAttachmentCommand}"
+                                    CommandParameter="{Binding}" />
+                        </Grid>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <ComboBox x:Name="QueuedEditRoutePicker" ItemsSource="{Binding QueuedEditRouteChoices}"
                           SelectedItem="{Binding QueuedEditRouteChoice, Mode=TwoWay}"
                           AutomationProperties.Name="{local:UiString '排队消息的提供方和模型'}">

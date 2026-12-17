@@ -12,12 +12,49 @@ namespace LiberCode.ViewModels;
 
 internal sealed record ParkedQueuedEditRecovery(StoredComposerPrompt Original, string Text);
 
+public sealed class QueuedEditAttachmentRow
+{
+    internal QueuedEditAttachmentRow(ComposerAttachment attachment, int index) =>
+        (Label, Index) = (attachment.DisplayName, index);
+
+    public string Label { get; }
+    public string RemoveLabel => TimelineWorkText.Format("从排队消息移除附件 {0}", Label);
+    internal int Index { get; }
+}
+
 public sealed partial class MainWindowViewModel
 {
     private sealed record QueuedEdit(string ThreadId, QueuedPrompt Prompt, long Visit, bool EmptyDraft);
     private QueuedEdit? _queueEdit;
     private static readonly ComposerDraftWriteGuard MissingQueuedEditDraft = new(null, null, null);
     private bool _queueEditDraftChanged;
+    private readonly SortedSet<int> _queuedEditRemovedAttachments = [];
+    [ObservableProperty] private IReadOnlyList<QueuedEditAttachmentRow> _queuedEditAttachmentRows = [];
+
+    private bool CanRemoveQueuedEditAttachments(QueuedPrompt prompt) =>
+        PersistentEngine is not null && !prompt.NeedsReview && !prompt.NeedsContentReview &&
+        prompt.Submission is { ThreadDelivery: null, PreparedAttachments: null, ReviewSnapshot: null,
+            ReplyTo: null, Actions.Count: 0 } &&
+        prompt.SavedQueueReplyKey is null && prompt.Submission.ComposerQueueId == prompt.Id &&
+        prompt.Submission.Attachments.All(attachment => attachment.QueueSnapshot is not null);
+
+    private void ShowQueuedEditAttachments(QueuedPrompt prompt) =>
+        QueuedEditAttachmentRows = CanRemoveQueuedEditAttachments(prompt)
+            ? prompt.Submission.Attachments.Select((attachment, index) => new QueuedEditAttachmentRow(attachment, index))
+                .Where(row => !_queuedEditRemovedAttachments.Contains(row.Index)).ToArray()
+            : [];
+
+    [RelayCommand]
+    private void RemoveQueuedEditAttachment(QueuedEditAttachmentRow? row)
+    {
+        // A detached button from a prior visit must not remove an item from a
+        // newly opened editor, even if it has the same index.
+        if (_queueEdit is not { } edit || !IsEditingQueuedPrompt || edit.Visit != _composerDraftVisit ||
+            IsSavingCurrentComposerQueue || !CanRemoveQueuedEditAttachments(edit.Prompt) || row is null ||
+            !QueuedEditAttachmentRows.Contains(row) || !QueuedPrompts.Contains(edit.Prompt)) return;
+        _queuedEditRemovedAttachments.Add(row.Index);
+        QueuedEditAttachmentRows = QueuedEditAttachmentRows.Where(item => !ReferenceEquals(item, row)).ToArray();
+    }
     [ObservableProperty] private string _queuedEditText = "";
     [ObservableProperty] private ModelSelection? _queuedEditSelection;
     [ObservableProperty] private ProjectModelOption? _queuedEditRouteChoice;
@@ -54,6 +91,7 @@ public sealed partial class MainWindowViewModel
         PropertyChanged += TrackQueuedEditDraftProperty;
         Attachments.CollectionChanged += TrackQueuedEditDraftAttachments;
         QueuedEditText = prompt.Text;
+        ShowQueuedEditAttachments(prompt);
         QueuedEditRouteChoices = ReadQueuedEditRouteChoices(threadId);
         QueuedEditRouteChoice = QueuedEditRouteChoices[0];
         QueuedEditSelection = null;
@@ -66,6 +104,8 @@ public sealed partial class MainWindowViewModel
         PropertyChanged -= TrackQueuedEditDraftProperty;
         Attachments.CollectionChanged -= TrackQueuedEditDraftAttachments;
         _queueEdit = null;
+        _queuedEditRemovedAttachments.Clear();
+        QueuedEditAttachmentRows = [];
         QueuedEditText = "";
         QueuedEditRouteChoice = null;
         QueuedEditSelection = null;
@@ -95,7 +135,10 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = UiText.T("请从主输入框发起侧聊，排队消息未更改。");
             return;
         }
-        if (string.IsNullOrWhiteSpace(text) && edit.Prompt.Submission.Attachments.Count == 0 ||
+        var removed = _queuedEditRemovedAttachments.ToArray();
+        var attachments = edit.Prompt.Submission.Attachments;
+        if (removed.Length != 0 && !CanRemoveQueuedEditAttachments(edit.Prompt)) return;
+        if (string.IsNullOrWhiteSpace(text) && attachments.Count == removed.Length ||
             !ComposerSubmissionValidator.ValidateProviderTurn(text, edit.Prompt.Submission.ReplyTo).CanDispatch)
         {
             AttachmentFeedback = UiText.T("请检查排队消息内容或长度，编辑尚未保存。");
@@ -111,7 +154,7 @@ public sealed partial class MainWindowViewModel
         if (original.ReplyTurnId is null && edit.Prompt.SavedQueueReplyKey is { } saved)
             original = original with { ReplyTurnId = saved };
         if (PersistentEngine is { } store &&
-            !SaveComposerQueueChange(() => store.TryEditComposerPrompt(original, text, target)))
+            !SaveComposerQueueChange(() => store.TryEditComposerPrompt(original, text, target, removed)))
         {
             AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
             return;
@@ -119,11 +162,13 @@ public sealed partial class MainWindowViewModel
         var reviewCommand = StoredComposerPrompt.RequiresCommandReview(text);
         QueuedPrompts[index] = edit.Prompt with
         {
-            // This changes only the explicit route and text, never authority, identity or attachments.
+            // A removal can only discard selected owned snapshots; it never replaces retained bytes or authority.
             Selection = target ?? edit.Prompt.Selection,
             Submission = edit.Prompt.Submission with
             {
-                Text = text, ProviderId = target?.InstanceId ?? edit.Prompt.Submission.ProviderId, Actions = []
+                Text = text, ProviderId = target?.InstanceId ?? edit.Prompt.Submission.ProviderId, Actions = [],
+                Attachments = removed.Length == 0 ? attachments :
+                    attachments.Where((_, index) => Array.BinarySearch(removed, index) < 0).ToArray()
             },
             NeedsContentReview = reviewCommand
         };
@@ -139,6 +184,14 @@ public sealed partial class MainWindowViewModel
             edit.Prompt.Submission.ThreadDelivery is not null || !_queues.TryGetValue(edit.ThreadId, out var queue) ||
             !queue.Contains(edit.Prompt))
             return false;
+
+        // This transition still moves the original attachment snapshot.
+        // Require explicit Save rather than silently reintroducing removed files.
+        if (_queuedEditRemovedAttachments.Count != 0)
+        {
+            AttachmentFeedback = UiText.T("请先保存排队消息的附件更改，再暂存。");
+            return false;
+        }
 
         // Stash is not a send: preserve the edited text exactly, including indent.
         var body = QueuedEditText;
@@ -232,7 +285,7 @@ public sealed partial class MainWindowViewModel
         AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
     }
 
-    private sealed record SuspendedQueuedEdit(QueuedPrompt Prompt, string Text, ProjectModelOption? Route, bool DraftWasEmpty);
+    private sealed record SuspendedQueuedEdit(QueuedPrompt Prompt, string Text, ProjectModelOption? Route, bool DraftWasEmpty, int[] RemovedAttachments);
     private readonly Dictionary<string, SuspendedQueuedEdit> _suspendedQueuedEdits = new(StringComparer.Ordinal);
 
     private void SuspendQueuedPromptEdit(string? outgoing)
@@ -246,7 +299,7 @@ public sealed partial class MainWindowViewModel
                 _suspendedQueuedEdits.Remove(_suspendedQueuedEdits.Keys.First());
             var empty = edit.EmptyDraft && !_queueEditDraftChanged && !_composerDraftOperations.IsBusy(edit.ThreadId) &&
                 QueuedEditEditorDraftIsEmpty(edit.ThreadId) && QueueEditPersistentDraftIsAbsent(edit.ThreadId);
-            _suspendedQueuedEdits[edit.ThreadId] = new(edit.Prompt, QueuedEditText, QueuedEditRouteChoice, empty);
+            _suspendedQueuedEdits[edit.ThreadId] = new(edit.Prompt, QueuedEditText, QueuedEditRouteChoice, empty, _queuedEditRemovedAttachments.ToArray());
         }
         CancelQueuedPromptEdit();
     }
@@ -326,6 +379,11 @@ public sealed partial class MainWindowViewModel
         // A prior visit cannot establish that the main draft stayed empty.
         _queueEdit = _queueEdit! with { EmptyDraft = false };
         QueuedEditText = saved.Text;
+        if (saved.RemovedAttachments.Length != 0 && CanRemoveQueuedEditAttachments(saved.Prompt))
+        {
+            _queuedEditRemovedAttachments.UnionWith(saved.RemovedAttachments);
+            ShowQueuedEditAttachments(saved.Prompt);
+        }
         if (saved.Route is { Selection: { } route } priorChoice)
         {
             if (QueuedEditRouteChoices.FirstOrDefault(option => option.Selection == route) is { } choice)
