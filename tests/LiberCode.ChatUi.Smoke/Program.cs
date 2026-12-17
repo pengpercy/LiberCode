@@ -835,11 +835,6 @@ if (only == "native-thread-details-current-pr")
     ChatControlChecks.ThreadDetailsCurrentPr();
     return 0;
 }
-if (only == "native-scheduled-worktree-base")
-{
-    ChatControlChecks.NativeScheduledWorktreeBase();
-    return 0;
-}
 if (only == "native-scheduled-interval")
 {
     ChatControlChecks.NativeScheduledInterval();
@@ -3001,6 +2996,11 @@ if (only == "inspector-text-close")
 if (only == "inspector-text-autosave")
 {
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
+    return 0;
+}
+if (only == "native-docx-stale-preview")
+{
+    ChatControlChecks.NativeDocxExternalRevision(checkStale: true);
     return 0;
 }
 if (only == "native-docx-external-revision")

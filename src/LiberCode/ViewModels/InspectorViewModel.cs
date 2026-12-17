@@ -666,6 +666,7 @@ public sealed partial class MainWindowViewModel
         StopInspectorDocxWatch();
         ResetObservedInspectorSource();
         _inspectorDocxSelection = null;
+        IsInspectorDocxPreviewStale = false;
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";

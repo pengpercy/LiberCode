@@ -40,22 +40,33 @@ public sealed class ObservedDocxPreview
         }
     }
 
-    public async Task<(string Digest, DocxDocumentPreview Document)?> ReadChangedAsync(string? knownDigest,
-        CancellationToken token)
+    public abstract record RevisionRead
+    {
+        private RevisionRead() { }
+
+        public sealed record Unavailable : RevisionRead;
+        public sealed record Unchanged : RevisionRead;
+        public sealed record Updated(string Digest, DocxDocumentPreview Document) : RevisionRead;
+    }
+
+    private static readonly RevisionRead Unavailable = new RevisionRead.Unavailable();
+    private static readonly RevisionRead Unchanged = new RevisionRead.Unchanged();
+
+    public async Task<RevisionRead> ReadChangedAsync(string knownDigest, CancellationToken token)
     {
         try
         {
             if (await ProjectContentSearch.ReadDocxRevisionAsync(_root, FilePath, _identity, token).ConfigureAwait(false)
                 is not { } revision)
-                return null;
+                return Unavailable;
             var digest = Convert.ToHexString(SHA256.HashData(revision.Bytes));
-            if (digest == knownDigest) return null;
+            if (digest == knownDigest) return Unchanged;
             using var stream = new MemoryStream(revision.Bytes, writable: false);
-            return (digest, DocxDocumentPreview.Read(stream, token));
+            return new RevisionRead.Updated(digest, DocxDocumentPreview.Read(stream, token));
         }
         catch (Exception error) when (IsUnavailable(error))
         {
-            return null;
+            return Unavailable;
         }
     }
 

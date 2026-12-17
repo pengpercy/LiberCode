@@ -820,7 +820,12 @@
                             </ItemsControl>
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6">
+                            <TextBlock x:Name="InspectorDocxStaleNotice" Grid.Row="2" Grid.ColumnSpan="4"
+                                       Classes="muted" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       IsHitTestVisible="False" IsVisible="{Binding IsInspectorDocxPreviewStale}"
+                                       AutomationProperties.LiveSetting="Polite"
+                                       Text="{local:UiString '暂时无法读取最新版，正在显示上次成功加载的预览。'}" />
                             <Grid x:Name="InspectorSourceFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
                                   ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
                                 <TextBox x:Name="InspectorSourceFind" MaxLength="160"
