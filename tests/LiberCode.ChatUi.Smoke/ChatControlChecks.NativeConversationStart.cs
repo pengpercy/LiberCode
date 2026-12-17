@@ -2,6 +2,7 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
@@ -18,7 +19,7 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     // Frozen DraftHeroHeadline.browser.test.tsx:43, using the real main window and SQLite.
-    internal static void NativeConversationStart()
+    internal static void NativeConversationStart(bool checkAutomaticProjectCard = false)
     {
         var folder = Directory.CreateTempSubdirectory("conversation-start-");
         try
@@ -65,13 +66,38 @@ internal static partial class ChatControlChecks
                     "actual project title, scratch switch and native workspace, permission and model tools are present");
                 CheckCenter(wide: true);
                 Capture("project");
-                Click(window, window.FindControl<Button>("ClosedPanelDetailsButton")!, 380);
                 var details = window.FindControl<Border>("DetailsPane")!;
+                var detailsButton = window.FindControl<Button>("ClosedPanelDetailsButton")!;
+                var detailsPopup = window.FindControl<Popup>("DetailsPopup")!;
+                if (checkAutomaticProjectCard)
+                {
+                    Require(vm.ActiveThread is null && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused,
+                        "the named project start owns its real mounted composer");
+                    Console.WriteLine("W1073 native preflight: named local draft and centered input are mounted.");
+                    Require(details.IsEffectivelyVisible && details.Child is ThreadDetails { IsEffectivelyVisible: true } owner &&
+                        ReferenceEquals(owner.DataContext, vm) && !detailsPopup.IsOpen && input.IsFocused,
+                        "W1073 red: the wide named local draft shows its project card without a toolbar click.");
+                }
+                else if (!details.IsEffectivelyVisible) Click(window, detailsButton, 380);
                 Require(details.IsEffectivelyVisible && Center(details, window).X - details.Bounds.Width / 2 >
                     Center(card, window).X + card.Bounds.Width / 2, "the native detail pane has its own clearance on wide windows");
                 CheckCenter(wide: true);
                 Capture("project-details");
-                Click(window, window.FindControl<Button>("ClosedPanelDetailsButton")!, 380);
+                Click(window, detailsButton, 380);
+                if (checkAutomaticProjectCard)
+                {
+                    Require(!details.IsEffectivelyVisible && !detailsPopup.IsOpen &&
+                        store.ListThreads().Count == 2, "explicitly closing the draft card does not create a session");
+                    window.Width = 960;
+                    Pump(180);
+                    window.Width = 1920;
+                    Pump(250);
+                    Require(!details.IsEffectivelyVisible && !detailsPopup.IsOpen,
+                        "a width roundtrip respects the explicit close for the same owned draft");
+                    Click(window, detailsButton, 380);
+                    Require(details.IsEffectivelyVisible, "explicit toolbar re-open still uses the existing card");
+                    Click(window, detailsButton, 380);
+                }
                 input.Focus();
                 window.KeyTextInput("Keep the prompt");
                 Pump(250);
@@ -93,6 +119,9 @@ internal static partial class ChatControlChecks
                     store.ReadProjectComposerDraft(origin.ProjectId) is null,
                     "scratch has its own empty local workspace and receives the real guarded project draft");
                 CheckCenter(wide: true);
+                if (checkAutomaticProjectCard)
+                    Require(!details.IsEffectivelyVisible && !detailsPopup.IsOpen,
+                        "the no-project draft never inherits the named project auto card");
                 Capture("scratch");
                 window.Width = 960;
                 window.Height = 630;
@@ -112,6 +141,16 @@ internal static partial class ChatControlChecks
                     "the real project picker returns the same draft to a chosen local project");
                 CheckCenter(wide: false);
                 Capture("project-narrow");
+                if (checkAutomaticProjectCard)
+                {
+                    Require(!details.IsEffectivelyVisible && !detailsPopup.IsOpen,
+                        "a different named local draft opened at narrow width does not auto-open a popup");
+                    window.Width = 1920;
+                    Pump(260);
+                    Require(details.IsEffectivelyVisible && vm.DraftProject?.Id == other.ProjectId && input.IsFocused,
+                        "a distinct project draft can show its own card at ample width without stealing focus");
+                    CheckCenter(wide: true);
+                }
                 var original = sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
                     button.IsEffectivelyVisible && button.Classes.Contains("threadRow") && button.DataContext is ThreadRow row &&
                     row.Thread.ThreadId == origin.ThreadId);
@@ -125,6 +164,12 @@ internal static partial class ChatControlChecks
                     store.ReadComposerQueue().Count == 0 && store.ReadComposerDraft(origin.ThreadId) == "Thread-only text" &&
                     store.ReadProjectComposerDraft(other.ProjectId)?.Body == "Keep the prompt",
                     "the desktop shortcut reaches an independent project draft without any send, queue or new session");
+                if (checkAutomaticProjectCard)
+                {
+                    Require(!details.IsEffectivelyVisible && !detailsPopup.IsOpen && !vm.IsThreadDetailsOpen,
+                        "returning to the original draft respects its close and does not change the ordinary conversation preference");
+                    Console.WriteLine("W1073 project card: wide draft defaults, explicit close, narrow and scratch isolation, and focus verified.");
+                }
 
                 Button Visible(string name) => composer.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name && b.IsEffectivelyVisible);
                 bool VisibleInTree(string name) => composer.GetVisualDescendants().OfType<Button>().Any(b => b.Name == name && b.IsEffectivelyVisible);
