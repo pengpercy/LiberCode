@@ -205,12 +205,84 @@ static int read_probe(int anchor,const char *p,uint64_t mount) {
         parent=fd; p=slash+1;
     }
 }
+/* Fixed-cap document revision protocol. Root and containing-directory identity
+ * are pinned, but a securely reopened regular leaf can be replaced. */
+enum { DOCX_LIMIT=16*1024*1024, DOCX_ID_LIMIT=255 };
+static int directory_id(int fd,char *out,size_t size) {
+    struct statx st;
+    unsigned mask=MASK|STATX_BTIME;
+    if (statx(fd,"",AT_EMPTY_PATH|AT_STATX_DONT_SYNC,mask,&st)<0 ||
+        (st.stx_mask&mask)!=mask || !S_ISDIR(st.stx_mode)) return 0;
+    int n=snprintf(out,size,"%u:%u:%ju:%ju:%jd:%u",st.stx_dev_major,st.stx_dev_minor,
+        (uintmax_t)st.stx_ino,(uintmax_t)statx_mnt_id(&st),
+        (intmax_t)st.stx_btime.tv_sec,st.stx_btime.tv_nsec);
+    return n>0 && (size_t)n<size;
+}
+static int docx_parent(int root,const char *relative,uint64_t mount,const char **leaf) {
+    const char *slash=strrchr(relative,'/');
+    *leaf=slash ? slash+1 : relative;
+    if (!**leaf || strlen(*leaf)>MAX_COMPONENT_BYTES || skip_name(*leaf)) return -1;
+    if (!slash) return dup(root);
+    char prefix[MAX_PATH_BYTES+1]; size_t n=(size_t)(slash-relative);
+    memcpy(prefix,relative,n); prefix[n]='\0';
+    return read_probe(root,prefix,mount);
+}
+static int read_docx(struct scan *state,int root,const char *absolute,const char *relative,const char *expected) {
+    int rc=4,parent=-1,probe=-1,fd=-1,current_root=-1,current_parent=-1,current_leaf=-1;
+    unsigned char *bytes=NULL;
+    struct statx before,opened,after,current;
+    const char *leaf;
+    char token[DOCX_ID_LIMIT+1], current_token[DOCX_ID_LIMIT+1], entry[32];
+    parent=docx_parent(root,relative,state->mount,&leaf);
+    if (parent<0 || !directory_id(root,token,sizeof token)) goto done;
+    size_t n=strlen(token); token[n++]='/';
+    if (!directory_id(parent,token+n,sizeof token-n) || (expected && strcmp(expected,token))) goto done;
+    probe=openat(parent,leaf,O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (probe<0 || !regular(probe,&before) || before.stx_nlink!=1 ||
+        statx_mnt_id(&before)!=state->mount || before.stx_size==0 || before.stx_size>DOCX_LIMIT) goto done;
+    int printed=snprintf(entry,sizeof entry,"%d",probe);
+    if (printed<=0 || (size_t)printed>=sizeof entry) goto done;
+    fd=openat(state->procfd,entry,O_RDONLY|O_NONBLOCK|O_CLOEXEC);
+    if (fd<0 || !regular(fd,&opened) || opened.stx_nlink!=1 || !equal(&before,&opened)) goto done;
+    size_t bound=(size_t)opened.stx_size+1, used=0;
+    bytes=malloc(bound);
+    if (!bytes) goto done;
+    while (used<bound) {
+        ssize_t got=read(fd,bytes+used,bound-used);
+        if (got<0 && errno==EINTR) continue;
+        if (got<0) goto done;
+        if (!got) break;
+        used+=(size_t)got;
+    }
+    if (used!=opened.stx_size || !regular(fd,&after) || after.stx_nlink!=1 || !equal(&opened,&after)) goto done;
+    int base=open("/",O_PATH|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    if (base<0) goto done;
+    current_root=walk(base,absolute+1,0);
+    if (current_root<0 || !directory_id(current_root,current_token,sizeof current_token)) goto done;
+    n=strlen(current_token); current_token[n++]='/';
+    current_parent=docx_parent(current_root,relative,state->mount,&leaf);
+    if (current_parent<0 || !directory_id(current_parent,current_token+n,sizeof current_token-n) ||
+        strcmp(token,current_token)) goto done;
+    current_leaf=openat(current_parent,leaf,O_PATH|O_NOFOLLOW|O_CLOEXEC);
+    if (current_leaf<0 || !regular(current_leaf,&current) || current.stx_nlink!=1 || !equal(&after,&current)) goto done;
+    rc=emit((uint32_t)strlen(token),(uint32_t)used,token,bytes) && fflush(stdout)==0 ? 0 : 5;
+done:
+    free(bytes);
+    if (current_leaf>=0) close(current_leaf);
+    if (current_parent>=0) close(current_parent);
+    if (current_root>=0) close(current_root);
+    if (fd>=0) close(fd);
+    if (probe>=0) close(probe);
+    if (parent>=0) close(parent);
+    return rc;
+}
 int main(int argc,char **argv) {
     struct scan state={0}; struct statx rootstat;
     char path[MAX_PATH_BYTES+1];
     int scan=argc==3 && !strcmp(argv[1],"--scan");
     int owned=argc==5 && !strcmp(argv[1],"--read-identity");
-    int read=owned || (argc==4 && !strcmp(argv[1],"--read"));
+    int docx=(argc==4 || argc==5) && !strcmp(argv[1],"--read-docx");
+    int read=docx || owned || (argc==4 && !strcmp(argv[1],"--read"));
     if ((!scan && !read) || argv[2][0]!='/' || !argv[2][1] ||
         strlen(argv[2])>MAX_PATH_BYTES || !utf8((const unsigned char *)argv[2]) ||
         (read && (!argv[3][0] || argv[3][0]=='/' || strlen(argv[3])>MAX_PATH_BYTES ||
@@ -222,6 +294,7 @@ int main(int argc,char **argv) {
     if (anchor<0) return 4;
     if (!metadata(anchor,&rootstat) || (state.procfd=proc_fd())<0) return 3;
     state.mount=statx_mnt_id(&rootstat);
+    if (docx) return read_docx(&state,anchor,argv[2],argv[3],argc==5?argv[4]:NULL);
     if (scan) {
         if (!scan_dir(&state,anchor,path,0,0) || !emit(0,(uint32_t)state.status,NULL,NULL) ||
             fflush(stdout)<0) return 5;

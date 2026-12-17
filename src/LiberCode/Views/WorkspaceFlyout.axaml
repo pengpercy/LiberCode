@@ -40,6 +40,11 @@
                             AutomationProperties.Name="{local:UiString '克隆 Git 仓库'}">
                         <TextBlock Text="{local:UiString '克隆 Git 仓库'}" />
                     </Button>
+                    <Button x:Name="NewManagedLocalFolderSource" Classes="ghost row" IsVisible="False"
+                            Padding="9,7" Click="OpenManagedFolderForm"
+                            AutomationProperties.Name="{local:UiString '新建本地项目文件夹'}">
+                        <TextBlock Text="{local:UiString '新建本地项目文件夹'}" />
+                    </Button>
                     <TextBlock x:Name="NoProjectSources" Classes="muted" IsVisible="False" Margin="9,6"
                                Text="{local:UiString '没有匹配的项目来源'}" />
                 </StackPanel>
@@ -58,6 +63,21 @@
                         <Button x:Name="SubmitCloneRepository" Classes="primary"
                                 Content="{local:UiString '克隆 Git 仓库'}" Click="SubmitProjectClone" />
                     </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="ProjectManagedFolder" IsVisible="False" Spacing="8" Margin="10">
+                    <TextBox x:Name="ManagedFolderNameInput" Classes="compact" MaxLength="1024"
+                             PlaceholderText="{local:UiString '项目名称'}"
+                             AutomationProperties.Name="{local:UiString '项目名称'}"
+                             TextChanged="RefreshManagedFolderPreview" />
+                    <TextBlock x:Name="ManagedFolderPreview" Classes="muted" TextWrapping="Wrap"
+                               AutomationProperties.Name="{local:UiString '新建目录预览'}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="{local:UiString '只创建空文件夹。检查路径后，另点添加项目。'}" />
+                    <TextBlock x:Name="ManagedFolderFeedback" Classes="muted" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button x:Name="CreateManagedFolderButton" Classes="primary" HorizontalAlignment="Right"
+                            IsEnabled="False" Content="{local:UiString '创建文件夹'}"
+                            Click="CreateManagedFolder" />
                 </StackPanel>
                 <StackPanel x:Name="ProjectFolders" IsVisible="False" Spacing="6" Margin="10">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">

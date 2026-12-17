@@ -75,6 +75,7 @@ public sealed partial class TurnActivityGroupViewModel : ViewModelBase
         { IsCommand: true } command => command.RowCaption,
         { IsReasoning: true, IsExpanded: false } thought =>
             ReasoningActivityProjection.Decorate(thought.Item.Detail, BoundLiveThought(thought.Title)),
+        { IsPreviewBrowserClickCaption: true } preview => preview.RowCaption,
         { } entry => new(entry.Title),
         _ => new(Label),
     };

@@ -27,7 +27,11 @@ public partial class WorkspaceFlyout : UserControl
     public WorkspaceFlyout()
     {
         InitializeComponent();
-        DetachedFromVisualTree += (_, _) => _projectClone?.Cancel();
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _projectClone?.Cancel();
+            _managedFolderCreation?.Cancel();
+        };
         ProjectPalette.PropertyChanged += (_, args) =>
         {
             if (args.Property == IsVisibleProperty)
@@ -73,6 +77,7 @@ public partial class WorkspaceFlyout : UserControl
         }
 
         _projectClone?.Cancel();
+        CloseManagedFolderForm();
         ClearProjectFolders();
         var previousFocus = _projectReturnFocus;
         _projectReturnFocus = null;
@@ -99,22 +104,27 @@ public partial class WorkspaceFlyout : UserControl
             Workspace?.CloseOverlayCommand.Execute(null);
     }
 
-    private void FilterProjectSources(object? sender, TextChangedEventArgs args)
+    private void FilterProjectSources(object? sender, TextChangedEventArgs? args)
     {
         var query = ProjectSourceField.Text?.Trim() ?? "";
         LocalFolderSource.IsVisible = "本地文件夹 浏览磁盘上的文件夹 Local folder Browse a folder on disk directory"
             .Contains(query, StringComparison.OrdinalIgnoreCase);
         CloneRepositorySource.IsVisible = "克隆 Git 仓库 Clone Git repository".Contains(query, StringComparison.OrdinalIgnoreCase);
-        NoProjectSources.IsVisible = !LocalFolderSource.IsVisible && !CloneRepositorySource.IsVisible;
+        NewManagedLocalFolderSource.IsVisible = Workspace?.ManagedLocalProjectDatabasePath is not null &&
+            "新建本地项目文件夹 Create new local project folder".Contains(query, StringComparison.OrdinalIgnoreCase);
+        NoProjectSources.IsVisible = !LocalFolderSource.IsVisible && !CloneRepositorySource.IsVisible &&
+            !NewManagedLocalFolderSource.IsVisible;
     }
 
     private void ShowProjectSources()
     {
         _projectClone?.Cancel();
+        CloseManagedFolderForm();
         ProjectClone.IsVisible = ProjectFolders.IsVisible = ProjectBackButton.IsVisible = false;
         ProjectSources.IsVisible = true;
         ProjectPathField.Text = "";
         ClearProjectFolders();
+        FilterProjectSources(this, null);
         FocusProjectInput(ProjectSourceField);
     }
 
@@ -126,6 +136,7 @@ public partial class WorkspaceFlyout : UserControl
 
     private void OpenFolderBrowser(object? sender, RoutedEventArgs args)
     {
+        CloseManagedFolderForm();
         ProjectSources.IsVisible = ProjectClone.IsVisible = false;
         ProjectFolders.IsVisible = ProjectBackButton.IsVisible = true;
         BrowseProjectButton.IsVisible = TopLevel.GetTopLevel(this)?.StorageProvider.CanPickFolder == true;
@@ -134,6 +145,7 @@ public partial class WorkspaceFlyout : UserControl
 
     private void OpenCloneRepository(object? sender, RoutedEventArgs args)
     {
+        CloseManagedFolderForm();
         ProjectSources.IsVisible = ProjectFolders.IsVisible = false;
         ProjectClone.IsVisible = ProjectBackButton.IsVisible = true;
         CloneRepositoryInput.Text = CloneDestinationInput.Text = CloneRepositoryProgress.Text = "";
@@ -326,7 +338,8 @@ public partial class WorkspaceFlyout : UserControl
 
     private void HandleProjectKeys(object? sender, KeyEventArgs args)
     {
-        var input = ProjectFolders.IsVisible ? ProjectPathField : ProjectSourceField;
+        var input = ProjectManagedFolder.IsVisible ? ManagedFolderNameInput :
+            ProjectFolders.IsVisible ? ProjectPathField : ProjectSourceField;
         if (_pickingFolder || input.IsFocused && input.GetVisualDescendants().OfType<TextPresenter>()
                 .Any(presenter => !string.IsNullOrEmpty(presenter.PreeditText)))
             return;

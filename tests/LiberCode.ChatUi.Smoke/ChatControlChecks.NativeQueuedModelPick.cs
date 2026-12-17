@@ -139,8 +139,8 @@ internal static partial class ChatControlChecks
                 void EndEdit(bool save)
                 {
                     var button = composer.GetVisualDescendants().OfType<Button>().Single(x =>
-                        x.IsEffectivelyVisible && x.Command == (save ? workspace.SaveQueuedPromptEditCommand :
-                            workspace.CancelQueuedPromptEditCommand));
+                        x.IsEffectivelyVisible && (save ? x.Name == "QueuedEditSaveButton" :
+                            ReferenceEquals(x.Command, workspace.CancelQueuedPromptEditCommand)));
                     Click(window, button);
                     Await(() => !workspace.IsEditingQueuedPrompt && !picker.IsEffectivelyVisible,
                         "the actual save or cancel button closes the queue editor");

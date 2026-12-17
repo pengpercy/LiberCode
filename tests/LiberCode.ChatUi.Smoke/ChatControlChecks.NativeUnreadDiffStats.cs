@@ -72,7 +72,7 @@ internal static partial class ChatControlChecks
             var jump = panel.FindControl<Button>("DiffJumpToFile")!;
             var flyout = (Flyout)jump.Flyout!;
             flyout.ShowAt(jump);
-            var content = (ScrollViewer)flyout.Content!;
+            var content = (Control)flyout.Content!;
             WaitFor(() => ShowsJump("src/nested", "—") && ShowsJump(unread.RelativePath, "—") &&
                 ShowsJump(known.RelativePath, "+2"), "the live jump tree marks the exact leaf and its compacted parent only");
             flyout.Hide();

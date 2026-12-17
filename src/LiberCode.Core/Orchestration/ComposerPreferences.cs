@@ -21,7 +21,8 @@ public sealed record ComposerPreferences(
     bool ExpandToolDetails = false,
     string VoiceLanguage = "auto",
     bool ShowSkillsInSlashMenu = true,
-    bool HideSuccessfulTools = false)
+    bool HideSuccessfulTools = false,
+    bool HoldLocalDictation = false)
 {
     private const string SendKey = "client.composer.sendShortcut";
     private const string FollowUpKey = "client.composer.followUp";
@@ -29,6 +30,7 @@ public sealed record ComposerPreferences(
     private const string SlashSkillsKey = "client.composer.showSkillsInSlashMenu";
     private const string DetailsKey = "client.composer.expandToolDetails";
     private const string HideSuccessfulToolsKey = "client.composer.hideSuccessfulTools";
+    private const string HoldLocalDictationKey = "client.composer.holdLocalDictation";
     private const string VoiceLanguageKey = "client.composer.voiceLanguage";
 
     public bool RequiresSendModifier(string? prompt) =>
@@ -53,7 +55,8 @@ public sealed record ComposerPreferences(
         bool.TryParse(read(DetailsKey), out var details) && details,
         Composer.LocalDictationLanguage.Normalize(read(VoiceLanguageKey)),
         !bool.TryParse(read(SlashSkillsKey), out var skills) || skills,
-        bool.TryParse(read(HideSuccessfulToolsKey), out var hide) && hide);
+        bool.TryParse(read(HideSuccessfulToolsKey), out var hide) && hide,
+        bool.TryParse(read(HoldLocalDictationKey), out var hold) && hold);
 
     public IReadOnlyList<(string Key, string Value)> StorageEntries() =>
     [
@@ -68,6 +71,7 @@ public sealed record ComposerPreferences(
         (SlashSkillsKey, ShowSkillsInSlashMenu ? "true" : "false"),
         (DetailsKey, ExpandToolDetails ? "true" : "false"),
         (HideSuccessfulToolsKey, HideSuccessfulTools ? "true" : "false"),
-        (VoiceLanguageKey, Composer.LocalDictationLanguage.Normalize(VoiceLanguage))
+        (VoiceLanguageKey, Composer.LocalDictationLanguage.Normalize(VoiceLanguage)),
+        (HoldLocalDictationKey, HoldLocalDictation ? "true" : "false")
     ];
 }

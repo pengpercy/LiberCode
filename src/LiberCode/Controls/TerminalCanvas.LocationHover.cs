@@ -12,7 +12,7 @@ namespace LiberCode.Controls;
 public sealed partial class TerminalCanvas
 {
     private sealed record CompilerHover(Window Window, MainWindowViewModel Workspace, ProjectOption Project, TerminalTab Tab,
-        long Visit, string Checkout, int Row, TerminalCompilerLink Link)
+        long Visit, string Checkout, (int Row, int Col) Cell, TerminalCompilerLink Link)
     {
         internal CancellationTokenSource? Pending;
         internal bool Confirmed;
@@ -41,13 +41,14 @@ public sealed partial class TerminalCanvas
         }
         // Keep at most one pending, positive or negative result for this span.
         // Leaving it, or invalidating the rendered screen, discards it entirely.
-        if (_compilerHover is { } previous && previous.Row == cell.Row &&
-            previous.Link.Start <= cell.Col && cell.Col < previous.Link.End && StillOwnsHover(previous)) return;
+        if (_compilerHover is { } previous && previous.Cell.Row == cell.Row &&
+            previous.Link.Start <= cell.Col && cell.Col < previous.Link.End && StillOwnsHover(previous) &&
+            (!previous.Link.IsGrepToken || CompilerLinkAt(previous.Tab, cell) == previous.Link)) return;
         ClearCompilerHover();
         var visit = workspace.ComposerDraftVisit;
         if (CompilerLinkAt(tab, cell) is not { } link || workspace.CompilerHoverProject(tab, visit) is not { } project ||
             Path.IsPathRooted(link.Path)) return;
-        var hover = new CompilerHover(window, workspace, project, tab, visit, owner.Checkout, cell.Row, link);
+        var hover = new CompilerHover(window, workspace, project, tab, visit, owner.Checkout, cell, link);
         _compilerHover = hover;
         window.AddHandler(KeyUpEvent, CompilerModifierChanged, RoutingStrategies.Tunnel, handledEventsToo: true);
         window.AddHandler(KeyDownEvent, CompilerModifierChanged, RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -74,10 +75,13 @@ public sealed partial class TerminalCanvas
         {
             await Task.Delay(150, token);
             if (!StillOwnsHover(hover)) return;
-            var identity = await Task.Run(() => WorkspaceFilePreviewRoute.VerifyRegularFileAsync(
-                hover.Link.Path, hover.Checkout, [hover.Checkout], token), token);
-            if (identity is null || token.IsCancellationRequested || !StillOwnsHover(hover) ||
-                CompilerLinkAt(hover.Tab, (hover.Row, hover.Link.Start)) != hover.Link) return;
+            bool Current() => !token.IsCancellationRequested && StillOwnsHover(hover) &&
+                CompilerLinkAt(hover.Tab, hover.Cell) == hover.Link;
+            // Verify off the dispatcher, but recheck rendered ownership on it
+            // before selecting a shorter hit or changing the cursor.
+            var target = await MainWindowViewModel.ResolveTerminalCompilerFileAsync(
+                hover.Link, hover.Checkout, Current, token, verifyOffDispatcher: true);
+            if (target is null || !Current()) return;
             hover.Confirmed = true;
             Cursor = _compilerHand ??= new Cursor(StandardCursorType.Hand);
         }

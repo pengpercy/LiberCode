@@ -709,9 +709,13 @@ public sealed partial class TerminalCanvas : Control
             DataContext is MainWindowViewModel workspace)
         {
             var visit = _terminalAttachmentVisit;
+            var revision = Volatile.Read(ref _printedWebScreenRevision);
+            var scroll = _scrollOffset;
             _ = workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
                 () => visit == _terminalAttachmentVisit && ReferenceEquals(_boundSession, press.Session) &&
-                    ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible);
+                    ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible &&
+                    (!press.Link.IsGrepToken || revision == Volatile.Read(ref _printedWebScreenRevision) &&
+                        scroll == _scrollOffset && CompilerLinkAt(press.Session, press.Cell) == press.Link));
         }
         if (webClick is not null) OpenPrintedWebPress(webClick, e);
         if (click is not null || webClick is not null || (_selStart == _selEnd && _clickSpanAnchor is null &&

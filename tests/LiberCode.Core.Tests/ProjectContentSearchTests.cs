@@ -1,4 +1,5 @@
 using System.Text;
+using LiberCode.Core.Preview;
 using LiberCode.Core.Projects;
 using Xunit;
 
@@ -6,6 +7,33 @@ namespace LiberCode.Core.Tests;
 
 public sealed class ProjectContentSearchTests
 {
+    [Fact]
+    public async Task ExplicitRegexUsesSafeProjectScanAndReportsInvalidPatternFallback()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Assert.True(ProjectContentSearch.IsSupported);
+        var root = Directory.CreateTempSubdirectory("libercode-project-content-regex-");
+        try
+        {
+            var file = Path.Combine(root.CreateSubdirectory("src").FullName, "calls.ts");
+            await File.WriteAllTextAsync(file, "call(Foo(bar));\n");
+            var literal = await ProjectContentSearch.SearchAsync(root.FullName, "f[o]o", false, false);
+            Assert.False(literal.IsLiteralFallback);
+            Assert.Empty(literal.Matches);
+            var regex = await ProjectContentSearch.SearchAsync(root.FullName, "f[o]o", false, false, useRegex: true);
+            Assert.False(regex.IsLiteralFallback);
+            Assert.Equal(new FileWordRange(5, 8), Assert.Single(Assert.Single(regex.Matches).Ranges));
+            var fallback = await ProjectContentSearch.SearchAsync(root.FullName, "foo(", false, false, useRegex: true);
+            Assert.True(fallback.IsLiteralFallback);
+            var hit = Assert.Single(fallback.Matches);
+            Assert.Equal(("src/calls.ts", 1, new FileWordRange(5, 9)), (hit.RelativePath, hit.LineNumber, Assert.Single(hit.Ranges)));
+            Assert.Equal(file, (await ProjectContentSearch.OpenVerifiedPreviewAsync(root.FullName, hit))?.FullPath);
+            await File.WriteAllTextAsync(file, "call foo(43);\n");
+            Assert.Null(await ProjectContentSearch.OpenVerifiedPreviewAsync(root.FullName, hit));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
     [Theory]
     [InlineData("needle", true)]
     [InlineData("NEEDLE", false)]

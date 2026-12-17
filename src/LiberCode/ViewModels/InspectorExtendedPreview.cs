@@ -62,25 +62,11 @@ public sealed partial class MainWindowViewModel
             return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
         }
         if (format == ExtendedInspectorFormat.Docx)
-        {
-            var rich = await Task.Run(() =>
+            return await Task.Run(() =>
             {
                 using var archive = new MemoryStream(bytes, writable: false);
-                var document = DocxDocumentPreview.Read(archive);
-                var runs = new List<DocumentTextRun>();
-                foreach (var line in document.Lines)
-                {
-                    var marks = line.Bold ? DocumentTextMarks.Bold : DocumentTextMarks.None;
-                    foreach (var part in line.Text.ReplaceLineEndings("\n").Split('\n'))
-                    {
-                        if (part.Length != 0) runs.Add(new(part, marks));
-                        runs.Add(new("\n", DocumentTextMarks.None));
-                    }
-                }
-                return BoundStyledDisplay(new StyledTextDocument(runs));
+                return ProjectDocxPreview(DocxDocumentPreview.Read(archive));
             });
-            return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
-        }
         if (format == ExtendedInspectorFormat.Odp)
         {
             using var archive = new MemoryStream(bytes, writable: false);
@@ -93,6 +79,22 @@ public sealed partial class MainWindowViewModel
             return new(RenderNumberedDocument("EPUB", EpubText(book)));
         }
         return new(RenderNotebookPreview(SavedNotebookPreview.Parse(bytes)));
+    }
+
+    private static ExtendedInspectorContent ProjectDocxPreview(DocxDocumentPreview document)
+    {
+        var runs = new List<DocumentTextRun>();
+        foreach (var line in document.Lines)
+        {
+            var marks = line.Bold ? DocumentTextMarks.Bold : DocumentTextMarks.None;
+            foreach (var part in line.Text.ReplaceLineEndings("\n").Split('\n'))
+            {
+                if (part.Length != 0) runs.Add(new(part, marks));
+                runs.Add(new("\n", DocumentTextMarks.None));
+            }
+        }
+        var rich = BoundStyledDisplay(new StyledTextDocument(runs));
+        return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
     }
 
     private sealed record InspectorFileVersion(string Path, string Identity, long Length, DateTime Modified);

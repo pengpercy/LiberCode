@@ -54,6 +54,26 @@ public sealed class ProjectLifecycleProcessTests
         finally { root.Delete(true); }
     }
 
+    [Fact]
+    public async Task DefaultOutputLimitCountsUtf8BytesWithoutChangingTheRealExit()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Assert.True(ProjectLifecycleProcess.IsSupported);
+        var root = Directory.CreateTempSubdirectory("libercode-lifecycle-byte-limit-");
+        try
+        {
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var input = new string('é', 10_000);
+            Assert.Equal(20_000, System.Text.Encoding.UTF8.GetByteCount(input));
+            var result = await ProjectLifecycleProcess.RunAsync(root.FullName, $"printf '%s' '{input}'; exit 9", budget.Token);
+            Assert.Equal(9, result.ExitCode);
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(result.Output) <= 16_384,
+                "W1082 red: default project action stdout is limited by UTF-8 bytes after the real exit is found.");
+            Assert.Equal(new string('é', 8_192), result.Output);
+        }
+        finally { root.Delete(true); }
+    }
+
     private static async Task AssertStoppedAsync(string directory, string name)
     {
         var pid = (await File.ReadAllTextAsync(Path.Combine(directory, name))).Trim();

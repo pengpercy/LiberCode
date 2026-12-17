@@ -40,10 +40,18 @@ public partial class Composer : UserControl
         ObserveComposerTyping();
         ObserveClosingFence();
         ObserveDictationCaret();
+        ObserveVoiceHold();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
+        CitationCommentInput.AddHandler(KeyDownEvent, HandleCitationCommentKey, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (args.Key == Key.Enter || args.Key == Key.LeftCtrl || args.Key == Key.RightCtrl)
+                _citationSendChordHeld = false;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        CitationCommentInput.LostFocus += (_, _) => _citationSendChordHeld = false;
         MessageInput.AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == Key.Enter) _enterHeld = _suppressEnterRepeat = false;
@@ -57,6 +65,7 @@ public partial class Composer : UserControl
         };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
         MessageInput.CopyingToClipboard += CopyComposerContext;
+        InputCard.AddHandler(PointerPressedEvent, HandleCitationCommentOutsidePress, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(InputCard, true);
         InputCard.AddHandler(DragDrop.DragEnterEvent, DragOverComposer, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DragOverEvent, DragOverComposer, handledEventsToo: true);
@@ -66,6 +75,76 @@ public partial class Composer : UserControl
             InputCard.Classes.Set("attachmentDrop", false);
         }, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DropEvent, DropIntoComposer, handledEventsToo: true);
+    }
+
+    private bool _citationSendChordHeld;
+
+    private bool CitationCommentEditorOwnsKey(KeyEventArgs args) =>
+        CitationCommentInput.IsFocused && CitationCommentInput.IsEffectivelyVisible &&
+        CitationCommentInput.IsEffectivelyEnabled &&
+        DataContext is MainWindowViewModel { IsCitationCommentOpen: true } &&
+        (args.Key is Key.Enter or Key.ImeProcessed or Key.DeadCharProcessed ||
+            CitationCommentInput.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }));
+
+    private void HandleCitationCommentKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || args.Key != Key.Enter ||
+            (args.KeyModifiers != KeyModifiers.None && args.KeyModifiers != KeyModifiers.Control) ||
+            !ReferenceEquals(sender, CitationCommentInput) ||
+            DataContext is not MainWindowViewModel owner ||
+            !ReferenceEquals(CitationCommentInput.DataContext, owner) ||
+            !CitationCommentEditorOwnsKey(args) ||
+            CitationCommentInput.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }))
+            return;
+        args.Handled = true;
+        if (args.KeyModifiers == KeyModifiers.Control)
+        {
+            if (_citationSendChordHeld) return;
+            _citationSendChordHeld = true;
+            if (CitationCommentInput.Text is { Length: > 0 } || TopLevel.GetTopLevel(this) is not Window window)
+                return;
+            var visit = owner.ComposerDraftVisit;
+            var threadId = owner.ActiveThread?.ThreadId;
+            _ = owner.SendFromEmptyCitationCommentAsync(() => Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(DataContext, owner) || !ReferenceEquals(TopLevel.GetTopLevel(this), window) ||
+                    !window.IsActive || owner.ComposerDraftVisit != visit || owner.ActiveThread?.ThreadId != threadId ||
+                    owner.IsCitationCommentOpen || owner.IsOverlayOpen || owner.IsModelPickerOpen ||
+                    owner.ComposerText.Length != 0 || (MessageInput.Text?.Length ?? 0) != 0 ||
+                    !MessageInput.IsEffectivelyVisible || !MessageInput.IsEffectivelyEnabled ||
+                    ImeOwnsEditorKey(Key.None)) return;
+                var focused = window.FocusManager?.GetFocusedElement();
+                if (focused is not null && !ReferenceEquals(focused, window) &&
+                    !ReferenceEquals(focused, CitationCommentInput) && !ReferenceEquals(focused, MessageInput))
+                    return;
+                FocusEditorAtEnd();
+            }, DispatcherPriority.Loaded));
+            return;
+        }
+        // Unmodified Enter still saves only through the existing guarded command.
+        var save = owner.SaveCitationCommentCommand;
+        if (save.CanExecute(null)) save.Execute(null);
+    }
+
+    private void HandleCitationCommentOutsidePress(object? sender, PointerPressedEventArgs args)
+    {
+        // A plain press on the composer background dismisses the annotation.
+        // Pointer events on child controls (including Send) remain untouched.
+        if (args.Handled || !ReferenceEquals(sender, InputCard) || !ReferenceEquals(args.Source, InputCard) ||
+            args.Pointer.Type != PointerType.Mouse || args.ClickCount != 1 || args.KeyModifiers != KeyModifiers.None ||
+            args.GetCurrentPoint(InputCard).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+            DataContext is not MainWindowViewModel { IsCitationCommentOpen: true } owner ||
+            !ReferenceEquals(CitationCommentInput.DataContext, owner) ||
+            !CitationCommentPanel.IsEffectivelyVisible || !CitationCommentInput.IsEffectivelyEnabled ||
+            !CitationCommentInput.IsFocused ||
+            CitationCommentInput.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }))
+            return;
+        // Reuse the exact quote and draft ownership checks of explicit Save.
+        var save = owner.SaveCitationCommentCommand;
+        if (save.CanExecute(null)) save.Execute(null);
     }
 
     internal Func<Key, bool>? NavigateTimelinePage { get; set; }
@@ -90,8 +169,9 @@ public partial class Composer : UserControl
     internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
 
     internal bool DeferWorkspaceKeyToEditor(KeyEventArgs args) =>
-        DeferQueuedEditKey(args) || QueueActionOwnsKey(args) ||
-        MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key));
+        DeferQueuedEditKey(args) || QueueActionOwnsKey(args) || CitationCommentEditorOwnsKey(args) ||
+        MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key) ||
+            DataContext is MainWindowViewModel workspace && OwnsVoiceHoldChord(workspace, args));
 
     private bool ImeOwnsEditorKey(Key key) =>
         key is Key.ImeProcessed or Key.DeadCharProcessed ||
@@ -171,6 +251,12 @@ public partial class Composer : UserControl
         // Avalonia's native IME forwards processed keys to the platform only
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
+        if (OwnsVoiceHoldChord(workspace, args))
+        {
+            args.Handled = true;
+            StartVoiceHold(workspace);
+            return;
+        }
 
         if (!workspace.IsComposerMenuOpen && args.Key == Key.Back &&
             (args.KeyModifiers == KeyModifiers.None && TryExitCodeFence() ||

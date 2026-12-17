@@ -32,7 +32,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
             ShowRecordedEdit(null);
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(RowCaption), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
-                         nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
+                         nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText), nameof(CommandDisplayText),
                          nameof(HasDetailText), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan),
                          nameof(CanAwaitRecordedEdit) })
                 OnPropertyChanged(property);
@@ -73,7 +73,10 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         }
     }
     public string Timestamp => TimelineWorkText.Timestamp(Item.Timestamp);
-    public string Icon => IconFor(Item.Kind);
+    // Normalize only the native row's presentation, never the tool identity.
+    internal bool IsPreviewBrowserClickCaption => Item.Kind == ActivityKind.Tool &&
+        Item.Title is "mcp__t3-code__preview_click" or "T3-code.preview_click";
+    public string Icon => IsPreviewBrowserClickCaption ? "GlobeIcon" : IconFor(Item.Kind);
 
     internal static string IconFor(ActivityKind kind) => kind switch
     {
@@ -115,7 +118,8 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     private string PlainRowLabel => _compactionLabel is { } key ? UiText.T(key)
         : IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
-        : IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
+        : IsStandalone && IsEdit ? TimelineWorkText.Summary([this])
+        : IsPreviewBrowserClickCaption ? UiText.T("正在预览浏览器中点击") : Title;
     public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
     public bool HasDiff => HasRecordedEdit || Item.AddedLines is not null || Item.RemovedLines is not null;
     public string Added => $"+{_recordedEdit?.Added ?? Item.AddedLines ?? 0}";
@@ -127,6 +131,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
     public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
     public bool HasCommandText => IsCommand && !string.IsNullOrWhiteSpace(Item.Title);
+    public string CommandDisplayText => ShellCommandDisplay.ForWorkLog(Item.Title);
     public bool HasDetailText => !string.IsNullOrWhiteSpace(Item.Detail);
     public bool HasChangedFiles => IsEdit && DisplayChangedFiles is { Count: > 0 };
     public bool CanExpand => !IsProviderPlan && (HasCommandText || HasDetailText || HasFile || HasChangedFiles || HasCommandOutput || HasCommandExitCode);
@@ -177,8 +182,9 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     private void ToggleOutput() => IsOutputExpanded = !IsOutputExpanded;
 }
 
-public sealed record TimelineNotice(TurnNotice Notice)
+public sealed record TimelineNotice(TurnNotice Notice, int? DurableOrdinal = null)
 {
+    public bool CanDismissFailure => Notice.Kind == TurnNoticeKind.Failed && DurableOrdinal is not null;
     public string Label => UiText.T(Notice.Kind switch
     {
         TurnNoticeKind.ContextCompaction => "上下文已压缩",
@@ -234,7 +240,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private IReadOnlyList<TimelineNotice> BaseTimelineNotices => ResumeRefusalDetail is { } refusal
         ? [new TimelineNotice(new(TurnNoticeKind.Failed, refusal))]
         : IsOversizedProviderRequest ? [new TimelineNotice(new(TurnNoticeKind.Failed, ProviderSizeGuidance))]
-        : Record.Notices?.Where(ShowLegacyNotice).Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
+        : Record.Notices?.Select((notice, ordinal) => new TimelineNotice(notice, ordinal))
+            .Where(item => ShowLegacyNotice(item.Notice)).ToArray() ?? [];
     public IReadOnlyList<TimelineNotice> TimelineNotices => UnreadClaudeGuide is { Length: > 0 } guide
         ? [.. BaseTimelineNotices, new TimelineNotice(new(TurnNoticeKind.ClaudeUnreadGuide, guide))]
         : BaseTimelineNotices;

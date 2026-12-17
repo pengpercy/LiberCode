@@ -457,7 +457,11 @@ public sealed partial class MainWindowViewModel
             var result = await ProjectLifecycleProcess.RunAsync(route.Checkout, action.Command, stop.Token);
             if (!LifecycleActionIsCurrent(route, action) || stop.IsCancellationRequested) return;
             if (result.Output.Length > 0) terminal.AppendLifecycleText(result.Output);
-            terminal.AppendLifecycleText(string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            if (result.StdoutTruncated)
+                terminal.AppendLifecycleStatus(UiText.T("标准输出已截断。"));
+            if (result.StderrTruncated)
+                terminal.AppendLifecycleStatus(UiText.T("错误输出已截断。"));
+            terminal.AppendLifecycleStatus(string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 UiText.T("终端已退出（退出码 {0}）。"), result.ExitCode));
             if (result.ExitCode != 0)
             {

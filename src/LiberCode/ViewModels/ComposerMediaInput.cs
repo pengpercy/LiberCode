@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Avalonia.Threading;
 using System.Security.Cryptography;
 using LiberCode.Core.Persistence;
 using CommunityToolkit.Mvvm.Input;
@@ -8,6 +9,12 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
+    internal sealed class VoiceHold
+    {
+        internal bool Ready;
+        internal bool Released;
+    }
+
     private sealed class ComposerMediaSession(string context, long visit, CancellationToken host, bool voice) : IDisposable
     {
         internal string Context { get; } = context;
@@ -15,6 +22,7 @@ public sealed partial class MainWindowViewModel
         internal CancellationTokenSource Stop { get; } = CancellationTokenSource.CreateLinkedTokenSource(host);
         internal CancellationTokenSource Finish { get; } = new();
         internal bool Voice { get; } = voice;
+        internal VoiceHold? Hold { get; init; }
         public void Dispose() { Finish.Dispose(); Stop.Dispose(); }
     }
 
@@ -139,6 +147,8 @@ public sealed partial class MainWindowViewModel
     public string ComposerMediaState => _composerMedia switch
     {
         { Voice: true } when _transcribingVoice => UiText.T("正在本机转写…"),
+        { Hold: { Ready: false } } => UiText.T("正在启动本机录音…"),
+        { Hold: not null } => UiText.T("正在录音…松开快捷键转写"),
         { Voice: true } => UiText.T("正在录音…再点一次转写"),
         not null => UiText.T("选择要截取的区域…"),
         _ when HasOwnedVoiceRetry => UiText.T("转写失败，可重试这段录音或丢弃。"),
@@ -162,14 +172,17 @@ public sealed partial class MainWindowViewModel
         NotifyComposerMedia();
     }
 
-    private ComposerMediaSession? BeginComposerMedia(bool voice, bool retrying = false)
+    private ComposerMediaSession? BeginComposerMedia(bool voice, bool retrying = false) =>
+        BeginComposerMediaSession(voice, retrying, hold: null);
+
+    private ComposerMediaSession? BeginComposerMediaSession(bool voice, bool retrying, VoiceHold? hold)
     {
         if (_composerMedia is not null || _hostLifetime.IsCancellationRequested ||
             ComposerContextId is not { Length: > 0 } context || IsStaticPreview || IsScheduledWorker) return null;
-        var active = new ComposerMediaSession(context, _composerDraftVisit, _hostLifetime.Token, voice);
+        var active = new ComposerMediaSession(context, _composerDraftVisit, _hostLifetime.Token, voice) { Hold = hold };
         _composerMedia = active;
         _transcribingVoice = retrying;
-        IsRecordingVoice = voice && !retrying;
+        IsRecordingVoice = voice && !retrying && hold is null;
         AttachmentFeedback = "";
         NotifyComposerMedia();
         return active;
@@ -199,22 +212,76 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ComposerScreenshotToolTip));
     }
 
+    internal bool OwnsVoiceHold(VoiceHold hold) =>
+        _composerMedia is { } active && ReferenceEquals(active.Hold, hold) && OwnsMediaDraft(active);
+
+    internal bool CanStartVoiceHold => Settings.HoldLocalDictation && _mediaCapture.VoiceAvailable &&
+        _composerMedia is null && !HasOwnedVoiceRetry && !IsAttachmentImporting && !_hostLifetime.IsCancellationRequested &&
+        ComposerContextId is { Length: > 0 } && !IsStaticPreview && !IsScheduledWorker;
+
+    internal Task StartVoiceHoldAsync(VoiceHold hold, int caret)
+    {
+        if (!CanStartVoiceHold || (uint)caret > (uint)ComposerText.Length) return Task.CompletedTask;
+        return RecordVoiceAsync(hold, new(ComposerContextId!, _composerDraftVisit, _composerVoiceTextRevision, caret));
+    }
+
+    internal void ReleaseVoiceHold(VoiceHold hold)
+    {
+        if (!OwnsVoiceHold(hold) || hold.Released || _composerMedia is not { } active) return;
+        hold.Released = true;
+        if (hold.Ready) FinishVoiceCapture(active);
+    }
+
+    internal void CancelVoiceHold(VoiceHold hold)
+    {
+        if (OwnsVoiceHold(hold)) CancelComposerMedia();
+    }
+
+    private void FinishVoiceCapture(ComposerMediaSession active)
+    {
+        if (_transcribingVoice || !OwnsMediaDraft(active)) return;
+        _transcribingVoice = true;
+        IsRecordingVoice = false;
+        active.Finish.Cancel();
+        NotifyComposerMedia();
+    }
+
+    private async Task MarkVoiceHoldReadyAsync(ComposerMediaSession active, VoiceHold hold, CancellationToken startup)
+    {
+        var observed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                if (startup.IsCancellationRequested || !OwnsVoiceHold(hold)) return;
+                hold.Ready = true;
+                if (hold.Released) FinishVoiceCapture(active);
+                else
+                {
+                    IsRecordingVoice = true;
+                    NotifyComposerMedia();
+                }
+            }
+            finally { observed.TrySetResult(); }
+        });
+        await observed.Task.WaitAsync(startup).ConfigureAwait(false);
+    }
+
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task ToggleVoiceAsync()
+    private Task ToggleVoiceAsync()
     {
         if (_composerMedia is { } current)
         {
-            if (current.Voice && !_transcribingVoice && OwnsMediaDraft(current))
-            {
-                _transcribingVoice = true;
-                IsRecordingVoice = false;
-                NotifyComposerMedia();
-                current.Finish.Cancel();
-            }
-            return;
+            if (current.Voice && current.Hold is null) FinishVoiceCapture(current);
+            return Task.CompletedTask;
         }
         var offered = _offeredVoiceAnchor;
         _offeredVoiceAnchor = null;
+        return RecordVoiceAsync(hold: null, offered);
+    }
+
+    private async Task RecordVoiceAsync(VoiceHold? hold, ComposerVoiceAnchor? offered)
+    {
         if (!_mediaCapture.VoiceAvailable)
         {
             AttachmentFeedback = UiText.T(VoiceUnavailableMessage);
@@ -238,7 +305,11 @@ public sealed partial class MainWindowViewModel
             return;
         }
         var language = retry?.Language ?? Settings.ReadComposerPreferences().VoiceLanguage;
-        if (IsAttachmentImporting || BeginComposerMedia(voice: true, retrying: retry is not null) is not { } active) return;
+        if (IsAttachmentImporting) return;
+        var session = hold is null
+            ? BeginComposerMedia(voice: true, retrying: retry is not null)
+            : BeginComposerMediaSession(voice: true, retrying: retry is not null, hold: hold);
+        if (session is not { } active) return;
         var vocabulary = retry?.Vocabulary ?? Settings.CaptureVoiceVocabulary();
         var pending = retry?.Audio;
         _pendingVoiceRetry = null;
@@ -248,7 +319,8 @@ public sealed partial class MainWindowViewModel
             var media = _mediaCapture;
             result = await Task.Run(() => pending is not null
                 ? media.RetryTranscriptionAsync(pending, active.Stop.Token)
-                : media.RecordAndTranscribeAsync(language, active.Finish.Token, active.Stop.Token));
+                : media.RecordAndTranscribeAsync(language, active.Finish.Token, active.Stop.Token,
+                    hold is null ? null : token => MarkVoiceHoldReadyAsync(active, hold, token)));
             if (!OwnsMediaDraft(active)) return;
             if (!OwnsVoiceAnchor(anchor))
             {

@@ -22,11 +22,11 @@ public sealed partial class MainWindowViewModel
 
     public string CitationCommentQuote => _citationComment?.Citation.Selector.Text ?? "";
 
-    private bool CanOwnCitationComment(string threadId, string projectId, long visit) =>
+    private bool CanOwnCitationComment(string threadId, string projectId, long visit, bool ownDispatch = false) =>
         visit == _composerDraftVisit && !IsStaticPreview && !IsImportedPreview && !IsScheduledWorker &&
         !IsViewingNativeAgent && !IsOrchestrationClosing && CanWriteMainConversation &&
         !HasProviderQuestion && !HasPendingPreviewAction && !IsBrowsingComposerHistory && !IsEditingQueuedPrompt &&
-        !IsSavingCurrentComposerQueue && !ComposerImportInProgress() &&
+        (ownDispatch || !IsSavingCurrentComposerQueue) && !ComposerImportInProgress() &&
         CurrentProject is { IsRemote: false, IsArchived: false } project && project.Id == projectId &&
         ActiveThread is { LocalSideChatParentId: null } thread && thread.ThreadId == threadId &&
         thread.ProjectId == projectId && !_archivedThreads.Contains(threadId);
@@ -82,6 +82,59 @@ public sealed partial class MainWindowViewModel
         IsCitationCommentOpen = false;
         CitationCommentText = "";
         OnPropertyChanged(nameof(CitationCommentQuote));
+    }
+
+    // This shortcut may only submit the ordinary draft that already holds
+    // the precise copied marker. It never appends an empty annotation.
+    internal Task SendFromEmptyCitationCommentAsync(Action onAccepted) =>
+        _citationComment is { } pending && CanDispatchOwnedCitationDraft(pending, ownDispatch: false)
+            ? SendPromptCore(null, pending, onAccepted) : Task.CompletedTask;
+
+    private bool CanDispatchOwnedCitationDraft(CitationCommentDraft pending, bool ownDispatch)
+    {
+        if (!ReferenceEquals(_citationComment, pending) || !IsCitationCommentOpen || CitationCommentText.Length != 0 ||
+            !CanOwnCitationComment(pending.ThreadId, pending.ProjectId, pending.Visit, ownDispatch) ||
+            !ReferenceEquals(PersistentEngine, pending.Store) ||
+            IsActiveThreadRunning || IsActiveThreadStopping || _liveRuns.ContainsKey(pending.ThreadId) ||
+            _hostLifetime.IsCancellationRequested || IsOverlayOpen || IsModelPickerOpen ||
+            IsRecordingVoice || HasFreshComposerContext || PendingAction is not null ||
+            ComposerText != pending.Original || ReplyDraft is not null || pending.Reply is not null ||
+            Attachments.Count != 0 || pending.Files.Count != 0)
+            return false;
+
+        var original = pending.Original;
+        var marker = original.IndexOf(pending.Marker, StringComparison.Ordinal);
+        if (marker < 0 || AssistantQuoteLink.Parse(pending.Marker) != pending.Citation ||
+            original.IndexOf(pending.Marker, marker + pending.Marker.Length, StringComparison.Ordinal) >= 0 ||
+            original.AsSpan().IndexOfAny("\r\n`".AsSpan()) >= 0 ||
+            original.StartsWith("    ", StringComparison.Ordinal) || original.StartsWith('\t') ||
+            original.TrimStart().StartsWith('>') || original.TrimStart().StartsWith('/') ||
+            (marker > 0 && !char.IsWhiteSpace(original[marker - 1])) ||
+            ComposerTriggerDetection.TryParseSideChat(original, out _))
+            return false;
+
+        try
+        {
+            var thread = pending.Store.GetThread(pending.ThreadId);
+            return thread is { LocalSideChatParentId: null } && thread.ProjectId == pending.ProjectId &&
+                pending.Store.ReadComposerDraftWriteGuard(pending.ThreadId) == pending.Guard &&
+                thread.Turns.Any(turn => turn.TurnId == pending.TurnId &&
+                    (turn.AssistantMarkdown ?? "") == pending.Assistant && turn.WorkLog?.FinalMarkdown == pending.Final);
+        }
+        catch (Exception error) when (error is DbException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    // Consume exactly the captured durable draft, never a freshly read peer
+    // revision. The ordinary admission then clears only its local editor state.
+    private bool TryConsumeOwnedCitationDraft(CitationCommentDraft pending)
+    {
+        if (!CanDispatchOwnedCitationDraft(pending, ownDispatch: true)) return false;
+        try { return pending.Store.TryConsumeLocalComposerDraft(pending.ProjectId, pending.ThreadId, pending.Guard); }
+        catch (Exception error) when (error is DbException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        { return false; }
     }
 
     [RelayCommand]

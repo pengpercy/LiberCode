@@ -3,6 +3,9 @@ using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Core.Persistence;
 
+public sealed record LocalPullRequestPaletteLink(string ThreadId, string ProjectId,
+    string Repository, int Number);
+
 public sealed partial class SqliteOrchestrationEngine
 {
     // Use the existing link table and its thread-deletion trigger. This discriminator
@@ -82,4 +85,67 @@ public sealed partial class SqliteOrchestrationEngine
         while (rows.Read()) found.Add(rows.GetString(0));
         return found;
     }
+
+    // Projection for already displayed palette rows only. Selection and invocation
+    // continue to use the existing exact match and link policies.
+    public IReadOnlyList<LocalPullRequestPaletteLink> ReadLocalPullRequestPaletteLinks(
+        string? query, string? currentProject, IReadOnlyList<string> displayedThreadIds)
+    {
+        if (query is { Length: > 256 } || displayedThreadIds.Count is < 1 or > 100 ||
+            displayedThreadIds.Any(id => id.Length is < 1 or > 200) ||
+            (query is null && string.IsNullOrEmpty(currentProject)))
+            return [];
+
+        // A null query projects passive badges for ordinary title results in the
+        // active local project without changing or granting link search access.
+        LocalIssueKey? key = query is null ? null :
+            query.StartsWith('#') && currentProject is { Length: > 0 } && IsPullRequestNumber(query[1..])
+                ? new LocalIssueKey(PullRequestTracker, "github.com", "", query[1..]) : LocalPullRequestKey(query);
+        if (query is not null && key is null) return [];
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandTimeout = 1;
+        var visible = new string[displayedThreadIds.Count];
+        for (var i = 0; i < visible.Length; i++)
+        {
+            visible[i] = "$visible" + i.ToString(CultureInfo.InvariantCulture);
+            command.Parameters.AddWithValue(visible[i], displayedThreadIds[i]);
+        }
+        var visibleSlots = string.Join(",", visible);
+        var match = key is null ? "t.project_id = $project" :
+            "l.issue_key = $key AND (l.scope_key = $scope OR ($scope = '' AND t.project_id = $project))";
+        command.CommandText = $"""
+            SELECT l.thread_id,t.project_id,l.scope_key,l.issue_key
+            FROM local_issue_thread_links l
+            JOIN threads t ON t.thread_id = l.thread_id
+            LEFT JOIN thread_ui_state u ON u.thread_id = t.thread_id
+            LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+            WHERE l.tracker = $tracker AND l.host_key = $host AND {match}
+              AND l.thread_id IN ({visibleSlots})
+              AND {LocalPullRequestOwner}
+            LIMIT 201;
+            """;
+        if (key is { } issue) issue.Bind(command);
+        else
+        {
+            command.Parameters.AddWithValue("$tracker", PullRequestTracker);
+            command.Parameters.AddWithValue("$host", "github.com");
+        }
+        command.Parameters.AddWithValue("$project", currentProject ?? "");
+        using var rows = command.ExecuteReader();
+        var found = new List<LocalPullRequestPaletteLink>();
+        var observed = 0;
+        while (rows.Read())
+        {
+            if (++observed > 200) return [];
+            var scope = rows.GetString(2);
+            var number = rows.GetString(3);
+            if (ComposerPullRequestMatches.Repository.FromVerifiedRoute("github.com/" + scope) is { } repository &&
+                IsPullRequestNumber(number) && int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+                found.Add(new(rows.GetString(0), rows.GetString(1), repository.Path, n));
+        }
+        return found;
+    }
+
 }

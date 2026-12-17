@@ -12,7 +12,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void T3NativeSidebarRenameFocus(bool activateWithSpace = false, bool submenuLevels = false, bool keyboardRequest = false)
+    internal static void T3NativeSidebarRenameFocus(bool activateWithSpace = false, bool submenuLevels = false, bool keyboardRequest = false, bool pointerDoubleClick = false)
     {
         var seed = new InMemoryOrchestrationEngine();
         var alpha = seed.CreateThread("rename-focus-fixture", "Fixture", "Alpha fixture", Selection);
@@ -34,6 +34,50 @@ internal static partial class ChatControlChecks
             var message = composer.FindControl<TextBox>("MessageInput")!;
             Require(message.Focus() && message.IsKeyboardFocusWithin,
                 "the existing composer is focused explicitly before native navigation");
+
+            if (pointerDoubleClick)
+            {
+                var clicks = new List<int>();
+                var requestVersion = typeof(MainWindowViewModel).GetField("_threadSelectionRequest",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+                int SelectionRequests() => (int)requestVersion.GetValue(model)!;
+                sidebar.AddHandler(InputElement.PointerPressedEvent, (_, press) =>
+                {
+                    if (press.Source is Avalonia.Visual source &&
+                        source.FindAncestorOfType<Button>(includeSelf: true)?.DataContext is ThreadRow row &&
+                        row.Thread.ThreadId == beta.ThreadId)
+                        clicks.Add(press.ClickCount);
+                }, RoutingStrategies.Tunnel, handledEventsToo: true);
+                var before = SelectionRequests();
+                var p = Center(Row(beta.ThreadId), window);
+                window.MouseMove(p);
+                window.MouseDown(p, MouseButton.Left);
+                window.MouseUp(p, MouseButton.Left);
+                Pump(28);
+                Require(model.ActiveThread?.ThreadId == beta.ThreadId && clicks.SequenceEqual([1]),
+                    "single pointer click opens the same title without starting a rename");
+                var second = Row(beta.ThreadId);
+                var title = ((Grid)second.Parent!).Children.OfType<TextBox>().Single();
+                Require(!title.IsEffectivelyVisible, "the first click does not show the inline title editor");
+                var secondPoint = Center(second, window);
+                window.MouseMove(secondPoint);
+                window.MouseDown(secondPoint, MouseButton.Left);
+                window.MouseUp(secondPoint, MouseButton.Left);
+                Require(clicks.SequenceEqual([1, 2]) && model.ActiveThread?.ThreadId == beta.ThreadId,
+                    "Two real same-row clicks delivered native count 1 and 2 while the alternate conversation became active.");
+                Console.WriteLine("W1077 native preflight: real same-row native counts 1 and 2 selected the alternate conversation.");
+                Pump(260);
+                second = Row(beta.ThreadId);
+                title = ((Grid)second.Parent!).Children.OfType<TextBox>().Single();
+                Require(title.IsEffectivelyVisible && title.IsKeyboardFocusWithin,
+                    "W1077 red: the second native click starts inline rename without losing focus to the composer.");
+                Require(SelectionRequests() == before + 1 && !message.IsKeyboardFocusWithin &&
+                    title.Text == beta.Title && title.SelectionStart != title.SelectionEnd &&
+                    model.Threads.All(thread => thread.Turns.Count == 0),
+                    "the title remains selected after deferred frames, with just one guarded selection and no message send");
+                Console.WriteLine("W1077 sidebar double-click: the exact alternate title keeps inline rename focus.");
+                return;
+            }
 
             // Open the other conversation by its real row. Process its visual
             // replacement, then use the actual native row menu rather than

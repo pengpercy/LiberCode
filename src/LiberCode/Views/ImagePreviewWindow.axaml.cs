@@ -115,6 +115,7 @@ public partial class ImagePreviewWindow : Window
     private void HandleKeyDown(object? sender, KeyEventArgs e)
     {
         if (HandleDraftInkKey(e)) return;
+        if (HandleViewedGalleryKey(e)) return;
         var cmdOrCtrl = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control);
         if (e.Key == Key.Escape)
         {

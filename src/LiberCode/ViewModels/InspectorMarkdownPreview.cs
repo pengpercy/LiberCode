@@ -34,8 +34,18 @@ public sealed partial class MainWindowViewModel
     internal bool CanPreviewInspectorMarkdown =>
         IsInspectorTextEditing && _inspectorEditSnapshot is not null && _inspectorEditKey is { } key &&
         IsInspectorMarkdownPath(key.Path) &&
-        InspectorTextDraft.Length <= 64 * 1024 && InspectorTextDraft.AsSpan().Count('\n') < 512 &&
-        InspectorTextDraft.AsSpan().Count('\r') < 512;
+        FitsEditableMarkdownPreview(InspectorTextDraft);
+
+    private static bool FitsEditableMarkdownPreview(string text) =>
+        text.Length <= 64 * 1024 && text.AsSpan().Count('\n') < 512 && text.AsSpan().Count('\r') < 512;
+
+    internal Func<bool>? CaptureReadOnlyMarkdownCopyGuard()
+    {
+        if (!CanPreviewLargeMarkdown || _largeMarkdownSource is not { } source ||
+            CaptureInspectorCopyScope() is not { } scope) return null;
+        return () => !IsOrchestrationClosing && !IsInspectorTextEditing &&
+            ReferenceEquals(source, _largeMarkdownSource) && OwnsInspectorSource(scope);
+    }
 
     internal Func<string, CancellationToken, Task<Bitmap?>>? CaptureMarkdownImageReader()
     {

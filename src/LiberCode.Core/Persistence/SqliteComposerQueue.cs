@@ -379,10 +379,19 @@ public sealed partial class SqliteOrchestrationEngine
     public bool TryEditComposerPromptText(StoredComposerPrompt expected, string text) =>
         TryEditComposerPrompt(expected, text, null);
 
-    public bool TryEditComposerPrompt(StoredComposerPrompt expected, string text, ModelSelection? selection)
+    public bool TryEditComposerPrompt(StoredComposerPrompt expected, string text, ModelSelection? selection) =>
+        TryEditComposerPrompt(expected, text, selection, null);
+
+    /// <summary>Remove only explicit slots from the exact unclaimed attachment snapshot, preserving order.</summary>
+    public bool TryEditComposerPrompt(StoredComposerPrompt expected, string text, ModelSelection? selection,
+        IReadOnlyList<int>? removedAttachmentIndices)
     {
-        if (expected.Claimed || expected.Id == Guid.Empty ||
-            (string.IsNullOrWhiteSpace(text) && expected.ReplyTurnId is null && expected.Attachments is not { Length: > 0 }))
+        if (expected.Claimed || expected.Id == Guid.Empty) return false;
+        var attachments = expected.Attachments ?? [];
+        var removed = removedAttachmentIndices?.ToArray() ?? [];
+        for (var i = 0; i < removed.Length; i++)
+            if ((uint)removed[i] >= (uint)attachments.Length || i > 0 && removed[i] <= removed[i - 1]) return false;
+        if (string.IsNullOrWhiteSpace(text) && expected.ReplyTurnId is null && removed.Length == attachments.Length)
             return false;
         using var conn = OpenConnection();
         conn.DefaultTimeout = 1;
@@ -402,10 +411,14 @@ public sealed partial class SqliteOrchestrationEngine
             !SameComposerPromptContent(stored, expected))
             return false;
 
-        if (stored.Text == text && (selection is null || stored.Selection == selection)) return true;
+        if (removed.Length == 0 && stored.Text == text && (selection is null || stored.Selection == selection)) return true;
         var updated = stored with
         {
             Text = text,
+            // Copy only surviving descriptors from the exact row just re-read;
+            // the editor cannot attach a new path or substitute new metadata.
+            Attachments = removed.Length == 0 ? stored.Attachments :
+                stored.Attachments!.Where((_, index) => Array.BinarySearch(removed, index) < 0).ToArray(),
             Selection = selection ?? stored.Selection,
             SuppressStagedComposerModel = stored.SuppressStagedComposerModel ||
                 selection is not null && selection != stored.Selection,

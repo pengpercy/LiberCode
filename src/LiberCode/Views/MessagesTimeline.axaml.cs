@@ -256,6 +256,7 @@ public partial class MessagesTimeline : UserControl
             _workspace.AssistantMessageRequested -= ScrollToResponse;
             _workspace.ActivityReplySourceRequested -= ScrollToActivityReply;
             _workspace.ThreadFindViewportIndex = null;
+            _workspace.ThreadFindViewportOccurrence = null;
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
@@ -282,6 +283,7 @@ public partial class MessagesTimeline : UserControl
             workspace.AssistantMessageRequested += ScrollToResponse;
             workspace.ActivityReplySourceRequested += ScrollToActivityReply;
             workspace.ThreadFindViewportIndex = () => _viewportIndex;
+            workspace.ThreadFindViewportOccurrence = FindMountedViewportOccurrence;
             ResetThreadScroll(workspace);
         }
         ObserveAssistantProgressTail();
@@ -323,7 +325,7 @@ public partial class MessagesTimeline : UserControl
             var hit = workspace.ActiveThreadFindHit;
             if (hit?.PlanActivityIndex is null || hit.IsPlanTitle || _findRevealedPlanKey != (hit.TurnId, hit.PlanItemId))
                 ClearFindPlanReveal();
-            if (hit is null) return;
+            if (hit is null || workspace.ReanchoringThreadFindInPlace) return;
             var index = FindDisplayedTurn(hit.TurnId);
             if (index >= 0)
                 NavigateToFindHit(workspace, index, hit);

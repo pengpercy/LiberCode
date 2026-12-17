@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
@@ -18,6 +19,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _fileContentSearchQuery = "";
     [ObservableProperty] private bool _fileContentSearchMatchCase;
     [ObservableProperty] private bool _fileContentSearchWholeWord;
+    [ObservableProperty] private bool _fileContentSearchUseRegex;
     [ObservableProperty] private string _fileContentSearchStatus = "";
     [ObservableProperty] private IReadOnlyList<ProjectContentMatch> _fileContentSearchResults = [];
 
@@ -43,6 +45,7 @@ public sealed partial class MainWindowViewModel
     partial void OnFileContentSearchQueryChanged(string value) => ScheduleProjectContentSearch();
     partial void OnFileContentSearchMatchCaseChanged(bool value) => ScheduleProjectContentSearch();
     partial void OnFileContentSearchWholeWordChanged(bool value) => ScheduleProjectContentSearch();
+    partial void OnFileContentSearchUseRegexChanged(bool value) => ScheduleProjectContentSearch();
 
     private void ClearProjectContentSearch()
     {
@@ -67,14 +70,14 @@ public sealed partial class MainWindowViewModel
             string.IsNullOrWhiteSpace(FileContentSearchQuery) || FileContentSearchQuery.Any(char.IsControl) ||
             FileContentSearchQuery.Length > VisibleFileContents.MaximumWordLength) return;
         _projectSearchScope = scope;
-        _ = RunProjectContentSearchAsync(scope, FileContentSearchQuery, FileContentSearchMatchCase, FileContentSearchWholeWord);
+        _ = RunProjectContentSearchAsync(scope, FileContentSearchQuery, FileContentSearchMatchCase, FileContentSearchWholeWord, FileContentSearchUseRegex);
     }
 
     private bool OwnsProjectSearch(ProjectSearchScope scope, CancellationTokenSource work) =>
         ReferenceEquals(_projectSearchWork, work) && _projectSearchScope == scope &&
         IsFileContentSearchMode && CaptureProjectSearchScope() == scope;
 
-    private async Task RunProjectContentSearchAsync(ProjectSearchScope scope, string query, bool matchCase, bool wholeWord)
+    private async Task RunProjectContentSearchAsync(ProjectSearchScope scope, string query, bool matchCase, bool wholeWord, bool useRegex)
     {
         using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
         _projectSearchWork = work;
@@ -84,13 +87,24 @@ public sealed partial class MainWindowViewModel
         {
             await Task.Delay(TimeSpan.FromMilliseconds(250), work.Token);
             var result = await Task.Run(() =>
-                ProjectContentSearch.SearchAsync(scope.Checkout.Root, query, matchCase, wholeWord, work.Token), work.Token);
+                ProjectContentSearch.SearchAsync(scope.Checkout.Root, query, matchCase, wholeWord, work.Token, useRegex), work.Token);
             if (!OwnsProjectSearch(scope, work) || work.IsCancellationRequested) return;
             foreach (var hit in result.Matches) _projectSearchTargets.Add(hit);
             FileContentSearchResults = result.Matches;
-            FileContentSearchStatus = result.RootUnavailable ? UiText.T("无法读取当前项目文件") :
+            var status = result.RootUnavailable ? UiText.T("无法读取当前项目文件") :
                 result.IsIncomplete ? UiText.T("仅显示部分搜索结果") :
                 result.Matches.Count == 0 ? UiText.T("没有匹配结果") : "";
+            var fallback = UiText.T("正则表达式无效，已按字面文本搜索。");
+            FileContentSearchStatus = !result.IsLiteralFallback ? status :
+                status.Length == 0 ? fallback : fallback + " " + status;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            if (OwnsProjectSearch(scope, work)) FileContentSearchStatus = UiText.T("正则表达式搜索超时。");
+        }
+        catch (NotSupportedException) when (useRegex)
+        {
+            if (OwnsProjectSearch(scope, work)) FileContentSearchStatus = UiText.T("不支持此正则表达式。");
         }
         catch (OperationCanceledException) when (work.IsCancellationRequested)
         {

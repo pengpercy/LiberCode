@@ -1189,6 +1189,8 @@ Git 检出	Git checkout
 新增空文件	Empty file added
 删除空文件	Empty file deleted
 文件模式已更改	File mode changed
+标准输出已截断。	Standard output was truncated.
+错误输出已截断。	Standard error was truncated.
 终端已退出（退出码 {0}）。	Shell exited with code {0}.
 SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY 或 ConPTY。	The local SSH process uses redirected input and output. This panel does not provide a local PTY or ConPTY.
 此终端使用重定向输入和输出，不提供 PTY 或 ConPTY。需要完整终端界面的程序可能无法正常运行。	This terminal redirects input and output without a PTY or ConPTY. Programs that require a full terminal may not work correctly.
@@ -1409,6 +1411,8 @@ ACP v2 预览	ACP v2 Preview
 下移	Move down
 正在编辑排队消息	Editing queued message
 取消编辑	Cancel editing
+从排队消息移除附件 {0}	Remove attachment {0} from queued message
+请先保存排队消息的附件更改，再暂存。	Save the queued attachment changes before stashing the message.
 保存编辑	Save edits
 正在停止…	Stopping…
 正在确认原生引导…	Confirming live guidance…
@@ -2329,6 +2333,10 @@ GitLab 允许删除源分支	GitLab permits deleting the source branch
 GitLab 不允许删除源分支	GitLab does not permit deleting the source branch
 源分支删除权限未知	Source branch deletion permission is unknown
 此会话已有未结算的本机 Codex 启动请求。未发送提示；如不能确认旧请求状态，请使用新会话。	This conversation has an unsettled local Codex start. No prompt was sent. Use a new conversation if you cannot confirm the previous request.
+按住快捷键进行本机听写	Hold shortcut for local dictation
+在对话输入框内，按住 Ctrl+Shift+D 录音，松开后在本机转写。	In the composer, hold Ctrl+Shift+D to record and release to transcribe locally.
+正在启动本机录音…	Starting local recording…
+正在录音…松开快捷键转写	Recording… Release the shortcut to transcribe
 本机听写语言	Local dictation language
 开始录音时锁定本机转写语言。	The local transcription language is fixed when recording starts.
 转写失败，可重试这段录音或丢弃。	Transcription failed. Retry this recording or discard it.
@@ -2471,3 +2479,22 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 正在加载文件夹…	Loading folder…
 批注所选文字	Comment on selected text
 批注未保存，来源或当前草稿已变更。	Comment not saved. Its source or the current draft changed.
+上一张图片	Previous image
+下一张图片	Next image
+正在预览浏览器中点击	Clicking in the preview browser
+导入编辑器主题	Import Editor Theme
+粘贴主题 JSONC，或选择本地文件。	Paste theme JSONC or choose a local file.
+打开主题文件	Open Theme File
+添加主题	Add Theme
+无法读取主题文件。	Could not read the theme file.
+主题无效或包含不支持的字段。	The theme is invalid or has unsupported fields.
+无法保存主题，名称可能重复。	Could not save the theme. The name may already be in use.
+本地编辑器主题	Local Editor Themes
+导入配色后可单独应用到工作区画布。	Apply an imported palette to the workspace canvas.
+应用主题	Apply Theme
+恢复内置主题	Restore Built-in Theme
+关闭失败提示	Dismiss failure notice
+PR #{0}，状态待同步	PR #{0}, status pending
+PR 已合并	Merged
+PR 已关闭	Closed
+PR 已打开	Open

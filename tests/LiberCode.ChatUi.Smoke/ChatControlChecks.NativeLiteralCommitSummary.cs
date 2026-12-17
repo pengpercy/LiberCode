@@ -15,8 +15,9 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     // GitVcsDriverCore.test.ts:8098. One offline checkout, one accepted local selection.
-    internal static void NativeLiteralCommitSummary()
+    internal static void NativeLiteralCommitSummary(bool retryFailure = false)
     {
+        if (retryFailure && !OperatingSystem.IsLinux()) return;
         const string literal = "selected[1].txt", similar = "selected1.txt", title = "Add literal path";
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         var temporary = Directory.CreateTempSubdirectory("libercode-literal-commit-");
@@ -50,6 +51,64 @@ internal static partial class ChatControlChecks
             var index = Path.Combine(root, ".git", "index");
             var before = File.ReadAllBytes(index);
             var review = Open();
+            if (retryFailure && OperatingSystem.IsLinux())
+            {
+                var freshMessage = Message(review.Dialog);
+                const string raw = "  fix: retain explicit selection  ";
+                var hookDirectory = Directory.CreateDirectory(Path.Combine(root, ".git", "fixture-hooks"));
+                Git("config", "core.hooksPath", hookDirectory.FullName);
+                var hook = Path.Combine(hookDirectory.FullName, "pre-commit");
+                File.WriteAllText(hook, "#!/bin/sh\nexit 1\n");
+                File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                Require(review.Literal.IsChecked == false && review.Other.IsChecked == false &&
+                    !string.IsNullOrWhiteSpace(freshMessage), "fresh review is unchecked and has the native suggestion");
+                Enter(review.Dialog, raw);
+                Press(review.Literal);
+                Require(Summary(review.Dialog) == literal, "preflight: a real native confirmation reviews the exact literal file");
+                Console.WriteLine("W1068 preflight: real native confirmation reviews only the literal file.");
+                Press(review.Accept);
+                Wait(() => vm.DetailsGitFeedback is "所选文件未提交。请检查提交钩子、签名或文件变化。" or
+                    "The selected files were not committed. Check commit hooks, signing, or changed files.",
+                    "fixture Git hook rejects before publication");
+                Unchanged();
+                review = Open();
+                Require(review.Literal.IsChecked == true && review.Other.IsChecked == false &&
+                    Message(review.Dialog) == raw && Summary(review.Dialog) == literal,
+                    "W1068 red: failed local commit must restore the exact reviewed selection and raw message");
+                Unchanged();
+                File.Delete(hook);
+                Press(review.Accept);
+                Wait(() => vm.DetailsGitFeedback is "只提交了选中的文件，未推送。" or
+                    "Committed only the selected files. Nothing was pushed.", "explicit retry publishes locally");
+                Require(Git("log", "-1", "--format=%B") == raw.TrimEnd() &&
+                    Git("rev-parse", "HEAD^") == parent && Git("show", "--pretty=", "--name-only", "HEAD") == literal &&
+                    Git("status", "--porcelain") == "?? " + similar && Git("remote") == "",
+                    "retry commits only the reviewed literal path with native Git message cleanup");
+                File.WriteAllText(path, "next edition\n");
+                review = Open();
+                Require(review.Literal.IsChecked == false && review.Other.IsChecked == false &&
+                    Message(review.Dialog) == freshMessage && !review.Accept.IsEffectivelyEnabled,
+                    "success discards retry state; native fresh defaults remain");
+                File.WriteAllText(hook, "#!/bin/sh\nexit 1\n");
+                File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                Enter(review.Dialog, raw);
+                Press(review.Literal);
+                var nextParent = Git("rev-parse", "HEAD");
+                var nextIndex = File.ReadAllBytes(index);
+                Press(review.Accept);
+                Wait(() => vm.DetailsGitFeedback is "所选文件未提交。请检查提交钩子、签名或文件变化。" or
+                    "The selected files were not committed. Check commit hooks, signing, or changed files.",
+                    "the second fixture rejection is observed");
+                File.WriteAllText(Path.Combine(root, similar), "changed excluded file\n");
+                review = Open();
+                Require(review.Literal.IsChecked == false && review.Other.IsChecked == false &&
+                    Message(review.Dialog) == freshMessage && !review.Accept.IsEffectivelyEnabled &&
+                    Git("rev-parse", "HEAD") == nextParent && nextIndex.AsSpan().SequenceEqual(File.ReadAllBytes(index)),
+                    "an excluded file edit invalidates the saved retry and requires new explicit choices");
+                Console.WriteLine("W1068 stale retry: an edited excluded path resets review without modifying HEAD or index.");
+                Console.WriteLine("W1068: native retry restored the selected literal file and raw message; explicit commit cleared it.");
+                return;
+            }
             Press(review.Literal);
             Require(review.Literal.IsChecked == true && review.Other.IsChecked == false, "only the literal row is checked");
             Require(Summary(review.Dialog) == literal,
@@ -132,6 +191,8 @@ internal static partial class ChatControlChecks
             Environment.SetEnvironmentVariable("GH_REPO", ghRepo);
             temporary.Delete(recursive: true);
         }
+
+        static string? Message(Window dialog) => dialog.GetVisualDescendants().OfType<TextBox>().Single().Text;
 
         static string? Summary(Window dialog) => dialog.GetVisualDescendants().OfType<TextBlock>()
             .SingleOrDefault(t => t.Name == "SelectedCommitSummary" && t.IsEffectivelyVisible &&

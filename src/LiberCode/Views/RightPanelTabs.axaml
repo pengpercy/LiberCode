@@ -691,6 +691,10 @@
                                           AutomationProperties.Name="{local:UiString '整词匹配'}"
                                           ToolTip.Tip="{local:UiString '整词匹配'}"
                                           IsChecked="{Binding FileContentSearchWholeWord, Mode=TwoWay}" />
+                            <ToggleButton x:Name="FilesContentSearchRegex" Classes="ghost tool" Content=".*"
+                                          AutomationProperties.Name="{local:UiString '使用正则表达式'}"
+                                          ToolTip.Tip="{local:UiString '使用正则表达式'}"
+                                          IsChecked="{Binding FileContentSearchUseRegex, Mode=TwoWay}" />
                         </StackPanel>
                         <TextBlock x:Name="FilesContentSearchStatus" Classes="muted"
                                    IsVisible="{Binding !!FileContentSearchStatus}" Text="{Binding FileContentSearchStatus}"
@@ -981,7 +985,7 @@
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
                                        IsVisible="{Binding IsStaticPreview}" />
-                                <Image Source="{Binding InspectorImage}" MaxWidth="420" MaxHeight="420" HorizontalAlignment="Left"
+                                <Image Source="{Binding InspectorImage}" Margin="6,0" MaxHeight="420" HorizontalAlignment="Left"
                                        Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
                             </Grid>
                             <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="0"
@@ -1378,12 +1382,7 @@
                                            IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
                                 <ItemsControl ItemsSource="{Binding VisiblePrComments}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
-                                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
-                                            <StackPanel Spacing="6">
-                                                <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                                <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
-                                            </StackPanel>
-                                        </Border>
+                                        <views:PullRequestSummaryCommentView />
                                     </DataTemplate></ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
@@ -1393,7 +1392,7 @@
                         <StackPanel IsVisible="{Binding IsPrActivitySubTab}" Margin="16,14" Spacing="10">
                             <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
                                        IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
-                            <ItemsControl ItemsSource="{Binding VisiblePrComments}">
+                            <ItemsControl ItemsSource="{Binding VisiblePrActivityComments}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">

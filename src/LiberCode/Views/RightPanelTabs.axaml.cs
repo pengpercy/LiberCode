@@ -63,6 +63,7 @@ public partial class RightPanelTabs : UserControl
         WireInspectorSourceViewport();
         WireReadOnlyMarkdown();
         WireFileTreePathHints();
+        FilesContentSearchField.AddHandler(KeyDownEvent, RouteProjectContentSearchEnter, RoutingStrategies.Tunnel);
         FileTreeSearchField.LostFocus += (_, _) => _fileTreeSearchEscapeHeld = false;
         FileTreeSearchField.AddHandler(KeyUpEvent, (_, args) =>
         {
@@ -177,6 +178,26 @@ public partial class RightPanelTabs : UserControl
     internal bool TryFocusFileTreeSearch() =>
         FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
         FileTreeSearchField.Focus();
+
+    private void RouteProjectContentSearchEnter(object? sender, KeyEventArgs args)
+    {
+        // Do not route arrows, IME-processed/dead-key sentinels, or modifiers.
+        // Native preedit is not the committed search text and owns Enter.
+        if (args.Handled || args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
+            !ReferenceEquals(sender, FilesContentSearchField) || !FilesContentSearchField.IsFocused ||
+            !FilesContentSearchField.IsEffectivelyVisible || !FilesContentSearchField.IsEffectivelyEnabled ||
+            FilesContentSearchField.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }) ||
+            _workspace is not { IsFileTreeVisible: true, IsFileContentSearchMode: true, CanSearchProjectContent: true } workspace ||
+            !string.Equals(FilesContentSearchField.Text, workspace.FileContentSearchQuery, StringComparison.Ordinal) ||
+            workspace.FileContentSearchResults.FirstOrDefault() is not { } first)
+            return;
+
+        var open = workspace.OpenFileContentSearchResultCommand;
+        if (!open.CanExecute(first)) return;
+        args.Handled = true;
+        open.Execute(first);
+    }
 
     internal bool RouteFileTreeSearchEscape(KeyEventArgs args)
     {

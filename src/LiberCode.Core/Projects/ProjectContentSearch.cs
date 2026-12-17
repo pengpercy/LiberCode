@@ -10,11 +10,11 @@ public sealed record ProjectContentMatch(string RelativePath, int LineNumber, st
     IReadOnlyList<FileWordRange> Ranges, string Sha256);
 
 public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatch> Matches,
-    bool IsIncomplete, bool RootUnavailable);
+    bool IsIncomplete, bool RootUnavailable, bool IsLiteralFallback = false);
 
 public sealed record VerifiedProjectContentPreview(string FullPath, string Text);
 
-/// <summary>Bounded literal search confined to a securely opened Linux checkout.</summary>
+/// <summary>Bounded search confined to a securely opened Linux checkout.</summary>
 public static class ProjectContentSearch
 {
     private const int FileBytes = 64 * 1024;
@@ -29,13 +29,14 @@ public static class ProjectContentSearch
     public static bool IsSupported => OperatingSystem.IsLinux() && File.Exists(Helper);
 
     public static async Task<ProjectContentSearchResult> SearchAsync(string root, string query,
-        bool matchCase, bool wholeWord, CancellationToken token = default)
+        bool matchCase, bool wholeWord, CancellationToken token = default, bool useRegex = false)
     {
         token.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(query) || query.Length > VisibleFileContents.MaximumWordLength ||
             query.Any(char.IsControl)) return new([], false, false);
         if (!IsSupported || SafeRoot(root) is not { } fullRoot) return new([], false, true);
 
+        var pattern = useRegex ? new VisibleFilePattern(query, wholeWord, matchCase) : null;
         var matches = new List<ProjectContentMatch>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
@@ -59,7 +60,7 @@ public static class ProjectContentSearch
                         await helper.WaitForExitAsync(token).ConfigureAwait(false);
                         if (helper.ExitCode != 0) return new([], false, true);
                         return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
-                            .ThenBy(hit => hit.LineNumber).ToArray(), incomplete || size == 1, false);
+                            .ThenBy(hit => hit.LineNumber).ToArray(), incomplete || size == 1, false, pattern?.IsLiteralFallback == true);
                     }
 
                     if (pathBytes > MaxPathBytes || size > FileBytes || size > remaining || seen.Count >= MaxFiles)
@@ -81,7 +82,9 @@ public static class ProjectContentSearch
                         token.ThrowIfCancellationRequested();
                         lineNumber++;
                         if (line.Length > MaxLineLength) { incomplete = true; continue; }
-                        var ranges = VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped);
+                        var ranges = pattern is null
+                            ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped)
+                            : pattern.Find(line, out clipped, token);
                         if (ranges.Count == 0) continue;
                         if (matches.Count == MaxMatches) { incomplete = true; break; }
                         incomplete |= clipped;
@@ -151,6 +154,44 @@ public static class ProjectContentSearch
                 if (length > FileBytes) return null;
                 await helper.WaitForExitAsync(token).ConfigureAwait(false);
                 return helper.ExitCode == 0 ? bytes[..length] : null;
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return null; }
+    }
+
+    internal static async Task<(string Identity, byte[] Bytes)?> ReadDocxRevisionAsync(string root, string path,
+        string? expectedIdentity, CancellationToken token)
+    {
+        const int maxIdentityBytes = 255;
+        if (!IsSupported || SafeRoot(root) is not { } fullRoot ||
+            expectedIdentity is { Length: > maxIdentityBytes }) return null;
+        try
+        {
+            var relative = Path.GetRelativePath(fullRoot, path);
+            if (!SafeRelative(relative)) return null;
+            using var helper = expectedIdentity is null ? Start("--read-docx", fullRoot, relative) :
+                Start("--read-docx", fullRoot, relative, expectedIdentity);
+            try
+            {
+                var output = helper.StandardOutput.BaseStream;
+                var header = new byte[8];
+                await output.ReadExactlyAsync(header, token).ConfigureAwait(false);
+                var identityLength = BinaryPrimitives.ReadUInt32LittleEndian(header);
+                var bodyLength = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4));
+                if (identityLength is 0 or > maxIdentityBytes ||
+                    bodyLength is 0 or > DocxDocumentPreview.MaximumArchiveBytes) return null;
+                var encoded = new byte[(int)identityLength];
+                await output.ReadExactlyAsync(encoded, token).ConfigureAwait(false);
+                var identity = Encoding.ASCII.GetString(encoded);
+                if (identity.Any(ch => ch is not (>= '0' and <= '9' or ':' or '/' or '-')) ||
+                    (expectedIdentity is not null && !string.Equals(identity, expectedIdentity, StringComparison.Ordinal)))
+                    return null;
+                var bytes = new byte[(int)bodyLength];
+                await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                if (await output.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false) != 0) return null;
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                return helper.ExitCode == 0 ? (identity, bytes) : null;
             }
             finally { Stop(helper); }
         }

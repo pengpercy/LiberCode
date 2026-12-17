@@ -202,6 +202,23 @@ public sealed partial class MarkdownBody : ContentControl
         {
             var block = _findBlocks[index];
             var text = block.CopyText();
+            if (index < range.Last && _findBlocks[index + 1] is { } quotedCode &&
+                ReferenceEquals(quotedCode.QuotedFenceLead, block) && text.Length > 0 &&
+                block.SelectionStart == 0 && block.SelectionEnd == block.TextLength &&
+                quotedCode.TextLength > 0 && quotedCode.SelectionStart == 0 && quotedCode.SelectionEnd == quotedCode.TextLength)
+            {
+                if (copied.Length > 0) copied.Append(block.SelectionSeparator);
+                copied.Append("> ").Append(text).Append("\n>");
+                var code = quotedCode.CopyText().AsSpan();
+                foreach (var line in code.Split('\n'))
+                {
+                    copied.Append("\n>");
+                    var literal = code[line];
+                    if (!literal.IsEmpty) copied.Append(' ').Append(literal);
+                }
+                index++;
+                continue;
+            }
             if (copied.Length > 0 && (text.Length > 0 || index < range.Last)) copied.Append(block.SelectionSeparator);
             // Only a complete fence selected together with its own list marker
             // is a continuation. A code-only drag must still yield literal text.
@@ -364,6 +381,8 @@ public sealed partial class MarkdownBody : ContentControl
         if (held is not null) RestoreLiveSelection(held);
     }
 
+    private int _pendingQuotedFenceLine = -1;
+
     private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix, bool retainPanel)
     {
         // Preserve settled native controls, but reconsider boundaries affected
@@ -393,6 +412,9 @@ public sealed partial class MarkdownBody : ContentControl
         }
         if (_pendingDisclosureLine >= 0)
             while (keep > 0 && _renderedBlocks[keep - 1].NextLine > _pendingDisclosureLine) keep--;
+        if (_pendingQuotedFenceLine >= 0)
+            while (keep > 0 && _renderedBlocks[keep - 1].NextLine > _pendingQuotedFenceLine) keep--;
+        _pendingQuotedFenceLine = -1;
         // The renderer reconsiders trailing blocks even after a closing tag
         // with a newline. Keep the exact header through the next prose delta,
         // but only when the same fold still parses at the first rebuilt block.
@@ -476,6 +498,23 @@ public sealed partial class MarkdownBody : ContentControl
             {
                 body.Children.Add(BuildGithubAlert(alert, files));
             }
+            else if (ReadQuotedFenceGroup(lines, lineIndex, out var pendingQuote) is { } quoted)
+            {
+                var lead = InlineText(quoted.Lead, files, inert: true);
+                var beforeCode = _findBlocks.Count;
+                var card = BuildCode(quoted.Fence.Language, quoted.Fence.Text, quoted.FenceLine, quoted.Fence.IsClosed);
+                if (_findBlocks.Count == beforeCode + 1 && _findBlocks[beforeCode].Classes.Contains("markdownCodeText"))
+                    _findBlocks[beforeCode].QuotedFenceLead = lead;
+                var contents = new StackPanel { Spacing = 8, Children = { lead, card } };
+                var quote = new Border
+                {
+                    Padding = new Thickness(9, 0, 0, 0), BorderThickness = new Thickness(1, 0, 0, 0),
+                    Child = contents, Classes = { "markdownCodeQuote" }
+                };
+                quote[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
+                body.Children.Add(quote);
+                lineIndex = quoted.NextLine;
+            }
             else if (IsTableStart(lines, lineIndex))
             {
                 body.Children.Add(BuildTable(lines, ref lineIndex, files));
@@ -507,13 +546,15 @@ public sealed partial class MarkdownBody : ContentControl
             }
             else
             {
+                if (pendingQuote && _pendingQuotedFenceLine < 0)
+                    _pendingQuotedFenceLine = lineIndex;
                 if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
                     lines.Length - lineIndex <= MaxDisclosureLines && _pendingDisclosureLine < 0)
                     _pendingDisclosureLine = lineIndex;
                 var firstParagraphLine = lineIndex;
                 var paragraph = new List<string> { line };
                 while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
-                       !IsFenceBlockStart(lines[lineIndex]) &&
+                       !IsFenceBlockStart(lines[lineIndex]) && !IsQuotedFenceGroupStart(lines, lineIndex) &&
                        (InsideMarkdownDisclosure || !IsDisclosureStart(lines[lineIndex])) &&
                        !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
                        !IsGithubAlertStart(lines, lineIndex) &&

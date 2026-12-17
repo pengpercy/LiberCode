@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:LiberCode.Controls" xmlns:views="using:LiberCode.Views" xmlns:providers="using:LiberCode.Providers" xmlns:contracts="using:LiberCode.Contracts" xmlns:composer="using:LiberCode.Core.Composer"
-        xmlns:vm="using:LiberCode.ViewModels" xmlns:chrome="using:Avalonia.Controls.Chrome"
+        xmlns:vm="using:LiberCode.ViewModels" xmlns:helpers="using:LiberCode.Helpers" xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="LiberCode.Views.SettingsWindow" x:DataType="vm:SettingsViewModel"
         x:Name="SettingsRoot" Title="{local:UiString '设置'}" Width="880" Height="690" MinWidth="700" MinHeight="480" WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="46"
@@ -436,6 +436,31 @@
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>
+                                <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,9" Margin="0,0,0,15">
+                                    <Grid DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel"
+                                          RowDefinitions="Auto,Auto" RowSpacing="8">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{local:UiString '本地编辑器主题'}" FontSize="13" FontWeight="Medium" />
+                                            <TextBlock Text="{local:UiString '导入配色后可单独应用到工作区画布。'}" TextWrapping="Wrap"
+                                                       FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                        </StackPanel>
+                                        <WrapPanel Grid.Row="1" Orientation="Horizontal">
+                                            <Button x:Name="ImportEditorThemeButton" Classes="soft" Click="OpenImportedEditorTheme"
+                                                    Content="{local:UiString '导入编辑器主题'}" IsEnabled="{Binding CanImportEditorThemes}" Margin="0,0,5,0" />
+                                            <ComboBox x:Name="ImportedThemeSelector" ItemsSource="{Binding ImportedEditorThemes}"
+                                                      SelectedItem="{Binding ChosenImportedEditorTheme, Mode=TwoWay}" MinWidth="130" Margin="0,0,5,0"
+                                                      AutomationProperties.Name="{local:UiString '本地编辑器主题'}">
+                                                <ComboBox.ItemTemplate><DataTemplate x:DataType="helpers:ImportedEditorTheme">
+                                                    <TextBlock Text="{Binding Name}" />
+                                                </DataTemplate></ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                            <Button x:Name="ApplyImportedThemeButton" Classes="soft" Command="{Binding ApplyImportedEditorThemeCommand}"
+                                                    Content="{local:UiString '应用主题'}" Margin="0,0,5,0" />
+                                            <Button x:Name="ResetImportedThemeButton" Classes="ghost" Command="{Binding ResetImportedEditorThemeCommand}"
+                                                    Content="{local:UiString '恢复内置主题'}" />
+                                        </WrapPanel>
+                                    </Grid>
+                                </Border>
                                 <Border IsVisible="{Binding IsAppearanceSection}" Classes="setCard" Padding="13,0" Margin="0,0,0,15">
                                     <Grid DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}" x:DataType="vm:SettingsViewModel"
                                           ColumnDefinitions="*,Auto" ColumnSpacing="16" MinHeight="56">

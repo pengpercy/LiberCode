@@ -115,7 +115,7 @@
                                 <Border CornerRadius="6" Padding="10,6" Background="Transparent"
                                         Margin="14,2,0,2">
                                     <StackPanel Spacing="6">
-                                        <local:FindTextBlock Classes="mono" local:ShellCommandAppearance.Source="{Binding Item.Title}" IsVisible="{Binding HasCommandText}"
+                                        <local:FindTextBlock Classes="mono" local:ShellCommandAppearance.Source="{Binding CommandDisplayText}" IsVisible="{Binding HasCommandText}"
                                                              FontSize="11" TextWrapping="Wrap" />
                                         <local:InlineFileChip File="{Binding File}" IsVisible="{Binding HasFile}" HorizontalAlignment="Left" />
                                         <ItemsControl ItemsSource="{Binding DisplayChangedFiles}" IsVisible="{Binding HasChangedFiles}">
@@ -321,16 +321,18 @@
                         </DataTemplate>
                     </ItemsControl.DataTemplates>
                 </ItemsControl>
-                <ItemsControl Grid.Row="1" ItemsSource="{Binding ViewedImages}" IsVisible="{Binding ShowWorkDetails}"
-                              IsHitTestVisible="False">
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding ViewedImages}" IsVisible="{Binding ShowWorkDetails}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:SentAttachmentViewModel">
-                            <Image Classes="viewedImage" Source="{Binding CachedPreview}" IsVisible="{Binding !!CachedPreview}"
-                                   AutomationProperties.Name="{Binding AccessibleName}" IsHitTestVisible="False"
-                                   Width="112" Height="82" Stretch="Uniform" Margin="4,3" />
+                            <Button Classes="ghost viewedImageButton" Click="OpenViewedImageGallery"
+                                    IsVisible="{Binding !!CachedPreview}" AutomationProperties.Name="{Binding AccessibleName}"
+                                    Margin="4,3" Padding="0" HorizontalContentAlignment="Center">
+                                <Image Classes="viewedImage" Source="{Binding CachedPreview}" IsHitTestVisible="False"
+                                       Width="112" Height="82" Stretch="Uniform" />
+                            </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

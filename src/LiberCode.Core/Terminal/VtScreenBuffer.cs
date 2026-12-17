@@ -192,6 +192,34 @@ public sealed partial class VtScreenBuffer
         Feed(Encoding.UTF8.GetBytes(text));
     }
 
+    /// <summary>Prints a trusted host status after a noninteractive producer has
+    /// finished. Unfinished control data is discarded, never completed.</summary>
+    public void FeedHostStatusLine(string text)
+    {
+        lock (_sync)
+        {
+            _utf8Decoder.Reset();
+            _state = ParseState.Ground;
+            _csiBuf.Clear();
+            _oscBuf.Clear();
+            _currentFg = _currentBg = 0;
+            _currentFlags = TerminalCellFlags.None;
+            // A truncated control may have consumed the preceding CR/LF.
+            // Do not overwrite the already rendered output on that row.
+            if (_cursorCol != 0 || _pendingWrap)
+            {
+                ProcessGround('\r');
+                ProcessGround('\n');
+            }
+            foreach (var ch in text)
+                if (!char.IsControl(ch))
+                    ProcessGround(ch);
+            ProcessGround('\r');
+            ProcessGround('\n');
+        }
+        Changed?.Invoke();
+    }
+
     public void ClearAll()
     {
         lock (_sync)

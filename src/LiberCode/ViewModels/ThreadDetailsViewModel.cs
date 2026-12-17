@@ -268,7 +268,7 @@ public sealed partial class MainWindowViewModel
         _detailsBranchPickerVersion++;
         DetailsGitFeedback = "";
         ClearDetailsGitProjection();
-        if (reloadIfOpen && checkout is not null && IsThreadDetailsOpen) RefreshThreadDetails();
+        if (reloadIfOpen && checkout is not null && DetailsInlineRequested) RefreshThreadDetails();
     }
 
     [ObservableProperty]
@@ -289,6 +289,8 @@ public sealed partial class MainWindowViewModel
         if (value) RefreshThreadDetails();
         else DetailsLocalForkIdentity = null;
     }
+
+    private bool DetailsInlineRequested => IsThreadDetailsOpen || ShowInlineThreadDetails;
 
     public void RefreshThreadDetails() => _ = RequestThreadDetailsRefreshAsync();
 
@@ -319,7 +321,7 @@ public sealed partial class MainWindowViewModel
         var worktreeBranches = CaptureDetailsWorktreeBranches(root);
         var owner = new DetailsRefreshOwner(CurrentProject?.Id, ActiveThread?.ThreadId, ComposerDraftVisit, root);
         var pickerVersion = _detailsBranchPickerVersion;
-        var showRepositoryIdentity = IsThreadDetailsOpen;
+        var showRepositoryIdentity = DetailsInlineRequested;
         return _detailsRefreshQueue.RequestAsync(owner, () =>
         {
             var localFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -427,7 +429,7 @@ public sealed partial class MainWindowViewModel
             await ProjectLocalAsync(() =>
             {
                 if (!StillOwnsProjection() || !TryPublishThreadDetailsGitAvailability(version, true)) return;
-                if (showRepositoryIdentity && IsThreadDetailsOpen) DetailsLocalForkIdentity = repositoryIdentity;
+                if (showRepositoryIdentity && DetailsInlineRequested) DetailsLocalForkIdentity = repositoryIdentity;
                 if (pickerVersion == _detailsBranchPickerVersion)
                 {
                     CurrentDetailsBranchPullRequest = null;

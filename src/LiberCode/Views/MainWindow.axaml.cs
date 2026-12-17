@@ -66,6 +66,9 @@ public partial class MainWindow : Window
     private const double MainMinimum = 360;
     private const double DetailsMinimum = 1004; // 640 px chat lane + 280 px card + gaps and padding.
     private const double DetailsExtent = 292;
+    private const double DraftComposerWidth = 784;
+    private const double DraftCardClearance = 24;
+    private readonly Dictionary<string, bool> _draftDetailsOverrides = new(StringComparer.Ordinal);
     private const double TerminalHeaderExtent = 0;
     private const double PaneAnimationMilliseconds = 220;
     private double _sidebarWidth = 256;
@@ -275,6 +278,7 @@ public partial class MainWindow : Window
             _sidebarReturn = null;
             FinishConversationTitleRename(commit: false, focusHeader: false);
             _drawerFocusByThread.Clear();
+            _draftDetailsOverrides.Clear();
             _drawerFocusThread = workspace?.ActiveThread?.ThreadId;
             ++_drawerFocusRevision;
             var savedInspectorWidth = workspace?.ReadInspectorWidthPreference();
@@ -285,6 +289,7 @@ public partial class MainWindow : Window
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
         ApplyTypography(workspace?.Settings);
+        ApplyImportedCanvas(workspace?.Settings);
         RefreshPaletteMenuGestures(workspace?.Settings);
         if (workspace is null)
             return;
@@ -401,6 +406,7 @@ public partial class MainWindow : Window
                 goto case nameof(MainWindowViewModel.IsSidebarOpen);
             case nameof(MainWindowViewModel.IsSidebarOpen):
             case nameof(MainWindowViewModel.IsThreadDetailsOpen):
+            case nameof(MainWindowViewModel.IsNamedProjectDraft):
             case nameof(MainWindowViewModel.IsTerminalOpen):
                 UpdatePaneLayout(workspace, animate: true);
                 break;
@@ -502,6 +508,8 @@ public partial class MainWindow : Window
     {
         if (args.PropertyName == nameof(SettingsViewModel.PaletteShortcutText))
             RefreshPaletteMenuGestures(_workspace?.Settings);
+        if (args.PropertyName == nameof(SettingsViewModel.ActiveImportedEditorTheme))
+            ApplyImportedCanvas(_workspace?.Settings);
         if (args.PropertyName == nameof(SettingsViewModel.InterfaceFontOverride))
             ApplyInterfaceFont(this, _workspace?.Settings);
         if (args.PropertyName is nameof(SettingsViewModel.Typography) or nameof(SettingsViewModel.TypographyEnabled))
@@ -549,6 +557,14 @@ public partial class MainWindow : Window
         _settingsWindow.Show(this);
     }
 
+    private static string? NamedLocalDraftDetailsKey(MainWindowViewModel workspace) =>
+        workspace is { ActiveThread: null, IsNamedProjectDraft: true,
+            DraftProject: { IsRemote: false, IsArchived: false, Location.Length: > 0 } project }
+            ? project.Id : null;
+
+    private static bool FitsCenteredDraftCard(double conversationWidth, double cardWidth) =>
+        conversationWidth >= DraftComposerWidth + 2 * (cardWidth + DraftCardClearance);
+
     private void UpdatePaneLayout(MainWindowViewModel workspace, bool animate = false)
     {
         var maximized = workspace.IsRightPanelOpen && workspace.IsRightPanelMaximized;
@@ -558,7 +574,18 @@ public partial class MainWindow : Window
         var conversationWidth = Bounds.Width - left - right;
         // Keep the preference while the available chat lane is too narrow for its inline card.
         // A toolbar click at this width can still open the compact details popup.
-        workspace.ShowInlineThreadDetails = !maximized && workspace.IsThreadDetailsOpen && conversationWidth >= DetailsMinimum;
+        var draftKey = NamedLocalDraftDetailsKey(workspace);
+        var inlineRequested = workspace.IsThreadDetailsOpen;
+        if (draftKey is not null)
+        {
+            inlineRequested = _draftDetailsOverrides.TryGetValue(draftKey, out var explicitOpen)
+                ? explicitOpen
+                : inlineRequested || FitsCenteredDraftCard(conversationWidth, DetailsExtent);
+        }
+        var wasInline = workspace.ShowInlineThreadDetails;
+        workspace.ShowInlineThreadDetails = !maximized && inlineRequested && conversationWidth >= DetailsMinimum;
+        if (!wasInline && workspace.ShowInlineThreadDetails && draftKey is not null)
+            workspace.RefreshThreadDetails();
         if (conversationWidth >= DetailsMinimum || maximized)
             DetailsPopup.IsOpen = false;
         Terminal.DrawerHeight = ClampTerminalHeight(_terminalHeight);
@@ -616,7 +643,7 @@ public partial class MainWindow : Window
         ConversationPane.ColumnDefinitions[1].Width = new GridLength(layout.Details);
         // Center across the whole lane only when the detail card has its own clearance.
         Grid.SetColumnSpan(ConversationContent, _workspace?.IsProjectDraftOpen == true &&
-            Bounds.Width - layout.Left - layout.Right >= 784 + 2 * (layout.Details + 24) ? 2 : 1);
+            FitsCenteredDraftCard(Bounds.Width - layout.Left - layout.Right, layout.Details) ? 2 : 1);
         PaneGrid.RowDefinitions[2].Height = new GridLength(layout.Terminal);
         Sidebar.IsVisible = SidebarDivider.IsVisible = layout.Left > 0;
         LeadingToolbarSurface.IsVisible = LeadingToolbarDivider.IsVisible =
@@ -871,7 +898,12 @@ public partial class MainWindow : Window
         var available = Bounds.Width - _paneTarget.Left - _paneTarget.Right;
         if (available >= DetailsMinimum)
         {
-            workspace.ToggleThreadDetailsCommand.Execute(null);
+            if (NamedLocalDraftDetailsKey(workspace) is { } draftKey)
+            {
+                _draftDetailsOverrides[draftKey] = !workspace.ShowInlineThreadDetails;
+                UpdatePaneLayout(workspace, animate: true);
+            }
+            else workspace.ToggleThreadDetailsCommand.Execute(null);
             return;
         }
 

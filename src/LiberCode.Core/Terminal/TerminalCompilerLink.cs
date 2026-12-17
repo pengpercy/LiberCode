@@ -9,6 +9,15 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
 {
     private const int MaximumRowLength = 8192;
 
+    // The complete grep token can itself be an ordinary Unix filename; only an
+    // activation within the shorter location span may fall back to its line.
+    public TerminalCompilerLink? Fallback { get; private init; }
+    public bool IsGrepToken { get; private init; }
+
+    [GeneratedRegex(@"(?<!\S)(?<literal>(?<location>(?<path>\./(?:[\p{L}\p{N}_@.\[\]-]+/)*[\p{L}\p{N}_@.\[\]-]+\.[\p{L}\p{N}]+):(?<line>[0-9]{1,9})):[A-Za-z_$][A-Za-z0-9_$-]{0,127})(?=\s|$)",
+        RegexOptions.CultureInvariant, 50)]
+    private static partial Regex GrepTokens();
+
     // The line number belongs to the frame, but only the quoted filename
     // is a hit target. Do not scan inside a malformed frame for a second link.
     public bool IsPythonTraceback { get; private init; }
@@ -200,7 +209,8 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
                     char.IsControl(cells[i].Char) ? ' ' : cells[i].Char;
         });
         var link = At(content, cell.Col, windows);
-        if (link is null) return null;
+        if (link is null || link.IsGrepToken &&
+            (link.End >= row.Length || TerminalLogicalLink.IsSoftWrapped(screen, cell.Row))) return null;
         // A closing parenthesis on the right edge could hide a wrapped suffix.
         if (link is { IsNodeEsmFrame: true } && link.End + 1 == row.Length) return null;
         // A stack frame, quoted location or Windows diagnostic may start after a
@@ -276,6 +286,22 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
             }
             else if (text.Contains('(') && UnixParenthesizedLocation().Match(text) is { Success: true } locationMatch)
                 return ReadMatch(locationMatch, locationMatch, character, windows: false);
+
+            if (!windows)
+            {
+                foreach (Match match in GrepTokens().Matches(text))
+                {
+                    var literal = match.Groups["literal"];
+                    if (character < literal.Index || character >= literal.Index + literal.Length) continue;
+                    var location = match.Groups["location"];
+                    if (ReadMatch(match, location, location.Index, windows: false) is not { } fallback) return null;
+                    return new(literal.Value, null, null, literal.Index, literal.Index + literal.Length)
+                    {
+                        IsGrepToken = true,
+                        Fallback = character < fallback.End ? fallback : null
+                    };
+                }
+            }
 
             foreach (Match match in DiagnosticLocations().Matches(text))
             {

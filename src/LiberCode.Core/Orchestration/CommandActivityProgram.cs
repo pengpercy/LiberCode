@@ -44,6 +44,10 @@ public static class CommandActivityProgram
             }
             if (stem is "env" or "command" or "exec" or "nohup")
             {
+                // POSIX command -v/-V only describes a lookup; it is not
+                // an execution of the queried command or a named tool run.
+                var probe = text;
+                if (stem == "command" && (TakeWord(ref probe) is "-v" or "-V")) return null;
                 // With unrecognized wrapper flags, don't display an argument as a program.
                 text = text.TrimStart();
                 if (text.StartsWith("-- ", StringComparison.Ordinal)) text = text[3..];

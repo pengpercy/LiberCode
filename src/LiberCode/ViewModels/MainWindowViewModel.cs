@@ -101,6 +101,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _updateCacheDirectory = updateCacheDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "updates");
         IsStaticPreview = staticPreview;
+        _isSidebarOpen = ReadSidebarVisibilityPreference();
         _favorites = PersistentEngine?.ReadModelFavorites()?.ToHashSet()
             ?? InitialFavorites.ToHashSet();
         IsImportedPreview = staticPreview && snapshot is not null;
@@ -139,6 +140,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.InitializeSidebarNavigation(projectOrderStore?.ReadSetting(SettingsViewModel.SidebarNavigationKey),
             projectOrderStore is null ? null : value => projectOrderStore.WriteSetting(SettingsViewModel.SidebarNavigationKey, value));
         Settings.InitializeAutoRenderLargeMarkdown(IsImportedPreview ? null : projectOrderStore);
+        Settings.InitializeImportedEditorThemes(IsImportedPreview ? null : projectOrderStore);
         Settings.InitializeProjectPickerOrder(projectOrderStore?.ReadSetting(ProjectPickerOrder.SettingKey),
             projectOrderStore is null ? null : order => projectOrderStore.WriteSetting(ProjectPickerOrder.SettingKey, order));
         InitializeNewThreadProjectPickerOrder();
@@ -560,7 +562,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
+    private void ToggleSidebar()
+    {
+        var open = !IsSidebarOpen;
+        IsSidebarOpen = open;
+        WriteSidebarVisibilityPreference(open);
+    }
 
     [RelayCommand]
     private void ToggleThreadDetails() => IsThreadDetailsOpen = !IsThreadDetailsOpen;

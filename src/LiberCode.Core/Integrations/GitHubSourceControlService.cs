@@ -37,6 +37,10 @@ public sealed record PullRequestDetail(
     IReadOnlyList<PullRequestCommentItem>? Comments = null)
 {
     public string? HeadObject { get; init; }
+    // Draft state belongs only to a live provider observation, not offline rows.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? ObservedDraft { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PullRequestReviewVerdict>? ReviewVerdicts { get; init; }
     // This richer content belongs only to the verified live inspector
@@ -116,6 +120,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             "--limit", "20"
         ];
         if (includeShippingEvidence || includeLocalCheckoutEvidence) args[5] += ",headRefOid,headRepository,headRepositoryOwner";
+        if (includeLocalCheckoutEvidence && repo is not null) args[5] += ",isDraft";
         if (includeReviewVerdicts && repo is not null) args[5] += ",reviews";
         var (stdout, error) = await RunGhAsync(workingDirectory, repo is null ? args : [.. args, "--repo", repo], ct);
         // For a recognized temporary transport failure, the locally resolved
@@ -324,6 +329,14 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                     additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments)
                 {
                     HasObservedOpenState = string.Equals(Value(pr, "state"), "OPEN", StringComparison.OrdinalIgnoreCase),
+                    ObservedDraft = string.Equals(Value(pr, "state"), "OPEN", StringComparison.OrdinalIgnoreCase)
+                        ? Property(pr, "isDraft").ValueKind switch
+                        {
+                            JsonValueKind.True => true,
+                            JsonValueKind.False => false,
+                            _ => (bool?)null
+                        }
+                        : null,
                     ReviewVerdicts = ReadReviewVerdicts(Property(pr, "reviews")),
                     BodyReviewFindings = ReadBodyReviewFindings(Property(pr, "reviews")),
                     HeadObject = Value(pr, "baseRefName") is { Length: > 0 } ? Value(pr, "headRefOid") : null,

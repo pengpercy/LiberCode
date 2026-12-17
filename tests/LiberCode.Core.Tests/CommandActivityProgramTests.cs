@@ -5,6 +5,15 @@ namespace LiberCode.Core.Tests;
 
 public sealed class CommandActivityProgramTests
 {
+    [Fact]
+    public void ShellLookupDoesNotAdvertiseAnExecutedProgram()
+    {
+        Assert.Null(CommandActivityProgram.FromCommand("command -v git"));
+        Assert.Null(CommandActivityProgram.FromCommand("command -V git"));
+        Assert.Equal("git", CommandActivityProgram.FromCommand("command git status"));
+        Assert.Equal("git", CommandActivityProgram.FromCommand("command -- git status"));
+    }
+
     [Theory]
     [InlineData("rtk git status --short", "rtk")]
     [InlineData("/bin/zsh -lc 'rtk git status\nrtk git diff'", "rtk")]

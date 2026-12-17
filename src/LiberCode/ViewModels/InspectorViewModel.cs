@@ -139,6 +139,7 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         { _cancelLifecycle = cancel, LifecycleRoute = route };
 
     internal void AppendLifecycleText(string line) => AppendLine(line);
+    internal void AppendLifecycleStatus(string line) => AppendLine(line, hostStatus: true);
     internal void ReleaseLifecycleCancellation() => _cancelLifecycle = null;
 
     // Once explicitly inspected, a transcript is no longer just the
@@ -377,10 +378,13 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
         }
     }
 
-    private void AppendLine(string line)
+    private void AppendLine(string line) => AppendLine(line, hostStatus: false);
+
+    private void AppendLine(string line, bool hostStatus)
     {
         if (_disposed) return;
-        ScreenBuffer.FeedText(line + "\r\n");
+        if (hostStatus) ScreenBuffer.FeedHostStatusLine(line);
+        else ScreenBuffer.FeedText(line + "\r\n");
         if (_transcript.Append(line))
             Dispatcher.UIThread.Post(() =>
             {
@@ -659,6 +663,8 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        StopInspectorDocxWatch();
+        _inspectorDocxSelection = null;
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
@@ -709,7 +715,10 @@ public sealed partial class MainWindowViewModel
 
             var root = InspectorWorkingDirectory;
             var roots = InspectorLocalPreviewRoots(root);
-            _ = Task.Run(() => LoadInspectorFileAsync(root, value.FullPath, request, roots));
+            var projectId = GetExtendedInspectorFormat(value.FullPath) == ExtendedInspectorFormat.Docx &&
+                CanObserveInspectorDocx() ? CurrentProject?.Id : null;
+            var visit = ComposerDraftVisit;
+            _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
     }
 
@@ -718,8 +727,11 @@ public sealed partial class MainWindowViewModel
             .Select(folder => ProjectWorkspace.ResolveFolder(root, folder.Path)).OfType<string>()]
         : [];
 
-    private async Task LoadInspectorFileAsync(string root, string path, int request, string[] allowedRoots)
+    private async Task LoadInspectorFileAsync(string root, InlineFileReference file, int request,
+        string[] allowedRoots, string? projectId, long visit)
     {
+        var path = file.FullPath;
+        InspectorDocxSelection? docxSelection = null;
         Bitmap? image = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
@@ -739,7 +751,21 @@ public sealed partial class MainWindowViewModel
                 (image, text) = await LoadInspectorRasterAsync(full, allowedRoots);
             else if (GetExtendedInspectorFormat(full) is { } format)
             {
-                var content = await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
+                ExtendedInspectorContent? content = null;
+                if (format == ExtendedInspectorFormat.Docx && projectId is not null)
+                {
+                    using var start = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try
+                    {
+                        if (await ObservedDocxPreview.CaptureAsync(root, full, start.Token) is { } first)
+                        {
+                            content = ProjectDocxPreview(first.Document);
+                            docxSelection = new(file, root, projectId, visit, request, first.Source, first.Digest);
+                        }
+                    }
+                    catch (OperationCanceledException) when (start.IsCancellationRequested) { }
+                }
+                content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
                 (text, richText, archive) = (content.Text, content.Styled, content.Archive);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
@@ -760,7 +786,8 @@ public sealed partial class MainWindowViewModel
                     if (preview.Digest is { } digest && modified == File.GetLastWriteTimeUtc(full))
                         review = new(new(full, identity, preview.Bytes, modified), digest);
                     if (markdown && sourceViewportReady &&
-                        preview is { Truncated: true, IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
+                        preview is { IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
+                        (preview.Truncated || !FitsEditableMarkdownPreview(preview.Text)) &&
                         modified == File.GetLastWriteTimeUtc(full))
                         largeMarkdown = new(full, identity, preview.Bytes, modified);
                     canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&
@@ -793,6 +820,11 @@ public sealed partial class MainWindowViewModel
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
+            if (docxSelection is not null && OwnsInspectorDocxSelection(docxSelection))
+            {
+                _inspectorDocxSelection = docxSelection;
+                RefreshInspectorDocxWatch();
+            }
             SetInspectorArchive(archive);
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));

@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:LiberCode.Controls"
+        x:Class="LiberCode.Views.ImportedThemeImportWindow"
+        Title="{local:UiString '导入编辑器主题'}"
+        Width="560" Height="400" MinWidth="400" MinHeight="320"
+        WindowStartupLocation="CenterOwner">
+    <Grid Margin="18" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
+        <TextBlock Text="{local:UiString '粘贴主题 JSONC，或选择本地文件。'}" TextWrapping="Wrap" />
+        <TextBox Grid.Row="1" x:Name="ThemeJsonText" AcceptsReturn="True" TextWrapping="NoWrap" MaxLength="65536"
+                 AutomationProperties.Name="Theme JSON" FontFamily="monospace" />
+        <TextBlock Grid.Row="2" x:Name="ThemeImportStatus" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+            <Button x:Name="BrowseThemeJson" Click="BrowseJson" Content="{local:UiString '打开主题文件'}" Classes="soft" />
+            <Button Grid.Column="2" Click="CancelImport" Content="{local:UiString '取消'}" Classes="ghost" />
+            <Button Grid.Column="3" x:Name="AddImportedTheme" Click="AddTheme" Content="{local:UiString '添加主题'}" Classes="soft" />
+        </Grid>
+    </Grid>
+</Window>

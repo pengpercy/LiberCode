@@ -168,10 +168,32 @@ public sealed class GitSelectedCommitTests : IDisposable
         File.SetUnixFileMode(hook, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var plan = Assert.IsType<GitSelectedCommitPlan>((await service.PrepareAsync(Root, "Reject", ["new.txt"])).Plan);
         indexBefore = await File.ReadAllBytesAsync(Index);
-        Assert.Equal(GitSelectedCommitStatus.Rejected, await service.ExecuteAsync(plan, () => true));
+        Assert.Equal(GitSelectedCommitStatus.RetryableRejection, await service.ExecuteAsync(plan, () => true));
         Assert.Equal(indexBefore, await File.ReadAllBytesAsync(Index));
         Assert.Equal(parent, await Git("rev-parse", "HEAD"));
         Assert.Equal("?? new.txt", await Git("status", "--porcelain"));
+    }
+
+    [Fact]
+    public async Task SelectedCommitRetrySnapshotIncludesExcludedFilesAndCheckout()
+    {
+        await InitializeAsync();
+        await Put("include.txt", "include\n");
+        await Put("exclude.txt", "exclude\n");
+        var service = new GitSelectedCommit();
+        async Task<GitSelectedCommitPlan> Capture() =>
+            Assert.IsType<GitSelectedCommitPlan>((await service.PrepareAsync(Root, "suggested")).Plan);
+        var original = await Capture();
+        Assert.True((await Capture()).MatchesSnapshot(original));
+        await Put("exclude.txt", "new contents\n");
+        Assert.False((await Capture()).MatchesSnapshot(original));
+        await Put("exclude.txt", "exclude\n");
+        Assert.True((await Capture()).MatchesSnapshot(original));
+        await Git("add", "exclude.txt");
+        Assert.False((await Capture()).MatchesSnapshot(original));
+        var staged = await Capture();
+        await Git("switch", "-c", "different");
+        Assert.False((await Capture()).MatchesSnapshot(staged));
     }
 
     private async Task InitializeAsync()

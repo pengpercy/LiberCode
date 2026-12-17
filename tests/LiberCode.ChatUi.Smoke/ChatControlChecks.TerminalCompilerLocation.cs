@@ -13,7 +13,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void TerminalCompilerLocation(bool checkAddress = false, bool checkMixedLinks = false)
+    internal static void TerminalCompilerLocation(bool checkAddress = false, bool checkMixedLinks = false, bool checkGrepFallback = false)
     {
         var temp = Directory.CreateTempSubdirectory("libercode-terminal-compiler-location-");
         try
@@ -84,6 +84,89 @@ internal static partial class ChatControlChecks
                 Require(workspace.ActiveInspectorFile is { LineRange: "10", Column: 5 } opened &&
                     opened.FullPath == source && workspace.OpenFiles.Count == 1,
                     "the frozen compiler location opens exactly main.go at 10:5 without including its trailing diagnostic colon");
+
+                if (checkGrepFallback)
+                {
+                    // Frozen terminal-links.test.ts:124. A mounted local terminal,
+                    // a disposable checkout, and no shell or external application.
+                    const string prefix = "./src/a.js:1";
+                    const string token = prefix + ":function";
+                    const string row = token + " inner() {";
+                    var folder = Directory.CreateDirectory(Path.Combine(root, "src")).FullName;
+                    var fallback = Path.Combine(folder, "a.js");
+                    var literal = Path.Combine(folder, "a.js:1:function");
+                    File.WriteAllText(fallback, "// fallback marker\n");
+                    tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + row + "\r\n./../outside.go:1:function");
+                    Pump(100);
+                    var rendered = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(!OperatingSystem.IsWindows() && rendered.Columns > row.Length &&
+                        new string(rendered.Lines[0].Take(row.Length).Select(cell => cell.Char).ToArray()) == row &&
+                        ReferenceEquals(canvas.Session, tab) && canvas.IsFocused && File.Exists(fallback) && !File.Exists(literal),
+                        "W1072 native preflight: ordinary compiler navigation and the exact grep row are mounted.");
+                    Console.WriteLine("W1072 native preflight: ordinary compiler navigation and the exact grep row are mounted.");
+
+                    ClickCell(0, prefix.Length + 1, mod);
+                    ClickCell(0, 4, RawInputModifiers.None);
+                    ClickCell(1, 4, mod);
+                    Pump(200);
+                    Require(workspace.ActiveInspectorFile?.FullPath == source && workspace.OpenFiles.Count == 1,
+                        "grep suffix, plain selection and traversal cannot fall back to the shorter local location");
+
+                    ClickCell(0, prefix.Length - 1, mod);
+                    for (var i = 0; i < 100 && workspace.ActiveInspectorFile?.FullPath != fallback; i++) Pump(25);
+                    Require(workspace.ActiveInspectorFile is { LineRange: "1", Column: null } shortFile &&
+                        shortFile.FullPath == fallback, "W1072 red: the exact grep prefix must navigate to a.js at line 1.");
+                    WaitFor(() => workspace.InspectorFileLines.Any(line => line.IsTarget && line.Number == 1 &&
+                        line.Text == "// fallback marker"), "the fallback highlights the actual source line");
+
+                    // Keep the original old-version failure above. These moves exercise
+                    // the actual hover cache boundary separately from click navigation.
+                    var lastPrefix = prefix.Length - 1;
+                    var firstSuffix = prefix.Length + 1;
+                    bool IsCursor(StandardCursorType type) => canvas.Cursor?.ToString() == type.ToString();
+                    bool HasHand() => canvas.IsPointerOver && IsCursor(StandardCursorType.Hand);
+                    void Hover(int col) => window.MouseMove(ViewCell(0, col).Point, mod);
+                    var hoverKey = OperatingSystem.IsMacOS() ? Key.LWin : Key.LeftCtrl;
+                    window.KeyPress(hoverKey, mod, PhysicalKey.None, null);
+                    Hover(lastPrefix);
+                    WaitFor(HasHand, "the existing short fallback gets a hand over the last prefix cell");
+                    Hover(firstSuffix);
+                    Require(IsCursor(StandardCursorType.Ibeam), "crossing into the suffix immediately clears the short hover");
+                    Pump(380);
+                    Require(canvas.IsPointerOver && IsCursor(StandardCursorType.Ibeam) &&
+                        workspace.ActiveInspectorFile?.FullPath == fallback && workspace.OpenFiles.Count == 2,
+                        "a missing full literal keeps its suffix inert without navigating");
+
+                    File.WriteAllText(literal, "// full literal marker\n");
+                    Hover(prefix.Length); // Same token, but outside the fallback range.
+                    Pump(30);
+                    Hover(lastPrefix); // Change segments to invalidate the earlier negative suffix result.
+                    WaitFor(HasHand, "the prefix is safely hoverable with the full literal present");
+                    Hover(firstSuffix);
+                    WaitFor(HasHand, "the existing full literal makes the suffix independently hoverable");
+                    Require(workspace.ActiveInspectorFile?.FullPath == fallback && workspace.OpenFiles.Count == 2,
+                        "affirmative full-literal hover does not activate or list a new file");
+                    window.KeyRelease(hoverKey, RawInputModifiers.None, PhysicalKey.None, null);
+                    Pump(55);
+                    Require(IsCursor(StandardCursorType.Ibeam), "releasing the modifier clears the full-literal hover");
+                    Console.WriteLine("W1072 hover: prefix and suffix reflect independently verified local targets without navigation.");
+                    ClickCell(0, 4, mod);
+                    WaitFor(() => workspace.ActiveInspectorFile?.FullPath == literal,
+                        "the existing full literal wins even when clicking within the fallback prefix");
+                    Require(workspace.ActiveInspectorFile is { LineRange: null, Column: null } &&
+                        workspace.OpenFiles.Count == 3 && canvas.IsFocused && browser.Count == 0 &&
+                        engine.GetThread(conversation.ThreadId)!.Turns.Count == 0,
+                        "the literal has no invented location; no duplicate files, browser, or send");
+                    File.Delete(literal);
+                    ClickCell(0, prefix.Length - 1, mod);
+                    WaitFor(() => workspace.ActiveInspectorFile?.FullPath == fallback,
+                        "the existing fallback is revalidated after the longer literal disappears");
+                    File.WriteAllText(literal, "// recreated literal marker\n");
+                    ClickCell(0, prefix.Length + 1, mod);
+                    WaitFor(() => workspace.ActiveInspectorFile?.FullPath == literal,
+                        "the same suffix may activate the full literal, but never a shorter target");
+                    return;
+                }
 
                 if (checkAddress)
                 {
@@ -229,12 +312,19 @@ internal static partial class ChatControlChecks
                         workspace.OpenFiles.Count == 2, "Windows backslash-relative location reuses that tab at the exact line and column");
                 }
 
-                void ClickCell(int row, int col, RawInputModifiers mods)
+                (Point Point, double CellWidth, double CellHeight) ViewCell(int row, int col)
                 {
                     var cellWidth = (double)typeof(TerminalCanvas).GetField("_cellWidth", hidden)!.GetValue(canvas)!;
                     var cellHeight = (double)typeof(TerminalCanvas).GetField("_cellHeight", hidden)!.GetValue(canvas)!;
                     var local = new Point(14 + (col + 0.5) * cellWidth, 10 + (row + 0.5) * cellHeight);
-                    var point = canvas.TranslatePoint(local, window) ?? throw new InvalidOperationException("Missing terminal canvas.");
+                    var point = canvas.TranslatePoint(local, window) ??
+                        throw new InvalidOperationException("Missing terminal canvas.");
+                    return (point, cellWidth, cellHeight);
+                }
+
+                void ClickCell(int row, int col, RawInputModifiers mods)
+                {
+                    var (point, cellWidth, cellHeight) = ViewCell(row, col);
                     if (checkMixedLinks)
                     {
                         // The floating terminal toolbar may cover the end of the
