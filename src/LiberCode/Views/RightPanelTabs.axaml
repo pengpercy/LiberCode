@@ -1382,12 +1382,7 @@
                                            IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
                                 <ItemsControl ItemsSource="{Binding VisiblePrComments}">
                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
-                                        <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
-                                            <StackPanel Spacing="6">
-                                                <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
-                                                <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True" SourceText="{Binding Body}" />
-                                            </StackPanel>
-                                        </Border>
+                                        <views:PullRequestSummaryCommentView />
                                     </DataTemplate></ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
@@ -1397,7 +1392,7 @@
                         <StackPanel IsVisible="{Binding IsPrActivitySubTab}" Margin="16,14" Spacing="10">
                             <TextBlock Text="{local:UiString '还没有动态记录。'}" Classes="muted" FontSize="12"
                                        IsVisible="{Binding !SelectedPullRequest?.HasComments}" />
-                            <ItemsControl ItemsSource="{Binding VisiblePrComments}">
+                            <ItemsControl ItemsSource="{Binding VisiblePrActivityComments}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="integrations:PullRequestCommentItem">
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
                                         <StackPanel Spacing="6">

@@ -1068,7 +1068,7 @@ e8a5fa08711b02c1	apps/web/src/components/pullRequest/pullRequestList.logic.test.
 5189263433e46138	apps/web/src/components/pullRequest/pullRequestList.logic.test.ts	525	gap_confirmed		无跨主机作者列表。
 69ad43e57e9d64f1	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	44	gap_confirmed	-	原生没有媒体分段中统一尾部脚注编号及回链。
 18c358c9292f0778	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	107	partial_verified	native-pull-request-markdown	原生保留代码围栏中文字，不将其转为链接；无按主机自动识别议题号及提交号。
-e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	gap_confirmed	-	原生显示完整评论 Markdown，没有主机专属的精简评论摘录投影。
+e572aba1f2d84cbf	apps/web/src/components/pullRequest/pullRequestMarkdown.logic.test.ts	117	verified	native-pr-summary-comment-excerpts	原生 PR 摘要逐条折叠显示两条精确纯文字摘录；展开恢复既有原文，Activity 保留完整显示，折叠不会解析或加载富内容。
 68a82ebb3bf9f006	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	168	gap_confirmed	-	没有 ACP 会话历史导入失败后的重试面板。
 88e4d070eae16b83	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	186	gap_confirmed	-	无项目列表到达后才启用相同动作。
 7f5979b7280275ae	apps/web/src/components/settings/AcpSessionManagementSection.browser.test.tsx	218	gap_confirmed	-	无同一项目会话面板的保留及移除后清理。

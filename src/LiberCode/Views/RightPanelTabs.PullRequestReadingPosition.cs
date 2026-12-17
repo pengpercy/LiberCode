@@ -19,11 +19,15 @@ public partial class RightPanelTabs
         if (!scroll.IsEffectivelyVisible || !scroll.IsVisualAncestorOf(origin) ||
             _workspace?.LoadedIssueComment(uri) is not { } comment) return false;
 
-        // Summary and Activity can both be mounted. Never focus the hidden copy
-        // or expand a collapsed section just because its URL was encountered.
+        // Never focus a hidden copy or expand a collapsed section merely
+        // because its URL was encountered. An explicitly clicked local link
+        // may focus the visible comment disclosure without opening a browser.
         var target = scroll.GetVisualDescendants().OfType<MarkdownBody>().FirstOrDefault(body =>
             body.IsEffectivelyVisible && ReferenceEquals(body.DataContext, comment));
-        if (target is null || !target.Focus(NavigationMethod.Tab)) return false;
+        if (target is null)
+            return scroll.GetVisualDescendants().OfType<PullRequestSummaryCommentView>()
+                .Any(row => row.TryFocusCollapsedComment(comment));
+        if (!target.Focus(NavigationMethod.Tab)) return false;
         target.BringIntoView(new Rect(0, 0, target.Bounds.Width, Math.Min(target.Bounds.Height, scroll.Viewport.Height)));
         return true;
     }

@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:LiberCode.Controls" xmlns:integrations="using:LiberCode.Core.Integrations"
+             x:Class="LiberCode.Views.PullRequestSummaryCommentView"
+             x:DataType="integrations:PullRequestCommentItem">
+    <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+        <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Author}" FontSize="12" FontWeight="SemiBold" />
+            <Button x:Name="PrSummaryCommentDisclosure" Classes="ghost" HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Left" Padding="0,3" Click="ToggleComment">
+                <Button.ContentTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                </Button.ContentTemplate>
+            </Button>
+            <ContentControl x:Name="ExpandedComment">
+                <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="integrations:PullRequestCommentItem">
+                        <local:MarkdownBody Focusable="True" IsTabStop="False" OpenChatLinksExternally="True"
+                                            SourceText="{Binding Body}" />
+                    </DataTemplate>
+                </ContentControl.ContentTemplate>
+            </ContentControl>
+        </StackPanel>
+    </Border>
+</UserControl>

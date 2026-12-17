@@ -2248,6 +2248,11 @@ if (only == "native-pr-review-body-draft")
     ChatControlChecks.NativePrReviewBodyDraft();
     return 0;
 }
+if (only == "native-pr-summary-comment-excerpts")
+{
+    ChatControlChecks.NativePrSummaryCommentExcerpts(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
 if (only == "native-pull-request-markdown")
 {
     ChatControlChecks.T3NativePullRequestMarkdown();

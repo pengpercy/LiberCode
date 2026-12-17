@@ -423,7 +423,7 @@ public sealed partial class MainWindowViewModel
     private bool _isPrCommentsExpanded = true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PrCommentsSortLabel), nameof(VisiblePrComments))]
+    [NotifyPropertyChangedFor(nameof(PrCommentsSortLabel), nameof(VisiblePrComments), nameof(VisiblePrActivityComments))]
     private bool _isPrCommentsNewestFirst = true;
 
     public bool IsPullRequestDetailVisible => SelectedPullRequest is not null;
@@ -436,10 +436,15 @@ public sealed partial class MainWindowViewModel
         ? []
         : IsPrCommentsNewestFirst ? SelectedPullRequest.CommentsNewestFirst : SelectedPullRequest.CommentsOldestFirst;
 
+    // Do not mount a hidden copy of a collapsed Summary comment in Activity.
+    public IReadOnlyList<PullRequestCommentItem> VisiblePrActivityComments =>
+        IsPrActivitySubTab ? VisiblePrComments : [];
+
     partial void OnActivePullRequestSubTabChanged(string value)
     {
         OnPropertyChanged(nameof(IsPrSummarySubTab));
         OnPropertyChanged(nameof(IsPrActivitySubTab));
+        OnPropertyChanged(nameof(VisiblePrActivityComments));
         OnPropertyChanged(nameof(IsPrCodeSubTab));
     }
 
@@ -448,6 +453,7 @@ public sealed partial class MainWindowViewModel
         RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
+        OnPropertyChanged(nameof(VisiblePrActivityComments));
         RefreshInspectorTabs();
     }
 
