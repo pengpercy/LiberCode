@@ -296,6 +296,15 @@ public sealed partial class MainWindowViewModel
         OpenActionTerminal(project, action, route.Checkout, route.ThreadId);
     }
 
+    // Query only: checking app shortcut priority must never start a project action.
+    internal bool HasConfiguredProjectShortcut(KeyEventArgs args)
+    {
+        if (CurrentProject is not { IsArchived: false } project) return false;
+        var chord = SettingsViewModel.ProjectChord(args.Key, args.KeyModifiers);
+        return Settings.ActionsFor(project).Any(action => action?.Shortcut is { } shortcut &&
+            SettingsViewModel.ReadProjectChord(shortcut) == chord);
+    }
+
     internal bool TryRunProjectShortcut(KeyEventArgs args, bool terminalFocused, bool composingText)
     {
         if (CurrentProject is not { IsArchived: false } project || IsOverlayOpen || IsModelPickerOpen || terminalFocused || composingText)

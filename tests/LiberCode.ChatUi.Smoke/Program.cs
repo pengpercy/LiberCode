@@ -1854,6 +1854,11 @@ if (only == "native-typography")
     ChatControlChecks.NativeTypography();
     return 0;
 }
+if (only == "native-composer-usage-shortcut")
+{
+    ChatControlChecks.NativeComposerUsageShortcut();
+    return 0;
+}
 if (only == "native-interface-font-choices")
 {
     ChatControlChecks.NativeInterfaceFontChoices();
@@ -1867,6 +1872,11 @@ if (only == "native-interface-font")
 if (only == "native-sidebar-navigation-preferences")
 {
     ChatControlChecks.NativeSidebarNavigationPreferences();
+    return 0;
+}
+if (only == "native-usage-shortcut-settings")
+{
+    ChatControlChecks.NativeUsageShortcutSettings();
     return 0;
 }
 if (only is "native-editor-theme-import-paste" or "native-editor-theme-import-file")

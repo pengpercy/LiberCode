@@ -1949,6 +1949,8 @@ Muse 未确认本轮消息，未自动重发。	Muse did not confirm this turn. 
 本机预览已超时。	The local preview timed out.
 无法读取此本机预览。	Could not load this local preview.
 命令面板	Command Palette
+在输入框打开用量	Open Usage from the composer
+仅在主输入框聚焦且该组合未被其他快捷键使用时打开用量。	Opens Usage only when the main composer has focus and the shortcut is unassigned.
 搜索命令…	Search commands…
 搜索命令	Search commands
 使用方向键浏览，Enter 执行，Esc 关闭。	Use arrow keys to navigate, Enter to run, and Escape to close.
