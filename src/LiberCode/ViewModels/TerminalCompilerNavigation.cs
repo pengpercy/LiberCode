@@ -21,6 +21,23 @@ public sealed partial class MainWindowViewModel
         Terminals.Contains(tab) && (ReferenceEquals(ActiveTerminal, tab) || ReferenceEquals(SecondaryTerminal, tab))
             ? project : null;
 
+    internal static async Task<(TerminalCompilerLink Link, string Path)?> ResolveTerminalCompilerFileAsync(
+        TerminalCompilerLink link, string checkout, Func<bool> stillOwns, CancellationToken token, bool verifyOffDispatcher = false)
+    {
+        string[] roots = [checkout];
+        for (TerminalCompilerLink? candidate = link; candidate is not null && stillOwns(); candidate = candidate.Fallback)
+        {
+            if (WorkspaceFilePreviewRoute.Resolve(candidate.Path, checkout, roots) is not
+                { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved }) return null;
+            // The verifier supplies a filesystem identity, not a path to navigate.
+            var identity = verifyOffDispatcher
+                ? await Task.Run(() => WorkspaceFilePreviewRoute.VerifyRegularFileAsync(resolved, checkout, roots, token), token)
+                : await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(resolved, checkout, roots, token);
+            if (identity is not null && stillOwns()) return (candidate, resolved);
+        }
+        return null;
+    }
+
     internal async Task OpenTerminalCompilerLocationAsync(TerminalTab terminal, TerminalCompilerLink link, Func<bool> canvasStillOwnsTab)
     {
         if (IsStaticPreview || terminal is not { InteractiveRoute: { ThreadId.Length: > 0, Host: null } owner,
@@ -41,14 +58,11 @@ public sealed partial class MainWindowViewModel
         if (!OwnerRemains()) return;
         try
         {
-            var route = WorkspaceFilePreviewRoute.Resolve(link.Path, owner.Checkout, [owner.Checkout]);
-            if (route is not { Kind: WorkspaceFilePreviewKind.File, Path: { } resolved }) return;
-            // The verifier supplies a filesystem identity, not a path to navigate.
-            var identity = await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(
-                resolved, owner.Checkout, [owner.Checkout], _hostLifetime.Token);
-            if (identity is null || navigation != _inspectorOpenFileRequest || !OwnerRemains()) return;
-            await OpenFileInRightPanelCoreAsync(new InlineFileReference(Path.GetFileName(resolved), resolved,
-                link.Line?.ToString(CultureInfo.InvariantCulture), "", "", link.Column), OwnerRemains);
+            bool CanResolve() => navigation == _inspectorOpenFileRequest && OwnerRemains();
+            var result = await ResolveTerminalCompilerFileAsync(link, owner.Checkout, CanResolve, _hostLifetime.Token);
+            if (result is not { } target || !CanResolve()) return;
+            await OpenFileInRightPanelCoreAsync(new InlineFileReference(Path.GetFileName(target.Path), target.Path,
+                target.Link.Line?.ToString(CultureInfo.InvariantCulture), "", "", target.Link.Column), OwnerRemains);
         }
         catch (OperationCanceledException) when (_hostLifetime.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Data.Common.DbException)

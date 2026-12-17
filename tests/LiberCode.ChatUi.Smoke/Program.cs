@@ -1273,6 +1273,11 @@ if (only == "native-terminal-printed-web-link")
     ChatControlChecks.NativeTerminalPrintedWebLink();
     return 0;
 }
+if (only == "native-terminal-grep-fallback")
+{
+    ChatControlChecks.TerminalCompilerLocation(checkGrepFallback: true);
+    return 0;
+}
 if (only == "native-terminal-location-hover")
 {
     ChatControlChecks.NativeTerminalLocationHover();
