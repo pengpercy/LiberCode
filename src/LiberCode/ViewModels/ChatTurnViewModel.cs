@@ -182,8 +182,9 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     private void ToggleOutput() => IsOutputExpanded = !IsOutputExpanded;
 }
 
-public sealed record TimelineNotice(TurnNotice Notice)
+public sealed record TimelineNotice(TurnNotice Notice, int? DurableOrdinal = null)
 {
+    public bool CanDismissFailure => Notice.Kind == TurnNoticeKind.Failed && DurableOrdinal is not null;
     public string Label => UiText.T(Notice.Kind switch
     {
         TurnNoticeKind.ContextCompaction => "上下文已压缩",
@@ -239,7 +240,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
     private IReadOnlyList<TimelineNotice> BaseTimelineNotices => ResumeRefusalDetail is { } refusal
         ? [new TimelineNotice(new(TurnNoticeKind.Failed, refusal))]
         : IsOversizedProviderRequest ? [new TimelineNotice(new(TurnNoticeKind.Failed, ProviderSizeGuidance))]
-        : Record.Notices?.Where(ShowLegacyNotice).Select(notice => new TimelineNotice(notice)).ToArray() ?? [];
+        : Record.Notices?.Select((notice, ordinal) => new TimelineNotice(notice, ordinal))
+            .Where(item => ShowLegacyNotice(item.Notice)).ToArray() ?? [];
     public IReadOnlyList<TimelineNotice> TimelineNotices => UnreadClaudeGuide is { Length: > 0 } guide
         ? [.. BaseTimelineNotices, new TimelineNotice(new(TurnNoticeKind.ClaudeUnreadGuide, guide))]
         : BaseTimelineNotices;

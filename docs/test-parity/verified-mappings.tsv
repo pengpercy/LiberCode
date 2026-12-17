@@ -695,7 +695,7 @@ ff7bbbb19c9c2a2e	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.ts
 08ba845080650c15	apps/web/src/components/chat/ThreadDetailsPrRow.browser.test.tsx	277	gap_confirmed	-	原生 PR 行无已关联克隆优先合并。
 bbc08d64543cccf0	apps/web/src/components/chat/ThreadDetailsUsage.logic.test.ts	115	gap_confirmed	-	原生只呈现选中的单一提供方实例，没有 Hub 跨提供方账户按模型聚合。
 59f4112cfb609a32	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	12	partial_verified	T3TurnErrorNoticeTextTests; native-turn-error-notices	原生有限的 JSON 详情可显示嵌套消息并保留原有空白；不是通用浏览器通知渲染。
-3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	partial_verified	native-turn-error-notices	相同错误随两个本机回合分别显示，未实现网页关闭后以新会话键重新显示。
+3587398596f587df	apps/web/src/components/chat/ThreadErrorBanner.test.tsx	22	verified	native-dismiss-turn-failure-notice	真实桌面会话关闭已结束回合的持久失败提示；切换会话后仍隐藏旧提示，新回合出现相同错误时仍显示，两次关闭都不改历史。
 8049d177305c206a	apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx	135	gap_confirmed	-	原生没有回合合并重试成功后清除先前错误并返回源会话的同一路径。
 b61dcabd5f5c2fff	apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx	181	partial_verified	AgentOrchestration.cs	原生可把已有本机子会话放进侧栏或主栏，没有修饰点击和未加载会话的回退。
 289f4541af0e36e0	apps/web/src/components/chat/ThreadRelationshipsControl.remote-parent.browser.test.tsx	87	gap_confirmed	-	原生只显示已加载父会话入口，未实现网页未加载的远程父会话打开路径。

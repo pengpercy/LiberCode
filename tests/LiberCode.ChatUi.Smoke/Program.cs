@@ -2038,6 +2038,11 @@ if (only == "native-sidebar-remount")
     ChatControlChecks.T3NativeSidebarRemount();
     return 0;
 }
+if (only == "native-dismiss-turn-failure-notice")
+{
+    ChatControlChecks.NativeDismissTurnFailureNotice(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
 if (only == "native-turn-error-notices")
 {
     ChatControlChecks.T3FailedTurnNoticeText();

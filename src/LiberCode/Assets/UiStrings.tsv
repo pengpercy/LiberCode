@@ -2493,3 +2493,4 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 导入配色后可单独应用到工作区画布。	Apply an imported palette to the workspace canvas.
 应用主题	Apply Theme
 恢复内置主题	Restore Built-in Theme
+关闭失败提示	Dismiss failure notice
