@@ -63,15 +63,16 @@ public partial class WorkspaceFlyout
     {
         if (_managedFolderCreation is not null || _pickingFolder ||
             Workspace is not { IsAddProjectOpen: true } workspace || !ProjectManagedFolder.IsEffectivelyVisible ||
-            !TryReadManagedFolder(out var database, out var slug))
+            !TryReadManagedFolder(out var database, out var slug) ||
+            workspace.CaptureManagedFolderAdmission(database) is not { IsOpen: true } admission)
             return;
 
         var session = _projectSession;
-        using var operation = new CancellationTokenSource();
+        using var operation = CancellationTokenSource.CreateLinkedTokenSource(admission.Shutdown);
         _managedFolderCreation = operation;
         ManagedFolderNameInput.IsEnabled = CreateManagedFolderButton.IsEnabled = false;
         ManagedFolderFeedback.Text = "";
-        bool IsCurrent() => !operation.IsCancellationRequested && ReferenceEquals(Workspace, workspace) &&
+        bool IsCurrent() => admission.IsOpen && !operation.IsCancellationRequested && ReferenceEquals(Workspace, workspace) &&
             workspace.IsAddProjectOpen && session == _projectSession && ProjectManagedFolder.IsEffectivelyVisible &&
             workspace.ManagedLocalProjectDatabasePath == database;
         try
@@ -79,7 +80,7 @@ public partial class WorkspaceFlyout
             using var created = await Task.Run(() =>
             {
                 operation.Token.ThrowIfCancellationRequested();
-                return LinuxManagedProjectFolder.TryCreate(database, slug);
+                return admission.IsOpen ? LinuxManagedProjectFolder.TryCreate(admission.Database, slug) : null;
             }, operation.Token);
             if (!IsCurrent()) return;
             if (created is null || !created.StillCurrent())
@@ -90,6 +91,7 @@ public partial class WorkspaceFlyout
 
             // This is only a proposed path. Registration still requires the
             // ordinary explicit Add action and performs all its own checks.
+            if (!IsCurrent()) return;
             _managedFolderCreation = null;
             OpenFolderBrowser(this, args);
             SetProjectPath(created.Path);

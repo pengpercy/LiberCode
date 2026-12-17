@@ -54,6 +54,11 @@ if (only == "native-citation-comment-unmount")
     ChatControlChecks.NativeCitationCommentUnmount();
     return 0;
 }
+if (only == "native-managed-project-folder-after-shutdown")
+{
+    ChatControlChecks.NativeManagedProjectFolderAfterShutdown();
+    return 0;
+}
 if (only == "native-create-managed-project-folder")
 {
     ChatControlChecks.NativeCreateManagedProjectFolder();
