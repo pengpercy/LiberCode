@@ -124,7 +124,9 @@ internal static partial class ChatControlChecks
                     button.IsEffectivelyVisible && button.Name == "QueuedEditRemoveAttachment" &&
                     button.Parent is Grid row && row.Children.OfType<TextBlock>().Any(label => label.Text == name));
                 Button Action(System.Windows.Input.ICommand command) => composer.GetVisualDescendants().OfType<Button>()
-                    .Single(button => button.IsEffectivelyVisible && ReferenceEquals(button.Command, command));
+                    .Single(button => button.IsEffectivelyVisible &&
+                                (ReferenceEquals(command, vm.SaveQueuedPromptEditCommand)
+                                    ? button.Name == "QueuedEditSaveButton" : ReferenceEquals(button.Command, command)));
                 static byte[] FileBytes(SqliteOrchestrationEngine owner, ComposerQueueAttachment file) =>
                     System.IO.File.ReadAllBytes(owner.QueuedFiles.PathFor(file));
             }

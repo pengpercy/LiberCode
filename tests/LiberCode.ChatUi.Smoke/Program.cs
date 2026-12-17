@@ -779,6 +779,12 @@ if (only == "native-queued-edit-return")
     ChatControlChecks.NativeQueuedEditReturn();
     return 0;
 }
+
+if (only == "native-queued-edit-save-focus")
+{
+    ChatControlChecks.NativeQueuedEditSaveFocus();
+    return 0;
+}
 if (only == "native-queued-edit-provider-route")
 {
     ChatControlChecks.NativeQueuedEditProviderRoute();
@@ -2239,6 +2245,11 @@ if (only is null or "native-queued-attachment-removal")
 {
     ChatControlChecks.NativeQueuedAttachmentRemoval();
     if (only is not null) return 0;
+}
+if (only == "native-queued-edit-regressions")
+{
+    ChatControlChecks.T3NativeQueuedComposerEdit();
+    return 0;
 }
 if (only == "native-queued-edit-metadata")
 {

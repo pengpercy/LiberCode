@@ -114,41 +114,44 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void SaveQueuedPromptEdit()
+    private void SaveQueuedPromptEdit() => TrySaveQueuedPromptEdit();
+
+    internal bool TrySaveQueuedPromptEdit()
     {
-        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit || IsSavingCurrentComposerQueue) return;
+        if (!IsEditingQueuedPrompt || _queueEdit is not { } edit ||
+            edit.Visit != _composerDraftVisit || IsSavingCurrentComposerQueue) return false;
         var index = QueuedPrompts.IndexOf(edit.Prompt);
         if (index < 0)
         {
             EndExpiredQueuedPromptEdit(edit);
-            return;
+            return false;
         }
         var text = ComposerSlashCommands.TextForSubmission(QueuedEditText);
         if (ComposerSlashCommands.TryParseLeading(text.TrimStart(), out var invocation) &&
             invocation.Name.Equals("feedback", StringComparison.OrdinalIgnoreCase))
         {
             AttachmentFeedback = UiText.T("此命令不可用，草稿已保留。");
-            return;
+            return false;
         }
         if (ComposerTriggerDetection.TryParseSideChat(text, out _))
         {
             AttachmentFeedback = UiText.T("请从主输入框发起侧聊，排队消息未更改。");
-            return;
+            return false;
         }
         var removed = _queuedEditRemovedAttachments.ToArray();
         var attachments = edit.Prompt.Submission.Attachments;
-        if (removed.Length != 0 && !CanRemoveQueuedEditAttachments(edit.Prompt)) return;
+        if (removed.Length != 0 && !CanRemoveQueuedEditAttachments(edit.Prompt)) return false;
         if (string.IsNullOrWhiteSpace(text) && attachments.Count == removed.Length ||
             !ComposerSubmissionValidator.ValidateProviderTurn(text, edit.Prompt.Submission.ReplyTo).CanDispatch)
         {
             AttachmentFeedback = UiText.T("请检查排队消息内容或长度，编辑尚未保存。");
-            return;
+            return false;
         }
         var target = QueuedEditSelection;
         if (target is not null && !ReadQueuedEditRouteChoices(edit.ThreadId).Any(choice => choice.Selection == target))
         {
             AttachmentFeedback = UiText.T("所选提供方、模型或选项已不可用，未保存编辑。");
-            return;
+            return false;
         }
         var original = ToStoredPrompt(edit.ThreadId, edit.Prompt);
         if (original.ReplyTurnId is null && edit.Prompt.SavedQueueReplyKey is { } saved)
@@ -157,7 +160,7 @@ public sealed partial class MainWindowViewModel
             !SaveComposerQueueChange(() => store.TryEditComposerPrompt(original, text, target, removed)))
         {
             AttachmentFeedback = UiText.T("排队消息已变更，未保存编辑。");
-            return;
+            return false;
         }
         var reviewCommand = StoredComposerPrompt.RequiresCommandReview(text);
         QueuedPrompts[index] = edit.Prompt with
@@ -175,6 +178,7 @@ public sealed partial class MainWindowViewModel
         CancelQueuedPromptEdit();
         AttachmentFeedback = "";
         NotifyQueue();
+        return true;
     }
 
     internal bool TryStashQueuedPromptEdit()

@@ -847,7 +847,7 @@ a8b1e9d580194d8d	apps/web/src/components/chat/useComposerStash.browser.test.tsx	
 ccbaeeed2e720bd6	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	458	verified	NativeNewThreadExecutionEnvironmentDefault	高级新建会话手动选择已登记设备的目标项目，采用该项目的默认独立工作树，不复制来源路径或草稿，选择不发起 SSH；Linux Avalonia Headless 双主题。
 213f8da5ac0245a1	apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx	477	partial_verified	T3NativeDraftRouteMetadataTests	已显式工作区与未指定能区分，未切换机器。
 5f6e89765283dc23	apps/web/src/components/chat/useFocusComposerOnThreadOpen.browser.test.tsx	30	partial_verified	native-sidebar-double-click-rename; native-sidebar-multi-click	Linux 原生侧栏回归覆盖双击普通未选中的会话：首击切换成功后，第二击在该行开启标题编辑，焦点在后续渲染帧仍留在标题；跨行计数不触发重命名。不涵盖网页合成焦点钩子及浏览器帧调度。
-9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	partial_verified	composer; queued editor source	原生保存并关闭当前编辑，未建立网页保存后光标重置或焦点。
+9c2c557f23a37e0d	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	263	verified	native-queued-edit-save-focus	在真实队列编辑器保存同一条本机持久记录，焦点回到主输入框并折叠光标到文末；既有主草稿不变，无效保存不抢焦点也不发送。
 6d1ee66a6988b571	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	318	verified	composer	真实原生排队稿编辑保留代码缩进，保存不发送也不影响主草稿。
 2b4af3ffaca52bcf	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	330	partial_verified	composer; queued editor source	原生附件稿保持空白和快照，非 T3 bootstrap 流。
 7a6d00e9dcddb7ce	apps/web/src/components/chat/useQueuedRunEdit.browser.test.tsx	385	partial_verified	composer; queued editor source	原生原地保存不发送，但未覆盖三类交替 steer/save 时序。

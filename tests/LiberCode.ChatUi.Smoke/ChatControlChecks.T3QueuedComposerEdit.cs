@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     // T3 15a3ce8 useQueuedRunEdit.browser.test.tsx:318.
-    private static void T3NativeQueuedComposerEdit()
+    internal static void T3NativeQueuedComposerEdit()
     {
         const string fragment = "    if ready:\n        print(\"go\")";
         var engine = new InMemoryOrchestrationEngine();
@@ -61,7 +61,9 @@ internal static partial class ChatControlChecks
         T3QueuedComposerEditStash();
 
         Button Action(System.Windows.Input.ICommand command) => composer.GetVisualDescendants().OfType<Button>()
-            .Single(button => button.IsEffectivelyVisible && ReferenceEquals(button.Command, command));
+            .Single(button => button.IsEffectivelyVisible &&
+                    (ReferenceEquals(command, vm.SaveQueuedPromptEditCommand)
+                        ? button.Name == "QueuedEditSaveButton" : ReferenceEquals(button.Command, command)));
     }
     // T3 15a3ce8 useComposerStash.browser.test.tsx:77.
     private static void T3QueuedComposerEditStash()

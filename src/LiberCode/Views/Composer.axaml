@@ -292,8 +292,8 @@
                     </DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                    <Button Classes="soft" Content="{local:UiString '保存编辑'}"
-                            Command="{Binding SaveQueuedPromptEditCommand}" />
+                    <Button x:Name="QueuedEditSaveButton" Classes="soft" Content="{local:UiString '保存编辑'}"
+                            Click="SaveQueuedEdit" />
                 </StackPanel>
             </StackPanel>
             <Panel IsVisible="{Binding !IsActiveThreadRunning}">

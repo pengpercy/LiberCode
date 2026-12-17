@@ -121,6 +121,45 @@ public partial class Composer
         FocusEditor();
     }
 
+    private void SaveQueuedEdit(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true } button ||
+            !ReferenceEquals(args.Source, button) || !QueueEditPanel.IsVisualAncestorOf(button) ||
+            DataContext is not MainWindowViewModel { IsEditingQueuedPrompt: true, ActiveThread: { } thread } workspace ||
+            TopLevel.GetTopLevel(button) is not Window window ||
+            !ReferenceEquals(window, TopLevel.GetTopLevel(this)))
+            return;
+
+        var visit = workspace.ComposerDraftVisit;
+        var mainDraft = workspace.ComposerText;
+        var selection = (MessageInput.CaretIndex, MessageInput.SelectionStart, MessageInput.SelectionEnd);
+        args.Handled = true;
+        if (!workspace.TrySaveQueuedPromptEdit()) return;
+
+        // Saving hides the old editor and can detach its button. Wait for the
+        // binding update, but never reclaim focus from a new view or user action.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(DataContext, workspace) || !ReferenceEquals(TopLevel.GetTopLevel(this), window) ||
+                !window.IsActive || workspace.ActiveThread?.ThreadId != thread.ThreadId ||
+                workspace.ComposerDraftVisit != visit || workspace.IsEditingQueuedPrompt ||
+                workspace.IsOverlayOpen || workspace.IsModelPickerOpen || workspace.IsComposerMenuOpen ||
+                !workspace.CanWriteMainConversation || !MessageInput.IsEffectivelyVisible ||
+                !MessageInput.IsEffectivelyEnabled || workspace.ComposerText != mainDraft ||
+                (MessageInput.Text ?? "") != mainDraft || ImeOwnsEditorKey(Key.None))
+                return;
+            var focused = window.FocusManager?.GetFocusedElement();
+            if (focused is not null && !ReferenceEquals(focused, button) && !ReferenceEquals(focused, window) &&
+                !ReferenceEquals(focused, MessageInput) &&
+                (focused is not Avalonia.Visual visual || !QueueEditPanel.IsVisualAncestorOf(visual)))
+                return;
+            if (ReferenceEquals(focused, MessageInput) &&
+                selection != (MessageInput.CaretIndex, MessageInput.SelectionStart, MessageInput.SelectionEnd))
+                return;
+            FocusEditorAtEnd();
+        }, DispatcherPriority.Loaded);
+    }
+
     private async void EditQueueItem(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: QueuedPrompt prompt } ||
