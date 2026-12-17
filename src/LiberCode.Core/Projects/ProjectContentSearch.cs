@@ -157,6 +157,44 @@ public static class ProjectContentSearch
         catch (Exception error) when (IsUnavailable(error)) { return null; }
     }
 
+    internal static async Task<(string Identity, byte[] Bytes)?> ReadDocxRevisionAsync(string root, string path,
+        string? expectedIdentity, CancellationToken token)
+    {
+        const int maxIdentityBytes = 255;
+        if (!IsSupported || SafeRoot(root) is not { } fullRoot ||
+            expectedIdentity is { Length: > maxIdentityBytes }) return null;
+        try
+        {
+            var relative = Path.GetRelativePath(fullRoot, path);
+            if (!SafeRelative(relative)) return null;
+            using var helper = expectedIdentity is null ? Start("--read-docx", fullRoot, relative) :
+                Start("--read-docx", fullRoot, relative, expectedIdentity);
+            try
+            {
+                var output = helper.StandardOutput.BaseStream;
+                var header = new byte[8];
+                await output.ReadExactlyAsync(header, token).ConfigureAwait(false);
+                var identityLength = BinaryPrimitives.ReadUInt32LittleEndian(header);
+                var bodyLength = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(4));
+                if (identityLength is 0 or > maxIdentityBytes ||
+                    bodyLength is 0 or > DocxDocumentPreview.MaximumArchiveBytes) return null;
+                var encoded = new byte[(int)identityLength];
+                await output.ReadExactlyAsync(encoded, token).ConfigureAwait(false);
+                var identity = Encoding.ASCII.GetString(encoded);
+                if (identity.Any(ch => ch is not (>= '0' and <= '9' or ':' or '/' or '-')) ||
+                    (expectedIdentity is not null && !string.Equals(identity, expectedIdentity, StringComparison.Ordinal)))
+                    return null;
+                var bytes = new byte[(int)bodyLength];
+                await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                if (await output.ReadAsync(header.AsMemory(0, 1), token).ConfigureAwait(false) != 0) return null;
+                await helper.WaitForExitAsync(token).ConfigureAwait(false);
+                return helper.ExitCode == 0 ? (identity, bytes) : null;
+            }
+            finally { Stop(helper); }
+        }
+        catch (Exception error) when (IsUnavailable(error)) { return null; }
+    }
+
     private static string? SafeRoot(string root)
     {
         try

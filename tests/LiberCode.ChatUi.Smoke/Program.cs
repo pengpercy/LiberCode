@@ -2750,6 +2750,11 @@ if (only == "inspector-text-autosave")
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
     return 0;
 }
+if (only == "native-docx-external-revision")
+{
+    ChatControlChecks.NativeDocxExternalRevision();
+    return 0;
+}
 if (only == "native-docx-files-preview")
 {
     ChatControlChecks.NativeDocxFilesPreview();

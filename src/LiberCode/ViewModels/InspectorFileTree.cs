@@ -165,6 +165,7 @@ public sealed partial class MainWindowViewModel
     {
         if (value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
+        RefreshInspectorDocxWatch();
         RefreshWorkspaceTextCreationScope();
     }
 

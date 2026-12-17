@@ -141,7 +141,138 @@ internal static partial class ChatControlChecks
         }
     }
 
-    private static void CreateDocxFixture(string target, int variant)
+    internal static void NativeDocxExternalRevision()
+    {
+        // Frozen FilePreviewPanel.browser.test.tsx:712, 277bbcc4daeb419e.
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const string name = "report.docx", siblingName = "00-sibling.txt", draft = "Unrelated composer draft";
+        const string first = "Report revision A", second = "Report revision B", third = "Report revision C", fourth = "Report revision D";
+        using var fixture = new TempInspectorFindDirectory();
+        var checkout = fixture.Root.CreateSubdirectory("checkout");
+        var path = Path.Combine(checkout.FullName, name);
+        var sibling = Path.Combine(checkout.FullName, siblingName);
+        var bytes2 = Path.Combine(fixture.Root.FullName, "revision-2.docx");
+        var replacement = Path.Combine(checkout.FullName, "report.replacement.tmp");
+        var bytes4 = Path.Combine(fixture.Root.FullName, "revision-4.docx");
+        CreateDocxFixture(path, 0, first, CompressionLevel.NoCompression, 256 * 1024);
+        CreateDocxFixture(bytes2, 0, second, CompressionLevel.NoCompression, 256 * 1024);
+        CreateDocxFixture(replacement, 0, third, CompressionLevel.NoCompression, 256 * 1024);
+        CreateDocxFixture(bytes4, 0, fourth, CompressionLevel.NoCompression, 256 * 1024);
+        File.WriteAllText(sibling, "initial sibling\n");
+        var revisions = new[] { path, bytes2, replacement, bytes4 }.Select(File.ReadAllBytes).ToArray();
+        Require(revisions.All(bytes => bytes.Length == revisions[0].Length &&
+            bytes.Length is > 64 * 1024 and < 16 * 1024 * 1024) &&
+            Enumerable.Range(1, revisions.Length - 1).All(i => !revisions[i - 1].AsSpan().SequenceEqual(revisions[i])),
+            "four distinct same-size ordinary Word packages above the search-reader limit");
+        using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.Root.FullName, "fixture.db"));
+        const string project = "native-docx-external-revision";
+        store.WriteSetting("providers.enableUpdateChecks", "false");
+        store.WriteSetting("providers.configured", "[]");
+        store.WriteSetting("project.location:" + project, checkout.FullName);
+        var thread = store.CreateThread(project, "Fixture", "Owned document revision", Selection);
+        store.WriteComposerDraft(thread.ThreadId, draft);
+        var vm = new MainWindowViewModel(store) { ActiveThread = thread, IsRightPanelOpen = true, IsTerminalOpen = false };
+        typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+        var panel = new RightPanelTabs { DataContext = vm };
+        var window = new Window { Width = 900, Height = 750, Content = panel, DataContext = vm };
+        window.Show();
+        window.Activate();
+        try
+        {
+            vm.SelectInspectorTabCommand.Execute("Files");
+            var preview = panel.FindControl<InspectorStyledTextBlock>("InspectorStyledPreview")!;
+            var title = panel.FindControl<TextBlock>("InspectorFileTitle")!;
+            Open(name);
+            WaitFor(() => Mounted(first), "W1069 preflight: actual native DOCX Files renders the first ordinary revision.");
+            var original = preview.Document;
+            var originalRun = preview.Inlines!.OfType<Run>().Single(run => run.Text == first);
+            File.WriteAllText(sibling, "unrelated file changed\n");
+            Pump(850);
+            Require(Mounted(first) && ReferenceEquals(preview.Document, original) &&
+                preview.Inlines!.OfType<Run>().Any(run => ReferenceEquals(run, originalRun)),
+                "an unrelated real sibling write does not remount a Word document");
+            Console.WriteLine("Native document revision preflight: first owned DOCX renders, unrelated sibling write leaves it mounted.");
+            OverwriteExisting(revisions[1]);
+            WaitForRevision(() => Mounted(second), "W1069 red: the same open native DOCX must render the newly written revision without another click or reload.");
+            Require(!Mounted(first) && !ReferenceEquals(preview.Document, original) &&
+                ReferenceEquals(panel.FindControl<InspectorStyledTextBlock>("InspectorStyledPreview"), preview) &&
+                vm.ActiveInspectorFile?.FullPath == path && title.Text == name && !vm.IsInspectorTextEditing && !vm.CanEditInspectorText &&
+                File.ReadAllBytes(path).AsSpan().SequenceEqual(revisions[1]),
+                "the refreshed preview keeps the same path and view, and writes no bytes");
+            var overwrittenRevision = preview.Document;
+            File.Move(replacement, path, overwrite: true);
+            WaitForRevision(() => Mounted(third), "W1069 atomic red: a same-directory atomic DOCX replacement must refresh the mounted preview without another click or reload.");
+            Require(!Mounted(second) && !ReferenceEquals(preview.Document, overwrittenRevision) &&
+                ReferenceEquals(panel.FindControl<InspectorStyledTextBlock>("InspectorStyledPreview"), preview) &&
+                vm.ActiveInspectorFile?.FullPath == path && title.Text == name && !vm.IsInspectorTextEditing && !vm.CanEditInspectorText &&
+                !File.Exists(replacement) && File.ReadAllBytes(path).AsSpan().SequenceEqual(revisions[2]),
+                "the atomic replacement refresh retains the view and literal path without modifying the replacement");
+            var visibleRevision = preview.Document;
+            var fileReference = vm.ActiveInspectorFile;
+            Back();
+            OverwriteExisting(revisions[3]);
+            Pump(2300);
+            Require(!preview.IsEffectivelyVisible && ReferenceEquals(preview.Document, visibleRevision),
+                "a hidden Files tree does not publish updated document text");
+            Open(name);
+            Require(ReferenceEquals(vm.ActiveInspectorFile, fileReference),
+                "the actual click reopened the same file reference without a fresh selection fallback");
+            WaitForRevision(() => Mounted(fourth), "the same file row reopens on the newest securely re-observed revision");
+            Require(File.ReadAllBytes(path).AsSpan().SequenceEqual(revisions[3]), "resumed read-only preview does not mutate the document");
+            Back();
+            Open(siblingName);
+            WaitFor(() => panel.GetVisualDescendants().OfType<FindTextBlock>().Any(line => line.IsEffectivelyVisible &&
+                line.Text == "unrelated file changed"), "real sibling source visibly renders");
+            OverwriteExisting(revisions[0]);
+            Pump(2300);
+            Require(vm.ActiveInspectorFile?.FullPath == sibling && title.Text == siblingName && !preview.IsEffectivelyVisible &&
+                vm.ActiveThread?.ThreadId == thread.ThreadId && store.GetThread(thread.ThreadId)!.Turns.Count == 0 &&
+                store.ReadComposerDraft(thread.ThreadId) == draft && store.ReadComposerQueue().Count == 0,
+                "later document writes cannot reactivate a retired source or mutate the current conversation");
+            Console.WriteLine("Native DOCX revision: mounted large in-place and atomic replacement refreshes, unrelated and hidden files stay inert, reopen catches up.");
+
+            static void WaitForRevision(Func<bool> ready, string message)
+            {
+                for (var i = 0; i < 300 && !ready(); i++) Pump(20);
+                Require(ready(), message);
+            }
+            bool Mounted(string text) => preview is { IsEffectivelyVisible: true, Document: not null } &&
+                preview.Bounds.Height > 0 && preview.Inlines!.OfType<Run>().Any(run => run.Text == text) &&
+                vm.ActiveInspectorFile?.FullPath == path;
+            void OverwriteExisting(byte[] newBytes)
+            {
+                using var target = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                target.Write(newBytes);
+                target.SetLength(newBytes.Length);
+                target.Flush(flushToDisk: true);
+            }
+            void Back()
+            {
+                var back = panel.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Command == vm.BackToInspectorFileTreeCommand);
+                Click(window, back);
+                WaitFor(() => !vm.IsFileViewerVisible, "the actual native Files back button leaves Word preview");
+            }
+            void Open(string filename)
+            {
+                Button? Row() => panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("file-tree-row") &&
+                    button.CommandParameter is FileTreeNode node && !node.IsDirectory && node.Name == filename);
+                WaitFor(() => Row() is not null, "actual local Files mounts " + filename);
+                Click(window, Row()!);
+                WaitFor(() => vm.IsFilesTab && vm.IsFileViewerVisible && vm.ActiveInspectorFile?.FullPath == Path.Combine(checkout.FullName, filename) &&
+                    title.IsEffectivelyVisible && title.Text == filename, "physical click selects only the exact expected file");
+            }
+        }
+        finally
+        {
+            window.Close();
+            typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+        }
+    }
+
+    private static void CreateDocxFixture(string target, int variant, string openingParagraph = "ordinary body",
+        CompressionLevel compression = CompressionLevel.Optimal, int fixturePadding = 0)
     {
         const string word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         const string r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -165,7 +296,7 @@ internal static partial class ChatControlChecks
                     Rel("thumb", opc + "/metadata/thumbnail", "docProps/thumbnail.jpeg") : "") + "</Relationships>",
             ["word/_rels/document.xml.rels"] = $"<Relationships xmlns=\"{opc}\">" + Rel("styles", r + "/styles", "styles.xml") +
                 string.Concat(optional.Select(role => Rel(role, r + "/" + role, role + ".xml"))) + "</Relationships>",
-            ["word/document.xml"] = $"<w:document xmlns:w=\"{word}\" xmlns:r=\"{r}\"><w:body>" + Paragraph("ordinary body") +
+            ["word/document.xml"] = $"<w:document xmlns:w=\"{word}\" xmlns:r=\"{r}\"><w:body>" + Paragraph(openingParagraph) +
                 "<w:p><w:pPr><w:pStyle w:val=\"s19\"/></w:pPr><w:r><w:t>styled body</w:t></w:r>" +
                 (ordinary ? "<w:r><w:footnoteReference w:id=\"1\"/><w:footnoteReference w:id=\"1\"/><w:endnoteReference w:id=\"1\"/><w:commentReference w:id=\"1\"/></w:r>" : "") + "</w:p>" +
                 (template ? "<w:tbl><w:tblPr><w:tblStyle w:val=\"Table99\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid><w:tr><w:tc>" +
@@ -200,8 +331,10 @@ internal static partial class ChatControlChecks
         using var zip = ZipFile.Open(target, ZipArchiveMode.Create);
         foreach (var (name, text) in parts)
         {
-            using var output = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
-            output.Write(Encoding.UTF8.GetBytes(text));
+            using var output = zip.CreateEntry(name, compression).Open();
+            output.Write(Encoding.UTF8.GetBytes(name == "word/styles.xml" && fixturePadding > 0
+                ? "<!--" + new string('x', fixturePadding) + "-->" + text
+                : text));
         }
         if (python)
         {

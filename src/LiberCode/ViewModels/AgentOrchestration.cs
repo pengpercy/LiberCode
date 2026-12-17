@@ -101,6 +101,7 @@ public sealed partial class MainWindowViewModel
         CloseThreadFind();
         StopInspectorWriteAccessWatch();
         StopInspectorExternalTextWatch();
+        StopInspectorDocxWatch();
         var hostFailures = BackgroundCancellation.Request(_hostLifetime);
         _providerSetup.CloseCodexSkillsAppServer();
         _providerRouter.Dispose();
