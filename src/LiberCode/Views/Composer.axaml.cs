@@ -59,6 +59,7 @@ public partial class Composer : UserControl
         };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
         MessageInput.CopyingToClipboard += CopyComposerContext;
+        InputCard.AddHandler(PointerPressedEvent, HandleCitationCommentOutsidePress, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(InputCard, true);
         InputCard.AddHandler(DragDrop.DragEnterEvent, DragOverComposer, handledEventsToo: true);
         InputCard.AddHandler(DragDrop.DragOverEvent, DragOverComposer, handledEventsToo: true);
@@ -91,6 +92,25 @@ public partial class Composer : UserControl
         // The existing command rechecks the exact draft visit, quote owner
         // and persisted write guard. This path saves only; it never sends.
         args.Handled = true;
+        var save = owner.SaveCitationCommentCommand;
+        if (save.CanExecute(null)) save.Execute(null);
+    }
+
+    private void HandleCitationCommentOutsidePress(object? sender, PointerPressedEventArgs args)
+    {
+        // A plain press on the composer background dismisses the annotation.
+        // Pointer events on child controls (including Send) remain untouched.
+        if (args.Handled || !ReferenceEquals(sender, InputCard) || !ReferenceEquals(args.Source, InputCard) ||
+            args.Pointer.Type != PointerType.Mouse || args.ClickCount != 1 || args.KeyModifiers != KeyModifiers.None ||
+            args.GetCurrentPoint(InputCard).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed ||
+            DataContext is not MainWindowViewModel { IsCitationCommentOpen: true } owner ||
+            !ReferenceEquals(CitationCommentInput.DataContext, owner) ||
+            !CitationCommentPanel.IsEffectivelyVisible || !CitationCommentInput.IsEffectivelyEnabled ||
+            !CitationCommentInput.IsFocused ||
+            CitationCommentInput.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }))
+            return;
+        // Reuse the exact quote and draft ownership checks of explicit Save.
         var save = owner.SaveCitationCommentCommand;
         if (save.CanExecute(null)) save.Execute(null);
     }

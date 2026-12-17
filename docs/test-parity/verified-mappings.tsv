@@ -702,7 +702,7 @@ b61dcabd5f5c2fff	apps/web/src/components/chat/ThreadRelationshipsControl.browser
 55bfbe935d0c7e45	apps/web/src/components/chat/ThreadServersPanel.browser.test.tsx	62	gap_confirmed	-	原生只展示本地端口和面板预览，没有远程转发后的系统浏览器入口。
 0630294a5a9bfdf9	apps/web/src/components/chat/ThreadVisitWatermark.browser.test.tsx	54	verified	native-background-visit	选中会话在主窗后台完成后保持未读，恢复前台且仍持有该会话才消化本地未读；没有跨设备或服务端同步声明。
 002df79058d9ef7e	apps/web/src/components/chat/VoiceInputSetup.browser.test.tsx	28	gap_confirmed	-	原生无麦克风选择器、保存设备标签及枚举未就绪时的选项。
-9cc7f0b6975613f1	apps/web/src/components/chat/assistantCitationCommentDismissal.test.ts	6	gap_confirmed	-	支持引用跳转，不支持引用评论弹窗及外按保存。
+9cc7f0b6975613f1	apps/web/src/components/chat/assistantCitationCommentDismissal.test.ts	6	verified	native-citation-comment-outside-press	真实原生引用批注中输入 needs a retry 后左键按编辑区外的普通输入卡背景；只在所属草稿持久化一次，不发送，深浅主题覆盖。
 a825e9e31a6cf915	apps/web/src/components/chat/canvasStore.test.ts	27	partial_verified	native-chat-canvas-layout	本机宽时详情并列、窄时隐藏并保留偏好；没有 T3 的最窄宽度登记与自动弹层。
 d9b32e90002525dd	apps/web/src/components/chat/canvasStore.test.ts	41	partial_verified	native-chat-canvas-layout	原生重复测量保持控件及分栏值，只在真实宽度变化切换显示；不是浏览器不可变 store 对象身份。
 925a1b11bd065186	apps/web/src/components/chat/chatCanvasLayout.test.ts	21	gap_confirmed		无浮动浏览器预览播放器坐标语义。

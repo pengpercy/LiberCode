@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCitationCommentUnmount(bool keyboardSave = false)
+    internal static void NativeCitationCommentUnmount(bool keyboardSave = false, bool outsidePress = false)
     {
         // Frozen AssistantCitationChip.browser.test.tsx:169 (3b59df39cc2abe38).
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -117,6 +117,50 @@ internal static partial class ChatControlChecks
             WaitFor(() => editor.Text == pending, "native keyboard enters the exact partial note");
             Require(fresh.ReadComposerDraftState(thread.ThreadId) is { Body: original, ReplyTurnId: null } && field.Text == original &&
                 MutationCount(thread.ThreadId) == 0, "typing partial note does not mutate shared or durable composer");
+
+            if (outsidePress)
+            {
+                const string note = "needs a retry";
+                editor.SelectAll();
+                window.KeyTextInput(note);
+                WaitFor(() => ReferenceEquals(Editor(), editor) && editor.IsFocused && editor.Text == note,
+                    "the exact frozen note is pending in the same original editor");
+
+                var card = composer.FindControl<Border>("InputCard")!;
+                Point? background = null;
+                for (var y = 2.0; y < card.Bounds.Height - 2 && background is null; y += 3)
+                {
+                    foreach (var x in new[] { 2.0, 4.0, card.Bounds.Width - 4, card.Bounds.Width - 2 })
+                    {
+                        var p = card.TranslatePoint(new Point(x, y), window);
+                        if (p is { } hit && ReferenceEquals(window.InputHitTest(hit), card))
+                        {
+                            background = hit;
+                            break;
+                        }
+                    }
+                }
+                Require(background is not null && field.Text == original &&
+                    fresh.ReadComposerDraftState(thread.ThreadId) is { Body: original, ReplyTurnId: null } &&
+                    MutationCount(thread.ThreadId) == 0 && fresh.ReadComposerDraft(other.ThreadId) == peer,
+                    "the mounted inert composer background and owned unsaved citation are both real");
+                var at = background!.Value;
+                Console.WriteLine("W1089 native preflight: same quote, pending needs a retry, zero mutations.");
+                window.MouseMove(at);
+                window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+                var committed = original + "\n\n" + marker + "\n" + note;
+                WaitFor(() => Editor() is null && field.Text == committed &&
+                    fresh.ReadComposerDraftState(thread.ThreadId) is { ReplyTurnId: null } saved && saved.Body == committed,
+                    "W1089 red: outside mouse press commits needs a retry to the owning draft.");
+                Pump(220);
+                Require(vm.ActiveThread?.ThreadId == thread.ThreadId && MutationCount(thread.ThreadId) == 1 &&
+                    MutationCount(other.ThreadId) == 0 && fresh.ReadComposerDraft(other.ThreadId) == peer &&
+                    fresh.GetThread(thread.ThreadId)!.Turns.Count == 16 && fresh.ReadComposerQueue().Count == 0,
+                    "one durable commit with no peer mutation or dispatch");
+                Console.WriteLine("W1089 native outside press: exact note committed once without sending.");
+                return;
+            }
 
             var beforeScroll = scroll.Offset.Y;
             var scrollPoint = scroll.TranslatePoint(new Point(scroll.Bounds.Width / 2, scroll.Bounds.Height / 3), window)
