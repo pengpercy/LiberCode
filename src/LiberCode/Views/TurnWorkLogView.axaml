@@ -115,7 +115,7 @@
                                 <Border CornerRadius="6" Padding="10,6" Background="Transparent"
                                         Margin="14,2,0,2">
                                     <StackPanel Spacing="6">
-                                        <local:FindTextBlock Classes="mono" local:ShellCommandAppearance.Source="{Binding Item.Title}" IsVisible="{Binding HasCommandText}"
+                                        <local:FindTextBlock Classes="mono" local:ShellCommandAppearance.Source="{Binding CommandDisplayText}" IsVisible="{Binding HasCommandText}"
                                                              FontSize="11" TextWrapping="Wrap" />
                                         <local:InlineFileChip File="{Binding File}" IsVisible="{Binding HasFile}" HorizontalAlignment="Left" />
                                         <ItemsControl ItemsSource="{Binding DisplayChangedFiles}" IsVisible="{Binding HasChangedFiles}">

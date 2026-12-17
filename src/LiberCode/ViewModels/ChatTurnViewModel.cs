@@ -32,7 +32,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
             ShowRecordedEdit(null);
             foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(RowCaption), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
-                         nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText),
+                         nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText), nameof(CommandDisplayText),
                          nameof(HasDetailText), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan),
                          nameof(CanAwaitRecordedEdit) })
                 OnPropertyChanged(property);
@@ -127,6 +127,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     public bool IsEdit => Item.Kind == ActivityKind.FileEdit;
     public bool IsToolFailed => Item.Lifecycle == TurnActivityLifecycle.Failed;
     public bool HasCommandText => IsCommand && !string.IsNullOrWhiteSpace(Item.Title);
+    public string CommandDisplayText => ShellCommandDisplay.ForWorkLog(Item.Title);
     public bool HasDetailText => !string.IsNullOrWhiteSpace(Item.Detail);
     public bool HasChangedFiles => IsEdit && DisplayChangedFiles is { Count: > 0 };
     public bool CanExpand => !IsProviderPlan && (HasCommandText || HasDetailText || HasFile || HasChangedFiles || HasCommandOutput || HasCommandExitCode);
