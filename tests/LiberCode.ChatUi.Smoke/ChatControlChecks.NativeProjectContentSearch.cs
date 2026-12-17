@@ -3,8 +3,10 @@ using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -14,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeProjectContentSearch(bool checkRegex = false)
+    internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
         var fixture = Directory.CreateTempSubdirectory("libercode-project-contents-");
@@ -35,6 +37,9 @@ internal static partial class ChatControlChecks
                 Directory.CreateDirectory(Path.GetDirectoryName(calls)!);
                 File.WriteAllText(calls, sourceLine + "\n");
             }
+            if (checkComposition)
+                foreach (var name in new[] { "c.ts", "b.ts", "a.ts" })
+                    File.WriteAllText(Path.Combine(root, name), "計画\n");
             using var database = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "fixture.db"));
             database.WriteSetting("providers.enableUpdateChecks", "false");
             database.WriteSetting("project.location:contents", root);
@@ -61,6 +66,54 @@ internal static partial class ChatControlChecks
                 WaitFor(() => mode.IsChecked == true && Visible<TextBox>("FilesContentSearchField") is not null &&
                     Visible<TextBox>("FileTreeSearchField") is null, "real Contents action opens its own input and hides filename filter");
                 var query = Visible<TextBox>("FilesContentSearchField")!;
+                if (checkComposition)
+                {
+                    // Frozen ProjectContentSearchDialog.composition.browser.test.tsx:54–76.
+                    Enter(query, "計画");
+                    WaitFor(() => query.IsFocused && Snapshot().SequenceEqual(["a.ts:1:0-2", "b.ts:1:0-2", "c.ts:1:0-2"]),
+                        "the native project content input owns focus and exposes the three matching results in frozen order");
+                    var request = typeof(MainWindowViewModel).GetField("_inspectorOpenFileRequest", hidden)!;
+                    int Requests() => (int)request.GetValue(vm)!;
+                    int before = Requests();
+                    bool StillSearching() => vm.ActiveInspectorFile is null && vm.OpenFiles.Count == 0 &&
+                        Requests() == before && query.IsFocused && query.IsEffectivelyVisible && query.Text == "計画";
+                    var presenter = query.GetVisualDescendants().OfType<TextPresenter>().Single();
+                    Require(StillSearching(), "the real search is mounted without any file navigation");
+                    Console.WriteLine("W1076 native preflight: focused 計画 search exposes a.ts, b.ts and c.ts in exact order.");
+                    try
+                    {
+                        presenter.PreeditText = "けいかく";
+                        Press(Key.Down);
+                        Require(StillSearching(), "composing ArrowDown leaves the existing results and does not open a file");
+                        presenter.PreeditText = "けいかく";
+                        Press(Key.Enter);
+                        Require(StillSearching(), "composing Enter belongs to the native editor and does not close search or open");
+                    }
+                    finally { presenter.PreeditText = ""; }
+                    Press(Key.ImeProcessed);
+                    Require(StillSearching() && Snapshot().SequenceEqual(["a.ts:1:0-2", "b.ts:1:0-2", "c.ts:1:0-2"]),
+                        "the platform processed key does not select, navigate or replace the committed query");
+                    Press(Key.Enter);
+                    var first = Path.Combine(root, "a.ts");
+                    for (var i = 0; i < 70 && vm.ActiveInspectorFile is null; i++) Pump(20);
+                    Require(vm.ActiveInspectorFile is { LineRange: "1" } selected && selected.FullPath == first,
+                        "W1076 red: plain Enter on the focused content query opens the first result at a.ts line 1.");
+                    Pump(160);
+                    Require(Requests() == before + 1 && vm.OpenFiles.Count == 1 && vm.IsFileViewerVisible &&
+                        !query.IsEffectivelyVisible &&
+                        vm.InspectorFileLines.Any(line => line is { Number: 1, IsTarget: true } && line.Text == "計画") &&
+                        database.GetThread(thread.ThreadId)!.Turns.Count == 0,
+                        "the same owned result path opens at the frozen line exactly once and replaces the search surface");
+                    Console.WriteLine("W1076 project keyboard: preedit yields; plain Enter opens the first owned result exactly once.");
+                    return;
+
+                    void Press(Key key)
+                    {
+                        window.KeyPress(key, RawInputModifiers.None, default, null);
+                        window.KeyRelease(key, RawInputModifiers.None, default, null);
+                        Pump(90);
+                    }
+                }
                 if (checkRegex)
                 {
                     const string emptyQuery = "f[o]o";

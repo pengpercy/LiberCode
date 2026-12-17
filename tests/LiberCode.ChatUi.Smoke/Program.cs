@@ -958,6 +958,11 @@ if (only == "native-files-reveal-source")
     ChatControlChecks.NativeFilesRevealSource();
     return 0;
 }
+if (only == "native-project-content-ime-enter")
+{
+    ChatControlChecks.NativeProjectContentSearch(checkComposition: true);
+    return 0;
+}
 if (only == "native-project-content-regex")
 {
     ChatControlChecks.NativeProjectContentSearch(checkRegex: true);
