@@ -72,6 +72,7 @@ public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, 
 {
     public int? ExitCode { get; init; }
     public int? StandardErrorByteLength { get; init; }
+    public bool IndexLocked { get; init; }
     public bool UntrackedFilesWouldBeOverwritten { get; init; }
     public bool RemoteBranchCollision { get; init; }
     public string? SecondBlockingThreadTitle { get; init; }
@@ -185,8 +186,19 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             line.StartsWith("error: The following untracked working tree files would be overwritten by checkout:", StringComparison.Ordinal));
         var wouldOverwrite = untrackedWouldBeOverwritten || diagnosticLines.Any(line =>
             line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal));
+        var indexLocked = false;
+        if (!_machine.IsRemote && code == 128 && GitIndexLockDiagnostic.MightDescribe(error) && stillSelected())
+        {
+            // In a linked worktree this is not the common Git directory. Read
+            // only Git's exact worktree-scoped index path; never touch its lock.
+            var index = await RunGitAsync(checkout, ["rev-parse", "--path-format=absolute", "--git-path", "index"], ct);
+            var absoluteIndex = index.StdOut.TrimEnd('\r', '\n');
+            if (index.ExitCode == 0 && absoluteIndex.Length is > 0 and < 4096 && !absoluteIndex.Any(char.IsControl))
+                indexLocked = stillSelected() && GitIndexLockDiagnostic.Describe(code, error, absoluteIndex + ".lock") is not null;
+        }
         return new(false, LocalChangesWouldBeOverwritten: wouldOverwrite)
         {
+            IndexLocked = indexLocked,
             UntrackedFilesWouldBeOverwritten = untrackedWouldBeOverwritten,
             ExitCode = code,
             StandardErrorByteLength = System.Text.Encoding.UTF8.GetByteCount(error)

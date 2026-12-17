@@ -2506,3 +2506,4 @@ PR 已打开	Open
 已完成：{0}	Done: {0}
 失败：{0}	Failed: {0}
 已停止：{0}	Stopped: {0}
+Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index is locked. Wait for other Git operations to finish, then try again.

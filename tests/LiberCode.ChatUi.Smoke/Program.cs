@@ -375,6 +375,11 @@ if (only == "native-git-read-lanes")
     ChatControlChecks.NativeGitReadLanes();
     return 0;
 }
+if (only == "native-branch-switch-index-lock")
+{
+    ChatControlChecks.NativeBranchSwitchIndexLock();
+    return 0;
+}
 if (only == "native-live-branch-picker-refresh")
 {
     ChatControlChecks.LiveBranchPickerRefresh();
