@@ -11,13 +11,14 @@ internal static partial class PreviewDialog
     internal static Task<GitInitialCommitPlan?> ConfirmGitInitialCommitAsync(Window owner, GitInitialCommitPlan plan) =>
         ConfirmGitFileCommitAsync(owner, plan.Branch, plan.Message, plan.Paths, plan.Select);
 
-    internal static Task<GitSelectedCommitPlan?> ConfirmGitSelectedCommitAsync(Window owner, GitSelectedCommitPlan plan) =>
-        ConfirmGitFileCommitAsync<GitSelectedCommitPlan>(owner, plan.Branch, plan.Message, plan.Paths, plan.Select,
-            static selected => selected.Paths);
+    internal static Task<GitSelectedCommitPlan?> ConfirmGitSelectedCommitAsync(Window owner, GitSelectedCommitPlan plan,
+        GitSelectedCommitPlan? retry) =>
+        ConfirmGitFileCommitAsync<GitSelectedCommitPlan>(owner, plan.Branch, retry?.Message ?? plan.Message,
+            plan.Paths, plan.Select, static selected => selected.Paths, retry?.Paths);
 
     private static async Task<TPlan?> ConfirmGitFileCommitAsync<TPlan>(Window owner, string branch, string initialMessage,
         IReadOnlyList<string> choices, Func<IReadOnlyList<string>, string, TPlan?> select,
-        Func<TPlan, IReadOnlyList<string>>? summaryPaths = null) where TPlan : class
+        Func<TPlan, IReadOnlyList<string>>? summaryPaths = null, IReadOnlyList<string>? initialPaths = null) where TPlan : class
     {
         var first = summaryPaths is null;
         static string L(string cn, string en) => MainWindowViewModel.GitPublicationText(cn, en);
@@ -28,7 +29,7 @@ internal static partial class PreviewDialog
         accept.IsDefault = false;
         var options = new StackPanel { Spacing = 3 };
         var files = choices.Select(path =>
-            new CheckBox { Content = DisplayGitValue(path), IsChecked = first }).ToArray();
+            new CheckBox { Content = DisplayGitValue(path), IsChecked = first || initialPaths?.Contains(path, StringComparer.Ordinal) == true }).ToArray();
         foreach (var file in files)
         {
             file.Classes.Add(first ? "gitInitialCommitFile" : "gitSelectedCommitFile");

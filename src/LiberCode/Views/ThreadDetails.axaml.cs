@@ -219,7 +219,7 @@ public partial class ThreadDetails : UserControl
     {
         if (DataContext is not MainWindowViewModel workspace || PublicationOwner() is not { } owner) return;
         GitActionsDropdownButton.Flyout?.Hide();
-        await workspace.CreateDetailsSelectedCommitAsync(plan => PreviewDialog.ConfirmGitSelectedCommitAsync(owner, plan),
+        await workspace.CreateDetailsSelectedCommitAsync((plan, retry) => PreviewDialog.ConfirmGitSelectedCommitAsync(owner, plan, retry),
             () => owner.IsVisible && ReferenceEquals(DataContext, workspace) && ReferenceEquals(PublicationOwner(), owner));
     }
 

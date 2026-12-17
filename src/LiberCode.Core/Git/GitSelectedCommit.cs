@@ -3,7 +3,7 @@ using static LiberCode.Core.Git.GitInitialCommit;
 
 namespace LiberCode.Core.Git;
 
-public enum GitSelectedCommitStatus { Ready, Unavailable, NoChanges, Stale, IndexBusy, Rejected, Committed, CommittedIndexUnconfirmed }
+public enum GitSelectedCommitStatus { Ready, Unavailable, NoChanges, Stale, IndexBusy, Rejected, Committed, CommittedIndexUnconfirmed, RetryableRejection }
 
 public sealed record GitSelectedCommitResult(GitSelectedCommitStatus Status, GitSelectedCommitPlan? Plan = null);
 
@@ -26,6 +26,9 @@ public sealed class GitSelectedCommitPlan
         Snapshots = files;
         Paths = Array.AsReadOnly(files.Select(file => file.Path).ToArray());
     }
+
+    public bool MatchesSnapshot(GitSelectedCommitPlan prior) =>
+        Checkout == prior.Checkout && IndexHash == prior.IndexHash && Snapshots.SequenceEqual(prior.Snapshots);
 
     public GitSelectedCommitPlan? Select(IReadOnlyList<string> paths, string message)
     {
@@ -141,6 +144,12 @@ public sealed class GitSelectedCommit
                     var result = await GitAsync(root,
                         ["--literal-pathspecs", "commit", "--only", "-m", plan.Message, "--", .. plan.Paths], token, scratchPath);
                     transactionTip = await OutputAsync(root, ["rev-parse", "--verify", transactionRef], CancellationToken.None);
+                    if (result.ExitCode != 0 && transactionTip == parent && await StillCurrent() &&
+                        (await GitAsync(root, ["update-ref", "-d", transactionRef, parent], token)).ExitCode == 0)
+                    {
+                        refCreated = false;
+                        return GitSelectedCommitStatus.RetryableRejection;
+                    }
                     if (result.ExitCode != 0 || !IsObjectId(transactionTip) || transactionTip == parent)
                         return GitSelectedCommitStatus.Rejected;
                     var commit = transactionTip!;

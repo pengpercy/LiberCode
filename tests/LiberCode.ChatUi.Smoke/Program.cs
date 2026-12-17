@@ -2608,6 +2608,11 @@ if (only == "native-commit-behind")
     ChatControlChecks.NativeCommitBehind();
     return 0;
 }
+if (only == "native-selected-commit-retry")
+{
+    ChatControlChecks.NativeLiteralCommitSummary(retryFailure: true);
+    return 0;
+}
 if (only == "native-literal-commit-summary")
 {
     ChatControlChecks.NativeLiteralCommitSummary();
