@@ -22,6 +22,7 @@ public static class ProjectContentSearch
     private const int MaxFiles = 512;
     private const int MaxPathBytes = 4095;
     private const int MaxMatches = 500;
+    private const int MaxMatchesPerFile = 100;
     private const int MaxLineLength = 4096;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static string Helper => Path.Combine(AppContext.BaseDirectory, "libercode-workspace-search");
@@ -76,6 +77,7 @@ public static class ProjectContentSearch
 
                     using var reader = new StringReader(text);
                     var lineNumber = 0;
+                    var fileMatches = 0;
                     string? digest = null;
                     while (reader.ReadLine() is { } line)
                     {
@@ -86,10 +88,17 @@ public static class ProjectContentSearch
                             ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped)
                             : pattern.Find(line, out clipped, token);
                         if (ranges.Count == 0) continue;
-                        if (matches.Count == MaxMatches) { incomplete = true; break; }
+                        // Only a further eligible row proves anything was
+                        // omitted; exactly 100 hits still constitutes a complete file.
+                        if (matches.Count == MaxMatches || fileMatches == MaxMatchesPerFile)
+                        {
+                            incomplete = true;
+                            break;
+                        }
                         incomplete |= clipped;
                         digest ??= Convert.ToHexString(SHA256.HashData(bytes));
                         matches.Add(new(relative, lineNumber, line, ranges, digest));
+                        fileMatches++;
                     }
                 }
             }

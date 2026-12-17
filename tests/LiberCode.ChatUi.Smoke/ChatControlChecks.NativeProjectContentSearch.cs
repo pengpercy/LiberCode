@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false)
+    internal static void NativeProjectContentSearch(bool checkRegex = false, bool checkComposition = false, bool checkFileCap = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
         var fixture = Directory.CreateTempSubdirectory("libercode-project-contents-");
@@ -36,6 +36,13 @@ internal static partial class ChatControlChecks
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(calls)!);
                 File.WriteAllText(calls, sourceLine + "\n");
+            }
+            if (checkFileCap)
+            {
+                File.WriteAllText(Path.Combine(root, "a-dense.ts"), string.Concat(Enumerable.Repeat("tagdense\n", 150)));
+                File.WriteAllText(Path.Combine(root, "b-exact.ts"), string.Concat(Enumerable.Repeat("tagexact\n", 100)) +
+                    string.Concat(Enumerable.Repeat("xtagexact\n", 51)));
+                File.WriteAllText(Path.Combine(root, "z-other.ts"), "tagdense\ntagexact\n");
             }
             if (checkComposition)
                 foreach (var name in new[] { "c.ts", "b.ts", "a.ts" })
@@ -66,6 +73,41 @@ internal static partial class ChatControlChecks
                 WaitFor(() => mode.IsChecked == true && Visible<TextBox>("FilesContentSearchField") is not null &&
                     Visible<TextBox>("FileTreeSearchField") is null, "real Contents action opens its own input and hides filename filter");
                 var query = Visible<TextBox>("FilesContentSearchField")!;
+                if (checkFileCap)
+                {
+                    var capWholeWord = Visible<ToggleButton>("FilesContentSearchWholeWord")!;
+                    if (capWholeWord.IsChecked != true) Activate(capWholeWord);
+                    Require(capWholeWord.IsChecked == true, "the real Contents query uses the whole-word selector");
+                    Enter(query, "tagdense");
+                    WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 1) &&
+                        Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts"),
+                        "the other file produced its actual mounted dense-case result after the search settled");
+                    Console.WriteLine("W1116 native preflight: real Files search finds a dense file and an independent file.");
+                    var dense = vm.FileContentSearchResults.Where(row => row.RelativePath == "a-dense.ts").ToArray();
+                    if (dense.Length == 150 && vm.FileContentSearchResults.Count == 151)
+                        Console.WriteLine("W1116 native old outcome: the mounted dense file returns all 150 matching rows.");
+                    var notice = Visible<TextBlock>("FilesContentSearchStatus")?.Text ?? "";
+                    bool Partial(string status) => status == "仅显示部分搜索结果" ||
+                        status.Contains("partial", StringComparison.OrdinalIgnoreCase);
+                    Require(dense.Select(row => row.LineNumber).SequenceEqual(Enumerable.Range(1, 100)) &&
+                        vm.FileContentSearchResults.Count == 101 && Partial(notice),
+                        "W1116 red: a dense file yields only its first hundred matching rows, with the sibling and partial notice.");
+                    Enter(query, "tagexact");
+                    WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 2) &&
+                        Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts" &&
+                            Read(button.DataContext, "LineNumber") is 2),
+                         "the exact-count query settles and mounts the other file at the next line");
+                    var exact = vm.FileContentSearchResults.Where(row => row.RelativePath == "b-exact.ts").ToArray();
+                    Require(exact.Select(row => row.LineNumber).SequenceEqual(Enumerable.Range(1, 100)) &&
+                        vm.FileContentSearchResults.Count == 101 && vm.FileContentSearchStatus == "",
+                        "one hundred whole-word rows with fifty-one lookalikes do not indicate a truncated result");
+                    Activate(Buttons().Single(button => Read(button.DataContext, "RelativePath") is "z-other.ts"));
+                    WaitFor(() => vm.ActiveInspectorFile is { LineRange: "2", Column: 1 } selected &&
+                        selected.FullPath == Path.Combine(root, "z-other.ts"),
+                        "the actual independent result opens its verified local line and column");
+                    Console.WriteLine("W1116 native Files search: dense-file cap, exact-count completeness and sibling navigation passed.");
+                    return;
+                }
                 if (checkComposition)
                 {
                     // Frozen ProjectContentSearchDialog.composition.browser.test.tsx:54–76.
