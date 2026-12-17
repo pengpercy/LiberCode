@@ -2208,7 +2208,7 @@ f002e37ee0a7c503	packages/client-runtime/src/work-log/commandLabel.test.ts	59	ve
 18f47d3bed3bea23	packages/client-runtime/src/work-log/commandLabel.test.ts	66	verified	T3CommandRunningLabelTests	纯文本验证跳过相同开头空白注释、简单准备命令和已知 shell 选项，不执行命令。
 539d406d3acb2a10	packages/client-runtime/src/work-log/commandLabel.test.ts	73	partial_verified	T3CommandRunningLabelTests	原生兼容部分 shell 开关或路径，未实现所有包装和宿主区分。
 0fd3b7126bfd1eec	packages/client-runtime/src/work-log/commandLabel.test.ts	80	gap_confirmed	-	缺少相同的输入、包装、命令查找、重定向或语言分类。
-455eeae4f79b5287	packages/client-runtime/src/work-log/commandLabel.test.ts	88	gap_confirmed	-	缺少相同的输入、包装、命令查找、重定向或语言分类。
+455eeae4f79b5287	packages/client-runtime/src/work-log/commandLabel.test.ts	88	verified	CommandActivityProgramTests.ShellLookupDoesNotAdvertiseAnExecutedProgram; native-work-log-shell-lookup	固定 command -v git 是命令查找而不是执行，原生运行状态不显示虚假的程序名，仍保留原始记录；实测直接 command git status 照常显示 git。
 e66c0382de1e065a	packages/client-runtime/src/work-log/commandLabel.test.ts	95	gap_confirmed	-	缺少相同的输入、包装、命令查找、重定向或语言分类。
 651c36558deeb565	packages/client-runtime/src/work-log/commandLabel.test.ts	111	verified	T3CommandRunningLabelTests	纯文本验证跳过相同开头空白注释、简单准备命令和已知 shell 选项，不执行命令。
 a9547037955946c9	packages/client-runtime/src/work-log/commandLabel.test.ts	117	verified	ShellCommandDisplayTests.ShowsTheFrozenLiteralBashBodyWithoutInterpretingOtherForms; native-work-log-bash-display	固定用例 bash -eo pipefail -c 的安全字面脚本在原生工作日志展开区只显示正文；原始记录和输出不变，不执行或解释命令。覆盖限定字面包装，不泛化其他分类。

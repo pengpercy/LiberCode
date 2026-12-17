@@ -1453,6 +1453,11 @@ if (only == "native-conversation-start")
     ChatControlChecks.NativeConversationStart();
     return 0;
 }
+if (only == "native-work-log-shell-lookup")
+{
+    ChatControlChecks.NativeWorkLogShellLookup(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
 if (only == "native-work-log-bash-display")
 {
     ChatControlChecks.NativeWorkLogBashDisplay(args.Contains("--dark", StringComparer.Ordinal));
