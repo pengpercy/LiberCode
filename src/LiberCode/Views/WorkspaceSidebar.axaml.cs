@@ -20,10 +20,32 @@ namespace LiberCode.Views;
 
 public partial class WorkspaceSidebar : UserControl
 {
+    private void CaptureNewConversationRelease(object? sender, PointerReleasedEventArgs args)
+    {
+        if (!ReferenceEquals(sender, NewConversationButton) || args.InitialPressMouseButton != MouseButton.Left ||
+            args.Source is not Visual source || !source.GetSelfAndVisualAncestors().Contains(NewConversationButton)) return;
+        _newConversationRelease = args;
+        // A release that does not produce a Click must not affect keyboard or later input.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(_newConversationRelease, args)) _newConversationRelease = null;
+        }, DispatcherPriority.Input);
+    }
+
+    private void OpenSidebarConversationStart(object? sender, RoutedEventArgs args)
+    {
+        if (!ReferenceEquals(sender, NewConversationButton)) return;
+        var preferContext = _newConversationRelease is { KeyModifiers: not KeyModifiers.None };
+        _newConversationRelease = null;
+        if (DataContext is MainWindowViewModel workspace && TopLevel.GetTopLevel(this) is MainWindow owner)
+            owner.OpenSidebarConversationStart(workspace, preferContext);
+    }
+
     private const double SelectionSlideMilliseconds = 140;
     private const double SelectionSlideFirstFrameMilliseconds = 1000d / 60;
     private const double SelectionSlideMaximumFrameMilliseconds = 1000d / 30;
     private PointerPressedEventArgs? _dragStart;
+    private PointerReleasedEventArgs? _newConversationRelease;
     private Point _pressLocation;
     private ThreadRecord? _dragging;
     private static readonly DataFormat<string> SessionDrag = DataFormat.CreateStringApplicationFormat("libercode-session-id");
@@ -42,6 +64,7 @@ public partial class WorkspaceSidebar : UserControl
     public WorkspaceSidebar()
     {
         InitializeComponent();
+        NewConversationButton.AddHandler(PointerReleasedEvent, CaptureNewConversationRelease, RoutingStrategies.Tunnel);
         SizeChanged += (_, _) => FitShelfViewports();
         PropertyChanged += (_, change) =>
         {

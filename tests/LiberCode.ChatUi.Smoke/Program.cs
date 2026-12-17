@@ -1535,6 +1535,11 @@ if (only == "native-new-thread-execution-environment-default")
     ChatControlChecks.NativeNewThreadExecutionEnvironmentDefault();
     return 0;
 }
+if (only == "native-sidebar-new-conversation-project-choice")
+{
+    ChatControlChecks.NativeSidebarNewConversationProjectChoice();
+    return 0;
+}
 if (only == "native-palette-new-thread")
 {
     ChatControlChecks.NativePaletteNewThread();

@@ -328,7 +328,40 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OpenWorkspaceCommandPalette()
+    internal void OpenSidebarConversationStart(MainWindowViewModel workspace, bool preferContext)
+    {
+        if (!IsVisible || !ReferenceEquals(_workspace, workspace) || !workspace.IsSidebarOpen ||
+            workspace.IsOverlayOpen || workspace.IsModelPickerOpen || DeleteConversationOverlay.IsVisible) return;
+        if (!preferContext && workspace.ShouldOfferSidebarProjectPicker())
+        {
+            var visit = workspace.ComposerDraftVisit;
+            _ = ShowWorkspaceCommandPaletteAsync(project =>
+            {
+                if (IsVisible && ReferenceEquals(_workspace, workspace) && visit == workspace.ComposerDraftVisit &&
+                    workspace.IsSidebarOpen && !workspace.IsModelPickerOpen && workspace.CanOpenPaletteDraft(project))
+                    _ = OpenSidebarProjectStartAsync(workspace, project);
+            });
+            return;
+        }
+        if (workspace.OpenConversationStartCommand.CanExecute(null)) workspace.OpenConversationStartCommand.Execute(null);
+    }
+
+    private async Task OpenSidebarProjectStartAsync(MainWindowViewModel workspace, ProjectOption project)
+    {
+        if (!await workspace.OpenConversationStartForAsync(project)) return;
+        var visit = workspace.ComposerDraftVisit;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && ReferenceEquals(_workspace, workspace) && visit == workspace.ComposerDraftVisit &&
+                workspace.IsProjectDraftOpen && ReferenceEquals(project, workspace.DraftProject) &&
+                !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen)
+                ChatComposer.TryFocusEditorPreservingSelection();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private async void OpenWorkspaceCommandPalette() => await ShowWorkspaceCommandPaletteAsync();
+
+    private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null)
     {
         if (_workspace is not { } workspace || !IsVisible || workspace.IsOverlayOpen || workspace.IsModelPickerOpen ||
             DeleteConversationOverlay.IsVisible) return;
@@ -340,7 +373,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        var palette = new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
+        var palette = startChosenProject is not null
+            ? WorkspaceCommandPalette.ForSidebarNewConversation(workspace, startChosenProject)
+            : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
         _commandPalette = palette;
         WorkspacePaletteItem? selected;
         try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
