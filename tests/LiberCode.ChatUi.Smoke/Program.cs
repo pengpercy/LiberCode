@@ -860,6 +860,11 @@ if (only == "native-sidebar-passive-settle-undo")
     ChatControlChecks.NativeSidebarPassiveSettleUndo();
     return 0;
 }
+if (only == "native-sidebar-pending-question-snooze")
+{
+    ChatControlChecks.NativeSidebarPendingQuestionSnooze();
+    return 0;
+}
 if (only == "native-sidebar-snooze-presets")
 {
     ChatControlChecks.NativeSidebarSnoozePresets();

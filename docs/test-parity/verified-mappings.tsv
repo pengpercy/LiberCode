@@ -2107,7 +2107,7 @@ c2293d83e8a41543	packages/client-runtime/src/state/threadSnoozed.test.ts	89	gap_
 7ccf9f0065b8b8d3	packages/client-runtime/src/state/threadSnoozed.test.ts	130	gap_confirmed	-	缺少按请求身份、完成原因、撤回和唤醒的对应评估。
 c4c28305ef18f13e	packages/client-runtime/src/state/threadSnoozed.test.ts	158	partial_verified	ThreadSnoozeExpiryTests	原生有本地截止与自选未来时刻，未证明 T3 请求和活动唤醒。
 362d7c579192fd17	packages/client-runtime/src/state/threadSnoozed.test.ts	175	gap_confirmed	-	缺少按请求身份、完成原因、撤回和唤醒的对应评估。
-25f7fd47e22357cf	packages/client-runtime/src/state/threadSnoozed.test.ts	200	gap_confirmed	-	缺少按请求身份、完成原因、撤回和唤醒的对应评估。
+25f7fd47e22357cf	packages/client-runtime/src/state/threadSnoozed.test.ts	200	partial_verified	native-sidebar-pending-question-snooze	Linux 原生单行命令：正等待同一本地输入请求时可通过侧栏执行存档预设并保留待答请求，直接审批及委派审批均拒绝。数据库事务重核持久状态并保护同一挂起请求的提交。未验证浏览器、其他原生平台或批量与自动唤醒。
 ec5cac7b63d780a6	packages/client-runtime/src/state/threadSnoozed.test.ts	220	partial_verified	ThreadSnoozeExpiryTests	原生有本地截止与自选未来时刻，未证明 T3 请求和活动唤醒。
 38d90c0f269f7b10	packages/client-runtime/src/state/threadSnoozed.test.ts	230	gap_confirmed	-	缺少按请求身份、完成原因、撤回和唤醒的对应评估。
 a114abff421ef0b4	packages/client-runtime/src/state/threadSnoozed.test.ts	253	gap_confirmed	-	缺少按请求身份、完成原因、撤回和唤醒的对应评估。

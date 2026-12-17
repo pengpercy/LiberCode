@@ -15,6 +15,7 @@ namespace LiberCode.ViewModels;
 public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Status, bool IsRunning)
 {
     public required ProjectOption Project { get; init; }
+    public bool CanOfferSnooze { get; init; }
     public string Title => UiText.T(Thread.Title);
     public string Model => Thread.Selection.ModelId;
     public string ModelLabel => Thread.Selection.ModelId switch
@@ -252,6 +253,8 @@ public sealed partial class MainWindowViewModel
     {
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
         if (current is null || (until is { } deadline && deadline <= DateTimeOffset.UtcNow)) return false;
+        if (until is not null && (HasSidebarSnoozeApproval(current.ThreadId) ||
+            _providerQuestions.GetValueOrDefault(current.ThreadId) is { Request.IsPending: true })) return false;
         var hadSnooze = _snoozes.TryGetValue(current.ThreadId, out var saved);
         if (hadSnooze ? saved == until : until is null) return false;
         if (!TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { SnoozedUntil = until })) return false;
@@ -1224,6 +1227,12 @@ public sealed partial class MainWindowViewModel
         return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), phase != LocalThreadActivityPhase.Inactive)
         {
             Project = project,
+            CanOfferSnooze = phase switch
+            {
+                LocalThreadActivityPhase.Inactive => !HasSidebarSnoozeApproval(thread.ThreadId),
+                LocalThreadActivityPhase.WaitingForInput => CanSnoozeOwnedQuestion(thread),
+                _ => false
+            },
             GroupName = groupName,
             CheckoutMissing = _timelineWorkspace.TryGetValue(thread.ThreadId, out var workspace) &&
                 workspace.HideCheckout && workspace.Target == CaptureThreadWorkspaceTarget(thread),

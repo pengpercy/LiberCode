@@ -849,13 +849,17 @@ public partial class WorkspaceSidebar : UserControl
             return;
         args.Handled = true;
         var thread = row.Thread;
+        if (!row.CanOfferSnooze || !workspace.IsCurrentSidebarSnoozeSource(thread)) return;
+        var question = workspace.CaptureSidebarQuestionSnooze(thread);
+        if (row.IsRunning && question is null) return;
         var menu = new ContextMenu();
         var parent = button.GetVisualAncestors().OfType<Button>().FirstOrDefault(item => item.Classes.Contains("threadRow"));
         parent?.Classes.Add("snoozeOpen");
         menu.Closed += (_, _) => parent?.Classes.Remove("snoozeOpen");
         bool Owns() => StillOwnsSingleSnooze(workspace, button, row, row);
-        AddSnoozePresets(menu, workspace, button, Owns, until => _ = workspace.ParkSidebarThreadAsync(thread, until), manage: true, single: thread);
-        Add(menu, "自定义…", () => ChooseSnooze(thread));
+        AddSnoozePresets(menu, workspace, button, Owns, question ?? (until => _ = workspace.ParkSidebarThreadAsync(thread, until)),
+            manage: true, single: question is null ? thread : null);
+        Add(menu, "自定义…", () => ChooseSnooze(thread, question));
         menu.Open(button);
     }
 
@@ -1170,13 +1174,18 @@ public partial class WorkspaceSidebar : UserControl
             else Add(menu, "收尾", () => _ = workspace.ParkSidebarThreadAsync(thread));
             if (workspace.IsSnoozed(thread))
                 Add(menu, "唤醒会话", () => workspace.Snooze(thread, null));
-            else if (!row.IsRunning)
+            else if (row.CanOfferSnooze && workspace.IsCurrentSidebarSnoozeSource(thread))
             {
-                var snooze = Add(menu, "暂缓");
-                var context = button.DataContext;
-                AddSnoozePresets(snooze, workspace, button, () => StillOwnsSingleSnooze(workspace, button, context, row),
-                    until => _ = workspace.ParkSidebarThreadAsync(thread, until), manage: true, single: thread);
-                Add(snooze, "自定义…", () => ChooseSnooze(thread));
+                var question = workspace.CaptureSidebarQuestionSnooze(thread);
+                if (!row.IsRunning || question is not null)
+                {
+                    var snooze = Add(menu, "暂缓");
+                    var context = button.DataContext;
+                    AddSnoozePresets(snooze, workspace, button, () => StillOwnsSingleSnooze(workspace, button, context, row),
+                        question ?? (until => _ = workspace.ParkSidebarThreadAsync(thread, until)),
+                        manage: true, single: question is null ? thread : null);
+                    Add(snooze, "自定义…", () => ChooseSnooze(thread, question));
+                }
             }
 
             menu.Items.Add(new Separator());
@@ -1299,11 +1308,15 @@ public partial class WorkspaceSidebar : UserControl
             workspace.RemoveThreads(threads, archive: false);
     }
 
-    private async void ChooseSnooze(ThreadRecord thread)
+    private async void ChooseSnooze(ThreadRecord thread, Action<DateTimeOffset>? question)
     {
         if (TopLevel.GetTopLevel(this) is Window owner && Workspace is { } workspace &&
             await PreviewDialog.AskThreadSnoozeAsync(owner) is { } until &&
             ReferenceEquals(Workspace, workspace) && until > DateTimeOffset.UtcNow)
-            await workspace.ParkSidebarThreadAsync(thread, until);
+        {
+            if (question is not null) question(until);
+            else if (workspace.IsCurrentSidebarSnoozeSource(thread))
+                await workspace.ParkSidebarThreadAsync(thread, until);
+        }
     }
 }
