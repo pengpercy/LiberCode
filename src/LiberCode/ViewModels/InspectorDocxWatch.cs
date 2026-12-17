@@ -132,6 +132,7 @@ public sealed partial class MainWindowViewModel
                 selected.Digest = updated.Digest;
                 _liveFileText = rendered.Text;
                 InspectorStyledDocument = rendered.Styled;
+                InspectorDocxMedia = rendered.DocxMedia;
                 OnPropertyChanged(nameof(InspectorFileText));
                 OnPropertyChanged(nameof(InspectorFileLines));
             }

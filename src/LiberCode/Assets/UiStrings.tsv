@@ -2270,6 +2270,10 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 在文件中查找	Find in file
 在预览行中查找	Find in preview lines
 暂时无法读取最新版，正在显示上次成功加载的预览。	Unable to read the latest version. Showing the last successful preview.
+嵌入图片	Embedded images
+文档中的嵌入图片	Embedded document image
+嵌入图片无法解码。	This embedded image could not be decoded.
+部分嵌入图片无法预览。	Some embedded images could not be previewed.
 第 {0} 个匹配项，共 {1} 个	Match {0} of {1}
 无匹配项	No matches
 仅列出根提交文件	List root commit files only

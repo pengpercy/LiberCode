@@ -667,6 +667,7 @@ public sealed partial class MainWindowViewModel
         ResetObservedInspectorSource();
         _inspectorDocxSelection = null;
         IsInspectorDocxPreviewStale = false;
+        InspectorDocxMedia = null;
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
@@ -734,6 +735,7 @@ public sealed partial class MainWindowViewModel
     {
         var path = file.FullPath;
         InspectorDocxSelection? docxSelection = null;
+        InspectorDocxMediaPreview? docxMedia = null;
         Bitmap? image = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
@@ -770,7 +772,7 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive) = (content.Text, content.Styled, content.Archive);
+                (text, richText, archive, docxMedia) = (content.Text, content.Styled, content.Archive, content.DocxMedia);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -830,6 +832,7 @@ public sealed partial class MainWindowViewModel
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
+            if (!IsOrchestrationClosing) InspectorDocxMedia = docxMedia;
             if (docxSelection is not null && OwnsInspectorDocxSelection(docxSelection))
             {
                 _inspectorDocxSelection = docxSelection;

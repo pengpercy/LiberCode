@@ -1044,9 +1044,33 @@
                                             <SelectableTextBlock x:Name="InspectorArchiveEntryText" Text="{Binding InspectorArchiveEntryText}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <Panel IsVisible="{Binding !HasInspectorArchive}">
-                                            <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
-                                                Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
-                                                FontSize="12" TextWrapping="Wrap" />
+                                            <StackPanel>
+                                                <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
+                                                    Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
+                                                    FontSize="12" TextWrapping="Wrap" />
+                                                <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorDocxMedia}">
+                                                    <TextBlock Text="{local:UiString '嵌入图片'}" IsVisible="{Binding InspectorDocxMedia?.HasImages}"
+                                                               FontSize="12" FontWeight="SemiBold" />
+                                                    <ItemsControl x:Name="InspectorDocxEmbeddedImages"
+                                                                  ItemsSource="{Binding InspectorDocxMedia?.Images}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="preview:DocxEmbeddedPngPreview">
+                                                                <StackPanel Margin="0,0,0,6">
+                                                                    <local:InspectorDocxPngImage x:Name="DecodedDocxPng" Preview="{Binding}" Stretch="Uniform"
+                                                                        MaxWidth="420" MaxHeight="260" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                                        AutomationProperties.Name="{local:UiString '文档中的嵌入图片'}" />
+                                                                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                                        IsVisible="{Binding #DecodedDocxPng.IsDecodeUnavailable}"
+                                                                        Text="{local:UiString '嵌入图片无法解码。'}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock x:Name="InspectorDocxImageOmission" Classes="muted" TextWrapping="Wrap"
+                                                               IsVisible="{Binding InspectorDocxMedia?.HasOmissions}"
+                                                               Text="{local:UiString '部分嵌入图片无法预览。'}" />
+                                                </StackPanel>
+                                            </StackPanel>
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
                                                           IsVisible="{Binding !HasInspectorStyledDocument}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">

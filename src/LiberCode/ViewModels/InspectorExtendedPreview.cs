@@ -6,7 +6,26 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Docx, Odp, Epub, Archive }
-    private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null, LocalArchivePreview? Archive = null);
+    private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
+        LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null);
+
+    public sealed record InspectorDocxMediaPreview(IReadOnlyList<DocxEmbeddedPngPreview> Images, bool HasOmissions)
+    {
+        public bool HasImages => Images.Count != 0;
+    }
+
+    private InspectorDocxMediaPreview? _inspectorDocxMedia;
+
+    public InspectorDocxMediaPreview? InspectorDocxMedia
+    {
+        get => _inspectorDocxMedia;
+        private set
+        {
+            if (SetProperty(ref _inspectorDocxMedia, value)) OnPropertyChanged(nameof(HasInspectorDocxMedia));
+        }
+    }
+
+    public bool HasInspectorDocxMedia => InspectorDocxMedia is not null;
 
     private static ExtendedInspectorFormat? GetExtendedInspectorFormat(string path) =>
         PreviewFileFormat.LiteralKind(path) switch
@@ -94,7 +113,9 @@ public sealed partial class MainWindowViewModel
             }
         }
         var rich = BoundStyledDisplay(new StyledTextDocument(runs));
-        return new(string.Concat(rich.Runs.Select(item => item.Text)), rich);
+        var media = document.EmbeddedPngs.Count != 0 || document.HasOmittedEmbeddedImages
+            ? new InspectorDocxMediaPreview(document.EmbeddedPngs, document.HasOmittedEmbeddedImages) : null;
+        return new(string.Concat(rich.Runs.Select(item => item.Text)), rich, DocxMedia: media);
     }
 
     private sealed record InspectorFileVersion(string Path, string Identity, long Length, DateTime Modified);

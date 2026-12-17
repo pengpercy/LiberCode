@@ -3013,6 +3013,11 @@ if (only == "inspector-text-autosave")
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
     return 0;
 }
+if (only == "native-docx-embedded-images")
+{
+    ChatControlChecks.NativeDocxEmbeddedImages();
+    return 0;
+}
 if (only == "native-docx-stale-preview")
 {
     ChatControlChecks.NativeDocxExternalRevision(checkStale: true);
