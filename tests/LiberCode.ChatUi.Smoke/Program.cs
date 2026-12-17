@@ -1560,6 +1560,11 @@ if (only == "native-work-log-bash-display")
     ChatControlChecks.NativeWorkLogBashDisplay(args.Contains("--dark", StringComparer.Ordinal));
     return 0;
 }
+if (only == "native-palette-message-word-starts")
+{
+    ChatControlChecks.NativePaletteMessageWordStarts();
+    return 0;
+}
 if (only == "native-palette-messages")
 {
     ChatControlChecks.NativePaletteMessages();
