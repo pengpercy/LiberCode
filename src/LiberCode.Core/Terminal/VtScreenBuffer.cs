@@ -33,6 +33,7 @@ public sealed record TerminalRenderSnapshot(
     TerminalCell[][] Lines)
 {
     public IReadOnlyList<TerminalRowWrap> RowWraps { get; init; } = [];
+    public IReadOnlyList<bool> KnownHardDiagnosticRows { get; init; } = [];
     public bool CursorBlock { get; init; }
     public bool CursorBlinking { get; init; }
 }
@@ -64,6 +65,11 @@ public sealed partial class VtScreenBuffer
     private readonly List<TerminalCell[]> _scrollback = [];
     private sealed record WrapEdge(WeakReference<TerminalCell[]> Previous, int EndColumn);
     private readonly ConditionalWeakTable<TerminalCell[], WrapEdge> _softWraps = new();
+    private readonly ConditionalWeakTable<TerminalCell[], object> _unknownRowOrigin = new();
+    private readonly ConditionalWeakTable<TerminalCell[], object> _erasedRowOrigin = new();
+    private static readonly object UnknownRowMarker = new();
+    private void MarkUnknownRow(TerminalCell[] row) =>
+        _unknownRowOrigin.GetValue(row, static _ => UnknownRowMarker);
     private TerminalCell[][] _screen;
     private TerminalCell[][]? _altSavedScreen;
     private int _altSavedCursorCol;
@@ -148,12 +154,17 @@ public sealed partial class VtScreenBuffer
         if (resized) Changed?.Invoke();
     }
 
-    private static TerminalCell[][] ResizeScreen(TerminalCell[][] source, int rows, int cols)
+    private TerminalCell[][] ResizeScreen(TerminalCell[][] source, int rows, int cols)
     {
         var sized = AllocateScreen(rows, cols);
         var copyRows = Math.Min(source.Length, rows);
         for (var row = 0; row < copyRows; row++)
+        {
             Array.Copy(source[row], sized[row], Math.Min(source[row].Length, cols));
+            // Row-array identity changes here, including on height-only
+            // resize. Absence of an old soft-wrap edge is not evidence.
+            MarkUnknownRow(sized[row]);
+        }
         return sized;
     }
 
@@ -283,8 +294,11 @@ public sealed partial class VtScreenBuffer
     public TerminalRenderSnapshot GetSnapshot(int scrollOffsetFromBottom) =>
         GetAlignedDragSnapshot(scrollOffsetFromBottom, null, null, out _, out _);
 
+    public TerminalRenderSnapshot GetSourceLocationSnapshot(int scrollOffsetFromBottom) =>
+        GetAlignedDragSnapshot(scrollOffsetFromBottom, null, null, out _, out _, includeHardDiagnosticRows: true);
+
     public TerminalRenderSnapshot GetAlignedDragSnapshot(int scrollOffsetFromBottom, DragRowAnchor? start, DragRowAnchor? end,
-        out int? startRow, out int? endRow)
+        out int? startRow, out int? endRow, bool includeHardDiagnosticRows = false)
     {
         lock (_sync)
         {
@@ -293,6 +307,7 @@ public sealed partial class VtScreenBuffer
             var clampedOffset = Math.Clamp(scrollOffsetFromBottom, 0, totalScrollback);
             var lines = new TerminalCell[_rows][];
             TerminalRowWrap[]? wraps = null;
+            var hardRows = includeHardDiagnosticRows ? new bool[_rows] : null;
             TerminalCell[]? LogicalRow(int index) => index < 0 || index >= totalScrollback + _rows ? null :
                 index < totalScrollback ? _scrollback[index] : _screen[index - totalScrollback];
 
@@ -305,8 +320,18 @@ public sealed partial class VtScreenBuffer
             {
                 var virtualIndex = totalScrollback - clampedOffset + r;
                 var source = LogicalRow(virtualIndex)!;
-                var continuation = WrapEnd(LogicalRow(virtualIndex - 1), source).HasValue;
-                var wrapsToNext = WrapEnd(source, LogicalRow(virtualIndex + 1));
+                var previous = LogicalRow(virtualIndex - 1);
+                var next = LogicalRow(virtualIndex + 1);
+                var continuation = WrapEnd(previous, source).HasValue;
+                var wrapsToNext = WrapEnd(source, next);
+                if (hardRows is not null)
+                    hardRows[r] = source.Length == _cols && !_unknownRowOrigin.TryGetValue(source, out _) &&
+                        !_softWraps.TryGetValue(source, out _) &&
+                        (_erasedRowOrigin.TryGetValue(source, out _) ||
+                         (previous is { } adjacent ? adjacent.Length == _cols && !_unknownRowOrigin.TryGetValue(adjacent, out _) :
+                            virtualIndex == 0 && totalScrollback == 0)) &&
+                        (next is null || next.Length == _cols && !_unknownRowOrigin.TryGetValue(next, out _) &&
+                            !_softWraps.TryGetValue(next, out _));
                 if (continuation || wrapsToNext.HasValue)
                     (wraps ??= new TerminalRowWrap[_rows])[r] = new(continuation, wrapsToNext);
 
@@ -323,7 +348,11 @@ public sealed partial class VtScreenBuffer
             return new TerminalRenderSnapshot(
                 _cols, _rows, _cursorCol, cursorRow,
                 _cursorVisible && clampedOffset == 0,
-                totalScrollback, lines) { CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking, RowWraps = wraps ?? [] };
+                totalScrollback, lines)
+            {
+                CursorBlock = _cursorBlock, CursorBlinking = _cursorBlinking, RowWraps = wraps ?? [],
+                KnownHardDiagnosticRows = hardRows ?? []
+            };
         }
     }
 
@@ -927,21 +956,23 @@ public sealed partial class VtScreenBuffer
             _cursorRow++;
         var next = _screen[_cursorRow];
         if (ReferenceEquals(previous, next)) return;
-        _softWraps.Remove(next);
+        if (_softWraps.Remove(next)) MarkUnknownRow(next);
         // An addressed overwrite can wrap into an old, partially occupied
         // row. Its untouched suffix is not continuation text from this write.
-        if (automaticWrapEnd is { } end && Array.TrueForAll(next, static cell =>
-                cell.Char == ' ' && (cell.Flags & TerminalCellFlags.WideContinuation) == 0))
+        if (automaticWrapEnd is not { } end) return;
+        if (Array.TrueForAll(next, static cell => cell.Char == ' ' &&
+                (cell.Flags & TerminalCellFlags.WideContinuation) == 0))
             _softWraps.Add(next, new(new WeakReference<TerminalCell[]>(previous), end));
+        else MarkUnknownRow(next);
     }
 
     private void BreakCurrentWrap()
     {
         var current = _screen[_cursorRow];
-        _softWraps.Remove(current);
+        if (_softWraps.Remove(current)) MarkUnknownRow(current);
         if (_cursorRow + 1 < _rows && _softWraps.TryGetValue(_screen[_cursorRow + 1], out var edge) &&
             edge.Previous.TryGetTarget(out var previous) && ReferenceEquals(current, previous))
-            _softWraps.Remove(_screen[_cursorRow + 1]);
+            if (_softWraps.Remove(_screen[_cursorRow + 1])) MarkUnknownRow(_screen[_cursorRow + 1]);
     }
 
     private void ReverseIndex()
@@ -1056,7 +1087,10 @@ public sealed partial class VtScreenBuffer
                 _dragSurface++;
                 if (mode == 3) _scrollback.Clear();
                 for (var r = 0; r < _rows; r++)
+                {
                     _screen[r] = CreateEmptyRow(_cols);
+                    _erasedRowOrigin.Add(_screen[r], UnknownRowMarker);
+                }
                 break;
         }
     }

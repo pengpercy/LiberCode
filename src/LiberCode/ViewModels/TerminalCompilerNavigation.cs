@@ -45,7 +45,7 @@ public sealed partial class MainWindowViewModel
             !Path.IsPathFullyQualified(owner.Checkout) ||
             Path.IsPathRooted(link.Path) && (!Path.IsPathFullyQualified(link.Path) ||
                 (OperatingSystem.IsWindows() ? link.Path.Length < 3 || link.Path[1] != ':'
-                    : !link.IsPythonTraceback && !link.IsNodeEsmFrame))) return;
+                    : !link.IsPythonTraceback && !link.IsNodeEsmFrame && !link.IsUnixQuotedEnoent))) return;
         var generation = _composerDraftVisit;
         var navigation = _inspectorOpenFileRequest;
         var click = ++_terminalCompilerNavigation;

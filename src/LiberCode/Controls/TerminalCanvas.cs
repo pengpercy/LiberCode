@@ -108,7 +108,7 @@ public sealed partial class TerminalCanvas : Control
 
     private TerminalCompilerLink? CompilerLinkAt(TerminalTab terminal, (int Row, int Col) cell)
     {
-        var screen = terminal.ScreenBuffer.GetSnapshot(_scrollOffset);
+        var screen = terminal.ScreenBuffer.GetSourceLocationSnapshot(_scrollOffset);
         var link = TerminalCompilerLink.AtCell(screen, cell);
         if (link is not null && Path.IsPathRooted(link.Path) &&
             (terminal.InteractiveRoute is not { Host: null } scope ||
@@ -714,7 +714,8 @@ public sealed partial class TerminalCanvas : Control
             _ = workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
                 () => visit == _terminalAttachmentVisit && ReferenceEquals(_boundSession, press.Session) &&
                     ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible &&
-                    (!press.Link.IsGrepToken || revision == Volatile.Read(ref _printedWebScreenRevision) &&
+                    (!(press.Link.IsGrepToken || press.Link.IsUnixQuotedEnoent) ||
+                        revision == Volatile.Read(ref _printedWebScreenRevision) &&
                         scroll == _scrollOffset && CompilerLinkAt(press.Session, press.Cell) == press.Link));
         }
         if (webClick is not null) OpenPrintedWebPress(webClick, e);

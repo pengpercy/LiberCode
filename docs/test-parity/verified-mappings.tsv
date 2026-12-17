@@ -1737,7 +1737,7 @@ fff81b4911b64aa3	apps/web/src/terminal-links.test.ts	124	verified	TerminalGrepFa
 df3a62da05c26a35	apps/web/src/terminal-links.test.ts	149	verified	T3TerminalCompilerLinkTests.EmbeddedWindowsDiagnosticHitsOnlyTheCompletePathAndLocation	原生解析层逐格验证嵌入的正斜线盘符路径和行号；不声称 Windows 桌面导航通过。
 5aef7407003e08ae	apps/web/src/terminal-links.test.ts	163	verified	native-terminal-emphasis-web-link; TerminalPrintedEmphasisWebLinkTests	Linux dual-theme mounted native terminal opens the exact emphasis-wrapped HTTP URL from the first/final interior cells; wrapper, padding and malformed cases stay inert. Exact Core range and literal-star behavior. No shell command or external network dispatched.
 c952f6fd0abc9fd4	apps/web/src/terminal-links.test.ts	172	verified	native-terminal-compiler-location; T3TerminalCompilerLinkTests	终端实际匹配 ./main.go:10:5，末尾诊断分隔冒号和正文不算链接。修饰键打开当前工作区内的精确文件、行、列；越界折行片段不被误认。
-d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	gap_confirmed		无引号周围配对的终端链接识别。
+d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	verified	native-terminal-quoted-enoent	生产词法层对 T3 冻结的十组引号配对逐一核对原文和范围；Linux 原生实体点击只验证所属 checkout 中的 ENOENT 普通文件。Windows UNC 等仅词法识别，不授权打开。
 273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	verified	TerminalLogicalLinkTests;native-terminal-wrapped-web-link	Linux Core 从任一物理行重组同一完整逻辑文本并核对两段偏移；原生深浅主题真实软折行的两段用修饰键均命中同一完整 HTTP(S) 地址，显式换行的续行不拼接。启动由本地记录器捕获。
 5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	verified	ChatControlChecks.TerminalCompilerLocation	Linux 原生终端真实修饰键点击 TypeScript path(42,7) 打开当前工作区文件，精确行列位置与源码行高亮；同一语法覆盖 C# 诊断。
 c7ad54cd7b5b5831	apps/web/src/terminal/ghostty/core.test.ts	81	verified	T3NativeTerminalCursorKeyEncodingTests	合成验证 Ctrl+方向键保留修饰符，普通与应用光标模式一致。

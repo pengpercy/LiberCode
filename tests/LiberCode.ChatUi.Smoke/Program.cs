@@ -1360,6 +1360,11 @@ if (only == "native-terminal-location-hover")
     ChatControlChecks.NativeTerminalLocationHover();
     return 0;
 }
+if (only == "native-terminal-quoted-enoent")
+{
+    ChatControlChecks.TerminalCompilerLocation(checkQuotedEnoent: true);
+    return 0;
+}
 if (only == "native-terminal-compiler-location")
 {
     ChatControlChecks.TerminalCompilerLocation();

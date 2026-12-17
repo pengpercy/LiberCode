@@ -8,6 +8,30 @@ namespace LiberCode.Core.Terminal;
 public sealed partial record TerminalCompilerLink(string Path, int? Line, int? Column, int Start, int End)
 {
     private const int MaximumRowLength = 8192;
+    private const string EnoentQuotedLead = "{\"msg\":\"ENOENT: no such file, open '";
+    private const string EnoentQuotedTail = "'\"}";
+    public bool IsUnixQuotedEnoent { get; private init; }
+
+    private static TerminalCompilerLink? QuotedEnoent(string text, int first, int character)
+    {
+        var start = first + EnoentQuotedLead.Length;
+        var row = text.AsSpan().TrimEnd(" \t");
+        if (!row.EndsWith(EnoentQuotedTail, StringComparison.Ordinal)) return null;
+        var end = row.Length - EnoentQuotedTail.Length;
+        if (end - start is < 2 or > 1024 || character < start || character >= end) return null;
+        var path = row[start..end];
+        if (path[0] != '/' || path[^1] == '/') return null;
+        foreach (var value in path)
+            if (char.IsControl(value) || value is '\\' or ':' or '\'' or '"' or '`' or '\uFFFD') return null;
+        foreach (var component in path[1..].ToString().Split('/'))
+            if (component is "" or "." or ".." || component.Trim().Length == 0) return null;
+        // Discover the original lexical span, then admit only this typed
+        // diagnostic. Other lexical candidates never acquire click authority.
+        return TerminalQuotedPathDiscovery.Scan(text).Any(candidate =>
+            candidate.Quoted && candidate.Start == start && candidate.End == end)
+                ? new(path.ToString(), null, null, start, end) { IsUnixQuotedEnoent = true }
+                : null;
+    }
 
     // The complete grep token can itself be an ordinary Unix filename; only an
     // activation within the shorter location span may fall back to its line.
@@ -211,12 +235,22 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
         var link = At(content, cell.Col, windows);
         if (link is null || link.IsGrepToken &&
             (link.End >= row.Length || TerminalLogicalLink.IsSoftWrapped(screen, cell.Row))) return null;
+        if (link.IsUnixQuotedEnoent)
+        {
+            if (screen.KnownHardDiagnosticRows.Count != screen.Lines.Length ||
+                !screen.KnownHardDiagnosticRows[cell.Row] || TerminalLogicalLink.IsSoftWrapped(screen, cell.Row) ||
+                link.End + EnoentQuotedTail.Length >= row.Length) return null;
+            for (var index = link.Start - EnoentQuotedLead.Length; index < link.End + EnoentQuotedTail.Length; index++)
+                if ((row[index].Flags & TerminalCellFlags.WideContinuation) != 0 || char.IsControl(row[index].Char))
+                    return null;
+            return link;
+        }
         // A closing parenthesis on the right edge could hide a wrapped suffix.
         if (link is { IsNodeEsmFrame: true } && link.End + 1 == row.Length) return null;
         // A stack frame, quoted location or Windows diagnostic may start after a
         // lead-in that is itself a continuation of an unrelated path.
         if (!list && link.Start != 0 && content[link.Start - 1] != '"' &&
-            !link.IsPythonTraceback && !link.IsNodeEsmFrame && !windows)
+            !link.IsPythonTraceback && !link.IsNodeEsmFrame && !link.IsUnixQuotedEnoent && !windows)
             return link;
 
         // The rendered VT snapshot does not distinguish a soft-wrapped row
@@ -243,6 +277,9 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
             // Never retry an inner word of a malformed quotation or URL.
             if (text[0] == '"') return MixedSourceList(text, character, windows);
             var rowText = text.AsSpan().TrimStart();
+            if (rowText.StartsWith(EnoentQuotedLead.AsSpan(0, EnoentQuotedLead.Length - 1), StringComparison.Ordinal))
+                return windows || !rowText.StartsWith(EnoentQuotedLead, StringComparison.Ordinal) ? null
+                    : QuotedEnoent(text, text.Length - rowText.Length, character);
             // Do not restart at a relative-looking word inside a malformed file URI.
             var fileFrame = text.IndexOf("(file:", StringComparison.OrdinalIgnoreCase);
             if (fileFrame >= 0 && character > fileFrame ||
