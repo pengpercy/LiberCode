@@ -1,9 +1,13 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using LiberCode.Core.Automation;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
@@ -29,6 +33,7 @@ internal sealed class LocalWorkflowWindow : Window
     private readonly Button _reload = ActionButton("WorkflowReload", "放弃草稿并重新加载");
     private readonly DispatcherTimer _watch = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
     private bool _reading;
+    private bool _saveKeyHeld;
     private int _definitionVersion;
     private string? _baseline;
     private CancellationTokenSource? _run;
@@ -59,6 +64,10 @@ internal sealed class LocalWorkflowWindow : Window
         Closed += (_, _) => { _watch.Stop(); _definitionVersion++; };
         _editor.PlaceholderText = "wait | delay | 500\ncheck | platform | linux | wait";
         _save.Click += (_, _) => Save();
+        _editor.AddHandler(KeyDownEvent, SaveFromEditor, RoutingStrategies.Tunnel);
+        _editor.AddHandler(KeyUpEvent, ReleaseSaveKey, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _editor.LostFocus += (_, _) => _saveKeyHeld = false;
+        Deactivated += (_, _) => _saveKeyHeld = false;
         _prepare.Click += (_, _) => Prepare();
         _confirm.Click += async (_, _) => await ConfirmAsync();
         _cancel.Click += (_, _) =>
@@ -165,6 +174,31 @@ internal sealed class LocalWorkflowWindow : Window
         _save.IsEnabled = _prepare.IsEnabled = !conflict;
         if (conflict)
             _status.Text = UiText.T("工作流已在其他窗口更改。已保留当前草稿，请先复制需要保留的内容。");
+    }
+
+    internal static bool IsEditorSaveChord(Key key, KeyModifiers modifiers, bool mac) =>
+        key == Key.S && modifiers == (mac ? KeyModifiers.Meta : KeyModifiers.Control);
+
+    private void SaveFromEditor(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || !IsEditorSaveChord(args.Key, args.KeyModifiers, OperatingSystem.IsMacOS()) ||
+            !ReferenceEquals(sender, _editor) || !IsActive || !_editor.IsFocused ||
+            !_editor.IsEffectivelyEnabled || _editor.IsReadOnly ||
+            _editor.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }))
+            return;
+
+        // Exact modifiers reject AltGr's Ctrl+Alt as well as modified saves.
+        args.Handled = true;
+        if (_saveKeyHeld) return;
+        _saveKeyHeld = true;
+        Save();
+    }
+
+    private void ReleaseSaveKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.S || args.PhysicalKey == PhysicalKey.S)
+            _saveKeyHeld = false;
     }
 
     private void Save()

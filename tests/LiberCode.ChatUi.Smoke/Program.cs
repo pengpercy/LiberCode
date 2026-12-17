@@ -1593,6 +1593,11 @@ if (only == "native-palette-thread-metadata")
     ChatControlChecks.PaletteThreadMetadata();
     return 0;
 }
+if (only == "native-workflow-save-shortcut")
+{
+    ChatControlChecks.NativeWorkflowSaveShortcut();
+    return 0;
+}
 if (only == "native-workflow-conflict")
 {
     ChatControlChecks.NativeWorkflowConflict();
