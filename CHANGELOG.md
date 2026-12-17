@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.1.53
+
+### 中文
+
+#### 检查器、文档预览、文件树与 Git 详情
+
+- 支持在检查器中将常见 Word（`.docx`）文档预览为有界只读文本（复用安全 ZIP 解析并禁用 XML DTD 与外部解析器，严格限制体积、节点数与字符数）。
+- 支持在设置中开启后自动渲染大体积 Markdown 预览。
+- 「文件」树读取目录时显示所属加载状态；再次主动展开先前不可用的目录时自动重试读取。
+- 「文件」树中已有的路径提示支持直接选中与复制。
+- Git 详情面板改用轻量工作区变更摘要，降低大仓库刷新开销。
+
+#### 内置终端
+
+- 支持按需启用并对重复事件去重的本地终端鼠标报告。
+- 响应终端 OSC 背景色查询时准确回报当前实际绘制的终端背景色。
+- 识别终端输出中被强调符号包裹的 `http(s)` 网页链接。
+
+#### 侧栏、Pull Request 与会话评论
+
+- 被动结案（Settle）后执行撤销时，精确恢复会话原有的置顶排序位置与休眠设置。
+- 跨本地窗口持久保存并复用侧栏最近会话搜索历史；重新打开侧栏时自动定位当前活跃会话。
+- 已加载的 Pull Request 列表支持按带引号标签与排除标签语法过滤。
+- 源消息视图卸载后仍保留待提交的助手引用评论草稿。
+
+### English
+
+#### Inspector, document preview, Files tree, and Git Details
+
+- Preview ordinary Word (`.docx`) documents as bounded read-only text (reusing strict ZIP validation with DTD/resolver disabled and explicit archive, XML node, and character limits).
+- Automatically render opted-in large Markdown previews via Settings.
+- Show an owned loading state while the Files tree reads a folder, and retry unavailable folders on deliberate re-expansion.
+- Make the existing Files path hint selectable and copyable.
+- Keep Git Details on a lightweight workspace change summary to reduce refresh overhead.
+
+#### Integrated terminal
+
+- Deduplicate opt-in local terminal mouse reports.
+- Report the actual painted terminal background color to OSC background queries.
+- Recognize emphasis-wrapped `http(s)` web URLs in terminal output.
+
+#### Sidebar, pull requests, and conversation comments
+
+- Restore exact pinned placement and snooze state when undoing a passive Settle.
+- Persist recent sidebar conversation searches across local windows, and reveal the active conversation after reopening the sidebar.
+- Filter loaded pull requests by quoted and excluded labels.
+- Keep pending assistant quote comments intact across source view unmount.
+
 ## 0.1.52
 
 ### 中文
