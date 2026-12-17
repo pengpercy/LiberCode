@@ -572,7 +572,7 @@ a0fa8f0483fb4bed	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	7
 17eee9c66f89a996	apps/web/src/components/backgroundThreadAnnouncement.test.ts	72	gap_confirmed	-	原生没有按后台运行去重的播报。
 28b4de1619af2399	apps/web/src/components/backgroundThreadAnnouncement.test.ts	86	gap_confirmed	-	没有首次观察、重连和离开抑制逻辑。
 3b59df39cc2abe38	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	169	verified	native-citation-comment-unmount; ComposerDraftDeferredWriteTests.ExactBodyReplacementPreservesReplyAndRawAttachmentAndRejectsPeer	Linux mounted assistant quote comment is retained unsaved through actual same-owner source row unmount, then explicitly saved exactly once in the current SQLite draft without dispatch. The exact existing draft CAS regression preserves reply/attachment and rejects a peer write.
-b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	186	gap_confirmed	-	原生没有该批注编辑器与独立保存快捷键。
+b3a0abf94ae94872	apps/web/src/components/chat/AssistantCitationChip.browser.test.tsx	186	verified	native-citation-comment-keyboard-save	Linux 原生挂载引用批注：输入 draft 后 Alt+Enter 和 Ctrl+Alt+Enter 均不写入，普通 Enter 精确保存一次且不发送；不涵盖浏览器事件、物理输入法或其他平台。
 0f5e2f14dd1718eb	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	43	gap_confirmed	-	原生另有会话详情智能体列表，但没有从后台工作详情进入关联环境智能体。
 e99b71a5316a70ad	apps/web/src/components/chat/BackgroundWorkDetails.browser.test.tsx	104	partial_verified	RuntimeIndicators; CommandSyntax	原生有单行省略及独立输出展开，但无宽度相关详情按钮或等待任务弹窗。
 bda441c9482d4ed1	apps/web/src/components/chat/ChatHeader.browser.test.tsx	46	verified	native-conversation-header-rename	真实双窗口及临时 SQLite：标题栏可直接编辑；未改标题时 Enter/失焦不覆盖并发更新，明确编辑保存；焦点按结束方式返回且不弹菜单。

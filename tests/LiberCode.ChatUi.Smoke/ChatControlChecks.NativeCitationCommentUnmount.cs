@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCitationCommentUnmount()
+    internal static void NativeCitationCommentUnmount(bool keyboardSave = false)
     {
         // Frozen AssistantCitationChip.browser.test.tsx:169 (3b59df39cc2abe38).
         const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
@@ -25,6 +25,7 @@ internal static partial class ChatControlChecks
         const string reply = "left quote one; other quote two; left quote two";
         const string pending = "if it's a good bug rep";
         const string complete = "if it's a good bug report";
+        var expectedComment = keyboardSave ? "draft" : complete;
         using var fixture = new TempInspectorFindDirectory();
         var path = Path.Combine(fixture.Root.FullName, "fixture.db");
         using var store = new SqliteOrchestrationEngine(path);
@@ -100,7 +101,7 @@ internal static partial class ChatControlChecks
                 marker.Contains("text=quote&start=38&end=43", StringComparison.Ordinal) &&
                 fresh.ReadComposerDraftState(thread.ThreadId) is { Body: original, ReplyTurnId: null } && MutationCount(thread.ThreadId) == 0,
                 "the genuine old selection serializes the exact quote and leaves the shared composer untouched");
-            var expected = original + "\n\n" + marker + "\n" + complete;
+            var expected = original + "\n\n" + marker + "\n" + expectedComment;
             Console.WriteLine("Native citation comment preflight: actual local assistant quote selected and canonical marker copied.");
             menu = Open();
             var start = menu.Items.OfType<MenuItem>().SingleOrDefault(item => item.Name == "CommentOnAssistantQuote");
@@ -135,19 +136,46 @@ internal static partial class ChatControlChecks
                 MutationCount(thread.ThreadId) == 0 && fresh.ReadComposerDraft(other.ThreadId) == peer,
                 "exact pending note and its native editor survive source unmount, without autosave or peer-draft changes");
 
-            window.KeyTextInput("ort");
-            WaitFor(() => editor.Text == complete, "further native keyboard input completes the same pending note");
-            var save = composer.GetVisualDescendants().OfType<Button>().Single(button =>
-                button.Name == "SaveCitationCommentButton" && button.IsEffectivelyVisible);
-            Click(window, save);
+            if (keyboardSave)
+            {
+                editor.SelectAll();
+                window.KeyTextInput(expectedComment);
+                WaitFor(() => editor.Text == expectedComment, "actual keyboard input replaces the pending note with the frozen draft");
+                foreach (var mods in new[] { RawInputModifiers.Alt, RawInputModifiers.Alt | RawInputModifiers.Control })
+                {
+                    Enter(mods);
+                    Require(ReferenceEquals(Editor(), editor) && editor.IsFocused && editor.Text?.Trim() == expectedComment &&
+                        fresh.ReadComposerDraftState(thread.ThreadId) is { Body: original, ReplyTurnId: null } &&
+                        MutationCount(thread.ThreadId) == 0, "Alt+Enter and Ctrl+Alt+Enter do not save the citation");
+                }
+                Console.WriteLine("W1079 native preflight: focused citation editor owns draft after Alt+Enter and Ctrl+Alt+Enter without a write.");
+                Enter(RawInputModifiers.None);
+            }
+            else
+            {
+                window.KeyTextInput("ort");
+                WaitFor(() => editor.Text == complete, "further native keyboard input completes the same pending note");
+                var save = composer.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.Name == "SaveCitationCommentButton" && button.IsEffectivelyVisible);
+                Click(window, save);
+            }
             WaitFor(() => Editor() is null && field.Text == expected &&
                 fresh.ReadComposerDraftState(thread.ThreadId) is { ReplyTurnId: null } saved && saved.Body == expected,
+                keyboardSave ? "W1079 red: plain Enter saves the citation draft from its focused editor." :
                 "explicit native Save writes exactly the complete text and citation source into the real draft");
             Pump(220);
             Require(MutationCount(thread.ThreadId) == 1 && MutationCount(other.ThreadId) == 0 &&
                 fresh.ReadComposerDraft(other.ThreadId) == peer && fresh.GetThread(thread.ThreadId)!.Turns.Count == 16 &&
                 fresh.ReadComposerQueue().Count == 0, "exactly one durable edit, no other draft, no new message, no queue dispatch");
-            Console.WriteLine("Native citation comment: same pending editor survives real source unmount and saves once without sending.");
+            Console.WriteLine(keyboardSave ? "W1079 citation keyboard: plain Enter saved draft exactly once without sending." :
+                "Native citation comment: same pending editor survives real source unmount and saves once without sending.");
+
+            void Enter(RawInputModifiers mods)
+            {
+                window.KeyPress(Key.Enter, mods, PhysicalKey.Enter, null);
+                window.KeyRelease(Key.Enter, mods, PhysicalKey.Enter, null);
+                Pump(110);
+            }
 
             Point At(int index)
             {

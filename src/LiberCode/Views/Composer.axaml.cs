@@ -45,6 +45,7 @@ public partial class Composer : UserControl
         ConfigureQueueEditor();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
+        CitationCommentInput.AddHandler(KeyDownEvent, HandleCitationCommentKey, RoutingStrategies.Tunnel);
         MessageInput.AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == Key.Enter) _enterHeld = _suppressEnterRepeat = false;
@@ -69,6 +70,31 @@ public partial class Composer : UserControl
         InputCard.AddHandler(DragDrop.DropEvent, DropIntoComposer, handledEventsToo: true);
     }
 
+    private bool CitationCommentEditorOwnsKey(KeyEventArgs args) =>
+        CitationCommentInput.IsFocused && CitationCommentInput.IsEffectivelyVisible &&
+        CitationCommentInput.IsEffectivelyEnabled &&
+        DataContext is MainWindowViewModel { IsCitationCommentOpen: true } &&
+        (args.Key is Key.Enter or Key.ImeProcessed or Key.DeadCharProcessed ||
+            CitationCommentInput.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }));
+
+    private void HandleCitationCommentKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
+            !ReferenceEquals(sender, CitationCommentInput) ||
+            DataContext is not MainWindowViewModel owner ||
+            !ReferenceEquals(CitationCommentInput.DataContext, owner) ||
+            !CitationCommentEditorOwnsKey(args) ||
+            CitationCommentInput.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(presenter => presenter.PreeditText is { Length: > 0 }))
+            return;
+        // The existing command rechecks the exact draft visit, quote owner
+        // and persisted write guard. This path saves only; it never sends.
+        args.Handled = true;
+        var save = owner.SaveCitationCommentCommand;
+        if (save.CanExecute(null)) save.Execute(null);
+    }
+
     internal Func<Key, bool>? NavigateTimelinePage { get; set; }
 
     internal void FocusEditor() => MessageInput.Focus();
@@ -91,7 +117,7 @@ public partial class Composer : UserControl
     internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
 
     internal bool DeferWorkspaceKeyToEditor(KeyEventArgs args) =>
-        DeferQueuedEditKey(args) || QueueActionOwnsKey(args) ||
+        DeferQueuedEditKey(args) || QueueActionOwnsKey(args) || CitationCommentEditorOwnsKey(args) ||
         MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key) ||
             DataContext is MainWindowViewModel workspace && OwnsVoiceHoldChord(workspace, args));
 

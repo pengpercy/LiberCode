@@ -39,6 +39,11 @@ if (only == "native-citation-comment-unmount")
     ChatControlChecks.NativeCitationCommentUnmount();
     return 0;
 }
+if (only == "native-citation-comment-keyboard-save")
+{
+    ChatControlChecks.NativeCitationCommentUnmount(keyboardSave: true);
+    return 0;
+}
 if (only == "native-assistant-quote")
 {
     ChatControlChecks.NativeAssistantQuote();
