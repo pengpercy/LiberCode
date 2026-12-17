@@ -1,4 +1,6 @@
+using System.Reflection;
 using Avalonia;
+using LiberCode.Core.Persistence;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -11,6 +13,85 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
+    // Frozen sidebar.browser.test.tsx:9; each phase remounts a new window,
+    // view model and engine reading the same on-disk desktop preference.
+    internal static void NativeSidebarVisibilityPreference()
+    {
+        var temp = Directory.CreateTempSubdirectory("libercode-sidebar-visibility-");
+        var path = Path.Combine(temp.FullName, "fixture.sqlite");
+        const string key = "desktop.sidebar-open";
+        const string draft = "Unsent sidebar fixture";
+        string thread;
+        try
+        {
+            using (var seed = new SqliteOrchestrationEngine(path))
+            {
+                thread = seed.CreateThread("visibility-fixture", "Fixture", "Visibility fixture", Selection).ThreadId;
+                seed.WriteComposerDraft(thread, draft);
+            }
+            Mount((store, model, window, toggle, expanded, collapsed) =>
+            {
+                Require(expanded() && store.ReadSetting(key) is null, "clean desktop storage starts expanded without a write");
+                Click(window, toggle, 280);
+                Require(collapsed() && toggle.IsEffectivelyVisible,
+                    "the real toolbar collapses the sidebar and remains available");
+                Console.WriteLine("W1078 native preflight: real desktop toolbar collapsed the sidebar on a fresh store.");
+            });
+            Mount((store, model, window, toggle, expanded, collapsed) =>
+            {
+                Require(collapsed(),
+                    "W1078 red: reopening the same SQLite store restores explicit desktop sidebar collapse.");
+                Require(store.ReadSetting(key) == "false", "fresh owner reads the persisted collapsed value");
+                model.OpenSearchCommand.Execute(null);
+                Pump(280);
+                Require(expanded() && store.ReadSetting(key) == "false",
+                    "the existing transient search reveal does not overwrite the collapsed preference");
+            });
+            Mount((store, model, window, toggle, expanded, collapsed) =>
+            {
+                Require(collapsed(), "closing a transient reveal still restores collapse");
+                Click(window, toggle, 280);
+                Require(expanded() && store.ReadSetting(key) == "true",
+                    "the same real toolbar explicitly opens and stores the expanded preference");
+            });
+            Mount((store, model, window, toggle, expanded, collapsed) =>
+            {
+                Require(expanded() && store.ReadSetting(key) == "true" && store.ReadComposerDraft(thread) == draft &&
+                    store.GetThread(thread)!.Turns.Count == 0 && store.ReadComposerQueue().Count == 0,
+                    "another new owner restores expansion without changing or sending the draft");
+            });
+            Console.WriteLine("W1078 sidebar preference: fresh SQLite owners restore collapse and expand; search reveal remains transient.");
+        }
+        finally { temp.Delete(recursive: true); }
+
+        void Mount(Action<SqliteOrchestrationEngine, MainWindowViewModel, MainWindow, Button, Func<bool>, Func<bool>> run)
+        {
+            using var store = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            var model = new MainWindowViewModel(store) { ActiveThread = store.GetThread(thread) };
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(model.Settings, null);
+            var window = new MainWindow { Width = 1280, Height = 800, DataContext = model };
+            try
+            {
+                window.Show();
+                Pump(250);
+                var sidebar = window.FindControl<WorkspaceSidebar>("Sidebar")!;
+                var pane = window.FindControl<Grid>("PaneGrid")!;
+                var toggle = window.FindControl<Grid>("LeadingToolbar")!.GetVisualDescendants().OfType<Button>()
+                    .Single(button => ReferenceEquals(button.Command, model.ToggleSidebarCommand));
+                Require(toggle.IsEffectivelyVisible, "the real toggle remains mounted in both presentations");
+                run(store, model, window, toggle,
+                    () => model.IsSidebarOpen && sidebar.IsEffectivelyVisible && pane.ColumnDefinitions[0].Width.Value > 0,
+                    () => !model.IsSidebarOpen && !sidebar.IsEffectivelyVisible && pane.ColumnDefinitions[0].Width.Value == 0);
+            }
+            finally
+            {
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(model, null);
+            }
+        }
+    }
+
     internal static void T3NativeSidebarLayout()
     {
         var engine = new InMemoryOrchestrationEngine();

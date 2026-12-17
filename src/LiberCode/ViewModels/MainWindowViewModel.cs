@@ -101,6 +101,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _updateCacheDirectory = updateCacheDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".libercode", "updates");
         IsStaticPreview = staticPreview;
+        _isSidebarOpen = ReadSidebarVisibilityPreference();
         _favorites = PersistentEngine?.ReadModelFavorites()?.ToHashSet()
             ?? InitialFavorites.ToHashSet();
         IsImportedPreview = staticPreview && snapshot is not null;
@@ -560,7 +561,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ToggleSidebar() => IsSidebarOpen = !IsSidebarOpen;
+    private void ToggleSidebar()
+    {
+        var open = !IsSidebarOpen;
+        IsSidebarOpen = open;
+        WriteSidebarVisibilityPreference(open);
+    }
 
     [RelayCommand]
     private void ToggleThreadDetails() => IsThreadDetailsOpen = !IsThreadDetailsOpen;
