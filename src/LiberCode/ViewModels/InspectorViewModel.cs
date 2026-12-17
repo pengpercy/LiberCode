@@ -786,7 +786,8 @@ public sealed partial class MainWindowViewModel
                     if (preview.Digest is { } digest && modified == File.GetLastWriteTimeUtc(full))
                         review = new(new(full, identity, preview.Bytes, modified), digest);
                     if (markdown && sourceViewportReady &&
-                        preview is { Truncated: true, IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
+                        preview is { IsUtf8: true, Bytes: > 0 and <= ReadOnlyMarkdownPreview.MaximumBytes } &&
+                        (preview.Truncated || !FitsEditableMarkdownPreview(preview.Text)) &&
                         modified == File.GetLastWriteTimeUtc(full))
                         largeMarkdown = new(full, identity, preview.Bytes, modified);
                     canEditText = preview is { Failure: InspectorTextFailure.None, Truncated: false, IsUtf8: true } &&

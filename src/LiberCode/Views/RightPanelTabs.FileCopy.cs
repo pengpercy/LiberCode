@@ -13,15 +13,19 @@ public partial class RightPanelTabs
 
     private async void CopyInspectorFile(object? sender, RoutedEventArgs args) => await CopyInspectorFileAsync(null);
 
-    private async Task CopyInspectorFileAsync(SourceSelection? selection)
+    private async Task CopyInspectorFileAsync(SourceSelection? selection, string? renderedLiteral = null,
+        Func<bool>? ownsRendered = null)
     {
+        if ((renderedLiteral is null) != (ownsRendered is null) ||
+            (selection is not null && renderedLiteral is not null)) return;
         if (DataContext is not MainWindowViewModel workspace || TopLevel.GetTopLevel(this) is not Window owner) return;
         var writes = WindowClipboardWrites.For(owner);
         var superseded = false;
         void Supersede() => superseded = true;
         bool ViewIsCurrent() => !superseded && IsEffectivelyVisible && owner.IsVisible && ReferenceEquals(DataContext, workspace) &&
             ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
-            (selection is null || OwnsSourceSelection(selection));
+            (selection is null || OwnsSourceSelection(selection)) &&
+            (ownsRendered is null || ownsRendered());
 
         // Subscribe before the VM publishes its busy state. Revoke only a
         // pending candidate, never a write already handed to the platform.
@@ -33,7 +37,7 @@ public partial class RightPanelTabs
                 if (!ViewIsCurrent()) return Task.FromResult(false);
                 writes.Starting -= Supersede;
                 return WriteInspectorClipboardAsync(owner, text);
-            }, selection?.Text);
+            }, selection?.Text ?? renderedLiteral);
         }
         finally { writes.Starting -= Supersede; }
     }

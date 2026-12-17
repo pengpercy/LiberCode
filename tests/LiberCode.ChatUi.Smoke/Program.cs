@@ -1598,6 +1598,11 @@ if (only == "native-workflow-save-shortcut")
     ChatControlChecks.NativeWorkflowSaveShortcut();
     return 0;
 }
+if (only == "native-rendered-markdown-select-all")
+{
+    ChatControlChecks.NativeRenderedMarkdownSelectAll();
+    return 0;
+}
 if (only == "native-recall-without-context")
 {
     ChatControlChecks.NativeRecallWithoutContext();

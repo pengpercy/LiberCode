@@ -172,6 +172,7 @@ public partial class RightPanelTabs
     private void WireReadOnlyMarkdown()
     {
         WireMarkdownSourceFind();
+        WireReadOnlyMarkdownSelection();
         InspectorReadOnlyMarkdownRows.ItemTemplate = new FuncDataTemplate<ReadOnlyMarkdownPreview>((row, _) =>
             row is null ? null : row.Literal
                 ? new SelectableTextBlock { Text = row.Source, TextWrapping = TextWrapping.Wrap, Classes = { "mono" } }
@@ -195,6 +196,7 @@ public partial class RightPanelTabs
         pending?.Cancel();
         InspectorMarkdownPreviewToggle.IsChecked = false;
         ClearMarkdownSourceFind();
+        ClearWholeMarkdownSelection();
         InspectorMarkdownSourceFindButton.IsVisible = false;
         InspectorReadOnlyMarkdownRows.ItemsSource = null;
         InspectorReadOnlyMarkdown.IsVisible = false;
