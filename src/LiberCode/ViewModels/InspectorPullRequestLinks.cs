@@ -1,6 +1,8 @@
 using System.Data.Common;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Core.Integrations;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Projects;
 
 namespace LiberCode.ViewModels;
@@ -8,13 +10,91 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private bool OwnsInspectorPullRequest(PullRequestItemViewModel row, InspectorReviewDraftSource source) =>
-        ReferenceEquals(SelectedPullRequest, row) && InspectorRecentPullRequests.Contains(row) &&
+        ReferenceEquals(SelectedPullRequest, row) && OwnsLoadedInspectorPullRequest(row, source);
+
+    private bool OwnsLoadedInspectorPullRequest(PullRequestItemViewModel row, InspectorReviewDraftSource source) =>
+        InspectorRecentPullRequests.Contains(row) &&
         source.Request == _workspaceRequest && IsRightPanelOpen && IsPullRequestTab && !IsOrchestrationClosing &&
         CurrentProject is { IsRemote: false, IsArchived: false } project && project.Id == source.ProjectId &&
         ActiveThread is { } thread && thread.ThreadId == source.ThreadId && thread.ProjectId == project.Id &&
         !_archivedThreads.Contains(thread.ThreadId) &&
         ProjectWorkspace.PathComparer.Equals(source.Directory, InspectorWorkingDirectory) &&
         PullRequestDraftContext.CanonicalOpenPullRequestUrl(row.Model, source.Repository) == source.Url;
+
+    // Filtering and lookup are independent: changing the query never selects or links a PR.
+    private sealed record PullRequestNumberLookupOwner(int Request, long Visit, long ViewEpoch, string ProjectId,
+        string ThreadId, string Checkout);
+    private PullRequestNumberLookupOwner? _pullRequestNumberLookupOwner;
+    private long _pullRequestNumberViewEpoch;
+    private (PullRequestNumberLookupOwner Owner, string Route)? _pullRequestNumberRepository;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPrNumberLookupPreview))]
+    private string _prNumberLookupPreview = "";
+    public bool HasPrNumberLookupPreview => PrNumberLookupPreview.Length > 0;
+
+    partial void OnPullRequestQueryChanged(string value)
+    {
+        PrNumberLookupPreview = "";
+        _pullRequestNumberLookupOwner = IsPullRequestListVisible && !_showingOfflinePullRequestList
+            ? CurrentPullRequestNumberLookupOwner() : null;
+        FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
+    }
+
+    private PullRequestNumberLookupOwner? CurrentPullRequestNumberLookupOwner() =>
+        IsRightPanelOpen && IsPullRequestTab &&
+        !IsOrchestrationClosing && CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        ActiveThread is { } thread && thread.ProjectId == project.Id && !_archivedThreads.Contains(thread.ThreadId)
+            ? new(_workspaceRequest, ComposerDraftVisit, _pullRequestNumberViewEpoch, project.Id, thread.ThreadId, InspectorWorkingDirectory)
+            : null;
+
+    private void InvalidatePullRequestNumberLookup()
+    {
+        ++_pullRequestNumberViewEpoch;
+        _pullRequestNumberRepository = null;
+        ClearPullRequestNumberIntent();
+    }
+
+    private void ClearPullRequestNumberIntent()
+    {
+        _pullRequestNumberLookupOwner = null;
+        PrNumberLookupPreview = "";
+        FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
+    }
+
+    private void BindPullRequestNumberRepository(PullRequestNumberLookupOwner? before, string? verifiedRoute)
+    {
+        _pullRequestNumberRepository = before is { } owner && owner == CurrentPullRequestNumberLookupOwner() &&
+            verifiedRoute is not null ? (owner, verifiedRoute) : null;
+        FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
+    }
+
+    private PullRequestItemViewModel? ResolveLoadedPrNumber()
+    {
+        if (_pullRequestNumberLookupOwner is not { } owner ||
+            owner != CurrentPullRequestNumberLookupOwner() || !IsPullRequestListVisible ||
+            _showingOfflinePullRequestList || PullRequestQuery.Length > 160) return null;
+        var matching = VisibleInspectorPullRequests.Where(row =>
+            row.ReviewDraftSource is { } source && OwnsLoadedInspectorPullRequest(row, source) &&
+            LocalPullRequestNumberResolution.Resolve(source.Repository, PullRequestQuery) is { } reference &&
+            reference.Number == row.Model.Number &&
+            source.Url.Equals(reference.Url, StringComparison.OrdinalIgnoreCase));
+        return matching.Take(2).ToArray() is [var only] ? only : null;
+    }
+
+    private LocalPullRequestNumberResolution.Reference? ResolveUnloadedPrNumber() =>
+        _pullRequestNumberLookupOwner is { } owner &&
+        owner == CurrentPullRequestNumberLookupOwner() && IsPullRequestListVisible && !_showingOfflinePullRequestList &&
+        _pullRequestNumberRepository is { } repository && owner == repository.Owner
+            ? LocalPullRequestNumberResolution.Resolve(repository.Route, PullRequestQuery) : null;
+
+    private bool CanFindLoadedPrNumber() => ResolveLoadedPrNumber() is not null || ResolveUnloadedPrNumber() is not null;
+
+    [RelayCommand(CanExecute = nameof(CanFindLoadedPrNumber))]
+    private void FindLoadedPrNumber()
+    {
+        if (ResolveLoadedPrNumber() is { } row) SelectPullRequest(row);
+        else if (ResolveUnloadedPrNumber() is { } reference) PrNumberLookupPreview = reference.Url;
+    }
 
     internal PullRequestCommentItem? LoadedIssueComment(Uri uri)
     {

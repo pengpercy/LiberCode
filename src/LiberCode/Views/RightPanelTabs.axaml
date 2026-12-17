@@ -1428,9 +1428,17 @@
                     <StackPanel Margin="8,6,8,16" Spacing="2">
                         <TextBlock Text="{Binding InspectorGitHubStatus}" Classes="muted" FontSize="12.5"
                                    Margin="8,8" IsVisible="{Binding !!InspectorGitHubStatus}" />
-                        <TextBox x:Name="PrListQuery" Classes="compact" Margin="8,4" MaxLength="160" IsUndoEnabled="False"
-                                 PlaceholderText="{local:UiString '搜索已加载的 PR'}" AutomationProperties.Name="{local:UiString '搜索已加载的 PR'}"
-                                 Text="{Binding PullRequestQuery, Mode=TwoWay}" />
+                        <Grid ColumnDefinitions="*,Auto" Margin="8,4" ColumnSpacing="6">
+                            <TextBox x:Name="PrListQuery" Classes="compact" MaxLength="160" IsUndoEnabled="False"
+                                     PlaceholderText="{local:UiString '搜索已加载的 PR'}" AutomationProperties.Name="{local:UiString '搜索已加载的 PR'}"
+                                     Text="{Binding PullRequestQuery, Mode=TwoWay}" />
+                            <Button Grid.Column="1" x:Name="LinkLoadedPrNumberButton" Classes="ghost"
+                                    Content="{local:UiString '按编号打开'}" Command="{Binding FindLoadedPrNumberCommand}" />
+                        </Grid>
+                        <StackPanel Margin="8,4" Spacing="2" IsVisible="{Binding HasPrNumberLookupPreview}">
+                            <TextBlock Classes="muted" Text="{local:UiString '仅解析地址，尚未验证或关联此 PR。'}" TextWrapping="Wrap" />
+                            <SelectableTextBlock x:Name="PrNumberLookupPreview" Text="{Binding PrNumberLookupPreview}" TextWrapping="Wrap" />
+                        </StackPanel>
                         <CheckBox x:Name="PassingPrChecksFilter" Margin="8,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
                                   Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
                         <TextBlock x:Name="PrListNoMatches" Classes="muted" Margin="8,4" TextWrapping="Wrap" IsVisible="{Binding NoMatchingPullRequests}"

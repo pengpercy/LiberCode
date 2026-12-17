@@ -348,6 +348,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasNativeThreadStash));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            InvalidatePullRequestNumberLookup();
             ++_sidebarArchiveSelectionVersion;
             NotifyDetailsEditorScopeChanged();
             CloseWorkspaceTextCreation();

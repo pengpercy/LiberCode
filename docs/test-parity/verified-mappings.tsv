@@ -1853,7 +1853,7 @@ fa41a17d1c269e83	packages/client-runtime/src/modelTraits.test.ts	7	partial_verif
 2c5f4f55c21d8457	packages/client-runtime/src/pullRequestLinkInput.test.ts	18	gap_confirmed	-	没有独立 PR 链接输入解析；保持既有仓库准入和无自动跳转。
 4361781133532eec	packages/client-runtime/src/pullRequestLinkInput.test.ts	45	gap_confirmed	-	没有独立 PR 链接输入解析；保持既有仓库准入和无自动跳转。
 9001b0c165787e2b	packages/client-runtime/src/pullRequestLinkInput.test.ts	59	gap_confirmed	-	没有独立 PR 链接输入解析；保持既有仓库准入和无自动跳转。
-1d6693109589cc91	packages/client-runtime/src/pullRequestLinkInput.test.ts	78	gap_confirmed	-	没有独立 PR 链接输入解析；保持既有仓库准入和无自动跳转。
+1d6693109589cc91	packages/client-runtime/src/pullRequestLinkInput.test.ts	78	verified	native-pr-canonical-unloaded-number; native-pr-link-by-owned-number	Linux 实体输入 #42 从当前已验证仓库解析规范 HTTPS 地址，即使列表没有该 PR；不查询、不跳转、不关联。已加载 PR 用真实离线加载路径按编号定位，须显式关联才保存。仅覆盖本 GitHub 简号冻结用例。
 a672ff8b80905119	packages/client-runtime/src/pullRequestLinkInput.test.ts	91	gap_confirmed	-	没有独立 PR 链接输入解析；保持既有仓库准入和无自动跳转。
 a7dd8f7d04846d19	packages/client-runtime/src/pullRequestLinkInput.test.ts	108	gap_confirmed	-	没有独立 PR 链接输入解析；保持既有仓库准入和无自动跳转。
 dedf13ee5b2f6786	packages/client-runtime/src/pullRequestLinkInput.test.ts	119	gap_confirmed	-	没有独立 PR 链接输入解析；保持既有仓库准入和无自动跳转。

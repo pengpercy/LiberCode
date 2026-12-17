@@ -1681,6 +1681,8 @@ Webhook 地址	Webhook URL
 未报告任何检查	No checks reported
 仅显示检查通过或状态未知的 PR	Only PRs with passing or unknown checks
 搜索已加载的 PR	Search loaded pull requests
+按编号打开	Open by number
+仅解析地址，尚未验证或关联此 PR。	Address only. This pull request is not verified or linked.
 没有符合当前筛选条件的 PR。	No pull requests match the current filters.
 描述	Description
 添加到对话	Add to conversation

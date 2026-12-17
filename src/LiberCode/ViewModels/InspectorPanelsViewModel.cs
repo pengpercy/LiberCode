@@ -297,6 +297,9 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingPullRequests))]
     private string _pullRequestQuery = "";
 
+    partial void OnOnlyPassingOrUnknownChecksChanged(bool value) =>
+        FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
+
     private bool HasPullRequestFilter => OnlyPassingOrUnknownChecks || !string.IsNullOrWhiteSpace(PullRequestQuery);
 
     public IReadOnlyList<PullRequestItemViewModel> VisibleInspectorPullRequests
@@ -451,6 +454,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        ClearPullRequestNumberIntent();
         RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
@@ -693,7 +697,11 @@ public sealed partial class MainWindowViewModel
     private static string FormatDiffCount(string prefix, int count) =>
         count >= 1000 ? $"{prefix}{count / 1000.0:0.#}k" : $"{prefix}{count}";
 
-    private async Task LoadRichGitHubInspectorAsync(string root, string surface, int request)
+    private Task LoadRichGitHubInspectorAsync(string root, string surface, int request) =>
+        LoadRichGitHubInspectorForOwnerAsync(root, surface, request, null);
+
+    private async Task LoadRichGitHubInspectorForOwnerAsync(string root, string surface, int request,
+        PullRequestNumberLookupOwner? numberOwner)
     {
         try
         {
@@ -752,6 +760,8 @@ public sealed partial class MainWindowViewModel
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??
                         InspectorRecentPullRequests.FirstOrDefault();
+                if (surface == "PR")
+                    BindPullRequestNumberRepository(numberOwner, error is null && !offline ? verifiedRepository : null);
             });
         }
         catch (Exception error)
@@ -763,6 +773,7 @@ public sealed partial class MainWindowViewModel
                 SelectedPullRequest = null;
                 InspectorRecentPullRequests.Clear();
                 InspectorGitHubStatus = error.Message;
+                if (surface == "PR") InvalidatePullRequestNumberLookup();
             });
         }
     }

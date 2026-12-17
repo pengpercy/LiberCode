@@ -2356,6 +2356,16 @@ if (only == "native-pr-review-body-draft")
     ChatControlChecks.NativePrReviewBodyDraft();
     return 0;
 }
+if (only == "native-pr-link-by-owned-number")
+{
+    ChatControlChecks.NativePrLinkByOwnedNumber();
+    return 0;
+}
+if (only == "native-pr-canonical-unloaded-number")
+{
+    ChatControlChecks.NativePrCanonicalUnloadedNumber();
+    return 0;
+}
 if (only == "native-pr-summary-comment-excerpts")
 {
     ChatControlChecks.NativePrSummaryCommentExcerpts(args.Contains("--dark", StringComparer.Ordinal));
