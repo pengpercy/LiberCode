@@ -16,6 +16,7 @@ public partial class TurnWorkLogView : UserControl
     };
     private ChatTurnViewModel? _turn;
     private bool _attached;
+    private CancellationTokenSource? _viewedImageGalleryLifetime;
 
     public TurnWorkLogView()
     {
@@ -30,6 +31,32 @@ public partial class TurnWorkLogView : UserControl
             if (IsEffectivelyVisible)
                 _turn.NotifyLiveElapsed();
         };
+    }
+
+    private async void OpenViewedImageGallery(object? sender, RoutedEventArgs e)
+    {
+        if (_viewedImageGalleryLifetime is not null || !_attached ||
+            sender is not Button { DataContext: SentAttachmentViewModel clicked, IsEffectivelyEnabled: true } button ||
+            DataContext is not ChatTurnViewModel turn || !ReferenceEquals(turn, _turn) || !turn.ShowWorkDetails ||
+            !button.IsEffectivelyVisible || !this.IsVisualAncestorOf(button) ||
+            TopLevel.GetTopLevel(button) is not Window { IsVisible: true } owner ||
+            !ReferenceEquals(TopLevel.GetTopLevel(this), owner)) return;
+        var viewed = turn.ViewedImages;
+        if (viewed.Count is 0 or > 32) return;
+        var frames = new List<ImagePreviewWindow.ViewedFrame>(viewed.Count);
+        var selected = -1;
+        foreach (var card in viewed)
+        {
+            if (card.CachedPreview is not { } bitmap) continue;
+            if (ReferenceEquals(clicked, card)) selected = frames.Count;
+            frames.Add(new(card.Name, bitmap));
+        }
+        if (selected < 0) return;
+        e.Handled = true;
+        using var galleryLifetime = new CancellationTokenSource();
+        _viewedImageGalleryLifetime = galleryLifetime;
+        try { await ImagePreviewWindow.ShowViewedGalleryAsync(owner, frames.ToArray(), selected, galleryLifetime.Token); }
+        finally { _viewedImageGalleryLifetime = null; }
     }
 
     private async void AwaitRecordedEdit(object? sender, RoutedEventArgs e)
@@ -117,6 +144,7 @@ public partial class TurnWorkLogView : UserControl
 
     private void Rebind()
     {
+        if (!_attached || !ReferenceEquals(DataContext, _turn)) _viewedImageGalleryLifetime?.Cancel();
         if (_turn is not null)
             _turn.PropertyChanged -= OnTurnPropertyChanged;
         _liveElapsed.Stop();
@@ -128,6 +156,12 @@ public partial class TurnWorkLogView : UserControl
 
     private void OnTurnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (ReferenceEquals(sender, _turn))
+        {
+            if (e.PropertyName == nameof(ChatTurnViewModel.ViewedImages) ||
+                ((e.PropertyName is nameof(ChatTurnViewModel.ShowWorkDetails) or null) && _turn?.ShowWorkDetails != true))
+                _viewedImageGalleryLifetime?.Cancel();
+        }
         if (e.PropertyName is nameof(ChatTurnViewModel.IsLive) or null)
             UpdateTimer();
     }

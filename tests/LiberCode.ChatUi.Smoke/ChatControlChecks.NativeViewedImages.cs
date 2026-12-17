@@ -1,9 +1,13 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
+using LiberCode.Controls;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
@@ -16,7 +20,7 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     // MessagesTimeline.logic.test.ts:1058. Replay local Codex notifications only.
-    internal static void NativeViewedImages()
+    internal static void NativeViewedImages(bool openGallery = false)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         var root = Directory.CreateTempSubdirectory("libercode-viewed-images-");
@@ -52,6 +56,54 @@ internal static partial class ChatControlChecks
             Require(original.Length == 3 && original.All(card => card.Preview is not null) &&
                 original[0].Name == topbar.Name && original[2].Name == sidebar.Name,
                 "three sent snapshots already have ordinary rendered thumbnails in submission order");
+
+            if (openGallery)
+            {
+                Replay("gallery-first", topbar.FilePath);
+                Replay("gallery-second", rejected.FilePath);
+                Replay("gallery-third", sidebar.FilePath);
+                Pump(350);
+                var thumbs = Visible();
+                Require(thumbs.Length == 3 && turn.ViewedImages.Count == 3 &&
+                    thumbs.Select(image => image.Source).SequenceEqual(original.Select(card => card.CachedPreview)),
+                    "the actual work log mounts three already viewed owned previews in order");
+                Console.WriteLine("W1088 native preflight: all three owned viewed thumbnails are mounted in order.");
+                var middle = thumbs[1];
+                Require(middle.TranslatePoint(new Point(middle.Bounds.Width / 2, middle.Bounds.Height / 2), window) is not null,
+                    "the actual second viewed thumbnail has a pointer location");
+                var at = middle.TranslatePoint(new Point(middle.Bounds.Width / 2, middle.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(at);
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                WaitFor(() => window.OwnedWindows.OfType<ImagePreviewWindow>().Count(item => item.IsVisible) == 1,
+                    "W1088 red: clicking the middle viewed image must open its owned ordered gallery.");
+                var gallery = window.OwnedWindows.OfType<ImagePreviewWindow>().Single(item => item.IsVisible);
+                try
+                {
+                    var viewer = gallery.FindControl<ZoomImageCanvas>("Viewer")!;
+                    var counter = gallery.FindControl<TextBlock>("ViewedGalleryCounter")!;
+                    void OnImage(int i)
+                    {
+                        Require(ReferenceEquals(viewer.Source, original[i].CachedPreview) &&
+                            counter.Text == $"{i + 1}/3" && gallery.Title == original[i].Name &&
+                            window.OwnedWindows.OfType<ImagePreviewWindow>().Count(item => item.IsVisible) == 1,
+                            "one owner-bound gallery displays the exact cached image and gallery index");
+                    }
+                    OnImage(1);
+                    Click(gallery, gallery.FindControl<Button>("PreviousViewedGalleryImage")!);
+                    OnImage(0);
+                    Click(gallery, gallery.FindControl<Button>("NextViewedGalleryImage")!);
+                    OnImage(1);
+                    Click(gallery, gallery.FindControl<Button>("NextViewedGalleryImage")!);
+                    OnImage(2);
+                    Require(!gallery.FindControl<Button>("CopyImageButton")!.IsVisible &&
+                        !gallery.FindControl<Button>("SaveImageButton")!.IsVisible && viewer.ContextMenu is null,
+                        "viewed gallery stays read-only and does not expose file actions");
+                    Console.WriteLine("Native viewed gallery: one owned window, middle index and ordered cached images verified.");
+                }
+                finally { gallery.Close(); }
+                return;
+            }
 
             Replay("before", "", "webSearch");
             Replay("read-sidebar", sidebar.FilePath);
@@ -104,8 +156,8 @@ internal static partial class ChatControlChecks
                 Require(images.Length == 2 && ReferenceEquals(images[0].Source, original[2].Preview) &&
                     ReferenceEquals(images[1].Source, original[0].Preview) && images.All(image =>
                         image.Bounds.Height > 0 && !image.IsHitTestVisible &&
-                        !image.GetVisualAncestors().OfType<Button>().Any()),
-                    "only the two cached user bitmaps appear, once each in view order and without file actions");
+                        image.GetVisualAncestors().OfType<Button>().Single().Classes.Contains("viewedImageButton")),
+                    "only the two cached user bitmaps appear, once each in view order with only the read-only gallery action");
             }
 
             void Replay(string id, string path, string kind = "imageView", string? status = null, string turnId = "one", bool owns = true)
