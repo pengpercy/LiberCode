@@ -1468,6 +1468,11 @@ if (only == "native-work-log-redacted-zsh-display")
     ChatControlChecks.NativeWorkLogRedactedZshDisplay(args.Contains("--dark", StringComparer.Ordinal));
     return 0;
 }
+if (only == "native-work-log-preview-browser-alias")
+{
+    ChatControlChecks.NativeWorkLogPreviewBrowserAlias(args.Contains("--dark", StringComparer.Ordinal));
+    return 0;
+}
 if (only == "native-work-log-bash-display")
 {
     ChatControlChecks.NativeWorkLogBashDisplay(args.Contains("--dark", StringComparer.Ordinal));

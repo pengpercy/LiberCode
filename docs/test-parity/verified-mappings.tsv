@@ -2229,7 +2229,7 @@ b294f7a1d3aa88d1	packages/client-runtime/src/work-log/itemDetail.test.ts	367	par
 a563c0ead7004571	packages/client-runtime/src/work-log/presentation.test.ts	93	partial_verified	ToolActivityProjection	本机真实失败保持独立显示，非 T3 抽取命令和从详情隐去输出合约。
 0050b8d9c49841b3	packages/client-runtime/src/work-log/presentation.test.ts	112	partial_verified	T3NativeWireProjectionTests	本机结构化已知退出优先于纯文本，未证明 T3 各参数所有工具。
 677aee9d27a50684	packages/client-runtime/src/work-log/presentation.test.ts	130	partial_verified	T3NativeWireProjectionTests	本机展示已知结构化失败，非实时网页 MCP 标签投影。
-8171569778c4756d	packages/client-runtime/src/work-log/presentation.test.ts	152	gap_confirmed		未移植网页浏览器工具精确别名分类。
+8171569778c4756d	packages/client-runtime/src/work-log/presentation.test.ts	152	verified	native-work-log-preview-browser-alias	两种精确工具名在原生工作日志上显示本地化预览浏览器动作和对应图标；近似名和同名命令不被改写，只渲染既有记录，不执行工具。
 67959ec0188e3b4c	packages/client-runtime/src/work-log/presentation.test.ts	178	gap_confirmed		无通过对应 Read 工具推导图片等待状态的呈现。
 80d3688019761fe8	packages/client-runtime/src/work-log/presentation.test.ts	229	partial_verified	work	本机只按已有精确路径/文件引用对读取分块去重摘要、保留明细；不计上游所有活动项解析。
 c9617a088022d0cb	packages/client-runtime/src/work-log/threadFeed.test.ts	43	gap_confirmed	-	缺少相同严重度图标或受限 MCP 卡片投影。

@@ -73,7 +73,10 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         }
     }
     public string Timestamp => TimelineWorkText.Timestamp(Item.Timestamp);
-    public string Icon => IconFor(Item.Kind);
+    // Normalize only the native row's presentation, never the tool identity.
+    internal bool IsPreviewBrowserClickCaption => Item.Kind == ActivityKind.Tool &&
+        Item.Title is "mcp__t3-code__preview_click" or "T3-code.preview_click";
+    public string Icon => IsPreviewBrowserClickCaption ? "GlobeIcon" : IconFor(Item.Kind);
 
     internal static string IconFor(ActivityKind kind) => kind switch
     {
@@ -115,7 +118,8 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     private string PlainRowLabel => _compactionLabel is { } key ? UiText.T(key)
         : IsCommand && Item.Lifecycle == TurnActivityLifecycle.Running
         ? RunningProgram is { } program ? TimelineWorkText.Format("正在运行 {0}", program) : UiText.T("正在运行命令")
-        : IsStandalone && IsEdit ? TimelineWorkText.Summary([this]) : Title;
+        : IsStandalone && IsEdit ? TimelineWorkText.Summary([this])
+        : IsPreviewBrowserClickCaption ? UiText.T("正在预览浏览器中点击") : Title;
     public string Detail => IsReasoning ? Item.Detail : UiText.T(Item.Detail);
     public bool HasDiff => HasRecordedEdit || Item.AddedLines is not null || Item.RemovedLines is not null;
     public string Added => $"+{_recordedEdit?.Added ?? Item.AddedLines ?? 0}";
