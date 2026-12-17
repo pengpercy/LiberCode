@@ -398,6 +398,11 @@ internal sealed class WorkspaceCommandPalette : Window
             bool Available() => _workspace.Projects.Contains(project) && !project.IsArchived && !project.IsRemote;
             yield return new(project.Name, UiText.T("项目"), path, null, () =>
             {
+                if (Available()) _ = _workspace.OpenPaletteProjectResultAsync(project);
+            }, Available, path, Kind: 2);
+            var settings = UiText.T("项目设置");
+            yield return new($"{settings}: {project.Name}", settings, $"project settings {project.Name}", null, () =>
+            {
                 if (Available()) _workspace.OpenProjectSettings(project);
             }, Available, path, Kind: 2);
         }

@@ -1428,6 +1428,11 @@ if (only == "native-palette-messages")
     ChatControlChecks.NativePaletteMessages();
     return 0;
 }
+if (only == "native-palette-project-result")
+{
+    ChatControlChecks.NativePaletteProjectResult();
+    return 0;
+}
 if (only == "native-palette-project-threads")
 {
     ChatControlChecks.NativePaletteProjectThreads();

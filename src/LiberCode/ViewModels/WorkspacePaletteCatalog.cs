@@ -37,13 +37,54 @@ public sealed partial class MainWindowViewModel
     internal Task<bool> OpenPaletteProjectThreadAsync(ProjectOption project, ThreadRecord thread) =>
         OpenPaletteDestinationAsync(thread.ThreadId, thread, project);
 
-    private async Task<bool> OpenPaletteDestinationAsync(string id, ThreadRecord? expected = null, ProjectOption? project = null)
+    internal async Task OpenPaletteProjectResultAsync(ProjectOption project)
+    {
+        if (!OwnsPaletteProjectCheckout(project)) return;
+        var thread = PaletteThreads().Where(current => IsPaletteProjectResultThread(current, project))
+            .OrderByDescending(PaletteProjectResultTimestamp)
+            .ThenByDescending(current => current.ThreadId, StringComparer.Ordinal).FirstOrDefault();
+        if (thread is null)
+        {
+            OpenPaletteDraft(project);
+            return;
+        }
+
+        // A click owns one exact listed destination. If its checkout, scope or
+        // lifecycle changes during the guarded draft flush, do not substitute.
+        await OpenPaletteDestinationAsync(thread.ThreadId, thread, project,
+            current => OwnsPaletteProjectCheckout(project) && IsPaletteProjectResultThread(current, project));
+    }
+
+    private bool OwnsPaletteProjectCheckout(ProjectOption project) =>
+        IsPaletteProject(project) && Path.IsPathFullyQualified(project.Location) &&
+        !IsNetworkEditorCitationPath(project.Location) && Directory.Exists(project.Location);
+
+    private bool IsPaletteProjectResultThread(ThreadRecord thread, ProjectOption project) =>
+        thread.ProjectId == project.Id && thread.LocalSideChatParentId is null && !thread.IsSettled && !IsSnoozed(thread);
+
+    private static DateTimeOffset PaletteProjectResultTimestamp(ThreadRecord thread)
+    {
+        DateTimeOffset? latest = null;
+        foreach (var turn in thread.Turns)
+            if (!turn.IsInherited && turn.UserMessage.Length > 0 &&
+                turn.Execution is { IsAgentWake: false, ScheduledPrompt: null, SenderThreadId: null,
+                    DeliveryRunId: null, UserMessageAt: { } stamp } &&
+                (latest is null || stamp > latest.Value))
+                latest = stamp;
+        // Legacy records may not have authored timestamps. Keep the
+        // locally persisted activity fallback for those conversations.
+        return latest ?? thread.LastActivityAt ?? DateTimeOffset.MinValue;
+    }
+
+    private async Task<bool> OpenPaletteDestinationAsync(string id, ThreadRecord? expected = null,
+        ProjectOption? project = null, Func<ThreadRecord, bool>? eligible = null)
     {
         // A project picker owns a concrete checkout as well as a concrete thread.
         // Revalidate both before and after any pending editor save.
         ThreadRecord? Resolve() => FindPaletteThread(id) is { } current &&
             (project is null || current.ProjectId == project.Id && IsPaletteProject(project)) &&
-            (expected is null || ReferenceEquals(expected, current)) ? current : null;
+            (expected is null || ReferenceEquals(expected, current)) &&
+            eligible?.Invoke(current) != false ? current : null;
 
         if (Resolve() is null) return false;
         return await SelectWorkspaceDestinationAfterDraftAsync(() => ActiveThread?.ThreadId == id, () =>
