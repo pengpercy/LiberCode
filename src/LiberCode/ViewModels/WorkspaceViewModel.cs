@@ -1155,7 +1155,7 @@ public sealed partial class MainWindowViewModel
         return ranks;
     }
 
-    private ThreadRow ToThreadRow(ThreadRecord thread)
+    private ThreadRow ToThreadRow(ThreadRecord thread, List<BackgroundThreadAnnouncement.Snapshot>? announcements = null)
     {
         var owned = ComposerStopOwner(thread.ThreadId) is { IsCancellationRequested: false };
         var pending = owned ? _pendingActions.GetValueOrDefault(thread.ThreadId) : null;
@@ -1190,6 +1190,8 @@ public sealed partial class MainWindowViewModel
             _ => thread.UpdatedRelative
         };
         var project = GetOrAddProject(thread);
+        if (announcements is not null && !project.IsRemote && !project.IsArchived && thread.ImportedConversation is null)
+            announcements.Add(BackgroundAnnouncementSnapshot(thread, phase, owned, pending, childApproval));
         var groupName = project.CheckoutIdentity is null ? null : Projects.Where(item => !item.IsArchived && item.GroupKey == project.GroupKey)
             .OrderByDescending(item => item.Configuration.Pinned).FirstOrDefault()?.Name;
         return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), phase != LocalThreadActivityPhase.Inactive)
@@ -1317,10 +1319,13 @@ public sealed partial class MainWindowViewModel
         var recent = new List<ThreadRow>();
         var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();
+        var announcements = PersistentEngine is not null && !IsStaticPreview && !IsOrchestrationClosing &&
+            Threads.Count <= BackgroundThreadAnnouncement.MaximumThreads
+            ? new List<BackgroundThreadAnnouncement.Snapshot>() : null;
         // Delegated conversations stay available through the parent, including after they settle.
         foreach (var thread in Threads.Where(IsSidebarRootThread).OrderByDescending(item => item.IsPinned))
         {
-            var row = ToThreadRow(thread);
+            var row = ToThreadRow(thread, announcements);
             // An owned question or approval requires the user's attention.
             // Keep its actual runtime/stop affordances but don't tuck it away
             // under a collapsed working shelf, even when the parent had settled.
@@ -1358,6 +1363,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(HasProjectFilter));
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
+        PublishBackgroundAnnouncementFrame(announcements);
     }
 
     private void RefreshShelves(bool refreshLabels = false)

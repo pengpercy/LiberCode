@@ -259,6 +259,10 @@ public sealed partial class MainWindowViewModel
             {
                 _liveRuns.Remove(id);
                 CompleteComposerStop(id, run);
+                // A stop requested while a reply was settling suppresses its
+                // background Done notification, but not a real persisted interruption.
+                if (status == ThreadStatus.Completed && run.IsCancellationRequested)
+                    _backgroundAnnouncementSettlements.Remove(id);
                 SetLiveThreadStatus(id, status == ThreadStatus.Completed && !run.IsCancellationRequested && HasRunningAgentChildren(id)
                     ? ThreadStatus.Waiting : status);
                 if (status == ThreadStatus.Interrupted || run.IsCancellationRequested) _delegations.CancelChildren(id);
@@ -1476,6 +1480,7 @@ public sealed partial class MainWindowViewModel
             .Append(finalReply).Where(text => text.Length > 0));
         ChatTurnRecord finished;
         Task<ChatTurnRecord>? settlementWrite = null;
+        var didPersistSettlement = false;
         var completedAt = DateTimeOffset.UtcNow;
         try
         {
@@ -1496,6 +1501,7 @@ public sealed partial class MainWindowViewModel
                 providerConfirmed: providerClock.ProviderCompleted && status == ThreadStatus.Completed);
             _turnWrites[id] = settlementWrite;
             finished = await settlementWrite;
+            didPersistSettlement = true;
             if (acpCompactIntent is { } completedCompact && status == ThreadStatus.Completed &&
                 finished.Execution is { Status: ThreadStatus.Completed, NativeSessionConfirmed: true } settled &&
                 settled.SessionId == requestedNativeSessionId && settled.ApplicationRunId == turn.TurnId)
@@ -1529,6 +1535,8 @@ public sealed partial class MainWindowViewModel
                 SetSettlementLabel(id, null);
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
+        RecordBackgroundAnnouncementSettlement(id, turn.TurnId,
+            didPersistSettlement && PersistentEngine is not null ? finished.Execution : null);
         model.StopLiveActivity();
         checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
             ? persisted.ClaudeChecklistReplaces : null);

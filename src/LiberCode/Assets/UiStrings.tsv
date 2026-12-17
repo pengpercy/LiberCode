@@ -2501,3 +2501,8 @@ PR #{0}，状态待同步	PR #{0}, status pending
 PR 已合并	Merged
 PR 已关闭	Closed
 PR 已打开	Open
+需要审批：{0}	Needs approval: {0}
+需要你的输入：{0}	Needs your input: {0}
+已完成：{0}	Done: {0}
+失败：{0}	Failed: {0}
+已停止：{0}	Stopped: {0}

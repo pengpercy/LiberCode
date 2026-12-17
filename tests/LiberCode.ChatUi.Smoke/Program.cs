@@ -2181,6 +2181,11 @@ if (only == "native-background-visit")
     ChatControlChecks.NativeBackgroundVisit();
     return 0;
 }
+if (only == "native-background-thread-announcement")
+{
+    ChatControlChecks.NativeBackgroundThreadAnnouncement();
+    return 0;
+}
 if (only == "native-visit-projection")
 {
     ChatControlChecks.T3NativeVisitProjection();

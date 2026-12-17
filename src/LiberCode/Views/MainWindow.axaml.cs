@@ -195,6 +195,9 @@ public partial class MainWindow : Window
             _pendingInspectorClose = null;
             BindSideReplyFocusOwner(null);
             CancelManualDrawerFocus();
+            if (_workspace is { } closedWorkspace)
+                closedWorkspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
+            BackgroundThreadAnnouncementRegion.Clear();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
             _paneAnimating = false;
@@ -256,6 +259,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private void AnnounceBackgroundThread(MainWindowViewModel owner, string message)
+    {
+        if (ReferenceEquals(_workspace, owner) && IsActive && IsVisible &&
+            !owner.IsOverlayOpen && !owner.IsSettingsOpen)
+            BackgroundThreadAnnouncementRegion.Announce(message);
+    }
+
     private void AttachWorkspace(MainWindowViewModel? workspace)
     {
         if (_workspace is not null)
@@ -268,6 +278,7 @@ public partial class MainWindow : Window
             CancelManualDrawerFocus();
             _workspace.DrawerFocusRequested -= RequestManualDrawerFocus;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
+            _workspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
             _workspace.ConfirmComposerSideChat = null;
         }
         if (!ReferenceEquals(_workspace, workspace))
@@ -285,6 +296,7 @@ public partial class MainWindow : Window
             _inspectorWidth = savedInspectorWidth ?? DefaultInspectorWidth;
             _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
+        BackgroundThreadAnnouncementRegion.Clear();
         _workspace = workspace;
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
@@ -299,6 +311,7 @@ public partial class MainWindow : Window
         workspace.Settings.PropertyChanged += SettingsChanged;
         workspace.DrawerFocusRequested += RequestManualDrawerFocus;
         workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
+        workspace.BackgroundAnnouncementRequested += AnnounceBackgroundThread;
         workspace.ConfirmComposerSideChat = _ => IsVisible && ReferenceEquals(_workspace, workspace)
             ? PreviewDialog.ConfirmAsync(this, "新建侧聊？", "发送至侧聊",
                 "将创建新的侧聊，不会向当前主会话发送。", defaultAccept: false)

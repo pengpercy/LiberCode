@@ -1,0 +1,46 @@
+namespace LiberCode.Core.Orchestration;
+
+/// <summary>Deltas for the native window's polite background-conversation live region.</summary>
+public static class BackgroundThreadAnnouncement
+{
+    public const int MaximumThreads = 4096;
+    public enum Request { Approval, Input }
+    public enum Outcome { Done, Failed, Stopped, RolledBack }
+    public enum Kind { NeedsApproval, NeedsInput, Done, Failed, Stopped }
+    public sealed record Snapshot(string Id, string Title, Request? Pending, string? RequestId, string? RunId,
+        Outcome? Terminal, string? ActiveRunId, bool Snoozed);
+    public sealed record MemoryEntry(Request? Pending, string? RequestId, string? SettledRunId);
+    public sealed record Notice(Kind Kind, string ThreadId, string Title);
+    public sealed record Frame(IReadOnlyDictionary<string, MemoryEntry> Memory, IReadOnlyList<Notice> Notices);
+
+    public static Frame Next(IReadOnlyDictionary<string, MemoryEntry> previous, IReadOnlyList<Snapshot> live, string? openId)
+    {
+        var memory = new Dictionary<string, MemoryEntry>(StringComparer.Ordinal);
+        var notices = new List<Notice>();
+        if (live.Count > MaximumThreads) return new(memory, notices);
+        foreach (var thread in live)
+        {
+            if (string.IsNullOrEmpty(thread.Id) || memory.ContainsKey(thread.Id))
+                return new(new Dictionary<string, MemoryEntry>(StringComparer.Ordinal), []);
+            previous.TryGetValue(thread.Id, out var before);
+            var knownRun = string.IsNullOrEmpty(thread.RunId) ? null : thread.RunId;
+            var outcome = thread.Terminal switch
+            {
+                Outcome.Done => Kind.Done,
+                Outcome.Failed => Kind.Failed,
+                Outcome.Stopped => Kind.Stopped,
+                _ => (Kind?)null
+            };
+            var settled = knownRun is not null && thread.Terminal is not null ? knownRun : before?.SettledRunId;
+            memory.Add(thread.Id, new(thread.Pending, thread.RequestId, settled));
+            // Keep muted states current; remounting, switching or waking never plays old activity.
+            if (before is null || thread.Id == openId || thread.Snoozed) continue;
+            if (thread.Pending is { } request && (request != before.Pending || thread.RequestId != before.RequestId))
+                notices.Add(new(request == Request.Approval ? Kind.NeedsApproval : Kind.NeedsInput, thread.Id, thread.Title));
+            if (outcome is { } end && knownRun is not null && knownRun != before.SettledRunId &&
+                (thread.ActiveRunId is null || thread.ActiveRunId == knownRun))
+                notices.Add(new(end, thread.Id, thread.Title));
+        }
+        return new(memory, notices);
+    }
+}
