@@ -2494,3 +2494,7 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 应用主题	Apply Theme
 恢复内置主题	Restore Built-in Theme
 关闭失败提示	Dismiss failure notice
+PR #{0}，状态待同步	PR #{0}, status pending
+PR 已合并	Merged
+PR 已关闭	Closed
+PR 已打开	Open

@@ -555,7 +555,7 @@ ec83262f72183c9b	apps/web/src/components/ThreadNotificationCoordinator.logic.tes
 f9647f7de1f57050	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	115	gap_confirmed	-	无通知层对旧代、归档和停止状态的同一过滤。
 9c3bf3e1c9a5eead	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	130	gap_confirmed	-	原生暂缓过期不等价网页通知替换及恢复宽限。
 fa62336aec7ca4f3	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	162	gap_confirmed	-	无唤醒后按发生时间筛选暂缓前／期间事件的网页通知契约。
-0098abe6e4c5cf3b	apps/web/src/components/ThreadStatusIndicators.linkedPr.browser.test.tsx	20	gap_confirmed	-	原生演示 PR 不等价随网页已关联快照改变的状态及可访问名称。
+0098abe6e4c5cf3b	apps/web/src/components/ThreadStatusIndicators.linkedPr.browser.test.tsx	20	verified	native-palette-linked-pr-status	原生命令面板由精准本机显式关联和同项目同工作副本的可信只读清单显示已合并、待同步、草稿；焦点及选中项保留，不借用分支推断或其他仓库同号。
 030c45d875b6bd52	apps/web/src/components/ThreadStatusIndicators.test.ts	59	gap_confirmed		无会话显式 PR 在不同 checkout 分支里的优先规则。
 e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。

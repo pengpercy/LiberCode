@@ -138,6 +138,7 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public PullRequestDetail Model { get; }
     public bool OffersDetailsChecksDraft { get; init; }
     internal InspectorReviewDraftSource? ReviewDraftSource { get; set; }
+    internal PalettePullRequestObservation? PaletteObservation { get; set; }
     public bool OffersBodyReviewDraft => ReviewDraftSource is not null && Model.BodyReviewFindings is { Count: > 0 };
     internal bool IsLocallyLinked { get; set; }
     [ObservableProperty] private string _threadLinkAction = "";
@@ -725,8 +726,11 @@ public sealed partial class MainWindowViewModel
                 foreach (var pr in PullRequestListProjection.Rank(prs))
                 {
                     var row = new PullRequestItemViewModel(pr);
-                    if (error is null && !offline && surface == "PR" && verifiedRepository is { } reviewRepository)
-                        BindInspectorReviewDraftSource(row, reviewRepository, root);
+                    if (error is null && !offline && verifiedRepository is { } reviewRepository)
+                    {
+                        BindPalettePullRequestSnapshot(row, reviewRepository, root);
+                        if (surface == "PR") BindInspectorReviewDraftSource(row, reviewRepository, root);
+                    }
                     InspectorRecentPullRequests.Add(row);
                 }
                 InspectorGitHubStatus = offline

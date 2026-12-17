@@ -15,6 +15,8 @@ using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using System.Windows.Input;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 
 namespace LiberCode.Views;
 
@@ -43,6 +45,9 @@ internal sealed class WorkspaceCommandPalette : Window
     private PalettePicker? _picker;
     private CancellationTokenSource? _messageSearch;
     private string _renderedQuery = "";
+    private IReadOnlyDictionary<string, string> _pullRequestBadges = new Dictionary<string, string>();
+    private bool _badgeRefreshQueued;
+
     private readonly Button _back = new() { Content = UiText.T("返回"), Classes = { "ghost" }, IsVisible = false };
     private readonly TextBlock _heading = new() { TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBox _query = new() { Name = "PaletteSearchBox", Classes = { "compact" }, Height = 36, MaxLength = 200 };
@@ -102,8 +107,21 @@ internal sealed class WorkspaceCommandPalette : Window
         KeyboardNavigation.SetTabNavigation(layout, KeyboardNavigationMode.Cycle);
         Content = layout;
         _query.TextChanged += (_, _) => Refresh();
-        Closed += (_, _) => _messageSearch?.Cancel();
-        Opened += (_, _) => Dispatcher.UIThread.Post(() => { if (IsVisible) _query.Focus(); }, DispatcherPriority.Input);
+        Closed += (_, _) =>
+        {
+            _messageSearch?.Cancel();
+            _workspace.InspectorRecentPullRequests.CollectionChanged -= PullRequestRowsChanged;
+            _workspace.PropertyChanged -= PullRequestContextChanged;
+            _workspace.PalettePullRequestLinksChanged -= QueuePullRequestBadgeRefresh;
+        };
+        Opened += (_, _) =>
+        {
+            _workspace.InspectorRecentPullRequests.CollectionChanged += PullRequestRowsChanged;
+            _workspace.PropertyChanged += PullRequestContextChanged;
+            _workspace.PalettePullRequestLinksChanged += QueuePullRequestBadgeRefresh;
+            QueuePullRequestBadgeRefresh();
+            Dispatcher.UIThread.Post(() => { if (IsVisible) _query.Focus(); }, DispatcherPriority.Input);
+        };
         AddHandler(KeyDownEvent, HandlePaletteKeys, RoutingStrategies.Tunnel);
         Refresh();
     }
@@ -128,6 +146,24 @@ internal sealed class WorkspaceCommandPalette : Window
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12,
             Margin = new Thickness(5, 4), Children = { label, detail } };
         Grid.SetColumn(detail, 1);
+        if (item is { Kind: 1, ThreadId: { } })
+        {
+            var badge = new TextBlock
+            {
+                Tag = item, Classes = { "paletteLinkedPullRequestBadge", "muted" },
+                FontSize = 11, MaxWidth = 155, TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            ApplyPullRequestBadge(badge, item);
+            grid.Children.Remove(detail);
+            detail.MaxWidth = 82;
+            var details = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 7, Children = { detail, badge }
+            };
+            Grid.SetColumn(details, 1);
+            grid.Children.Add(details);
+        }
         if (number is not null)
         {
             // Truncate long checkout paths, never the digit the user needs to press.
@@ -157,6 +193,8 @@ internal sealed class WorkspaceCommandPalette : Window
         var searchBodies = _picker is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
         var rows = searchBodies ? new ObservableCollection<WorkspacePaletteItem>(list) : null;
         _items.ItemsSource = rows is null ? list : rows;
+        // This does not change _items or the current message search.
+        RefreshPullRequestBadges(list);
         var index = Array.IndexOf(list, selected);
         _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
         var help = UiText.T(_picker switch
@@ -174,6 +212,55 @@ internal sealed class WorkspaceCommandPalette : Window
             _messageSearch = new CancellationTokenSource();
             _ = AppendMessagesAsync(rows, _renderedQuery, _displayQuery, help, _messageSearch);
         }
+    }
+
+    private void PullRequestRowsChanged(object? sender, NotifyCollectionChangedEventArgs args) =>
+        QueuePullRequestBadgeRefresh();
+
+    private void PullRequestContextChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject) or
+            nameof(MainWindowViewModel.IsDiffLoading) or nameof(MainWindowViewModel.InspectorGitHubStatus) or
+            nameof(MainWindowViewModel.ActiveRightPanelTab) or nameof(MainWindowViewModel.IsRightPanelOpen))
+            QueuePullRequestBadgeRefresh();
+    }
+
+    private void QueuePullRequestBadgeRefresh()
+    {
+        if (_badgeRefreshQueued || !IsVisible) return;
+        _badgeRefreshQueued = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _badgeRefreshQueued = false;
+            if (IsVisible) RefreshPullRequestBadges(_items.Items.OfType<WorkspacePaletteItem>());
+        }, DispatcherPriority.Background);
+    }
+
+    private void RefreshPullRequestBadges(IEnumerable<WorkspacePaletteItem> items)
+    {
+        // No Refresh(): changing a passive observation must not replace native
+        // rows, reset selection, or cancel the ongoing optional message search.
+        string[] visible = _picker is null
+            ? items.Where(item => item.Kind == 1).Select(item => item.ThreadId)
+                .OfType<string>().Distinct(StringComparer.Ordinal).Take(100).ToArray()
+            : [];
+        var query = _displayQuery.LiteralQuery;
+        var explicitLink = query.StartsWith('#') || query.StartsWith("https://github.com/", StringComparison.Ordinal);
+        _pullRequestBadges = visible.Length == 0
+            ? new Dictionary<string, string>()
+            : _workspace.PalettePullRequestBadges(explicitLink ? query : null, visible);
+        foreach (var badge in _items.GetVisualDescendants().OfType<TextBlock>())
+            if (badge.Classes.Contains("paletteLinkedPullRequestBadge") && badge.Tag is WorkspacePaletteItem item)
+                ApplyPullRequestBadge(badge, item);
+    }
+
+    private void ApplyPullRequestBadge(TextBlock badge, WorkspacePaletteItem item)
+    {
+        string? text = null;
+        if (item.ThreadId is { } id) _pullRequestBadges.TryGetValue(id, out text);
+        badge.Text = text;
+        badge.IsVisible = text is not null;
+        AutomationProperties.SetName(badge, text ?? "");
     }
 
     private async Task AppendMessagesAsync(ObservableCollection<WorkspacePaletteItem> rows, string text,

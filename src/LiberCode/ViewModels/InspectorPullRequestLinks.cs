@@ -51,11 +51,16 @@ public sealed partial class MainWindowViewModel
             // Repeat the explicitly presented action, never invert another window's change.
             var linked = !row.IsLocallyLinked;
             if (store.SetLocalPullRequestLink(source.ProjectId, id, source.Url, linked))
+            {
                 InspectorGitHubStatus = UiText.T(linked ? "已保存本机关联。" : "已移除本机关联。");
+                PalettePullRequestLinksChanged?.Invoke();
+            }
             RefreshSelectedPullRequestLink(row);
         }
         catch (DbException) { InspectorGitHubStatus = UiText.T("暂时无法保存本机关联。"); }
     }
+
+    internal event Action? PalettePullRequestLinksChanged;
 
     internal IReadOnlySet<string>? PalettePullRequestThreads(string query)
     {
