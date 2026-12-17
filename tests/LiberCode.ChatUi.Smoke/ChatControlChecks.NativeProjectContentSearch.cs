@@ -14,7 +14,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeProjectContentSearch()
+    internal static void NativeProjectContentSearch(bool checkRegex = false)
     {
         // Frozen workspace Files/Contents case 7a888e5aa4ef2947.
         var fixture = Directory.CreateTempSubdirectory("libercode-project-contents-");
@@ -28,6 +28,13 @@ internal static partial class ChatControlChecks
             File.WriteAllText(words, "header\nneedle, Needle\n");
             File.WriteAllText(Path.Combine(root, "excluded.md"), "needles éneedle unneedle");
             File.WriteAllText(Path.Combine(root, "needle-filename.txt"), "Filename match only.");
+            const string sourceLine = "call(Foo(bar));";
+            var calls = Path.Combine(root, "src", "calls.ts");
+            if (checkRegex)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(calls)!);
+                File.WriteAllText(calls, sourceLine + "\n");
+            }
             using var database = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "fixture.db"));
             database.WriteSetting("providers.enableUpdateChecks", "false");
             database.WriteSetting("project.location:contents", root);
@@ -54,6 +61,36 @@ internal static partial class ChatControlChecks
                 WaitFor(() => mode.IsChecked == true && Visible<TextBox>("FilesContentSearchField") is not null &&
                     Visible<TextBox>("FileTreeSearchField") is null, "real Contents action opens its own input and hides filename filter");
                 var query = Visible<TextBox>("FilesContentSearchField")!;
+                if (checkRegex)
+                {
+                    const string emptyQuery = "f[o]o";
+                    const string invalid = "foo(";
+                    const string expected = "src/calls.ts:1:5-9";
+                    Enter(query, invalid);
+                    WaitFor(() => Snapshot().SequenceEqual([expected]),
+                        "default literal mode finds the frozen case-insensitive range");
+                    Console.WriteLine("W1075 native preflight: Files Contents found src/calls.ts line 1 range [5,9) in literal mode.");
+                    var regex = Visible<ToggleButton>("FilesContentSearchRegex");
+                    Require(regex is not null,
+                        "W1075 red: mounted Files Contents offers an explicit regular expression toggle.");
+                    Require(regex!.IsChecked == false, "regex is off by default");
+                    Activate(regex!);
+                    WaitFor(() => regex!.IsChecked == true && Snapshot().SequenceEqual([expected]) && InvalidWarning(),
+                        "invalid regex reports literal fallback while retaining the exact frozen range");
+                    Enter(query, emptyQuery);
+                    WaitFor(() => Snapshot().SequenceEqual(["src/calls.ts:1:5-8"]) && !InvalidWarning(),
+                        "valid regex is evaluated as a pattern, not literal text, and clears the earlier warning");
+                    Enter(query, invalid);
+                    WaitFor(() => Snapshot().SequenceEqual([expected]) && InvalidWarning(),
+                        "return to the frozen invalid query before opening its mounted result");
+                    Activate(Buttons().Single());
+                    WaitFor(() => vm.ActiveInspectorFile is { LineRange: "1", Column: 6 } hit && hit.FullPath == calls &&
+                        vm.InspectorFileLines.Any(line => line is { Number: 1, IsTarget: true } && line.Text == sourceLine),
+                        "the actual scoped result opens its verified source at the first character of the frozen range");
+                    Require(File.ReadAllText(calls) == sourceLine + "\n", "search and result navigation preserve source bytes");
+                    Console.WriteLine("W1075 project regex: opt-in syntax fallback, exact range and mounted source navigation.");
+                    return;
+                }
                 var matchCase = Visible<ToggleButton>("FilesContentSearchMatchCase")!;
                 var wholeWord = Visible<ToggleButton>("FilesContentSearchWholeWord")!;
                 if (matchCase.IsChecked != true) Activate(matchCase);
@@ -80,6 +117,8 @@ internal static partial class ChatControlChecks
 
                 T? Visible<T>(string name) where T : Control => inspector.GetVisualDescendants().OfType<T>()
                     .SingleOrDefault(control => control.IsEffectivelyVisible && control.Name == name);
+                bool InvalidWarning() => Visible<TextBlock>("FilesContentSearchStatus")?.Text is
+                    "正则表达式无效，已按字面文本搜索。" or "Invalid regular expression. Searched as literal text.";
                 Button[] Buttons() => inspector.GetVisualDescendants().OfType<Button>()
                     .Where(button => button.IsEffectivelyVisible && button.Name == "FilesContentSearchResult").ToArray();
                 string[] Snapshot() => Buttons().Select(button =>

@@ -691,6 +691,10 @@
                                           AutomationProperties.Name="{local:UiString '整词匹配'}"
                                           ToolTip.Tip="{local:UiString '整词匹配'}"
                                           IsChecked="{Binding FileContentSearchWholeWord, Mode=TwoWay}" />
+                            <ToggleButton x:Name="FilesContentSearchRegex" Classes="ghost tool" Content=".*"
+                                          AutomationProperties.Name="{local:UiString '使用正则表达式'}"
+                                          ToolTip.Tip="{local:UiString '使用正则表达式'}"
+                                          IsChecked="{Binding FileContentSearchUseRegex, Mode=TwoWay}" />
                         </StackPanel>
                         <TextBlock x:Name="FilesContentSearchStatus" Classes="muted"
                                    IsVisible="{Binding !!FileContentSearchStatus}" Text="{Binding FileContentSearchStatus}"

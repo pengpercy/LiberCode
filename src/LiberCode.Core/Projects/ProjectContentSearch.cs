@@ -10,11 +10,11 @@ public sealed record ProjectContentMatch(string RelativePath, int LineNumber, st
     IReadOnlyList<FileWordRange> Ranges, string Sha256);
 
 public sealed record ProjectContentSearchResult(IReadOnlyList<ProjectContentMatch> Matches,
-    bool IsIncomplete, bool RootUnavailable);
+    bool IsIncomplete, bool RootUnavailable, bool IsLiteralFallback = false);
 
 public sealed record VerifiedProjectContentPreview(string FullPath, string Text);
 
-/// <summary>Bounded literal search confined to a securely opened Linux checkout.</summary>
+/// <summary>Bounded search confined to a securely opened Linux checkout.</summary>
 public static class ProjectContentSearch
 {
     private const int FileBytes = 64 * 1024;
@@ -29,13 +29,14 @@ public static class ProjectContentSearch
     public static bool IsSupported => OperatingSystem.IsLinux() && File.Exists(Helper);
 
     public static async Task<ProjectContentSearchResult> SearchAsync(string root, string query,
-        bool matchCase, bool wholeWord, CancellationToken token = default)
+        bool matchCase, bool wholeWord, CancellationToken token = default, bool useRegex = false)
     {
         token.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(query) || query.Length > VisibleFileContents.MaximumWordLength ||
             query.Any(char.IsControl)) return new([], false, false);
         if (!IsSupported || SafeRoot(root) is not { } fullRoot) return new([], false, true);
 
+        var pattern = useRegex ? new VisibleFilePattern(query, wholeWord, matchCase) : null;
         var matches = new List<ProjectContentMatch>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
@@ -59,7 +60,7 @@ public static class ProjectContentSearch
                         await helper.WaitForExitAsync(token).ConfigureAwait(false);
                         if (helper.ExitCode != 0) return new([], false, true);
                         return new(matches.OrderBy(hit => hit.RelativePath, StringComparer.Ordinal)
-                            .ThenBy(hit => hit.LineNumber).ToArray(), incomplete || size == 1, false);
+                            .ThenBy(hit => hit.LineNumber).ToArray(), incomplete || size == 1, false, pattern?.IsLiteralFallback == true);
                     }
 
                     if (pathBytes > MaxPathBytes || size > FileBytes || size > remaining || seen.Count >= MaxFiles)
@@ -81,7 +82,9 @@ public static class ProjectContentSearch
                         token.ThrowIfCancellationRequested();
                         lineNumber++;
                         if (line.Length > MaxLineLength) { incomplete = true; continue; }
-                        var ranges = VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped);
+                        var ranges = pattern is null
+                            ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped)
+                            : pattern.Find(line, out clipped, token);
                         if (ranges.Count == 0) continue;
                         if (matches.Count == MaxMatches) { incomplete = true; break; }
                         incomplete |= clipped;
