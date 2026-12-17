@@ -1060,6 +1060,11 @@ if (only == "native-project-content-search")
     ChatControlChecks.NativeProjectContentSearch();
     return 0;
 }
+if (only == "native-project-content-extension")
+{
+    ChatControlChecks.NativeProjectContentExtension();
+    return 0;
+}
 if (only == "plan-anchor-budget")
 {
     ChatControlChecks.PlanAnchorBudget();

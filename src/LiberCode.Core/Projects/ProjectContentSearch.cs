@@ -37,6 +37,7 @@ public static class ProjectContentSearch
             query.Any(char.IsControl)) return new([], false, false);
         if (!IsSupported || SafeRoot(root) is not { } fullRoot) return new([], false, true);
 
+        var extension = useRegex ? null : TakeLiteralExtension(ref query);
         var pattern = useRegex ? new VisibleFilePattern(query, wholeWord, matchCase) : null;
         var literal = !useRegex && !matchCase && query.Any(c => c > 0x7f)
             ? new ProjectSearchLiteral(query, wholeWord) : null;
@@ -75,6 +76,8 @@ public static class ProjectContentSearch
                     if (!SafeRelative(relative) || !seen.Add(relative)) return new([], false, true);
                     var bytes = new byte[(int)size];
                     await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+                    if (extension is not null && !relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     if (Decode(bytes, relative) is not { } text) continue;
 
                     using var reader = new StringReader(text);
@@ -223,6 +226,33 @@ public static class ProjectContentSearch
                 !LocalPdfPreviewSource.IsLocalMount(full) ? null : full;
         }
         catch (Exception error) when (IsUnavailable(error)) { return null; }
+    }
+
+    // Recognize only a single leading *.ext constraint with a literal payload.
+    // Other query shapes still go through the original literal matcher as typed.
+    private static string? TakeLiteralExtension(ref string query)
+    {
+        if (!query.StartsWith("*.", StringComparison.Ordinal)) return null;
+        var separator = query.IndexOf(' ');
+        if (separator is < 3 or > 18) return null;
+        foreach (var c in query.AsSpan(2, separator - 2))
+            if (!char.IsAsciiLetterOrDigit(c)) return null;
+
+        var payload = query.AsSpan(separator).TrimStart();
+        if (payload.IsEmpty) return null;
+        var tokenStart = true;
+        for (var index = 0; index < payload.Length; index++)
+        {
+            var c = payload[index];
+            if (c is '*' or '?' or '{' or '}' or '/' or '\\' ||
+                (tokenStart && (c == '!' || payload[index..].StartsWith("type:", StringComparison.OrdinalIgnoreCase))))
+                return null;
+            tokenStart = char.IsWhiteSpace(c);
+        }
+
+        var extension = query[1..separator];
+        query = payload.ToString();
+        return extension;
     }
 
     private static bool SafeRelative(string relative) => relative.Length != 0 && relative[0] != '/' &&
