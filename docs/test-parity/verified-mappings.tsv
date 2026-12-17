@@ -3061,7 +3061,7 @@ d1c224e00573c956	packages/shared/src/paletteSearch.test.ts	601	verified	T3Worksp
 71e6b29000e35893	packages/shared/src/paletteSearch.test.ts	609	verified	T3WorkspacePaletteSearchTests; ChatControlChecks.SettingsAndPaletteAcceptance	高亮保留尾随的拆分组合音标。
 1806c1821b33887e	packages/shared/src/paletteSearch.test.ts	615	gap_confirmed		命令面板不加入会话正文 matcher。
 45a59433bd092b7c	packages/shared/src/path.test.ts	11	partial_verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	POSIX 带冒号文件名按字面受限授权；Windows 不宣称磁盘验证。
-3421ec7a7f942454	packages/shared/src/path.test.ts	18	gap_confirmed		原生只注册已有目录，没有按键入名称生成目录。
+3421ec7a7f942454	packages/shared/src/path.test.ts	18	verified	NewProjectFolderSlugTests.NamesANewProjectsFolderFromAnyTypedName; native-create-managed-project-folder	冻结 13 项名称转目录名规则；Linux x64 原生预览后显式创建私有空目录，回填添加路径但不自动注册；不声明其他平台创建验证。
 9ae4149c0c0be100	packages/shared/src/path.test.ts	36	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	四类真实粘贴格式及原生键盘流程通过，Windows 样例只验证文本。
 1d8c12baec1c7616	packages/shared/src/path.test.ts	45	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	手动键入或删除分隔符不被改写，原样 Windows 驱动器文本不变。
 d36af7052f6dc65b	packages/shared/src/path.test.ts	53	verified	T3WorkspacePathTests; ChatControlChecks.T3WorktreeContainer	两个看起来像 shell 的路径逐字符输入保持原文。
