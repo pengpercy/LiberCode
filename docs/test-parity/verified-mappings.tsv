@@ -7066,7 +7066,7 @@ d42e76057fbe798f	packages/client-runtime/src/device/duoScene.test.ts	48	gap_conf
 bd7c7e0bbad15d83	packages/client-runtime/src/device/phoneScene.test.ts	52	gap_confirmed		Edge-clamped phone screen drags are absent: native InspectorPreview exposes flat preset labels only.
 c806255290394d06	packages/client-runtime/src/device/phoneInteraction.test.ts	4	gap_confirmed		Pointer ownership and cancellation in an orbiting device scene are absent: native InspectorPreview exposes flat preset labels only.
 0ed4294b896c57ee	packages/client-runtime/src/device/duoControl.test.ts	31	gap_confirmed		Labels derived from hinge and orientation are absent: native InspectorPreview exposes flat preset labels only.
-4a520c4d92c01db9	packages/client-runtime/src/scheduledTaskWorktree.test.ts	7	gap_confirmed		Native settings retain explicit trimmed refs but reject blank; upstream supplies the default and preserves NBSP. Static comparison only.
+4a520c4d92c01db9	packages/client-runtime/src/scheduledTaskWorktree.test.ts	7	verified	native-scheduled-worktree-base	Linux actual paused Settings task: ASCII-only trim, NBSP-only and suffix persisted from real Git, blank selects master or verified origin/develop (shown short, canonical persisted). No task executed.
 51cefcfa4ee36373	packages/source-control-core/src/server/mergeMessage.test.ts	5	gap_confirmed		Native preparation does not remove bot attribution while preserving human coauthors.
 2a7aae96de9c6131	packages/source-control-core/src/server/mergeMessage.test.ts	25	gap_confirmed		No Claude attribution-footer and trailer pair removal.
 4efdf3d48713ab9d	packages/source-control-core/src/server/mergeMessage.test.ts	39	gap_confirmed		No semantic Copilot trailer matcher distinguishing bot and human names.

@@ -40,11 +40,32 @@ public sealed partial class MainWindowViewModel
             OpenScheduledThread, id => _activeScheduledTasks.Contains(id),
             workerRegistration: new ScheduledWorkerRegistration(engine.DatabasePath),
             isVisible: task => task.DestinationThreadId is not { Length: > 0 } id ||
-                engine.HasScheduledDestination(id, task.ProjectId));
+                engine.HasScheduledDestination(id, task.ProjectId),
+            resolveLocalWorktreeDefault: ResolveLocalScheduledWorktreeDefaultAsync);
         Settings.ScheduledTasks.WebhookPanel = new ScheduledWebhookPanelViewModel(
             StartWebhookListeningAsync, StopWebhookListeningAsync, () => IsWebhookListening,
             EnrollOrRotateScheduledWebhookAsync, RevokeScheduledWebhookAsync,
             ReadScheduledWebhookEndpointsAsync, ReadScheduledWebhookDeliveriesAsync);
+    }
+
+    private async Task<string?> ResolveLocalScheduledWorktreeDefaultAsync(ScheduledProjectChoice choice)
+    {
+        if (!string.IsNullOrEmpty(choice.Host) || IsOrchestrationClosing) return null;
+        if (Projects.Where(p => p.Id == choice.Id && !p.IsRemote && !p.IsArchived && IsScheduledProjectPath(p))
+                .Take(2).ToArray() is not [var owner]) return null;
+        var directory = owner.Location;
+        var configuration = owner.Configuration;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(4));
+        try
+        {
+            var branch = await new LiberCode.Core.Git.GitWorkspaceService(ProjectMachine.Local)
+                .ReadScheduledWorktreeDefaultAsync(directory, limit.Token);
+            return !limit.IsCancellationRequested && !IsOrchestrationClosing && Projects.Contains(owner) &&
+                !owner.IsRemote && !owner.IsArchived && owner.Location == directory && owner.Configuration == configuration
+                ? branch : null;
+        }
+        catch (OperationCanceledException) when (limit.IsCancellationRequested) { return null; }
     }
 
     private bool IsRegisteredScheduledHost(string? host) => string.IsNullOrEmpty(host) ||

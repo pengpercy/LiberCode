@@ -835,6 +835,11 @@ if (only == "native-thread-details-current-pr")
     ChatControlChecks.ThreadDetailsCurrentPr();
     return 0;
 }
+if (only == "native-scheduled-worktree-base")
+{
+    ChatControlChecks.NativeScheduledWorktreeBase();
+    return 0;
+}
 if (only == "native-scheduled-interval")
 {
     ChatControlChecks.NativeScheduledInterval();

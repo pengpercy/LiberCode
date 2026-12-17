@@ -30,7 +30,7 @@ public sealed partial class ScheduledTaskService
         branch is { Length: > 0 and <= 512 } && branch is not ("HEAD" or "@") && branch[0] != '-' &&
         branch[^1] != '.' && !branch.Contains("..", StringComparison.Ordinal) &&
         !branch.Contains("@{", StringComparison.Ordinal) &&
-        branch.All(c => !char.IsControl(c) && !char.IsWhiteSpace(c) && c is not ('~' or '^' or ':' or '?' or '*' or '[' or '\\')) &&
+        branch.All(c => !char.IsControl(c) && c != ' ' && c is not ('~' or '^' or ':' or '?' or '*' or '[' or '\\')) &&
         branch.Split('/').All(part => part.Length > 0 && part[0] != '.' && !part.EndsWith(".lock", StringComparison.Ordinal));
 
     private static bool IsWorkspacePath(string? path)

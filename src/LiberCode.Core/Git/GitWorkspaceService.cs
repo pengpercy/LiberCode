@@ -263,6 +263,59 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
         return refs.Choices;
     }
 
+    // A scheduled worktree defaults only from the verified local ref namespace.
+    // Do not inspect a network remote, or assume the currently checked-out branch is the default.
+    public async Task<string?> ReadScheduledWorktreeDefaultAsync(string directory, CancellationToken token = default)
+    {
+        if (_machine.IsRemote) return null;
+        const string heads = "refs/heads/";
+        const string remotes = "refs/remotes/";
+        const string origin = remotes + "origin/";
+        var environment = new Dictionary<string, string>
+        {
+            ["GIT_OPTIONAL_LOCKS"] = "0", ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = "", ["GIT_NO_REPLACE_OBJECTS"] = "1"
+        };
+        try
+        {
+            var result = await _machine.RunBoundedLocalUtf8Async(directory, "git",
+                ["-c", "core.hooksPath=/dev/null", "for-each-ref", "--sort=refname",
+                    "--format=%(refname)%09%(symref)", heads, origin],
+                64 * 1024, 16 * 1024, token, environment);
+            if (result.ExitCode != 0) return null;
+            string? originHead = null;
+            var refs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var line in result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var fields = line.TrimEnd('\r').Split('\t');
+                if (fields.Length != 2 || fields.Any(field => field.Any(char.IsControl))) return null;
+                if (fields[1].Length > 0)
+                {
+                    if (fields[0] == origin + "HEAD" && fields[1].StartsWith(origin, StringComparison.Ordinal))
+                        originHead = fields[1];
+                    continue;
+                }
+                if ((fields[0].StartsWith(heads, StringComparison.Ordinal) ||
+                     fields[0].StartsWith(origin, StringComparison.Ordinal)) && fields[0].Length <= 512)
+                    refs.Add(fields[0]);
+            }
+            string[] priority = [originHead ?? "", heads + "main", origin + "main", heads + "master", origin + "master"];
+            foreach (var choice in priority.Distinct(StringComparer.Ordinal))
+            {
+                if (!refs.Contains(choice)) continue;
+                var verified = await _machine.RunBoundedLocalUtf8Async(directory, "git",
+                    ["-c", "core.hooksPath=/dev/null", "rev-parse", "--verify", "--end-of-options", choice + "^{commit}"],
+                    1024, 4096, token, environment);
+                if (verified.ExitCode == 0 && verified.StdOut.TrimEnd('\r', '\n') is { Length: 40 or 64 } hash &&
+                    hash.All(char.IsAsciiHexDigit))
+                    return choice.StartsWith(heads, StringComparison.Ordinal) ? choice[heads.Length..] : choice;
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            System.Text.DecoderFallbackException or System.ComponentModel.Win32Exception) { }
+        return null;
+    }
+
     public async Task<GitDefaultBranchDelta?> GetNoUpstreamDefaultDeltaAsync(
         string workingDirectory, string branch, CancellationToken ct = default)
     {
