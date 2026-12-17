@@ -2815,6 +2815,11 @@ if (only == "native-docx-external-revision")
     ChatControlChecks.NativeDocxExternalRevision();
     return 0;
 }
+if (only == "native-inspector-png-fit-width")
+{
+    ChatControlChecks.NativeInspectorPngFitWidth();
+    return 0;
+}
 if (only == "native-docx-files-preview")
 {
     ChatControlChecks.NativeDocxFilesPreview();

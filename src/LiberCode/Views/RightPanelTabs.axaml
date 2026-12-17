@@ -985,7 +985,7 @@
                             <Grid IsVisible="{Binding HasMediaPreview}">
                                 <Image Source="/Assets/Branding/app_icon_macos.png" Width="160" Height="160" HorizontalAlignment="Left"
                                        IsVisible="{Binding IsStaticPreview}" />
-                                <Image Source="{Binding InspectorImage}" MaxWidth="420" MaxHeight="420" HorizontalAlignment="Left"
+                                <Image Source="{Binding InspectorImage}" Margin="6,0" MaxHeight="420" HorizontalAlignment="Left"
                                        Stretch="Uniform" IsVisible="{Binding !IsStaticPreview}" />
                             </Grid>
                             <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="0"
