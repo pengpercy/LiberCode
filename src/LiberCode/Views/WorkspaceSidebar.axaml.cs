@@ -442,7 +442,7 @@ public partial class WorkspaceSidebar : UserControl
         button.ContextRequested += RequestMenu;
         button.AddHandler(PointerPressedEvent, StartDrag, RoutingStrategies.Tunnel);
         button.AddHandler(PointerMovedEvent, DragRow, RoutingStrategies.Tunnel);
-        button.AddHandler(PointerReleasedEvent, (_, _) => { _dragStart = null; _draftPress = null; }, RoutingStrategies.Tunnel);
+        button.AddHandler(PointerReleasedEvent, FinishSidebarRowPress, RoutingStrategies.Tunnel);
         // Wake order is time-based, not a manual rank.
         if (row.SnoozedUntil is not null) return;
         DragDrop.SetAllowDrop(button, true);
@@ -619,10 +619,36 @@ public partial class WorkspaceSidebar : UserControl
             : path;
     }
 
+    private sealed record SidebarRenameGesture(MainWindowViewModel Owner, string ThreadId, IPointer Pointer)
+    {
+        internal Task<(bool Accepted, long Visit)>? Selection;
+        internal Point DoublePressPoint;
+        internal bool FirstReleased;
+        internal bool DoublePressed;
+        internal long DoubleVisit;
+    }
+
+    private SidebarRenameGesture? _sidebarRenameGesture;
+
+    private async Task<(bool Accepted, long Visit)> SelectSidebarRowForGestureAsync(MainWindowViewModel workspace, ThreadRow row)
+    {
+        var accepted = await workspace.SelectSidebarThread(row);
+        return (accepted, workspace.ComposerDraftVisit);
+    }
+
     private async void OpenThread(object? sender, RoutedEventArgs args)
     {
         if (_dragging is not null || sender is not Button { DataContext: ThreadRow row } target || Workspace is not { } workspace)
             return;
+
+        Task<(bool Accepted, long Visit)> Select()
+        {
+            var selection = SelectSidebarRowForGestureAsync(workspace, row);
+            if (_sidebarRenameGesture is { FirstReleased: true, DoublePressed: false } gesture && ReferenceEquals(gesture.Owner, workspace) &&
+                gesture.ThreadId == row.Thread.ThreadId && gesture.Selection is null)
+                gesture.Selection = selection;
+            return selection;
+        }
 
         if (!row.IsSelected && !row.IsBatchSelected && !DesktopWindowChrome.PrefersReducedMotion() &&
             target.FindAncestorOfType<ScrollContentPresenter>() is { } viewport &&
@@ -636,7 +662,7 @@ public partial class WorkspaceSidebar : UserControl
             PositionHighlight(origin);
             SelectionHighlight.Opacity = 1;
             Classes.Set("selectionSliding", true);
-            if (!await workspace.SelectSidebarThread(row))
+            if (!(await Select()).Accepted)
             {
                 if (revision == _selectionAnimation) StopSelectionSlide();
                 return;
@@ -647,7 +673,7 @@ public partial class WorkspaceSidebar : UserControl
         }
 
         StopSelectionSlide();
-        await workspace.SelectSidebarThread(row);
+        await Select();
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -677,6 +703,7 @@ public partial class WorkspaceSidebar : UserControl
             _draftPress = null;
         }
         ResetPassiveSidebarShift();
+        _sidebarRenameGesture = null;
         BindRouteReveal(null);
         StopSelectionSlide();
         BindRecentSidebarSearches(null);
@@ -809,8 +836,52 @@ public partial class WorkspaceSidebar : UserControl
         menu.Open(button);
     }
 
+    private static bool EligiblePointerRename(ThreadRow row) =>
+        !row.IsBatchSelected && !row.IsRunning && !row.Thread.IsSettled && row.SnoozedUntil is null;
+
+    private void FinishSidebarRowPress(object? sender, PointerReleasedEventArgs args)
+    {
+        _dragStart = null;
+        _draftPress = null;
+        if (_sidebarRenameGesture is { DoublePressed: false } first &&
+            ReferenceEquals(args.Pointer, first.Pointer))
+        {
+            first.FirstReleased = args.InitialPressMouseButton == MouseButton.Left &&
+                args.KeyModifiers == KeyModifiers.None &&
+                sender is Button { DataContext: ThreadRow firstRow } firstButton &&
+                firstRow.Thread.ThreadId == first.ThreadId && new Rect(firstButton.Bounds.Size).Contains(args.GetPosition(firstButton));
+            if (!first.FirstReleased) _sidebarRenameGesture = null;
+            return;
+        }
+        if (_sidebarRenameGesture is not { DoublePressed: true } gesture ||
+            !ReferenceEquals(args.Pointer, gesture.Pointer))
+            return;
+
+        _sidebarRenameGesture = null;
+        args.Handled = true;
+        if (ReferenceEquals(args.Pointer.Captured, sender)) args.Pointer.Capture(null);
+        var delta = args.GetPosition(this) - gesture.DoublePressPoint;
+        if (args.KeyModifiers != KeyModifiers.None || args.InitialPressMouseButton != MouseButton.Left ||
+            Math.Abs(delta.X) + Math.Abs(delta.Y) >= 7 || _dragging is not null ||
+            sender is not Button { DataContext: ThreadRow row } button || row.Thread.ThreadId != gesture.ThreadId ||
+            !new Rect(button.Bounds.Size).Contains(args.GetPosition(button)) || !EligiblePointerRename(row))
+            return;
+
+        // No continuation across any future input or draft transition: the
+        // first guarded selection already finished before the second press.
+        if (!this.IsAttachedToVisualTree() || !ReferenceEquals(Workspace, gesture.Owner) ||
+            gesture.Owner.ComposerDraftVisit != gesture.DoubleVisit ||
+            gesture.Owner.ActiveThread?.ThreadId != gesture.ThreadId || gesture.Owner.IsOverlayOpen ||
+            gesture.Owner.IsSettingsOpen || gesture.Owner.IsModelPickerOpen || !button.IsEffectivelyVisible ||
+            !button.IsEffectivelyEnabled || !this.IsVisualAncestorOf(button))
+            return;
+        BeginRename(button, row);
+    }
+
     private void StartDrag(object? sender, PointerPressedEventArgs args)
     {
+        var preceding = _sidebarRenameGesture;
+        _sidebarRenameGesture = null;
         if (sender is not Button { DataContext: ThreadRow row } button ||
             !args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
@@ -829,6 +900,29 @@ public partial class WorkspaceSidebar : UserControl
             if (Workspace is { } workspace) MarkSessionRow(workspace, button, row, args.KeyModifiers);
             args.Handled = true;
             return;
+        }
+
+        if (Workspace is { } pointerOwner && _dragging is null && args.KeyModifiers == KeyModifiers.None &&
+            args.Pointer.Type == PointerType.Mouse && EligiblePointerRename(row))
+        {
+            if (args.ClickCount == 1 && pointerOwner.ActiveThread?.ThreadId != row.Thread.ThreadId)
+                _sidebarRenameGesture = new(pointerOwner, row.Thread.ThreadId, args.Pointer);
+            else if (args.ClickCount == 2 && preceding is
+                    { FirstReleased: true, DoublePressed: false, Selection: { IsCompletedSuccessfully: true } awarded } &&
+                ReferenceEquals(preceding.Owner, pointerOwner) && ReferenceEquals(preceding.Pointer, args.Pointer) &&
+                preceding.ThreadId == row.Thread.ThreadId && pointerOwner.ActiveThread?.ThreadId == preceding.ThreadId &&
+                awarded.Result is { Accepted: true } approval && approval.Visit == pointerOwner.ComposerDraftVisit)
+            {
+                preceding.DoublePressed = true;
+                preceding.DoubleVisit = approval.Visit;
+                preceding.DoublePressPoint = args.GetPosition(this);
+                _sidebarRenameGesture = preceding;
+                _dragStart = null;
+                _draftPress = null;
+                args.Pointer.Capture(button);
+                args.Handled = true;
+                return;
+            }
         }
 
         // A platform may count nearby presses even when they land on different
@@ -862,6 +956,7 @@ public partial class WorkspaceSidebar : UserControl
         if (Math.Abs(delta.X) + Math.Abs(delta.Y) < 7)
             return;
 
+        _sidebarRenameGesture = null;
         _dragStart = null;
         var press = _draftPress;
         _draftPress = null;

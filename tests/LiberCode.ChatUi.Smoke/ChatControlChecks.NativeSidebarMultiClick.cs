@@ -65,6 +65,10 @@ internal static partial class ChatControlChecks
                 "the actual pointer route delivered a counted press to the other button");
             WaitFor(() => vm.ActiveThread?.ThreadId == b.ThreadId,
                 "a click with count two on a different native row still selects it");
+            Pump(100);
+            var neighbor = Row(b.ThreadId);
+            Require(neighbor.Parent is Grid grid && grid.Children.OfType<TextBox>().Single() is { IsVisible: false },
+                "the different row has no same-row first selection receipt and may not enter inline rename");
         }
         finally { window.Close(); }
 
