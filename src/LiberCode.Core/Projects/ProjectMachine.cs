@@ -79,6 +79,28 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
         return RunProcessAsync(start, null, token, Encoding.Latin1, maximumOutputBytes);
     }
 
+    // Scoped local machine output must fail as a whole if either pipe exceeds its byte budget.
+    // The injected command is used by the in-process adapter seam, never as a remote fallback.
+    internal async Task<(int ExitCode, string StdOut, string StdErr)> RunBoundedLocalUtf8Async(
+        string directory, string executable, IReadOnlyList<string> args, int stdoutLimit, int stderrLimit,
+        CancellationToken token, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        token.ThrowIfCancellationRequested();
+        if (IsRemote || stdoutLimit <= 0 || stderrLimit <= 0)
+            throw new InvalidOperationException("A local process and positive output limits are required.");
+        var utf8 = new UTF8Encoding(false, true);
+        if (command is not null)
+        {
+            var captured = await command(directory, executable, args, null, environment, token);
+            token.ThrowIfCancellationRequested();
+            if (utf8.GetByteCount(captured.StdOut) > stdoutLimit || utf8.GetByteCount(captured.StdErr) > stderrLimit)
+                throw new InvalidDataException("Bounded process output exceeded its limit.");
+            return captured;
+        }
+        var start = BuildLocalStartInfo(directory, executable, args, environment, OperatingSystem.IsWindows());
+        return await RunProcessAsync(start, null, token, utf8, stdoutLimit, boundedUtf8ErrorBytes: stderrLimit);
+    }
+
     public async Task<string> HomeAsync(CancellationToken token)
     {
         if (!IsRemote) return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -208,7 +230,7 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
 
     public static async Task<(int ExitCode, string StdOut, string StdErr)> RunProcessAsync(ProcessStartInfo start,
         string? input, CancellationToken token, Encoding? stdoutEncoding = null, int? maximumOutputBytes = null,
-        int? maximumGitErrorBytes = null)
+        int? maximumGitErrorBytes = null, int? boundedUtf8ErrorBytes = null)
     {
         token.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
@@ -231,9 +253,11 @@ public sealed class ProjectMachine(string? host = null, ProjectCommand? command 
             var errorLimit = IsGit(start.FileName)
                 ? maximumGitErrorBytes ?? (stdoutEncoding == Encoding.Latin1 ? maximumOutputBytes : null)
                 : null;
-            errors = errorLimit is int limit && limit >= 0
-                ? ReadGitErrorAsync(process.StandardError.BaseStream, limit, token)
-                : process.StandardError.ReadToEndAsync(token);
+            errors = boundedUtf8ErrorBytes is int strictLimit
+                ? ReadEncodedOutputAsync(process.StandardError.BaseStream, new UTF8Encoding(false, true), token, strictLimit)
+                : errorLimit is int limit && limit >= 0
+                    ? ReadGitErrorAsync(process.StandardError.BaseStream, limit, token)
+                    : process.StandardError.ReadToEndAsync(token);
             if (input is not null)
             {
                 await process.StandardInput.WriteAsync(input.AsMemory(), token);

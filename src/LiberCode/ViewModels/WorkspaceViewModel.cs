@@ -263,12 +263,17 @@ public sealed partial class MainWindowViewModel
     // A background completion and an explicit "mark unread" have different
     // owners. Only the former may be consumed by returning to the main window.
     private bool? _conversationWindowActive;
+    internal bool IsConversationWindowForeground => _conversationWindowActive == true;
     private string? _pendingBackgroundVisit;
 
     internal void SetConversationWindowActive(bool? active)
     {
-        if (_conversationWindowActive != active) ++_sidebarParkForegroundVisit;
-        _conversationWindowActive = active;
+        if (_conversationWindowActive != active)
+        {
+            ++_sidebarParkForegroundVisit;
+            _conversationWindowActive = active;
+            OnPropertyChanged(nameof(IsConversationWindowForeground));
+        }
         if (active != true || _pendingBackgroundVisit is not { } id || ActiveThread?.ThreadId != id ||
             IsRightPanelMaximized || IsOverlayOpen || IsSettingsOpen || _archivedThreads.Contains(id)) return;
         _pendingBackgroundVisit = null;

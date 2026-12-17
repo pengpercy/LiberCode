@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using LiberCode.Controls;
 using LiberCode.Core.Integrations;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -34,34 +35,51 @@ internal static partial class ChatControlChecks
               ]}]
             """;
         var temp = Directory.CreateTempSubdirectory("libercode-pr-issue-link-");
+        var ghRepo = Environment.GetEnvironmentVariable("GH_REPO");
+        var ghHost = Environment.GetEnvironmentVariable("GH_HOST");
         try
         {
+            Environment.SetEnvironmentVariable("GH_REPO", null);
+            Environment.SetEnvironmentVariable("GH_HOST", null);
             using var store = new SqliteOrchestrationEngine(Path.Combine(temp.FullName, "fixture.db"));
-            store.WriteSetting("project.location:anchor", temp.FullName);
+            var checkout = temp.CreateSubdirectory("checkout").FullName;
+            store.WriteSetting("providers.enableUpdateChecks", "false");
+            store.WriteSetting("providers.configured", "[]");
+            store.WriteSetting("project.location:anchor", checkout);
             var thread = store.CreateThread("anchor", "Fixture", "PR", Selection);
             store.WriteComposerDraft(thread.ThreadId, "Unsent.");
             var vm = new MainWindowViewModel(store) { ActiveThread = thread };
             typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
-            var window = new Window { Width = 760, Height = 760 };
+            var reads = 0;
+            var machine = new ProjectMachine(command: (directory, executable, args, _, _, _) =>
+            {
+                Require(directory == checkout, "only the dedicated PR anchor fixture checkout may be queried");
+                if (executable == "git" && args.SequenceEqual(["remote", "-v"]))
+                    return Task.FromResult((0, "origin https://github.com/owner/repo.git (fetch)", ""));
+                if (executable == "git") return Task.FromResult((1, "", ""));
+                Require(executable == "gh" && args.Take(2).SequenceEqual(["pr", "list"]) &&
+                    args.TakeLast(2).SequenceEqual(["--repo", "github.com/owner/repo"]),
+                    "loaded, foreign or ambiguous comment links must never start a targeted PR read");
+                Interlocked.Increment(ref reads);
+                return Task.FromResult((0, raw, ""));
+            });
+            typeof(MainWindowViewModel).GetField("_inspectorGitHub", hidden)!
+                .SetValue(vm, new GitHubSourceControlService(machine));
+            var panel = new RightPanelTabs { DataContext = vm };
+            var window = new Window { Width = 760, Height = 760, Content = panel };
             var launches = new List<Uri>();
             ChatBrowserLink.SetLauncher(window, launches.Add);
             try
             {
-                // Use the live list parser and presenter with synthetic, avatar-free data.
-                typeof(MainWindowViewModel).GetField("_activeRightPanelTab", hidden)!.SetValue(vm, "PR");
-                vm.IsRightPanelOpen = true;
-                var parse = typeof(GitHubSourceControlService).GetMethod("ParsePullRequestDetailsJson",
-                    BindingFlags.Static | BindingFlags.NonPublic)!;
-                var parsed = ((IReadOnlyList<PullRequestDetail>)parse.Invoke(null, [raw, "owner/repo"])!).Single();
-                var row = new PullRequestItemViewModel(parsed);
-                typeof(MainWindowViewModel).GetMethod("BindInspectorReviewDraftSource", hidden)!
-                    .Invoke(vm, [row, "github.com/owner/repo", temp.FullName]);
-                vm.InspectorRecentPullRequests.Add(row);
-                vm.SelectedPullRequest = row;
-                var panel = new RightPanelTabs { DataContext = vm };
-                window.Content = panel;
                 window.Show();
-                Pump(240);
+                window.Activate();
+                vm.SelectInspectorTabCommand.Execute("PR");
+                WaitFor(() => Volatile.Read(ref reads) > 0 && vm.IsRightPanelOpen && vm.IsPullRequestTab &&
+                    vm.SelectedPullRequest is { Number: 7 } selected && selected.Url == url &&
+                    selected.Comments.Count == 37 && selected.ThreadLinkAction.Length > 0,
+                    "the real offline PR list projects its authentic loaded open PR and exact comments");
+                var row = vm.SelectedPullRequest!;
+                var firstRead = Volatile.Read(ref reads);
                 var scroll = panel.FindControl<ScrollViewer>("InspectorPullRequestScroll")!;
                 Click(window, scroll.GetVisualDescendants().OfType<Button>().Single(b =>
                     b.IsEffectivelyVisible && ReferenceEquals(b.Command, vm.SelectPullRequestSubTabCommand) &&
@@ -94,7 +112,8 @@ internal static partial class ChatControlChecks
                 Require(vm.IsPrSummarySubTab && Y(Reply()) > scroll.Viewport.Height, "the summary has its own offscreen copy");
                 Click(window, description, 220);
                 Require(Revealed(Reply()) && launches.Count == 2 && ReferenceEquals(row, vm.SelectedPullRequest) &&
-                    store.GetThread(thread.ThreadId)!.Turns.Count == 0 && store.ReadComposerDraft(thread.ThreadId) == "Unsent.",
+                    store.GetThread(thread.ThreadId)!.Turns.Count == 0 && store.ReadComposerDraft(thread.ThreadId) == "Unsent." &&
+                    Volatile.Read(ref reads) == firstRead,
                     "the description reveals only the visible summary card and never sends or modifies the draft");
 
                 Button Link(string label) => scroll.GetVisualDescendants().OfType<Button>()
@@ -111,6 +130,11 @@ internal static partial class ChatControlChecks
                 typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
             }
         }
-        finally { temp.Delete(recursive: true); }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GH_REPO", ghRepo);
+            Environment.SetEnvironmentVariable("GH_HOST", ghHost);
+            temp.Delete(recursive: true);
+        }
     }
 }

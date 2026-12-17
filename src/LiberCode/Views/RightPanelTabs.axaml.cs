@@ -73,6 +73,7 @@ public partial class RightPanelTabs : UserControl
         AttachedToVisualTree += (_, _) => _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
         DetachedFromVisualTree += (_, _) =>
         {
+            RetireIssueCommentIntent();
             CloseFileTreePathHint();
             _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: false);
             ClearGitLabDescription();
@@ -81,6 +82,7 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            RetireIssueCommentIntent();
             CloseFileTreePathHint();
             CloseSideModelFlyout();
             ClearGitLabDescription();
@@ -280,6 +282,14 @@ public partial class RightPanelTabs : UserControl
                         InspectorFileTreeRows.IsEffectivelyVisible && workspace.VisibleFileTreeNodes.Contains(row))
                         InspectorFileTreeRows.ScrollIntoView(row);
                 }, DispatcherPriority.Loaded);
+        }
+        if (_issueCommentIntent is { } commentIntent)
+        {
+            if (!OwnsIssueCommentIntent(commentIntent))
+                RetireIssueCommentIntent();
+            else if (args.PropertyName is nameof(MainWindowViewModel.IsConversationWindowForeground) or
+                nameof(MainWindowViewModel.IsSettingsOpen) or nameof(MainWindowViewModel.IsOverlayOpen))
+                PostIssueCommentWake();
         }
         if (_fileTreePathHint is not null && args.PropertyName is
             (nameof(MainWindowViewModel.FileTreeSearchQuery) or nameof(MainWindowViewModel.IsFileContentSearchMode) or

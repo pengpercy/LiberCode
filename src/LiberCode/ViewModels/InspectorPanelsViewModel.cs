@@ -174,7 +174,20 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public IReadOnlyList<string> Reviewers => Model.Reviewers ?? [];
     public IReadOnlyList<string> Labels => Model.Labels ?? [];
     public IReadOnlyList<PullRequestCheckItem> Checks => Model.Checks ?? [];
-    public IReadOnlyList<PullRequestCommentItem> Comments => Model.Comments ?? [];
+    private IReadOnlyList<PullRequestCommentItem>? _revealedIssueComments;
+    public IReadOnlyList<PullRequestCommentItem> Comments => _revealedIssueComments ?? Model.Comments ?? [];
+    internal bool AttachIssueCommentForReveal(PullRequestCommentItem comment)
+    {
+        if (comment.IssueCommentUrl is null || Comments.Any(existing => existing.IssueCommentUrl == comment.IssueCommentUrl) ||
+            (_revealedIssueComments?.Count ?? 0) - (Model.Comments?.Count ?? 0) >= 8) return false;
+        _revealedIssueComments = [.. Comments, comment];
+        OnPropertyChanged(nameof(Comments));
+        OnPropertyChanged(nameof(HasComments));
+        OnPropertyChanged(nameof(CommentsHeaderLabel));
+        OnPropertyChanged(nameof(CommentsOldestFirst));
+        OnPropertyChanged(nameof(CommentsNewestFirst));
+        return true;
+    }
     public IReadOnlyList<string> ReviewVerdictLabels => (Model.ReviewVerdicts ?? []).Select(review =>
         $"{(review.Reviewer.Length == 0 ? UiText.T("已删除的审查者") : review.Reviewer)} · " +
         UiText.T(review.Approved ? "已批准" : "要求修改")).ToArray();

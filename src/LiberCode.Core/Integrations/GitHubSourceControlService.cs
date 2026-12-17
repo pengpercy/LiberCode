@@ -396,8 +396,71 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return (null, "无法读取议题详情。");
     }
 
+    public async Task<PullRequestCommentItem?> ReadBoundPullRequestIssueCommentAsync(string checkout, string repository,
+        int number, string pullRequestUrl, string anchor, CancellationToken ct)
+    {
+        const string publicHost = "github.com/";
+        if (_machine.IsRemote || number <= 0 || !repository.StartsWith(publicHost, StringComparison.Ordinal) ||
+            !IsRepositoryName(repository[publicHost.Length..]) ||
+            pullRequestUrl != $"https://{repository}/pull/{number.ToString(CultureInfo.InvariantCulture)}" ||
+            !IsExactCommentAnchor(pullRequestUrl, anchor)) return null;
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(20));
+        var token = budget.Token;
+        var expected = repository;
+
+        try
+        {
+            if (!await OwnsRepositoryAsync()) return null;
+            var result = await _machine.RunBoundedLocalUtf8Async(checkout, "gh",
+                ["pr", "view", number.ToString(CultureInfo.InvariantCulture), "--repo", expected, "--json", "number,url,comments"],
+                512 * 1024, 32 * 1024, token,
+                new Dictionary<string, string> { ["GH_PROMPT_DISABLED"] = "1" });
+            if (result.ExitCode != 0) return null;
+            using var parsed = JsonDocument.Parse(result.StdOut);
+            var root = parsed.RootElement;
+            if (Property(root, "number") is not { ValueKind: JsonValueKind.Number } reported ||
+                !reported.TryGetInt32(out var reportedNumber) || reportedNumber != number ||
+                Value(root, "url") != pullRequestUrl ||
+                Property(root, "comments") is not { ValueKind: JsonValueKind.Array } comments || comments.GetArrayLength() > 200)
+                return null;
+            PullRequestCommentItem? match = null;
+            foreach (var comment in comments.EnumerateArray())
+            {
+                if (Value(comment, "url") != anchor) continue;
+                if (match is not null) return null; // Duplicate provider anchors are ambiguous.
+                DateTimeOffset? created = DateTimeOffset.TryParse(Value(comment, "createdAt"),
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTime) ? parsedTime : null;
+                match = new(Value(Property(comment, "author"), "login") ?? "GitHub", Value(comment, "body") ?? "", created)
+                {
+                    IssueCommentUrl = anchor
+                };
+            }
+            return match is not null && await OwnsRepositoryAsync() ? match : null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or
+            System.Text.DecoderFallbackException or System.Text.EncoderFallbackException or
+            System.ComponentModel.Win32Exception) { return null; }
+
+        async Task<bool> OwnsRepositoryAsync()
+        {
+            var (actual, error) = await ResolveReadOnlyRepositoryAsync(checkout, token, bindFetchIdentity: true, boundedLocal: true);
+            return error is null && string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static bool IsExactCommentAnchor(string baseUrl, string anchor)
+    {
+        var prefix = baseUrl + "#issuecomment-";
+        if (!anchor.StartsWith(prefix, StringComparison.Ordinal) || anchor.Length == prefix.Length) return false;
+        var digits = anchor.AsSpan(prefix.Length);
+        return digits.Length <= 20 && digits[0] != '0' && digits.IndexOfAnyExceptInRange('0', '9') < 0 &&
+            ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out _);
+    }
+
     private async Task<(string? Repository, string? Error)> ResolveReadOnlyRepositoryAsync(string workingDirectory,
-        CancellationToken ct, bool bindFetchIdentity = false)
+        CancellationToken ct, bool bindFetchIdentity = false, bool boundedLocal = false)
     {
         // An explicit gh repository overrides discovery in the local Git checkout.
         if (!_machine.IsRemote && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GH_REPO")))
@@ -406,7 +469,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         timeout.CancelAfter(TimeSpan.FromSeconds(4));
         try
         {
-            var result = await _machine.RunAsync(workingDirectory, "git", ["remote", "-v"], timeout.Token);
+            var result = await ReadGitAsync(["remote", "-v"]);
             if (result.ExitCode != 0) return (null, UnknownFetchRepository);
             var unsupported = new SortedSet<string>(StringComparer.Ordinal);
             var unsupportedCount = 0;
@@ -453,8 +516,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
             }
             // An explicit gh marker can identify even a sole Enterprise fetch
             // candidate. Only defer to gh after checking for that marker.
-            var config = await _machine.RunAsync(workingDirectory, "git",
-                ["config", "--get-regexp", GhResolvedPattern], timeout.Token);
+            var config = await ReadGitAsync(["config", "--get-regexp", GhResolvedPattern]);
             if (config.ExitCode is not (0 or 1)) return (null, UnknownFetchRepository);
             var defaults = config.StdOut.Split('\n').Select(line => GhResolvedLine.Match(line.Trim()))
                 .Where(match => match.Success && candidates.Any(remote => remote.Remote == match.Groups[1].Value)).ToArray();
@@ -485,6 +547,10 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (null, UnknownFetchRepository); }
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { return (null, UnknownFetchRepository); }
+
+        Task<(int ExitCode, string StdOut, string StdErr)> ReadGitAsync(IReadOnlyList<string> arguments) => boundedLocal
+            ? _machine.RunBoundedLocalUtf8Async(workingDirectory, "git", arguments, 64 * 1024, 16 * 1024, timeout.Token)
+            : _machine.RunAsync(workingDirectory, "git", arguments, timeout.Token);
     }
 
     private static int RemotePriority(string name) => name.ToLowerInvariant() switch

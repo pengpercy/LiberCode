@@ -2371,6 +2371,16 @@ if (only == "native-pr-canonical-unloaded-number")
     ChatControlChecks.NativePrCanonicalUnloadedNumber();
     return 0;
 }
+if (only == "native-pr-missing-anchor-foreground")
+{
+    ChatControlChecks.NativePrMissingAnchorForeground();
+    return 0;
+}
+if (only == "native-pr-anchor-input-and-cancellation")
+{
+    ChatControlChecks.NativePrAnchorInputAndCancellation();
+    return 0;
+}
 if (only == "native-pr-summary-comment-excerpts")
 {
     ChatControlChecks.NativePrSummaryCommentExcerpts(args.Contains("--dark", StringComparer.Ordinal));

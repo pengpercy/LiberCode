@@ -96,6 +96,52 @@ public sealed partial class MainWindowViewModel
         else if (ResolveUnloadedPrNumber() is { } reference) PrNumberLookupPreview = reference.Url;
     }
 
+    internal sealed record PullRequestIssueCommentScope(PullRequestItemViewModel Row,
+        InspectorReviewDraftSource Source, long Visit, long ViewEpoch, string Anchor);
+
+    internal PullRequestIssueCommentScope? CaptureMissingIssueCommentScope(Uri uri)
+    {
+        if (IsStaticPreview || IsImportedPreview || _showingOfflinePullRequestList ||
+            SelectedPullRequest is not { ReviewDraftSource: { } source } row ||
+            !OwnsInspectorPullRequest(row, source)) return null;
+        var anchor = uri.OriginalString;
+        var prefix = source.Url + "#issuecomment-";
+        if (!anchor.StartsWith(prefix, StringComparison.Ordinal) || anchor.Length <= prefix.Length ||
+            anchor.Length - prefix.Length > 20) return null;
+        var digits = anchor.AsSpan(prefix.Length);
+        if (digits[0] == '0' || digits.IndexOfAnyExceptInRange('0', '9') >= 0 ||
+            !ulong.TryParse(digits, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out _) ||
+            row.Comments.Any(comment => comment.IssueCommentUrl == anchor)) return null;
+        return new(row, source, ComposerDraftVisit, _pullRequestNumberViewEpoch, anchor);
+    }
+
+    internal bool OwnsIssueCommentScope(PullRequestIssueCommentScope scope) =>
+        !_showingOfflinePullRequestList && ComposerDraftVisit == scope.Visit &&
+        _pullRequestNumberViewEpoch == scope.ViewEpoch && ReferenceEquals(scope.Row.ReviewDraftSource, scope.Source) &&
+        OwnsInspectorPullRequest(scope.Row, scope.Source);
+
+    internal bool PublishOwnedIssueComment(PullRequestIssueCommentScope scope, PullRequestCommentItem comment)
+    {
+        if (!IsConversationWindowForeground || !OwnsIssueCommentScope(scope) ||
+            comment.IssueCommentUrl != scope.Anchor || !scope.Row.AttachIssueCommentForReveal(comment)) return false;
+
+        // The two mounted tabs bind to workspace projections, not directly to
+        // the selected row's Comments. Preserve the current subtab and sort.
+        OnPropertyChanged(nameof(VisiblePrComments));
+        OnPropertyChanged(nameof(VisiblePrActivityComments));
+        return true;
+    }
+
+    internal async Task<PullRequestCommentItem?> FetchIssueCommentForRevealAsync(
+        PullRequestIssueCommentScope scope, CancellationToken token)
+    {
+        if (!IsConversationWindowForeground || !OwnsIssueCommentScope(scope)) return null;
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, _hostLifetime.Token);
+        return await _inspectorGitHub.ReadBoundPullRequestIssueCommentAsync(scope.Source.Directory, scope.Source.Repository,
+            scope.Row.Number, scope.Source.Url, scope.Anchor, lifetime.Token);
+    }
+
     internal PullRequestCommentItem? LoadedIssueComment(Uri uri)
     {
         if (SelectedPullRequest is not { ReviewDraftSource: { } source } row ||
