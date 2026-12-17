@@ -2281,6 +2281,11 @@ if (only == "native-queued-edit-regressions")
     ChatControlChecks.T3NativeQueuedComposerEdit();
     return 0;
 }
+if (only == "native-file-name-search-pending-navigation")
+{
+    ChatControlChecks.NativeFileNameSearchPendingNavigation();
+    return 0;
+}
 if (only == "native-queued-edit-metadata")
 {
     ChatControlChecks.T3NativeQueuedEditMetadataBoundary();

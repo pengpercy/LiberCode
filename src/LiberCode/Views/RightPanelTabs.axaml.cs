@@ -64,6 +64,7 @@ public partial class RightPanelTabs : UserControl
         WireReadOnlyMarkdown();
         WireFileTreePathHints();
         FilesContentSearchField.AddHandler(KeyDownEvent, RouteProjectContentSearchEnter, RoutingStrategies.Tunnel);
+        FileTreeSearchField.AddHandler(KeyDownEvent, RouteFilenameSearchNavigation, RoutingStrategies.Tunnel);
         FileTreeSearchField.LostFocus += (_, _) => _fileTreeSearchEscapeHeld = false;
         FileTreeSearchField.AddHandler(KeyUpEvent, (_, args) =>
         {
@@ -179,6 +180,29 @@ public partial class RightPanelTabs : UserControl
         FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
         FileTreeSearchField.Focus();
 
+    private void RouteFilenameSearchNavigation(object? sender, KeyEventArgs args)
+    {
+        if (args.Handled || args.KeyModifiers != KeyModifiers.None ||
+            args.Key is not (Key.Up or Key.Down or Key.Enter) ||
+            !ReferenceEquals(sender, FileTreeSearchField) || !FileTreeSearchField.IsFocused ||
+            !FileTreeSearchField.IsEffectivelyVisible || !FileTreeSearchField.IsEffectivelyEnabled ||
+            _workspace is not { IsRightPanelOpen: true, IsFilesTab: true, IsFileTreeVisible: true,
+                IsFileContentSearchMode: false, IsOverlayOpen: false, IsSettingsOpen: false, IsModelPickerOpen: false } workspace ||
+            !ReferenceEquals(DataContext, workspace) || TopLevel.GetTopLevel(this) is not MainWindow { IsActive: true } window ||
+            FilenameEditorComposing())
+            return;
+        var query = FileTreeSearchField.Text ?? "";
+        bool OwnsEditor() => ReferenceEquals(_workspace, workspace) && ReferenceEquals(DataContext, workspace) &&
+            ReferenceEquals(TopLevel.GetTopLevel(this), window) && window.IsActive &&
+            FileTreeSearchField.IsFocused && FileTreeSearchField.IsEffectivelyVisible && FileTreeSearchField.IsEffectivelyEnabled &&
+            FileTreeSearchField.Text == query && !FilenameEditorComposing();
+        args.Handled = workspace.TryNavigateFilenameSearch(query,
+            args.Key == Key.Up ? -1 : args.Key == Key.Down ? 1 : 0, OwnsEditor);
+    }
+
+    private bool FilenameEditorComposing() => FileTreeSearchField.GetVisualDescendants().OfType<TextPresenter>()
+        .Any(presenter => presenter.PreeditText is { Length: > 0 });
+
     private void RouteProjectContentSearchEnter(object? sender, KeyEventArgs args)
     {
         // Do not route arrows, IME-processed/dead-key sentinels, or modifiers.
@@ -242,6 +266,21 @@ public partial class RightPanelTabs : UserControl
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
     {
+        if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
+        {
+            if (args.PropertyName is nameof(MainWindowViewModel.IsFileContentSearchMode) or
+                nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
+                nameof(MainWindowViewModel.ActiveThread) or nameof(MainWindowViewModel.DraftProject))
+                workspace.RetireFilenameKeyboardSearch();
+            if (args.PropertyName == nameof(MainWindowViewModel.FilenameKeyboardActiveRow) &&
+                workspace.FilenameKeyboardActiveRow is { } row)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(workspace, _workspace) && ReferenceEquals(workspace.FilenameKeyboardActiveRow, row) &&
+                        InspectorFileTreeRows.IsEffectivelyVisible && workspace.VisibleFileTreeNodes.Contains(row))
+                        InspectorFileTreeRows.ScrollIntoView(row);
+                }, DispatcherPriority.Loaded);
+        }
         if (_fileTreePathHint is not null && args.PropertyName is
             (nameof(MainWindowViewModel.FileTreeSearchQuery) or nameof(MainWindowViewModel.IsFileContentSearchMode) or
              nameof(MainWindowViewModel.IsFilesTab) or nameof(MainWindowViewModel.IsRightPanelOpen) or
