@@ -168,6 +168,9 @@ public sealed class ProviderUserQuestion
                     if (values.Count == 0 && files.Length == 0)
                     {
                         if (question.Required) return false;
+                        // The ACP text schema permits a normalized empty answer.
+                        if (question.AllowsOther && field.Values.Count == 0 && field.Minimum == 0)
+                            writer.WriteString(question.Id, string.Empty);
                         continue;
                     }
                     var text = values.FirstOrDefault() ?? "";

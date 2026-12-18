@@ -1764,6 +1764,11 @@ if (only == "native-acp-duplicate-choice-labels")
     ChatControlChecks.NativeAcpDuplicateChoiceLabels();
     return 0;
 }
+if (only == "native-acp-optional-text")
+{
+    ChatControlChecks.NativeAcpOptionalText();
+    return 0;
+}
 if (only == "native-acp-optional-choices")
 {
     ChatControlChecks.NativeAcpOptionalChoices();
