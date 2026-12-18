@@ -1746,6 +1746,11 @@ if (only == "native-recall-without-context")
     ChatControlChecks.NativeRecallWithoutContext();
     return 0;
 }
+if (only == "native-composer-history-skips-scheduled")
+{
+    ChatControlChecks.NativeComposerHistorySkipsScheduled();
+    return 0;
+}
 if (only == "native-workflow-conflict")
 {
     ChatControlChecks.NativeWorkflowConflict();

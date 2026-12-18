@@ -7,8 +7,41 @@ public sealed record ComposerHistoryEntry(string TurnId, string Text);
 public static class ComposerPromptHistory
 {
     public static bool CanRecall(ChatTurnRecord turn) =>
-        turn.Execution is not ({ IsAgentWake: true } or { SenderThreadId: not null } or { DeliveryRunId: not null }) &&
-        !string.IsNullOrWhiteSpace(turn.UserMessage);
+        turn.Execution is not ({ IsAgentWake: true } or { SenderThreadId: not null } or
+            { DeliveryRunId: not null } or { ScheduledPrompt: not null }) &&
+        !string.IsNullOrWhiteSpace(turn.UserMessage) &&
+        !IsLegacyScheduledRecord(turn.TurnId, turn.UserMessage);
+
+    private static bool IsLegacyScheduledRecord(string turnId, string body)
+    {
+        const string idPrefix = "scheduled-task-message:";
+        const string bodyPrefix = "[Triggered by schedule task: ";
+        // A line that a person merely typed isn't provenance. Legacy rows
+        // must also carry the exact stored automation ID format.
+        if (string.IsNullOrEmpty(turnId) || !turnId.StartsWith(idPrefix, StringComparison.Ordinal) ||
+            !body.StartsWith(bodyPrefix, StringComparison.Ordinal)) return false;
+        var id = turnId.AsSpan(idPrefix.Length);
+        var statusStart = id.LastIndexOf(':');
+        if (statusStart <= 0 ||
+            (!id[(statusStart + 1)..].SequenceEqual("scheduled") && !id[(statusStart + 1)..].SequenceEqual("manual")))
+            return false;
+        var stampStart = id[..statusStart].LastIndexOf(':');
+        if (stampStart <= 0 || stampStart + 1 == statusStart) return false;
+        foreach (var ch in id[..stampStart])
+            if (ch is '\r' or '\n' or '\u2028' or '\u2029') return false;
+        foreach (var digit in id[(stampStart + 1)..statusStart])
+            if (!char.IsAsciiDigit(digit)) return false;
+
+        var header = body.AsSpan();
+        var lineEnd = header.IndexOfAny('\r', '\n');
+        if (lineEnd <= bodyPrefix.Length + 1 || header[lineEnd - 1] != ']') return false;
+        var separator = header[lineEnd..];
+        if (separator[0] == '\r') separator = separator[1..];
+        if (separator.IsEmpty || separator[0] != '\n') return false;
+        separator = separator[1..];
+        if (!separator.IsEmpty && separator[0] == '\r') separator = separator[1..];
+        return !separator.IsEmpty && separator[0] == '\n';
+    }
 
     // Records already contain the original composer body, not the provider
     // prompt expanded with reply excerpts, attachments or a system handoff.

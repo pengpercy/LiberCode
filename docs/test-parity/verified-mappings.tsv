@@ -735,7 +735,7 @@ f8f837b9588cfe16	apps/web/src/components/chat/composerControlsOwnership.test.ts	
 61bb7e8faeecab79	apps/web/src/components/chat/composerImagePersistence.test.ts	27	partial_verified	native-image-draft-retention	原生切换会话保留未发送图片元数据，删除不复活；不验网页重新读取与 Base64 序列化。
 ae1f63d4241c6b99	apps/web/src/components/chat/composerMentionDrag.test.ts	50	gap_confirmed	-	原生没有独立的提及 MIME 拖放处理器，普通附件处理不是该处理器的放行。
 c33b8e0fca092b8c	apps/web/src/components/chat/composerPromptHistory.test.ts	27	verified	ComposerPromptHistoryTests.RecallsLiteralAuthorTextWithoutDanglingTerminalOrImageMarkers; native-recall-without-context	原生输入框仅在历史召回时移除失效的终端及图片引用、跳过空记录，保留正文缩进和存储原文。
-80094c9fdb8cc729	apps/web/src/components/chat/composerPromptHistory.test.ts	36	partial_verified	ComposerPromptHistoryTests	原生过滤智能体唤醒、其他会话和外部投递，未保存对应的定时任务历史来源。
+80094c9fdb8cc729	apps/web/src/components/chat/composerPromptHistory.test.ts	36	verified	IgnoresScheduledAndAgentOwnedTurnsWhenRecallingPrompts;NativeComposerHistorySkipsScheduled	只召回本人所写：已持久化的定时来源与智能体来源排除；旧格式同时校验记录 ID 和固定头，保留用户自己键入的同样文字。真实上下键与 SQLite 回读验证。
 57855fa0ead13789	apps/web/src/components/chat/composerPromptHistory.test.ts	53	verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向后回溯并维持文字顺序。
 9b8a7bf06ddfce42	apps/web/src/components/chat/composerPromptHistory.test.ts	62	partial_verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向前回到空输入；不涉及 T3 结构化引用。
 68b7b043eb9df697	apps/web/src/components/chat/composerPromptHistory.test.ts	72	partial_verified	ComposerTextDraft.cs; ComposerHistory.cs	原生文字编辑后丢弃历史游标，尚无本批界面回归验证。
