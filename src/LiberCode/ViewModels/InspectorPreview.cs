@@ -88,6 +88,7 @@ public sealed partial class MainWindowViewModel
         RefreshWorkspaceTextCreationScope();
         RefreshGitLabScope();
         if (IsStaticPreview) return;
+        RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
@@ -97,7 +98,7 @@ public sealed partial class MainWindowViewModel
             _dormantDiffRows.Clear();
         RefreshRichPullRequestScope(root);
         RefreshConversationIssueScope();
-        if (IsGitLabTab || (IsDiffTab && !IsRightPanelOpen)) return;
+        if (IsGitLabTab || ((IsDiffTab || IsPullRequestTab) && !IsRightPanelOpen)) return;
         if (CurrentProject?.IsRemote == true)
         {
             StopStructuredDiff();
@@ -129,7 +130,13 @@ public sealed partial class MainWindowViewModel
         else if (surface is "PR" or "Linked")
         {
             InspectorGitHubStatus = "正在读取 GitHub…";
-            _ = Task.Run(() => LoadRichGitHubInspectorAsync(root, surface, request));
+            PullRequestNumberLookupOwner? numberOwner = null;
+            if (surface == "PR")
+            {
+                InvalidatePullRequestNumberLookup();
+                numberOwner = CurrentPullRequestNumberLookupOwner();
+            }
+            _ = Task.Run(() => LoadRichGitHubInspectorForOwnerAsync(root, surface, request, numberOwner));
         }
     }
 
@@ -202,10 +209,13 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        UpdateHiddenDiffHunkVisibility(value);
+        InvalidatePullRequestNumberLookup();
         if (!value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
         RefreshInspectorExternalTextWatch();
         RefreshInspectorDocxWatch();
+        RefreshObservedInspectorSource();
         if (!value)
         {
             _keyboardPullRequestListOwner = null;
@@ -220,6 +230,14 @@ public sealed partial class MainWindowViewModel
             InvalidateOpenPullRequestLocalBranch();
         }
         else OnPropertyChanged(nameof(ShowsOpenPullRequestLocalBranch));
+        if (IsPullRequestTab && !IsStaticPreview)
+        {
+            // Tab changes precede opening the pane. Start one PR read only
+            // once the view can issue a current ownership receipt.
+            if (value) RefreshLiveInspector();
+            else ++_workspaceRequest;
+            return;
+        }
         if (!IsDiffTab || IsStaticPreview) return;
         if (value)
             RefreshLiveInspector();
@@ -233,10 +251,12 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        InvalidatePullRequestNumberLookup();
         if (value != "Files") RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
         RefreshInspectorExternalTextWatch();
         RefreshInspectorDocxWatch();
+        RefreshObservedInspectorSource();
         if (value != "PR") _keyboardPullRequestListOwner = null;
         if (value != "Diff") SetRecordedReview(null);
         RefreshWorkspaceTextCreationScope();

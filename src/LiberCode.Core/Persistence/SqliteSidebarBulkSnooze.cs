@@ -134,12 +134,14 @@ public sealed partial class SqliteOrchestrationEngine
     // is distinct from an existing row with defaults. Never infer a prior wake
     // from the in-memory picker alone. Preserve the exact stored representation.
     private static bool OwnsSnoozeTarget(SqliteCommand cmd, SidebarSnoozeTarget target, string? token,
-        out string? raw, Dictionary<string, DateTimeOffset?>? peerDeadlines = null)
+        out string? raw, Dictionary<string, DateTimeOffset?>? peerDeadlines = null, bool allowWaitingQuestion = false)
     {
         raw = null;
         if (target.State is { IsArchived: true } or { IsPinned: true } or { IsSettled: true } or { SettledAt: not null } ||
-            target.Status is not (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or
-                ThreadStatus.Failed or ThreadStatus.Cancelled)) return false;
+            (allowWaitingQuestion
+                ? target.Status is not (ThreadStatus.Running or ThreadStatus.Waiting)
+                : target.Status is not (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or
+                    ThreadStatus.Failed or ThreadStatus.Cancelled))) return false;
         cmd.CommandText = """
             SELECT COALESCE(json_extract(t.payload_json,'$.lastActivityAt'),t.updated_at),
                    u.thread_id, u.snoozed_until, u.auto_settle, u.sort_index, u.branch, u.worktree_path,

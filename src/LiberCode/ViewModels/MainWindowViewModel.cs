@@ -177,6 +177,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.NewProjectActionSaved += (project, configuration, inheritedActionsBaseline) =>
             SaveProjectConfigurationCore(project, configuration, addingAction: true, inheritedActionsBaseline);
         Settings.ProjectRemovalRequested += RemoveWorkspaceProjects;
+        Settings.ReadLocalCheckoutRemovalCount = project =>
+            !IsOrchestrationClosing && !project.IsRemote && Projects.Any(item => ReferenceEquals(item, project))
+                ? PersistentEngine?.ReadLocalCheckoutListedThreadCount(project.Id, project.Location) : null;
         if (PersistentEngine is not null)
         {
             Settings.ProjectImportScan = ScanProjectSessionsAsync;
@@ -228,6 +231,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             Settings.BindPickerShortcuts(sqlite.ReadSetting, sqlite.WriteSetting, sqlite);
             Settings.PickerShortcutsChanged += RefreshPicker;
             Settings.BindPaletteShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
+            Settings.BindUsageOpenShortcut(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.BindComposerActionShortcuts(sqlite.ReadSetting, sqlite.WriteSetting);
             Settings.PropertyChanged += (_, args) =>
             {
@@ -347,6 +351,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasNativeThreadStash));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
+            InvalidatePullRequestNumberLookup();
             ++_sidebarArchiveSelectionVersion;
             NotifyDetailsEditorScopeChanged();
             CloseWorkspaceTextCreation();

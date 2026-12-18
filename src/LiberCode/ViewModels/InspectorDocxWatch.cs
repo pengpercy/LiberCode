@@ -30,6 +30,13 @@ public sealed partial class MainWindowViewModel
 
     private InspectorDocxSelection? _inspectorDocxSelection;
     private InspectorDocxWatch? _inspectorDocxWatch;
+    private bool _isInspectorDocxPreviewStale;
+
+    public bool IsInspectorDocxPreviewStale
+    {
+        get => _isInspectorDocxPreviewStale;
+        private set => SetProperty(ref _isInspectorDocxPreviewStale, value);
+    }
 
     private bool CanObserveInspectorDocx() => !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
         CurrentProject is { IsRemote: false, IsArchived: false } && ObservedDocxPreview.IsSupported;
@@ -113,15 +120,19 @@ public sealed partial class MainWindowViewModel
             {
                 var refresh = await Task.Run(async () =>
                 {
-                    if (await selected.Source.ReadChangedAsync(digest, read.Token) is not { } revision)
-                        return ((string Digest, ExtendedInspectorContent Content)?)null;
-                    return (revision.Digest, ProjectDocxPreview(revision.Document));
+                    var revision = await selected.Source.ReadChangedAsync(digest, read.Token);
+                    var content = revision is ObservedDocxPreview.RevisionRead.Updated updated
+                        ? ProjectDocxPreview(updated.Document) : null;
+                    return (Revision: revision, Content: content);
                 }, read.Token);
-                if (!OwnsWatch() || read.IsCancellationRequested || Volatile.Read(ref owner.Version) != observed ||
-                    refresh is not { } rendered) return;
-                selected.Digest = rendered.Digest;
-                _liveFileText = rendered.Content.Text;
-                InspectorStyledDocument = rendered.Content.Styled;
+                if (!OwnsWatch() || read.IsCancellationRequested || Volatile.Read(ref owner.Version) != observed) return;
+                IsInspectorDocxPreviewStale = refresh.Revision is ObservedDocxPreview.RevisionRead.Unavailable;
+                if (refresh.Revision is not ObservedDocxPreview.RevisionRead.Updated updated ||
+                    refresh.Content is not { } rendered) return;
+                selected.Digest = updated.Digest;
+                _liveFileText = rendered.Text;
+                InspectorStyledDocument = rendered.Styled;
+                InspectorDocxMedia = rendered.DocxMedia;
                 OnPropertyChanged(nameof(InspectorFileText));
                 OnPropertyChanged(nameof(InspectorFileLines));
             }

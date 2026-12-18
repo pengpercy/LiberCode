@@ -138,6 +138,12 @@ public sealed class GitSelectiveStage
         catch (Exception error) when (IsExpectedIo(error)) { return false; }
     }
 
+    /// <summary>Compare two inspected offers; never use this instead of a fresh inspection.</summary>
+    public static bool IsSameInspectedDiff(GitSelectiveStageOffer previous, GitSelectiveStageOffer current) =>
+        ProjectWorkspace.PathComparer.Equals(previous.Checkout, current.Checkout) &&
+        string.Equals(previous.RelativePath, current.RelativePath, StringComparison.Ordinal) &&
+        Matches(previous, current);
+
     private static bool Matches(GitSelectiveStageOffer offer, GitSelectiveStageOffer? current) =>
         current is not null && offer.Identity == current.Identity && offer.IndexPath == current.IndexPath &&
         offer.IndexStamp == current.IndexStamp && offer.FileIdentity == current.FileIdentity && offer.Patch == current.Patch;

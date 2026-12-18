@@ -120,7 +120,7 @@ public sealed partial class MainWindowViewModel
         }
 
         ThreadFindQuery = ThreadSearchQuery.FindQueryForMessageMatch(hit.Snippet, query);
-        QueueThreadFind(hit.TurnId, hit.IsUser);
+        QueueThreadFind(hit.TurnId, hit.IsUser, preferredOccurrence: hit.RankedPlainOccurrence);
         ThreadFindFocusRequested?.Invoke();
     }
 
@@ -132,7 +132,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private void QueueThreadFind(string? startTurn = null, bool? startUser = null, bool preserveSelection = false,
-        int? startAttachmentIndex = null)
+        int? startAttachmentIndex = null, ThreadMessageHit.ExactOccurrence? preferredOccurrence = null)
     {
         if (!IsThreadFindOpen) return;
         var owner = ActiveThread?.ThreadId;
@@ -150,6 +150,12 @@ public sealed partial class MainWindowViewModel
         ObserveFindLiveTurn();
         var viewportId = ActiveTurns.ElementAtOrDefault(ThreadFindViewportIndex?.Invoke() ?? 0)?.Record.TurnId;
         var turns = EnumerateTimelineHistory().Select(item => Snapshot(item.Record, item.Model)).ToArray();
+        if (preferredOccurrence is { } preference &&
+            (startUser != true || startAttachmentIndex is not null || startTurn is null ||
+             !string.Equals(query, preference.Literal, StringComparison.OrdinalIgnoreCase) ||
+             !turns.Any(turn => turn.TurnId == startTurn &&
+                 string.Equals(turn.User, preference.PlainSource, StringComparison.Ordinal))))
+            preferredOccurrence = null;
         var viewport = Math.Max(0, Array.FindIndex(turns, turn => turn.TurnId == viewportId));
         if (preserveSelection && startTurn is null) startTurn = previous?.TurnId;
         startTurn ??= turns.ElementAtOrDefault(viewport)?.TurnId;
@@ -187,6 +193,15 @@ public sealed partial class MainWindowViewModel
                     if (_threadFindHasMore) hits = hits[..MaxThreadFindHits];
                     _threadFindHits = hits;
                     var index = previous is null ? -1 : Array.FindIndex(hits, hit => hit.MatchesSameVisibleOccurrence(previous));
+                    if (index < 0 && preferredOccurrence is { } preferred && ActiveThread?.ImportedConversation is null &&
+                        EnumerateTimelineHistory().Any(item => item.Record.TurnId == startTurn && !item.Record.IsInherited &&
+                            item.Model?.IsLive != true && item.Record.Execution?.IsAgentWake != true &&
+                            string.Equals(item.Record.UserMessage, preferred.PlainSource, StringComparison.Ordinal) &&
+                            string.Equals(item.Model?.UserMessage ?? UiText.T(item.Record.UserMessage),
+                                preferred.PlainSource, StringComparison.Ordinal)))
+                        index = Array.FindIndex(hits, hit => hit.TurnId == startTurn && hit.IsUser &&
+                            hit.Offset == preferred.Offset && hit.AttachmentIndex is null && hit.NativeSteerIndex is null &&
+                            hit.PlanActivityIndex is null && hit.ProgressIndex is null);
                     if (index < 0)
                         index = Array.FindIndex(hits, hit => hit.TurnId == startTurn &&
                             (startUser is null || (hit.IsUser == startUser && hit.AttachmentIndex == startAttachmentIndex)));

@@ -936,6 +936,10 @@ public sealed partial class MainWindowViewModel
             {
                 DetailsGitFeedback = UiText.T("已有同名本地分支，且未跟踪所选远端分支。请选择本地分支。");
             }
+            else if (result.IndexLocked)
+            {
+                DetailsGitFeedback = UiText.T("Git 索引已锁定。请等待其他 Git 操作完成后重试。");
+            }
             else if (result.UntrackedFilesWouldBeOverwritten)
             {
                 DetailsGitFeedback = UiText.T("切换分支会覆盖本地未跟踪的文件。请先将冲突文件移走，再重试。");

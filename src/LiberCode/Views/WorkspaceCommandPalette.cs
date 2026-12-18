@@ -39,6 +39,7 @@ internal sealed class WorkspaceCommandPalette : Window
 {
     private readonly IReadOnlyList<WorkspacePaletteItem> _catalog;
     private readonly MainWindowViewModel _workspace;
+    private readonly Action<ProjectOption>? _startChosenProject;
     private readonly IReadOnlyList<PaletteThreadPick> _threadPicks;
     private ThreadSearchQuery _displayQuery = new("");
     private readonly Stack<(PalettePicker? Picker, string Query)> _parents = new();
@@ -56,9 +57,17 @@ internal sealed class WorkspaceCommandPalette : Window
     private readonly KeyModifiers _primary = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
     internal const string Caption = "命令面板";
 
+    internal static WorkspaceCommandPalette ForSidebarNewConversation(MainWindowViewModel workspace,
+        Action<ProjectOption> startChosenProject) => new(workspace, null, startChosenProject);
+
     internal WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow = null)
+        : this(workspace, openLocalWorkflow, null) { }
+
+    private WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow,
+        Action<ProjectOption>? startChosenProject)
     {
         _workspace = workspace;
+        _startChosenProject = startChosenProject;
         _threadPicks = workspace.PaletteThreadPicks();
         _catalog = BuildCatalog(workspace, openLocalWorkflow);
         Title = UiText.T(Caption);
@@ -123,7 +132,12 @@ internal sealed class WorkspaceCommandPalette : Window
             Dispatcher.UIThread.Post(() => { if (IsVisible) _query.Focus(); }, DispatcherPriority.Input);
         };
         AddHandler(KeyDownEvent, HandlePaletteKeys, RoutingStrategies.Tunnel);
-        Refresh();
+        if (_startChosenProject is not null)
+        {
+            _picker = new(SwitchConversation: false);
+            ShowQuery("");
+        }
+        else Refresh();
     }
 
     private static string Describe(WorkspacePaletteItem item) => item.Shortcut is { } key
@@ -306,6 +320,7 @@ internal sealed class WorkspaceCommandPalette : Window
             ? _workspace.PaletteThreads().Select(thread => thread.ProjectId).ToHashSet(StringComparer.Ordinal) : null;
         // Preserve pinned/manual order and number only the filtered projects.
         return _workspace.NewThreadProjectOptions.Where(project => !project.IsArchived && !project.IsRemote &&
+                (_startChosenProject is null || _workspace.CanOpenPaletteDraft(project)) &&
                 (visible is null || visible.Contains(project.Id)) && _displayQuery.ScorePaletteTerm(project.Name) >= 0)
             .Select((project, index) =>
             {
@@ -313,7 +328,11 @@ internal sealed class WorkspaceCommandPalette : Window
                 var key = index < 9 ? _workspace.ShortcutModifier + (index + 1) : null;
                 if (!switchConversation)
                     return new WorkspacePaletteItem(project.Name, path, "", key,
-                        () => _workspace.OpenPaletteDraft(project), () => _workspace.CanOpenPaletteDraft(project), Kind: 2);
+                        () =>
+                        {
+                            if (_startChosenProject is { } start) start(project);
+                            else _workspace.OpenPaletteDraft(project);
+                        }, () => _workspace.CanOpenPaletteDraft(project), Kind: 2);
                 return new WorkspacePaletteItem(project.Name, path, "", key, static () => { },
                     () => _workspace.IsPaletteProject(project) && _workspace.PaletteThreads().Any(t => t.ProjectId == project.Id),
                     Kind: 2) { OpensPicker = new(SwitchConversation: true, Project: project) };
@@ -346,7 +365,7 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private void ShowQuery(string value)
     {
-        _back.IsVisible = _picker is not null;
+        _back.IsVisible = _parents.Count != 0;
         _heading.Text = _picker switch
         {
             null => Title,
@@ -534,7 +553,7 @@ internal sealed class WorkspaceCommandPalette : Window
             var index = e.Key - Key.D1;
             if (index < _items.ItemCount) Choose(_items.Items[index] as WorkspacePaletteItem);
         }
-        else if (_picker is not null && e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
+        else if (_picker is not null && _parents.Count != 0 && e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None)
         {
             e.Handled = true;
             GoBack();

@@ -30,6 +30,15 @@ public sealed class ProviderUserQuestion
     public IReadOnlyList<ProviderUserQuestionItem> Questions { get; }
     public bool IsPending { get { lock (_sync) return !_ready.Task.IsCompleted; } }
 
+    // The desktop acquires and validates its SQLite write transaction before
+    // calling this. The callback performs only the synchronous write/commit:
+    // it does not open a connection, wait for a provider, or touch UI state.
+    internal bool CommitSnoozeWhilePending(Func<bool> commit)
+    {
+        lock (_sync)
+            return !_retired && !_ready.Task.IsCompleted && commit();
+    }
+
     private bool OrderedAnswers { get; init; }
 
     public bool TryAnswer(IReadOnlyDictionary<string, string> answers) =>

@@ -197,7 +197,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="3" Classes="rowActions" Orientation="Horizontal"
                                     HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button Classes="rowAction" Click="SnoozeRow" IsVisible="{Binding !IsRunning}"
+                            <Button Classes="rowAction" Click="SnoozeRow" IsVisible="{Binding CanOfferSnooze}"
                                     ToolTip.Tip="{local:UiString '暂缓会话'}" AutomationProperties.Name="{local:UiString '暂缓会话'}">
                                 <local:SymbolIcon Classes="icon" IconKey="ClockIcon" Width="12" Height="12" />
                             </Button>
@@ -343,7 +343,7 @@
                 <Button Grid.Column="2" Classes="soft tool" ToolTip.Tip="{local:UiString '添加项目'}" AutomationProperties.Name="{local:UiString '添加项目'}" Command="{Binding OpenAddProjectCommand}">
                     <local:SymbolIcon Classes="icon" IconKey="FolderIcon" />
                 </Button>
-                <Button Grid.Column="3" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" x:Name="NewConversationButton" Command="{Binding OpenConversationStartCommand}">
+                <Button Grid.Column="3" Classes="soft tool" ToolTip.Tip="{local:UiString '新建会话'}" AutomationProperties.Name="{local:UiString '新建会话'}" x:Name="NewConversationButton" Click="OpenSidebarConversationStart">
                     <local:SymbolIcon Classes="icon" IconKey="ComposeIcon" />
                 </Button>
             </Grid>

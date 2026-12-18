@@ -72,6 +72,7 @@ public sealed record GitBranchSwitchResult(bool Switched, string? Error = null, 
 {
     public int? ExitCode { get; init; }
     public int? StandardErrorByteLength { get; init; }
+    public bool IndexLocked { get; init; }
     public bool UntrackedFilesWouldBeOverwritten { get; init; }
     public bool RemoteBranchCollision { get; init; }
     public string? SecondBlockingThreadTitle { get; init; }
@@ -185,8 +186,19 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             line.StartsWith("error: The following untracked working tree files would be overwritten by checkout:", StringComparison.Ordinal));
         var wouldOverwrite = untrackedWouldBeOverwritten || diagnosticLines.Any(line =>
             line.StartsWith("error: Your local changes to the following files would be overwritten by checkout:", StringComparison.Ordinal));
+        var indexLocked = false;
+        if (!_machine.IsRemote && code == 128 && GitIndexLockDiagnostic.MightDescribe(error) && stillSelected())
+        {
+            // In a linked worktree this is not the common Git directory. Read
+            // only Git's exact worktree-scoped index path; never touch its lock.
+            var index = await RunGitAsync(checkout, ["rev-parse", "--path-format=absolute", "--git-path", "index"], ct);
+            var absoluteIndex = index.StdOut.TrimEnd('\r', '\n');
+            if (index.ExitCode == 0 && absoluteIndex.Length is > 0 and < 4096 && !absoluteIndex.Any(char.IsControl))
+                indexLocked = stillSelected() && GitIndexLockDiagnostic.Describe(code, error, absoluteIndex + ".lock") is not null;
+        }
         return new(false, LocalChangesWouldBeOverwritten: wouldOverwrite)
         {
+            IndexLocked = indexLocked,
             UntrackedFilesWouldBeOverwritten = untrackedWouldBeOverwritten,
             ExitCode = code,
             StandardErrorByteLength = System.Text.Encoding.UTF8.GetByteCount(error)
@@ -249,6 +261,59 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
     {
         var refs = await ReadComparisonRefsAsync(workingDirectory, ct);
         return refs.Choices;
+    }
+
+    // A scheduled worktree defaults only from the verified local ref namespace.
+    // Do not inspect a network remote, or assume the currently checked-out branch is the default.
+    public async Task<string?> ReadScheduledWorktreeDefaultAsync(string directory, CancellationToken token = default)
+    {
+        if (_machine.IsRemote) return null;
+        const string heads = "refs/heads/";
+        const string remotes = "refs/remotes/";
+        const string origin = remotes + "origin/";
+        var environment = new Dictionary<string, string>
+        {
+            ["GIT_OPTIONAL_LOCKS"] = "0", ["GIT_NO_LAZY_FETCH"] = "1",
+            ["GIT_ALLOW_PROTOCOL"] = "", ["GIT_NO_REPLACE_OBJECTS"] = "1"
+        };
+        try
+        {
+            var result = await _machine.RunBoundedLocalUtf8Async(directory, "git",
+                ["-c", "core.hooksPath=/dev/null", "for-each-ref", "--sort=refname",
+                    "--format=%(refname)%09%(symref)", heads, origin],
+                64 * 1024, 16 * 1024, token, environment);
+            if (result.ExitCode != 0) return null;
+            string? originHead = null;
+            var refs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var line in result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var fields = line.TrimEnd('\r').Split('\t');
+                if (fields.Length != 2 || fields.Any(field => field.Any(char.IsControl))) return null;
+                if (fields[1].Length > 0)
+                {
+                    if (fields[0] == origin + "HEAD" && fields[1].StartsWith(origin, StringComparison.Ordinal))
+                        originHead = fields[1];
+                    continue;
+                }
+                if ((fields[0].StartsWith(heads, StringComparison.Ordinal) ||
+                     fields[0].StartsWith(origin, StringComparison.Ordinal)) && fields[0].Length <= 512)
+                    refs.Add(fields[0]);
+            }
+            string[] priority = [originHead ?? "", heads + "main", origin + "main", heads + "master", origin + "master"];
+            foreach (var choice in priority.Distinct(StringComparer.Ordinal))
+            {
+                if (!refs.Contains(choice)) continue;
+                var verified = await _machine.RunBoundedLocalUtf8Async(directory, "git",
+                    ["-c", "core.hooksPath=/dev/null", "rev-parse", "--verify", "--end-of-options", choice + "^{commit}"],
+                    1024, 4096, token, environment);
+                if (verified.ExitCode == 0 && verified.StdOut.TrimEnd('\r', '\n') is { Length: 40 or 64 } hash &&
+                    hash.All(char.IsAsciiHexDigit))
+                    return choice.StartsWith(heads, StringComparison.Ordinal) ? choice[heads.Length..] : choice;
+            }
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or
+            System.Text.DecoderFallbackException or System.ComponentModel.Win32Exception) { }
+        return null;
     }
 
     public async Task<GitDefaultBranchDelta?> GetNoUpstreamDefaultDeltaAsync(

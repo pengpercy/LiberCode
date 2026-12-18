@@ -22,6 +22,7 @@ public static class ProjectContentSearch
     private const int MaxFiles = 512;
     private const int MaxPathBytes = 4095;
     private const int MaxMatches = 500;
+    private const int MaxMatchesPerFile = 100;
     private const int MaxLineLength = 4096;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static string Helper => Path.Combine(AppContext.BaseDirectory, "libercode-workspace-search");
@@ -36,7 +37,10 @@ public static class ProjectContentSearch
             query.Any(char.IsControl)) return new([], false, false);
         if (!IsSupported || SafeRoot(root) is not { } fullRoot) return new([], false, true);
 
+        var extension = useRegex ? null : TakeLiteralExtension(ref query);
         var pattern = useRegex ? new VisibleFilePattern(query, wholeWord, matchCase) : null;
+        var literal = !useRegex && !matchCase && query.Any(c => c > 0x7f)
+            ? new ProjectSearchLiteral(query, wholeWord) : null;
         var matches = new List<ProjectContentMatch>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var remaining = TotalBytes;
@@ -72,24 +76,37 @@ public static class ProjectContentSearch
                     if (!SafeRelative(relative) || !seen.Add(relative)) return new([], false, true);
                     var bytes = new byte[(int)size];
                     await output.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
-                    if (Decode(bytes) is not { } text) continue;
+                    if (extension is not null && !relative.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (Decode(bytes, relative) is not { } text) continue;
 
                     using var reader = new StringReader(text);
                     var lineNumber = 0;
+                    var fileMatches = 0;
                     string? digest = null;
                     while (reader.ReadLine() is { } line)
                     {
                         token.ThrowIfCancellationRequested();
                         lineNumber++;
                         if (line.Length > MaxLineLength) { incomplete = true; continue; }
-                        var ranges = pattern is null
-                            ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out var clipped)
-                            : pattern.Find(line, out clipped, token);
+                        bool clipped;
+                        var ranges = literal is not null
+                            ? literal.Find(line, out clipped, token)
+                            : pattern is null
+                                ? VisibleFileContents.FindLiteral(line, query, wholeWord, matchCase, out clipped)
+                                : pattern.Find(line, out clipped, token);
                         if (ranges.Count == 0) continue;
-                        if (matches.Count == MaxMatches) { incomplete = true; break; }
+                        // Only a further eligible row proves anything was
+                        // omitted; exactly 100 hits still constitutes a complete file.
+                        if (matches.Count == MaxMatches || fileMatches == MaxMatchesPerFile)
+                        {
+                            incomplete = true;
+                            break;
+                        }
                         incomplete |= clipped;
                         digest ??= Convert.ToHexString(SHA256.HashData(bytes));
                         matches.Add(new(relative, lineNumber, line, ranges, digest));
+                        fileMatches++;
                     }
                 }
             }
@@ -123,7 +140,7 @@ public static class ProjectContentSearch
                 var data = bytes.AsMemory(0, length);
                 if (helper.ExitCode != 0 ||
                     !string.Equals(Convert.ToHexString(SHA256.HashData(data.Span)), match.Sha256, StringComparison.Ordinal) ||
-                    Decode(data.Span) is not { } text) return null;
+                    Decode(data.Span, match.RelativePath) is not { } text) return null;
                 return new(Path.Combine(fullRoot, match.RelativePath), text);
             }
             finally { Stop(helper); }
@@ -211,13 +228,40 @@ public static class ProjectContentSearch
         catch (Exception error) when (IsUnavailable(error)) { return null; }
     }
 
+    // Recognize only a single leading *.ext constraint with a literal payload.
+    // Other query shapes still go through the original literal matcher as typed.
+    private static string? TakeLiteralExtension(ref string query)
+    {
+        if (!query.StartsWith("*.", StringComparison.Ordinal)) return null;
+        var separator = query.IndexOf(' ');
+        if (separator is < 3 or > 18) return null;
+        foreach (var c in query.AsSpan(2, separator - 2))
+            if (!char.IsAsciiLetterOrDigit(c)) return null;
+
+        var payload = query.AsSpan(separator).TrimStart();
+        if (payload.IsEmpty) return null;
+        var tokenStart = true;
+        for (var index = 0; index < payload.Length; index++)
+        {
+            var c = payload[index];
+            if (c is '*' or '?' or '{' or '}' or '/' or '\\' ||
+                (tokenStart && (c == '!' || payload[index..].StartsWith("type:", StringComparison.OrdinalIgnoreCase))))
+                return null;
+            tokenStart = char.IsWhiteSpace(c);
+        }
+
+        var extension = query[1..separator];
+        query = payload.ToString();
+        return extension;
+    }
+
     private static bool SafeRelative(string relative) => relative.Length != 0 && relative[0] != '/' &&
         !relative.Any(ch => char.IsControl(ch) || ch == '\\') &&
         relative.Split('/').All(name => name is not ("" or "." or "..") &&
             !string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase)) &&
         StrictUtf8.GetByteCount(relative) <= MaxPathBytes;
 
-    private static string? Decode(ReadOnlySpan<byte> bytes)
+    private static string? Decode(ReadOnlySpan<byte> bytes, string relativePath)
     {
         if (bytes.Contains((byte)0)) return null;
         try
@@ -225,7 +269,14 @@ public static class ProjectContentSearch
             var text = StrictUtf8.GetString(bytes);
             return text.StartsWith('\uFEFF') ? text[1..] : text;
         }
-        catch (DecoderFallbackException) { return null; }
+        catch (DecoderFallbackException)
+        {
+            // Only recognized source-like files gain the lossy search projection.
+            return PreviewFileFormat.Classify(relativePath) is PreviewFileKind.Text or PreviewFileKind.Markdown or
+                PreviewFileKind.Html or PreviewFileKind.Mermaid
+                ? PreviewTextDecoder.DecodeMalformedUtf8SearchSnapshot(bytes)
+                : null;
+        }
     }
 
     private static Process Start(params string[] args)

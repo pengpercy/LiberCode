@@ -44,10 +44,13 @@ public sealed partial class ScheduledTasksPageViewModel(
     Func<string, IReadOnlyList<ScheduledThreadChoice>> threadChoices,
     Func<ScheduledTaskRecord, Task<string?>> run,
     Action<string> openConversation, Func<string, bool> running, ScheduledWorkerRegistration? workerRegistration = null,
-    Func<ScheduledTaskRecord, bool>? isVisible = null) : ViewModelBase
+    Func<ScheduledTaskRecord, bool>? isVisible = null,
+    Func<ScheduledProjectChoice, Task<string?>>? resolveLocalWorktreeDefault = null) : ViewModelBase
 {
     public ScheduledWebhookPanelViewModel? WebhookPanel { get; internal set; }
     private ScheduledDefinitionEditBaseline? _baseline;
+    private long _branchEditGeneration;
+    private static readonly char[] BranchAsciiWhitespace = [' ', '\t', '\r', '\n', '\v', '\f'];
     private WebhookDraftSnapshot? _webhookDraftSnapshot;
 
     private sealed record WebhookDraftSnapshot(string Name, string Prompt, ScheduleTriggerKind Trigger, string Value,
@@ -345,7 +348,7 @@ public sealed partial class ScheduledTasksPageViewModel(
                     t.LastRunAt is null ? UiText.T("尚未运行") : Format("上次：{0} · {1}", DateLabel(t.LastRunAt), UiText.T(lastStatus));
                 var mode = t.WorkspaceMode switch
                 {
-                    WorktreeMode => Format("新工作树：{0}", t.WorkspaceBaseBranch ?? ""),
+                    WorktreeMode => Format("新工作树：{0}", WorkspaceBranchLabel(t.WorkspaceBaseBranch)),
                     CheckoutMode => Format("指定检出：{0}", t.WorkspaceCheckout ?? ""),
                     _ => UiText.T("项目工作区")
                 };
@@ -486,6 +489,10 @@ public sealed partial class ScheduledTasksPageViewModel(
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(EditorOpen) or nameof(SelectedProject) or nameof(SelectedModel) or
+            nameof(Destination) or nameof(SelectedWorkspaceMode) or nameof(WorkspaceBaseBranch) or
+            nameof(WorkspaceCheckout) or nameof(TaskName) or nameof(Prompt) or nameof(Enabled))
+            ++_branchEditGeneration;
         base.OnPropertyChanged(e);
         if (_webhookDraftSnapshot is not null && e.PropertyName is nameof(TaskName) or nameof(Prompt)
             or nameof(Trigger) or nameof(ScheduleValue) or nameof(SelectedProject) or nameof(SelectedModel)
@@ -521,6 +528,13 @@ public sealed partial class ScheduledTasksPageViewModel(
         Feedback = "";
     }
 
+    private static string WorkspaceBranchLabel(string? branch)
+    {
+        const string remotePrefix = "refs/remotes/";
+        return branch is null ? "" : branch.StartsWith(remotePrefix, StringComparison.Ordinal)
+            ? branch[remotePrefix.Length..] : branch;
+    }
+
     [RelayCommand]
     private async Task Save()
     {
@@ -531,21 +545,36 @@ public sealed partial class ScheduledTasksPageViewModel(
             !ComposerSubmissionValidator.ValidateProviderTurn(Prompt, null).CanDispatch)
         { Feedback = UiText.T("请填写名称、提示词、项目、模型和目标会话。"); return; }
         var mode = destination.Id is not null ? ProjectMode : SelectedWorkspaceMode?.Mode;
-        var branch = mode == WorktreeMode ? WorkspaceBaseBranch.Trim() : null;
+        var rawBranch = WorkspaceBaseBranch;
+        var branch = mode == WorktreeMode ? rawBranch.Trim(BranchAsciiWhitespace) : null;
         var checkout = mode == CheckoutMode ? WorkspaceCheckout.Trim() : null;
-        if (mode is null || mode == WorktreeMode && string.IsNullOrEmpty(branch) ||
+        if (mode is null || mode == WorktreeMode && string.IsNullOrEmpty(branch) &&
+            (resolveLocalWorktreeDefault is null || !string.IsNullOrEmpty(project.Host)) ||
             mode == CheckoutMode && string.IsNullOrEmpty(checkout))
         { Feedback = UiText.T("请填写有效的基础分支或绝对检出路径。"); return; }
         var baseline = _baseline;
+        var branchGeneration = _branchEditGeneration;
         var effort = ReasoningEffortId;
         var allowBackground = AllowBackground && CanAllowBackground;
         try
         {
+            if (mode == WorktreeMode && branch is "")
+            {
+                branch = resolveLocalWorktreeDefault is { } resolve ? await resolve(project) : null;
+                if (!EditorOpen || _branchEditGeneration != branchGeneration || !ReferenceEquals(_baseline, baseline))
+                    return;
+                if (branch is null)
+                {
+                    Feedback = UiText.T("无法验证项目的默认分支，请明确选择基础分支。");
+                    return;
+                }
+            }
             var store = await storeFactory();
             if ((AllowBackground && CanAllowBackground) != allowBackground || !EditorOpen || !ReferenceEquals(_baseline, baseline) ||
                 SelectedProject != project || SelectedModel != model || ReasoningEffortId != effort ||
                 Destination != destination || (destination.Id is null && SelectedWorkspaceMode?.Mode != mode) ||
-                (mode == WorktreeMode && WorkspaceBaseBranch.Trim() != branch) ||
+                (mode == WorktreeMode && (_branchEditGeneration != branchGeneration ||
+                    !string.Equals(WorkspaceBaseBranch, rawBranch, StringComparison.Ordinal))) ||
                 (mode == CheckoutMode && WorkspaceCheckout.Trim() != checkout))
                 return;
             if (!projectChoices().Any(choice => IsProject(choice, project.Id, project.Host)) ||

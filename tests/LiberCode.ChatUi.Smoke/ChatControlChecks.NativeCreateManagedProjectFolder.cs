@@ -11,7 +11,10 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeCreateManagedProjectFolder()
+    internal static void NativeCreateManagedProjectFolder() => NativeCreateManagedProjectFolder(closeBeforeClick: false);
+    internal static void NativeManagedProjectFolderAfterShutdown() => NativeCreateManagedProjectFolder(closeBeforeClick: true);
+
+    private static void NativeCreateManagedProjectFolder(bool closeBeforeClick)
     {
         Require(OperatingSystem.IsLinux() &&
             System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64,
@@ -94,6 +97,45 @@ internal static partial class ChatControlChecks
                     window.InputHitTest(Center(create, window)) is Avalonia.Visual hit &&
                     (hit == create || create.IsVisualAncestorOf(hit)),
                     "the realized create button receives the actual pointer after the preview lays out");
+                if (closeBeforeClick)
+                {
+                    var previousPath = flyout.FindControl<TextBox>("ProjectPathField")!.Text;
+                    typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(model, null);
+                    Require(model.IsAddProjectOpen && window.IsVisible && name.IsEffectivelyVisible && name.Text == frozen &&
+                        !Path.Exists(root), "the same real desktop form and unchanged name remain mounted after shutdown");
+                    Console.WriteLine("W1114 native preflight: closed orchestration with the same isolated managed folder form mounted.");
+                    var click = 0;
+                    void CountShutdownClick(object? sender, Avalonia.Interactivity.RoutedEventArgs args) => click++;
+                    create.Click += CountShutdownClick;
+                    var enabled = create.IsEffectivelyEnabled;
+                    try { Click(window, create); }
+                    finally { create.Click -= CountShutdownClick; }
+                    Require(enabled ? click == 1 : click == 0,
+                        "the physical click is delivered to the same enabled control or suppressed when it is disabled");
+                    Console.WriteLine("W1114 native click: actual pointer exercised the unchanged isolated form after shutdown.");
+                    var authorization = typeof(MainWindowViewModel).GetProperty("ManagedLocalProjectDatabasePath", hidden)
+                        ?.GetValue(model);
+                    if (authorization is not null)
+                    {
+                        WaitFor(() => Directory.Exists(expected) &&
+                            flyout.FindControl<TextBox>("ProjectPathField")!.Text == expected + Path.DirectorySeparatorChar,
+                            "the stale admitted old click materially creates and fills the exact isolated managed path");
+                        Console.WriteLine("W1114 native old outcome: stale post-shutdown click created and prefilled the exact folder.");
+                    }
+                    var pendingCreation = typeof(WorkspaceFlyout).GetField("_managedFolderCreation", hidden)
+                        ?? throw new InvalidOperationException("The real managed folder operation field is required.");
+                    WaitFor(() => pendingCreation.GetValue(flyout) is null,
+                        "no queued managed folder operation remains after the physical click");
+                    Require(!Path.Exists(root) && !Path.Exists(expected) &&
+                        flyout.FindControl<TextBox>("ProjectPathField")!.Text == previousPath,
+                        "W1114 red: a closed workspace must refuse managed directory creation and preserve its Add form.");
+                    using var untouched = SqliteOrchestrationEngine.OpenCurrentSchema(database);
+                    Require(untouched.ReadProjectLocations().OrderBy(row => row.Key, StringComparer.Ordinal).SequenceEqual(initialLocations) &&
+                        untouched.ListThreads().Count == 0 && untouched.ReadComposerQueue().Count == 0,
+                        "shutdown refusal wrote no project registration or thread activity");
+                    Console.WriteLine("W1114 managed folder: physical click after shutdown performed no creation, prefill or registration.");
+                    return;
+                }
                 var createClicks = 0;
                 create.Click += CountCreate;
                 try { Click(window, create); }

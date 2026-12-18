@@ -664,7 +664,10 @@ public sealed partial class MainWindowViewModel
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
         StopInspectorDocxWatch();
+        ResetObservedInspectorSource();
         _inspectorDocxSelection = null;
+        IsInspectorDocxPreviewStale = false;
+        InspectorDocxMedia = null;
         CanEditInspectorText = false;
         InspectorTextSaveStatus = "";
         InspectorCopyFeedback = "";
@@ -732,6 +735,7 @@ public sealed partial class MainWindowViewModel
     {
         var path = file.FullPath;
         InspectorDocxSelection? docxSelection = null;
+        InspectorDocxMediaPreview? docxMedia = null;
         Bitmap? image = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
@@ -742,6 +746,8 @@ public sealed partial class MainWindowViewModel
         InspectorFileVersion? largeMarkdown = null;
         ReviewSnapshot? review = null;
         string? selectableSource = null;
+        var observeUtf8 = false;
+        var observeUtf8Bom = false;
         try
         {
             var route = WorkspaceFilePreviewRoute.Resolve(path, root, allowedRoots);
@@ -766,7 +772,7 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive) = (content.Text, content.Styled, content.Archive);
+                (text, richText, archive, docxMedia) = (content.Text, content.Styled, content.Archive, content.DocxMedia);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -782,7 +788,12 @@ public sealed partial class MainWindowViewModel
                 {
                     text = FormatInspectorText(preview);
                     sourceViewportReady = preview.Failure == InspectorTextFailure.None;
-                    if (sourceViewportReady && !preview.Truncated) selectableSource = preview.Text;
+                    if (sourceViewportReady && !preview.Truncated)
+                    {
+                        selectableSource = preview.Text;
+                        observeUtf8 = preview.IsStrictObservedUtf8;
+                        observeUtf8Bom = preview.Utf8Bom;
+                    }
                     if (preview.Digest is { } digest && modified == File.GetLastWriteTimeUtc(full))
                         review = new(new(full, identity, preview.Bytes, modified), digest);
                     if (markdown && sourceViewportReady &&
@@ -813,6 +824,7 @@ public sealed partial class MainWindowViewModel
             InspectorSelectableSource = selectableSource;
             _reviewSnapshot = review;
             InspectorSourceViewportReady = sourceViewportReady;
+            CaptureObservedInspectorSource(file, request, review, observeUtf8, observeUtf8Bom, selectableSource);
             UpdateSourceLineReviewAfterLoad();
             UpdateSourceRangeReviewAfterLoad();
             _largeMarkdownSource = largeMarkdown;
@@ -820,6 +832,7 @@ public sealed partial class MainWindowViewModel
             CanEditInspectorText = canEditText;
             InspectorDelimitedSummary = delimitedSummary;
             InspectorStyledDocument = richText;
+            if (!IsOrchestrationClosing) InspectorDocxMedia = docxMedia;
             if (docxSelection is not null && OwnsInspectorDocxSelection(docxSelection))
             {
                 _inspectorDocxSelection = docxSelection;
@@ -892,7 +905,7 @@ public sealed partial class MainWindowViewModel
     }
 
     internal async Task<bool> SelectInspectorTabFromUserAsync(string tab, bool keyboardPullRequestList = false,
-        Func<bool>? stillAvailable = null)
+        Func<bool>? stillAvailable = null, Action? beforeSelect = null)
     {
         var request = ++_inspectorOpenFileRequest;
         if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
@@ -906,6 +919,7 @@ public sealed partial class MainWindowViewModel
             if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
         }
         if (stillAvailable?.Invoke() == false) return false;
+        beforeSelect?.Invoke();
         SelectInspectorTabCore(tab, keyboardPullRequestList);
         return true;
     }

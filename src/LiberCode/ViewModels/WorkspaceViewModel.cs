@@ -15,6 +15,7 @@ namespace LiberCode.ViewModels;
 public sealed record ThreadRow(ThreadRecord Thread, bool IsSelected, string Status, bool IsRunning)
 {
     public required ProjectOption Project { get; init; }
+    public bool CanOfferSnooze { get; init; }
     public string Title => UiText.T(Thread.Title);
     public string Model => Thread.Selection.ModelId;
     public string ModelLabel => Thread.Selection.ModelId switch
@@ -252,6 +253,8 @@ public sealed partial class MainWindowViewModel
     {
         var current = Threads.FirstOrDefault(item => item.ThreadId == thread.ThreadId);
         if (current is null || (until is { } deadline && deadline <= DateTimeOffset.UtcNow)) return false;
+        if (until is not null && (HasSidebarSnoozeApproval(current.ThreadId) ||
+            _providerQuestions.GetValueOrDefault(current.ThreadId) is { Request.IsPending: true })) return false;
         var hadSnooze = _snoozes.TryGetValue(current.ThreadId, out var saved);
         if (hadSnooze ? saved == until : until is null) return false;
         if (!TryCommitThreadLifecycle(current, CaptureThreadUiState(current) with { SnoozedUntil = until })) return false;
@@ -263,12 +266,17 @@ public sealed partial class MainWindowViewModel
     // A background completion and an explicit "mark unread" have different
     // owners. Only the former may be consumed by returning to the main window.
     private bool? _conversationWindowActive;
+    internal bool IsConversationWindowForeground => _conversationWindowActive == true;
     private string? _pendingBackgroundVisit;
 
     internal void SetConversationWindowActive(bool? active)
     {
-        if (_conversationWindowActive != active) ++_sidebarParkForegroundVisit;
-        _conversationWindowActive = active;
+        if (_conversationWindowActive != active)
+        {
+            ++_sidebarParkForegroundVisit;
+            _conversationWindowActive = active;
+            OnPropertyChanged(nameof(IsConversationWindowForeground));
+        }
         if (active != true || _pendingBackgroundVisit is not { } id || ActiveThread?.ThreadId != id ||
             IsRightPanelMaximized || IsOverlayOpen || IsSettingsOpen || _archivedThreads.Contains(id)) return;
         _pendingBackgroundVisit = null;
@@ -1155,7 +1163,7 @@ public sealed partial class MainWindowViewModel
         return ranks;
     }
 
-    private ThreadRow ToThreadRow(ThreadRecord thread)
+    private ThreadRow ToThreadRow(ThreadRecord thread, List<BackgroundThreadAnnouncement.Snapshot>? announcements = null)
     {
         var owned = ComposerStopOwner(thread.ThreadId) is { IsCancellationRequested: false };
         var pending = owned ? _pendingActions.GetValueOrDefault(thread.ThreadId) : null;
@@ -1167,10 +1175,32 @@ public sealed partial class MainWindowViewModel
         var agentChildren = _pendingActions.Count > 0 ||
             thread.Status is ThreadStatus.Running or ThreadStatus.Waiting or ThreadStatus.Completed
             ? _delegations.ListByParent(thread.ThreadId) : [];
-        var childApproval = _pendingActions.Count > 0 && agentChildren.Any(task =>
-            ProjectChildApproval(task) is { DecisionSubmitted: false });
+        string? childApprovalId = null;
+        string? firstChildId = null;
+        if (_pendingActions.Count > 0)
+        {
+            var announced = _backgroundAnnouncementMemory.GetValueOrDefault(thread.ThreadId)?.RequestId;
+            foreach (var task in agentChildren)
+            {
+                if (task.ChildThreadId is not { } childId ||
+                    ProjectChildApproval(task) is not { DecisionSubmitted: false, Approval: { } request }) continue;
+                // Keep the same selected request while it is still pending. Otherwise
+                // choose by ordinal child ID, independent of the task list order.
+                var key = $"child:{childId}:{request.Id}";
+                if (string.Equals(key, announced, StringComparison.Ordinal))
+                {
+                    childApprovalId = key;
+                    break;
+                }
+                if (firstChildId is null || StringComparer.Ordinal.Compare(childId, firstChildId) < 0)
+                {
+                    firstChildId = childId;
+                    childApprovalId = key;
+                }
+            }
+        }
         var phase = LocalThreadActivity.Resolve(thread.Status, question, approval,
-            thread.Status == ThreadStatus.Completed && agentChildren.Any(task => !task.IsNative && task.IsActive), childApproval);
+            thread.Status == ThreadStatus.Completed && agentChildren.Any(task => !task.IsNative && task.IsActive), childApprovalId is not null);
         var unread = _unreadThreads.Contains(thread.ThreadId);
         var planReady = phase == LocalThreadActivityPhase.Inactive && thread.Status == ThreadStatus.Completed &&
             thread.InteractionMode == InteractionMode.Plan && thread.ImportedConversation is null &&
@@ -1190,11 +1220,19 @@ public sealed partial class MainWindowViewModel
             _ => thread.UpdatedRelative
         };
         var project = GetOrAddProject(thread);
+        if (announcements is not null && !project.IsRemote && !project.IsArchived && thread.ImportedConversation is null)
+            announcements.Add(BackgroundAnnouncementSnapshot(thread, phase, owned, pending, childApprovalId));
         var groupName = project.CheckoutIdentity is null ? null : Projects.Where(item => !item.IsArchived && item.GroupKey == project.GroupKey)
             .OrderByDescending(item => item.Configuration.Pinned).FirstOrDefault()?.Name;
         return new ThreadRow(thread, thread.ThreadId == ActiveThread?.ThreadId, UiText.T(label), phase != LocalThreadActivityPhase.Inactive)
         {
             Project = project,
+            CanOfferSnooze = phase switch
+            {
+                LocalThreadActivityPhase.Inactive => !HasSidebarSnoozeApproval(thread.ThreadId),
+                LocalThreadActivityPhase.WaitingForInput => CanSnoozeOwnedQuestion(thread),
+                _ => false
+            },
             GroupName = groupName,
             CheckoutMissing = _timelineWorkspace.TryGetValue(thread.ThreadId, out var workspace) &&
                 workspace.HideCheckout && workspace.Target == CaptureThreadWorkspaceTarget(thread),
@@ -1317,10 +1355,13 @@ public sealed partial class MainWindowViewModel
         var recent = new List<ThreadRow>();
         var running = new List<ThreadRow>();
         var settled = new List<ThreadRow>();
+        var announcements = PersistentEngine is not null && !IsStaticPreview && !IsOrchestrationClosing &&
+            Threads.Count <= BackgroundThreadAnnouncement.MaximumThreads
+            ? new List<BackgroundThreadAnnouncement.Snapshot>() : null;
         // Delegated conversations stay available through the parent, including after they settle.
         foreach (var thread in Threads.Where(IsSidebarRootThread).OrderByDescending(item => item.IsPinned))
         {
-            var row = ToThreadRow(thread);
+            var row = ToThreadRow(thread, announcements);
             // An owned question or approval requires the user's attention.
             // Keep its actual runtime/stop affordances but don't tuck it away
             // under a collapsed working shelf, even when the parent had settled.
@@ -1358,6 +1399,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(HasProjectFilter));
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
+        PublishBackgroundAnnouncementFrame(announcements);
     }
 
     private void RefreshShelves(bool refreshLabels = false)

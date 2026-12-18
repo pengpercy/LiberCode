@@ -174,7 +174,20 @@ public sealed partial class PullRequestItemViewModel : ObservableObject
     public IReadOnlyList<string> Reviewers => Model.Reviewers ?? [];
     public IReadOnlyList<string> Labels => Model.Labels ?? [];
     public IReadOnlyList<PullRequestCheckItem> Checks => Model.Checks ?? [];
-    public IReadOnlyList<PullRequestCommentItem> Comments => Model.Comments ?? [];
+    private IReadOnlyList<PullRequestCommentItem>? _revealedIssueComments;
+    public IReadOnlyList<PullRequestCommentItem> Comments => _revealedIssueComments ?? Model.Comments ?? [];
+    internal bool AttachIssueCommentForReveal(PullRequestCommentItem comment)
+    {
+        if (comment.IssueCommentUrl is null || Comments.Any(existing => existing.IssueCommentUrl == comment.IssueCommentUrl) ||
+            (_revealedIssueComments?.Count ?? 0) - (Model.Comments?.Count ?? 0) >= 8) return false;
+        _revealedIssueComments = [.. Comments, comment];
+        OnPropertyChanged(nameof(Comments));
+        OnPropertyChanged(nameof(HasComments));
+        OnPropertyChanged(nameof(CommentsHeaderLabel));
+        OnPropertyChanged(nameof(CommentsOldestFirst));
+        OnPropertyChanged(nameof(CommentsNewestFirst));
+        return true;
+    }
     public IReadOnlyList<string> ReviewVerdictLabels => (Model.ReviewVerdicts ?? []).Select(review =>
         $"{(review.Reviewer.Length == 0 ? UiText.T("已删除的审查者") : review.Reviewer)} · " +
         UiText.T(review.Approved ? "已批准" : "要求修改")).ToArray();
@@ -296,6 +309,9 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleInspectorPullRequests), nameof(NoMatchingPullRequests))]
     private string _pullRequestQuery = "";
+
+    partial void OnOnlyPassingOrUnknownChecksChanged(bool value) =>
+        FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
 
     private bool HasPullRequestFilter => OnlyPassingOrUnknownChecks || !string.IsNullOrWhiteSpace(PullRequestQuery);
 
@@ -451,6 +467,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedPullRequestChanged(PullRequestItemViewModel? value)
     {
+        ClearPullRequestNumberIntent();
         RefreshSelectedPullRequestLink(value);
         InvalidateOpenPullRequestLocalBranch();
         OnPropertyChanged(nameof(VisiblePrComments));
@@ -491,6 +508,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshDiffFiles()
     {
         if (!IsRightPanelOpen || !IsDiffTab || IsStaticPreview || CurrentProject?.IsRemote == true) return;
+        RetireHiddenDiffHunkReveal(discardNotes: true);
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
@@ -669,6 +687,8 @@ public sealed partial class MainWindowViewModel
                 if (status.Count == 0 && frame.Entries.Count == 0)
                     status.Add(UiText.T("工作区暂无改动。"));
                 InspectorWorkspaceStatus = string.Join(" ", status);
+                // Partial frames share the request but cannot authorize a reopened note.
+                if (!scanPending && !frame.IsIncomplete) RestoreNotesFromCompletedDiffFrame(request);
             }
         }
         catch (OperationCanceledException) when (cancelled.IsCancellationRequested) { }
@@ -693,7 +713,11 @@ public sealed partial class MainWindowViewModel
     private static string FormatDiffCount(string prefix, int count) =>
         count >= 1000 ? $"{prefix}{count / 1000.0:0.#}k" : $"{prefix}{count}";
 
-    private async Task LoadRichGitHubInspectorAsync(string root, string surface, int request)
+    private Task LoadRichGitHubInspectorAsync(string root, string surface, int request) =>
+        LoadRichGitHubInspectorForOwnerAsync(root, surface, request, null);
+
+    private async Task LoadRichGitHubInspectorForOwnerAsync(string root, string surface, int request,
+        PullRequestNumberLookupOwner? numberOwner)
     {
         try
         {
@@ -752,6 +776,8 @@ public sealed partial class MainWindowViewModel
                         ReferenceEquals(item.Model, prs[0]) || prs[0].Url.Length > 0 &&
                         item.Number == prs[0].Number && item.Repository == prs[0].Repository && item.Url == prs[0].Url) ??
                         InspectorRecentPullRequests.FirstOrDefault();
+                if (surface == "PR")
+                    BindPullRequestNumberRepository(numberOwner, error is null && !offline ? verifiedRepository : null);
             });
         }
         catch (Exception error)
@@ -763,6 +789,7 @@ public sealed partial class MainWindowViewModel
                 SelectedPullRequest = null;
                 InspectorRecentPullRequests.Clear();
                 InspectorGitHubStatus = error.Message;
+                if (surface == "PR") InvalidatePullRequestNumberLookup();
             });
         }
     }

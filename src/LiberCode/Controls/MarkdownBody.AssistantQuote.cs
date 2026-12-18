@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
+using LiberCode.Core.Composer;
 using LiberCode.Core.Orchestration;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -20,14 +21,20 @@ public sealed partial class MarkdownBody
             vm.LoadedQuoteThread(turn) is not { } thread || TopLevel.GetTopLevel(block) is not { } root ||
             SourceText is not { Length: <= AssistantTextSelector.BlockLimit } source) return null;
         var record = turn.Record;
-        if (!Current() || SelectionText(block) is not { } text) return null;
+        var visit = vm.ComposerDraftVisit;
+        if (!CurrentOwner()) return null;
+        if (!ReferenceEquals(SingleSelectableBlock(), block))
+            return ParagraphQuoteActions(menu, root, vm, turn, thread.ThreadId, record.TurnId, source, CurrentOwner);
+        if (SelectionText(block) is not { } text) return null;
 
-        bool Current() => request == _quoteRequest && ReferenceEquals(frame.Child, this) && IsEffectivelyVisible &&
+        bool Current() => CurrentOwner() && ReferenceEquals(SingleSelectableBlock(), block);
+        bool CurrentOwner() => request == _quoteRequest && vm.ComposerDraftVisit == visit &&
+            ReferenceEquals(frame.Child, this) && IsEffectivelyVisible &&
             ReferenceEquals(this.FindAncestorOfType<MessagesTimeline>(), timeline) && ReferenceEquals(timeline.DataContext, vm) &&
             ReferenceEquals(TopLevel.GetTopLevel(block), root) && ReferenceEquals(vm.LoadedQuoteThread(turn), thread) &&
             ReferenceEquals(turn.Record, record) && ReferenceEquals(DataContext, turn) && ReferenceEquals(Turn, turn) && ReferenceEquals(_renderedTurn, turn) &&
             source == _renderedSource && source == SourceText && source == turn.AssistantDisplayMarkdown &&
-            ReferenceEquals(SingleSelectableBlock(), block) && !block.IsSelectingText;
+            ReferenceEquals(block.SelectionOwner, this) && !block.IsSelectingText;
 
         var threadId = thread.ThreadId;
         var turnId = record.TurnId;
@@ -100,5 +107,56 @@ public sealed partial class MarkdownBody
             block.BringIntoView(block.TextLayout.HitTestTextPosition(range.Start));
         };
         return [new Separator(), copy, locate, comment];
+    }
+
+    private Control[]? ParagraphQuoteActions(ContextMenu menu, TopLevel root, MainWindowViewModel vm,
+        ChatTurnViewModel turn, string threadId, string turnId, string source, Func<bool> currentOwner)
+    {
+        if (root is not MainWindow window ||
+            !AssistantCitationPassages.TryExtract(source, out var passages) || passages.Count is < 2 or > 24 ||
+            _renderedBody is not { } body || _findBlocks.Count != passages.Count)
+            return null;
+        var normalized = source.Replace("\r\n", "\n", StringComparison.Ordinal);
+        // Only literal paragraphs with an exact one-to-one visible mapping are
+        // eligible. A rich block, clipped text, or remount cannot redirect a quote.
+        var blocks = _findBlocks.ToArray();
+        if (!CurrentParagraphs()) return null;
+        var chooser = new MenuItem { Name = "ChooseAssistantQuotePassage", Header = UiText.T("选择段落批注") };
+        foreach (var passage in passages)
+        {
+            var selector = AssistantTextSelector.Capture(normalized, passage.Start, passage.End);
+            if (selector is null || selector.Text != passage.Text) return null;
+            var citation = new AssistantQuoteLink("local", threadId, turnId, selector);
+            if (citation.LocateLocal(threadId, turnId, normalized) != (passage.Start, passage.End) ||
+                citation.Serialize() is null)
+                return null;
+            var choice = new MenuItem { Name = "AssistantQuotePassage", Header = passage.Text };
+            choice.Click += (_, _) =>
+            {
+                if (!menu.IsOpen || !CurrentParagraphs()) return;
+                menu.Close();
+                if (CurrentParagraphs() && vm.TryOpenCitationComment(turn, citation, normalized))
+                    window.FindControl<Composer>("ChatComposer")?.FocusCitationCommentEditor(vm);
+            };
+            chooser.Items.Add(choice);
+        }
+        return [new Separator(), chooser];
+
+        bool CurrentParagraphs()
+        {
+            if (!currentOwner() || !ReferenceEquals(body, _renderedBody) || body.Children.Count != blocks.Length ||
+                _findBlocks.Count != blocks.Length)
+                return false;
+            for (var i = 0; i < blocks.Length; i++)
+            {
+                var block = blocks[i];
+                if (!block.IsEffectivelyVisible || !ReferenceEquals(block, body.Children[i]) ||
+                    !ReferenceEquals(block, _findBlocks[i]) || !block.Classes.Contains("markdownProse") ||
+                    block.Classes.Contains("markdownDisplayMath") || block.SelectionListMarker is not null ||
+                    SelectionText(block) != passages[i].Text)
+                    return false;
+            }
+            return true;
+        }
     }
 }

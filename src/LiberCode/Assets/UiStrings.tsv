@@ -1681,6 +1681,8 @@ Webhook 地址	Webhook URL
 未报告任何检查	No checks reported
 仅显示检查通过或状态未知的 PR	Only PRs with passing or unknown checks
 搜索已加载的 PR	Search loaded pull requests
+按编号打开	Open by number
+仅解析地址，尚未验证或关联此 PR。	Address only. This pull request is not verified or linked.
 没有符合当前筛选条件的 PR。	No pull requests match the current filters.
 描述	Description
 添加到对话	Add to conversation
@@ -1949,6 +1951,8 @@ Muse 未确认本轮消息，未自动重发。	Muse did not confirm this turn. 
 本机预览已超时。	The local preview timed out.
 无法读取此本机预览。	Could not load this local preview.
 命令面板	Command Palette
+在输入框打开用量	Open Usage from the composer
+仅在主输入框聚焦且该组合未被其他快捷键使用时打开用量。	Opens Usage only when the main composer has focus and the shortcut is unassigned.
 搜索命令…	Search commands…
 搜索命令	Search commands
 使用方向键浏览，Enter 执行，Esc 关闭。	Use arrow keys to navigate, Enter to run, and Escape to close.
@@ -2265,6 +2269,11 @@ Claude 已确认压缩上下文。草稿尚未发送。	Claude confirmed context
 显示渲染后的 Markdown	Show rendered Markdown
 在文件中查找	Find in file
 在预览行中查找	Find in preview lines
+暂时无法读取最新版，正在显示上次成功加载的预览。	Unable to read the latest version. Showing the last successful preview.
+嵌入图片	Embedded images
+文档中的嵌入图片	Embedded document image
+嵌入图片无法解码。	This embedded image could not be decoded.
+部分嵌入图片无法预览。	Some embedded images could not be previewed.
 第 {0} 个匹配项，共 {1} 个	Match {0} of {1}
 无匹配项	No matches
 仅列出根提交文件	List root commit files only
@@ -2476,8 +2485,10 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 无法读取语音词典。	Could not read the voice dictionary.
 自动渲染大型 Markdown 预览	Automatically render large Markdown previews
 目录暂不可用	Directory unavailable
+已加载文件夹超过 4,096 项。已保留上一次完整结果；缩减后请手动刷新。	A loaded folder exceeds 4,096 entries. The last complete tree is still shown. Shrink the folder and refresh.
 正在加载文件夹…	Loading folder…
 批注所选文字	Comment on selected text
+选择段落批注	Choose a paragraph to comment on
 批注未保存，来源或当前草稿已变更。	Comment not saved. Its source or the current draft changed.
 上一张图片	Previous image
 下一张图片	Next image
@@ -2498,3 +2509,14 @@ PR #{0}，状态待同步	PR #{0}, status pending
 PR 已合并	Merged
 PR 已关闭	Closed
 PR 已打开	Open
+需要审批：{0}	Needs approval: {0}
+需要你的输入：{0}	Needs your input: {0}
+已完成：{0}	Done: {0}
+失败：{0}	Failed: {0}
+已停止：{0}	Stopped: {0}
+Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index is locked. Wait for other Git operations to finish, then try again.
+移除检出“{0}”并删除其 1 个主会话？	Remove checkout "{0}" and delete its 1 listed conversation?
+移除检出“{0}”并删除其 {1} 个主会话？	Remove checkout "{0}" and delete its {1} listed conversations?
+本地检出路径：{0}	Local checkout path: {0}
+归档会话和关联的子会话也会从 LiberCode 删除。其他检出和磁盘文件不受影响。此操作无法撤销。	Archived and related child conversations are also deleted from LiberCode. Other checkouts and files on disk are unaffected. This cannot be undone.
+无法核对该检出的会话范围。请取消后重试。	Could not verify the conversations in this checkout. Cancel and try again.

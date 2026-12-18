@@ -24,6 +24,7 @@ public sealed partial class MainWindowViewModel
         if (value) ClearSourceRangeReview();
         else NotifySourceRangeReview();
         RefreshInspectorExternalTextWatch();
+        RefreshObservedInspectorSource();
     }
 
     private void RefreshInspectorExternalTextWatch()

@@ -71,6 +71,10 @@ public sealed partial class FileTreeNode : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
+    [ObservableProperty]
+    private bool _isSearchKeyboardActive;
+
+    internal bool MayOpenFromFilenameSearch;
     internal bool ChildrenLoaded;
     internal List<FileTreeNode> Children { get; } = [];
 
@@ -165,7 +169,9 @@ public sealed partial class MainWindowViewModel
     {
         if (value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
+        RetireFilenameKeyboardSearch();
         RefreshInspectorDocxWatch();
+        RefreshObservedInspectorSource();
         RefreshWorkspaceTextCreationScope();
     }
 
@@ -180,6 +186,7 @@ public sealed partial class MainWindowViewModel
         FileTreeSearchStatus = "";
         ResetVisibleContents();
         var version = _fileSearchOwner.Advance();
+        BeginFilenameKeyboardSearch(version, value, InspectorWorkingDirectory);
         if (string.IsNullOrWhiteSpace(value))
         {
             RebuildVisibleFileTree();
@@ -206,6 +213,7 @@ public sealed partial class MainWindowViewModel
         if (!Directory.Exists(root))
         {
             SelectFileTreeNode(null);
+            RetireFilenameKeyboardSearch();
             FileTreeSearchFailed = !string.IsNullOrWhiteSpace(root);
             return;
         }
@@ -422,7 +430,11 @@ public sealed partial class MainWindowViewModel
                         {
                             var siblings = depth == 0 ? roots : AdmitDirectory(prefix, depth - 1).Children;
                             siblings.Add(new FileTreeNode(name, entry, Path.GetRelativePath(root, entry),
-                                false, depth, IsDimmed(name), query, relative));
+                                false, depth, IsDimmed(name), query, relative)
+                            {
+                                MayOpenFromFilenameSearch =
+                                    (attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0
+                            });
                         }
                         ++count;
                     }
@@ -447,6 +459,7 @@ public sealed partial class MainWindowViewModel
             FileTreeSearchHasMoreMatches = truncated;
             FileTreeSearchFailed = rootFailed;
             FileTreeSearchStatus = !rootFailed && projection.Count == 0 ? UiText.T("没有匹配的文件。") : "";
+            CompleteFilenameKeyboardSearch(version, projection, rootFailed);
         });
 
         bool IsDimmed(string name) => DefaultDimmedNames.Contains(name) || ignoredNames.Contains(name);

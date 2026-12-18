@@ -141,7 +141,7 @@ internal static partial class ChatControlChecks
         }
     }
 
-    internal static void NativeDocxExternalRevision()
+    internal static void NativeDocxExternalRevision(bool checkStale = false)
     {
         // Frozen FilePreviewPanel.browser.test.tsx:712, 277bbcc4daeb419e.
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -192,6 +192,45 @@ internal static partial class ChatControlChecks
                 preview.Inlines!.OfType<Run>().Any(run => ReferenceEquals(run, originalRun)),
                 "an unrelated real sibling write does not remount a Word document");
             Console.WriteLine("Native document revision preflight: first owned DOCX renders, unrelated sibling write leaves it mounted.");
+            if (checkStale)
+            {
+                bool NoticeVisible() => panel.FindControl<TextBlock>("InspectorDocxStaleNotice") is
+                    { IsEffectivelyVisible: true, Bounds.Height: > 0 };
+                Require(!NoticeVisible(), "W1118 preflight: a successfully mounted revision is not stale.");
+                var corrupt = Path.Combine(checkout.FullName, "report.corrupt.tmp");
+                var corruptBytes = "Not a readable Word package."u8.ToArray();
+                File.WriteAllBytes(corrupt, corruptBytes);
+                File.Move(corrupt, path, overwrite: true);
+                WaitForRevision(NoticeVisible, "W1118 red: an unreadable replacement must mark the mounted last-good Word preview as stale.");
+                Require(Mounted(first) && ReferenceEquals(preview.Document, original) &&
+                    preview.Inlines!.OfType<Run>().Any(run => ReferenceEquals(run, originalRun)) &&
+                    File.ReadAllBytes(path).AsSpan().SequenceEqual(corruptBytes),
+                    "the stale notice keeps the actual last-good document and leaves the corrupt source alone");
+
+                OverwriteExisting(revisions[0]);
+                WaitForRevision(() => !NoticeVisible(), "restoring identical valid bytes clears the stale notice without a remount");
+                Require(Mounted(first) && ReferenceEquals(preview.Document, original) &&
+                    preview.Inlines!.OfType<Run>().Any(run => ReferenceEquals(run, originalRun)),
+                    "unchanged restored bytes retain the same mounted document and inlines");
+
+                OverwriteExisting(corruptBytes);
+                WaitForRevision(NoticeVisible, "an in-place corrupt write also marks the displayed document stale");
+                File.Move(replacement, path, overwrite: true);
+                WaitForRevision(() => Mounted(third) && !NoticeVisible(),
+                    "a different valid replacement refreshes the same preview and clears the stale notice");
+                Require(!Mounted(first) && ReferenceEquals(panel.FindControl<InspectorStyledTextBlock>("InspectorStyledPreview"), preview) &&
+                    !vm.IsInspectorTextEditing && !vm.CanEditInspectorText &&
+                    File.ReadAllBytes(path).AsSpan().SequenceEqual(revisions[2]) &&
+                    store.ReadComposerDraft(thread.ThreadId) == draft && store.ReadComposerQueue().Count == 0,
+                    "recovering the last-good preview does not navigate, write bytes, edit a draft, or queue a turn");
+                OverwriteExisting(corruptBytes);
+                WaitForRevision(NoticeVisible, "mount a known stale preview before leaving its owner");
+                Back();
+                Open(siblingName);
+                WaitForRevision(() => !NoticeVisible(), "a retired stale DOCX cannot mark another file stale");
+                Console.WriteLine("W1118 native DOCX stale preview: exact old render, same and changed recovery, retired selection clear.");
+                return;
+            }
             OverwriteExisting(revisions[1]);
             WaitForRevision(() => Mounted(second), "W1069 red: the same open native DOCX must render the newly written revision without another click or reload.");
             Require(!Mounted(first) && !ReferenceEquals(preview.Document, original) &&

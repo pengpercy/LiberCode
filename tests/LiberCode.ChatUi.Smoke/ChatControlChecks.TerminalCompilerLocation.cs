@@ -1,3 +1,4 @@
+using LiberCode.Core.Terminal;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
@@ -13,7 +14,8 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void TerminalCompilerLocation(bool checkAddress = false, bool checkMixedLinks = false, bool checkGrepFallback = false)
+    internal static void TerminalCompilerLocation(bool checkAddress = false, bool checkMixedLinks = false, bool checkGrepFallback = false,
+        bool checkQuotedEnoent = false)
     {
         var temp = Directory.CreateTempSubdirectory("libercode-terminal-compiler-location-");
         try
@@ -37,7 +39,7 @@ internal static partial class ChatControlChecks
             workspace.IsTerminalOpen = true;
 
             var drawer = new TerminalDrawer { DataContext = workspace };
-            var window = new Window { Width = 745, Height = 350, Content = drawer };
+            var window = new Window { Width = checkQuotedEnoent ? 1620 : 745, Height = 350, Content = drawer };
             var browser = new List<Uri>();
             ChatBrowserLink.SetLauncher(window, browser.Add);
             window.Show();
@@ -84,6 +86,100 @@ internal static partial class ChatControlChecks
                 Require(workspace.ActiveInspectorFile is { LineRange: "10", Column: 5 } opened &&
                     opened.FullPath == source && workspace.OpenFiles.Count == 1,
                     "the frozen compiler location opens exactly main.go at 10:5 without including its trailing diagnostic colon");
+
+                if (checkQuotedEnoent)
+                {
+                    // Frozen terminal-links.test.ts:182, Unix ENOENT member only.
+                    var spaced = Path.Combine(root, "my file.txt");
+                    const string witness = "exact spaced path fixture";
+                    File.WriteAllText(spaced, witness);
+                    var row = "{\"msg\":\"ENOENT: no such file, open '" + spaced + "'\"}";
+                    var foreign = "{\"msg\":\"ENOENT: no such file, open '" + outside + "'\"}";
+                    var start = row.IndexOf(spaced, StringComparison.Ordinal);
+                    var foreignStart = foreign.IndexOf(outside, StringComparison.Ordinal);
+                    tab.ScreenBuffer.FeedText("\u001b[2J\u001b[H" + row + "\r\n" + foreign);
+                    Pump(100);
+                    var rendered = tab.ScreenBuffer.GetSnapshot(0);
+                    Require(!OperatingSystem.IsWindows() && canvas.IsFocused && ReferenceEquals(canvas.Session, tab) &&
+                        rendered.Columns > Math.Max(row.Length, foreign.Length) &&
+                        new string(rendered.Lines[0].Take(row.Length).Select(cell => cell.Char).ToArray()) == row &&
+                        new string(rendered.Lines[1].Take(foreign.Length).Select(cell => cell.Char).ToArray()) == foreign &&
+                        File.ReadAllText(spaced) == witness && workspace.ActiveInspectorFile?.FullPath == source,
+                        "the real terminal mounted exact quoted ENOENT cells after proven ordinary compiler navigation");
+                    Console.WriteLine("W1112 native preflight: actual terminal renders a quoted spaced Unix ENOENT path in the owned checkout.");
+                    var navigation = typeof(MainWindowViewModel).GetField("_terminalCompilerNavigation", hidden)!;
+                    int Requests() => (int)navigation.GetValue(workspace)!;
+                    var beforeRequests = Requests();
+                    ClickCell(0, start + 2, RawInputModifiers.None);
+                    ClickCell(0, row.IndexOf("ENOENT", StringComparison.Ordinal), mod);
+                    ClickCell(0, start - 1, mod);
+                    ClickCell(0, start + spaced.Length, mod);
+                    Require(Requests() == beforeRequests && workspace.ActiveInspectorFile?.FullPath == source,
+                        "plain selection, surrounding quotes and prose never dispatch local file navigation");
+                    ClickCell(1, foreignStart + 2, mod);
+                    Pump(200);
+                    Require(workspace.ActiveInspectorFile?.FullPath == source && workspace.OpenFiles.Count == 1 && browser.Count == 0,
+                        "a quoted file outside the owner checkout never opens or launches externally");
+                    var pathColumn = start + spaced.LastIndexOf(' ');
+                    var clickSnapshot = tab.ScreenBuffer.GetSourceLocationSnapshot(0);
+                    var pointerHit = window.InputHitTest(ViewCell(0, pathColumn).Point);
+                    Console.WriteLine($"W1112 click scope: history={clickSnapshot.ScrollbackCount}, known={clickSnapshot.KnownHardDiagnosticRows[0]}, wrapped={TerminalLogicalLink.IsSoftWrapped(clickSnapshot, 0)}, lexical={TerminalCompilerLink.At(row, pathColumn) is not null}, cell={TerminalCompilerLink.AtCell(clickSnapshot, (0, pathColumn)) is not null}, hit={pointerHit?.GetType().Name}");
+                    ClickCell(0, pathColumn, mod);
+                    WaitFor(() => workspace.ActiveInspectorFile?.FullPath == spaced,
+                        "W1112 red: primary click inside the quoted ENOENT span must open the exact spaced local file.");
+                    var ready = typeof(MainWindowViewModel).GetProperty("InspectorSourceViewportReady", hidden)!;
+                    var rawPreview = typeof(MainWindowViewModel).GetProperty("InspectorSelectableSource", hidden)!;
+                    WaitFor(() => ready.GetValue(workspace) is true && Equals(rawPreview.GetValue(workspace), witness),
+                        "the exact newly opened file renders its original raw text without invented coordinates");
+                    Require(workspace.ActiveInspectorFile is { LineRange: null, Column: null } &&
+                        workspace.OpenFiles.Count == 2 && tab.WorkingDirectory is null && canvas.IsFocused &&
+                        browser.Count == 0 && engine.GetThread(conversation.ThreadId)!.Turns.Count == 0 &&
+                        File.ReadAllText(spaced) == witness,
+                        "only the authorized exact local file opens, without invented coordinates, browser, shell or message");
+                    var history = new VtScreenBuffer(rendered.Columns, 5);
+                    history.FeedText(string.Concat(Enumerable.Repeat("retained hard history\r\n", 9)) + "\u001b[2J\u001b[H" + row);
+                    var withHistory = history.GetSourceLocationSnapshot(0);
+                    Require(withHistory.ScrollbackCount > 0 && withHistory.KnownHardDiagnosticRows[0] &&
+                        TerminalCompilerLink.AtCell(withHistory, (0, pathColumn))?.Path == spaced,
+                        "a complete hard first row is eligible with real retained scrollback");
+                    var unknown = withHistory with { KnownHardDiagnosticRows = [] };
+                    Require(TerminalCompilerLink.AtCell(unknown, (0, start + 2)) is null,
+                        "unknown cropped first-row boundaries remain ineligible");
+                    var wrapped = new VtScreenBuffer(rendered.Columns, 5);
+                    wrapped.FeedText(new string('x', rendered.Columns) + row);
+                    Require(TerminalLogicalLink.IsSoftWrapped(wrapped.GetSourceLocationSnapshot(0), 1) &&
+                        TerminalCompilerLink.AtCell(wrapped.GetSourceLocationSnapshot(0), (1, start + 2)) is null,
+                        "a real wrapped continuation cannot act as an independent diagnostic");
+                    wrapped.Resize(rendered.Columns, 6);
+                    var resized = wrapped.GetSourceLocationSnapshot(0);
+                    Require(!resized.KnownHardDiagnosticRows[1] &&
+                        TerminalCompilerLink.AtCell(resized, (1, start + 2)) is null,
+                        "height-only resize with unknown copied-row provenance never admits the continuation");
+                    var cases = System.Text.Json.JsonSerializer.Deserialize<QuotedTerminalMatrixCase[]>(FrozenQuotedTerminalMatrix)!;
+                    var scanner = typeof(LiberCode.Core.Terminal.TerminalCompilerLink).Assembly
+                        .GetType("LiberCode.Core.Terminal.TerminalQuotedPathDiscovery")!
+                        .GetMethod("Scan", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                    Require(cases.Length == 10, "all frozen lexical vectors are present");
+                    foreach (var lexicalCase in cases)
+                    {
+                        var actual = ((Array)scanner.Invoke(null, [lexicalCase.Row])!).Cast<object>().Select(item =>
+                        {
+                            var type = item.GetType();
+                            return ((string)type.GetProperty("Text")!.GetValue(item)!,
+                                (int)type.GetProperty("Start")!.GetValue(item)!,
+                                (int)type.GetProperty("End")!.GetValue(item)!);
+                        }).ToArray();
+                        var expected = lexicalCase.Paths.Select(path =>
+                        {
+                            var start = lexicalCase.Row.IndexOf(path, StringComparison.Ordinal);
+                            return (path, start, start + path.Length);
+                        });
+                        Require(actual.SequenceEqual(expected), "the frozen quote matrix preserves exact original paths and offsets");
+                    }
+                    Console.WriteLine("W1112 frozen terminal quote matrix: exact ten raw-column vectors.");
+                    Console.WriteLine("W1112 native terminal ENOENT: exact quoted spaced local file opens; quotes, prose and foreign path remain inert.");
+                    return;
+                }
 
                 if (checkGrepFallback)
                 {
@@ -347,4 +443,6 @@ internal static partial class ChatControlChecks
         }
         finally { temp.Delete(recursive: true); }
     }
+    private sealed record QuotedTerminalMatrixCase(string Row, string[] Paths);
+    private const string FrozenQuotedTerminalMatrix = """[{"Row": "grep -n \"TODO\" src/app.ts | grep -v \"done\"", "Paths": ["src/app.ts"], "Windows": false}, {"Row": "don't edit src/app.ts — it's generated", "Paths": ["src/app.ts"], "Windows": false}, {"Row": "{\"msg\":\"Failed to load \\\"src/my app.ts:12:4\\\" from disk\"}", "Paths": ["src/my app.ts:12:4"], "Windows": false}, {"Row": "copy \"..\\my dir\\\" \"\\\\server\\my share\\\" \"My Folder\\child\\\"", "Paths": ["..\\my dir\\", "\\\\server\\my share\\", "My Folder\\child\\"], "Windows": true}, {"Row": "{\"msg\":\"ENOENT: no such file, open '/tmp/my file.txt'\"}", "Paths": ["/tmp/my file.txt"], "Windows": false}, {"Row": "echo \"it's 'src/my file.ts'\"", "Paths": ["src/my file.ts"], "Windows": false}, {"Row": "print(b'my dir/a.txt')", "Paths": ["my dir/a.txt"], "Windows": false}, {"Row": "'Program Files/x.txt's", "Paths": ["Program Files/x.txt"], "Windows": false}, {"Row": "echo '\"' \"/my folder/app.ts\"", "Paths": ["/my folder/app.ts"], "Windows": false}, {"Row": "end of a wrapped string\" then \"src/my file.ts\"", "Paths": ["src/my file.ts"], "Windows": false}]""";
 }

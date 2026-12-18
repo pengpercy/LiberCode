@@ -4,9 +4,19 @@ using System.Xml.Linq;
 
 namespace LiberCode.Core.Preview;
 
+public sealed class DocxEmbeddedPngPreview
+{
+    internal DocxEmbeddedPngPreview(ReadOnlyMemory<byte> bytes, int width, int height) =>
+        (Bytes, Width, Height) = (bytes, width, height);
+
+    public ReadOnlyMemory<byte> Bytes { get; }
+    public int Width { get; }
+    public int Height { get; }
+}
+
 public sealed record DocxPreviewLine(string Text, bool Bold, int? FontHalfPoints, string? ColorHex);
 
-/// <summary>A bounded, read-only projection of ordinary Word text. Package part names never become file paths.</summary>
+/// <summary>A bounded, read-only projection of ordinary Word text and admitted inline PNGs. Package part names never become file paths.</summary>
 public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
 {
     public const int MaximumArchiveBytes = 16 * 1024 * 1024;
@@ -19,6 +29,9 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
     private static readonly XNamespace Word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace Package = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+    public IReadOnlyList<DocxEmbeddedPngPreview> EmbeddedPngs { get; private init; } = [];
+    public bool HasOmittedEmbeddedImages { get; private init; }
 
     public IReadOnlyList<string> RetainedParts { get; private init; } = [];
 
@@ -45,7 +58,9 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
         {
             var doc = Xml("word/document.xml", Word + "document", required: true)!;
             var body = doc.Element(Word + "body") ?? throw Invalid();
-            var links = ReadRelationships(Xml(RelationshipsPart, Package + "Relationships"));
+            var relationships = Xml(RelationshipsPart, Package + "Relationships");
+            var links = ReadRelationships(relationships);
+            var images = DocxEmbeddedPngs.Read(body, relationships, archive, files, token);
             var styles = new Dictionary<string, XElement>(StringComparer.Ordinal);
             if (Xml("word/styles.xml", Word + "styles") is { } styleRoot)
                 foreach (var style in styleRoot.Elements(Word + "style"))
@@ -81,7 +96,12 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                     if ((string?)note.Attribute(Word + "id") is { } id && ids.Remove(id)) Blocks(note, captureNotes: false);
             }
             token.ThrowIfCancellationRequested();
-            return new(lines.AsReadOnly()) { RetainedParts = Array.AsReadOnly(retained.Order(StringComparer.Ordinal).ToArray()) };
+            return new(lines.AsReadOnly())
+            {
+                RetainedParts = Array.AsReadOnly(retained.Order(StringComparer.Ordinal).ToArray()),
+                EmbeddedPngs = images.Pngs,
+                HasOmittedEmbeddedImages = images.Omitted
+            };
 
             void Blocks(XElement parent, bool captureNotes)
             {

@@ -44,9 +44,19 @@ if (only == "native-stale-citation-send-refusal")
     ChatControlChecks.NativeCitationCommentUnmount(sendEmpty: true, staleDraft: true);
     return 0;
 }
+if (only == "native-assistant-quote-passages")
+{
+    ChatControlChecks.NativeAssistantQuotePassages();
+    return 0;
+}
 if (only == "native-citation-comment-unmount")
 {
     ChatControlChecks.NativeCitationCommentUnmount();
+    return 0;
+}
+if (only == "native-managed-project-folder-after-shutdown")
+{
+    ChatControlChecks.NativeManagedProjectFolderAfterShutdown();
     return 0;
 }
 if (only == "native-create-managed-project-folder")
@@ -370,6 +380,11 @@ if (only == "native-git-read-lanes")
     ChatControlChecks.NativeGitReadLanes();
     return 0;
 }
+if (only == "native-branch-switch-index-lock")
+{
+    ChatControlChecks.NativeBranchSwitchIndexLock();
+    return 0;
+}
 if (only == "native-live-branch-picker-refresh")
 {
     ChatControlChecks.LiveBranchPickerRefresh();
@@ -388,6 +403,11 @@ if (only == "native-branch-label-tail")
 if (only == "native-thread-details-actual-upstream")
 {
     ChatControlChecks.ThreadDetailsActualUpstream();
+    return 0;
+}
+if (only == "native-worktree-layout-review-cancel")
+{
+    ChatControlChecks.NativeWorktreeLayoutReviewCancel();
     return 0;
 }
 if (only == "native-worktree-availability")
@@ -840,6 +860,11 @@ if (only == "native-sidebar-passive-settle-undo")
     ChatControlChecks.NativeSidebarPassiveSettleUndo();
     return 0;
 }
+if (only == "native-sidebar-pending-question-snooze")
+{
+    ChatControlChecks.NativeSidebarPendingQuestionSnooze();
+    return 0;
+}
 if (only == "native-sidebar-snooze-presets")
 {
     ChatControlChecks.NativeSidebarSnoozePresets();
@@ -930,6 +955,11 @@ if (only == "native-inspector-source-find-case")
     ChatControlChecks.NativeInspectorSourceFindCase();
     return 0;
 }
+if (only == "native-inspector-source-observed-append")
+{
+    ChatControlChecks.NativeInspectorSourceObservedAppend();
+    return 0;
+}
 if (only == "native-inspector-source-find-navigation")
 {
     ChatControlChecks.NativeInspectorSourceFindNavigation();
@@ -1015,9 +1045,29 @@ if (only == "native-project-content-regex")
     ChatControlChecks.NativeProjectContentSearch(checkRegex: true);
     return 0;
 }
+if (only == "native-project-content-legacy-ranges")
+{
+    ChatControlChecks.NativeProjectContentSearch(checkLegacy: true);
+    return 0;
+}
+if (only == "native-project-content-unicode-capitals")
+{
+    ChatControlChecks.NativeProjectContentSearch(checkUnicodeCapitals: true);
+    return 0;
+}
+if (only == "native-project-content-search-file-cap")
+{
+    ChatControlChecks.NativeProjectContentSearch(checkFileCap: true);
+    return 0;
+}
 if (only == "native-project-content-search")
 {
     ChatControlChecks.NativeProjectContentSearch();
+    return 0;
+}
+if (only == "native-project-content-extension")
+{
+    ChatControlChecks.NativeProjectContentExtension();
     return 0;
 }
 if (only == "plan-anchor-budget")
@@ -1068,6 +1118,11 @@ if (only == "native-files-folder-loading")
 if (only == "native-files-folder-retry")
 {
     ChatControlChecks.NativeFilesFolderRetry();
+    return 0;
+}
+if (only == "native-files-refresh-retains-over-budget-folder")
+{
+    ChatControlChecks.NativeFilesRefreshRetainsOverBudgetFolder();
     return 0;
 }
 if (only == "native-files-refresh-prunes-subtree")
@@ -1250,6 +1305,11 @@ if (only == "native-thread-branch-mismatch")
     ChatControlChecks.NativeThreadBranchMismatch();
     return 0;
 }
+if (only == "native-selected-commit-rename-path-collision")
+{
+    ChatControlChecks.NativeSelectedCommitRenamePathCollision();
+    return 0;
+}
 if (only == "native-selected-commit-review")
 {
     ChatControlChecks.NativeSelectedCommitReview();
@@ -1338,6 +1398,11 @@ if (only == "native-terminal-grep-fallback")
 if (only == "native-terminal-location-hover")
 {
     ChatControlChecks.NativeTerminalLocationHover();
+    return 0;
+}
+if (only == "native-terminal-quoted-enoent")
+{
+    ChatControlChecks.TerminalCompilerLocation(checkQuotedEnoent: true);
     return 0;
 }
 if (only == "native-terminal-compiler-location")
@@ -1500,6 +1565,11 @@ if (only == "native-work-log-bash-display")
     ChatControlChecks.NativeWorkLogBashDisplay(args.Contains("--dark", StringComparer.Ordinal));
     return 0;
 }
+if (only == "native-palette-message-word-starts")
+{
+    ChatControlChecks.NativePaletteMessageWordStarts();
+    return 0;
+}
 if (only == "native-palette-messages")
 {
     ChatControlChecks.NativePaletteMessages();
@@ -1528,6 +1598,11 @@ if (only == "native-execution-environment-pin-order")
 if (only == "native-new-thread-execution-environment-default")
 {
     ChatControlChecks.NativeNewThreadExecutionEnvironmentDefault();
+    return 0;
+}
+if (only == "native-sidebar-new-conversation-project-choice")
+{
+    ChatControlChecks.NativeSidebarNewConversationProjectChoice();
     return 0;
 }
 if (only == "native-palette-new-thread")
@@ -1754,6 +1829,11 @@ if (only == "native-inspector-add-keys")
     ChatControlChecks.NativeInspectorAddKeys();
     return 0;
 }
+if (only == "native-closed-side-shortcut-denial")
+{
+    ChatControlChecks.NativeClosedSideChat(checkShortcutDenial: true);
+    return 0;
+}
 if (only == "native-closed-side-chat")
 {
     ChatControlChecks.NativeClosedSideChat();
@@ -1762,6 +1842,11 @@ if (only == "native-closed-side-chat")
 if (only == "native-closed-panel-history")
 {
     ChatControlChecks.NativePanelHistory();
+    return 0;
+}
+if (only == "native-closed-panel-shortcut-queue")
+{
+    ChatControlChecks.NativeClosedPanelShortcutQueue();
     return 0;
 }
 if (only == "native-inspector-explicit-reopen")
@@ -1844,6 +1929,11 @@ if (only == "native-typography")
     ChatControlChecks.NativeTypography();
     return 0;
 }
+if (only == "native-composer-usage-shortcut")
+{
+    ChatControlChecks.NativeComposerUsageShortcut();
+    return 0;
+}
 if (only == "native-interface-font-choices")
 {
     ChatControlChecks.NativeInterfaceFontChoices();
@@ -1857,6 +1947,11 @@ if (only == "native-interface-font")
 if (only == "native-sidebar-navigation-preferences")
 {
     ChatControlChecks.NativeSidebarNavigationPreferences();
+    return 0;
+}
+if (only == "native-usage-shortcut-settings")
+{
+    ChatControlChecks.NativeUsageShortcutSettings();
     return 0;
 }
 if (only is "native-editor-theme-import-paste" or "native-editor-theme-import-file")
@@ -2161,6 +2256,16 @@ if (only == "native-background-visit")
     ChatControlChecks.NativeBackgroundVisit();
     return 0;
 }
+if (only == "native-delegated-request-announcement")
+{
+    ChatControlChecks.NativeDelegatedRequestAnnouncement();
+    return 0;
+}
+if (only == "native-background-thread-announcement")
+{
+    ChatControlChecks.NativeBackgroundThreadAnnouncement();
+    return 0;
+}
 if (only == "native-visit-projection")
 {
     ChatControlChecks.T3NativeVisitProjection();
@@ -2261,6 +2366,11 @@ if (only == "native-queued-edit-regressions")
     ChatControlChecks.T3NativeQueuedComposerEdit();
     return 0;
 }
+if (only == "native-file-name-search-pending-navigation")
+{
+    ChatControlChecks.NativeFileNameSearchPendingNavigation();
+    return 0;
+}
 if (only == "native-queued-edit-metadata")
 {
     ChatControlChecks.T3NativeQueuedEditMetadataBoundary();
@@ -2309,6 +2419,26 @@ if (only == "native-pr-checks-filter")
 if (only == "native-pr-review-body-draft")
 {
     ChatControlChecks.NativePrReviewBodyDraft();
+    return 0;
+}
+if (only == "native-pr-link-by-owned-number")
+{
+    ChatControlChecks.NativePrLinkByOwnedNumber();
+    return 0;
+}
+if (only == "native-pr-canonical-unloaded-number")
+{
+    ChatControlChecks.NativePrCanonicalUnloadedNumber();
+    return 0;
+}
+if (only == "native-pr-missing-anchor-foreground")
+{
+    ChatControlChecks.NativePrMissingAnchorForeground();
+    return 0;
+}
+if (only == "native-pr-anchor-input-and-cancellation")
+{
+    ChatControlChecks.NativePrAnchorInputAndCancellation();
     return 0;
 }
 if (only == "native-pr-summary-comment-excerpts")
@@ -2701,6 +2831,11 @@ if (only == "native-project-action-readable-id")
     ChatControlChecks.NativeProjectActionReadableId();
     return 0;
 }
+if (only == "native-checkout-removal-preview")
+{
+    ChatControlChecks.NativeCheckoutRemovalPreview();
+    return 0;
+}
 if (only == "native-project-action-delete-review")
 {
     ChatControlChecks.NativeProjectActionDeleteReview();
@@ -2784,6 +2919,11 @@ if (only == "native-literal-commit-summary")
 if (only is "native-first-local-commit" or "native-selected-local-commit")
 {
     ChatControlChecks.ThreadFirstLocalCommit(existingCommit: only == "native-selected-local-commit");
+    return 0;
+}
+if (only == "native-diff-hunk-note-auto-reopen")
+{
+    ChatControlChecks.NativeDiffHunkNoteAutoReopen();
     return 0;
 }
 if (only == "native-diff-review-draft-reference")
@@ -2911,6 +3051,16 @@ if (only == "inspector-text-close")
 if (only == "inspector-text-autosave")
 {
     ChatControlChecks.InspectorExistingTextSave(autosave: true);
+    return 0;
+}
+if (only == "native-docx-embedded-images")
+{
+    ChatControlChecks.NativeDocxEmbeddedImages();
+    return 0;
+}
+if (only == "native-docx-stale-preview")
+{
+    ChatControlChecks.NativeDocxExternalRevision(checkStale: true);
     return 0;
 }
 if (only == "native-docx-external-revision")

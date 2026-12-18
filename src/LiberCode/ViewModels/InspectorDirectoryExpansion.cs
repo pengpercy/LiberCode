@@ -8,7 +8,6 @@ public sealed partial class MainWindowViewModel
     // worker keeps its slot until the filesystem operation physically exits.
     private static readonly SemaphoreSlim FileTreeDirectoryReadSlots = new(2, 2);
     private const int MaximumPendingFolderRows = 16;
-    private const int MaximumFolderEntries = 4096;
     private readonly Dictionary<(FileTreeReloadOwner Owner, string Relative), FolderReadSlot> _fileTreeDirectoryLoads = [];
     private object? _fileTreeDirectoryLoadSurface;
 
@@ -98,7 +97,7 @@ public sealed partial class MainWindowViewModel
                     attempt.Token.ThrowIfCancellationRequested();
                     if (!IsOrdinaryTreeFolder(key.Owner.Root, attempt.FullPath, attempt.Relative)) return null;
                     var result = LocalFileTreeListing.ReadDirectory(key.Owner.Root, attempt.FullPath, attempt.Token,
-                        MaximumFolderEntries);
+                        LocalFileTreeListing.MaximumDirectoryEntries);
                     return IsOrdinaryTreeFolder(key.Owner.Root, attempt.FullPath, attempt.Relative) ? result : null;
                 }, attempt.Token);
             }

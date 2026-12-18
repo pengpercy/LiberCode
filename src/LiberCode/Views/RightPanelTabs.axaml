@@ -606,6 +606,10 @@
                                           AutomationProperties.Name="{local:UiString '搜索整个工作区的文件内容'}"
                                           IsChecked="{Binding IsFileContentSearchMode, Mode=TwoWay}" />
                             <StackPanel Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding !IsFileContentSearchMode}">
+                                <TextBlock x:Name="FileTreeRefreshOverBudgetStatus" Classes="muted" Margin="1,4,1,1"
+                                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                           IsVisible="{Binding IsFileTreeRefreshOverBudget}"
+                                           Text="{local:UiString '已加载文件夹超过 4,096 项。已保留上一次完整结果；缩减后请手动刷新。'}" />
                                 <CheckBox x:Name="IncludeAncestorFilePathMatches" IsVisible="{Binding !!FileTreeSearchQuery}"
                                           IsChecked="{Binding IncludeAncestorFilePathMatches, Mode=TwoWay}"
                                           Content="{local:UiString '包含仅路径匹配的文件'}" />
@@ -727,7 +731,7 @@
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:FileTreeNode">
-                                <Button Classes="ghost row file-tree-row" Classes.selected="{Binding IsSelected}" Height="28" Margin="8,0" Padding="{Binding RowPadding}" CornerRadius="6"
+                                <Button Classes="ghost row file-tree-row" Classes.selected="{Binding IsSelected}" Classes.fileTreeSearchActive="{Binding IsSearchKeyboardActive}" Height="28" Margin="8,0" Padding="{Binding RowPadding}" CornerRadius="6"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                         Loaded="EnableFileMentionDrag" DataContextChanged="FileTreeSearchLabelChanged"
                                         AutomationProperties.Name="{Binding AccessibleName}" ContextRequested="FileTreeRowContextRequested"
@@ -820,7 +824,12 @@
                             </ItemsControl>
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6">
+                            <TextBlock x:Name="InspectorDocxStaleNotice" Grid.Row="2" Grid.ColumnSpan="4"
+                                       Classes="muted" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       IsHitTestVisible="False" IsVisible="{Binding IsInspectorDocxPreviewStale}"
+                                       AutomationProperties.LiveSetting="Polite"
+                                       Text="{local:UiString '暂时无法读取最新版，正在显示上次成功加载的预览。'}" />
                             <Grid x:Name="InspectorSourceFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
                                   ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
                                 <TextBox x:Name="InspectorSourceFind" MaxLength="160"
@@ -1039,9 +1048,33 @@
                                             <SelectableTextBlock x:Name="InspectorArchiveEntryText" Text="{Binding InspectorArchiveEntryText}" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <Panel IsVisible="{Binding !HasInspectorArchive}">
-                                            <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
-                                                Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
-                                                FontSize="12" TextWrapping="Wrap" />
+                                            <StackPanel>
+                                                <local:InspectorStyledTextBlock x:Name="InspectorStyledPreview" Margin="10,8"
+                                                    Document="{Binding InspectorStyledDocument}" IsVisible="{Binding HasInspectorStyledDocument}"
+                                                    FontSize="12" TextWrapping="Wrap" />
+                                                <StackPanel Margin="10,4,10,10" Spacing="6" IsVisible="{Binding HasInspectorDocxMedia}">
+                                                    <TextBlock Text="{local:UiString '嵌入图片'}" IsVisible="{Binding InspectorDocxMedia?.HasImages}"
+                                                               FontSize="12" FontWeight="SemiBold" />
+                                                    <ItemsControl x:Name="InspectorDocxEmbeddedImages"
+                                                                  ItemsSource="{Binding InspectorDocxMedia?.Images}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="preview:DocxEmbeddedPngPreview">
+                                                                <StackPanel Margin="0,0,0,6">
+                                                                    <local:InspectorDocxPngImage x:Name="DecodedDocxPng" Preview="{Binding}" Stretch="Uniform"
+                                                                        MaxWidth="420" MaxHeight="260" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                                        AutomationProperties.Name="{local:UiString '文档中的嵌入图片'}" />
+                                                                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                                                                        IsVisible="{Binding #DecodedDocxPng.IsDecodeUnavailable}"
+                                                                        Text="{local:UiString '嵌入图片无法解码。'}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock x:Name="InspectorDocxImageOmission" Classes="muted" TextWrapping="Wrap"
+                                                               IsVisible="{Binding InspectorDocxMedia?.HasOmissions}"
+                                                               Text="{local:UiString '部分嵌入图片无法预览。'}" />
+                                                </StackPanel>
+                                            </StackPanel>
                                             <ItemsControl x:Name="FileLines" ItemsSource="{Binding InspectorFileLines}"
                                                           IsVisible="{Binding !HasInspectorStyledDocument}">
                                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:InspectorFileLine">
@@ -1428,9 +1461,17 @@
                     <StackPanel Margin="8,6,8,16" Spacing="2">
                         <TextBlock Text="{Binding InspectorGitHubStatus}" Classes="muted" FontSize="12.5"
                                    Margin="8,8" IsVisible="{Binding !!InspectorGitHubStatus}" />
-                        <TextBox x:Name="PrListQuery" Classes="compact" Margin="8,4" MaxLength="160" IsUndoEnabled="False"
-                                 PlaceholderText="{local:UiString '搜索已加载的 PR'}" AutomationProperties.Name="{local:UiString '搜索已加载的 PR'}"
-                                 Text="{Binding PullRequestQuery, Mode=TwoWay}" />
+                        <Grid ColumnDefinitions="*,Auto" Margin="8,4" ColumnSpacing="6">
+                            <TextBox x:Name="PrListQuery" Classes="compact" MaxLength="160" IsUndoEnabled="False"
+                                     PlaceholderText="{local:UiString '搜索已加载的 PR'}" AutomationProperties.Name="{local:UiString '搜索已加载的 PR'}"
+                                     Text="{Binding PullRequestQuery, Mode=TwoWay}" />
+                            <Button Grid.Column="1" x:Name="LinkLoadedPrNumberButton" Classes="ghost"
+                                    Content="{local:UiString '按编号打开'}" Command="{Binding FindLoadedPrNumberCommand}" />
+                        </Grid>
+                        <StackPanel Margin="8,4" Spacing="2" IsVisible="{Binding HasPrNumberLookupPreview}">
+                            <TextBlock Classes="muted" Text="{local:UiString '仅解析地址，尚未验证或关联此 PR。'}" TextWrapping="Wrap" />
+                            <SelectableTextBlock x:Name="PrNumberLookupPreview" Text="{Binding PrNumberLookupPreview}" TextWrapping="Wrap" />
+                        </StackPanel>
                         <CheckBox x:Name="PassingPrChecksFilter" Margin="8,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
                                   Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
                         <TextBlock x:Name="PrListNoMatches" Classes="muted" Margin="8,4" TextWrapping="Wrap" IsVisible="{Binding NoMatchingPullRequests}"

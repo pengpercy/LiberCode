@@ -55,8 +55,53 @@ public sealed partial class MainWindowViewModel
         });
     }
 
+    private bool HasSidebarSnoozeApproval(string id) =>
+        _pendingActions.GetValueOrDefault(id) is { IsApproval: true, DecisionSubmitted: false } ||
+        _pendingActions.Count > 0 && _delegations.ListByParent(id).Any(task =>
+            ProjectChildApproval(task) is { DecisionSubmitted: false });
+
+    private bool CanSnoozeOwnedQuestion(ThreadRecord thread) =>
+        !IsStaticPreview && !IsOrchestrationClosing && !IsScheduledWorker && !IsImportedPreview &&
+        PersistentEngine is not null && thread is { LocalSideChatParentId: null, ImportedConversation: null,
+            IsPinned: false, IsSettled: false, Status: ThreadStatus.Running or ThreadStatus.Waiting } &&
+        IsAvailableLocalThread(thread) && IsInSidebarSearchScope(thread) && !IsSnoozed(thread) &&
+        ComposerStopOwner(thread.ThreadId) is { IsCancellationRequested: false } &&
+        _providerQuestions.GetValueOrDefault(thread.ThreadId) is { Request.IsPending: true } &&
+        !_pendingActions.ContainsKey(thread.ThreadId) && !_delegations.ListByParent(thread.ThreadId).Any(task => task.IsActive);
+
+    internal Action<DateTimeOffset>? CaptureSidebarQuestionSnooze(ThreadRecord thread)
+    {
+        var id = thread.ThreadId;
+        if (!IsCurrentSidebarSnoozeSource(thread) || !CanSnoozeOwnedQuestion(thread) ||
+            PersistentEngine is not { } store || !TryReadSidebarSnoozePresets(out var preference) ||
+            ComposerStopOwner(id) is not { } run ||
+            _providerQuestions.GetValueOrDefault(id) is not { Request.IsPending: true } question) return null;
+        var target = BulkSnoozeTarget(thread);
+        return until =>
+        {
+            var current = Threads.FirstOrDefault(row => row.ThreadId == id);
+            if (current is null || !CanSnoozeOwnedQuestion(current) || BulkSnoozeTarget(current) != target ||
+                !ReferenceEquals(ComposerStopOwner(id), run) ||
+                !ReferenceEquals(_providerQuestions.GetValueOrDefault(id), question)) return;
+            try
+            {
+                if (store.SnoozeSidebarPendingQuestion(target, until, preference,
+                    write => question.Request.CommitSnoozeWhilePending(() => !run.IsCancellationRequested && write()))
+                    is not { } applied) return;
+                ApplyBulkSnoozeTarget(applied);
+                ScheduleThreadSnoozeExpiry();
+                UpdateThreadRows();
+            }
+            catch (DbException)
+            {
+                AttachmentFeedback = UiText.T("无法更新暂缓时间，请重试。");
+            }
+        };
+    }
+
     internal bool IsCurrentSidebarSnoozeSource(ThreadRecord thread) =>
         !IsOrchestrationClosing && !IsScheduledWorker && !IsImportedPreview &&
         Threads.Any(candidate => ReferenceEquals(candidate, thread)) && IsInSidebarSearchScope(thread) &&
-        !IsSnoozed(thread) && !IsRunning(thread);
+        !IsSnoozed(thread) && !HasSidebarSnoozeApproval(thread.ThreadId) &&
+        (!IsRunning(thread) || CanSnoozeOwnedQuestion(thread));
 }

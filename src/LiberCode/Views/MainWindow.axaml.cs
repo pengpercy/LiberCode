@@ -139,18 +139,28 @@ public partial class MainWindow : Window
             Grid.SetRowSpan(SidebarDivider, 2);
         }
         // Retire the old intent before a shortcut can begin a new selection.
-        AddHandler(KeyDownEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerPressedEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyDownEvent, (_, args) =>
+        {
+            ObserveInspectorReopenKeyDown(args);
+            _workspace?.DismissDrawerEntry();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, _) =>
+        {
+            _inspectorReopenFlight = null;
+            _workspace?.DismissDrawerEntry();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
         // IME commits and text input need not be preceded by a key press.
         AddHandler(TextInputEvent, (_, _) =>
         {
             _archiveUndoOwnsEditor = false;
+            _inspectorReopenFlight = null;
             _workspace?.DismissDrawerEntry();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
+            ReleaseInspectorReopenKey(args);
             _heldDrawerKeys.Remove(args.Key);
             if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
             if (args.Key == _heldPreviewAddress || IsSidebarPrimaryKey(args.Key)) _heldPreviewAddress = null;
@@ -166,6 +176,8 @@ public partial class MainWindow : Window
             _heldThreadPanel = null;
             _heldPreviewAddress = null;
             _heldArchiveUndo = null;
+            _inspectorReopenKey = null;
+            _inspectorReopenFlight = null;
             Sidebar.SetSidebarShortcutBadges(false);
         };
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
@@ -195,6 +207,9 @@ public partial class MainWindow : Window
             _pendingInspectorClose = null;
             BindSideReplyFocusOwner(null);
             CancelManualDrawerFocus();
+            if (_workspace is { } closedWorkspace)
+                closedWorkspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
+            BackgroundThreadAnnouncementRegion.Clear();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
             _paneAnimating = false;
@@ -256,6 +271,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private void AnnounceBackgroundThread(MainWindowViewModel owner, string message)
+    {
+        if (ReferenceEquals(_workspace, owner) && IsActive && IsVisible &&
+            !owner.IsOverlayOpen && !owner.IsSettingsOpen)
+            BackgroundThreadAnnouncementRegion.Announce(message);
+    }
+
     private void AttachWorkspace(MainWindowViewModel? workspace)
     {
         if (_workspace is not null)
@@ -268,7 +290,9 @@ public partial class MainWindow : Window
             CancelManualDrawerFocus();
             _workspace.DrawerFocusRequested -= RequestManualDrawerFocus;
             _workspace.CommandPaletteRequested -= OpenWorkspaceCommandPalette;
+            _workspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
             _workspace.ConfirmComposerSideChat = null;
+            _workspace.PresentBlockedWorktreeLayout = null;
         }
         if (!ReferenceEquals(_workspace, workspace))
         {
@@ -285,6 +309,7 @@ public partial class MainWindow : Window
             _inspectorWidth = savedInspectorWidth ?? DefaultInspectorWidth;
             _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
+        BackgroundThreadAnnouncementRegion.Clear();
         _workspace = workspace;
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
@@ -299,10 +324,15 @@ public partial class MainWindow : Window
         workspace.Settings.PropertyChanged += SettingsChanged;
         workspace.DrawerFocusRequested += RequestManualDrawerFocus;
         workspace.CommandPaletteRequested += OpenWorkspaceCommandPalette;
+        workspace.BackgroundAnnouncementRequested += AnnounceBackgroundThread;
         workspace.ConfirmComposerSideChat = _ => IsVisible && ReferenceEquals(_workspace, workspace)
             ? PreviewDialog.ConfirmAsync(this, "新建侧聊？", "发送至侧聊",
                 "将创建新的侧聊，不会向当前主会话发送。", defaultAccept: false)
             : Task.FromResult(false);
+        workspace.PresentBlockedWorktreeLayout = (project, token) =>
+            IsVisible && IsActive && ReferenceEquals(_workspace, workspace)
+                ? PreviewDialog.ShowBlockedWorktreeLayoutAsync(this, project, token)
+                : Task.CompletedTask;
         UpdatePaneLayout(workspace);
         PlaceConversationStart(workspace);
         RefreshConversationVisit();
@@ -328,7 +358,40 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OpenWorkspaceCommandPalette()
+    internal void OpenSidebarConversationStart(MainWindowViewModel workspace, bool preferContext)
+    {
+        if (!IsVisible || !ReferenceEquals(_workspace, workspace) || !workspace.IsSidebarOpen ||
+            workspace.IsOverlayOpen || workspace.IsModelPickerOpen || DeleteConversationOverlay.IsVisible) return;
+        if (!preferContext && workspace.ShouldOfferSidebarProjectPicker())
+        {
+            var visit = workspace.ComposerDraftVisit;
+            _ = ShowWorkspaceCommandPaletteAsync(project =>
+            {
+                if (IsVisible && ReferenceEquals(_workspace, workspace) && visit == workspace.ComposerDraftVisit &&
+                    workspace.IsSidebarOpen && !workspace.IsModelPickerOpen && workspace.CanOpenPaletteDraft(project))
+                    _ = OpenSidebarProjectStartAsync(workspace, project);
+            });
+            return;
+        }
+        if (workspace.OpenConversationStartCommand.CanExecute(null)) workspace.OpenConversationStartCommand.Execute(null);
+    }
+
+    private async Task OpenSidebarProjectStartAsync(MainWindowViewModel workspace, ProjectOption project)
+    {
+        if (!await workspace.OpenConversationStartForAsync(project)) return;
+        var visit = workspace.ComposerDraftVisit;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && ReferenceEquals(_workspace, workspace) && visit == workspace.ComposerDraftVisit &&
+                workspace.IsProjectDraftOpen && ReferenceEquals(project, workspace.DraftProject) &&
+                !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen)
+                ChatComposer.TryFocusEditorPreservingSelection();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private async void OpenWorkspaceCommandPalette() => await ShowWorkspaceCommandPaletteAsync();
+
+    private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null)
     {
         if (_workspace is not { } workspace || !IsVisible || workspace.IsOverlayOpen || workspace.IsModelPickerOpen ||
             DeleteConversationOverlay.IsVisible) return;
@@ -340,7 +403,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        var palette = new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
+        var palette = startChosenProject is not null
+            ? WorkspaceCommandPalette.ForSidebarNewConversation(workspace, startChosenProject)
+            : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
         _commandPalette = palette;
         WorkspacePaletteItem? selected;
         try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
@@ -1124,6 +1189,7 @@ public partial class MainWindow : Window
             Sidebar.SetSidebarShortcutBadges(true);
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
+        if (TryHandleInspectorReopenShortcut(workspace, args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
 
         var paletteSettings = workspace.Settings;

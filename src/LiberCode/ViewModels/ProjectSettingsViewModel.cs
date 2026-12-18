@@ -71,6 +71,9 @@ public sealed partial class SettingsViewModel
     }
 
     private ProjectOption[] _projectsPendingRemoval = [];
+    private ProjectOption? _singleLocalCheckoutRemoval;
+    private int? _listedCheckoutRemovalCount;
+    internal Func<ProjectOption, int?>? ReadLocalCheckoutRemovalCount { get; set; }
     private ProjectConfiguration _globalProjectActions = new();
 
     internal event Action<ProjectConfiguration>? GlobalProjectActionsChanged;
@@ -204,6 +207,7 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private string _projectFolderInput = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProjectRemovalDescription))]
+    [NotifyPropertyChangedFor(nameof(CanConfirmProjectRemoval))]
     private bool _isProjectRemovalPending;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanDeleteEditedProjectAction))]
     private bool _isProjectActionEditorOpen;
@@ -257,9 +261,43 @@ public sealed partial class SettingsViewModel
         ? ProjectOptions.Where(project => project.GroupKey == selected.GroupKey).ToArray() : [];
     public bool HasMultipleProjectCheckouts => RegisteredProjectCheckouts.Count > 1;
     public string RemoveProjectLabel => UiText.T(HasMultipleProjectCheckouts ? "移除全部检出" : "移除项目");
-    public string ProjectRemovalDescription => IsProjectRemovalPending && _projectsPendingRemoval.Length == 1 && HasMultipleProjectCheckouts
-        ? string.Format(UiText.T("移除 {0} 及其会话，保留磁盘上的文件。"), _projectsPendingRemoval[0].Location)
-        : UiText.T("删除项目条目和会话，保留磁盘上的文件。");
+    public bool CanConfirmProjectRemoval => IsProjectRemovalPending &&
+        (_singleLocalCheckoutRemoval is null || _listedCheckoutRemovalCount is not null);
+
+    public string ProjectRemovalDescription
+    {
+        get
+        {
+            if (IsProjectRemovalPending && _singleLocalCheckoutRemoval is { } checkout)
+            {
+                if (_listedCheckoutRemovalCount is not { } count)
+                    return UiText.T("无法核对该检出的会话范围。请取消后重试。");
+                var headline = count == 1
+                    ? string.Format(UiText.T("移除检出“{0}”并删除其 1 个主会话？"), checkout.Name)
+                    : string.Format(UiText.T("移除检出“{0}”并删除其 {1} 个主会话？"), checkout.Name, count);
+                return headline + "\n" + string.Format(UiText.T("本地检出路径：{0}"), checkout.Location) + "\n" +
+                    UiText.T("归档会话和关联的子会话也会从 LiberCode 删除。其他检出和磁盘文件不受影响。此操作无法撤销。");
+            }
+            return IsProjectRemovalPending && _projectsPendingRemoval.Length == 1 && HasMultipleProjectCheckouts
+                ? string.Format(UiText.T("移除 {0} 及其会话，保留磁盘上的文件。"), _projectsPendingRemoval[0].Location)
+                : UiText.T("删除项目条目和会话，保留磁盘上的文件。");
+        }
+    }
+
+    private void SetCheckoutRemovalCount(int? count)
+    {
+        _listedCheckoutRemovalCount = count;
+        OnPropertyChanged(nameof(ProjectRemovalDescription));
+        OnPropertyChanged(nameof(CanConfirmProjectRemoval));
+    }
+
+    private int? TryReadCheckoutRemovalCount(ProjectOption checkout)
+    {
+        if (checkout.IsRemote || !HasMultipleProjectCheckouts ||
+            !RegisteredProjectCheckouts.Any(current => ReferenceEquals(current, checkout))) return null;
+        try { return ReadLocalCheckoutRemovalCount?.Invoke(checkout); }
+        catch (System.Data.Common.DbException) { return null; }
+    }
     public bool HasProjectLayoutCommands => ProjectLayoutCommands.Count > 0;
     public bool HasImportableProjectActions => ImportableProjectActions.Count > 0;
     public string[] ProjectActionIcons { get; } = ["play", "test", "lint", "configure", "build", "debug"];
@@ -285,7 +323,8 @@ public sealed partial class SettingsViewModel
         ProjectFileError = "";
         ProjectFolderInput = "";
         SetProjectActionDeleteReview(null);
-        IsProjectActionEditorOpen = IsProjectRemovalPending = false;
+        IsProjectActionEditorOpen = false;
+        CancelProjectRemoval();
         _projectFile = null;
         WorktreePendingCleanup = null;
         ManagedWorktrees = [];
@@ -575,16 +614,19 @@ public sealed partial class SettingsViewModel
     [RelayCommand]
     private void RequestProjectRemoval()
     {
+        _singleLocalCheckoutRemoval = null;
         _projectsPendingRemoval = RegisteredProjectCheckouts.ToArray();
         IsProjectRemovalPending = _projectsPendingRemoval.Length > 0;
+        SetCheckoutRemovalCount(null);
     }
 
     [RelayCommand]
     private void RequestCheckoutRemoval(ProjectOption project)
     {
         _projectsPendingRemoval = [project];
+        _singleLocalCheckoutRemoval = project.IsRemote ? null : project;
         IsProjectRemovalPending = true;
-        OnPropertyChanged(nameof(ProjectRemovalDescription));
+        SetCheckoutRemovalCount(_singleLocalCheckoutRemoval is { } local ? TryReadCheckoutRemovalCount(local) : null);
     }
 
     [RelayCommand]
@@ -592,12 +634,24 @@ public sealed partial class SettingsViewModel
     {
         IsProjectRemovalPending = false;
         _projectsPendingRemoval = [];
+        _singleLocalCheckoutRemoval = null;
+        SetCheckoutRemovalCount(null);
     }
 
     [RelayCommand]
     private void RemoveProject()
     {
-        if (!IsProjectRemovalPending || ProjectRemovalRequested is not { } remove) return;
+        if (!CanConfirmProjectRemoval || ProjectRemovalRequested is not { } remove) return;
+        if (_singleLocalCheckoutRemoval is { } checkout)
+        {
+            var count = TryReadCheckoutRemovalCount(checkout);
+            if (count != _listedCheckoutRemovalCount)
+            {
+                // Do not confirm an estimate which changed while the preview was open.
+                SetCheckoutRemovalCount(count);
+                return;
+            }
+        }
         var projects = _projectsPendingRemoval;
         var selected = SelectedProject;
         CancelProjectRemoval();

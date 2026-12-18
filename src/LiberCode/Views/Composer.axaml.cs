@@ -168,8 +168,19 @@ public partial class Composer : UserControl
     }
     internal bool IsModelSearchComposing => ModelPicker.IsSearchComposing;
 
+    private bool OwnsUsageOpenShortcut(KeyEventArgs args) =>
+        MessageInput.IsFocused && MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled &&
+        args.Source is Visual source && source.GetSelfAndVisualAncestors().Contains(MessageInput) &&
+        TopLevel.GetTopLevel(this) is MainWindow { IsActive: true } owner &&
+        DataContext is MainWindowViewModel workspace && ReferenceEquals(owner.DataContext, workspace) &&
+        !workspace.IsOverlayOpen && !workspace.IsSettingsOpen && !workspace.IsModelPickerOpen &&
+        !workspace.IsComposerMenuOpen && !workspace.IsEditingQueuedPrompt && !workspace.IsBrowsingComposerHistory &&
+        !workspace.IsCitationCommentOpen && !ImeOwnsEditorKey(args.Key) &&
+        workspace.Settings.MatchesUsageOpenShortcut(args) && !workspace.HasConfiguredProjectShortcut(args) &&
+        workspace.ShowToolCommand.CanExecute("用量");
+
     internal bool DeferWorkspaceKeyToEditor(KeyEventArgs args) =>
-        DeferQueuedEditKey(args) || QueueActionOwnsKey(args) || CitationCommentEditorOwnsKey(args) ||
+        OwnsUsageOpenShortcut(args) || DeferQueuedEditKey(args) || QueueActionOwnsKey(args) || CitationCommentEditorOwnsKey(args) ||
         MessageInput.IsKeyboardFocusWithin && (args.Key == Key.Enter || ImeOwnsEditorKey(args.Key) ||
             DataContext is MainWindowViewModel workspace && OwnsVoiceHoldChord(workspace, args));
 
@@ -251,6 +262,14 @@ public partial class Composer : UserControl
         // Avalonia's native IME forwards processed keys to the platform only
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
+        if (!args.Handled && ReferenceEquals(sender, MessageInput) && OwnsUsageOpenShortcut(args))
+        {
+            args.Handled = true;
+            // Opening Settings updates IsSettingsOpen synchronously before any
+            // subsequent repeat can be routed from the editor.
+            workspace.ShowToolCommand.Execute("用量");
+            return;
+        }
         if (OwnsVoiceHoldChord(workspace, args))
         {
             args.Handled = true;

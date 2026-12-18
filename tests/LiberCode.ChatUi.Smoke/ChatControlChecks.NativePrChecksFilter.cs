@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.VisualTree;
 using LiberCode.Core.Integrations;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 using LiberCode.ViewModels;
 using LiberCode.Views;
 
@@ -23,26 +24,52 @@ internal static partial class ChatControlChecks
             ]
             """;
         var root = Directory.CreateTempSubdirectory("libercode-pr-filter-");
+        var ghRepo = Environment.GetEnvironmentVariable("GH_REPO");
+        var ghHost = Environment.GetEnvironmentVariable("GH_HOST");
         try
         {
+            Environment.SetEnvironmentVariable("GH_REPO", null);
+            Environment.SetEnvironmentVariable("GH_HOST", null);
             using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "fixture.db"));
+            store.WriteSetting("providers.enableUpdateChecks", "false");
+            store.WriteSetting("providers.configured", "[]");
             store.WriteSetting("project.location:pr-filter", root.FullName);
             var thread = store.CreateThread("pr-filter", "Fixture", "PR filter", Selection);
             var vm = new MainWindowViewModel(store) { ActiveThread = thread };
             typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
-            typeof(MainWindowViewModel).GetField("_activeRightPanelTab", hidden)!.SetValue(vm, "PR");
-            vm.IsRightPanelOpen = true;
-            var parse = typeof(GitHubSourceControlService).GetMethod("ParsePullRequestDetailsJson",
-                BindingFlags.Static | BindingFlags.NonPublic)!;
-            var parsed = (IReadOnlyList<PullRequestDetail>)parse.Invoke(null, [snapshot, "fixture/repo"])!;
-            var loaded = PullRequestListProjection.Rank(parsed).Select(item => new PullRequestItemViewModel(item)).ToArray();
-            foreach (var row in loaded) vm.InspectorRecentPullRequests.Add(row);
+            var reads = 0;
+            var machine = new ProjectMachine("fixture", (directory, command, args, _, _, _) =>
+            {
+                Require(directory == root.FullName, "only the dedicated offline checks fixture may be read");
+                if (command == "git" && args.SequenceEqual(["remote", "-v"]))
+                    return Task.FromResult((0, "origin https://github.com/fixture/repo.git (fetch)", ""));
+                if (command == "git") return Task.FromResult((1, "", ""));
+                Require(command == "gh" && args.Take(2).SequenceEqual(["pr", "list"]) &&
+                    args.TakeLast(2).SequenceEqual(["--repo", "github.com/fixture/repo"]),
+                    "only the exact offline checks snapshot is permitted");
+                Interlocked.Increment(ref reads);
+                return Task.FromResult((0, snapshot, ""));
+            });
+            typeof(MainWindowViewModel).GetField("_inspectorGitHub", hidden)!
+                .SetValue(vm, new GitHubSourceControlService(machine));
             var panel = new RightPanelTabs { DataContext = vm };
             var window = new Window { Width = 690, Height = 590, Content = panel };
             try
             {
                 window.Show();
-                Pump(260);
+                window.Activate();
+                vm.SelectInspectorTabCommand.Execute("PR");
+                WaitFor(() => Volatile.Read(ref reads) > 0 && vm.IsRightPanelOpen && vm.IsPullRequestTab &&
+                    vm.InspectorRecentPullRequests.Count == 4 && vm.SelectedPullRequest is { Number: 1 },
+                    "the actual initial PR read projects all four anonymous check outcomes");
+                var loaded = vm.InspectorRecentPullRequests.ToArray();
+                Button? back = null;
+                WaitFor(() => (back = panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+                    button.IsEffectivelyVisible && ReferenceEquals(button.Command, vm.BackToPullRequestListCommand))) is not null &&
+                    back.Bounds.Width > 0 && back.Bounds.Height > 0, "the default PR detail offers its actual Back button");
+                Click(window, back!);
+                WaitFor(() => vm.IsPullRequestListVisible && Rows().Length == 4,
+                    "physical Back mounts the ranked check rows before testing their filter");
                 Button[] Buttons() => panel.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible &&
                     ReferenceEquals(b.Command, vm.SelectPullRequestCommand) && b.CommandParameter is PullRequestItemViewModel).ToArray();
                 PullRequestItemViewModel[] Rows() => Buttons().Select(b => (PullRequestItemViewModel)b.CommandParameter!).ToArray();
@@ -84,6 +111,11 @@ internal static partial class ChatControlChecks
                 typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
             }
         }
-        finally { root.Delete(recursive: true); }
+        finally
+        {
+            Environment.SetEnvironmentVariable("GH_REPO", ghRepo);
+            Environment.SetEnvironmentVariable("GH_HOST", ghHost);
+            root.Delete(recursive: true);
+        }
     }
 }

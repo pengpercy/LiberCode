@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using LiberCode.Contracts;
 
@@ -9,7 +11,14 @@ public enum ThreadSearchField { Title, Branch, PullRequest, Project, Device, Ref
 
 public sealed record ThreadSearchEntry(ThreadRecord Thread, string Title, string Project, string? Branch, string? PullRequest);
 public sealed record ThreadMetadataHit(ThreadSearchEntry Entry, ThreadSearchField Field, string Text, double Score, bool Strong);
-public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet, int Quality, int? AttachmentIndex = null);
+public sealed record ThreadMessageHit(string TurnId, bool IsUser, string Snippet, int Quality, int? AttachmentIndex = null)
+{
+    public sealed record ExactOccurrence(string PlainSource, int Offset, string Literal)
+    {
+        public override string ToString() => nameof(ExactOccurrence);
+    }
+    public ExactOccurrence? RankedPlainOccurrence { get; init; }
+}
 public readonly record struct SearchSpan(int Start, int Length);
 
 /// <summary>Ranks sidebar metadata separately from the best message in each conversation.</summary>
@@ -136,7 +145,8 @@ public sealed partial class ThreadSearchQuery
             // Signals like a delegated-agent wake are not user messages in the searchable transcript.
             if (turn.Execution?.IsAgentWake != true)
             {
-                if (MatchMessage(turn.TurnId, turn.UserMessage, true) is { } user)
+                if (MatchMessage(turn.TurnId, turn.UserMessage, true,
+                    allowExactOccurrence: !turn.IsInherited && thread.ImportedConversation is null) is { } user)
                     yield return user;
                 if (SentAttachmentPresentation.DisplayedRecords(turn.Attachments) is { Count: > 0 } attachments)
                 {
@@ -192,7 +202,7 @@ public sealed partial class ThreadSearchQuery
             for (var start = 0; start < source.Length;)
             {
                 if (FindSpan(source, normalizedPhrase, start) is not { } matched) break;
-                if (WordQuality(source, normalizedPhrase, matched) == 3)
+                if (WordQuality(source, normalizedPhrase, matched, messageBody: true) == 3)
                     return snippet.Substring(matched.Start, matched.Length);
                 start = NextScalar(source, matched.Start);
             }
@@ -237,19 +247,31 @@ public sealed partial class ThreadSearchQuery
         return merged;
     }
 
-    private ThreadMessageHit? MatchMessage(string turnId, string text, bool isUser)
+    private ThreadMessageHit? MatchMessage(string turnId, string text, bool isUser, bool allowExactOccurrence = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var displayed = Normalize((isUser ? MarkdownLink.Replace(text, "$1") : text).Replace("**", "").Replace("`", ""));
-        if (Match(displayed, _words, requireWordStart: true) is not { } match) return null;
+        if (Match(displayed, _words, requireWordStart: true, messageBody: true) is not { } match) return null;
 
         var start = PreviousTextBoundary(displayed, 0, Math.Max(0, match.Offset - 24));
         var tentativeEnd = start + Math.Min(238, displayed.Length - start);
         var end = PreviousTextBoundary(displayed, start, tentativeEnd);
         var snippet = (start > 0 ? "…" : "") + displayed[start..end] +
             (end < displayed.Length ? "…" : "");
-        return new(turnId, isUser, snippet, match.Quality);
+        var hit = new ThreadMessageHit(turnId, isUser, snippet, match.Quality);
+        // Carry a receipt only for one literally displayed, untransformed
+        // user word which acquired a camel-case boundary. Never infer raw
+        // offsets through Markdown, normalization, or an assistant projection.
+        if (isUser && allowExactOccurrence && _words.Length == 1 && IsPlainSelectionSource(text) &&
+            string.Equals(text, displayed, StringComparison.Ordinal) &&
+            FindSpan(text, _words[0], match.Offset) is { } span && span.Start == match.Offset &&
+            (IsMessageCaseBoundary(text, span.Start) || IsMessageCaseBoundary(text, span.Start + span.Length)))
+            hit = hit with { RankedPlainOccurrence = new(text, span.Start, text.Substring(span.Start, span.Length)) };
+        return hit;
     }
+
+    private static bool IsPlainSelectionSource(string text) =>
+        text.AsSpan().IndexOfAny("<>[]`*_\\#\r\n".AsSpan()) < 0;
 
     // Use the same UTF-16 size budget, but don't emit half of a flag, joined
     // emoji, or accented letter. The span overload avoids allocating an array
@@ -267,32 +289,32 @@ public sealed partial class ThreadSearchQuery
         return cut;
     }
 
-    private (int Quality, int Offset, bool Strong)? Match(string text, string[] words, bool requireWordStart)
+    private (int Quality, int Offset, bool Strong)? Match(string text, string[] words, bool requireWordStart, bool messageBody = false)
     {
         var quality = 3;
         var first = text.Length;
         foreach (var word in words)
         {
-            var best = FindWord(text, word);
+            var best = FindWord(text, word, messageBody);
             if (best.Quality == 0 || (requireWordStart && word.Length < 4 && best.Quality == 1)) return null;
             quality = Math.Min(quality, best.Quality);
             first = Math.Min(first, best.Offset);
         }
 
-        var phrase = FindWord(text, string.Join(' ', words));
+        var phrase = FindWord(text, string.Join(' ', words), messageBody);
         if (_exact && phrase.Quality != 3) return null;
         if (phrase.Quality == 3) return (quality + 2, phrase.Offset, true);
         if (phrase.Quality == 2) return (quality + 1, phrase.Offset, true);
         return (quality, first, quality >= 2);
     }
 
-    private static (int Quality, int Offset) FindWord(string text, string word)
+    private static (int Quality, int Offset) FindWord(string text, string word, bool messageBody)
     {
         var best = (Quality: 0, Offset: 0);
         for (var index = 0; index < text.Length;)
         {
             if (FindSpan(text, word, index) is not { } span) break;
-            var quality = WordQuality(text, word, span);
+            var quality = WordQuality(text, word, span, messageBody);
             if (quality > best.Quality) best = (quality, span.Start);
             if (quality == 3) break;
             index = NextScalar(text, span.Start);
@@ -311,7 +333,7 @@ public sealed partial class ThreadSearchQuery
         return new(at, end - at);
     }
 
-    private static int WordQuality(string source, string word, SearchSpan span)
+    private static int WordQuality(string source, string word, SearchSpan span, bool messageBody = false)
     {
         if (word.Any(IsCjk)) return 3;
         var before = span.Start;
@@ -322,10 +344,29 @@ public sealed partial class ThreadSearchQuery
                 before--;
             if (!IsCombiningMark(source, before)) break;
         }
-        var startOfWord = span.Start == 0 || !char.IsLetterOrDigit(source, before);
+        var startOfWord = span.Start == 0 || !char.IsLetterOrDigit(source, before) ||
+            messageBody && IsMessageCaseBoundary(source, span.Start);
         var end = span.Start + span.Length;
-        var endOfWord = end == source.Length || !char.IsLetterOrDigit(source, end);
+        var endOfWord = end == source.Length || !char.IsLetterOrDigit(source, end) ||
+            messageBody && IsMessageCaseBoundary(source, end);
         return startOfWord ? endOfWord ? 3 : 2 : 1;
+    }
+
+    // Break camel-case in persisted message text, without changing metadata
+    // matching. Combining marks belong to the preceding letter, not the split.
+    private static bool IsMessageCaseBoundary(string source, int position)
+    {
+        if (Rune.DecodeFromUtf16(source.AsSpan(position), out var next, out _) != OperationStatus.Done ||
+            !Rune.IsUpper(next)) return false;
+        var before = source.AsSpan(0, position);
+        while (Rune.DecodeLastFromUtf16(before, out var previous, out var length) == OperationStatus.Done)
+        {
+            if (Rune.GetUnicodeCategory(previous) is not (UnicodeCategory.NonSpacingMark or
+                UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark))
+                return Rune.IsLower(previous);
+            before = before[..^length];
+        }
+        return false;
     }
 
     private static bool IsCombiningMark(string source, int index) =>

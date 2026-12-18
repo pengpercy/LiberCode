@@ -6,7 +6,15 @@ namespace LiberCode.Core.Persistence;
 
 public sealed partial class SqliteOrchestrationEngine
 {
-    public SidebarSnoozeTarget? SnoozeSidebarPreset(SidebarSnoozeTarget target, DateTimeOffset until, string expectedPreference)
+    public SidebarSnoozeTarget? SnoozeSidebarPreset(SidebarSnoozeTarget target, DateTimeOffset until,
+        string expectedPreference) => SnoozeSidebarPresetCore(target, until, expectedPreference, null);
+
+    public SidebarSnoozeTarget? SnoozeSidebarPendingQuestion(SidebarSnoozeTarget target, DateTimeOffset until,
+        string? expectedPreference, Func<Func<bool>, bool> commitWhilePending) =>
+        SnoozeSidebarPresetCore(target, until, expectedPreference, commitWhilePending);
+
+    private SidebarSnoozeTarget? SnoozeSidebarPresetCore(SidebarSnoozeTarget target, DateTimeOffset until,
+        string? expectedPreference, Func<Func<bool>, bool>? commitWhilePending)
     {
         if (until <= DateTimeOffset.UtcNow || target.State?.SnoozedUntil is not null) return null;
         lock (_sync)
@@ -18,8 +26,8 @@ public sealed partial class SqliteOrchestrationEngine
             cmd.Transaction = tx;
             cmd.CommandText = "SELECT value FROM app_settings WHERE key = $key;";
             cmd.Parameters.AddWithValue("$key", SidebarSnoozePresets.SettingKey);
-            if (cmd.ExecuteScalar() is not string settings || settings != expectedPreference ||
-                !OwnsSnoozeTarget(cmd, target, null, out _)) return null;
+            if (!Equals(cmd.ExecuteScalar(), expectedPreference) ||
+                !OwnsSnoozeTarget(cmd, target, null, out _, allowWaitingQuestion: commitWhilePending is not null)) return null;
 
             cmd.CommandText = target.State is null
                 ? """
@@ -30,10 +38,17 @@ public sealed partial class SqliteOrchestrationEngine
             cmd.Parameters.Clear();
             cmd.Parameters.AddWithValue("$id", target.ThreadId);
             cmd.Parameters.AddWithValue("$wake", until.ToString("O", CultureInfo.InvariantCulture));
-            if (cmd.ExecuteNonQuery() != 1 || until <= DateTimeOffset.UtcNow) return null;
-            tx.Commit();
+            if (!(commitWhilePending is null ? WriteAndCommit() : commitWhilePending(WriteAndCommit))) return null;
             var state = target.State ?? new ThreadUiState(false, false, false, null, true, null, null, null);
             return target with { State = state with { SnoozedUntil = until } };
+
+            bool WriteAndCommit()
+            {
+                if (until <= DateTimeOffset.UtcNow || cmd.ExecuteNonQuery() != 1 || until <= DateTimeOffset.UtcNow)
+                    return false;
+                tx.Commit();
+                return true;
+            }
         }
     }
 

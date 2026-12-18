@@ -6,8 +6,9 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private enum InspectorTextFailure { None, Binary, InvalidEncoding }
-    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0, bool IsUtf8 = true, byte[]? Digest = null);
+    private sealed record InspectorTextSnapshot(string Text, bool Truncated, InspectorTextFailure Failure = InspectorTextFailure.None, long Bytes = 0, bool IsUtf8 = true, byte[]? Digest = null, bool Utf8Bom = false, bool IsStrictObservedUtf8 = false);
 
+    private static readonly UTF8Encoding StrictObservedUtf8 = new(false, true);
     private static readonly UnicodeEncoding StrictLittleEndianUtf16 = new(false, true, true);
     private static readonly UnicodeEncoding StrictBigEndianUtf16 = new(true, true, true);
     private static readonly UTF32Encoding StrictLittleEndianUtf32 = new(false, true, true);
@@ -26,9 +27,23 @@ public sealed partial class MainWindowViewModel
         return preview with
         {
             Bytes = length, IsUtf8 = HasInspectorUtf8Encoding(bytes),
+            Utf8Bom = bytes.StartsWith(Encoding.UTF8.Preamble),
+            IsStrictObservedUtf8 = read == length && read is > 0 and <= 64 * 1024 &&
+                !preview.Truncated && preview.Failure == InspectorTextFailure.None && IsStrictObservedSourceEncoding(bytes),
             Digest = read == length && !preview.Truncated && preview.Failure == InspectorTextFailure.None &&
                 preview.Text.Length is > 0 and <= 65536 ? System.Security.Cryptography.SHA256.HashData(bytes) : null
         };
+    }
+
+    private static bool IsStrictObservedSourceEncoding(ReadOnlySpan<byte> bytes)
+    {
+        if (!HasInspectorUtf8Encoding(bytes) || bytes.Contains((byte)0)) return false;
+        try
+        {
+            _ = StrictObservedUtf8.GetCharCount(bytes);
+            return true;
+        }
+        catch (DecoderFallbackException) { return false; }
     }
 
     private static bool HasInspectorUtf8Encoding(ReadOnlySpan<byte> bytes) =>

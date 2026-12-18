@@ -77,6 +77,14 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ConversationTitle));
     }
 
+    internal bool ShouldOfferSidebarProjectPicker()
+    {
+        if (SidebarProjectScope.ResolveSelection(_preferredProjectFilter, IsProjectFilterAvailable).Length == 1)
+            return false;
+        return NewThreadProjectOptions.Where(CanOpenPaletteDraft).Select(project => project.GroupKey)
+            .Distinct().Take(2).Count() > 1;
+    }
+
     [RelayCommand]
     private Task OpenConversationStartAsync() => OpenConversationStartForAsync(PreferredNewThreadProject());
 
