@@ -23,6 +23,13 @@ public partial class Composer
         var source = sidebar.ResolveRowDrop(args.DataTransfer, consume: dropping, draftOwner: owner);
         if (source is null || owner.DraftThreadReference(source) is not { } link ||
             revision != _structuredEditRevision || !Unchanged()) return true;
+        if (dropping && NativeThreadLinks.ContainsDraftLocalReference(text, source.ThreadId))
+        {
+            // ResolveRowDrop has already validated (and on Drop consumed) this visit's grant.
+            // A second authorized drag does not retitle, reselect or write the original draft.
+            args.DragEffects = DragDropEffects.Move;
+            return true;
+        }
         var insertion = (text.Length == 0 || char.IsWhiteSpace(text[^1]) ? "" : " ") + link + " ";
         if ((long)text.Length + insertion.Length > ComposerSubmissionValidator.ProviderTurnLimit) return true;
         if (dropping)

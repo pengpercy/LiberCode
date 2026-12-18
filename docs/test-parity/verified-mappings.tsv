@@ -1358,7 +1358,7 @@ ad7429a0af5a097f	apps/web/src/composerDraftStore.test.ts	329	partial_verified	T3
 dc1f157a954907ff	apps/web/src/composerDraftStore.test.ts	489	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	实际损坏 SQLite 描述符仍保留原正文和完好项，数据库字节不被读取自动改写，非网页 merge。
 944a3d3dfd1cd7bd	apps/web/src/composerDraftStore.test.ts	538	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机保留文字及附件快照，无网页终端内联位置。
 4e1b9c144e3e42ba	apps/web/src/composerDraftStore.test.ts	565	verified	T3NativeComposerDraftStoreTests	独立真实 SQLite 句柄在不同线程保存，不覆盖后来写入的其他线程草稿。
-f4ce33811b92e779	apps/web/src/composerDraftStore.test.ts	607	gap_confirmed		无浏览器跨线程提及 chip 去重。
+f4ce33811b92e779	apps/web/src/composerDraftStore.test.ts	607	partial_verified	native-thread-context-drop-dedup	Linux 本地同一草稿用独立授权拖入同一会话时仅保留第一次的活动链接及标签，改名和重开均不重复；同名不同身份仍可附加；元数据、围栏和跨行行内代码中的字面链接不参与去重。未覆盖浏览器存储机制或远程会话。
 f78c39464d93cf0f	apps/web/src/composerDraftStore.test.ts	641	gap_confirmed		无网页跨机器 chip 身份持久化。
 a3f183e547d99958	apps/web/src/composerDraftStore.test.ts	701	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	线程和项目 scope 隔离，非清理单 web 环境。
 a2cc82d285052403	apps/web/src/composerDraftStore.test.ts	755	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	普通和 flyout 有独立范围，非网页 group-draft。
