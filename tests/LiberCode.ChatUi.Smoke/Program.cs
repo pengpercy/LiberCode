@@ -1120,6 +1120,11 @@ if (only == "native-files-folder-retry")
     ChatControlChecks.NativeFilesFolderRetry();
     return 0;
 }
+if (only == "native-files-refresh-retains-over-budget-folder")
+{
+    ChatControlChecks.NativeFilesRefreshRetainsOverBudgetFolder();
+    return 0;
+}
 if (only == "native-files-refresh-prunes-subtree")
 {
     ChatControlChecks.NativeFilesRefreshPrunesSubtree();

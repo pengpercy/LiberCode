@@ -1,4 +1,5 @@
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
 using LiberCode.Core.Lifecycle;
 using LiberCode.Core.Projects;
 
@@ -18,6 +19,7 @@ public sealed partial class MainWindowViewModel
     }
 
     private FileTreeReloadOwner? _fileTreeReload;
+    [ObservableProperty] private bool _isFileTreeRefreshOverBudget;
 
     private bool OwnsFileTreeReload(FileTreeReloadOwner owner) =>
         !owner.Token.IsCancellationRequested && !IsOrchestrationClosing && !IsStaticPreview &&
@@ -48,6 +50,7 @@ public sealed partial class MainWindowViewModel
     private void CancelFileTreeReload()
     {
         RetireFileTreeDirectoryLoads();
+        IsFileTreeRefreshOverBudget = false;
         var previous = Interlocked.Exchange(ref _fileTreeReload, null);
         if (previous is null) return;
         try { _ = BackgroundCancellation.Request(previous.Lifetime); }
@@ -67,7 +70,7 @@ public sealed partial class MainWindowViewModel
             var loaded = CaptureLoadedFileTreeFolders().Keys.ToHashSet(StringComparer.Ordinal);
             var result = await Task.Run(async () =>
             {
-                var listings = LocalFileTreeListing.Read(owner.Root, loaded, owner.Token);
+                var listings = LocalFileTreeListing.ReadForRefresh(owner.Root, loaded, owner.Token);
                 var ignoredNames = await LocalFileTreeListing.ReadTopLevelIgnoreNamesAsync(owner.Root, owner.Token)
                     .ConfigureAwait(false);
                 return (listings, ignoredNames, hasGitMarker: HasLocalGitMarker(owner.Root));
@@ -80,7 +83,13 @@ public sealed partial class MainWindowViewModel
                 if (next != 0)
                     _ = ScanFileTreeAsync(owner, next);
                 else if (publish)
-                    ApplyFileTreeReload(owner, result.listings, result.ignoredNames, result.hasGitMarker);
+                {
+                    IsFileTreeRefreshOverBudget = result.listings.HasOverBudgetLoadedDirectory;
+                    if (!IsFileTreeRefreshOverBudget)
+                        ApplyFileTreeReload(owner, result.listings.Listings, result.ignoredNames, result.hasGitMarker);
+                    else if (!string.IsNullOrWhiteSpace(FileTreeSearchQuery))
+                        OnFileTreeSearchQueryChanged(FileTreeSearchQuery);
+                }
             });
         }
         catch (OperationCanceledException) when (owner.Token.IsCancellationRequested) { }

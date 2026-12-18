@@ -606,6 +606,10 @@
                                           AutomationProperties.Name="{local:UiString '搜索整个工作区的文件内容'}"
                                           IsChecked="{Binding IsFileContentSearchMode, Mode=TwoWay}" />
                             <StackPanel Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding !IsFileContentSearchMode}">
+                                <TextBlock x:Name="FileTreeRefreshOverBudgetStatus" Classes="muted" Margin="1,4,1,1"
+                                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                           IsVisible="{Binding IsFileTreeRefreshOverBudget}"
+                                           Text="{local:UiString '已加载文件夹超过 4,096 项。已保留上一次完整结果；缩减后请手动刷新。'}" />
                                 <CheckBox x:Name="IncludeAncestorFilePathMatches" IsVisible="{Binding !!FileTreeSearchQuery}"
                                           IsChecked="{Binding IncludeAncestorFilePathMatches, Mode=TwoWay}"
                                           Content="{local:UiString '包含仅路径匹配的文件'}" />

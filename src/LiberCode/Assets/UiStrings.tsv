@@ -2485,6 +2485,7 @@ Claude 自动压缩阈值须为 100000 到 1000000 的整数，或留空。	Ente
 无法读取语音词典。	Could not read the voice dictionary.
 自动渲染大型 Markdown 预览	Automatically render large Markdown previews
 目录暂不可用	Directory unavailable
+已加载文件夹超过 4,096 项。已保留上一次完整结果；缩减后请手动刷新。	A loaded folder exceeds 4,096 entries. The last complete tree is still shown. Shrink the folder and refresh.
 正在加载文件夹…	Loading folder…
 批注所选文字	Comment on selected text
 选择段落批注	Choose a paragraph to comment on
