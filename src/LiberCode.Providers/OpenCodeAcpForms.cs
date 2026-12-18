@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using static LiberCode.Providers.ProviderWire;
 
@@ -6,8 +7,10 @@ namespace LiberCode.Providers;
 /// <summary>OpenCode 2 forwards local native forms over ACP protocol 1.</summary>
 internal sealed class OpenCodeAcpForms
 {
+    internal enum NumericKind { None, Number, Integer }
+
     internal sealed record Field(ProviderUserQuestionItem Question, IReadOnlyDictionary<string, string> Values,
-        int Minimum, int Maximum, bool CanAttach);
+        int Minimum, int Maximum, bool CanAttach, NumericKind Numeric = NumericKind.None);
 
     internal static Field[]? Read(JsonElement parameters)
     {
@@ -40,6 +43,16 @@ internal sealed class OpenCodeAcpForms
             var description = field.Text("description") is { Length: > 0 } detail ? detail : title;
             if (!SafeText(title, 256) || !SafeText(description, 4096)) return null;
             var kind = field.Text("type");
+            if (kind is "number" or "integer")
+            {
+                // Do not accept schema keywords that this native input cannot enforce.
+                if (field.EnumerateObject().Any(item => item.Name is not ("type" or "title" or "description" or "_meta")))
+                    return null;
+                result.Add(new(new(property.Name, title, description, true, [], Required: required.Contains(property.Name)),
+                    new Dictionary<string, string>(StringComparer.Ordinal), 0, 0, false,
+                    kind == "integer" ? NumericKind.Integer : NumericKind.Number));
+                continue;
+            }
             if (kind is not ("string" or "array")) return null;
             var multiple = kind == "array";
             var choices = multiple ? field.Field("items").Field("anyOf") : field.Field("oneOf");
@@ -77,6 +90,48 @@ internal sealed class OpenCodeAcpForms
                 native, minimum, maximum, freeText && field.Field("maxLength").ValueKind == JsonValueKind.Undefined));
         }
         return result.Count > 0 && required.IsSubsetOf(known) ? result.ToArray() : null;
+    }
+
+    // Keep the exact decimal value instead of serializing a rounded double.
+    // The double check only rejects values outside the upstream finite-number range.
+    internal static bool TryReadNumber(string value, NumericKind kind, out string number)
+    {
+        number = value.Trim();
+        if (number.Length == 0 || number[0] is not ('-' or >= '0' and <= '9')) return false;
+        // Reject non-ASCII (including malformed UTF-16) before constructing a JSON document.
+        foreach (var character in number)
+            if (character is not (>= '0' and <= '9' or '-' or '+' or '.' or 'e' or 'E')) return false;
+        try
+        {
+            using var parsed = JsonDocument.Parse(number);
+            return parsed.RootElement.ValueKind == JsonValueKind.Number &&
+                parsed.RootElement.TryGetDouble(out var finite) && double.IsFinite(finite) &&
+                (kind != NumericKind.Integer || IsMathematicalInteger(number));
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static bool IsMathematicalInteger(ReadOnlySpan<char> number)
+    {
+        var exponentMark = number.IndexOfAny('e', 'E');
+        var mantissa = exponentMark < 0 ? number : number[..exponentMark];
+        var exponent = 0;
+        if (exponentMark >= 0)
+        {
+            var digits = number[(exponentMark + 1)..];
+            if (!int.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent))
+                exponent = digits[0] == '-' ? int.MinValue : int.MaxValue;
+        }
+        var point = mantissa.IndexOf('.');
+        var fractionalDigits = point < 0 ? 0 : mantissa.Length - point - 1;
+        var trailingZeros = 0;
+        for (var i = mantissa.Length - 1; i >= 0; i--)
+        {
+            if (mantissa[i] == '0') trailingZeros++;
+            else if (mantissa[i] is >= '1' and <= '9')
+                return (long)fractionalDigits - exponent <= trailingZeros;
+        }
+        return true; // Every representation of zero is integral.
     }
 
     private static bool TryCount(JsonElement field, string name, int defaultValue, int limit, out int value)

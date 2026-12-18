@@ -275,7 +275,9 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         Current.Options.Select(option => new ProviderQuestionChoice(option, Current.Multiple)).ToArray();
 
     private bool IsAnswered(ProviderUserQuestionItem question) =>
-        _answers.ContainsKey(question.Id) || Request.AttachmentsFor(question.Id).Count > 0 || Request.MaySkip(question);
+        _answers.TryGetValue(question.Id, out var answer)
+            ? Request.IsValidCustomAnswer(question.Id, answer.Custom)
+            : Request.AttachmentsFor(question.Id).Count > 0 || Request.MaySkip(question);
 
     private void Save(Response response)
     {

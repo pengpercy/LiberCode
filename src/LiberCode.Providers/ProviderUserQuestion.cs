@@ -129,10 +129,24 @@ public sealed class ProviderUserQuestion
             {
                 var question = field.Question;
                 if (!answers.TryGetValue(question.Id, out var values) || values.Count > 16 ||
-                    values.Any(value => string.IsNullOrWhiteSpace(value) || value.Length > MaximumAnswer ||
-                        value.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))) return false;
+                    values.Any(value => !IsWellFormedOpenCodeAnswer(value))) return false;
                 var files = _attachments.Where(file => file.QuestionId == question.Id).ToArray();
                 if (files.Length > 0 && (!field.CanAttach || files.Any(file => !SnapshotAvailable(file)))) return false;
+                if (field.Numeric != OpenCodeAcpForms.NumericKind.None)
+                {
+                    if (values.Count > 1) return false;
+                    var value = values.FirstOrDefault();
+                    if (string.IsNullOrWhiteSpace(value))
+                    {
+                        if (question.Required) return false;
+                        continue;
+                    }
+                    if (!OpenCodeAcpForms.TryReadNumber(value, field.Numeric, out var number)) return false;
+                    writer.WritePropertyName(question.Id);
+                    writer.WriteRawValue(number);
+                    continue;
+                }
+                if (values.Any(string.IsNullOrWhiteSpace)) return false;
                 if (question.Multiple)
                 {
                     if (values.Count < field.Minimum || values.Count > field.Maximum ||
@@ -172,6 +186,16 @@ public sealed class ProviderUserQuestion
         _ready.TrySetResult();
         return true;
     }
+
+    internal bool IsValidCustomAnswer(string questionId, string value)
+    {
+        var field = _elicitation?.FirstOrDefault(item => item.Question.Id == questionId);
+        return field is null || field.Numeric == OpenCodeAcpForms.NumericKind.None ||
+            IsWellFormedOpenCodeAnswer(value) && OpenCodeAcpForms.TryReadNumber(value, field.Numeric, out _);
+    }
+
+    private static bool IsWellFormedOpenCodeAnswer(string? value) => value is not null &&
+        value.Length <= MaximumAnswer && !value.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
 
     public bool CanAttachTo(string questionId) => _attachmentStore is not null &&
         (_elicitation is null ? Questions.Any(question => question.Id == questionId) :
