@@ -86,6 +86,56 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
     }
 
+    internal ProjectOption? LocalInspectorShortcutProject =>
+        CurrentProject is { IsRemote: false, IsArchived: false } project ? project : null;
+
+    internal bool CanReopenLocalInspectorTabFromShortcut =>
+        !IsStaticPreview && !IsOrchestrationClosing && !IsImportedPreview &&
+        PersistentEngine is not null && ActiveThread is { ImportedConversation: null } thread &&
+        IsAvailableLocalThread(thread) && LocalPanelOwner is { } owner &&
+        NextClosedPanel(ClosedPanels(), owner, out _) is not null;
+
+    internal async Task<bool> ReopenLocalInspectorTabFromShortcutAsync(Func<bool> ownsGesture)
+    {
+        if (!ownsGesture() || !CanReopenLocalInspectorTabFromShortcut ||
+            LocalPanelOwner is not { } owner) return false;
+        var visit = ComposerDraftVisit;
+        var history = ClosedPanels(refresh: true);
+        if (NextClosedPanel(history, owner, out var openBefore) is not { } panel) return false;
+        bool StillOwns() => ownsGesture() && !IsOrchestrationClosing && LocalPanelOwner == owner &&
+            visit == ComposerDraftVisit && ReferenceEquals(history, _closedInspectorHistory);
+        if (!StillOwns()) return false;
+
+        var tab = panel;
+        ThreadRecord? side = null;
+        if (panel is not ("Files" or "Diff"))
+        {
+            // A dirty file blocks a side entry in NextClosedPanel. The queued
+            // press reaches it only once an earlier Files→Diff save succeeded.
+            if (IsInspectorTextEditing || LocalHistorySide(owner, panel) is not { } child) return false;
+            side = child;
+            tab = "Side Thread";
+        }
+
+        bool StillAvailable() => StillOwns() && (side is null ||
+            !IsInspectorTextEditing && _viewedAgentId is null &&
+            (SideThread?.ThreadId == panel || string.IsNullOrEmpty(SideReply) && !HasSideApproval && SideLiveTurn is null) &&
+            ReferenceEquals(LocalHistorySide(owner, panel), side) && ConfirmHistorySide(owner, side) == true);
+        if (!await SelectInspectorTabFromUserAsync(tab, stillAvailable: StillAvailable,
+                beforeSelect: side is null ? null : SelectVerifiedSide) ||
+            !StillOwns() || ActiveRightPanelTab != tab || !IsRightPanelOpen ||
+            (side is not null && SideThread?.ThreadId != panel)) return false;
+        UpdateClosedPanels(owner, panel, openBefore);
+        return true;
+
+        void SelectVerifiedSide()
+        {
+            // The final stillAvailable check has just authorized the exact
+            // local child, without any yield before this assignment.
+            if (side is not null && SideThread?.ThreadId != panel) SelectSideThread(side);
+        }
+    }
+
     [RelayCommand]
     internal async Task ReopenClosedInspectorTabAsync()
     {

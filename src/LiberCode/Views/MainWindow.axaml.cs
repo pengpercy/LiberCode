@@ -139,18 +139,28 @@ public partial class MainWindow : Window
             Grid.SetRowSpan(SidebarDivider, 2);
         }
         // Retire the old intent before a shortcut can begin a new selection.
-        AddHandler(KeyDownEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerPressedEvent, (_, _) => _workspace?.DismissDrawerEntry(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyDownEvent, (_, args) =>
+        {
+            ObserveInspectorReopenKeyDown(args);
+            _workspace?.DismissDrawerEntry();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, _) =>
+        {
+            _inspectorReopenFlight = null;
+            _workspace?.DismissDrawerEntry();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyDownEvent, HandleWorkspaceKeys, RoutingStrategies.Tunnel);
         // IME commits and text input need not be preceded by a key press.
         AddHandler(TextInputEvent, (_, _) =>
         {
             _archiveUndoOwnsEditor = false;
+            _inspectorReopenFlight = null;
             _workspace?.DismissDrawerEntry();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
+            ReleaseInspectorReopenKey(args);
             _heldDrawerKeys.Remove(args.Key);
             if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
             if (args.Key == _heldPreviewAddress || IsSidebarPrimaryKey(args.Key)) _heldPreviewAddress = null;
@@ -166,6 +176,8 @@ public partial class MainWindow : Window
             _heldThreadPanel = null;
             _heldPreviewAddress = null;
             _heldArchiveUndo = null;
+            _inspectorReopenKey = null;
+            _inspectorReopenFlight = null;
             Sidebar.SetSidebarShortcutBadges(false);
         };
         AddHandler(KeyDownEvent, HandleSidebarBatchEscape, RoutingStrategies.Bubble);
@@ -1177,6 +1189,7 @@ public partial class MainWindow : Window
             Sidebar.SetSidebarShortcutBadges(true);
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
+        if (TryHandleInspectorReopenShortcut(workspace, args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
 
         var paletteSettings = workspace.Settings;

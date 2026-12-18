@@ -905,7 +905,7 @@ public sealed partial class MainWindowViewModel
     }
 
     internal async Task<bool> SelectInspectorTabFromUserAsync(string tab, bool keyboardPullRequestList = false,
-        Func<bool>? stillAvailable = null)
+        Func<bool>? stillAvailable = null, Action? beforeSelect = null)
     {
         var request = ++_inspectorOpenFileRequest;
         if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
@@ -919,6 +919,7 @@ public sealed partial class MainWindowViewModel
             if (IsInspectorTextEditing) ResetInspectorTextEdit(keepDraft: true);
         }
         if (stillAvailable?.Invoke() == false) return false;
+        beforeSelect?.Invoke();
         SelectInspectorTabCore(tab, keyboardPullRequestList);
         return true;
     }

@@ -482,7 +482,7 @@ ac80f8cb38cab1eb	apps/web/src/components/GitActionsControl.logic.test.ts	211	par
 c5a6d4b4c6738859	apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts	84	gap_confirmed	-	原生无提供方更新成功／失败通知时间排序及关闭回退。
 976631c585cfbdf7	apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts	132	gap_confirmed	-	原生模型最低版本提示不等价兼容性运行策略放宽后的恢复建议。
 ea047c72d693ecae	apps/web/src/components/ProviderUpdatesAction.browser.test.tsx	131	gap_confirmed	-	本机清单选项不是网页确认管理许可、撤权后筛除并按远程连接刷新模型的逻辑。
-7947dbe5756da5ec	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	201	gap_confirmed		本机显式再次打开文件栏不是浏览器快捷键与远端请求串行。
+7947dbe5756da5ec	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	201	partial_verified	native-closed-panel-shortcut-queue	Linux 原生快捷键：正在保存的 Files 期间两次物理 Ctrl+Shift+T 不并行写入，先恢复 Changes，再核对并恢复同一父会话的本地侧聊；写入冲突则保留历史和草稿。未验证浏览器 RPC、远程视图或 macOS/Windows 原生按键。
 e4688558bb947feb	apps/web/src/components/ReopenClosedViewShortcut.browser.test.tsx	227	gap_confirmed		没有跨路由恢复旧 PR 视图列表参数的规则。
 6a668c23e4cec8b3	apps/web/src/components/SavedViewsMenu.browser.test.tsx	74	gap_confirmed	-	原生 PR 列表没有命名筛选方案和重挂载恢复。
 ba77209dc4448776	apps/web/src/components/SavedViewsMenu.browser.test.tsx	94	gap_confirmed	-	原生无独立保存视图更新、名称冲突及删除。
