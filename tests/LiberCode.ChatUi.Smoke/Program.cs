@@ -1035,6 +1035,11 @@ if (only == "native-visible-file-literal-options")
     ChatControlChecks.NativeVisibleFileLiteralOptions();
     return 0;
 }
+if (only == "native-files-browse-loaded-siblings")
+{
+    ChatControlChecks.NativeFilesBrowseLoadedSiblings();
+    return 0;
+}
 if (only == "native-files-reveal-source")
 {
     ChatControlChecks.NativeFilesRevealSource();

@@ -20,6 +20,7 @@ public partial class RightPanelTabs
         WirePreviewFind();
         WireFileReviewCopy();
         WireRevealActiveFileInTree();
+        WireInspectorSiblingFiles();
         InspectorFileViewport.ScrollChanged += (_, change) =>
         {
             // Layout changes while switching files are not a user's saved scroll position.
