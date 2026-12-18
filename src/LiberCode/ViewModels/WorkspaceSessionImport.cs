@@ -44,9 +44,28 @@ public sealed partial class MainWindowViewModel
         new[] { ProjectBrowserHome, Path.GetTempPath(), _projectImportDataRoot }
             .Select(path => NormalizeProjectDirectory(path)).OfType<string>().ToHashSet(ProjectWorkspace.PathComparer);
 
+    // Other desktop tools can leave source transcripts in their temporary
+    // checkout sandboxes. Do not turn a conventional T3 sandbox into a project.
+    // This is a component check only, never an alias/realpath lookup or a
+    // restriction on explicitly adding a project by folder.
+    private static bool IsT3ImportWorktreeSandbox(string canonicalPath)
+    {
+        var parentIsT3 = false;
+        var comparer = ProjectWorkspace.PathComparer;
+        foreach (var component in canonicalPath.Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (parentIsT3 && comparer.Equals(component, "worktrees")) return true;
+            parentIsT3 = comparer.Equals(component, ".t3");
+        }
+        return false;
+    }
+
     private static bool IsExistingLocalImportDirectory(string path) =>
         Path.IsPathFullyQualified(path) && NormalizeProjectDirectory(path) is { } canonical &&
-        ProjectWorkspace.PathComparer.Equals(path, canonical) && Directory.Exists(canonical);
+        ProjectWorkspace.PathComparer.Equals(path, canonical) && !IsT3ImportWorktreeSandbox(canonical) &&
+        Directory.Exists(canonical);
 
     private async Task<(IReadOnlyList<ImportedProjectChoice> Projects, string? Error)> ScanProjectSessionsAsync(
         ProviderDevice device, CancellationToken cancellation)
@@ -123,7 +142,7 @@ public sealed partial class MainWindowViewModel
         {
             token.ThrowIfCancellationRequested();
             var location = candidate.Location;
-            if (local && !OwnsLocalChoice(candidate)) continue;
+            if (local && (!OwnsLocalChoice(candidate) || IsT3ImportWorktreeSandbox(location))) continue;
             if (reserved?.Contains(ImportProjectPath(location, local)) == true) continue;
             var project = Projects.FirstOrDefault(item => (item.Configuration.RemoteHost ?? "") == device.Host &&
                 item.Location.Length > 0 && comparer.Equals(ImportProjectPath(item.Location, local), location));
