@@ -403,6 +403,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        workspace.InvalidatePaletteFiles();
         var palette = startChosenProject is not null
             ? WorkspaceCommandPalette.ForSidebarNewConversation(workspace, startChosenProject)
             : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
@@ -410,13 +411,17 @@ public partial class MainWindow : Window
         WorkspacePaletteItem? selected;
         try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
         finally { _commandPalette = null; }
-        if (!IsVisible || !ReferenceEquals(_workspace, workspace)) return;
-        if (selected?.CanRun == true)
+        try
         {
-            selected.Execute();
-            if (!selected.RestorePreviousFocus) return;
+            if (!IsVisible || !ReferenceEquals(_workspace, workspace) || palette.CommittedLocalProject) return;
+            if (selected?.CanRun == true)
+            {
+                selected.Execute();
+                if (!selected.RestorePreviousFocus) return;
+            }
+            if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
         }
-        if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
+        finally { palette.DiscardUnclaimedFileSelection(); }
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)

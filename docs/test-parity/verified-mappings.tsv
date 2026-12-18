@@ -437,7 +437,7 @@ d80107015769f15c	apps/web/src/components/ChatView.logic.test.ts	911	gap_confirme
 b1dec1a713023c68	apps/web/src/components/ChatView.modelPick.browser.test.tsx	39	verified	native-model-pick-persistence	原生已有会话发送前保存选择；已知别名转标准模型仍保留适用推理等级，只验证内存引擎。
 7e261b06a70170f1	apps/web/src/components/ChatView.previewAttach.browser.test.tsx	201	gap_confirmed	-	原生仅有直接截图加入草稿，无预览已保存截图或录像按产物标识加入当前对话。
 1613f9da7cd60976	apps/web/src/components/CommandPalette.composition.browser.test.tsx	197	gap_confirmed		本机项目添加串行且会拒绝过期结果，无两个同时添加请求按最新回复胜出的协议；原生 IME 回归为相邻行为。
-09aeb4d82a30fe5d	apps/web/src/components/CommandPalette.logic.test.ts	17	gap_confirmed		无网页替换快捷方式模式的 reducer。
+09aeb4d82a30fe5d	apps/web/src/components/CommandPalette.logic.test.ts	17	verified	native-palette-mode-replacement	同一原生命令面板依次从新会话项目选择切到已加载文件、再到实际添加本地项目界面；旧意图和选择撤销，当前路由与草稿保持。仅对应冻结的模式替换，不声称完整文件枚举或远端功能。
 6d8bc7eb565e7c4d	apps/web/src/components/CommandPalette.logic.test.ts	41	gap_confirmed		现有原生新增项目不是 T3 已连接机器选择。
 d2a327a62b121300	apps/web/src/components/CommandPalette.logic.test.ts	80	verified	picker-shortcut-file	真实原生命令面板按精确次要关键词优于弱标题前缀；不执行命令。
 d294823f2a966663	apps/web/src/components/CommandPalette.logic.test.ts	140	partial_verified	WorkspaceCommandPalette	原生现有 scope 排除精确子委派，未复刻网页 fork/subagent lineage。

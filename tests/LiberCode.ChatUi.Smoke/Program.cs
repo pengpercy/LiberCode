@@ -1610,6 +1610,11 @@ if (only == "native-new-thread-execution-environment-default")
     ChatControlChecks.NativeNewThreadExecutionEnvironmentDefault();
     return 0;
 }
+if (only == "native-palette-mode-replacement")
+{
+    ChatControlChecks.NativePaletteModeReplacement();
+    return 0;
+}
 if (only == "native-sidebar-new-conversation-project-choice")
 {
     ChatControlChecks.NativeSidebarNewConversationProjectChoice();

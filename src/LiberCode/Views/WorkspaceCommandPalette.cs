@@ -35,11 +35,11 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
 }
 
 /// <summary>Keyboard-first desktop palette over the same commands as the main window and settings.</summary>
-internal sealed class WorkspaceCommandPalette : Window
+internal sealed partial class WorkspaceCommandPalette : Window
 {
     private readonly IReadOnlyList<WorkspacePaletteItem> _catalog;
     private readonly MainWindowViewModel _workspace;
-    private readonly Action<ProjectOption>? _startChosenProject;
+    private Action<ProjectOption>? _startChosenProject;
     private readonly IReadOnlyList<PaletteThreadPick> _threadPicks;
     private ThreadSearchQuery _displayQuery = new("");
     private readonly Stack<(PalettePicker? Picker, string Query)> _parents = new();
@@ -68,6 +68,7 @@ internal sealed class WorkspaceCommandPalette : Window
     {
         _workspace = workspace;
         _startChosenProject = startChosenProject;
+        _intent = startChosenProject is null ? PaletteIntent.Command : PaletteIntent.NewIn;
         _threadPicks = workspace.PaletteThreadPicks();
         _catalog = BuildCatalog(workspace, openLocalWorkflow);
         Title = UiText.T(Caption);
@@ -93,6 +94,7 @@ internal sealed class WorkspaceCommandPalette : Window
                 AutomationProperties.SetHelpText(container, Describe(item));
             }
         };
+        _items.AddHandler(PointerPressedEvent, TrackPointerIntent, RoutingStrategies.Tunnel, handledEventsToo: true);
         _items.AddHandler(PointerReleasedEvent, InvokePointer, RoutingStrategies.Bubble, handledEventsToo: true);
 
         _heading.Text = Title;
@@ -100,24 +102,31 @@ internal sealed class WorkspaceCommandPalette : Window
         var close = new Button { Content = UiText.T("关闭"), Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(close, UiText.T("关闭命令面板"));
         close.Click += (_, _) => Close();
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { _back, _heading, close } };
+        _addProjectMode.Content = UiText.T("添加项目");
+        _addProjectMode.Click += (_, _) => SwitchToAddProject();
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), Children = { _back, _heading, _addProjectMode, close } };
         Grid.SetColumn(_heading, 1);
-        Grid.SetColumn(close, 2);
+        Grid.SetColumn(_addProjectMode, 2);
+        Grid.SetColumn(close, 3);
         var layout = new Grid
         {
             RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"),
             RowSpacing = 9,
             Margin = new Thickness(16, 12),
-            Children = { header, _query, _items, _status }
+            Children = { header, _query, _items, _modeContent, _status }
         };
         Grid.SetRow(_query, 1);
         Grid.SetRow(_items, 2);
+        Grid.SetRow(_modeContent, 2);
         Grid.SetRow(_status, 3);
         KeyboardNavigation.SetTabNavigation(layout, KeyboardNavigationMode.Cycle);
         Content = layout;
         _query.TextChanged += (_, _) => Refresh();
         Closed += (_, _) =>
         {
+            if (_files is { } unclaimed) _workspace.RetirePaletteFiles(unclaimed);
+            _files = null;
+            ClearPointerIntent();
             _messageSearch?.Cancel();
             _workspace.InspectorRecentPullRequests.CollectionChanged -= PullRequestRowsChanged;
             _workspace.PropertyChanged -= PullRequestContextChanged;
@@ -132,6 +141,9 @@ internal sealed class WorkspaceCommandPalette : Window
             Dispatcher.UIThread.Post(() => { if (IsVisible) _query.Focus(); }, DispatcherPriority.Input);
         };
         AddHandler(KeyDownEvent, HandlePaletteKeys, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, args) => { if (args.Key == Key.P) _fileChordDown = false; },
+            RoutingStrategies.Tunnel, handledEventsToo: true);
+        Deactivated += (_, _) => { _fileChordDown = false; ClearPointerIntent(); };
         if (_startChosenProject is not null)
         {
             _picker = new(SwitchConversation: false);
@@ -194,6 +206,13 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private void Refresh()
     {
+        if (_settingMode || _intent == PaletteIntent.AddProject) return;
+        ClearPointerIntent();
+        if (_intent == PaletteIntent.Files)
+        {
+            UpdateFileRows();
+            return;
+        }
         _messageSearch?.Cancel();
         _messageSearch = null;
         var selected = _items.SelectedItem as WorkspacePaletteItem;
@@ -241,12 +260,13 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private void QueuePullRequestBadgeRefresh()
     {
-        if (_badgeRefreshQueued || !IsVisible) return;
+        if (_badgeRefreshQueued || !IsVisible || _intent is PaletteIntent.Files or PaletteIntent.AddProject) return;
+        var visit = _modeVisit;
         _badgeRefreshQueued = true;
         Dispatcher.UIThread.Post(() =>
         {
             _badgeRefreshQueued = false;
-            if (IsVisible) RefreshPullRequestBadges(_items.Items.OfType<WorkspacePaletteItem>());
+            if (IsVisible && visit == _modeVisit) RefreshPullRequestBadges(_items.Items.OfType<WorkspacePaletteItem>());
         }, DispatcherPriority.Background);
     }
 
@@ -290,6 +310,7 @@ internal sealed class WorkspaceCommandPalette : Window
                 var candidates = _workspace.PaletteThreads().Where(thread => !listed.Contains(thread.ThreadId)).ToArray();
                 var matches = await Task.Run(() => query.RankPaletteMessages(candidates, token), token);
                 if (token.IsCancellationRequested || _messageSearch != source || !IsVisible ||
+                    _intent != PaletteIntent.Command || !ReferenceEquals(_items.ItemsSource, rows) ||
                     _picker is not null || _query.Text != text) return;
 
                 // Append rather than replacing the list under a keyboard selection.
@@ -546,6 +567,31 @@ internal sealed class WorkspaceCommandPalette : Window
     private void HandlePaletteKeys(object? sender, KeyEventArgs e)
     {
         if (e.Key is Key.ImeProcessed or Key.DeadCharProcessed || Composing) return;
+        if (e.Key == Key.P && e.KeyModifiers == _primary &&
+            (_query.IsKeyboardFocusWithin || _items.IsKeyboardFocusWithin) &&
+            _intent != PaletteIntent.AddProject &&
+            !(_workspace.Settings.HasCustomPaletteShortcut && _workspace.Settings.MatchesPaletteShortcut(e)))
+        {
+            e.Handled = true;
+            if (!_fileChordDown)
+            {
+                _fileChordDown = true;
+                if (_intent == PaletteIntent.Files) Close();
+                else SwitchToFiles();
+            }
+            return;
+        }
+        if (_intent == PaletteIntent.AddProject)
+        {
+            if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None &&
+                !_modeContent.GetVisualDescendants().OfType<TextPresenter>()
+                .Any(p => p.PreeditText is { Length: > 0 }))
+            {
+                e.Handled = true;
+                Close();
+            }
+            return;
+        }
         if (_picker is { Project: null } && e.KeyModifiers == _primary && e.Key is >= Key.D1 and <= Key.D9 &&
             (_query.IsKeyboardFocusWithin || _items.IsKeyboardFocusWithin))
         {
@@ -568,7 +614,8 @@ internal sealed class WorkspaceCommandPalette : Window
             e.Handled = true;
             if (_items.ItemCount == 0) return;
             var count = _items.ItemCount;
-            _items.SelectedIndex = (_items.SelectedIndex + (e.Key == Key.Down ? 1 : -1) + count) % count;
+            _items.SelectedIndex = _items.SelectedIndex < 0 ? (e.Key == Key.Down ? 0 : count - 1) :
+                (_items.SelectedIndex + (e.Key == Key.Down ? 1 : -1) + count) % count;
             _items.ScrollIntoView(_items.SelectedIndex);
         }
         else if (e.KeyModifiers == KeyModifiers.None && e.Key == Key.Enter &&
@@ -581,10 +628,15 @@ internal sealed class WorkspaceCommandPalette : Window
 
     private void InvokePointer(object? sender, PointerReleasedEventArgs e)
     {
-        if (e.InitialPressMouseButton != MouseButton.Left || e.Source is not Visual visual) return;
+        var pressed = _pressedItem;
+        var currentPress = ReferenceEquals(_pressedPointer, e.Pointer) && _pressedVisit == _modeVisit;
+        ClearPointerIntent();
+        var requiresPress = _intent != PaletteIntent.Command;
+        if ((requiresPress && !currentPress) || e.InitialPressMouseButton != MouseButton.Left || e.Source is not Visual visual) return;
         var row = visual as ListBoxItem ?? visual.FindAncestorOfType<ListBoxItem>();
         if (row is not { DataContext: WorkspacePaletteItem item } ||
-            !_items.IsVisualAncestorOf(row) || !new Rect(row.Bounds.Size).Contains(e.GetPosition(row))) return;
+            (requiresPress && !ReferenceEquals(item, pressed)) || !_items.IsVisualAncestorOf(row) ||
+            !new Rect(row.Bounds.Size).Contains(e.GetPosition(row))) return;
         e.Handled = true;
         Choose(item);
     }
@@ -599,7 +651,15 @@ internal sealed class WorkspaceCommandPalette : Window
             _picker = next;
             ShowQuery("");
         }
-        else Close(item);
+        else
+        {
+            if (_intent == PaletteIntent.Files)
+            {
+                _committedFiles = _files;
+                _files = null;
+            }
+            Close(item);
+        }
     }
 
     private static IReadOnlyList<WorkspacePaletteItem> BuildCatalog(MainWindowViewModel ws, Action? openLocalWorkflow)

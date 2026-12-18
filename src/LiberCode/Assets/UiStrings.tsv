@@ -1647,6 +1647,8 @@ Webhook 地址	Webhook URL
 在对话中引用 (@)	Mention in Chat (@)
 刷新文件树	Refresh File Tree
 搜索文件	Search files
+仅显示已加载的文件。	Showing loaded files only.
+尚未加载当前项目的文件。	Files for this project aren’t loaded yet.
 还有更多匹配项，请缩小搜索范围。	More matches available. Refine your search.
 正在搜索文件…	Searching files…
 没有匹配的文件。	No matching files.
