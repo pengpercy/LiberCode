@@ -1754,6 +1754,11 @@ if (only == "native-diff-order")
     ChatControlChecks.T3WorkspaceEntryLabelFilter();
     return 0;
 }
+if (only == "native-acp-array-minimum")
+{
+    ChatControlChecks.NativeAcpArrayMinimum();
+    return 0;
+}
 if (only == "native-acp-numeric-fields")
 {
     ChatControlChecks.NativeAcpNumericFields();

@@ -149,6 +149,9 @@ public sealed class ProviderUserQuestion
                 if (values.Any(string.IsNullOrWhiteSpace)) return false;
                 if (question.Multiple)
                 {
+                    // An unanswered optional field with a positive minimum is absent.
+                    // An explicit empty selection under minItems:0 stays a JSON array.
+                    if (values.Count == 0 && !question.Required && field.Minimum > 0) continue;
                     if (values.Count < field.Minimum || values.Count > field.Maximum ||
                         values.Distinct(StringComparer.Ordinal).Count() != values.Count ||
                         values.Any(value => !field.Values.ContainsKey(value))) return false;
@@ -194,6 +197,12 @@ public sealed class ProviderUserQuestion
             IsWellFormedOpenCodeAnswer(value) && OpenCodeAcpForms.TryReadNumber(value, field.Numeric, out _);
     }
 
+    internal bool IsValidSelectionCount(string questionId, int count)
+    {
+        var field = _elicitation?.FirstOrDefault(item => item.Question.Id == questionId && item.Question.Multiple);
+        return field is null || count >= field.Minimum && count <= field.Maximum;
+    }
+
     private static bool IsWellFormedOpenCodeAnswer(string? value) => value is not null &&
         value.Length <= MaximumAnswer && !value.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
 
@@ -203,7 +212,7 @@ public sealed class ProviderUserQuestion
 
     public bool MaySkip(ProviderUserQuestionItem question) => !question.Required &&
         (_elicitation is null ? question.Multiple :
-            _elicitation.Any(field => field.Question.Id == question.Id && (!question.Multiple || field.Minimum == 0)));
+            _elicitation.Any(field => field.Question.Id == question.Id));
 
     public bool SupportsAttachments => _attachmentStore is not null;
 

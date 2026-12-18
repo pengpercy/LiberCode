@@ -276,7 +276,8 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
 
     private bool IsAnswered(ProviderUserQuestionItem question) =>
         _answers.TryGetValue(question.Id, out var answer)
-            ? Request.IsValidCustomAnswer(question.Id, answer.Custom)
+            ? Request.IsValidCustomAnswer(question.Id, answer.Custom) &&
+                Request.IsValidSelectionCount(question.Id, answer.Choices.Count)
             : Request.AttachmentsFor(question.Id).Count > 0 || Request.MaySkip(question);
 
     private void Save(Response response)
