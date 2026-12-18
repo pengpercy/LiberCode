@@ -2566,7 +2566,7 @@ e7163764d9954ce0	packages/provider-opencode/src/server/usage.test.ts	553	gap_con
 0927b8387dc14217	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	20	partial_verified	-	旧版流以共享启动期限限制收到响应头，不等于新版专用时限。
 70436bee221a9bfd	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	92	gap_confirmed	-	无已配置 v2 客户端压缩历史解码。
 3425e9cb031a2f20	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	150	gap_confirmed	-	未接入 v2 工作区及 Go/Console 用量；不是目录标签解析。
-6ebe7caabb6d2441	packages/provider-opencode/src/server/versionProbe.test.ts	26	gap_confirmed	-	启动就绪检查没有此版本分类。
+6ebe7caabb6d2441	packages/provider-opencode/src/server/versionProbe.test.ts	26	verified	T3OpenCodeLocalVersionProbeTests.RecordedVersionFamilyMatchesFrozenClassification; T3OpenCodeLocalVersionProbeTests.RecordedOutputReportsVersionFromTheConfiguredLocalProbe	Exact recorded v1/v2 and unknown classifier output; local executable fixture observes version and unchanged ready catalog. No remote probe or session compatibility claim.
 12ce81d1a58b683a	packages/provider-opencode/src/server/versionProbe.test.ts	38	partial_verified	T3ConfiguredOpenCodeVersionRoutingTests	先探测 JSON v2 元数据，避免将 v2 状态误作 v1；未接入 v2 完整模型清单。
 8f79ab6ffec3e4d3	packages/provider-opencode/src/server/versionProbe.test.ts	51	partial_verified	T3ConfiguredOpenCodeVersionRoutingTests	模拟 HTML 元数据后回退 v1 健康探测；原生继续读取自己模型目录。
 0f89549a80c0163a	packages/provider-opencode/src/server/versionProbe.test.ts	64	partial_verified	AcpOpenCodeStartupTests	确认未登录而非推断版本，路径和错误文本不同。

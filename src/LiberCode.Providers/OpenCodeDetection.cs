@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Net;
 using System.Text.Json;
 using LiberCode.Contracts;
@@ -19,7 +22,7 @@ public sealed partial class ProviderSetup
     internal sealed record OpenCodeProbeResult(ProviderHealth Health, IReadOnlyList<ModelDescriptor> Models,
         string? Detail = null, string? Version = null);
 
-    private static async Task<OpenCodeProbeResult> DetectLocalOpenCodeAsync(ProviderLaunch launch, CancellationToken ct)
+    private static async Task<OpenCodeProbeResult> DetectLocalOpenCodeAsync(ProviderLaunch launch, CancellationToken ct, CancellationToken callerCancellation)
     {
         // Inventory is an independent CLI preflight; an owned HTTP turn still verifies its own server.
         // An empty stored-credentials list cannot prove sign-out (env and external auth also exist).
@@ -31,9 +34,43 @@ public sealed partial class ProviderSetup
         var list = await RunAsync(launch, ["models"], ct);
         if (list.ExitCode != 0) return new(ProviderHealth.Unverified, [], OpenCodeInventoryFailed);
         var models = ParseModelLines(list.Output, ProviderDriverKind.OpenCode, id => id.Count(ch => ch == '/') == 1);
-        return models.Count > 0 ? new(ProviderHealth.Ready, models)
-            : new(ProviderHealth.ModelCatalogUnavailable, [], OpenCodeEmptyModels);
+        if (models.Count == 0) return new(ProviderHealth.ModelCatalogUnavailable, [], OpenCodeEmptyModels);
+
+        // Remote detection also shares this inventory path. Never add an SSH invocation
+        // for optional version metadata.
+        if (launch.Remote is not null) return new(ProviderHealth.Ready, models);
+
+        // Optional metadata must not demote an already healthy model catalog.
+        string? version = null;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(1));
+        try
+        {
+            if (!deadline.IsCancellationRequested)
+            {
+                var result = await ProviderProbeProcess.RunAsync(StartInfo(launch, ["--version"]), deadline.Token, maxCharacters: 4096);
+                if (result.ExitCode == 0 && !deadline.IsCancellationRequested)
+                    version = ClassifyLocalOpenCodeVersion(result.Output)?.Version;
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !callerCancellation.IsCancellationRequested) { }
+        catch (Exception error) when (error is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        callerCancellation.ThrowIfCancellationRequested();
+        return new(ProviderHealth.Ready, models, Version: version);
     }
+
+    internal static (string Generation, string Version)? ClassifyLocalOpenCodeVersion(string output)
+    {
+        if (output.Length > 4096) return null;
+        var match = OpenCodeLocalVersion().Match(output);
+        if (!match.Success || !int.TryParse(match.Groups["major"].ValueSpan,
+            NumberStyles.None, CultureInfo.InvariantCulture, out var major)) return null;
+        return (major >= 2 ? "v2" : "v1", match.Groups["version"].Value);
+    }
+
+    [GeneratedRegex(@"\bv?(?<version>(?<major>[0-9]{1,9})\.[0-9]{1,9}\.[0-9]{1,9})\b",
+        RegexOptions.CultureInvariant | RegexOptions.ECMAScript)]
+    private static partial Regex OpenCodeLocalVersion();
 
     internal static async Task<(ProviderHealth, IReadOnlyList<ModelDescriptor>)> ReadOpenCodeServerAsync(Uri url, string password,
         CancellationToken ct, HttpClient? client = null)
