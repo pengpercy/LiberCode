@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.1.57
+
+### 中文
+
+#### 输入框历史与提供方探测
+
+- 本地 OpenCode CLI 检测补充上报 CLI 版本号（不触发额外远程 SSH 调用，探测失败或超时不影响已就绪状态）。
+- 回溯已发送的输入框提示词历史时恢复尾随 token 空格，便于继续输入。
+- 从输入框提示词历史中排除定时任务触发的轮次（兼容新旧记录格式）。
+
+#### 内置终端与文件预览
+
+- 仅在终端选中文本内容未发生变化时保留当前选区，避免重绘或滚屏后选区错位。
+- Linux 内置终端分离 `Insert` 复制操作与带修饰键的 `Insert` 终端输入路由。
+- 分隔符文件预览统一匹配并显示文件字节大小标签。
+
+#### 后台通知与审批
+
+- 休眠会话完成时静音完成提示，同时不隐藏新到达的审批请求。
+- 不再重放更早的后台会话完成无障碍播报。
+
+### English
+
+#### Composer history and provider detection
+
+- Report the local OpenCode CLI version during detection without adding remote SSH calls or demoting readiness on timeout/failure.
+- Restore trailing token spacing when recalling a sent prompt from composer history.
+- Exclude scheduled task turns (both current and legacy records) from composer prompt history.
+
+#### Integrated terminal and file preview
+
+- Preserve terminal selection only while the selected text remains unchanged across redraws.
+- Route Linux terminal `Insert` copy and modified `Insert` input separately.
+- Match standard file byte size labels in delimited file previews.
+
+#### Background notifications and approvals
+
+- Mute completion notifications for snoozed conversations without hiding new approval requests.
+- Avoid replaying older background completion accessibility announcements.
+
 ## 0.1.56
 
 ### 中文
