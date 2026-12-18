@@ -59,6 +59,8 @@ public sealed record ProviderStreamEvent(
     public string? ToolDisplayName { get; init; }
     public int? CommandExitCode { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
+    public ToolSearchDisplay? SearchDisplay { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public int? CodexViewedImageIndex { get; internal init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsOwnedCodexRecordedEdit { get; internal init; }

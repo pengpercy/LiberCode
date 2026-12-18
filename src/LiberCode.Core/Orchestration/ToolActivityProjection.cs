@@ -135,6 +135,8 @@ public sealed class ToolActivityProjection
             (before.ChangedFiles is null || !before.ChangedFiles.SequenceEqual(candidate, StringComparer.Ordinal))
                 ? candidate
                 : before.ChangedFiles;
+        var replacesOutput = incoming.CommandOutput is { Length: > 0 } &&
+            (preferIncoming || string.IsNullOrEmpty(before.CommandOutput));
         var after = before with
         {
             Kind = incoming.Kind != ActivityKind.Tool && (preferIncoming || before.Kind == ActivityKind.Tool)
@@ -145,6 +147,10 @@ public sealed class ToolActivityProjection
             RemovedLines = ChooseCount(before.RemovedLines, incoming.RemovedLines, preferIncoming),
             CommandOutput = ChooseText(before.CommandOutput, incoming.CommandOutput, preferIncoming),
             CommandExitCode = ChooseCount(before.CommandExitCode, incoming.CommandExitCode, preferIncoming),
+            // Keep the display only with the selected output, never carry marks
+            // from an older payload onto a newly completed activity.
+            SearchDisplay = incoming.Lifecycle == TurnActivityLifecycle.Failed ? null :
+                replacesOutput ? incoming.SearchDisplay : before.SearchDisplay,
             ChangedFiles = files,
             Lifecycle = MergeLifecycle(before.Lifecycle, incoming.Lifecycle),
         };

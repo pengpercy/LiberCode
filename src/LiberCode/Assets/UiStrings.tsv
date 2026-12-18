@@ -2522,3 +2522,5 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 无法核对该检出的会话范围。请取消后重试。	Could not verify the conversations in this checkout. Cancel and try again.
 添加评审备注到草稿	Add review comment to draft
 已将文件评审备注添加到草稿。	Added the file review comment to the draft.
+{0} 处文件搜索匹配	{0} matches
+原始搜索输出	Raw search output

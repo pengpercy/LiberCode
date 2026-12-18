@@ -170,10 +170,41 @@
                                                 CommandParameter="{Binding File}" />
                                         <TextBlock Text="{Binding CommandExitLabel}" IsVisible="{Binding HasCommandExitCode}"
                                                    Classes="muted" FontSize="11.5" />
+                                        <ItemsControl x:Name="WorkSearchGroups" ItemsSource="{Binding SearchPreviewGroups}"
+                                                      IsVisible="{Binding HasSearchPreview}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ToolSearchPreviewGroup">
+                                                    <StackPanel x:Name="WorkSearchGroup" Spacing="2">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <TextBlock x:Name="WorkSearchPathLabel" Classes="mono" Text="{Binding Label}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock x:Name="WorkSearchMatchCount" Classes="muted"
+                                                                       Text="{Binding CountLabel}" IsVisible="{Binding HasCountLabel}" />
+                                                        </StackPanel>
+                                                        <ItemsControl ItemsSource="{Binding Lines}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate x:DataType="contracts:ToolSearchDisplayLine">
+                                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                                        <TextBlock x:Name="WorkSearchLineNumber" Classes="mono muted"
+                                                                                   Text="{Binding Number}" FontSize="11.5" />
+                                                                        <local:GrepSearchPreviewText x:Name="WorkSearchMarkedPreview" Grid.Column="1"
+                                                                                                     Classes="mono" FontSize="11.5"
+                                                                                                     TextWrapping="Wrap" Line="{Binding}" />
+                                                                    </Grid>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <StackPanel IsVisible="{Binding HasCommandOutput}" Spacing="4">
                                             <Button Classes="ghost row workOutput" Command="{Binding ToggleOutputCommand}">
                                                 <Grid ColumnDefinitions="*,10" ColumnSpacing="6">
-                                                    <TextBlock Classes="muted" Text="{local:UiString '终端输出'}" />
+                                                    <TextBlock Classes="muted" Text="{Binding OutputDisclosureTitle}" />
                                                     <Panel Grid.Column="1">
                                                         <local:SymbolIcon Classes="icon" IconKey="ChevronIcon" Width="9" Height="9" IsVisible="{Binding !IsOutputExpanded}" />
                                                         <local:SymbolIcon Classes="icon" IconKey="DownIcon" Width="9" Height="9" IsVisible="{Binding IsOutputExpanded}" />

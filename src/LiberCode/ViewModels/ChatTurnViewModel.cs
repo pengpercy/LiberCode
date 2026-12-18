@@ -24,13 +24,15 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
         var itemChanged = Item != nextItem;
         var fileChanged = File != nextFile;
         var couldExpand = CanExpand;
+        var hadOutput = HasCommandOutput;
         Item = nextItem;
         File = nextFile;
         Revision++;
         if (itemChanged)
         {
+            if (!hadOutput && HasSearchPreview) IsOutputExpanded = false;
             ShowRecordedEdit(null);
-            foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
+            foreach (var property in new[] { nameof(Item), nameof(HasCommandOutput), nameof(CommandOutputPreview), nameof(SearchPreviewGroups), nameof(HasSearchPreview), nameof(OutputDisclosureTitle), nameof(HasCommandExitCode), nameof(CommandExitLabel), nameof(DisplayChangedFiles), nameof(Title), nameof(Timestamp),
                          nameof(Icon), nameof(RowLabel), nameof(RowCaption), nameof(HasRunningProgram), nameof(RunningProgram), nameof(Detail), nameof(HasDiff), nameof(Added), nameof(Removed),
                          nameof(IsCommand), nameof(IsReasoning), nameof(IsEdit), nameof(IsToolFailed), nameof(HasCommandText), nameof(CommandDisplayText),
                          nameof(HasDetailText), nameof(HasChangedFiles), nameof(IsProviderPlan), nameof(CanDraftPlan),
@@ -161,7 +163,7 @@ public sealed partial class TurnActivityViewModel(TurnActivityItem item, InlineF
     private bool _isExpanded;
 
     [ObservableProperty]
-    private bool _isOutputExpanded = true;
+    private bool _isOutputExpanded = !HasValidGrepDisplay(item);
 
     [RelayCommand(CanExecute = nameof(CanExpand))]
     private void ToggleExpand()

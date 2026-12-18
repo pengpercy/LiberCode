@@ -149,6 +149,13 @@ public sealed record InlineFileReference(
 
 public enum TurnActivityLifecycle { Unknown, Running, Completed, Failed }
 
+// Inert display excerpts only. Names are not file references; ranges are
+// UTF-16 offsets into the exact display-only preview text.
+public sealed record ToolSearchMark(int Offset, int Length);
+public sealed record ToolSearchDisplayLine(int Number, string Preview, IReadOnlyList<ToolSearchMark> Marks);
+public sealed record ToolSearchDisplayGroup(string Label, IReadOnlyList<ToolSearchDisplayLine> Lines);
+public sealed record ToolSearchDisplay(IReadOnlyList<ToolSearchDisplayGroup> Groups);
+
 public sealed record TurnActivityItem(
     string Id,
     ActivityKind Kind,
@@ -165,6 +172,8 @@ public sealed record TurnActivityItem(
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? CommandExitCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ToolSearchDisplay? SearchDisplay { get; init; }
 }
 
 public sealed record MessageAttachment(string Name, string MimeType, string FilePath)

@@ -1589,6 +1589,8 @@ public sealed partial class MainWindowViewModel
                     evt.ToolFailed ? TurnActivityLifecycle.Failed : TurnActivityLifecycle.Completed)
             {
                 CommandExitCode = completed && kind == ActivityKind.Command ? evt.CommandExitCode : null,
+                SearchDisplay = completed && !evt.ToolFailed && kind == ActivityKind.Search
+                    ? evt.SearchDisplay : null,
             };
             var previousCount = activities.Count;
             if (!toolActivities.Apply(activities, incoming, evt.ActivityId, evt.ToolName, completed)) return;

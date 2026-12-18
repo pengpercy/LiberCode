@@ -2226,6 +2226,11 @@ if (only == "native-composer-action-visibility")
     ChatControlChecks.T3NativeComposerActionVisibility();
     return 0;
 }
+if (only == "native-grep-display-highlights")
+{
+    ChatControlChecks.NativeGrepDisplayHighlights();
+    return 0;
+}
 if (only == "native-file-match-display")
 {
     ChatControlChecks.T3FileMatchDisplay();
