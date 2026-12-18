@@ -2201,6 +2201,11 @@ if (only == "composer-page-boundary")
     ChatControlChecks.ComposerPageBoundary();
     return 0;
 }
+if (only == "native-citation-response-focus")
+{
+    ChatControlChecks.NativeCitationResponseFocus();
+    return 0;
+}
 if (only == "native-timeline-follow-rearm")
 {
     ChatControlChecks.T3NativeTimelineFollowRearm();

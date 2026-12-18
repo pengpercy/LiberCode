@@ -227,6 +227,7 @@ public partial class MessagesTimeline : UserControl
     {
         base.OnAttachedToVisualTree(e);
         _attachedView = true;
+        ObserveCitationFocusWindow(TopLevel.GetTopLevel(this) as Window);
         if (_workspace is { } workspace) ResetThreadScroll(workspace);
         ObserveAssistantProgressTail();
     }
@@ -234,6 +235,7 @@ public partial class MessagesTimeline : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _attachedView = false;
+        ObserveCitationFocusWindow(null);
         ObserveAssistantProgressTail();
         CancelOwnedAttachmentPreview();
         CancelConversationOpening();
@@ -817,10 +819,45 @@ public partial class MessagesTimeline : UserControl
         _workspace?.OpenReplySourceCommand.Execute(turn.ReplyTo);
     }
 
+    private Window? _citationFocusWindow;
+    private long _citationFocusRevision;
+    private sealed record CitationResponseFocus(ChatTurnViewModel Owner, string Text, Window Window,
+        IInputElement? StartingFocus, long FocusRevision);
+
+    private void ObserveCitationFocusWindow(Window? window)
+    {
+        if (_citationFocusWindow is { } previous)
+        {
+            previous.RemoveHandler(GotFocusEvent, OnCitationWindowFocusChanged);
+            previous.RemoveHandler(LostFocusEvent, OnCitationWindowFocusChanged);
+            previous.Deactivated -= OnCitationWindowDeactivated;
+        }
+
+        _citationFocusWindow = window;
+        _citationFocusRevision++;
+        if (window is null) return;
+        window.AddHandler(GotFocusEvent, OnCitationWindowFocusChanged,
+            RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        window.AddHandler(LostFocusEvent, OnCitationWindowFocusChanged,
+            RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        window.Deactivated += OnCitationWindowDeactivated;
+    }
+
+    private void OnCitationWindowFocusChanged(object? sender, FocusChangedEventArgs args) => _citationFocusRevision++;
+    private void OnCitationWindowDeactivated(object? sender, EventArgs args) => _citationFocusRevision++;
+
     private void ScrollToResponse(string turnId)
     {
         var index = FindDisplayedTurn(turnId);
-        if (index >= 0) JumpToIndex(index, "SearchAssistantMessage");
+        if (index < 0) return;
+        var focus = _workspace is { } workspace &&
+            workspace.ActiveTurns[index] is { IsLive: false, HasFinalReply: true } owner &&
+            owner.Record.TurnId == turnId && _citationFocusWindow is { IsActive: true } window
+            ? new CitationResponseFocus(owner, owner.AssistantDisplayMarkdown, window,
+                window.FocusManager?.GetFocusedElement(), _citationFocusRevision)
+            : null;
+        // An accessibility jump must not wait for an animation frame, even at zero scroll distance.
+        JumpToIndex(index, "SearchAssistantMessage", animate: focus is null, responseFocus: focus);
     }
 
     private void InitializeSentAttachment(object? sender, RoutedEventArgs args)
@@ -1439,7 +1476,7 @@ public partial class MessagesTimeline : UserControl
         double offset = TimelineFollowPolicy.NewTurnInset, int? progressIndex = null, bool animate = true,
         int? attachmentIndex = null, bool preserveFollowMode = false, bool animatedAnchor = false,
         int? planActivityIndex = null, string? planItemId = null, int? nativeSteerIndex = null, bool threadFind = false,
-        string? workActivityId = null, bool planTitle = false)
+        string? workActivityId = null, bool planTitle = false, CitationResponseFocus? responseFocus = null)
     {
         PresentOpeningConversation();
         if (_workspace is not { ActiveTurns.Count: > 0 } workspace) return;
@@ -1598,6 +1635,28 @@ public partial class MessagesTimeline : UserControl
                 _jumpIsThreadFind = false;
                 UpdateScrollButton();
                 SyncMinimap();
+
+                if (responseFocus is { } request)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        var responseIndex = FindRowKey(rowKey);
+                        if (revision != _jumpRevision || !OwnsViewport(visit) || responseIndex < 0 ||
+                            !ReferenceEquals(workspace.ActiveTurns[responseIndex], request.Owner) ||
+                            request.Owner.IsLive || request.Owner.AssistantDisplayMarkdown != request.Text ||
+                            !ReferenceEquals(_citationFocusWindow, request.Window) ||
+                            !ReferenceEquals(TopLevel.GetTopLevel(this), request.Window) ||
+                            !request.Window.IsActive || request.FocusRevision != _citationFocusRevision ||
+                            request.Window.FocusManager is not { } manager ||
+                            !ReferenceEquals(manager.GetFocusedElement(), request.StartingFocus)) return;
+
+                        var target = TurnList.ContainerFromIndex(responseIndex)?.GetVisualDescendants()
+                            .OfType<CitationResponseTarget>().FirstOrDefault(candidate =>
+                                candidate.IsEffectivelyVisible && candidate.IsEffectivelyEnabled &&
+                                ReferenceEquals(candidate.DataContext, request.Owner));
+                        if (target?.TranslatePoint(default, MessageScroll) is { } location &&
+                            location.Y < MessageScroll.Viewport.Height && location.Y + target.Bounds.Height > 0)
+                            target.FocusCitation();
+                    }, DispatcherPriority.Input);
             }, DispatcherPriority.Loaded);
         }
     }
