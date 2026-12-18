@@ -81,6 +81,44 @@ public sealed class BackgroundThreadAnnouncementTests
         Assert.Empty(Next(awake.Memory, [approval], Login.Id).Notices);
     }
 
+    [Fact]
+    public void NewerCompletionsAnnounceWithoutReplayingOlderCompletionFrames()
+    {
+        var first = Completion("run-1", 1);
+        var second = Completion("run-2", 2);
+        var third = Completion("run-3", 3);
+        var notices = Speak([Login], [first], [Login with { RunId = "run-2" }], [second],
+            [first], [second], [Login with { RunId = "run-3" }], [third]);
+        Assert.Equal(Enumerable.Repeat(new Notice(Kind.Done, Login.Id, Login.Title), 3), notices);
+    }
+
+    [Fact]
+    public void DelayedDoneDoesNotRollBackFailureOrMutedCompletionMemory()
+    {
+        var first = Completion("run-1", 1);
+        var newer = Completion("run-2", 2);
+        var fail = Login with { RunId = "run-3", Terminal = Outcome.Failed };
+        var stop = Login with { RunId = "run-4", Terminal = Outcome.Stopped };
+        var notices = Speak([Login], [newer with { Snoozed = true }], [first], [fail], [first], [fail],
+            [newer], [stop], [Login with { RunId = "run-5", Pending = Request.Approval, RequestId = "approval" }]);
+        Assert.Equal(new[] { Kind.Failed, Kind.Stopped, Kind.NeedsApproval }, notices.Select(notice => notice.Kind));
+
+        var cold = Next(new Dictionary<string, MemoryEntry>(), [newer], null);
+        Assert.Empty(Next(cold.Memory, [first], null).Notices);
+        var observed = Next(new Dictionary<string, MemoryEntry>(), [Login], null);
+        var open = Next(observed.Memory, [newer], Login.Id);
+        Assert.Empty(Next(open.Memory, [first], null).Notices);
+    }
+
+    // Optional property lookup lets exactly the same witness run against the
+    // published parent; the old projection has no way to observe this order.
+    private static Snapshot Completion(string run, int seconds)
+    {
+        var snapshot = Login with { RunId = run, Terminal = Outcome.Done };
+        typeof(Snapshot).GetProperty("CompletedAt")?.SetValue(snapshot, DateTimeOffset.UnixEpoch.AddSeconds(seconds));
+        return snapshot;
+    }
+
     private static Notice[] Speak(params Snapshot[][] frames)
     {
         IReadOnlyDictionary<string, MemoryEntry> previous = new Dictionary<string, MemoryEntry>();

@@ -1536,7 +1536,7 @@ public sealed partial class MainWindowViewModel
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         RecordBackgroundAnnouncementSettlement(id, turn.TurnId,
-            didPersistSettlement && PersistentEngine is not null ? finished.Execution : null);
+            didPersistSettlement && PersistentEngine is not null ? finished.Execution : null, completedAt);
         model.StopLiveActivity();
         checklistPreview?.Accept(finished.Execution is { Status: ThreadStatus.Completed } persisted
             ? persisted.ClaudeChecklistReplaces : null);

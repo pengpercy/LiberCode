@@ -2336,6 +2336,11 @@ if (only == "native-background-snoozed-attention")
     ChatControlChecks.NativeBackgroundSnoozedAttention();
     return 0;
 }
+if (only == "native-background-completion-order")
+{
+    ChatControlChecks.NativeBackgroundThreadAnnouncement(replayOlder: true);
+    return 0;
+}
 if (only == "native-background-thread-announcement")
 {
     ChatControlChecks.NativeBackgroundThreadAnnouncement();

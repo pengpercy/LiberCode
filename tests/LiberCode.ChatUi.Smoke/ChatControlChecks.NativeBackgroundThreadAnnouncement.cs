@@ -8,6 +8,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.Providers;
 using LiberCode.ViewModels;
@@ -17,7 +18,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeBackgroundThreadAnnouncement()
+    internal static void NativeBackgroundThreadAnnouncement(bool replayOlder = false)
     {
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Requires the opt-in Linux shell-free fixture.");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -66,6 +67,7 @@ internal static partial class ChatControlChecks
                             notices.Add((name, automation.GetName()));
                     };
 
+                BackgroundThreadAnnouncement.Snapshot? firstCompletion = null;
                 Click(window, Row(selected.ThreadId));
                 for (var index = 1; index <= 3; index++)
                 {
@@ -127,6 +129,39 @@ internal static partial class ChatControlChecks
                     var expected = run == 3 ? new[] { "Failed: Fix login redirect", "失败：Fix login redirect" }
                         : new[] { "Done: Fix login redirect", "已完成：Fix login redirect" };
                     RequireNotice(expectedCount - 1, expected[0], expected[1]);
+                    if (replayOlder && run <= 2)
+                    {
+                        var durable = observer.GetThread(selected.ThreadId)!;
+                        var captured = CaptureSnapshot(durable);
+                        Require(captured.Id == durable.ThreadId && captured.RunId == durable.Turns[^1].Execution?.ApplicationRunId &&
+                            !string.IsNullOrWhiteSpace(captured.RunId) && captured.Terminal == BackgroundThreadAnnouncement.Outcome.Done,
+                            "the captured projection belongs to this actual durable local completion");
+                        if (run == 1)
+                            firstCompletion = captured;
+                        else
+                        {
+                            Require(firstCompletion is not null && firstCompletion.RunId != captured.RunId &&
+                                firstCompletion.RunId == durable.Turns[0].Execution?.ApplicationRunId,
+                                "the delayed frame is the exact same previously accepted run of the same owner");
+                            if (typeof(BackgroundThreadAnnouncement.Snapshot).GetProperty("CompletedAt") is { } time)
+                                Require(time.GetValue(firstCompletion) is DateTimeOffset older &&
+                                    time.GetValue(captured) is DateTimeOffset newer && older < newer,
+                                    "the production snapshots carry ordered exact-owner completion stamps");
+                            var foreground = CaptureSnapshot(observer.GetThread(peer.ThreadId)!);
+                            Console.WriteLine("Native completion order preflight: two real durable background Done events reached the mounted peer before replaying the captured older projection.");
+                            Publish(firstCompletion!, foreground);
+                            Pump(100);
+                            Require(notices.Count == expectedCount,
+                                "Native completion order semantic gap: the delayed older Done frame must not announce again.");
+                            Publish(captured, foreground);
+                            Pump(100);
+                            Require(notices.Count == expectedCount && input.IsFocused && vm.ActiveThread?.ThreadId == peer.ThreadId &&
+                                observer.GetThread(selected.ThreadId)!.Turns.Select(turn => turn.TurnId).SequenceEqual(durable.Turns.Select(turn => turn.TurnId)) &&
+                                observer.GetThread(peer.ThreadId)!.Turns.Count == 0 && observer.ReadComposerQueue().Count == 0,
+                                "replaying the current projection stays quiet without moving focus or mutating SQLite");
+                            Console.WriteLine("Native completion order accepted: neither replayed Done projection announced again.");
+                        }
+                    }
                     vm.MarkUnread(observer.GetThread(selected.ThreadId)!);
                     Pump(100);
                     Require(notices.Count == expectedCount, "an unrelated sidebar rebuild does not repeat a settled announcement");
@@ -142,6 +177,15 @@ internal static partial class ChatControlChecks
                     runIds.All(id => !string.IsNullOrWhiteSpace(id)) && runIds.Distinct().Count() == 3,
                     "two different durable runs with identical text each reached the same native peer exactly once");
                 Console.WriteLine("W1107 native background announcements: approval, input, two distinct Done and one Failed through the real polite peer without focus change or replay.");
+
+                // Deliberately redeliver a previously observed valid snapshot at the
+                // projection boundary, not at the protected provider or database boundary.
+                BackgroundThreadAnnouncement.Snapshot CaptureSnapshot(ThreadRecord thread) =>
+                    (BackgroundThreadAnnouncement.Snapshot)typeof(MainWindowViewModel)
+                        .GetMethod("BackgroundAnnouncementSnapshot", hidden)!
+                        .Invoke(vm, [thread, LocalThreadActivityPhase.Inactive, false, null, null])!;
+                void Publish(params BackgroundThreadAnnouncement.Snapshot[] frame) =>
+                    typeof(MainWindowViewModel).GetMethod("PublishBackgroundAnnouncementFrame", hidden)!.Invoke(vm, [frame]);
 
                 bool BackgroundWaiting() => Rows().Any(row => row.Thread.ThreadId == selected.ThreadId &&
                     row.Thread.Status == ThreadStatus.Waiting) && vm.ActiveThread?.ThreadId == peer.ThreadId && input.IsFocused;
