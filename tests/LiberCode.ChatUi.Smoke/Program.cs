@@ -2666,6 +2666,11 @@ if (only == "native-sidebar-pointer-press")
     ChatControlChecks.T3NativeSidebarPointerPress();
     return 0;
 }
+if (only == "native-composer-history-trailing-token")
+{
+    ChatControlChecks.NativeComposerHistoryTrailingToken();
+    return 0;
+}
 if (only == "native-typing-history")
 {
     ChatControlChecks.T3NativeTypingHistory();

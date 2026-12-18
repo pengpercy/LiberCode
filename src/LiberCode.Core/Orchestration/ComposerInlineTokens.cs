@@ -18,6 +18,28 @@ public static partial class ComposerInlineTokens
         IReadOnlyList<ComposerInlineToken>? preserveTrailingFrom = null) =>
         CollectCore(text, preserveTrailingFrom, linksOnly: false);
 
+    /// <summary>Restores the delimiter lost when sending a trailing chip, only for recalled editor text.</summary>
+    public static string RestoreTrailingTokenSpace(string text)
+    {
+        if (text.Length is 0 or >= MaximumProjectionCharacters || char.IsWhiteSpace(text[^1]) || EndsInToken(text))
+            return text;
+        var withDelimiter = text + " ";
+        return EndsInToken(withDelimiter) ? withDelimiter : text;
+
+        bool EndsInToken(string candidate)
+        {
+            foreach (var token in Collect(candidate))
+            {
+                if (token.End > text.Length) continue;
+                var trailing = text.AsSpan(token.End);
+                var end = 0;
+                while (end < trailing.Length && Trailing.Contains(trailing[end])) end++;
+                if (end == trailing.Length) return true;
+            }
+            return false;
+        }
+    }
+
     public static string FileLinksToPlainText(string text)
     {
         if (text.Length >= MaximumProjectionCharacters || !text.Contains('[')) return text;

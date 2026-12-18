@@ -4,22 +4,24 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private ComposerHistoryEntry? _composerHistoryPosition;
+    // Keep canonical history identity distinct from the editor-only chip delimiter.
+    private (ComposerHistoryEntry Entry, string DraftText)? _composerHistoryPosition;
     private bool _applyingComposerHistory;
 
     internal bool IsBrowsingComposerHistory => _composerHistoryPosition is not null;
     internal bool CanBrowseComposerHistory => ActiveThread is not null && !_creatingThread && !IsSavingCurrentComposerQueue &&
         _composerImports == 0 && !HasPendingPreviewAction && Attachments.Count == 0 && ReplyDraft is null &&
-        (ComposerText.Length == 0 || _composerHistoryPosition?.Text == ComposerText);
+        (ComposerText.Length == 0 || _composerHistoryPosition?.DraftText == ComposerText);
 
     internal bool TryRecallComposerPrompt(bool backward)
     {
         if (!CanBrowseComposerHistory || ActiveThread is not { } thread ||
-            !ComposerPromptHistory.TryStep(thread.Turns, _composerHistoryPosition, backward, out var next))
+            !ComposerPromptHistory.TryStep(thread.Turns, _composerHistoryPosition?.Entry, backward, out var next))
             return false;
 
-        _composerHistoryPosition = next;
-        ApplyComposerHistoryText(next?.Text ?? "");
+        var draft = next is null ? "" : ComposerInlineTokens.RestoreTrailingTokenSpace(next.Text);
+        _composerHistoryPosition = next is null ? null : (next, draft);
+        ApplyComposerHistoryText(draft);
         DismissComposerSuggestions();
         return true;
     }
