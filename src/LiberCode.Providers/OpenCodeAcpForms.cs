@@ -10,7 +10,7 @@ internal sealed class OpenCodeAcpForms
     internal enum NumericKind { None, Number, Integer }
 
     internal sealed record Field(ProviderUserQuestionItem Question, IReadOnlyDictionary<string, string> Values,
-        int Minimum, int Maximum, bool CanAttach, NumericKind Numeric = NumericKind.None);
+        int Minimum, int Maximum, bool CanAttach, NumericKind Numeric = NumericKind.None, bool Boolean = false);
 
     internal static Field[]? Read(JsonElement parameters)
     {
@@ -53,6 +53,17 @@ internal sealed class OpenCodeAcpForms
                     kind == "integer" ? NumericKind.Integer : NumericKind.Number));
                 continue;
             }
+            if (kind == "boolean")
+            {
+                if (field.EnumerateObject().Any(item => item.Name is not ("type" or "title" or "description" or "_meta")))
+                    return null;
+                result.Add(new(new(property.Name, title, description, false,
+                        Array.AsReadOnly<ProviderUserQuestionOption>([new("true", "Yes"), new("false", "No")]),
+                        Required: required.Contains(property.Name)),
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["true"] = "true", ["false"] = "false" },
+                    0, 0, false, Boolean: true));
+                continue;
+            }
             if (kind is not ("string" or "array")) return null;
             var multiple = kind == "array";
             var choices = multiple ? field.Field("items").Field("anyOf") : field.Field("oneOf");
@@ -74,7 +85,16 @@ internal sealed class OpenCodeAcpForms
                     var value = named ? option.Text("const") : option.ValueKind == JsonValueKind.String ? option.GetString() : null;
                     var label = named ? option.Text("title") ?? value : value;
                     var note = named ? option.Text("description") ?? "" : "";
-                    if (!SafeText(value, 256) || !SafeText(label, 256) ||
+                    var emptyLiteral = !multiple && !named && value == "";
+                    if (emptyLiteral)
+                    {
+                        // The card selects a nonblank displayed label; the exact enum value stays empty.
+                        // A literal option named "" collides and is rejected by TryAdd below.
+                        if (field.EnumerateObject().Any(item => item.Name is not ("type" or "title" or "description" or "enum" or "_meta")))
+                            return null;
+                        label = "\"\"";
+                    }
+                    if ((!emptyLiteral && !SafeText(value, 256)) || !SafeText(label, 256) ||
                         note.Length > 2048 || LooksSensitive(note) || !native.TryAdd(label!, value!) ||
                         native.Values.Count(item => item == value) != 1) return null;
                     display.Add(new(label!, note));

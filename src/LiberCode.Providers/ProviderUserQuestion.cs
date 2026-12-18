@@ -173,6 +173,12 @@ public sealed class ProviderUserQuestion
                         if (!field.Values.TryGetValue(text, out var known)) return false;
                         text = known;
                     }
+                    if (field.Boolean)
+                    {
+                        if (text is not ("true" or "false")) return false;
+                        writer.WriteBoolean(question.Id, text == "true");
+                        continue;
+                    }
                     if (files.Length > 0)
                     {
                         var references = string.Join('\n', files.Select(file => file.Reference));
