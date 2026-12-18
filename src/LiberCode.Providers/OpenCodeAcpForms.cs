@@ -80,6 +80,8 @@ internal sealed class OpenCodeAcpForms
                 var named = choices.ValueKind != JsonValueKind.Undefined;
                 var options = named ? choices : literalValues;
                 if (options.ValueKind != JsonValueKind.Array || options.GetArrayLength() is < 1 or > 16) return null;
+                var entries = new List<(string Label, string Value, string Description)>();
+                var values = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var option in options.EnumerateArray())
                 {
                     var value = named ? option.Text("const") : option.ValueKind == JsonValueKind.String ? option.GetString() : null;
@@ -95,9 +97,34 @@ internal sealed class OpenCodeAcpForms
                         label = "\"\"";
                     }
                     if ((!emptyLiteral && !SafeText(value, 256)) || !SafeText(label, 256) ||
-                        note.Length > 2048 || LooksSensitive(note) || !native.TryAdd(label!, value!) ||
-                        native.Values.Count(item => item == value) != 1) return null;
-                    display.Add(new(label!, note));
+                        note.Length > 2048 || LooksSensitive(note) || !values.Add(value!)) return null;
+                    entries.Add((label!, value!, note));
+                }
+                var labels = new HashSet<string>(entries.Select(entry => entry.Label), StringComparer.Ordinal);
+                if (labels.Count != entries.Count)
+                {
+                    if (!multiple || !named || entries.Select(entry => (entry.Label, entry.Description)).Distinct().Count() != entries.Count)
+                        return null;
+                    // Only titled multi-choices may share presentation labels. Derive stable
+                    // IDs that cannot alias any label or raw wire value in this question.
+                    labels.UnionWith(values);
+                    var index = 0;
+                    foreach (var entry in entries)
+                    {
+                        string id;
+                        do { id = "#acp-choice-" + (index++).ToString(CultureInfo.InvariantCulture); }
+                        while (!labels.Add(id));
+                        native.Add(id, entry.Value);
+                        display.Add(new(entry.Label, entry.Description) { SelectionId = id });
+                    }
+                }
+                else
+                {
+                    foreach (var entry in entries)
+                    {
+                        native.Add(entry.Label, entry.Value);
+                        display.Add(new(entry.Label, entry.Description));
+                    }
                 }
             }
             var isRequired = required.Contains(property.Name);

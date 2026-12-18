@@ -4,7 +4,10 @@ using static LiberCode.Providers.ProviderWire;
 
 namespace LiberCode.Providers;
 
-public sealed record ProviderUserQuestionOption(string Label, string Description);
+public sealed record ProviderUserQuestionOption(string Label, string Description)
+{
+    internal string? SelectionId { get; init; }
+}
 public sealed record ProviderUserQuestionItem(string Id, string Header, string Question, bool AllowsOther,
     IReadOnlyList<ProviderUserQuestionOption> Options, bool Multiple = false, bool Required = true);
 
