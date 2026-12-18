@@ -103,9 +103,9 @@ internal sealed class OpenCodeAcpForms
                 var labels = new HashSet<string>(entries.Select(entry => entry.Label), StringComparer.Ordinal);
                 if (labels.Count != entries.Count)
                 {
-                    if (!multiple || !named || entries.Select(entry => (entry.Label, entry.Description)).Distinct().Count() != entries.Count)
+                    if (!named || entries.Select(entry => (entry.Label, entry.Description)).Distinct().Count() != entries.Count)
                         return null;
-                    // Only titled multi-choices may share presentation labels. Derive stable
+                    // Only titled choices may share presentation labels. Derive stable
                     // IDs that cannot alias any label or raw wire value in this question.
                     labels.UnionWith(values);
                     var index = 0;
