@@ -2821,6 +2821,11 @@ if (only == "native-project-action-readable-id")
     ChatControlChecks.NativeProjectActionReadableId();
     return 0;
 }
+if (only == "native-checkout-removal-preview")
+{
+    ChatControlChecks.NativeCheckoutRemovalPreview();
+    return 0;
+}
 if (only == "native-project-action-delete-review")
 {
     ChatControlChecks.NativeProjectActionDeleteReview();

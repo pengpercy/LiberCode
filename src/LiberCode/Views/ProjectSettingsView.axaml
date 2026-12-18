@@ -396,7 +396,8 @@
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsProjectRemovalPending}">
                             <Button Classes="soft" Content="{local:UiString '取消'}" Command="{Binding CancelProjectRemovalCommand}" />
                             <Button Classes="soft" Foreground="{DynamicResource DangerBrush}"
-                                    Content="{local:UiString '确认移除'}" Command="{Binding RemoveProjectCommand}" />
+                                    Content="{local:UiString '确认移除'}" Command="{Binding RemoveProjectCommand}"
+                                    IsEnabled="{Binding CanConfirmProjectRemoval}" />
                         </StackPanel>
                     </Grid>
                 </Border>

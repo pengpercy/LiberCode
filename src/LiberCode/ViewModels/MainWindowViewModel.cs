@@ -177,6 +177,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Settings.NewProjectActionSaved += (project, configuration, inheritedActionsBaseline) =>
             SaveProjectConfigurationCore(project, configuration, addingAction: true, inheritedActionsBaseline);
         Settings.ProjectRemovalRequested += RemoveWorkspaceProjects;
+        Settings.ReadLocalCheckoutRemovalCount = project =>
+            !IsOrchestrationClosing && !project.IsRemote && Projects.Any(item => ReferenceEquals(item, project))
+                ? PersistentEngine?.ReadLocalCheckoutListedThreadCount(project.Id, project.Location) : null;
         if (PersistentEngine is not null)
         {
             Settings.ProjectImportScan = ScanProjectSessionsAsync;

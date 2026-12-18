@@ -2514,3 +2514,8 @@ PR 已打开	Open
 失败：{0}	Failed: {0}
 已停止：{0}	Stopped: {0}
 Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index is locked. Wait for other Git operations to finish, then try again.
+移除检出“{0}”并删除其 1 个主会话？	Remove checkout "{0}" and delete its 1 listed conversation?
+移除检出“{0}”并删除其 {1} 个主会话？	Remove checkout "{0}" and delete its {1} listed conversations?
+本地检出路径：{0}	Local checkout path: {0}
+归档会话和关联的子会话也会从 LiberCode 删除。其他检出和磁盘文件不受影响。此操作无法撤销。	Archived and related child conversations are also deleted from LiberCode. Other checkouts and files on disk are unaffected. This cannot be undone.
+无法核对该检出的会话范围。请取消后重试。	Could not verify the conversations in this checkout. Cancel and try again.

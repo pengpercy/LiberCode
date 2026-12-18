@@ -1110,7 +1110,7 @@ de9a62d76e1e7e2e	apps/web/src/components/settings/ProjectSettingsPanel.browser.t
 85b86bf6a8f0f7fa	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	514	partial_verified	ProjectSettingsViewModel source	有不同 scope 菜单但无网页机器列表持久化。
 4032b5cd4757f289	apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx	541	partial_verified	ProjectSettingsViewModel source	原生明确选择同组检出，无 All 或检出切换的网页路由身份。
 553ab0567da91b95	apps/web/src/components/settings/ProjectSettingsPanel.logic.test.ts	51	partial_verified	-	原生精确选择现有检出而不重写分组，非跨环境同 ID 快照投影。
-43d7d116cf5e478a	apps/web/src/components/settings/ProjectSettingsPanel.logic.test.ts	94	gap_confirmed	-	移除确认未按环境、项目和会话层级计算展示统计。
+43d7d116cf5e478a	apps/web/src/components/settings/ProjectSettingsPanel.logic.test.ts	94	partial_verified	native-checkout-removal-preview	Linux 原生本地检出：同组单个检出按已登记路径和项目计算未归档的主会话，明确说明关联子会话和归档会话也受影响，取消不删除资料。未覆盖远程环境身份或完整移除链路。
 e3896a7cd76c3ed0	apps/web/src/components/settings/ProviderInstanceCard.environment.browser.test.tsx	15	gap_confirmed	-	独立遮蔽密钥栏不等价支持重命名与敏感标记的脱敏环境行编辑器。
 5d278d88355523dd	apps/web/src/components/settings/ProviderInstanceCard.environment.browser.test.tsx	58	gap_confirmed	-	原生无保留同组未提交环境行的服务器回显重置策略。
 9e5079c3d18eda8c	apps/web/src/components/settings/ProviderInstanceCard.test.ts	16	partial_verified	ProviderSettingsViewModel.cs	原生独立保存遮蔽字段，无网页有序环境数组与敏感标记。
