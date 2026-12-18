@@ -230,7 +230,7 @@ caff60f11ddf640b	apps/server/src/project/AgentSessionScanner.test.ts	1799	verifi
 aa64001b29475fbb	apps/server/src/project/AgentSessionScanner.test.ts	1839	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	从提示取标题，保留原文，不以项目包装取名。
 500b109d7f6b7d73	apps/server/src/project/AgentSessionScanner.test.ts	1870	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	丢弃坏行、工具内容，保护标题/模型，不承诺 shell/slash 包装矩阵。
 d35d60aa30ef65a0	apps/server/src/project/AgentSessionScanner.test.ts	1951	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	真正读取选取权威 Codex 用户事件，不复制该轮生成的响应上下文。
-6bafe6a7763f1408	apps/server/src/project/AgentSessionScanner.test.ts	2026	gap_confirmed		无裸命令无回复时的上游请求判定矩阵。
+6bafe6a7763f1408	apps/server/src/project/AgentSessionScanner.test.ts	2026	verified	native-claude-bare-command-import; T3ClaudeSessionScannerTests	本机 Claude 导入省略无回复的裸 /clear，保留有回复的 /review 标题、用户正文与原回复；引用、行内及 Scratch 提醒后的相似文字仍保留，挂载界面及 SQLite 重开实证。
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 309d8345762bc6a9	apps/server/src/provider/ProviderRegistry.test.ts	762	gap_confirmed		未有 T3 的机器和资料夹清单 freshness 分离。
 4b2d17010dd111f6	apps/server/src/provider/ProviderRegistry.test.ts	830	gap_confirmed		无该按阶段 native catalog 的目录状态 contract。

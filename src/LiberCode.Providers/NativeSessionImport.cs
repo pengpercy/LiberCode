@@ -279,6 +279,9 @@ public sealed partial class ProviderSetup
         var driver = provider.Driver;
         string id = "", folder = "", title = "", model = "";
         string? firstClaudeRequestTitle = null;
+        string? firstBareLocalClaudeCommand = null;
+        var hasLocalClaudeReply = false;
+        var localClaude = driver == ProviderDriverKind.Claude && provider.Configuration?.RemoteHost is not { Length: > 0 };
         foreach (var line in data.AsSpan().EnumerateLines())
         {
             if (line.IsEmpty) continue;
@@ -343,13 +346,26 @@ public sealed partial class ProviderSetup
                     }
                 }
 
+                // Historical local Claude UI envelope only; never interpret an
+                // inline, quoted, fenced or partially matching wrapper.
+                var bareClaudeCommand = localClaude && role == "user" && !preserveLeadingWhitespace &&
+                    ClaudeBareCommandEnvelope().Match(content) is { Success: true } command
+                    ? command.Groups[1].Value : null;
+                if (bareClaudeCommand is not null)
+                {
+                    firstBareLocalClaudeCommand ??= bareClaudeCommand;
+                    content = bareClaudeCommand;
+                }
                 NativeSessionMessage? visible = null;
                 if (role is "user" or "assistant" && !string.IsNullOrWhiteSpace(content) &&
                     !content.StartsWith("<environment_context>", StringComparison.Ordinal) &&
                     !content.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal) &&
                     !content.StartsWith("<local-command-caveat>", StringComparison.Ordinal))
                     visible = new(role, preserveLeadingWhitespace ? content.TrimEnd() : content.Trim(), timestamp);
-                if (driver == ProviderDriverKind.Claude && role == "user" && visible is not null && firstClaudeRequestTitle is null)
+                if (localClaude && role == "assistant" && visible is not null &&
+                    Text(message, "model").Trim() != "<synthetic>") hasLocalClaudeReply = true;
+                if (driver == ProviderDriverKind.Claude && role == "user" && visible is not null &&
+                    bareClaudeCommand is null && firstClaudeRequestTitle is null)
                 {
                     var prompt = ClaudeProjectTitlePreamble().Replace(visible.Content, "", 1);
                     if (!string.IsNullOrWhiteSpace(prompt)) firstClaudeRequestTitle = prompt;
@@ -392,13 +408,19 @@ public sealed partial class ProviderSetup
         var messages = entries.Select(item => item.Message).OfType<NativeSessionMessage>().ToArray();
         var firstUser = messages.FirstOrDefault(message => message.Role == "user");
         if (useFileIdentity && firstUser is null) return null;
-        if (title.Length == 0) title = (driver == ProviderDriverKind.Claude ? firstClaudeRequestTitle : firstUser?.Content) ??
+        if (firstBareLocalClaudeCommand is not null && firstClaudeRequestTitle is null && !hasLocalClaudeReply)
+            return null;
+        if (title.Length == 0) title = (driver == ProviderDriverKind.Claude
+            ? firstClaudeRequestTitle ?? firstBareLocalClaudeCommand : firstUser?.Content) ??
             Path.GetFileNameWithoutExtension(file);
         title = title.Split('\n', 2)[0].Trim();
         if (title.Length > 120) title = title[..120];
 
         return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, messages.TakeLast(200).ToArray());
     }
+
+    [GeneratedRegex(@"\A<command-name>(/[A-Za-z][A-Za-z0-9:_-]{0,127})</command-name>\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeBareCommandEnvelope();
 
     [GeneratedRegex(@"\A<system-reminder>\s*The user started this session without choosing a project folder, so your working directory is a scratch workspace the app created for it:[\s\S]*?</system-reminder>(?:\r?\n)?", RegexOptions.NonBacktracking)]
     private static partial Regex ClaudeDesktopScratchReminder();
