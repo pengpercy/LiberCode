@@ -10,19 +10,32 @@ public sealed partial class MainWindowViewModel
     private IReadOnlyDictionary<string, BackgroundThreadAnnouncement.MemoryEntry> _backgroundAnnouncementMemory =
         new Dictionary<string, BackgroundThreadAnnouncement.MemoryEntry>(StringComparer.Ordinal);
 
-    private readonly Dictionary<string, (string RunId, ThreadStatus Status)> _backgroundAnnouncementSettlements =
+    private readonly Dictionary<string, (string RunId, ThreadStatus Status, DateTimeOffset? CompletedAt)> _backgroundAnnouncementSettlements =
         new(StringComparer.Ordinal);
+    private DateTimeOffset _latestBackgroundCompletion;
 
     private readonly ConditionalWeakTable<ComposerProviderQuestion, string> _backgroundQuestionIds = new();
 
     internal event Action<MainWindowViewModel, string>? BackgroundAnnouncementRequested;
 
-    private void RecordBackgroundAnnouncementSettlement(string threadId, string runId, TurnExecutionInfo? execution)
+    private void RecordBackgroundAnnouncementSettlement(string threadId, string runId, TurnExecutionInfo? execution,
+        DateTimeOffset completedAt)
     {
         _backgroundAnnouncementSettlements.Remove(threadId);
         if (execution is { Started: true } && execution.ApplicationRunId == runId &&
             _backgroundAnnouncementSettlements.Count < BackgroundThreadAnnouncement.MaximumThreads)
-            _backgroundAnnouncementSettlements[threadId] = (runId, execution.Status);
+        {
+            DateTimeOffset? orderedCompletion = null;
+            if (execution.Status == ThreadStatus.Completed)
+            {
+                // Owned durable settlements are recorded in order in this window.
+                // Preserve that order when the wall clock ties or moves backwards.
+                _latestBackgroundCompletion = completedAt > _latestBackgroundCompletion
+                    ? completedAt : _latestBackgroundCompletion.AddTicks(1);
+                orderedCompletion = _latestBackgroundCompletion;
+            }
+            _backgroundAnnouncementSettlements[threadId] = (runId, execution.Status, orderedCompletion);
+        }
     }
 
     private BackgroundThreadAnnouncement.Snapshot BackgroundAnnouncementSnapshot(ThreadRecord thread,
@@ -61,7 +74,10 @@ public sealed partial class MainWindowViewModel
             }
             : null;
         return new(thread.ThreadId, thread.Title, request, requestId, settled.RunId, result,
-            null, IsSnoozed(thread));
+            null, IsSnoozed(thread))
+        {
+            CompletedAt = result == BackgroundThreadAnnouncement.Outcome.Done ? settled.CompletedAt : null,
+        };
     }
 
     private void PublishBackgroundAnnouncementFrame(IReadOnlyList<BackgroundThreadAnnouncement.Snapshot>? snapshots)

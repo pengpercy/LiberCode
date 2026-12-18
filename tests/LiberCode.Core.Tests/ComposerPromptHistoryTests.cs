@@ -91,6 +91,37 @@ public sealed class ComposerPromptHistoryTests
         Assert.Equal(quotedFence, Assert.Single(ComposerPromptHistory.NewestFirst([Turn("quote", quotedFence)])).Text);
     }
 
+    [Fact] // Frozen composerPromptHistory.test.ts:36
+    public void IgnoresScheduledAndAgentOwnedTurnsWhenRecallingPrompts()
+    {
+        var scheduled = new TurnExecutionInfo(Selection, null, null)
+            { ScheduledPrompt = new ScheduledPromptOrigin("task", "Daily", "project") };
+        var turns = new[]
+        {
+            Turn("m1", "typed"),
+            Turn("m2", "scheduled", scheduled),
+            Turn("scheduled-task-message:task:1:scheduled", "[Triggered by schedule task: Daily]\n\nlegacy scheduled"),
+            Turn("m3", "from agent", new(Selection, null, null, SenderThreadId: "agent")),
+            Turn("m4", "from server", new(Selection, null, null, IsAgentWake: true))
+        };
+        Assert.Equal(new ComposerHistoryEntry("m1", "typed"), Assert.Single(ComposerPromptHistory.NewestFirst(turns)));
+    }
+
+    [Theory]
+    [InlineData("turn:authored", "[Triggered by schedule task: Daily]\n\nliteral example")]
+    [InlineData("scheduled-task-message:task:a:scheduled", "[Triggered by schedule task: Daily]\n\nnot a valid ID")]
+    [InlineData("scheduled-task-message:task:1:unknown", "[Triggered by schedule task: Daily]\n\nnot an admitted status")]
+    [InlineData("scheduled-task-message:task:1:scheduled", "A person can type normal content")]
+    [InlineData("scheduled-task-message:task:1:scheduled", "[Triggered by schedule task: Daily]\none newline")]
+    [InlineData("scheduled-task-message:task:1:scheduled", "[Triggered by schedule task: ]\n\nmissing title")]
+    public void DoesNotFilterAnAuthoredHeaderOrIncompleteLegacyIdentity(string id, string body) =>
+        Assert.Equal(body, Assert.Single(ComposerPromptHistory.NewestFirst([Turn(id, body)])).Text);
+
+    [Fact]
+    public void RecognizesLegacyManualRecordWithCrLfAndOpaqueTaskId() =>
+        Assert.False(ComposerPromptHistory.CanRecall(Turn("scheduled-task-message:task:with:colons:12:manual",
+            "[Triggered by schedule task: Daily]\r\n\r\nlegacy manual")));
+
     private static ChatTurnRecord Turn(string id, string body, TurnExecutionInfo? execution = null) =>
         new(id, body, "assistant output", "Codex", "model", "", "", [], [], Execution: execution);
 }

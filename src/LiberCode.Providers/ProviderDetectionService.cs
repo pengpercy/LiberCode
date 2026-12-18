@@ -164,8 +164,8 @@ public sealed partial class ProviderSetup
                 modelVersion = await ReadCliModelCompatibilityVersionAsync(instance.Driver, launch, ct);
             if (instance.Driver == ProviderDriverKind.OpenCode)
             {
-                openCode = await DetectLocalOpenCodeAsync(launch, ct);
-                return Result(openCode.Health, openCode.Models);
+                openCode = await DetectLocalOpenCodeAsync(launch, ct, cancellationToken);
+                return Result(openCode.Health, openCode.Models) with { Version = openCode.Version };
             }
             var (health, inventory) = instance.Driver switch
             {

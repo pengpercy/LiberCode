@@ -186,6 +186,7 @@ public sealed partial class TerminalCanvas : Control
     private bool _dragAnchorLost;
     private (int Row, int Col)? _selStart;
     private (int Row, int Col)? _selEnd;
+    private string? _completedSelectionText;
 
     public TerminalTab? Session
     {
@@ -206,8 +207,8 @@ public sealed partial class TerminalCanvas : Control
         selectionMenu.Opened += (_, _) =>
         {
             reference.Header = UiText.T("将选中的终端输出引用到草稿");
-            reference.IsEnabled = _boundSession is not null && TryGetOrderedSelection(out _, out _, out _, out _) &&
-                TopLevel.GetTopLevel(this) is Views.MainWindow;
+            reference.IsEnabled = TopLevel.GetTopLevel(this) is Views.MainWindow && _boundSession is { } terminal &&
+                CaptureTerminalSelection(terminal) is { Text.Length: > 0 };
         };
         reference.Click += (_, _) =>
         {
@@ -422,6 +423,13 @@ public sealed partial class TerminalCanvas : Control
         var cursorOn = CursorOn(snap);
         var palette = isDark ? DarkAnsi16 : LightAnsi16;
         var hasSelection = TryGetOrderedSelection(startRow, endRow, out var sr, out var sc, out var er, out var ec);
+        if (hasSelection && _completedSelectionText is { } expected &&
+            !string.Equals(VtScreenBuffer.CaptureTextInSnapshot(snap, sr, sc, er, ec, _scrollOffset).Text,
+                expected, StringComparison.Ordinal))
+        {
+            ClearTerminalSelection();
+            hasSelection = false;
+        }
 
         for (var r = 0; r < snap.Rows; r++)
         {
@@ -635,6 +643,7 @@ public sealed partial class TerminalCanvas : Control
                 _boundSession is { } candidate && CompilerLinkAt(candidate, cell) is { } link
                     ? (candidate, cell, link) : null;
             _selecting = true;
+            _completedSelectionText = null;
             _dragAnchorLost = false;
             _dragStartRow = _dragEndRow = _boundSession?.ScreenBuffer.CaptureDragRow(cell.Row, _scrollOffset);
             _selStart = cell;
@@ -722,6 +731,8 @@ public sealed partial class TerminalCanvas : Control
         if (click is not null || webClick is not null || (_selStart == _selEnd && _clickSpanAnchor is null &&
             ReferenceEquals(_dragStartRow, _dragEndRow)))
             ClearTerminalSelection();
+        else if (_boundSession is { } terminal)
+            _completedSelectionText = CaptureTerminalSelection(terminal)?.Text;
         InvalidateVisual();
     }
 
@@ -797,7 +808,10 @@ public sealed partial class TerminalCanvas : Control
         var translatedCopy = !OperatingSystem.IsMacOS() && mods == (KeyModifiers.Control | KeyModifiers.Shift) &&
             e.PhysicalKey == PhysicalKey.C && e.Key == Key.None && e.KeySymbol is { Length: 1 } symbol &&
             !char.IsAscii(symbol[0]) && char.IsLetter(symbol[0]);
-        if (cmdOrCtrlShift && e.Key == Key.C || translatedCopy)
+        // Exact Ctrl+Insert is the Linux copy chord. Do not consume the
+        // modified Insert input below or accidentally forward empty copy.
+        var insertCopy = OperatingSystem.IsLinux() && e.Key == Key.Insert && mods == KeyModifiers.Control;
+        if (cmdOrCtrlShift && e.Key == Key.C || translatedCopy || insertCopy)
         {
             _ = CopySelectionAsync();
             e.Handled = true;
@@ -854,6 +868,7 @@ public sealed partial class TerminalCanvas : Control
             Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Home => "\x1B[H",
             Key.End => "\x1B[F",
+            Key.Insert when OperatingSystem.IsLinux() && mods == (KeyModifiers.Control | KeyModifiers.Alt) => "\x1B[2;7~",
             Key.Delete => "\x1B[3~",
             Key.PageUp => "\x1B[5~",
             Key.PageDown => "\x1B[6~",
@@ -958,6 +973,7 @@ public sealed partial class TerminalCanvas : Control
         if (_selecting) _dragAnchorLost = true;
         _dragStartRow = _dragEndRow = null;
         _selStart = _selEnd = _clickSpanAnchor = null;
+        _completedSelectionText = null;
     }
 
     private (int LineStart, int LineEnd, string Text)? CaptureTerminalSelection(TerminalTab terminal)
@@ -965,14 +981,18 @@ public sealed partial class TerminalCanvas : Control
         var offset = _scrollOffset;
         var frame = terminal.ScreenBuffer.GetAlignedDragSnapshot(offset, _dragStartRow, _dragEndRow,
             out var first, out var last);
-        return TryGetOrderedSelection(first, last, out var sr, out var sc, out var er, out var ec)
-            ? VtScreenBuffer.CaptureTextInSnapshot(frame, sr, sc, er, ec, offset) : null;
+        if (!TryGetOrderedSelection(first, last, out var sr, out var sc, out var er, out var ec))
+            return null;
+        var selected = VtScreenBuffer.CaptureTextInSnapshot(frame, sr, sc, er, ec, offset);
+        // A PTY write can race the next paint. Never export new content from
+        // the same physical rows on the strength of an older selection.
+        if (_completedSelectionText is not { } expected ||
+            string.Equals(selected.Text, expected, StringComparison.Ordinal))
+            return selected;
+        ClearTerminalSelection();
+        InvalidateVisual();
+        return null;
     }
-
-    private bool TryGetOrderedSelection(out int sr, out int sc, out int er, out int ec) =>
-        TryGetOrderedSelection(_dragStartRow is { } first ? _boundSession?.ScreenBuffer.FindDragRow(first, _scrollOffset) : null,
-            _dragEndRow is { } last ? _boundSession?.ScreenBuffer.FindDragRow(last, _scrollOffset) : null,
-            out sr, out sc, out er, out ec);
 
     private bool TryGetOrderedSelection(int? first, int? last, out int sr, out int sc, out int er, out int ec)
     {

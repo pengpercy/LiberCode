@@ -141,4 +141,42 @@ public sealed class T3ComposerInlineTokensTests
         Assert.Equal("See [WIP and app.ts please",
             ComposerInlineTokens.FileLinksToPlainText("See [WIP and [app.ts](src/app.ts) please"));
     }
+
+    [Theory] // Frozen composerInlineTokens.test.ts:239
+    [InlineData("use $ui-taste $ui-ux-pro-max")]
+    [InlineData("look at @AGENTS.md")]
+    [InlineData("Review [package.json](package.json).")]
+    [InlineData("Check **[a.md](a.md)**")]
+    [InlineData("Check *[a.md](a.md)*")]
+    [InlineData("Check ~~[a.md](a.md)~~")]
+    public void RestoresTrailingSpaceForRecalledChip(string sent)
+    {
+        var restored = ComposerInlineTokens.RestoreTrailingTokenSpace(sent);
+        Assert.Equal(sent + " ", restored);
+        Assert.Equal(restored, ComposerInlineTokens.RestoreTrailingTokenSpace(restored));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("plain prompt.")]
+    [InlineData("keep @AGENTS.md ")]
+    [InlineData("keep @AGENTS.md\t")]
+    [InlineData("money $20")]
+    [InlineData("install @expo/ui")]
+    [InlineData("visit [guide.md](https://example.test/guide.md)")]
+    [InlineData("literal `@AGENTS.md`")]
+    [InlineData("fence:\n```\nlook at @AGENTS.md")]
+    [InlineData("mention @AGENTS.md then plain text")]
+    public void LeavesNonTrailingLiteralAndAlreadyDelimitedTextUnchanged(string sent) =>
+        Assert.Same(sent, ComposerInlineTokens.RestoreTrailingTokenSpace(sent));
+
+    [Fact]
+    public void DoesNotExceedEditorProjectionBudget()
+    {
+        const string token = " @AGENTS.md";
+        var bounded = new string('a', 32_767 - token.Length) + token;
+        var oversized = bounded.Insert(0, "a");
+        Assert.Equal(bounded + " ", ComposerInlineTokens.RestoreTrailingTokenSpace(bounded));
+        Assert.Same(oversized, ComposerInlineTokens.RestoreTrailingTokenSpace(oversized));
+    }
 }

@@ -395,6 +395,11 @@ if (only == "native-live-branch-picker-refresh")
     ChatControlChecks.LiveBranchPickerRefresh();
     return 0;
 }
+if (only == "native-delimited-preview-byte-size")
+{
+    ChatControlChecks.NativeDelimitedPreviewByteSize();
+    return 0;
+}
 if (only == "native-thread-details-shipping")
 {
     ChatControlChecks.ThreadDetailsShipping();
@@ -687,6 +692,11 @@ if (only == "native-cancel-large-plain-paste")
 if (only == "native-terminal-paste-controls")
 {
     ChatControlChecks.NativeTerminalPasteControls();
+    return 0;
+}
+if (only == "native-terminal-insert-copy-routing")
+{
+    ChatControlChecks.NativeTerminalInsertCopyRouting();
     return 0;
 }
 if (only == "native-terminal-physical-copy")
@@ -1360,6 +1370,11 @@ if (only == "native-terminal-selection-scroll-drag")
     ChatControlChecks.TerminalSelectionScrollDrag();
     return 0;
 }
+if (only == "native-terminal-selection-redraw")
+{
+    ChatControlChecks.NativeTerminalSelectionRedraw();
+    return 0;
+}
 if (only == "native-terminal-node-frame")
 {
     ChatControlChecks.TerminalNodeFrame();
@@ -1729,6 +1744,11 @@ if (only == "native-rendered-markdown-select-all")
 if (only == "native-recall-without-context")
 {
     ChatControlChecks.NativeRecallWithoutContext();
+    return 0;
+}
+if (only == "native-composer-history-skips-scheduled")
+{
+    ChatControlChecks.NativeComposerHistorySkipsScheduled();
     return 0;
 }
 if (only == "native-workflow-conflict")
@@ -2331,6 +2351,16 @@ if (only == "native-delegated-request-announcement")
     ChatControlChecks.NativeDelegatedRequestAnnouncement();
     return 0;
 }
+if (only == "native-background-snoozed-attention")
+{
+    ChatControlChecks.NativeBackgroundSnoozedAttention();
+    return 0;
+}
+if (only == "native-background-completion-order")
+{
+    ChatControlChecks.NativeBackgroundThreadAnnouncement(replayOlder: true);
+    return 0;
+}
 if (only == "native-background-thread-announcement")
 {
     ChatControlChecks.NativeBackgroundThreadAnnouncement();
@@ -2639,6 +2669,11 @@ if (only == "native-sidebar-search-retention")
 if (only == "native-sidebar-pointer-press")
 {
     ChatControlChecks.T3NativeSidebarPointerPress();
+    return 0;
+}
+if (only == "native-composer-history-trailing-token")
+{
+    ChatControlChecks.NativeComposerHistoryTrailingToken();
     return 0;
 }
 if (only == "native-typing-history")

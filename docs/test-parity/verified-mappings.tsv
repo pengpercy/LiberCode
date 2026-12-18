@@ -548,9 +548,9 @@ a42c55e22d048d5f	apps/web/src/components/ThreadNotificationCoordinator.badge.bro
 800780b39d0126bf	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	346	gap_confirmed	-	离线完成没有跨重连通知一次的台账。
 b1d4c632a6df58d8	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	393	partial_verified	T3NativeVisitProjection	本窗口会清自己已阅行，不含跨客户端通知撤销。
 02b4a85db8ea556d	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	421	gap_confirmed	-	无 Windows 通知标签替换。
-709ea2f93426386c	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	49	gap_confirmed	-	本机暂缓未读状态不等价通知层压制已完成而仍允许需注意。
+709ea2f93426386c	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	49	verified	BackgroundThreadAnnouncementTests.SnoozedCompletionIsConsumedButFreshApprovalStillAnnounces; native-background-snoozed-attention	The same snoozed completion remains silent on wake; a fresh owned approval still triggers exactly one native accessibility announcement. Linux mounted both themes; no web notification mechanism claim.
 f1d24bc8d3bc7844	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	59	gap_confirmed	-	无网页当次完成通知分类。
-ec83262f72183c9b	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	70	gap_confirmed	-	无网页按更新回合序号区分连续完成通知。
+ec83262f72183c9b	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	70	verified	BackgroundThreadAnnouncementTests.NewerCompletionsAnnounceWithoutReplayingOlderCompletionFrames; native-background-completion-order	Two real local durable completions each announce; replaying the earlier captured completion at the native notification projection does not announce again. Both Linux themes; no actual stale database write or browser transport claim.
 2815525f5de19385	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	84	gap_confirmed	-	无网页需注意一段的去重且不压制后续完成这一机制。
 f9647f7de1f57050	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	115	gap_confirmed	-	无通知层对旧代、归档和停止状态的同一过滤。
 9c3bf3e1c9a5eead	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	130	gap_confirmed	-	原生暂缓过期不等价网页通知替换及恢复宽限。
@@ -735,7 +735,7 @@ f8f837b9588cfe16	apps/web/src/components/chat/composerControlsOwnership.test.ts	
 61bb7e8faeecab79	apps/web/src/components/chat/composerImagePersistence.test.ts	27	partial_verified	native-image-draft-retention	原生切换会话保留未发送图片元数据，删除不复活；不验网页重新读取与 Base64 序列化。
 ae1f63d4241c6b99	apps/web/src/components/chat/composerMentionDrag.test.ts	50	gap_confirmed	-	原生没有独立的提及 MIME 拖放处理器，普通附件处理不是该处理器的放行。
 c33b8e0fca092b8c	apps/web/src/components/chat/composerPromptHistory.test.ts	27	verified	ComposerPromptHistoryTests.RecallsLiteralAuthorTextWithoutDanglingTerminalOrImageMarkers; native-recall-without-context	原生输入框仅在历史召回时移除失效的终端及图片引用、跳过空记录，保留正文缩进和存储原文。
-80094c9fdb8cc729	apps/web/src/components/chat/composerPromptHistory.test.ts	36	partial_verified	ComposerPromptHistoryTests	原生过滤智能体唤醒、其他会话和外部投递，未保存对应的定时任务历史来源。
+80094c9fdb8cc729	apps/web/src/components/chat/composerPromptHistory.test.ts	36	verified	IgnoresScheduledAndAgentOwnedTurnsWhenRecallingPrompts;NativeComposerHistorySkipsScheduled	只召回本人所写：已持久化的定时来源与智能体来源排除；旧格式同时校验记录 ID 和固定头，保留用户自己键入的同样文字。真实上下键与 SQLite 回读验证。
 57855fa0ead13789	apps/web/src/components/chat/composerPromptHistory.test.ts	53	verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向后回溯并维持文字顺序。
 9b8a7bf06ddfce42	apps/web/src/components/chat/composerPromptHistory.test.ts	62	partial_verified	ComposerPromptHistoryTests.WalksBothWaysAcrossUnrenderedTurnsAndReturnsToEmpty	原生从最近一条向前回到空输入；不涉及 T3 结构化引用。
 68b7b043eb9df697	apps/web/src/components/chat/composerPromptHistory.test.ts	72	partial_verified	ComposerTextDraft.cs; ComposerHistory.cs	原生文字编辑后丢弃历史游标，尚无本批界面回归验证。
@@ -1758,11 +1758,11 @@ c17e6214d7a1ddc4	apps/web/src/terminal/ghostty/keyCodes.test.ts	7	gap_confirmed	
 9a496554d35707e1	apps/web/src/terminal/ghostty/keyCodes.test.ts	41	gap_confirmed	-	无 Kitty 基础字符映射和协商。
 c30c9e774b931f61	apps/web/src/terminal/ghostty/surface.test.ts	272	partial_verified	-	源码映射 Ctrl+A 和普通导航，未离线模拟完整表面事件。
 66a80dc176557f05	apps/web/src/terminal/ghostty/surface.test.ts	291	verified	ChatControlChecks.NativeTerminalPhysicalCopy	Linux 原生终端用 Ctrl+Shift 和物理 C 对俄语字母 С 的默认映射复制实际拖选文本，不向终端输入；验证普通 Ctrl+C 及 AltGr、IME 和无选区行为。合成按键及内存剪贴板，非实机键盘验证。
-c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	partial_verified	-	无选区复制保护和原始 Ctrl+C 实现；无 Ctrl+Insert 相同路由。
+c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	verified	NativeTerminalInsertCopyRouting	Linux 已挂载终端真实按键：无选区 Ctrl+Shift+C、Ctrl+Insert 不发输入，Ctrl+C 仍发送 03，Ctrl+Alt+Insert 发送精确 ESC[2;7~。
 7ace228df3188f15	apps/web/src/terminal/ghostty/surface.test.ts	318	partial_verified	-	源码 Mac Cmd+C 受选区保护，未直接触发测试。
 370802611ff46727	apps/web/src/terminal/ghostty/surface.test.ts	326	gap_confirmed	-	无 Kitty 仅报告已拥有按键释放的机制。
 41b2d6534538ae9f	apps/web/src/terminal/ghostty/surface.test.ts	347	verified	native-terminal-focus-reporting	真实 Linux 原生终端在对端启用 DEC 1004 后，每次实际进出焦点各送一次标准通知，关闭后不发。真实惰性 PTY 接收字节，不触发命令。
-ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3NativeTerminalRenderBoundariesTests	原生重绘保留有界内容，不会像 T3 按所选文本变化清除选区。
+ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	verified	NativeTerminalSelectionRedraw	原生已挂载终端双主题实际拖选 * Working |，相同 VT 清行重绘保留复制文本；* Working / 改变所选文本时重绘清除锚点，随后真实复制不覆盖新剪贴板。
 48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	verified	TerminalDragRowTests; native-terminal-selection-scroll-drag	真实原生终端鼠标拖选固定在同一文本行，备用屏幕滚动两行后剪贴板精确保留三条，加滚后锚点被逐出则不复制另一行。
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed	-	原生终端没有点击前的异步路径查证。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed	-	没有识别并重组成软换行链接。
@@ -2566,7 +2566,7 @@ e7163764d9954ce0	packages/provider-opencode/src/server/usage.test.ts	553	gap_con
 0927b8387dc14217	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	20	partial_verified	-	旧版流以共享启动期限限制收到响应头，不等于新版专用时限。
 70436bee221a9bfd	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	92	gap_confirmed	-	无已配置 v2 客户端压缩历史解码。
 3425e9cb031a2f20	packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts	150	gap_confirmed	-	未接入 v2 工作区及 Go/Console 用量；不是目录标签解析。
-6ebe7caabb6d2441	packages/provider-opencode/src/server/versionProbe.test.ts	26	gap_confirmed	-	启动就绪检查没有此版本分类。
+6ebe7caabb6d2441	packages/provider-opencode/src/server/versionProbe.test.ts	26	verified	T3OpenCodeLocalVersionProbeTests.RecordedVersionFamilyMatchesFrozenClassification; T3OpenCodeLocalVersionProbeTests.RecordedOutputReportsVersionFromTheConfiguredLocalProbe	Exact recorded v1/v2 and unknown classifier output; local executable fixture observes version and unchanged ready catalog. No remote probe or session compatibility claim.
 12ce81d1a58b683a	packages/provider-opencode/src/server/versionProbe.test.ts	38	partial_verified	T3ConfiguredOpenCodeVersionRoutingTests	先探测 JSON v2 元数据，避免将 v2 状态误作 v1；未接入 v2 完整模型清单。
 8f79ab6ffec3e4d3	packages/provider-opencode/src/server/versionProbe.test.ts	51	partial_verified	T3ConfiguredOpenCodeVersionRoutingTests	模拟 HTML 元数据后回退 v1 健康探测；原生继续读取自己模型目录。
 0f89549a80c0163a	packages/provider-opencode/src/server/versionProbe.test.ts	64	partial_verified	AcpOpenCodeStartupTests	确认未登录而非推断版本，路径和错误文本不同。
@@ -2742,7 +2742,7 @@ e79a2440c8703268	packages/shared/src/composerInlineTokens.test.ts	148	partial_ve
 04eb522321db4ac8	packages/shared/src/composerInlineTokens.test.ts	190	partial_verified	T3ComposerInlineTokensTests.ReadsNativeSerializedNameWithoutLosingPunctuation	2 个带标点文件名准确，合成 ./ 不污染词法目标；无原生芯片。
 3a2c045a64d45a0d	packages/shared/src/composerInlineTokens.test.ts	200	verified	T3ComposerInlineTokensTests.LeavesOrdinaryIncompleteOrUntrustedSyntaxLiteral	冻结 3 个外链不会变成本机文件令牌；队列投影也保持文字和原渠道。
 7006bce662d31529	packages/shared/src/composerInlineTokens.test.ts	213	verified	T3ComposerInlineTokensTests.ProjectsOnlyFileLinksToTheirLabelAndKeepsAllAuthoredDraftTextOutsideThem; ChatControlChecks.T3NativeComposerInlineTokens	实际队列行只投影确认链接的文件名称，其他链接保持原文；SQLite 原始提交文字不改。
-07b3010a5e2b3a9c	packages/shared/src/composerInlineTokens.test.ts	239	gap_confirmed		原生纯文本编辑器暂无回填尾部空格以恢复行内芯片；不擅改原始提示词。
+07b3010a5e2b3a9c	packages/shared/src/composerInlineTokens.test.ts	239	verified	RestoresTrailingSpaceForRecalledChip;NativeComposerHistoryTrailingToken	冻结六组末尾技能和文件引用在召回编辑时精准补一个空格；原生真实上下方向键召回与退出，不修改原消息或自动发送。
 8625c1dee4030c8a	packages/shared/src/composerPullRequestMatches.test.ts	23	verified	T3ComposerPullRequestMatchesTests.ExactNumberBeatsNewerSubstringAndPreservesRecencyAmongTheRest	冻结 123/1234/1230 验证精确优先和其余按时间，路径接入实际有来源证明的本机建议。
 c38df655d77b1820	packages/shared/src/composerPullRequestMatches.test.ts	61	gap_confirmed		不会用正文或测试构造的另一仓库链接授予访问和提升顺序，无可信跨仓持久链接产品表面。
 80fa48501fb51950	packages/shared/src/composerPullRequestMatches.test.ts	77	partial_verified	T3ComposerPullRequestMatchesTests.PrioritizesLocalLinkedMatchesBeforeAndAfterARefreshedSnapshot	当前已验证同一仓库、同一草稿中明确纳入的链接在缓存刷新前后优先，未移植跨 host GitLab 链接或远程搜。
@@ -7021,7 +7021,7 @@ fd98c27eb016308f	apps/web/src/components/HistorySwipeNavigation.browser.test.tsx
 d5a888e2120e7a7c	apps/web/src/components/HistorySwipeNavigation.test.ts	6	gap_confirmed		Views/MessagesTimeline.axaml.cs:731-737 leaves precise deltas to native input inertia rather than using a sampled momentum-tail detector to gate navigation.
 2e9da39dcbf819f9	apps/web/src/components/issue/IssuesPage.browser.test.tsx	177	gap_confirmed		Views/RightPanelTabs.axaml.cs:164-170 opens Settings Issues; ViewModels/SettingsViewModel.cs:879-881 shows information only, without a URL selection/history-backed issue detail panel.
 1c37d1039d1e5483	apps/web/src/components/media/MediaVideoPlayer.browser.test.tsx	24	gap_confirmed		Core Orchestration SentAttachmentPresentation.cs:6,26-39 (src/LiberCode.Core/Orchestration) classifies video as a generic file; no embedded video element retaining its loaded URL across equivalent revisions.
-77a5c8d9109cd875	apps/web/src/lib/formatBytes.test.ts	13	gap_confirmed		Native InspectorDelimitedPreview.cs:13-19 shares byte units and 1024 thresholds but formats 1536 as 1.5 KB and 1048576 as 1 MB; T3 English display requires 1.50 KB and 1.00 MB.
+77a5c8d9109cd875	apps/web/src/lib/formatBytes.test.ts	13	verified	PreviewByteSizeTests.FrozenByteSizesMatchEnglishLabels; native-delimited-preview-byte-size	Exact 0 B, 1.50 KB, and 1.00 MB output; real CSV preview both Linux themes while preserving read/parse caps. No broader file panel claim.
 8df189f28042059b	apps/web/src/lib/color.test.ts	6	gap_confirmed		Native ProjectIconPicker.cs:93-95 selects predefined swatches and ProjectIconAppearance.cs:66,266 stores a color name from a fixed palette; no arbitrary persisted hex HSV round trip is provided there.
 974e1e13a9e89b7e	apps/web/src/lib/lruCache.test.ts	5	verified	MarkdownCodeCacheTests	原生代码高亮使用访问提升的 LRU；Core 验证按最近访问淘汰，原生界面验证重挂载复用与不同正文重新分词。
 b221765c7ea2523f	apps/web/src/lib/lruCache.test.ts	17	verified	MarkdownCodeCacheTests	原生高亮分词缓存按估算权重限制总预算；Core 验证预算淘汰与超重单项不入缓存。
