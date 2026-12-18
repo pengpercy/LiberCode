@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Projects;
 using LiberCode.Providers;
 
 namespace LiberCode.ViewModels;
@@ -19,6 +20,7 @@ public sealed partial class SettingsViewModel
     internal Func<ProviderDevice, CancellationToken, Task<(IReadOnlyList<ImportedProjectChoice> Projects, string? Error)>>? ProjectImportScan { get; set; }
     internal Func<ProviderDevice, IReadOnlyList<ImportedProjectChoice>, bool, CancellationToken, Task<string>>? ProjectImportApply { get; set; }
     private CancellationTokenSource? _projectImportOperation;
+    private readonly Dictionary<string, bool> _localProjectImportPicks = new(ProjectWorkspace.PathComparer);
     public bool SupportsProjectImport => ProjectImportScan is not null;
 
     [ObservableProperty] private bool _isProjectImportOpen;
@@ -32,6 +34,16 @@ public sealed partial class SettingsViewModel
     internal bool OwnsLocalProjectImportRoute(ProviderDevice device) =>
         device.Host.Length == 0 && IsProjectImportOpen && ReferenceEquals(ProjectImportDevice, device);
 
+    // The checkbox Click route records explicit input only. Binding writes,
+    // scanner defaults and programmatic resets never become user preferences.
+    internal void RememberLocalProjectImportChoice(ImportedProjectChoice row, bool selected)
+    {
+        if (IsProjectImportBusy || ProjectImportDevice is not { } device || !OwnsLocalProjectImportRoute(device) ||
+            !ImportProjectChoices.Any(current => ReferenceEquals(current, row))) return;
+        row.IsSelected = selected;
+        _localProjectImportPicks[row.Location] = selected;
+    }
+
     [RelayCommand]
     private void OpenProjectImport()
     {
@@ -42,6 +54,7 @@ public sealed partial class SettingsViewModel
     partial void OnProjectImportDeviceChanged(ProviderDevice? value)
     {
         _projectImportOperation?.Cancel();
+        _localProjectImportPicks.Clear();
         ImportProjectChoices = [];
         ProjectImportStatus = "";
     }
@@ -50,6 +63,7 @@ public sealed partial class SettingsViewModel
     private void CloseProjectImport()
     {
         _projectImportOperation?.Cancel();
+        _localProjectImportPicks.Clear();
         IsProjectImportOpen = false;
     }
 
@@ -59,10 +73,25 @@ public sealed partial class SettingsViewModel
         if (IsProjectImportBusy || ProjectImportDevice is not { } device || ProjectImportScan is not { } scan) return;
         await RunProjectImportOperationAsync(async token =>
         {
+            var local = device.Host.Length == 0;
             ImportProjectChoices = [];
             var result = await scan(device, token);
             token.ThrowIfCancellationRequested();
-            if (device.Host.Length == 0 && !OwnsLocalProjectImportRoute(device)) return;
+            if (local && !OwnsLocalProjectImportRoute(device)) return;
+            if (local)
+            {
+                foreach (var row in result.Projects)
+                    if (_localProjectImportPicks.TryGetValue(row.Location, out var selected))
+                        row.IsSelected = selected;
+                // A successful rescan, including a genuinely empty result,
+                // retires choices for vanished roots. An error is not absence.
+                if (result.Error is null && _localProjectImportPicks.Count > 0)
+                {
+                    var available = result.Projects.Select(row => row.Location).ToHashSet(ProjectWorkspace.PathComparer);
+                    foreach (var path in _localProjectImportPicks.Keys.Where(path => !available.Contains(path)).ToArray())
+                        _localProjectImportPicks.Remove(path);
+                }
+            }
             ImportProjectChoices = result.Projects;
             ProjectImportStatus = result.Error ?? (ImportProjectChoices.Count == 0
                 ? UiText.T("此设备没有找到可导入的会话。") : "");
@@ -84,7 +113,11 @@ public sealed partial class SettingsViewModel
             var result = await import(device, selected, IncludeProjectSessions, token);
             token.ThrowIfCancellationRequested();
             if (device.Host.Length == 0 && !OwnsLocalProjectImportRoute(device)) return;
-            foreach (var project in selected) project.IsSelected = false;
+            foreach (var project in selected)
+            {
+                project.IsSelected = false;
+                if (device.Host.Length == 0) _localProjectImportPicks.Remove(project.Location);
+            }
             ProjectImportStatus = result;
         }, UiText.T("正在导入项目…"));
     }

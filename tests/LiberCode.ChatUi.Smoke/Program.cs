@@ -2696,6 +2696,11 @@ if (only == "native-claude-bare-command-import")
     ChatControlChecks.NativeClaudeBareCommandImport();
     return 0;
 }
+if (only == "native-project-import-recent-default")
+{
+    ChatControlChecks.NativeProjectImportRecentDefault();
+    return 0;
+}
 if (only == "native-project-import-roots")
 {
     ChatControlChecks.NativeProjectImportRoots();

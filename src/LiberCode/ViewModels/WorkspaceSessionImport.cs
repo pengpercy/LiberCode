@@ -11,6 +11,32 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private readonly string _projectImportDataRoot;
+    internal TimeProvider ProjectImportClock { get; set; } = TimeProvider.System;
+
+    // Only an ordinary .git directory is eligible for a default pick. Other
+    // roots (including worktree pointers) remain visible and manually selectable.
+    private static bool IsOrdinaryImportGitCheckout(string root)
+    {
+        try
+        {
+            var git = Path.Combine(root, ".git");
+            return Ordinary(root, directory: true) && Ordinary(git, directory: true) &&
+                Ordinary(Path.Combine(git, "HEAD"), directory: false) &&
+                Ordinary(Path.Combine(git, "objects"), directory: true) &&
+                Ordinary(Path.Combine(git, "refs"), directory: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+
+        static bool Ordinary(string path, bool directory)
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0 &&
+                attributes.HasFlag(FileAttributes.Directory) == directory;
+        }
+    }
 
     // Filter only the local project picker after the scanner has resolved duplicate session IDs.
     // Compare normalized paths, not prefixes: a workspace below one of these roots is still valid.
@@ -42,6 +68,11 @@ public sealed partial class MainWindowViewModel
         token.ThrowIfCancellationRequested();
         if (local && !Settings.OwnsLocalProjectImportRoute(device)) return ([], null);
         var reserved = local ? ReservedLocalImportRoots() : null;
+        var registered = local ? Projects.Where(project => !project.IsRemote)
+            .Select(project => NormalizeProjectDirectory(project.Location)).OfType<string>()
+            .ToHashSet(ProjectWorkspace.PathComparer) : null;
+        var now = local ? ProjectImportClock.GetUtcNow() : default;
+        var cutoff = local ? now.AddDays(-30) : default;
         // One worker for the bounded scanner results, one directory observation
         // per normalized local group. A local path can itself live on a slow mount.
         var projects = local ? await Task.Run(BuildChoices, token).WaitAsync(token) : BuildChoices();
@@ -60,11 +91,20 @@ public sealed partial class MainWindowViewModel
             .OrderByDescending(group => group.Max(item => item.UpdatedAt))
             .ThenByDescending(group => group.Max(item => item.UpdatedAt) is null ? group.Max(item => item.SourceModifiedAt) : null)
             .ThenBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new ImportedProjectChoice(group.Key, group.OrderByDescending(item => item.UpdatedAt)
-                .ThenByDescending(item => item.UpdatedAt is null ? item.SourceModifiedAt : null)
-                .ThenBy(item => item.Id, StringComparer.Ordinal)
-                .ThenBy(item => item.Provider.InstanceId, StringComparer.Ordinal)
-                .ThenBy(item => item.File, StringComparer.Ordinal).ToArray())).ToArray();
+            .Select(group =>
+            {
+                var sessions = group.OrderByDescending(item => item.UpdatedAt)
+                    .ThenByDescending(item => item.UpdatedAt is null ? item.SourceModifiedAt : null)
+                    .ThenBy(item => item.Id, StringComparer.Ordinal)
+                    .ThenBy(item => item.Provider.InstanceId, StringComparer.Ordinal)
+                    .ThenBy(item => item.File, StringComparer.Ordinal).ToArray();
+                return new ImportedProjectChoice(group.Key, sessions)
+                {
+                    IsSelected = local && sessions.Length >= 3 &&
+                        sessions[0].UpdatedAt is { } latest && latest >= cutoff && latest <= now &&
+                        registered?.Contains(group.Key) == false && IsOrdinaryImportGitCheckout(group.Key)
+                };
+            }).ToArray();
     }
 
     private async Task<string> ImportProjectSessionsAsync(ProviderDevice device, IReadOnlyList<ImportedProjectChoice> selected,
