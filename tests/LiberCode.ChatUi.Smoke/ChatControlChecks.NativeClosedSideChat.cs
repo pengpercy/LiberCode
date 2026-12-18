@@ -16,7 +16,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeClosedSideChat()
+    internal static void NativeClosedSideChat(bool checkShortcutDenial = false)
     {
         // closedViewStore.test.ts:47: local side identities on rehydration, not a browser profile migration.
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -144,14 +144,58 @@ internal static partial class ChatControlChecks
                             "a late reopen cannot flush the editor, consume history, or switch to an older Diff");
                         Click(main, inspector.FindControl<Button>("CancelInspectorTextEdit")!);
                         WaitFor(() => !vm.IsInspectorTextEditing && offer.IsVisible, "user cancel restores the offer");
-                        ReopenFromMenu();
-                        Require(vm.InspectorTabs.Single().Id == "Files" && vm.IsFilesTab &&
-                            vm.ActiveThread?.ThreadId == parent.ThreadId && seed.ReadSetting(key) == stale,
-                            "a concurrent archive denies the first explicit reveal without consuming or opening Diff");
-                        ReopenFromMenu();
-                        Require(vm.IsDiffTab && vm.InspectorTabs.Select(tab => tab.Id).SequenceEqual(["Files", "Diff"]) &&
-                            seed.ReadSetting(key) == other && vm.ComposerText == draft && File.ReadAllBytes(path).SequenceEqual(initial),
-                            "only a second explicit click can open the older Diff after a denied child");
+                        if (checkShortcutDenial)
+                        {
+                            main.Activate();
+                            var composer = main.FindControl<Composer>("ChatComposer")!;
+                            var input = composer.FindControl<TextBox>("MessageInput")!;
+                            var closedSide = vm.SideThread;
+                            bool SideIsNotShown() => !main.GetVisualDescendants().OfType<Grid>()
+                                .Any(grid => grid.Name == "SideChat" && grid.IsEffectivelyVisible);
+                            Require((input.IsFocused || input.Focus()) && main.IsActive &&
+                                closedSide?.ThreadId == side.ThreadId && SideIsNotShown() &&
+                                vm.Threads.Any(row => row.ThreadId == side.ThreadId) &&
+                                !seed.CanRevealLocalSideChat(parent.ThreadId, parent.ProjectId, side.ThreadId),
+                                "the stale child is still locally offered but authoritatively denied");
+                            PressShortcut();
+                            Require(vm.InspectorTabs.Single().Id == "Files" && vm.IsFilesTab &&
+                                ReferenceEquals(vm.SideThread, closedSide) && SideIsNotShown() &&
+                                vm.ActiveThread?.ThreadId == parent.ThreadId && seed.ReadSetting(key) == stale,
+                                "the first physical press denies the stale child without consuming or opening any alternate panel");
+                            Console.WriteLine("W1129 native preflight: actual shortcut refused the exact stale archived child without consuming history.");
+                            PressShortcut();
+                            if (vm.IsFilesTab && seed.ReadSetting(key) == stale)
+                                Console.WriteLine("W1129 native old outcome: second physical shortcut was trapped behind the same denied side.");
+                            Require(vm.IsDiffTab && vm.InspectorTabs.Select(tab => tab.Id).SequenceEqual(["Files", "Diff"]) &&
+                                ReferenceEquals(vm.SideThread, closedSide) && SideIsNotShown() &&
+                                seed.ReadSetting(key) == other && vm.ComposerText == draft &&
+                                File.ReadAllBytes(path).SequenceEqual(initial),
+                                "W1129 red: only a second physical shortcut should recover the older Changes tab after a definitively denied child.");
+                            Console.WriteLine("W1129 native stale side shortcut: first denied, second restored Changes, peer history intact.");
+
+                            void PressShortcut()
+                            {
+                                const RawInputModifiers mods = RawInputModifiers.Control | RawInputModifiers.Shift;
+                                main.KeyPress(Key.T, mods, PhysicalKey.T, "T");
+                                Require(typeof(MainWindow).GetField("_inspectorReopenKey", hidden)?.GetValue(main) is not null,
+                                    "the real window handled the physical reopen downstroke");
+                                main.KeyRelease(Key.T, mods, PhysicalKey.T, "T");
+                                Pump(180);
+                                Require(typeof(MainWindow).GetField("_inspectorReopenKey", hidden)?.GetValue(main) is null,
+                                    "the window releases the held physical key before the next deliberate press");
+                            }
+                        }
+                        else
+                        {
+                            ReopenFromMenu();
+                            Require(vm.InspectorTabs.Single().Id == "Files" && vm.IsFilesTab &&
+                                vm.ActiveThread?.ThreadId == parent.ThreadId && seed.ReadSetting(key) == stale,
+                                "a concurrent archive denies the first explicit reveal without consuming or opening Diff");
+                            ReopenFromMenu();
+                            Require(vm.IsDiffTab && vm.InspectorTabs.Select(tab => tab.Id).SequenceEqual(["Files", "Diff"]) &&
+                                seed.ReadSetting(key) == other && vm.ComposerText == draft && File.ReadAllBytes(path).SequenceEqual(initial),
+                                "only a second explicit click can open the older Diff after a denied child");
+                        }
 
                         void ReopenFromMenu()
                         {

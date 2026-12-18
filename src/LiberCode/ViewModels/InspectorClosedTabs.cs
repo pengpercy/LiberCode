@@ -117,10 +117,19 @@ public sealed partial class MainWindowViewModel
             tab = "Side Thread";
         }
 
-        bool StillAvailable() => StillOwns() && (side is null ||
-            !IsInspectorTextEditing && _viewedAgentId is null &&
-            (SideThread?.ThreadId == panel || string.IsNullOrEmpty(SideReply) && !HasSideApproval && SideLiveTurn is null) &&
-            ReferenceEquals(LocalHistorySide(owner, panel), side) && ConfirmHistorySide(owner, side) == true);
+        bool StillAvailable()
+        {
+            if (!StillOwns()) return false;
+            if (side is null) return true;
+            if (IsInspectorTextEditing || _viewedAgentId is not null ||
+                (SideThread?.ThreadId != panel && (!string.IsNullOrEmpty(SideReply) || HasSideApproval || SideLiveTurn is not null)) ||
+                !ReferenceEquals(LocalHistorySide(owner, panel), side)) return false;
+            var authorized = ConfirmHistorySide(owner, side);
+            if (authorized == false && _deniedSideHistory.Add(panel))
+                OnPropertyChanged(nameof(CanReopenClosedInspectorTab));
+            // A denial retires this offer for the visit, never authorizes a different panel on this press.
+            return authorized == true;
+        }
         if (!await SelectInspectorTabFromUserAsync(tab, stillAvailable: StillAvailable,
                 beforeSelect: side is null ? null : SelectVerifiedSide) ||
             !StillOwns() || ActiveRightPanelTab != tab || !IsRightPanelOpen ||

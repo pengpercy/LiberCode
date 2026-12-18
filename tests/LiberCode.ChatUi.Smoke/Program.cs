@@ -1824,6 +1824,11 @@ if (only == "native-inspector-add-keys")
     ChatControlChecks.NativeInspectorAddKeys();
     return 0;
 }
+if (only == "native-closed-side-shortcut-denial")
+{
+    ChatControlChecks.NativeClosedSideChat(checkShortcutDenial: true);
+    return 0;
+}
 if (only == "native-closed-side-chat")
 {
     ChatControlChecks.NativeClosedSideChat();
