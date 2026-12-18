@@ -694,6 +694,11 @@ if (only == "native-terminal-paste-controls")
     ChatControlChecks.NativeTerminalPasteControls();
     return 0;
 }
+if (only == "native-terminal-insert-copy-routing")
+{
+    ChatControlChecks.NativeTerminalInsertCopyRouting();
+    return 0;
+}
 if (only == "native-terminal-physical-copy")
 {
     ChatControlChecks.NativeTerminalPhysicalCopy();

@@ -808,7 +808,10 @@ public sealed partial class TerminalCanvas : Control
         var translatedCopy = !OperatingSystem.IsMacOS() && mods == (KeyModifiers.Control | KeyModifiers.Shift) &&
             e.PhysicalKey == PhysicalKey.C && e.Key == Key.None && e.KeySymbol is { Length: 1 } symbol &&
             !char.IsAscii(symbol[0]) && char.IsLetter(symbol[0]);
-        if (cmdOrCtrlShift && e.Key == Key.C || translatedCopy)
+        // Exact Ctrl+Insert is the Linux copy chord. Do not consume the
+        // modified Insert input below or accidentally forward empty copy.
+        var insertCopy = OperatingSystem.IsLinux() && e.Key == Key.Insert && mods == KeyModifiers.Control;
+        if (cmdOrCtrlShift && e.Key == Key.C || translatedCopy || insertCopy)
         {
             _ = CopySelectionAsync();
             e.Handled = true;
@@ -865,6 +868,7 @@ public sealed partial class TerminalCanvas : Control
             Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Home => "\x1B[H",
             Key.End => "\x1B[F",
+            Key.Insert when OperatingSystem.IsLinux() && mods == (KeyModifiers.Control | KeyModifiers.Alt) => "\x1B[2;7~",
             Key.Delete => "\x1B[3~",
             Key.PageUp => "\x1B[5~",
             Key.PageDown => "\x1B[6~",

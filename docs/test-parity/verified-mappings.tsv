@@ -1758,7 +1758,7 @@ c17e6214d7a1ddc4	apps/web/src/terminal/ghostty/keyCodes.test.ts	7	gap_confirmed	
 9a496554d35707e1	apps/web/src/terminal/ghostty/keyCodes.test.ts	41	gap_confirmed	-	无 Kitty 基础字符映射和协商。
 c30c9e774b931f61	apps/web/src/terminal/ghostty/surface.test.ts	272	partial_verified	-	源码映射 Ctrl+A 和普通导航，未离线模拟完整表面事件。
 66a80dc176557f05	apps/web/src/terminal/ghostty/surface.test.ts	291	verified	ChatControlChecks.NativeTerminalPhysicalCopy	Linux 原生终端用 Ctrl+Shift 和物理 C 对俄语字母 С 的默认映射复制实际拖选文本，不向终端输入；验证普通 Ctrl+C 及 AltGr、IME 和无选区行为。合成按键及内存剪贴板，非实机键盘验证。
-c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	partial_verified	-	无选区复制保护和原始 Ctrl+C 实现；无 Ctrl+Insert 相同路由。
+c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	verified	NativeTerminalInsertCopyRouting	Linux 已挂载终端真实按键：无选区 Ctrl+Shift+C、Ctrl+Insert 不发输入，Ctrl+C 仍发送 03，Ctrl+Alt+Insert 发送精确 ESC[2;7~。
 7ace228df3188f15	apps/web/src/terminal/ghostty/surface.test.ts	318	partial_verified	-	源码 Mac Cmd+C 受选区保护，未直接触发测试。
 370802611ff46727	apps/web/src/terminal/ghostty/surface.test.ts	326	gap_confirmed	-	无 Kitty 仅报告已拥有按键释放的机制。
 41b2d6534538ae9f	apps/web/src/terminal/ghostty/surface.test.ts	347	verified	native-terminal-focus-reporting	真实 Linux 原生终端在对端启用 DEC 1004 后，每次实际进出焦点各送一次标准通知，关闭后不发。真实惰性 PTY 接收字节，不触发命令。
