@@ -280,6 +280,7 @@ public partial class MainWindow : Window
 
     private void AttachWorkspace(MainWindowViewModel? workspace)
     {
+        var retiredPalette = !ReferenceEquals(_workspace, workspace) ? _commandPalette : null;
         if (_workspace is not null)
         {
             _workspace.SetConversationWindowActive(null);
@@ -311,6 +312,7 @@ public partial class MainWindow : Window
         }
         BackgroundThreadAnnouncementRegion.Clear();
         _workspace = workspace;
+        retiredPalette?.Close();
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
         ApplyTypography(workspace?.Settings);
@@ -391,7 +393,8 @@ public partial class MainWindow : Window
 
     private async void OpenWorkspaceCommandPalette() => await ShowWorkspaceCommandPaletteAsync();
 
-    private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null)
+    private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null,
+        KeyEventArgs? openingShortcut = null)
     {
         if (_workspace is not { } workspace || !IsVisible || workspace.IsOverlayOpen || workspace.IsModelPickerOpen ||
             DeleteConversationOverlay.IsVisible) return;
@@ -407,10 +410,14 @@ public partial class MainWindow : Window
         var palette = startChosenProject is not null
             ? WorkspaceCommandPalette.ForSidebarNewConversation(workspace, startChosenProject)
             : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
+        if (openingShortcut is not null) palette.TrackOpeningShortcut(openingShortcut);
         _commandPalette = palette;
         WorkspacePaletteItem? selected;
         try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
-        finally { _commandPalette = null; }
+        finally
+        {
+            if (ReferenceEquals(_commandPalette, palette)) _commandPalette = null;
+        }
         try
         {
             if (!IsVisible || !ReferenceEquals(_workspace, workspace) || palette.CommittedLocalProject) return;
@@ -1209,7 +1216,7 @@ public partial class MainWindow : Window
                 !IsSidebarShortcutOwnedByTerminal(target) && !IsSidebarShortcutOwnedByTerminal(focus) &&
                 !IsPaletteEditable(target) && !IsPaletteEditable(focus))
             {
-                workspace.OpenCommandPaletteCommand.Execute(null);
+                _ = ShowWorkspaceCommandPaletteAsync(openingShortcut: args);
                 args.Handled = true;
             }
             return;
@@ -1218,7 +1225,7 @@ public partial class MainWindow : Window
             WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
         {
-            workspace.OpenCommandPaletteCommand.Execute(null);
+            _ = ShowWorkspaceCommandPaletteAsync(openingShortcut: args);
             args.Handled = true;
             return;
         }

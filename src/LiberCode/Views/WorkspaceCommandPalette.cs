@@ -46,6 +46,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
     private PalettePicker? _picker;
     private CancellationTokenSource? _messageSearch;
     private string _renderedQuery = "";
+    private (Key Key, PhysicalKey Physical)? _heldOpeningShortcut;
     private IReadOnlyDictionary<string, string> _pullRequestBadges = new Dictionary<string, string>();
     private bool _badgeRefreshQueued;
 
@@ -141,9 +142,17 @@ internal sealed partial class WorkspaceCommandPalette : Window
             Dispatcher.UIThread.Post(() => { if (IsVisible) _query.Focus(); }, DispatcherPriority.Input);
         };
         AddHandler(KeyDownEvent, HandlePaletteKeys, RoutingStrategies.Tunnel);
-        AddHandler(KeyUpEvent, (_, args) => { if (args.Key == Key.P) _fileChordDown = false; },
-            RoutingStrategies.Tunnel, handledEventsToo: true);
-        Deactivated += (_, _) => { _fileChordDown = false; ClearPointerIntent(); };
+        AddHandler(KeyUpEvent, (_, args) =>
+        {
+            if (args.Key == Key.P) _fileChordDown = false;
+            if (IsOpeningKey(args)) _heldOpeningShortcut = null;
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Deactivated += (_, _) =>
+        {
+            _heldOpeningShortcut = null;
+            _fileChordDown = false;
+            ClearPointerIntent();
+        };
         if (_startChosenProject is not null)
         {
             _picker = new(SwitchConversation: false);
@@ -564,9 +573,24 @@ internal sealed partial class WorkspaceCommandPalette : Window
     private bool Composing => _query.GetVisualDescendants().OfType<TextPresenter>()
         .Any(presenter => presenter.PreeditText is { Length: > 0 });
 
+    // An opening key-down is delivered to the owner; the same held key
+    // may repeat in the newly activated modal. It is not a second command.
+    internal void TrackOpeningShortcut(KeyEventArgs e) =>
+        _heldOpeningShortcut = (e.Key, e.PhysicalKey);
+
+    private bool IsOpeningKey(KeyEventArgs e) => _heldOpeningShortcut is { } held &&
+        (held.Physical != PhysicalKey.None && e.PhysicalKey != PhysicalKey.None
+            ? held.Physical == e.PhysicalKey
+            : held.Key == e.Key);
+
     private void HandlePaletteKeys(object? sender, KeyEventArgs e)
     {
         if (e.Key is Key.ImeProcessed or Key.DeadCharProcessed || Composing) return;
+        if (IsOpeningKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.P && e.KeyModifiers == _primary &&
             (_query.IsKeyboardFocusWithin || _items.IsKeyboardFocusWithin) &&
             _intent != PaletteIntent.AddProject &&

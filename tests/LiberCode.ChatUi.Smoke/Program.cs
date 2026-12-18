@@ -190,6 +190,11 @@ if (only == "native-composer-send-remap-settings")
     ChatControlChecks.NativeComposerSendRemapSettings();
     return 0;
 }
+if (only == "native-palette-held-shortcut")
+{
+    ChatControlChecks.NativePaletteHeldShortcut();
+    return 0;
+}
 if (only == "native-palette-editable-focus")
 {
     ChatControlChecks.NativePaletteEditableFocus();
