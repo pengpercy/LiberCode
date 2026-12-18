@@ -276,6 +276,7 @@ public partial class Composer : UserControl
             StartVoiceHold(workspace);
             return;
         }
+        if (ReferenceEquals(sender, MessageInput) && TryPasteAsText(workspace, args)) return;
 
         if (!workspace.IsComposerMenuOpen && args.Key == Key.Back &&
             (args.KeyModifiers == KeyModifiers.None && TryExitCodeFence() ||

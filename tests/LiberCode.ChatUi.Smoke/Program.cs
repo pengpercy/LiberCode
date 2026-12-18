@@ -1991,6 +1991,11 @@ if (only == "native-attachment-oversize-path-denials")
     ChatControlChecks.NativeOversizedAttachmentLocalPath("symlink");
     return 0;
 }
+if (only == "native-composer-pdf-paste")
+{
+    ChatControlChecks.NativeComposerPdfPaste();
+    return 0;
+}
 if (only == "native-attachment-combined-quota")
 {
     ChatControlChecks.NativeAttachmentQuota();
@@ -3268,6 +3273,7 @@ if (only is null or "composer")
     ChatControlChecks.T3NativeComposerFooterLayout();
     ChatControlChecks.ComposerSend();
 }
+if (only is null) ChatControlChecks.NativeComposerPdfPaste();
 if (only is null or "composer") ChatControlChecks.ComposerAttachmentImport();
 if (only is null or "provider") ChatControlChecks.ProviderPanels();
 if (only is null or "find") ChatControlChecks.FindFeedback();
