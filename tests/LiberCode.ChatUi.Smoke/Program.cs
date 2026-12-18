@@ -2701,6 +2701,11 @@ if (only == "native-claude-typed-history-import")
     ChatControlChecks.NativeClaudeTypedHistoryImport();
     return 0;
 }
+if (only == "native-claude-long-history-import")
+{
+    ChatControlChecks.NativeClaudeLongHistoryImport();
+    return 0;
+}
 if (only == "native-claude-bare-command-import")
 {
     ChatControlChecks.NativeClaudeBareCommandImport();

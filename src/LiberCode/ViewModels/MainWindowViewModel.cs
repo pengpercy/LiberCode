@@ -59,8 +59,14 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConversationTitle), nameof(IsActiveThreadRunning), nameof(CanSteer), nameof(IsPlanMode),
         nameof(IsProjectDraftOpen), nameof(IsActiveThreadSettling), nameof(ActiveTurnStopLabel),
-        nameof(PermissionPreviewLabel), nameof(PermissionDescription))]
+        nameof(PermissionPreviewLabel), nameof(PermissionDescription), nameof(ImportedHistoryOmissionLabel))]
     private ThreadRecord? _activeThread;
+
+    public string? ImportedHistoryOmissionLabel =>
+        ActiveThread is { ImportedConversation: not null, ImportedOmittedMessageCount: > 0 } thread
+            ? string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                UiText.T("初次导入时省略了 {0} 条消息"), thread.ImportedOmittedMessageCount)
+            : null;
 
     [ObservableProperty]
     private bool _isSidebarOpen = true;

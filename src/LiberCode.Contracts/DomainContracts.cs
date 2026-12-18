@@ -320,6 +320,8 @@ public sealed record ThreadRecord(
 {
     public DateTimeOffset? LastActivityAt { get; init; }
     public ImportedProviderConversation? ImportedConversation { get; init; }
+    // Initial import snapshot only; later exact appends do not recount it.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int ImportedOmittedMessageCount { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? LocalSideChatParentId { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsBorrowedWorktree { get; init; }
 }

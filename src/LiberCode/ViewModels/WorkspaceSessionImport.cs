@@ -266,6 +266,7 @@ public sealed partial class MainWindowViewModel
             false, false, [provider.Driver], turns)
         {
             LastActivityAt = candidate.UpdatedAt,
+            ImportedOmittedMessageCount = history.OmittedMessageCount,
             ImportedConversation = new(provider.InstanceId, candidate.Id, candidate.Folder,
                 provider.Configuration?.RemoteHost ?? "", provider.Configuration?.HomePath ?? "", turns[^1].TurnId)
         };

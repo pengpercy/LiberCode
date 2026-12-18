@@ -12,7 +12,10 @@ public sealed record NativeSessionCandidate(ProviderInstanceInfo Provider, strin
     string Title, DateTimeOffset? UpdatedAt, DateTimeOffset? SourceModifiedAt = null);
 
 public sealed record NativeSessionMessage(string Role, string Content, DateTimeOffset? CreatedAt);
-public sealed record NativeSessionHistory(NativeSessionCandidate Candidate, string Model, IReadOnlyList<NativeSessionMessage> Messages);
+public sealed record NativeSessionHistory(NativeSessionCandidate Candidate, string Model, IReadOnlyList<NativeSessionMessage> Messages)
+{
+    public int OmittedMessageCount { get; init; }
+}
 
 public sealed partial class ProviderSetup
 {
@@ -435,7 +438,19 @@ public sealed partial class ProviderSetup
         title = title.Split('\n', 2)[0].Trim();
         if (title.Length > 120) title = title[..120];
 
-        return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, messages.TakeLast(200).ToArray());
+        const int maximumMessages = 200;
+        var retained = messages.TakeLast(maximumMessages).ToArray();
+        if (localClaude && firstUser is not null && messages.Length > maximumMessages &&
+            !retained.Any(message => ReferenceEquals(message, firstUser)))
+        {
+            // Preserve the actual request anchoring the transcript, not a synthetic
+            // prompt. Keep the latest 199 visible records and the same hard cap.
+            retained[0] = firstUser;
+        }
+        return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, retained)
+        {
+            OmittedMessageCount = localClaude ? messages.Length - retained.Length : 0
+        };
     }
 
     [GeneratedRegex(@"\A<command-name>(/[A-Za-z][A-Za-z0-9:_-]{0,127})</command-name>\s*<command-message>[^<]*</command-message>\s*<command-args>([^<]*)</command-args>\s*\z", RegexOptions.NonBacktracking)]

@@ -225,7 +225,7 @@ af7be16c22c57df3	apps/server/src/project/AgentSessionScanner.test.ts	1492	gap_co
 b705ad4844798ae7	apps/server/src/project/AgentSessionScanner.test.ts	1606	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	原生键含提供方，无 inode/time receipt。
 322f1fdea342a2d0	apps/server/src/project/AgentSessionScanner.test.ts	1636	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	保留短历史文字/真实模型，未做超大工具历史回放。
 f28365c88160ad80	apps/server/src/project/AgentSessionScanner.test.ts	1717	gap_confirmed		不使用上游 libuv Git config 路由。
-e73e48ef5c352702	apps/server/src/project/AgentSessionScanner.test.ts	1757	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	末尾条数限制，无首提示置顶与遗漏计数。
+e73e48ef5c352702	apps/server/src/project/AgentSessionScanner.test.ts	1757	verified	native-claude-long-history-import; T3ClaudeSessionScannerTests	本机 Claude 初次导入最多保留 200 条，包括首条真实用户消息；200/201 两种经实际导入重开验证，界面显示初次省略数，不回写或重算后续追加。
 caff60f11ddf640b	apps/server/src/project/AgentSessionScanner.test.ts	1799	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	两条原生读取路径仅去掉明确的 Claude scratch 自动提醒。
 aa64001b29475fbb	apps/server/src/project/AgentSessionScanner.test.ts	1839	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	从提示取标题，保留原文，不以项目包装取名。
 500b109d7f6b7d73	apps/server/src/project/AgentSessionScanner.test.ts	1870	verified	native-claude-typed-history-import	冻结本机会话保留标题、模型及五条有序消息，规范化 /review 与 !npm test 文本并跳过用例中的生成记录；实际导入后重开 SQLite 验证，无命令执行。

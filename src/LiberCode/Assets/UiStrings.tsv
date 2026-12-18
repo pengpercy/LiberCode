@@ -2524,3 +2524,4 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 已将文件评审备注添加到草稿。	Added the file review comment to the draft.
 {0} 处文件搜索匹配	{0} matches
 原始搜索输出	Raw search output
+初次导入时省略了 {0} 条消息	Initial import omitted {0} messages.
