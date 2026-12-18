@@ -1,5 +1,63 @@
 # Changelog
 
+## 0.1.55
+
+### 中文
+
+#### 检查器、DOCX 预览、文件树与变更审查
+
+- 原生 DOCX 预览支持按可见态安全渲染内嵌 PNG 图片；当文档暂时不可用时标记状态而不丢弃上次有效渲染结果。
+- 本地只读源文件发生安全追加写入后自动刷新可见源码预览。
+- 支持通过键盘快捷键按顺序重新打开已关闭的本地检查器标签页；侧聊重开快捷键自动跳过已明确拒绝的侧聊。
+- 「文件」树刷新期间保持已加载目录的上限预算，不重置超预算目录。
+- 重新展示「变更」视图后恢复未保存的本地差异块（hunk）备注；选中提交的差异审查严格限定在所选文件范围内。
+
+#### 项目搜索、文件名搜索与消息搜索
+
+- 防止单个高密度匹配文件独占项目内容搜索结果；字面项目内容搜索新增前导扩展名过滤，并准确匹配输入的 Unicode 大写字符。
+- 有界非 UTF-8 遗留编码源码搜索保留原始字节偏移量。
+- 支持使用键盘导航挂起中的文件名搜索结果；已保存消息搜索支持识别驼峰命名（camelCase）词首边界。
+
+#### Git、Pull Request、工作树与终端
+
+- 在已验证仓库范围内解析 Pull Request 编号；展开所属缺失 PR 评论时不抢占当前焦点。
+- Git 索引被锁定时给出清晰提示且不暴露本地路径；内置终端成对引号路径识别不扩大文件访问边界。
+- 未批准工作树发送保持可取消；定时任务保留工作树引用并解析默认值；移除单个本地检出前预览影响范围；工作区关闭时撤销托管目录创建。
+
+#### 会话、侧栏、审批、休眠与快捷键
+
+- 支持选择所属助手消息段落添加引用评论；侧栏新建会话按钮支持选择目标项目。
+- 新增可选快捷键从输入框直接打开用量（Usage）面板。
+- 通过无障碍通道播报后台会话活动，并对不同的委派子代理审批请求去重播报一次；支持休眠仍处于挂起状态的本地输入请求。
+
+### English
+
+#### Inspector, DOCX preview, Files tree, and Changes review
+
+- Render bounded embedded PNGs in native DOCX previews with visibility-scoped bitmap ownership, and mark unavailable DOCX previews without discarding the last good render.
+- Refresh visible read-only source previews automatically after safe local appends.
+- Reopen closed local inspector tabs from the keyboard in order, and skip definitively denied side chats on the reopen shortcut.
+- Preserve the loaded folder limit during Files tree refreshes.
+- Restore unsaved local hunk notes after revealing Changes, and keep selected-commit review scoped to the selected file.
+
+#### Project search, file-name search, and message search
+
+- Keep dense files from monopolizing project content search, support leading extension filters in literal project searches, and match typed Unicode capitals accurately.
+- Search bounded legacy non-UTF-8 source bytes without losing raw offsets.
+- Navigate pending file-name search results via keyboard, and recognize camelCase word starts in saved message search.
+
+#### Git, pull requests, worktrees, and terminal
+
+- Resolve pull request numbers within the verified repository, and reveal owned missing PR comments without stealing focus.
+- Explain locked Git index errors without exposing local paths, and pair terminal path quotes without widening file access.
+- Keep unapproved worktree sends cancellable, preserve scheduled worktree refs and resolve their defaults, preview single checkout removal scope, and revoke managed folder creation when the workspace closes.
+
+#### Conversations, sidebar, approvals, snooze, and shortcuts
+
+- Choose an owned assistant passage for a citation comment, and pick the target project from the sidebar new-conversation button.
+- Added an opt-in shortcut to open Usage from the composer.
+- Announce background conversation activity accessibly and announce distinct delegated-child approval requests once; allow snoozing an exact still-pending local input request.
+
 ## 0.1.54
 
 ### 中文
