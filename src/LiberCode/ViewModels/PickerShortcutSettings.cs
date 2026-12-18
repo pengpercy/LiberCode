@@ -64,7 +64,9 @@ public sealed partial class SettingsViewModel
                 .Select(binding => ("keybindings:" + binding.Command, binding.Default))
                 .Prepend((PaletteBindingKey, DefaultPaletteBinding))
                 .Prepend((DrawerShortcutKey, "false"))
-                .Prepend((ThreadPanelShortcutKey, "false")));
+                .Prepend((ThreadPanelShortcutKey, "false"))
+                .Prepend((ThreadNextKey, "off"))
+                .Prepend((ThreadPreviousKey, "off")));
         }
         catch (DbException)
         {
@@ -78,6 +80,7 @@ public sealed partial class SettingsViewModel
         {
             BindLocalShortcutSwitches(store.ReadSetting, store.WriteSetting);
             ReloadPickerShortcuts();
+            BindThreadNavigationShortcuts(store.ReadSetting, store.WriteSetting);
             SetPaletteBinding(DefaultPaletteBinding);
             PickerShortcutsChanged?.Invoke();
         }

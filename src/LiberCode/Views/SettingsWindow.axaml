@@ -362,6 +362,36 @@
                                     </Border>
                                     <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
                                             DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                            x:DataType="vm:SettingsViewModel" IsVisible="{Binding CanRecordThreadNavigationShortcuts}">
+                                        <StackPanel Spacing="10">
+                                            <StackPanel Spacing="4" DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ThreadNextShortcutRow}" x:DataType="vm:SettingRowViewModel">
+                                                <TextBlock Text="{local:UiString '下一个会话'}" FontWeight="SemiBold" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Value}" VerticalAlignment="Center" />
+                                                    <Button Name="RecordThreadNextShortcut" Classes="ghost" Content="{local:UiString '录制'}"
+                                                            Click="BeginPaletteShortcutRecording" LostFocus="PickerShortcutRecorderLostFocus" />
+                                                    <Button Name="ResetThreadNextShortcut" Classes="ghost" Content="{local:UiString '恢复默认'}"
+                                                            Click="ResetThreadNavigationShortcutClick" />
+                                                </StackPanel>
+                                                <TextBlock Classes="muted" Text="{Binding Help}" TextWrapping="Wrap"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                            </StackPanel>
+                                            <StackPanel Spacing="4" DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ThreadPreviousShortcutRow}" x:DataType="vm:SettingRowViewModel">
+                                                <TextBlock Text="{local:UiString '上一个会话'}" FontWeight="SemiBold" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Value}" VerticalAlignment="Center" />
+                                                    <Button Name="RecordThreadPreviousShortcut" Classes="ghost" Content="{local:UiString '录制'}"
+                                                            Click="BeginPaletteShortcutRecording" LostFocus="PickerShortcutRecorderLostFocus" />
+                                                    <Button Name="ResetThreadPreviousShortcut" Classes="ghost" Content="{local:UiString '恢复默认'}"
+                                                            Click="ResetThreadNavigationShortcutClick" />
+                                                </StackPanel>
+                                                <TextBlock Classes="muted" Text="{Binding Help}" TextWrapping="Wrap"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
+                                            DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
                                             x:DataType="vm:SettingsViewModel" IsVisible="{Binding CanConfigureUsageOpenShortcut}">
                                         <StackPanel Spacing="5">
                                             <TextBlock Text="{local:UiString '在输入框打开用量'}" FontWeight="SemiBold" />

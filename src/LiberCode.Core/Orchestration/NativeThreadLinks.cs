@@ -122,6 +122,77 @@ public static class NativeThreadLinks
         return $"[{label}](<{href}>)";
     }
 
+    /// <summary>Find an already displayed local thread link without resolving IDs or inspecting clipboard data.</summary>
+    public static bool ContainsDraftLocalReference(string markdown, string threadId)
+    {
+        if (!ValidId(threadId) || markdown.Length > ComposerSubmissionValidator.ProviderTurnLimit) return false;
+        var route = V2 + "local/" + threadId;
+        if (!markdown.Contains(route, StringComparison.Ordinal)) return false;
+
+        var masked = TranscriptMarkdown.MaskMarkdownFrontmatter(markdown);
+        var lines = masked.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var literal = LiteralLines(lines);
+        var probes = 0;
+        for (var first = 0; first < lines.Length;)
+        {
+            if (literal[first] || string.IsNullOrWhiteSpace(lines[first]))
+            {
+                first++;
+                continue;
+            }
+            var after = first + 1;
+            if (!StartsDistinctBlock(lines, first))
+                while (after < lines.Length && !literal[after] && !string.IsNullOrWhiteSpace(lines[after]) &&
+                    !StartsDistinctBlock(lines, after)) after++;
+            var paragraph = after - first == 1 ? lines[first] : string.Join("\n", lines, first, after - first);
+            first = after;
+            if (!paragraph.Contains(route, StringComparison.Ordinal)) continue;
+            for (var i = 0; i < paragraph.Length;)
+            {
+                if (paragraph[i] == '`' && (i == 0 || paragraph[i - 1] != '`'))
+                {
+                    // Never spend an unbounded UI turn on repeated malformed markers.
+                    if (++probes > 256) return false;
+                    if (TranscriptMarkdown.TryReadInlineCode(paragraph, i, out _, out var codeEnd))
+                    {
+                        i = codeEnd;
+                        continue;
+                    }
+                }
+                if (paragraph[i] == '[')
+                {
+                    if (++probes > 256) return false;
+                    if (TranscriptMarkdown.TryReadInlineLink(paragraph, i, out var linked))
+                    {
+                        if (linked.Destination == route &&
+                            (i == 0 || paragraph[i - 1] != '!' || IsEscaped(paragraph, i - 1)) &&
+                            paragraph.AsSpan(i, linked.End - i).SequenceEqual(FormatLabel(route, WebUtility.HtmlDecode(linked.Label))))
+                            return true;
+                        i = linked.End;
+                        continue;
+                    }
+                }
+                if (paragraph[i] == '<' && TryReadAutolink(paragraph, i, out var native, out var end))
+                {
+                    if (native is { Environment: "local" } && native.ThreadId == threadId) return true;
+                    i = end;
+                }
+                else i++;
+            }
+        }
+        return false;
+    }
+
+    private static bool StartsDistinctBlock(string[] lines, int index)
+    {
+        var line = lines[index];
+        var trimmed = line.Trim();
+        return TranscriptMarkdown.HeadingLevel(trimmed) > 0 || TranscriptMarkdown.ListMarker(line) is not null ||
+            TranscriptMarkdown.IsTableStart(lines, index) ||
+            trimmed.Length >= 3 && trimmed[0] is '-' or '*' or '_' &&
+                trimmed.Count(c => c == trimmed[0]) >= 3 && trimmed.All(c => c == trimmed[0] || c is ' ' or '\t');
+    }
+
     public static bool TryReadAutolink(string text, int start, out NativeThreadLink? link, out int end)
     {
         link = null;

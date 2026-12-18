@@ -576,6 +576,12 @@ public partial class SettingsWindow : Window
         if (sender is Button { DataContext: SettingRowViewModel row }) _settings?.ApplyComposerShortcut(row, "");
     }
 
+    private void ResetThreadNavigationShortcutClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: SettingRowViewModel row })
+            _settings?.ApplyThreadNavigationShortcut(row, "off");
+    }
+
     private void BeginShortcutRecording(Button button)
     {
         if (ReferenceEquals(button, _recordingPickerShortcut))
@@ -616,6 +622,14 @@ public partial class SettingsWindow : Window
             {
                 CancelPickerShortcutRecording();
                 settings.ApplyComposerShortcut(row, composerChord);
+            }
+        }
+        else if (_settings is { } navigation && navigation.OwnsThreadNavigationShortcutRow(row))
+        {
+            if (SettingsViewModel.ReadThreadNavigationShortcut(args) is { } navigationChord)
+            {
+                CancelPickerShortcutRecording();
+                navigation.ApplyThreadNavigationShortcut(row, navigationChord);
             }
         }
         else if (SettingsViewModel.ReadRecordedPickerShortcut(args) is { } chord)

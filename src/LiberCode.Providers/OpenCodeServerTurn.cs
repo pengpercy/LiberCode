@@ -22,19 +22,26 @@ internal static class OpenCodeServerTurn
         var kind = status is "completed" or "error" ? ProviderStreamEventKind.ToolCallCompleted : ProviderStreamEventKind.ToolCallStarted;
         // T3's glob output is a listing: a filename containing :line:
         // must not accidentally become a match. Only native grep opts in.
-        var searchOutput = status == "completed" && string.Equals(tool, "grep", StringComparison.OrdinalIgnoreCase)
-            ? GrepOutput.FormatForTimeline(state.Text("output"), state.Field("input").Text("path") ?? state.Field("input").Text("filePath"))
-            : null;
+        var input = state.Field("input");
+        var activityId = part.Text("id");
+        var grep = status == "completed" && string.Equals(tool, "grep", StringComparison.OrdinalIgnoreCase);
+        var rawSearch = grep ? state.Text("output") : null;
+        var searchRoot = grep ? input.Text("path") ?? input.Text("filePath") : null;
+        var searchOutput = grep ? GrepOutput.FormatForTimeline(rawSearch, searchRoot) : null;
+        var searchDisplay = grep && activityId is { Length: > 0 and <= 512 } &&
+            !string.IsNullOrWhiteSpace(activityId) && !activityId.Any(char.IsControl)
+            ? GrepOutput.ProjectDisplay(rawSearch, searchRoot, input.Text("pattern"), searchOutput) : null;
         // Only a terminal shell tool owns this numeric metadata. Do not
         // infer a command outcome from text, partial running frames, or other tools.
         var shell = tool is "shell" or "bash" or "powershell";
         var exit = shell && kind == ProviderStreamEventKind.ToolCallCompleted ? state.Field("metadata").Field("exit") : default;
         int? exitCode = exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : null;
         return new(kind, state.Text("title") ?? tool ?? "OpenCode tool", tool, Detail: searchOutput,
-            ActivityId: part.Text("id"), Activity: shell ? ActivityKind.Command : null,
+            ActivityId: activityId, Activity: shell ? ActivityKind.Command : null,
             ToolFailed: status == "error" || exitCode is not null and not 0)
         {
-            CommandExitCode = exitCode
+            CommandExitCode = exitCode,
+            SearchDisplay = searchDisplay,
         };
     }
 

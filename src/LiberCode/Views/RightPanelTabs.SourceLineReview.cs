@@ -32,6 +32,15 @@ public partial class RightPanelTabs
         }
     }
 
+    private async void AttachSourcePatchReviewClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button button || _workspace is not { } workspace ||
+            TopLevel.GetTopLevel(this) is not Window owner) return;
+        bool Mounted() => ReferenceEquals(_workspace, workspace) && ReferenceEquals(DataContext, workspace) &&
+            button.IsEffectivelyVisible && CurrentSourceViewport() is not null && TopLevel.GetTopLevel(button) == owner;
+        if (Mounted()) await workspace.AttachSourcePatchReviewAsync(Mounted);
+    }
+
     private void SourceLineReviewGutterLoaded(object? sender, RoutedEventArgs args)
     {
         if (sender is not Button { DataContext: InspectorFileLine row } button) return;

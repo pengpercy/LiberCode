@@ -77,13 +77,29 @@ public sealed partial class MainWindowViewModel
                 .Select(row => new SidebarNavigationTarget(row.Thread.ThreadId, null))).ToArray();
     }
 
-    internal Task<bool> NavigateSidebarTargetAsync(SidebarNavigationTarget target, bool fromKeyboard = false) =>
+    internal SidebarNavigationTarget[] VisibleOrderableThreadNavigation()
+    {
+        // Keep presentation order, but never trust the ThreadRecord in a
+        // retained sidebar projection for current workspace eligibility.
+        var visible = VisibleRecentThreads.Select(row => (row.Thread.ThreadId, row.Thread.ProjectId)).ToHashSet();
+        var current = Threads.GroupBy(thread => thread.ThreadId, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1 &&
+                group.First() is { LocalSideChatParentId: null, ImportedConversation: null } thread &&
+                visible.Contains((thread.ThreadId, thread.ProjectId)) && IsOrderableInCurrentShelf(thread) &&
+                IsAvailableLocalThread(thread) && !IsSnoozed(thread))
+            .Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        return VisibleSidebarNavigation().Where(target => target.ThreadId is { } id && current.Contains(id)).ToArray();
+    }
+
+    internal Task<bool> NavigateSidebarTargetAsync(SidebarNavigationTarget target, bool fromKeyboard = false,
+        Func<bool>? stillAvailable = null) =>
         SelectWorkspaceDestinationAfterDraftAsync(
             () => target.Draft is { } draft
                 ? ActiveThread is null && DraftProject?.Id == draft.Project.Id
                 : ActiveThread?.ThreadId == target.ThreadId,
             () =>
             {
+                if (stillAvailable is not null && !stillAvailable()) return false;
                 if (target.Draft is { } draft)
                 {
                     RefreshSidebarProjectDraftRows();

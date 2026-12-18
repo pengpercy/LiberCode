@@ -88,9 +88,9 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task OpenConversationStartAsync() => OpenConversationStartForAsync(PreferredNewThreadProject());
 
-    internal Task<bool> OpenConversationStartForAsync(ProjectOption? project, bool remember = true)
+    internal Task<bool> OpenConversationStartForAsync(ProjectOption? project, bool remember = true, Func<bool>? stillAllowed = null)
     {
-        if (_creatingThread || IsRecordingVoice || ComposerImportInProgress() || IsSavingCurrentComposerQueue)
+        if (stillAllowed?.Invoke() == false || _creatingThread || IsRecordingVoice || ComposerImportInProgress() || IsSavingCurrentComposerQueue)
             return Task.FromResult(false);
         if (project is { IsRemote: true })
         {
@@ -102,7 +102,7 @@ public sealed partial class MainWindowViewModel
             () => ActiveThread is null && ReferenceEquals(DraftProject, project),
             () =>
             {
-                if (_creatingThread || _hostLifetime.IsCancellationRequested || IsRecordingVoice ||
+                if (stillAllowed?.Invoke() == false || _creatingThread || _hostLifetime.IsCancellationRequested || IsRecordingVoice ||
                     ComposerImportInProgress() || IsSavingCurrentComposerQueue) return false;
                 try
                 {

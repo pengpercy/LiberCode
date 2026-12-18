@@ -190,6 +190,11 @@ if (only == "native-composer-send-remap-settings")
     ChatControlChecks.NativeComposerSendRemapSettings();
     return 0;
 }
+if (only == "native-palette-held-shortcut")
+{
+    ChatControlChecks.NativePaletteHeldShortcut();
+    return 0;
+}
 if (only == "native-palette-editable-focus")
 {
     ChatControlChecks.NativePaletteEditableFocus();
@@ -566,6 +571,11 @@ if (only == "native-file-tree-drag-selection")
 if (only == "native-composer-text-drop")
 {
     ChatControlChecks.NativeComposerTextDrop();
+    return 0;
+}
+if (only == "native-thread-context-drop-dedup")
+{
+    ChatControlChecks.NativeThreadContextDrop(checkFreshDedup: true);
     return 0;
 }
 if (only == "native-thread-context-drop")
@@ -1028,6 +1038,11 @@ if (only == "native-visible-file-legacy-ranges")
 if (only == "native-visible-file-literal-options")
 {
     ChatControlChecks.NativeVisibleFileLiteralOptions();
+    return 0;
+}
+if (only == "native-files-browse-loaded-siblings")
+{
+    ChatControlChecks.NativeFilesBrowseLoadedSiblings();
     return 0;
 }
 if (only == "native-files-reveal-source")
@@ -1600,6 +1615,11 @@ if (only == "native-new-thread-execution-environment-default")
     ChatControlChecks.NativeNewThreadExecutionEnvironmentDefault();
     return 0;
 }
+if (only == "native-palette-mode-replacement")
+{
+    ChatControlChecks.NativePaletteModeReplacement();
+    return 0;
+}
 if (only == "native-sidebar-new-conversation-project-choice")
 {
     ChatControlChecks.NativeSidebarNewConversationProjectChoice();
@@ -1742,6 +1762,36 @@ if (only == "native-diff-order")
     ChatControlChecks.T3NativeDiffOrder();
     ChatControlChecks.T3NativeImageDraftRetention();
     ChatControlChecks.T3WorkspaceEntryLabelFilter();
+    return 0;
+}
+if (only == "native-acp-duplicate-single-choice")
+{
+    ChatControlChecks.NativeAcpDuplicateSingleChoice();
+    return 0;
+}
+if (only == "native-acp-duplicate-choice-labels")
+{
+    ChatControlChecks.NativeAcpDuplicateChoiceLabels();
+    return 0;
+}
+if (only == "native-acp-optional-text")
+{
+    ChatControlChecks.NativeAcpOptionalText();
+    return 0;
+}
+if (only == "native-acp-optional-choices")
+{
+    ChatControlChecks.NativeAcpOptionalChoices();
+    return 0;
+}
+if (only == "native-acp-array-minimum")
+{
+    ChatControlChecks.NativeAcpArrayMinimum();
+    return 0;
+}
+if (only == "native-acp-numeric-fields")
+{
+    ChatControlChecks.NativeAcpNumericFields();
     return 0;
 }
 if (only == "native-question-answer-recovery")
@@ -1929,6 +1979,11 @@ if (only == "native-typography")
     ChatControlChecks.NativeTypography();
     return 0;
 }
+if (only == "native-thread-navigation-shortcuts")
+{
+    ChatControlChecks.NativeThreadNavigationShortcuts();
+    return 0;
+}
 if (only == "native-composer-usage-shortcut")
 {
     ChatControlChecks.NativeComposerUsageShortcut();
@@ -1984,6 +2039,11 @@ if (only == "native-attachment-oversize-path-denials")
     ChatControlChecks.NativeOversizedAttachmentLocalPath("launcher");
     ChatControlChecks.NativeOversizedAttachmentLocalPath("server");
     ChatControlChecks.NativeOversizedAttachmentLocalPath("symlink");
+    return 0;
+}
+if (only == "native-composer-pdf-paste")
+{
+    ChatControlChecks.NativeComposerPdfPaste();
     return 0;
 }
 if (only == "native-attachment-combined-quota")
@@ -2191,6 +2251,11 @@ if (only == "composer-page-boundary")
     ChatControlChecks.ComposerPageBoundary();
     return 0;
 }
+if (only == "native-citation-response-focus")
+{
+    ChatControlChecks.NativeCitationResponseFocus();
+    return 0;
+}
 if (only == "native-timeline-follow-rearm")
 {
     ChatControlChecks.T3NativeTimelineFollowRearm();
@@ -2219,6 +2284,11 @@ if (only == "native-turn-detail-caption")
 if (only == "native-composer-action-visibility")
 {
     ChatControlChecks.T3NativeComposerActionVisibility();
+    return 0;
+}
+if (only == "native-grep-display-highlights")
+{
+    ChatControlChecks.NativeGrepDisplayHighlights();
     return 0;
 }
 if (only == "native-file-match-display")
@@ -2661,6 +2731,36 @@ if (only == "native-distinct-session-homes")
     ChatControlChecks.NativeDistinctSessionHomes();
     return 0;
 }
+if (only == "native-project-import-t3-worktree-sandbox")
+{
+    ChatControlChecks.NativeProjectImportT3WorktreeSandbox();
+    return 0;
+}
+if (only == "native-project-import-missing-cwd")
+{
+    ChatControlChecks.NativeProjectImportMissingCwd();
+    return 0;
+}
+if (only == "native-claude-typed-history-import")
+{
+    ChatControlChecks.NativeClaudeTypedHistoryImport();
+    return 0;
+}
+if (only == "native-claude-long-history-import")
+{
+    ChatControlChecks.NativeClaudeLongHistoryImport();
+    return 0;
+}
+if (only == "native-claude-bare-command-import")
+{
+    ChatControlChecks.NativeClaudeBareCommandImport();
+    return 0;
+}
+if (only == "native-project-import-recent-default")
+{
+    ChatControlChecks.NativeProjectImportRecentDefault();
+    return 0;
+}
 if (only == "native-project-import-roots")
 {
     ChatControlChecks.NativeProjectImportRoots();
@@ -2749,6 +2849,11 @@ if (only == "native-terminal-history-attachment")
 if (only == "native-panel-terminal-focus-on-close")
 {
     ChatControlChecks.T3PanelTerminalFocusOnClose();
+    return 0;
+}
+if (only == "native-pr-owned-issue-reference")
+{
+    ChatControlChecks.NativePullRequestOwnedIssueReference();
     return 0;
 }
 if (only == "native-pr-prose-code")
@@ -2931,6 +3036,12 @@ if (only == "native-diff-review-draft-reference")
     ChatControlChecks.NativeDiffReviewDraftReference();
     return 0;
 }
+if (only == "native-source-patch-review")
+{
+    ChatControlChecks.NativeSourcePatchReview();
+    return 0;
+}
+
 if (only == "native-sent-review")
 {
     ChatControlChecks.NativeSentReview();
@@ -3252,6 +3363,7 @@ if (only is null or "composer")
     ChatControlChecks.T3NativeComposerFooterLayout();
     ChatControlChecks.ComposerSend();
 }
+if (only is null) ChatControlChecks.NativeComposerPdfPaste();
 if (only is null or "composer") ChatControlChecks.ComposerAttachmentImport();
 if (only is null or "provider") ChatControlChecks.ProviderPanels();
 if (only is null or "find") ChatControlChecks.FindFeedback();

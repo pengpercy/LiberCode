@@ -11,12 +11,61 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private readonly string _projectImportDataRoot;
+    internal TimeProvider ProjectImportClock { get; set; } = TimeProvider.System;
+
+    // Only an ordinary .git directory is eligible for a default pick. Other
+    // roots (including worktree pointers) remain visible and manually selectable.
+    private static bool IsOrdinaryImportGitCheckout(string root)
+    {
+        try
+        {
+            var git = Path.Combine(root, ".git");
+            return Ordinary(root, directory: true) && Ordinary(git, directory: true) &&
+                Ordinary(Path.Combine(git, "HEAD"), directory: false) &&
+                Ordinary(Path.Combine(git, "objects"), directory: true) &&
+                Ordinary(Path.Combine(git, "refs"), directory: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+
+        static bool Ordinary(string path, bool directory)
+        {
+            var attributes = File.GetAttributes(path);
+            return (attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) == 0 &&
+                attributes.HasFlag(FileAttributes.Directory) == directory;
+        }
+    }
 
     // Filter only the local project picker after the scanner has resolved duplicate session IDs.
     // Compare normalized paths, not prefixes: a workspace below one of these roots is still valid.
     private HashSet<string> ReservedLocalImportRoots() =>
         new[] { ProjectBrowserHome, Path.GetTempPath(), _projectImportDataRoot }
             .Select(path => NormalizeProjectDirectory(path)).OfType<string>().ToHashSet(ProjectWorkspace.PathComparer);
+
+    // Other desktop tools can leave source transcripts in their temporary
+    // checkout sandboxes. Do not turn a conventional T3 sandbox into a project.
+    // This is a component check only, never an alias/realpath lookup or a
+    // restriction on explicitly adding a project by folder.
+    private static bool IsT3ImportWorktreeSandbox(string canonicalPath)
+    {
+        var parentIsT3 = false;
+        var comparer = ProjectWorkspace.PathComparer;
+        foreach (var component in canonicalPath.Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (parentIsT3 && comparer.Equals(component, "worktrees")) return true;
+            parentIsT3 = comparer.Equals(component, ".t3");
+        }
+        return false;
+    }
+
+    private static bool IsExistingLocalImportDirectory(string path) =>
+        Path.IsPathFullyQualified(path) && NormalizeProjectDirectory(path) is { } canonical &&
+        ProjectWorkspace.PathComparer.Equals(path, canonical) && !IsT3ImportWorktreeSandbox(canonical) &&
+        Directory.Exists(canonical);
 
     private async Task<(IReadOnlyList<ImportedProjectChoice> Projects, string? Error)> ScanProjectSessionsAsync(
         ProviderDevice device, CancellationToken cancellation)
@@ -35,20 +84,46 @@ public sealed partial class MainWindowViewModel
             }
         }, token)));
         var local = device.Host.Length == 0;
+        token.ThrowIfCancellationRequested();
+        if (local && !Settings.OwnsLocalProjectImportRoute(device)) return ([], null);
         var reserved = local ? ReservedLocalImportRoots() : null;
-        var projects = results.SelectMany(item => item.Sessions)
+        var registered = local ? Projects.Where(project => !project.IsRemote)
+            .Select(project => NormalizeProjectDirectory(project.Location)).OfType<string>()
+            .ToHashSet(ProjectWorkspace.PathComparer) : null;
+        var now = local ? ProjectImportClock.GetUtcNow() : default;
+        var cutoff = local ? now.AddDays(-30) : default;
+        // One worker for the bounded scanner results, one directory observation
+        // per normalized local group. A local path can itself live on a slow mount.
+        var projects = local ? await Task.Run(BuildChoices, token).WaitAsync(token) : BuildChoices();
+        token.ThrowIfCancellationRequested();
+        if (local && !Settings.OwnsLocalProjectImportRoute(device)) return ([], null);
+        var errors = results.Select(result => result.Error).OfType<string>().ToArray();
+        return (projects, errors.Length == 0 ? null : string.Join("\n", errors));
+
+        ImportedProjectChoice[] BuildChoices() => results.SelectMany(item => item.Sessions)
             .GroupBy(item => ImportProjectPath(item.Folder, local), local ? ProjectWorkspace.PathComparer : StringComparer.Ordinal)
-            .Where(group => reserved?.Contains(group.Key) != true)
+            .Where(group =>
+            {
+                token.ThrowIfCancellationRequested();
+                return reserved?.Contains(group.Key) != true && (!local || IsExistingLocalImportDirectory(group.Key));
+            })
             .OrderByDescending(group => group.Max(item => item.UpdatedAt))
             .ThenByDescending(group => group.Max(item => item.UpdatedAt) is null ? group.Max(item => item.SourceModifiedAt) : null)
             .ThenBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => new ImportedProjectChoice(group.Key, group.OrderByDescending(item => item.UpdatedAt)
-                .ThenByDescending(item => item.UpdatedAt is null ? item.SourceModifiedAt : null)
-                .ThenBy(item => item.Id, StringComparer.Ordinal)
-                .ThenBy(item => item.Provider.InstanceId, StringComparer.Ordinal)
-                .ThenBy(item => item.File, StringComparer.Ordinal).ToArray())).ToArray();
-        var errors = results.Select(result => result.Error).OfType<string>().ToArray();
-        return (projects, errors.Length == 0 ? null : string.Join("\n", errors));
+            .Select(group =>
+            {
+                var sessions = group.OrderByDescending(item => item.UpdatedAt)
+                    .ThenByDescending(item => item.UpdatedAt is null ? item.SourceModifiedAt : null)
+                    .ThenBy(item => item.Id, StringComparer.Ordinal)
+                    .ThenBy(item => item.Provider.InstanceId, StringComparer.Ordinal)
+                    .ThenBy(item => item.File, StringComparer.Ordinal).ToArray();
+                return new ImportedProjectChoice(group.Key, sessions)
+                {
+                    IsSelected = local && sessions.Length >= 3 &&
+                        sessions[0].UpdatedAt is { } latest && latest >= cutoff && latest <= now &&
+                        registered?.Contains(group.Key) == false && IsOrdinaryImportGitCheckout(group.Key)
+                };
+            }).ToArray();
     }
 
     private async Task<string> ImportProjectSessionsAsync(ProviderDevice device, IReadOnlyList<ImportedProjectChoice> selected,
@@ -67,6 +142,7 @@ public sealed partial class MainWindowViewModel
         {
             token.ThrowIfCancellationRequested();
             var location = candidate.Location;
+            if (local && (!OwnsLocalChoice(candidate) || IsT3ImportWorktreeSandbox(location))) continue;
             if (reserved?.Contains(ImportProjectPath(location, local)) == true) continue;
             var project = Projects.FirstOrDefault(item => (item.Configuration.RemoteHost ?? "") == device.Host &&
                 item.Location.Length > 0 && comparer.Equals(ImportProjectPath(item.Location, local), location));
@@ -109,6 +185,9 @@ public sealed partial class MainWindowViewModel
                 }
 
             token.ThrowIfCancellationRequested();
+            if (local && (!OwnsLocalChoice(candidate) ||
+                !await Task.Run(() => IsExistingLocalImportDirectory(location), token).WaitAsync(token))) continue;
+            token.ThrowIfCancellationRequested();
             if (project is not null && (!Projects.Contains(project) || project.IsArchived ||
                     (project.Configuration.RemoteHost ?? "") != device.Host ||
                     !comparer.Equals(ImportProjectPath(project.Location, local), location)))
@@ -118,6 +197,9 @@ public sealed partial class MainWindowViewModel
                     comparer.Equals(ImportProjectPath(item.Location, local), location)))
                 continue;
             var candidates = threads.Where(thread => !appendExisting.Contains(thread.ThreadId) || CanRefreshImport(thread.ThreadId)).ToArray();
+            // Directory existence was just observed, not pinned. Recheck the
+            // exact picker ownership after that possibly slow filesystem call.
+            if (local && !OwnsLocalChoice(candidate)) continue;
             var result = store.ImportProjectHistoryChanges(id, location, configuration, candidates, appendExisting);
             newThreads += result.Inserted;
             if (project is null)
@@ -141,6 +223,10 @@ public sealed partial class MainWindowViewModel
         }
 
         return string.Format(UiText.T("已导入 {0} 个项目、{1} 个会话。读取失败 {2} 个。"), newProjects, newThreads, failures);
+
+        bool OwnsLocalChoice(ImportedProjectChoice candidate) =>
+            !IsOrchestrationClosing && Settings.OwnsLocalProjectImportRoute(device) &&
+            Settings.ImportProjectChoices.Any(choice => ReferenceEquals(choice, candidate) && choice.IsSelected);
     }
 
     private ThreadRecord BuildImportedThread(NativeSessionHistory history, string id, string projectId, string projectName, string device)
@@ -180,6 +266,7 @@ public sealed partial class MainWindowViewModel
             false, false, [provider.Driver], turns)
         {
             LastActivityAt = candidate.UpdatedAt,
+            ImportedOmittedMessageCount = history.OmittedMessageCount,
             ImportedConversation = new(provider.InstanceId, candidate.Id, candidate.Folder,
                 provider.Configuration?.RemoteHost ?? "", provider.Configuration?.HomePath ?? "", turns[^1].TurnId)
         };

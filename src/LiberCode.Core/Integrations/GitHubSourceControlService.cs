@@ -48,6 +48,9 @@ public sealed record PullRequestDetail(
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<PullRequestBodyReview>? BodyReviewFindings { get; init; }
     public string? HeadRepository { get; init; }
+    // Only the validated repository route of the live GitHub observation may mint targets.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Uri? IssueReferenceRepository { get; internal init; }
     internal bool HasObservedOpenState { get; init; }
 }
 public sealed record IssueSummary(int Number, string Title, string State, string Url);
@@ -129,7 +132,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         if (error is not null)
             return ([], error, error is GitHubTimeout or GitHubNetworkUnavailable ? repo : null);
         var repoDisplay = repo is not null && repo.Contains('/') ? string.Join('/', repo.Split('/').TakeLast(2)) : "";
-        var rows = ParsePullRequestDetailsJson(stdout, repoDisplay);
+        var rows = ParseObservedPullRequestDetailsJson(stdout, repoDisplay, repo);
         if (before is { } scope && string.Equals(repo, scope.Repository, StringComparison.OrdinalIgnoreCase) &&
             await ObserveLocalPullRequestScopeAsync(workingDirectory, ct) is { } after &&
             _machine.SamePath(scope.Checkout, after.Checkout) && string.Equals(scope.Repository, after.Repository, StringComparison.OrdinalIgnoreCase))
@@ -235,7 +238,29 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
         return findings.Count == 0 ? null : findings;
     }
 
-    internal static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo)
+    private static Uri? ResolveIssueReferenceRepository(string? route, string repository, int number, string advertisedUrl)
+    {
+        if (route is not { Length: > 0 and <= 512 } || number <= 0 || advertisedUrl.Length > 1024 ||
+            !IsRepositoryName(repository)) return null;
+        var separator = route.IndexOf('/');
+        if (separator <= 0 || !route.AsSpan(separator + 1).Equals(repository, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var host = route[..separator];
+        if (Uri.CheckHostName(host) != UriHostNameType.Dns || host.EndsWith('.') ||
+            host.Any(ch => !(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-'))) return null;
+        // Compare the original spelling: escapes, dot segments, userinfo,
+        // ports and trailing data must not normalize into this repository.
+        var baseUrl = $"https://{host}/{repository}";
+        var advertised = baseUrl + "/pull/" + number.ToString(CultureInfo.InvariantCulture);
+        return string.Equals(advertised, advertisedUrl, StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(baseUrl + "/", UriKind.Absolute, out var home) ? home : null;
+    }
+
+    internal static IReadOnlyList<PullRequestDetail> ParsePullRequestDetailsJson(string json, string fallbackRepo) =>
+        ParseObservedPullRequestDetailsJson(json, fallbackRepo, verifiedGitHubRepository: null);
+
+    private static IReadOnlyList<PullRequestDetail> ParseObservedPullRequestDetailsJson(string json, string fallbackRepo,
+        string? verifiedGitHubRepository)
     {
         if (string.IsNullOrWhiteSpace(json)) return [];
         try
@@ -328,6 +353,7 @@ public sealed class GitHubSourceControlService(ProjectMachine? machine = null)
                 items.Add(new PullRequestDetail(number, title, state, url, repo, head, @base, author,
                     additions, deletions, changedFiles, body, updatedAt, reviewers, labels, checks, comments)
                 {
+                    IssueReferenceRepository = ResolveIssueReferenceRepository(verifiedGitHubRepository, repo, number, url),
                     HasObservedOpenState = string.Equals(Value(pr, "state"), "OPEN", StringComparison.OrdinalIgnoreCase),
                     ObservedDraft = string.Equals(Value(pr, "state"), "OPEN", StringComparison.OrdinalIgnoreCase)
                         ? Property(pr, "isDraft").ValueKind switch

@@ -770,7 +770,7 @@ public sealed partial class MainWindowViewModel
         {
             // The folder chooser is also the start page's Add project action.
             // A failed guarded move keeps both drafts and the originating page.
-            if (!await OpenConversationStartForAsync(project) && isCurrent())
+            if (!await OpenConversationStartForAsync(project, stillAllowed: isCurrent) && isCurrent())
                 return AttachmentFeedback.Length > 0 ? AttachmentFeedback : UiText.T("无法打开本地工作区，原草稿已保留。");
             return null;
         }

@@ -29,7 +29,7 @@
                         <ScrollViewer MaxHeight="224" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding ImportProjectChoices}">
                                 <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ImportedProjectChoice">
-                                    <CheckBox IsChecked="{Binding IsSelected}" HorizontalAlignment="Stretch" Margin="0,2">
+                                    <CheckBox IsChecked="{Binding IsSelected}" HorizontalAlignment="Stretch" Margin="0,2" Click="ProjectImportChoiceClicked">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                             <StackPanel Spacing="2">
                                                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />

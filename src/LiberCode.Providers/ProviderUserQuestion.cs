@@ -4,7 +4,10 @@ using static LiberCode.Providers.ProviderWire;
 
 namespace LiberCode.Providers;
 
-public sealed record ProviderUserQuestionOption(string Label, string Description);
+public sealed record ProviderUserQuestionOption(string Label, string Description)
+{
+    internal string? SelectionId { get; init; }
+}
 public sealed record ProviderUserQuestionItem(string Id, string Header, string Question, bool AllowsOther,
     IReadOnlyList<ProviderUserQuestionOption> Options, bool Multiple = false, bool Required = true);
 
@@ -129,12 +132,29 @@ public sealed class ProviderUserQuestion
             {
                 var question = field.Question;
                 if (!answers.TryGetValue(question.Id, out var values) || values.Count > 16 ||
-                    values.Any(value => string.IsNullOrWhiteSpace(value) || value.Length > MaximumAnswer ||
-                        value.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))) return false;
+                    values.Any(value => !IsWellFormedOpenCodeAnswer(value))) return false;
                 var files = _attachments.Where(file => file.QuestionId == question.Id).ToArray();
                 if (files.Length > 0 && (!field.CanAttach || files.Any(file => !SnapshotAvailable(file)))) return false;
+                if (field.Numeric != OpenCodeAcpForms.NumericKind.None)
+                {
+                    if (values.Count > 1) return false;
+                    var value = values.FirstOrDefault();
+                    if (string.IsNullOrWhiteSpace(value))
+                    {
+                        if (question.Required) return false;
+                        continue;
+                    }
+                    if (!OpenCodeAcpForms.TryReadNumber(value, field.Numeric, out var number)) return false;
+                    writer.WritePropertyName(question.Id);
+                    writer.WriteRawValue(number);
+                    continue;
+                }
+                if (values.Any(string.IsNullOrWhiteSpace)) return false;
                 if (question.Multiple)
                 {
+                    // An unanswered optional field with a positive minimum is absent.
+                    // An explicit empty selection under minItems:0 stays a JSON array.
+                    if (values.Count == 0 && !question.Required && field.Minimum > 0) continue;
                     if (values.Count < field.Minimum || values.Count > field.Maximum ||
                         values.Distinct(StringComparer.Ordinal).Count() != values.Count ||
                         values.Any(value => !field.Values.ContainsKey(value))) return false;
@@ -148,6 +168,9 @@ public sealed class ProviderUserQuestion
                     if (values.Count == 0 && files.Length == 0)
                     {
                         if (question.Required) return false;
+                        // The ACP text schema permits a normalized empty answer.
+                        if (question.AllowsOther && field.Values.Count == 0 && field.Minimum == 0)
+                            writer.WriteString(question.Id, string.Empty);
                         continue;
                     }
                     var text = values.FirstOrDefault() ?? "";
@@ -155,6 +178,12 @@ public sealed class ProviderUserQuestion
                     {
                         if (!field.Values.TryGetValue(text, out var known)) return false;
                         text = known;
+                    }
+                    if (field.Boolean)
+                    {
+                        if (text is not ("true" or "false")) return false;
+                        writer.WriteBoolean(question.Id, text == "true");
+                        continue;
                     }
                     if (files.Length > 0)
                     {
@@ -173,13 +202,29 @@ public sealed class ProviderUserQuestion
         return true;
     }
 
+    internal bool IsValidCustomAnswer(string questionId, string value)
+    {
+        var field = _elicitation?.FirstOrDefault(item => item.Question.Id == questionId);
+        return field is null || field.Numeric == OpenCodeAcpForms.NumericKind.None ||
+            IsWellFormedOpenCodeAnswer(value) && OpenCodeAcpForms.TryReadNumber(value, field.Numeric, out _);
+    }
+
+    internal bool IsValidSelectionCount(string questionId, int count)
+    {
+        var field = _elicitation?.FirstOrDefault(item => item.Question.Id == questionId && item.Question.Multiple);
+        return field is null || count >= field.Minimum && count <= field.Maximum;
+    }
+
+    private static bool IsWellFormedOpenCodeAnswer(string? value) => value is not null &&
+        value.Length <= MaximumAnswer && !value.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
+
     public bool CanAttachTo(string questionId) => _attachmentStore is not null &&
         (_elicitation is null ? Questions.Any(question => question.Id == questionId) :
             _elicitation.Any(field => field.Question.Id == questionId && field.CanAttach));
 
     public bool MaySkip(ProviderUserQuestionItem question) => !question.Required &&
         (_elicitation is null ? question.Multiple :
-            _elicitation.Any(field => field.Question.Id == question.Id && (!question.Multiple || field.Minimum == 0)));
+            _elicitation.Any(field => field.Question.Id == question.Id));
 
     public bool SupportsAttachments => _attachmentStore is not null;
 

@@ -32,13 +32,38 @@ public partial class Composer
         if (DataContext is not MainWindowViewModel workspace || args is not PastingFromClipboardEventArgs { Clipboard: { } clipboard } ||
             workspace.BeginComposerImport() is not { } import) return;
         args.Handled = true;
+        await PasteFromComposerClipboardAsync(workspace, import, clipboard, asText: false);
+    }
+
+    private bool TryPasteAsText(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        var isV = args.KeySymbol is [var letter] && char.IsAsciiLetter(letter)
+            ? letter is 'v' or 'V'
+            : args.Key is >= Key.A and <= Key.Z ? args.Key == Key.V : args.PhysicalKey == PhysicalKey.V;
+        if (args.Handled || !isV || !MessageInput.IsFocused || !MessageInput.IsEffectivelyVisible ||
+            MessageInput.IsReadOnly || !MessageInput.IsEffectivelyEnabled || workspace.HasConfiguredProjectShortcut(args) ||
+            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard ||
+            Avalonia.Application.Current?.PlatformSettings?.HotkeyConfiguration.Paste.Any(gesture =>
+                gesture.Key == Key.V && (gesture.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta) &&
+                args.KeyModifiers == (gesture.KeyModifiers | KeyModifiers.Shift)) != true)
+            return false;
+        if (workspace.BeginComposerImport() is not { } import) return false;
+        args.Handled = true;
+        _ = PasteFromComposerClipboardAsync(workspace, import, clipboard, asText: true);
+        return true;
+    }
+
+    private async Task PasteFromComposerClipboardAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
+        Avalonia.Input.Platform.IClipboard clipboard, bool asText)
+    {
         var visit = _draftUndoScopeRevision;
         var revision = _structuredEditRevision;
         var pathEdit = CaptureAttachmentPathEdit(workspace, import);
+        var selection = (MessageInput.SelectionStart, MessageInput.SelectionEnd);
         try
         {
             using var data = await clipboard.TryGetDataAsync();
-            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision, pathEdit);
+            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision, pathEdit, asText, selection);
         }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
@@ -46,19 +71,55 @@ public partial class Composer
     }
 
     private async Task PasteDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
-        IAsyncDataTransfer data, long visit, long revision, AttachmentPathEdit? pathEdit)
+        IAsyncDataTransfer data, long visit, long revision, AttachmentPathEdit? pathEdit, bool asText,
+        (int Start, int End) selection)
     {
-        var files = await data.TryGetFilesAsync();
-        if (files?.OfType<IStorageFile>().Any() == true)
+        string? text = null;
+        var readText = false;
+        var files = (await data.TryGetFilesAsync())?.ToArray();
+        var handedOff = false;
+        try
         {
-            await AttachFilesAsync(workspace, import, files, pathEdit);
-            return;
+            // Native storage items expose no browser File.type. Scope the
+            // feature to a sole local .pdf without an advertised bitmap.
+            var pdf = files is [IStorageFile single] && !data.Formats.Contains(DataFormat.Bitmap) &&
+                single.TryGetLocalPath() is { Length: > 0 } &&
+                string.Equals(Path.GetExtension(single.Name), ".pdf", StringComparison.OrdinalIgnoreCase) ? single : null;
+            if (asText && pdf is null) return;
+            if (pdf is not null)
+            {
+                text = await data.TryGetTextAsync();
+                readText = true;
+                // The new gesture was not a file-import shortcut. In
+                // particular, do not import even a PDF when text is absent.
+                if (asText && string.IsNullOrEmpty(text)) return;
+            }
+            if (!asText && files?.OfType<IStorageFile>().Any() == true)
+            {
+                var attach = true;
+                if (pdf is not null && text is { Length: > 0 })
+                {
+                    var names = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
+                        .Where(line => line.Length != 0).ToArray();
+                    attach = names.Length > 0 && names.All(name => string.Equals(name, pdf.Name, StringComparison.Ordinal));
+                }
+                import.Token.ThrowIfCancellationRequested();
+                if (attach)
+                {
+                    handedOff = true;
+                    await AttachFilesAsync(workspace, import, files, pathEdit);
+                    return;
+                }
+            }
         }
-        if (files is not null)
-            foreach (var item in files) item.Dispose();
+        finally
+        {
+            if (!handedOff && files is not null)
+                foreach (var item in files) item.Dispose();
+        }
         import.Token.ThrowIfCancellationRequested();
-        var text = await data.TryGetTextAsync();
-        using var image = await data.TryGetBitmapAsync();
+        if (!readText) text = await data.TryGetTextAsync();
+        using var image = readText ? null : await data.TryGetBitmapAsync();
         import.Token.ThrowIfCancellationRequested();
         if (image is not null && (string.IsNullOrWhiteSpace(text) ||
             Uri.TryCreate(text.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"))
@@ -69,10 +130,11 @@ public partial class Composer
             // ordinary whitespace. Clipboard metadata is bound to the exact
             // literal source; it never follows a rewritten byte range.
             var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-            var context = normalized == text ? await ReadClipboardContextAsync(data, text) : null;
+            var context = !asText && normalized == text ? await ReadClipboardContextAsync(data, text) : null;
             import.Token.ThrowIfCancellationRequested();
             if (DataContext != workspace || import.Context != workspace.ComposerContextId || !MessageInput.IsFocused ||
-                visit != _draftUndoScopeRevision || revision != _structuredEditRevision) return;
+                visit != _draftUndoScopeRevision || revision != _structuredEditRevision || MessageInput.IsReadOnly ||
+                asText && selection != (MessageInput.SelectionStart, MessageInput.SelectionEnd)) return;
             var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
             MessageInput.SelectedText = normalized;
             if (context is not null && MessageInput.Text is { } updated && start <= updated.Length &&

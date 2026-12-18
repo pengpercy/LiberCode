@@ -56,6 +56,27 @@ internal static partial class ChatControlChecks
                 Require(timeline.IsEffectivelyVisible && input.Text == "Thread-only text" &&
                     Center(card, window).Y > window.Bounds.Height * .7, "the ordinary conversation starts with a docked composer");
                 Click(window, newButton, 350);
+                // Two eligible local projects now open the owned sidebar picker.
+                // Exercise that genuine route before testing the centered draft.
+                Window? chooser = null;
+                WaitFor(() => (chooser = window.OwnedWindows.SingleOrDefault(child =>
+                    child.IsVisible && child.GetVisualDescendants().OfType<TextBox>()
+                        .Any(query => query.Name == "PaletteSearchBox"))) is not null,
+                    "sidebar opens the project chooser for two eligible projects");
+                var search = chooser!.GetVisualDescendants().OfType<TextBox>()
+                    .Single(query => query.Name == "PaletteSearchBox");
+                var projects = chooser.GetVisualDescendants().OfType<ListBox>()
+                    .Single(list => list.Name == "PaletteResults");
+                WaitFor(() => search.IsFocused, "the actual project chooser owns keyboard focus");
+                chooser.KeyTextInput("LiberCode");
+                WaitFor(() => search.Text == "LiberCode" && projects.ItemCount == 1 &&
+                    projects.SelectedItem is { } row && Equals(row.GetType().GetProperty("Label")?.GetValue(row), "LiberCode"),
+                    "typing the original project leaves exactly its selectable row");
+                chooser.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                if (chooser.IsVisible)
+                    chooser.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                WaitFor(() => !chooser.IsVisible && vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId &&
+                    input.IsFocused, "selecting the real project mounts its centered native draft");
                 Require(vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && !vm.IsOverlayOpen &&
                     !timeline.IsEffectivelyVisible && input.IsFocused && input.Text is null or "",
                     "the sidebar opens a centered unsent project page instead of the legacy creation overlay");

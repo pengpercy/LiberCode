@@ -181,9 +181,11 @@
                           AutomationProperties.Name="{local:UiString '会话'}"
                           VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="False" Focusable="True">
                 <!-- Keep pending UI outside ItemsSource and the virtualizing panel. -->
-                <Grid RowDefinitions="Auto,Auto,Auto" MaxWidth="736">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto" MaxWidth="736">
                 <Border x:Name="ConversationOpeningExtent" Height="0" IsHitTestVisible="False" />
-                <ItemsControl x:Name="TurnList" ItemsSource="{Binding ActiveTurns}" MaxWidth="736">
+                <TextBlock x:Name="ImportedHistoryOmission" Classes="muted" FontSize="11" Margin="4,0,4,8"
+                           Text="{Binding ImportedHistoryOmissionLabel}" IsVisible="{Binding !!ImportedHistoryOmissionLabel}" />
+                <ItemsControl Grid.Row="1" x:Name="TurnList" ItemsSource="{Binding ActiveTurns}" MaxWidth="736">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><VirtualizingStackPanel CacheLength="0.25" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
@@ -400,12 +402,13 @@
                                             </MultiBinding>
                                         </Border.IsVisible>
                                         <StackPanel Spacing="6">
-                                            <Border x:Name="SearchAssistantMessage" CornerRadius="5" IsVisible="{Binding HasAssistantText}"
+                                            <local:CitationResponseTarget x:Name="SearchAssistantMessage" CornerRadius="5"
+                                                                          IsTabStop="False" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
                                                 <local:MarkdownBody Classes="chatMessageBody" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" OfferCodexArtifactTemplates="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="{DynamicResource WorkspaceProseFontSize}"
                                                                     ModelProviders="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).SessionProviders}"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
-                                            </Border>
+                                            </local:CitationResponseTarget>
                                             <ItemsControl ItemsSource="{Binding GeneratedImages}" IsVisible="{Binding HasGeneratedImages}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:SentAttachmentViewModel">
@@ -480,9 +483,9 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                    <ContentControl Grid.Row="1" Content="{Binding PendingHandoff}" IsVisible="{Binding !!PendingHandoff}"
+                    <ContentControl Grid.Row="2" Content="{Binding PendingHandoff}" IsVisible="{Binding !!PendingHandoff}"
                                     ContentTemplate="{StaticResource HandoffDividerTemplate}" Margin="0,0,0,8" />
-                    <ContentControl Grid.Row="2" Content="{Binding TimelineWorkspaceFooter}" IsVisible="{Binding !!TimelineWorkspaceFooter}"
+                    <ContentControl Grid.Row="3" Content="{Binding TimelineWorkspaceFooter}" IsVisible="{Binding !!TimelineWorkspaceFooter}"
                                     Margin="4,0,4,5">
                         <ContentControl.ContentTemplate>
                             <DataTemplate x:DataType="vm:TimelineWorkspacePresentation">

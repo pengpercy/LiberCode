@@ -12,7 +12,10 @@ public sealed record NativeSessionCandidate(ProviderInstanceInfo Provider, strin
     string Title, DateTimeOffset? UpdatedAt, DateTimeOffset? SourceModifiedAt = null);
 
 public sealed record NativeSessionMessage(string Role, string Content, DateTimeOffset? CreatedAt);
-public sealed record NativeSessionHistory(NativeSessionCandidate Candidate, string Model, IReadOnlyList<NativeSessionMessage> Messages);
+public sealed record NativeSessionHistory(NativeSessionCandidate Candidate, string Model, IReadOnlyList<NativeSessionMessage> Messages)
+{
+    public int OmittedMessageCount { get; init; }
+}
 
 public sealed partial class ProviderSetup
 {
@@ -279,6 +282,9 @@ public sealed partial class ProviderSetup
         var driver = provider.Driver;
         string id = "", folder = "", title = "", model = "";
         string? firstClaudeRequestTitle = null;
+        string? firstBareLocalClaudeCommand = null;
+        var hasLocalClaudeReply = false;
+        var localClaude = driver == ProviderDriverKind.Claude && provider.Configuration?.RemoteHost is not { Length: > 0 };
         foreach (var line in data.AsSpan().EnumerateLines())
         {
             if (line.IsEmpty) continue;
@@ -343,15 +349,47 @@ public sealed partial class ProviderSetup
                     }
                 }
 
+                // Historical local Claude UI envelope only; never interpret an
+                // inline, quoted, fenced or partially matching wrapper.
+                string? canonicalClaudeTitle = null;
+                if (localClaude && type == "user" && role == "user" && !preserveLeadingWhitespace)
+                {
+                    if (ClaudeArgumentCommandEnvelope().Match(content) is { Success: true } typed &&
+                        !string.IsNullOrWhiteSpace(typed.Groups[2].Value))
+                    {
+                        canonicalClaudeTitle = typed.Groups[2].Value.Trim();
+                        content = typed.Groups[1].Value + " " + canonicalClaudeTitle;
+                    }
+                    else if (ClaudeShellInputEnvelope().Match(content) is { Success: true } shell)
+                    {
+                        content = "!" + shell.Groups[1].Value;
+                        canonicalClaudeTitle = "";
+                    }
+                    else if (ClaudeGeneratedUserEnvelope().IsMatch(content))
+                    {
+                        content = "";
+                    }
+                }
+                var bareClaudeCommand = localClaude && role == "user" && !preserveLeadingWhitespace &&
+                    ClaudeBareCommandEnvelope().Match(content) is { Success: true } command
+                    ? command.Groups[1].Value : null;
+                if (bareClaudeCommand is not null)
+                {
+                    firstBareLocalClaudeCommand ??= bareClaudeCommand;
+                    content = bareClaudeCommand;
+                }
                 NativeSessionMessage? visible = null;
                 if (role is "user" or "assistant" && !string.IsNullOrWhiteSpace(content) &&
                     !content.StartsWith("<environment_context>", StringComparison.Ordinal) &&
                     !content.StartsWith("# AGENTS.md instructions for ", StringComparison.Ordinal) &&
                     !content.StartsWith("<local-command-caveat>", StringComparison.Ordinal))
                     visible = new(role, preserveLeadingWhitespace ? content.TrimEnd() : content.Trim(), timestamp);
-                if (driver == ProviderDriverKind.Claude && role == "user" && visible is not null && firstClaudeRequestTitle is null)
+                if (localClaude && role == "assistant" && visible is not null &&
+                    Text(message, "model").Trim() != "<synthetic>") hasLocalClaudeReply = true;
+                if (driver == ProviderDriverKind.Claude && role == "user" && visible is not null &&
+                    bareClaudeCommand is null && firstClaudeRequestTitle is null)
                 {
-                    var prompt = ClaudeProjectTitlePreamble().Replace(visible.Content, "", 1);
+                    var prompt = canonicalClaudeTitle ?? ClaudeProjectTitlePreamble().Replace(visible.Content, "", 1);
                     if (!string.IsNullOrWhiteSpace(prompt)) firstClaudeRequestTitle = prompt;
                 }
                 if ((visible is not null || type is "session" or "session_meta") &&
@@ -392,13 +430,40 @@ public sealed partial class ProviderSetup
         var messages = entries.Select(item => item.Message).OfType<NativeSessionMessage>().ToArray();
         var firstUser = messages.FirstOrDefault(message => message.Role == "user");
         if (useFileIdentity && firstUser is null) return null;
-        if (title.Length == 0) title = (driver == ProviderDriverKind.Claude ? firstClaudeRequestTitle : firstUser?.Content) ??
+        if (firstBareLocalClaudeCommand is not null && firstClaudeRequestTitle is null && !hasLocalClaudeReply)
+            return null;
+        if (title.Length == 0) title = (driver == ProviderDriverKind.Claude
+            ? firstClaudeRequestTitle ?? firstBareLocalClaudeCommand : firstUser?.Content) ??
             Path.GetFileNameWithoutExtension(file);
         title = title.Split('\n', 2)[0].Trim();
         if (title.Length > 120) title = title[..120];
 
-        return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, messages.TakeLast(200).ToArray());
+        const int maximumMessages = 200;
+        var retained = messages.TakeLast(maximumMessages).ToArray();
+        if (localClaude && firstUser is not null && messages.Length > maximumMessages &&
+            !retained.Any(message => ReferenceEquals(message, firstUser)))
+        {
+            // Preserve the actual request anchoring the transcript, not a synthetic
+            // prompt. Keep the latest 199 visible records and the same hard cap.
+            retained[0] = firstUser;
+        }
+        return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, retained)
+        {
+            OmittedMessageCount = localClaude ? messages.Length - retained.Length : 0
+        };
     }
+
+    [GeneratedRegex(@"\A<command-name>(/[A-Za-z][A-Za-z0-9:_-]{0,127})</command-name>\s*<command-message>[^<]*</command-message>\s*<command-args>([^<]*)</command-args>\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeArgumentCommandEnvelope();
+
+    [GeneratedRegex(@"\A<bash-input>([^<]+)</bash-input>\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeShellInputEnvelope();
+
+    [GeneratedRegex(@"\A(?:<local-command-stdout>[^<]*</local-command-stdout>|<bash-stdout>[^<]*</bash-stdout>(?:\s*<bash-stderr>[^<]*</bash-stderr>)?|<task-notification>\s*<task-id>[^<]+</task-id>\s*<status>[^<]+</status>\s*</task-notification>|\[Request interrupted by user(?: for tool use)?\])\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeGeneratedUserEnvelope();
+
+    [GeneratedRegex(@"\A<command-name>(/[A-Za-z][A-Za-z0-9:_-]{0,127})</command-name>\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeBareCommandEnvelope();
 
     [GeneratedRegex(@"\A<system-reminder>\s*The user started this session without choosing a project folder, so your working directory is a scratch workspace the app created for it:[\s\S]*?</system-reminder>(?:\r?\n)?", RegexOptions.NonBacktracking)]
     private static partial Regex ClaudeDesktopScratchReminder();

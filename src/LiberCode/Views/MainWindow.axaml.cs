@@ -280,6 +280,7 @@ public partial class MainWindow : Window
 
     private void AttachWorkspace(MainWindowViewModel? workspace)
     {
+        var retiredPalette = !ReferenceEquals(_workspace, workspace) ? _commandPalette : null;
         if (_workspace is not null)
         {
             _workspace.SetConversationWindowActive(null);
@@ -311,6 +312,7 @@ public partial class MainWindow : Window
         }
         BackgroundThreadAnnouncementRegion.Clear();
         _workspace = workspace;
+        retiredPalette?.Close();
         BindSideReplyFocusOwner(workspace);
         ApplyInterfaceFont(this, workspace?.Settings);
         ApplyTypography(workspace?.Settings);
@@ -391,7 +393,8 @@ public partial class MainWindow : Window
 
     private async void OpenWorkspaceCommandPalette() => await ShowWorkspaceCommandPaletteAsync();
 
-    private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null)
+    private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null,
+        KeyEventArgs? openingShortcut = null)
     {
         if (_workspace is not { } workspace || !IsVisible || workspace.IsOverlayOpen || workspace.IsModelPickerOpen ||
             DeleteConversationOverlay.IsVisible) return;
@@ -403,20 +406,29 @@ public partial class MainWindow : Window
             return;
         }
 
+        workspace.InvalidatePaletteFiles();
         var palette = startChosenProject is not null
             ? WorkspaceCommandPalette.ForSidebarNewConversation(workspace, startChosenProject)
             : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
+        if (openingShortcut is not null) palette.TrackOpeningShortcut(openingShortcut);
         _commandPalette = palette;
         WorkspacePaletteItem? selected;
         try { selected = await palette.ShowDialog<WorkspacePaletteItem?>(this); }
-        finally { _commandPalette = null; }
-        if (!IsVisible || !ReferenceEquals(_workspace, workspace)) return;
-        if (selected?.CanRun == true)
+        finally
         {
-            selected.Execute();
-            if (!selected.RestorePreviousFocus) return;
+            if (ReferenceEquals(_commandPalette, palette)) _commandPalette = null;
         }
-        if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
+        try
+        {
+            if (!IsVisible || !ReferenceEquals(_workspace, workspace) || palette.CommittedLocalProject) return;
+            if (selected?.CanRun == true)
+            {
+                selected.Execute();
+                if (!selected.RestorePreviousFocus) return;
+            }
+            if (previous is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true }) previous.Focus();
+        }
+        finally { palette.DiscardUnclaimedFileSelection(); }
     }
 
     private void WorkspaceChanged(object? sender, PropertyChangedEventArgs args)
@@ -1204,7 +1216,7 @@ public partial class MainWindow : Window
                 !IsSidebarShortcutOwnedByTerminal(target) && !IsSidebarShortcutOwnedByTerminal(focus) &&
                 !IsPaletteEditable(target) && !IsPaletteEditable(focus))
             {
-                workspace.OpenCommandPaletteCommand.Execute(null);
+                _ = ShowWorkspaceCommandPaletteAsync(openingShortcut: args);
                 args.Handled = true;
             }
             return;
@@ -1213,7 +1225,7 @@ public partial class MainWindow : Window
             WorkspaceShortcutKeys.MatchesPrimary(args, "p", shift: true) &&
             (args.Source is not Visual paletteSource || paletteSource != Terminal && !Terminal.IsVisualAncestorOf(paletteSource)))
         {
-            workspace.OpenCommandPaletteCommand.Execute(null);
+            _ = ShowWorkspaceCommandPaletteAsync(openingShortcut: args);
             args.Handled = true;
             return;
         }
@@ -1400,6 +1412,40 @@ public partial class MainWindow : Window
             }
 
             if (!Sidebar.IsEffectivelyVisible) return;
+            if (workspace.Settings.ResolveThreadNavigationShortcut(args) is var direction && direction != 0 &&
+                origin is { } sourceVisual && (ReferenceEquals(sourceVisual, ChatComposer) || ChatComposer.IsVisualAncestorOf(sourceVisual)) &&
+                OwnsConfiguredThreadNavigation() && workspace.ActiveThread is { } active &&
+                !workspace.HasConfiguredProjectShortcut(args))
+            {
+                var sourceId = active.ThreadId;
+                var visit = workspace.ComposerDraftVisit;
+                var configuredRows = workspace.VisibleOrderableThreadNavigation();
+                var configuredIndex = workspace.CurrentSidebarNavigationIndex(configuredRows);
+                var targetIndex = configuredIndex + direction;
+                if (configuredIndex < 0 || targetIndex < 0 || targetIndex >= configuredRows.Length) return;
+                var target = configuredRows[targetIndex];
+                args.Handled = true;
+                _ = workspace.NavigateSidebarTargetAsync(target, fromKeyboard: true, stillAvailable: () =>
+                {
+                    if (!OwnsConfiguredThreadNavigation() || workspace.ActiveThread?.ThreadId != sourceId ||
+                        workspace.ComposerDraftVisit != visit) return false;
+                    var currentRows = workspace.VisibleOrderableThreadNavigation();
+                    var sourceIndex = workspace.CurrentSidebarNavigationIndex(currentRows);
+                    var nextIndex = sourceIndex + direction;
+                    return sourceIndex >= 0 && nextIndex >= 0 && nextIndex < currentRows.Length &&
+                        currentRows[nextIndex].ThreadId == target.ThreadId;
+                });
+                return;
+            }
+
+            bool OwnsConfiguredThreadNavigation() =>
+                IsActive && Sidebar.IsEffectivelyVisible && ChatComposer.OwnsThreadNavigationFocus &&
+                ReferenceEquals(DataContext, workspace) && ReferenceEquals(ChatComposer.DataContext, workspace) &&
+                !Sidebar.IsSearchFocused && !workspace.IsSearchingThreads && !workspace.IsThreadFindOpen &&
+                !workspace.IsOverlayOpen && !workspace.IsSettingsOpen && !workspace.IsModelPickerOpen &&
+                !workspace.IsComposerMenuOpen && !workspace.IsEditingQueuedPrompt && !workspace.IsBrowsingComposerHistory &&
+                !workspace.IsCitationCommentOpen && !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true };
+
             var rows = workspace.VisibleSidebarNavigation();
             int index;
             if (args.KeyModifiers == modifier && (int)args.Key >= (int)Key.D1 && (int)args.Key <= (int)Key.D9)

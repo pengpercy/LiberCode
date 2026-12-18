@@ -206,9 +206,9 @@ ad20230fb9853aa5	apps/server/src/preview/ServerBrowserPage.test.ts	524	gap_confi
 273702294bfb4117	apps/server/src/project/AgentSessionScanner.test.ts	369	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	可按 cwd 组队，无 web 已导入项目标记。
 42adb5c41f44d41c	apps/server/src/project/AgentSessionScanner.test.ts	415	verified	native-distinct-session-homes	原生导入扫描对共用同一已验证本地目录的 Codex 实例去重，独立目录保持。真实按钮与合成目录在临时 SQLite 验证，没有访问实际用户会话或提供方。
 ec9d18c51e61d64c	apps/server/src/project/AgentSessionScanner.test.ts	458	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	用显式本机 HomePath，无 T3 实例环境变量解析。
-8a6050c5c50c95a1	apps/server/src/project/AgentSessionScanner.test.ts	573	gap_confirmed		无对应候选剔除阶段。
+8a6050c5c50c95a1	apps/server/src/project/AgentSessionScanner.test.ts	573	verified	native-project-import-missing-cwd	本地项目导入扫描剔除不存在目录及非目录 cwd，保留有效同级项目；应用前再核对目录，真实挂载界面和 SQLite 重开均验证未创建失效项目。
 085e4eddebfc2522	apps/server/src/project/AgentSessionScanner.test.ts	591	verified	native-project-import-roots	Linux Headless 设置→项目：四条合成 Claude 历史只展示并导入临时根下的 workspace，精确排除主目录、临时根及应用配置根；复核旧选择、重开 SQLite 和当前会话。仅本机项目发现，不含符号链接解析、远程扫描或手动添加。
-0fd49066523280f7	apps/server/src/project/AgentSessionScanner.test.ts	618	gap_confirmed		无 T3 工作树沙箱识别。
+0fd49066523280f7	apps/server/src/project/AgentSessionScanner.test.ts	618	verified	native-project-import-t3-worktree-sandbox	本机导入排除冻结用例的普通 .t3/worktrees 沙箱；worktrees-old 相邻目录仍可导入，重开 SQLite 验证。
 bf32b06ee51f01e2	apps/server/src/project/AgentSessionScanner.test.ts	639	gap_confirmed		无链接工作树按主 checkout 聚合。
 1a43f23944c847a8	apps/server/src/project/AgentSessionScanner.test.ts	765	gap_confirmed		无跨工作树项目导入来源合并。
 ce90d7db5b8fcdb6	apps/server/src/project/AgentSessionScanner.test.ts	833	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	逐记录可读 cwd，不声称同样完整发现。
@@ -225,12 +225,12 @@ af7be16c22c57df3	apps/server/src/project/AgentSessionScanner.test.ts	1492	gap_co
 b705ad4844798ae7	apps/server/src/project/AgentSessionScanner.test.ts	1606	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	原生键含提供方，无 inode/time receipt。
 322f1fdea342a2d0	apps/server/src/project/AgentSessionScanner.test.ts	1636	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	保留短历史文字/真实模型，未做超大工具历史回放。
 f28365c88160ad80	apps/server/src/project/AgentSessionScanner.test.ts	1717	gap_confirmed		不使用上游 libuv Git config 路由。
-e73e48ef5c352702	apps/server/src/project/AgentSessionScanner.test.ts	1757	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	末尾条数限制，无首提示置顶与遗漏计数。
+e73e48ef5c352702	apps/server/src/project/AgentSessionScanner.test.ts	1757	verified	native-claude-long-history-import; T3ClaudeSessionScannerTests	本机 Claude 初次导入最多保留 200 条，包括首条真实用户消息；200/201 两种经实际导入重开验证，界面显示初次省略数，不回写或重算后续追加。
 caff60f11ddf640b	apps/server/src/project/AgentSessionScanner.test.ts	1799	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	两条原生读取路径仅去掉明确的 Claude scratch 自动提醒。
 aa64001b29475fbb	apps/server/src/project/AgentSessionScanner.test.ts	1839	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	从提示取标题，保留原文，不以项目包装取名。
-500b109d7f6b7d73	apps/server/src/project/AgentSessionScanner.test.ts	1870	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	丢弃坏行、工具内容，保护标题/模型，不承诺 shell/slash 包装矩阵。
+500b109d7f6b7d73	apps/server/src/project/AgentSessionScanner.test.ts	1870	verified	native-claude-typed-history-import	冻结本机会话保留标题、模型及五条有序消息，规范化 /review 与 !npm test 文本并跳过用例中的生成记录；实际导入后重开 SQLite 验证，无命令执行。
 d35d60aa30ef65a0	apps/server/src/project/AgentSessionScanner.test.ts	1951	verified	T3ClaudeSessionScannerTests; NativeSessionImportTests	真正读取选取权威 Codex 用户事件，不复制该轮生成的响应上下文。
-6bafe6a7763f1408	apps/server/src/project/AgentSessionScanner.test.ts	2026	gap_confirmed		无裸命令无回复时的上游请求判定矩阵。
+6bafe6a7763f1408	apps/server/src/project/AgentSessionScanner.test.ts	2026	verified	native-claude-bare-command-import; T3ClaudeSessionScannerTests	本机 Claude 导入省略无回复的裸 /clear，保留有回复的 /review 标题、用户正文与原回复；引用、行内及 Scratch 提醒后的相似文字仍保留，挂载界面及 SQLite 重开实证。
 4d3c102696e752fc	apps/server/src/project/worktreeContainer.test.ts	25	verified	T3LocalWorktreeContainerTests.IsTrueOnlyForAFolderOfWorktreesAroundMetadataThatIsNoCheckout	Linux Git 2.56.1 执行真实仓库，覆盖源用例全部 7 个判定：NBSP、链接子检出、根目录符号链接、core.bare、孤儿工作树、嵌套普通检出、外部工作树。
 309d8345762bc6a9	apps/server/src/provider/ProviderRegistry.test.ts	762	gap_confirmed		未有 T3 的机器和资料夹清单 freshness 分离。
 4b2d17010dd111f6	apps/server/src/provider/ProviderRegistry.test.ts	830	gap_confirmed		无该按阶段 native catalog 的目录状态 contract。
@@ -437,7 +437,7 @@ d80107015769f15c	apps/web/src/components/ChatView.logic.test.ts	911	gap_confirme
 b1dec1a713023c68	apps/web/src/components/ChatView.modelPick.browser.test.tsx	39	verified	native-model-pick-persistence	原生已有会话发送前保存选择；已知别名转标准模型仍保留适用推理等级，只验证内存引擎。
 7e261b06a70170f1	apps/web/src/components/ChatView.previewAttach.browser.test.tsx	201	gap_confirmed	-	原生仅有直接截图加入草稿，无预览已保存截图或录像按产物标识加入当前对话。
 1613f9da7cd60976	apps/web/src/components/CommandPalette.composition.browser.test.tsx	197	gap_confirmed		本机项目添加串行且会拒绝过期结果，无两个同时添加请求按最新回复胜出的协议；原生 IME 回归为相邻行为。
-09aeb4d82a30fe5d	apps/web/src/components/CommandPalette.logic.test.ts	17	gap_confirmed		无网页替换快捷方式模式的 reducer。
+09aeb4d82a30fe5d	apps/web/src/components/CommandPalette.logic.test.ts	17	verified	native-palette-mode-replacement	同一原生命令面板依次从新会话项目选择切到已加载文件、再到实际添加本地项目界面；旧意图和选择撤销，当前路由与草稿保持。仅对应冻结的模式替换，不声称完整文件枚举或远端功能。
 6d8bc7eb565e7c4d	apps/web/src/components/CommandPalette.logic.test.ts	41	gap_confirmed		现有原生新增项目不是 T3 已连接机器选择。
 d2a327a62b121300	apps/web/src/components/CommandPalette.logic.test.ts	80	verified	picker-shortcut-file	真实原生命令面板按精确次要关键词优于弱标题前缀；不执行命令。
 d294823f2a966663	apps/web/src/components/CommandPalette.logic.test.ts	140	partial_verified	WorkspaceCommandPalette	原生现有 scope 排除精确子委派，未复刻网页 fork/subagent lineage。
@@ -540,7 +540,7 @@ acd96c2463eeb32e	apps/web/src/components/Sidebar.logic.test.ts	864	gap_confirmed
 239b66f4580cc063	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	46	partial_verified	native-sidebar-passive-shift	原生固定鼠标指向下的行被动替换时，499ms 内忽略普通左键，500ms 后恢复，键盘正常；故意移鼠与上游网页逐行门控未完全等价。
 246492e93d34ef08	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	61	partial_verified	WorkspaceSidebar.axaml.cs	未移动的行可以点击，原生没有相对位移二像素容差。
 d10925f3301f61b2	apps/web/src/components/Sidebar.shiftGuard.browser.test.ts	74	partial_verified	native-sidebar-own-shift (Linux light/dark); native-sidebar-passive-shift	Real native short and held Unpin clicks leave the successor immediately actionable at the same point. A capture-cancelled release cannot authorize a passive shift, and an independently established pointer aim preserves the 499/500 ms passive guard boundary. Existing native behaviour, newly executed; scoped Unpin/mouse route only, not the general browser DOM listener or physical platforms.
-392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-toolbar-navigation	本机输入框有焦点时可用真实工具栏切会话并保留草稿；不是动态快捷键或终端排除。
+392485756b6b4d34	apps/web/src/components/Sidebar.shortcuts.browser.test.tsx	48	partial_verified	native-thread-navigation-shortcuts	Linux 原生主编辑器支持录制 Ctrl+E/Q 切换可导航本机会话，排除侧聊并保护草稿；覆盖终端、设置捕获、用量及原生命令面板优先级。不等同浏览器 SSH 控件、任意组合或其他原生平台。
 055bffd3665f6720	apps/web/src/components/ThreadLinkPicker.logic.test.ts	6	gap_confirmed		本机历史引用只查可信已有精确 ID，不存在按标题选择、跨环境匹配提示。
 e6f064e36fb0997b	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	244	partial_verified	-	侧栏有等审批状态，没有系统角标与禁用时清除。
 2d6c90b22d76a833	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	264	partial_verified	native-delegated-request-announcement	Linux 原生侧栏无障碍提醒：已验证的委派子会话请求 A 只提醒一次，父会话轮次变化仍不重复；同一挂起窗口换成 B 再提醒一次，编辑焦点和审批所有权不变。不是浏览器操作系统通知，也未覆盖远程会话或其他原生平台。
@@ -622,7 +622,7 @@ e5177bf64d7c58e2	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 139673544b34d2f4	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	825	verified	messages	真实原生用户气泡使用字面文本，不把用户 HTML 生成为图片、链接或运行内容。
 2df7a3f9e11987cc	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	834	partial_verified	native timeline smoke and projection	助手标记原生字面惰性，无网页 HTML details 合成。
 53c64c6f95f14a9b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	859	partial_verified	native timeline smoke and projection	原生工作标题定位测试，未证明相同 inline 延迟输出 seam。
-8383fc3b25e21036	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1089	partial_verified	native timeline smoke and projection	原生有本机引用跳转，无浏览器 screenreader focus 路线。
+8383fc3b25e21036	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1089	partial_verified	native-citation-response-focus	Linux 原生引用跳转定位并聚焦确切回复，提供文本自动化名称且不进入 Tab 顺序；无效或丢失归属时不聚焦。未验证浏览器 DOM、实际读屏播报或其他原生平台。
 b06ad7a42b749e2b	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1158	partial_verified	native timeline smoke and projection	原生恢复已存行偏移，精确重开按钮状态未验证。
 a0813ce2ccb686f7	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1196	verified	native-scheduled-prompt-card	真实本机惰性定时任务在临时双库落盘；重开后默认折起，展开复制未改变的原始提示，按稳定 ID 打开同名任务中的原项，不再次执行，普通同文本消息不折叠。
 11cda2cced16f743	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1220	partial_verified	native-thread-sender-disclosure	本地收到的会话消息可展开、打开确切来源并收起，来源不可用不误开；尚未覆盖跨环境来源。
@@ -631,7 +631,7 @@ a0813ce2ccb686f7	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	
 72dc0f148852b3f8	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1368	gap_confirmed		无含媒体元信息的时间线音频。
 f2612bdae05d75bb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1425	gap_confirmed		无网页时间线音频标题固定。
 f173aeb1a3c2a5c3	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1514	verified	native-viewed-image-gallery	真实原生工作日志中三张既有已查看图片保持查看顺序；点击第二张只开一个所属窗口的只读画廊，从 2/3 开始，前后可访问原顺序位图，不增加文件权限。
-6ed732edbb72023f	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1555	partial_verified	native-sent-review	本机直接发送由已有 Git hunk 创建的审查备注后，历史消息可打开保留范围、原备注和字面差异的只读窗；重开 SQLite 后仍保留，复制文字不能获得归属。未覆盖任意 .diff 选区或队列。
+6ed732edbb72023f	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1555	partial_verified	native-source-patch-review	Linux 本地 .diff 的精确 L5–L6 选区可作为编辑器所有的审查备注附加，保留另一窗口草稿，离线直接发送后打开历史只读窗口仍显示字面两行和原备注；未覆盖浏览器、远程或队列。既有 Git hunk 回归 native-sent-review 保留。
 99bb237aa5983a18	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1586	gap_confirmed		无按非顺序时间戳分离投影间隙。
 a415044b8d293acb	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1640	verified	native-timeline-history-prefetch	原生本地对话首次打开不预取，用户向上滚到近顶而仍有正偏移时只预取一页旧消息并恢复可见锚点；离开最新窗口及向下手势不抢位。不声明远程流验证。
 7b73d5851b2bb836	apps/web/src/components/chat/MessagesTimeline.browser.test.tsx	1685	partial_verified	native-timeline-detached-prefetch	Linux 原生时间线在脱离最新端的历史窗口向下滚动接近缺口时，只沿本地会话顺序预取一页，保留同一窗口，不自动跟随最新内容；不覆盖浏览器稀疏 seam DTO。
@@ -722,7 +722,7 @@ b387183314a4177c	apps/web/src/components/chat/citationProcedure.test.ts	213	gap_
 7a384bbd461f481f	apps/web/src/components/chat/citationProcedure.test.ts	217	partial_verified	native-citation-history-seek	原生先投影来源再出跳转，没有网页异步分页中行挂载与协调。
 807b20949cf5bd02	apps/web/src/components/chat/composerAttachmentFiles.test.ts	9	partial_verified	T3ComposerAttachmentMetadataTests	原生区分已支持的位图与普通附件，没有 T3 第三类。
 e621d5f15303dba9	apps/web/src/components/chat/composerAttachmentFiles.test.ts	27	partial_verified	T3ComposerAttachmentMetadataTests	原生检查已知位图 MIME 与扩展名，HEIC 规则不同。
-77eef9d21cc7fdec	apps/web/src/components/chat/composerAttachmentFiles.test.ts	49	partial_verified	Composer.AttachmentImport.cs	原生已取得的 IStorageFile 优先，不具备同等 PDF 特判。
+77eef9d21cc7fdec	apps/web/src/components/chat/composerAttachmentFiles.test.ts	49	partial_verified	native-composer-pdf-paste	Linux 原生单个本地 .pdf：常规粘贴仅有同名文字或无文字时保留附件原字节；CRLF 和显式纯文本只写入当前选区。显式快捷键对多文件、非 PDF 或无文字不操作，其他草稿不变。按文件名分类，未验证系统 MIME、其他平台剪贴板或进行中切换。
 15622b8ffdcb1248	apps/web/src/components/chat/composerAttachmentFiles.test.ts	60	partial_verified	Composer.AttachmentImport.cs	原生保留普通文字和位图分支，无网页 HTML、Word 或 QQ 剪贴板分类。
 70dc2976b6503f94	apps/web/src/components/chat/composerAttachmentReferences.test.ts	19	partial_verified	native-deferred-draft-owner	原生延迟归属与切换会话隔离，未执行图片压缩或网页内联、光标行为。
 2901e8061539bf34	apps/web/src/components/chat/composerCommandKey.test.ts	83	gap_confirmed	-	原生没有该行内预测和 Tab 或右方向键填入逻辑。
@@ -1358,7 +1358,7 @@ ad7429a0af5a097f	apps/web/src/composerDraftStore.test.ts	329	partial_verified	T3
 dc1f157a954907ff	apps/web/src/composerDraftStore.test.ts	489	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	实际损坏 SQLite 描述符仍保留原正文和完好项，数据库字节不被读取自动改写，非网页 merge。
 944a3d3dfd1cd7bd	apps/web/src/composerDraftStore.test.ts	538	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	本机保留文字及附件快照，无网页终端内联位置。
 4e1b9c144e3e42ba	apps/web/src/composerDraftStore.test.ts	565	verified	T3NativeComposerDraftStoreTests	独立真实 SQLite 句柄在不同线程保存，不覆盖后来写入的其他线程草稿。
-f4ce33811b92e779	apps/web/src/composerDraftStore.test.ts	607	gap_confirmed		无浏览器跨线程提及 chip 去重。
+f4ce33811b92e779	apps/web/src/composerDraftStore.test.ts	607	partial_verified	native-thread-context-drop-dedup	Linux 本地同一草稿用独立授权拖入同一会话时仅保留第一次的活动链接及标签，改名和重开均不重复；同名不同身份仍可附加；元数据、围栏和跨行行内代码中的字面链接不参与去重。未覆盖浏览器存储机制或远程会话。
 f78c39464d93cf0f	apps/web/src/composerDraftStore.test.ts	641	gap_confirmed		无网页跨机器 chip 身份持久化。
 a3f183e547d99958	apps/web/src/composerDraftStore.test.ts	701	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	线程和项目 scope 隔离，非清理单 web 环境。
 a2cc82d285052403	apps/web/src/composerDraftStore.test.ts	755	partial_verified	T3NativeComposerDraftStoreTests; SqliteComposerDrafts	普通和 flyout 有独立范围，非网页 group-draft。
@@ -1731,7 +1731,7 @@ ae83b669e766d689	apps/web/src/terminal-links.test.ts	19	verified	T3TerminalCompi
 f6d1f50da6cc3877	apps/web/src/terminal-links.test.ts	76	gap_confirmed		无自动匹配括号和界限。
 17976c8ae31ee562	apps/web/src/terminal-links.test.ts	85	gap_confirmed		无 Markdown 终端标签与目标的链接识别。
 fe9c3f5ffaf217e5	apps/web/src/terminal-links.test.ts	96	partial_verified	native-terminal-node-frame	Linux 原生终端从单行 Node ESM file URI 堆栈定位当前工作区普通 .mjs 的行列，验证编码空格、版本标记、越界拒绝和失效归属；不含 Windows 或 Markdown 裸链接。
-e69395c5bc7cb320	apps/web/src/terminal-links.test.ts	114	gap_confirmed		不把相对路径当作自动点击范围。
+e69395c5bc7cb320	apps/web/src/terminal-links.test.ts	114	partial_verified	T3TerminalCompilerLinkTests.WindowsRelativeSeeDiagnosticsKeepExactFrozenPathAndCellSpan; native-terminal-compiler-location	原生 Windows 路径解析分支在精确诊断句中保留三个完整相对路径和行列，不将前后文字计入可点击范围；Linux 验证解析/终端单元格，Windows 原生点击和文件打开尚未验证。
 fff81b4911b64aa3	apps/web/src/terminal-links.test.ts	124	verified	TerminalGrepFallbackTests; native-terminal-grep-fallback	Linux 普通本地项目中，保留完整 grep 路径及半开诊断回退区间，优先打开完整同名文件，仅在短前缀内回退到对应源码行；无真 Windows/macOS 验证。
 63b9330e62cc8510	apps/web/src/terminal-links.test.ts	139	verified	native-terminal-python-frame	原生 Python traceback 的带引号本地文件路径用 Ctrl/Cmd 点击可准确跳转同行号。普通点击、引号、越界和符号链接不打开。
 df3a62da05c26a35	apps/web/src/terminal-links.test.ts	149	verified	T3TerminalCompilerLinkTests.EmbeddedWindowsDiagnosticHitsOnlyTheCompletePathAndLocation	原生解析层逐格验证嵌入的正斜线盘符路径和行号；不声称 Windows 桌面导航通过。
@@ -1877,7 +1877,7 @@ b608be19992c5714	packages/client-runtime/src/pullRequestMarkdown.test.ts	304	gap
 af4e70df98227c74	packages/client-runtime/src/pullRequestMarkdown.test.ts	335	partial_verified	T3NativePullRequestProseAndCode	原生验证保留普通链接、字面标签及代码内容，非上游媒体分段。
 fcf044af027d2310	packages/client-runtime/src/pullRequestMarkdown.test.ts	344	partial_verified	T3NativePullRequestProseAndCode	原生验证保留普通链接、字面标签及代码内容，非上游媒体分段。
 4b187d119de50a6d	packages/client-runtime/src/pullRequestMarkdown.test.ts	357	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
-3ad14d1913d16824	packages/client-runtime/src/pullRequestMarkdown.test.ts	388	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
+3ad14d1913d16824	packages/client-runtime/src/pullRequestMarkdown.test.ts	388	verified	native-pr-owned-issue-reference; GitHubPullRequestIssueReferenceTests	GitHub Enterprise PR 描述的裸 issue 引用按当前已确认仓库生成精确目标；切换同正文不同仓库不会串用，代码、显式链接与原文保持。
 193cb94c26e5d4c5	packages/client-runtime/src/pullRequestMarkdown.test.ts	397	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
 115b2240b0db6099	packages/client-runtime/src/readAloud.test.ts	20	gap_confirmed	-	没有会话回复朗读、音频焦点、分块播放与进度状态；本机语音输入不是对应行为。
 e954506d14096941	packages/client-runtime/src/readAloud.test.ts	53	gap_confirmed	-	没有会话回复朗读、音频焦点、分块播放与进度状态；本机语音输入不是对应行为。
@@ -4196,9 +4196,9 @@ ccc24de2c95081c7	apps/mobile-nitro/src/features/thread/messageImageSource.test.t
 8f4a355994ec7c10	apps/web/src/components/files/PreviewImageContent.browser.test.tsx	36	gap_confirmed	-	Native bounded Stretch.Uniform; no reference pane geometry and TIFF oversize retry.
 eb7d5c52c0e2cb69	apps/web/src/filePathDisplay.test.ts	6	partial_verified	-	Native path/line labels, no workspace-root prefix under T3 relative label conventions.
 2fd64973b9363a67	packages/client-runtime/src/state/pendingUserInput.test.ts	35	partial_verified	-	Native input caps/choice identity and optional multi-request rendering differ from upstream stable label/value or full answer serialization.
-3cab0ca66a2031b1	packages/client-runtime/src/state/pendingUserInput.test.ts	44	gap_confirmed	-	Native input caps/choice identity and optional multi-request rendering differ from upstream stable label/value or full answer serialization.
-8c22a918685e03cb	packages/client-runtime/src/state/pendingUserInput.test.ts	58	gap_confirmed	-	Native input caps/choice identity and optional multi-request rendering differ from upstream stable label/value or full answer serialization.
-8ddc56457fdd36a5	packages/client-runtime/src/state/pendingUserInput.test.ts	77	partial_verified	-	Native input caps/choice identity and optional multi-request rendering differ from upstream stable label/value or full answer serialization.
+3cab0ca66a2031b1	packages/client-runtime/src/state/pendingUserInput.test.ts	44	verified	native-acp-optional-text; T3OpenCodeAcpOptionalTextTests	原生 ACP 纯文本允许空值时，真实提交未输入或仅空格的草稿均发送空字符串；必填空白保持未答，正最小长度仍不发送空值。
+8c22a918685e03cb	packages/client-runtime/src/state/pendingUserInput.test.ts	58	verified	native-acp-duplicate-choice-labels; T3OpenCodeAcpDuplicateChoiceLabelsTests	原生多选卡允许独立选中和取消同名选项，提交保留原始值、顺序、空格与制表符；对应冻结用例的可观察行为。
+8ddc56457fdd36a5	packages/client-runtime/src/state/pendingUserInput.test.ts	77	verified	native-acp-duplicate-single-choice; T3OpenCodeAcpDuplicateSingleChoiceTests	原生同名单选卡拒绝未知标签及旧卡选择，保留草稿与待回执状态；真实提交一次并回传精确原始字符串。对应冻结用例的可观察行为。
 8723572e6b48483c	packages/client-runtime/src/state/pendingUserInput.test.ts	95	partial_verified	-	Native input caps/choice identity and optional multi-request rendering differ from upstream stable label/value or full answer serialization.
 652bbc291511927d	packages/client-runtime/src/state/pendingUserInput.test.ts	117	partial_verified	-	Native input caps/choice identity and optional multi-request rendering differ from upstream stable label/value or full answer serialization.
 bd427cfb4e74daee	packages/client-runtime/src/state/pendingUserInput.test.ts	129	partial_verified	T3PendingQuestionSkipProjectionTests	Synthetic optional multi question can skip, required cannot; no answer submitted or serialized here.
@@ -4639,7 +4639,7 @@ ebac32f0501ed35b	apps/mobile-nitro/src/features/files/fileTree.test.ts	20	partia
 3853fc3f68e1a344	apps/mobile/src/features/files/filePath.test.ts	35	partial_verified	-	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
 d84000c6a7ce368c	apps/mobile/src/features/files/filePath.test.ts	44	partial_verified	-	Native arbitrary platform lexical path normalization, not mobile nullable root/route contract.
 c45039f3fdd0a66c	apps/web/src/components/files/filePath.test.ts	6	gap_confirmed	-	Native segment-safe containment and folder-first ordering, no T3 multi-root breadcrumb chain.
-82a2ce8342bda997	apps/web/src/components/files/filePath.test.ts	37	partial_verified	-	Native segment-safe containment and folder-first ordering, no T3 multi-root breadcrumb chain.
+82a2ce8342bda997	apps/web/src/components/files/filePath.test.ts	37	verified	native-files-browse-loaded-siblings	实际 Files 标题菜单按路径段只列已加载的直接子项、目录优先；真实嵌套选择打开正确文件，切换所属会话后旧菜单退役。
 57dc2d76755b8add	apps/web/src/components/files/fileLineReveal.test.ts	6	partial_verified	-	Native materialized row BringIntoView, no correction based on estimated viewport positions.
 452fa6fbde23c65c	apps/web/src/components/files/fullFileText.test.ts	37	partial_verified	-	Native capped local preview text, not signed streaming/tracing contract.
 2c63d74c45589a47	apps/web/src/components/files/fullFileText.test.ts	44	gap_confirmed	-	Native capped local preview text, not signed streaming/tracing contract.
@@ -6538,7 +6538,7 @@ ac87734b87be311d	apps/server/src/device/easProjectId.test.ts	123	platform_specif
 20dc77edf69c4acd	apps/server/src/project/ProjectEnrichmentService.test.ts	53	partial_verified		Native WorkspaceProjects.cs:39 sets CheckoutIdentity separately and ProjectIconAppearance.cs:38–40 resolves favicon lazily through its own cache; no independently observable server repository-completion publication while a favicon request remains pending.
 cc7ea63449763c6d	apps/server/src/project/ProjectEnrichmentService.test.ts	81	gap_confirmed		ProjectIconAppearance.cs:16,38–40,51–54 caches an icon on its project option; no bounded deduplicated per-root enrichment queue with dropped work reopening and root invalidation semantics.
 67114f7d3b732b7e	apps/server/src/project/ProjectEnrichmentService.test.ts	152	gap_confirmed		Native ProjectOption.CheckoutIdentity is an in-memory field used in GroupKey (ProjectIconAppearance.cs:29–32), not a TTL-aware repository snapshot with stale-on-expiry publication while a refresh runs.
-a198e2bfb49f1488	apps/web/src/onboarding/projectImport.logic.test.ts	35	gap_confirmed		No native onboarding candidate partition by a 30-day recency threshold; ordinary existing-project sorting and archived flags do not determine that default selection.
+a198e2bfb49f1488	apps/web/src/onboarding/projectImport.logic.test.ts	35	verified	native-project-import-recent-default	本机导入按真实会话时间仅预选近期合格项目；旧项目仍可选，不自动导入，显式勾选保留而默认勾选会随重扫过期。
 58205acece9901d6	apps/web/src/onboarding/projectImport.logic.test.ts	49	partial_verified		Native ProjectIconAppearance.cs:29–32 derives group by repository or repository-relative checkout and falls back to project ID when independent; no matching onboarding grouping by hosted origin with a folded non-Git bucket.
 c2d649c0dd9e4e02	apps/web/src/onboarding/projectImport.logic.test.ts	106	partial_verified		Native WorkspaceViewModel.cs:547–573,592–594 normalizes current-OS project roots, trims ending separator and applies case-insensitive comparison on Windows for local projects. No generic target-environment onboarding project match.
 6dac40992f811b2f	apps/web/src/onboarding/projectImport.logic.test.ts	127	partial_verified	ProjectSettingsTests.SameNameProjectsAndCheckoutRootsKeepIndependentLocalAndSshDefaultsAcrossReopen	WorkspaceViewModel.cs:592–594 excludes remote projects from local matching; existing isolated defaults fixture covers host/path identity, not onboarding environment IDs or the exact existing-project result.
@@ -7179,9 +7179,9 @@ ea947806160b8c6c	apps/server/src/storageCleanup.test.ts	146	gap_confirmed		src/L
 c6d7db2746f89c2a	apps/server/src/storageCleanup.test.ts	163	partial_verified		src/LiberCode/ViewModels/WorkspaceWorktreeMaintenance.cs:122-129 checks the local live-run map even when the thread status is not busy, rather than checking activeRunId supplied in synthetic thread shell metadata.
 acbfeaded9b245a0	apps/server/src/storageCleanup.test.ts	173	partial_verified		src/LiberCode/ViewModels/WorkspaceWorktreeMaintenance.cs:122-129 sees pending local queued prompts before a run, but it does not derive protection from the latest user message being newer than projected run metadata.
 2e722383610f61e6	packages/provider-acp/src/server/elicitationForm.test.ts	6	gap_confirmed		For benign synthetic choices T3 folds single-select suffix fields _other and __other into one question and maps free-text answers back to the companion field. Native OpenCodeAcpForms.cs:30-77 projects each property independently, allowing free text only for a property with no native choices.
-ef2f192375ce51ad	packages/provider-acp/src/server/elicitationForm.test.ts	86	gap_confirmed		T3 accepts an empty optional array even when that schema field declares minItems:1, while rejecting too few values for a required two-choice field. Native OpenCodeAcpForms.cs:70-77 keeps explicit minItems for optional fields; ProviderUserQuestion.cs:122-129,166-168 enforces that count and prevents skipping such a field.
-99be54754b59e1d2	packages/provider-acp/src/server/elicitationForm.test.ts	118	gap_confirmed		T3 maps plain numeric and integer form fields, omits unanswered optional values, and serializes supplied numeric answers as numbers. Native OpenCodeAcpForms.cs:42-44 only projects string/array fields and rejects these synthetic schemas.
-c5d42926ec9b2ebe	packages/provider-acp/src/server/elicitationForm.test.ts	149	gap_confirmed		The native parser has optional single-choice handling, but OpenCodeAcpForms.cs:42-44,61-66,90-91 only allows string/array properties and rejects an empty string enum literal. T3's synthetic form preserves explicit false and empty string separately from a skipped optional choice.
+ef2f192375ce51ad	packages/provider-acp/src/server/elicitationForm.test.ts	86	verified	native-acp-array-minimum; T3OpenCodeAcpArrayMinimumTests	普通 ACP 多选表单允许跳过有正最小值的可选项并省略其字段，保留合法空数组；必填配对需要真选足，JSON 数组与条数经实际卡片验证。
+99be54754b59e1d2	packages/provider-acp/src/server/elicitationForm.test.ts	118	verified	native-acp-numeric-fields; T3OpenCodeAcpNumericFieldsTests	原生 ACP 问答卡接受普通 number/integer 字段；可选空值省略，必填空值或无效输入不提交，实际 JSON 回复保持数值类型。
+c5d42926ec9b2ebe	packages/provider-acp/src/server/elicitationForm.test.ts	149	verified	native-acp-optional-choices; T3OpenCodeAcpOptionalChoicesTests	原生 ACP 卡片区分跳过、显式 false 和显式空字符串，并核对必填选项和最终 JSON；不支持的约束与冲突标签拒绝。
 42b3fa884db078bc	packages/provider-acp/src/server/elicitationForm.test.ts	214	partial_verified	T3OptionalSingleChoiceProjectionTests.ElicitationCanSkipAnOptionalSingleChoiceButNotItsRequiredSibling	The inert native fixture covers optional/required single-choice projection; ProviderUserQuestion.cs:133-137 omits an empty optional choice and rejects an empty required choice. It does not assert T3 form wrapper's cancel response on missing required choice. Fixture inspected, not run.
 adc0e62eff50a367	apps/server/src/provider/acp/AcpJsonRpcConnection.test.ts	805	gap_confirmed		Static event conversion only: T3 completes an assistant item before an intervening activity update and assigns a fresh ID to later text. Native AcpClientDriver.cs:955-977 emits unkeyed text unless an incoming messageId is present and no boundary at that update; ConversationPreview.cs:773-801 appends unkeyed text and projects activity separately. No mock agent or tool invoked.
 fe6dae2ea1a8aa38	apps/server/src/vcs/GitVcsDriverCore.test.ts	2672	verified	GitWorkspaceDiffCompletionTests.FrozenCompletionKeepsEmptyLegacyAndAppendSeparateAndFallsBackForUnstagedRename; native-workspace-diff-completion-rename	真实本地 Git（Linux）与无头双主题 Changes；冻结 :2683–2770 四格：未完成帧带一次性凭据，无未跟踪内容时 unchanged/空增量，旧非增量仍回完整 README.md，追加时只回 untracked.txt，逐字节相同的未暂存 origin.txt→renamed.txt 替换 D/A 并回完整结果（含旧路径）。原生先见 D、完成后仅一 R 且保留无关展开行；HEAD/索引/工作文件未被改写。不声称网络 API、相似度重命名或 macOS/Windows 原生验证。
@@ -7322,7 +7322,7 @@ cf857c9ad72d0db5	apps/server/src/device/DeviceService.test.ts	1587	gap_confirmed
 596651a07c4e0adc	apps/server/src/speech/synthesisStreams.test.ts	43	gap_confirmed		T3 in-memory audio fixture gives early and late readers the same ordered bytes from the beginning and no stream for an unknown identifier. LiberCode ComposerMediaCapture does not expose replayable synthesized playback bytes or playback reader IDs. Source only.
 691ced4b25e41bf0	apps/server/src/speech/synthesisStreams.test.ts	305	gap_confirmed		T3 in-memory audio fixture propagates a synthetic playback error after a first byte had made the stream available. LiberCode ComposerVoiceResult reports overall transcription status and does not expose playback readers with a late-error result. Source only.
 c495c75687b8fb6a	apps/web/src/shortcutModifierState.browser.test.ts	28	partial_verified		src/LiberCode/Views/WorkspaceShortcutKeys.cs:24-31 reads Avalonia modifier flags; it is not a separate bare keydown/keyup state reducer correcting a browser event whose modifier flag disagrees with the key itself.
-51f762335afba5d4	apps/web/src/shortcuts/commandPaletteCommands.browser.test.tsx	27	partial_verified		src/LiberCode/Views/MainWindow.axaml.cs:158-177 reactivates an already-open native palette and restores focus after dismissal; no T3 mounted-component command lifecycle controlling shortcut repeat consumption and clearing visibility on unmount.
+51f762335afba5d4	apps/web/src/shortcuts/commandPaletteCommands.browser.test.tsx	27	partial_verified	native-palette-held-shortcut	原生命令面板保留真实快捷键打开后的按住重复输入，修饰键先释放也不误换模式；主窗口关闭或解绑可撤去旧面板。Linux 挂载覆盖默认及配置快捷键；无浏览器 repeat 标志或 macOS 菜单加速器实证。
 0135d3a5d89a54b6	apps/web/src/shortcuts/dispatcher.browser.test.ts	90	partial_verified		src/LiberCode/Views/WorkspaceCommandPalette.cs:180-184 handles native IME keys/preedit, and src/LiberCode/Views/MainWindow.axaml.cs:754-761 detects composition for project shortcuts. This is not the browser-global dispatcher leaving a composing keydown unhandled and reporting no matching command.
 7e19c01b2a001cb2	packages/contracts/src/orchestrationV2.test.ts	614	gap_confirmed		Static message-source text only. T3 selects distinct labels for local agent, linked agent, scheduled source and ordinary typing, preserving special command-shaped text. Native ConversationPreview.cs:510-514 adds a single local conversation preamble when an inbound sender exists, with no equivalent generalized source-labelled string transformer. No message dispatch.
 00154869af858e90	apps/server/src/checkpointing/CheckpointStore.test.ts	112	partial_verified		Passive workspace-detection result at T3 :120 only. GitWorkspaceService.cs:45–49 accepts a Git-reported repository root for the supplied working directory, so the native discovery model can represent nested folders; it is not exposed as a checkpoint-store isGitRepository result.

@@ -961,6 +961,10 @@
                                                     IsEnabled="{Binding CanReloadSourceRangeReview}" Command="{Binding ReloadSourceRangeReviewCommand}" />
                                             <Button Name="CopySourceRangeReview" Classes="ghost" Content="{local:UiString '复制评审备注'}"
                                                     IsEnabled="{Binding CanCopySourceRangeReview}" Click="CopySourceRangeReviewClick" />
+                                            <Button Name="AttachSourcePatchReview" Classes="ghost"
+                                                    IsVisible="{Binding ShowsSourcePatchReviewAttachment}"
+                                                    IsEnabled="{Binding CanAttachSourcePatchReview}"
+                                                    Content="{local:UiString '添加评审备注到草稿'}" Click="AttachSourcePatchReviewClick" />
                                             <Button Name="CancelSourceRangeReview" Classes="ghost" Content="{local:UiString '取消'}"
                                                     Command="{Binding ClearSourceRangeReviewCommand}" />
                                         </WrapPanel>
@@ -1355,7 +1359,7 @@
                                 </StackPanel>
                             </Button>
                             <Border Padding="16,0,16,16" IsVisible="{Binding IsPrDescriptionExpanded}">
-                                <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding SelectedPullRequest?.Body}" />
+                                <local:MarkdownBody OpenChatLinksExternally="True" PullRequestDescription="{Binding SelectedPullRequest?.Model}" />
                             </Border>
 
                             <Border Classes="rule" />

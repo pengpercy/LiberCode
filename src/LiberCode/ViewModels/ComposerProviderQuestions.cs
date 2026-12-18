@@ -8,6 +8,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class ProviderQuestionChoice(ProviderUserQuestionOption option, bool multiple = false) : ViewModelBase
 {
     public string Label => option.Label;
+    internal string SelectionKey => option.SelectionId ?? option.Label;
     public string Description => option.Description;
     public bool IsMultiple => multiple;
     public string AccessibilityStatus => IsSelected ? UiText.T("已选中") : "";
@@ -185,12 +186,12 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         }
         if (Current.Multiple)
         {
-            IReadOnlyList<string> choices = previous.Choices.Contains(option.Label, StringComparer.Ordinal)
-                ? previous.Choices.Where(label => label != option.Label).ToArray()
-                : [.. previous.Choices, option.Label];
+            IReadOnlyList<string> choices = previous.Choices.Contains(option.SelectionKey, StringComparer.Ordinal)
+                ? previous.Choices.Where(key => key != option.SelectionKey).ToArray()
+                : [.. previous.Choices, option.SelectionKey];
             Save(new(choices, ""));
         }
-        else Save(new([option.Label], ""));
+        else Save(new([option.SelectionKey], ""));
         _changing = true;
         CustomAnswer = "";
         _changing = false;
@@ -275,7 +276,10 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
         Current.Options.Select(option => new ProviderQuestionChoice(option, Current.Multiple)).ToArray();
 
     private bool IsAnswered(ProviderUserQuestionItem question) =>
-        _answers.ContainsKey(question.Id) || Request.AttachmentsFor(question.Id).Count > 0 || Request.MaySkip(question);
+        _answers.TryGetValue(question.Id, out var answer)
+            ? Request.IsValidCustomAnswer(question.Id, answer.Custom) &&
+                Request.IsValidSelectionCount(question.Id, answer.Choices.Count)
+            : Request.AttachmentsFor(question.Id).Count > 0 || Request.MaySkip(question);
 
     private void Save(Response response)
     {
@@ -302,7 +306,7 @@ public sealed partial class ComposerProviderQuestion : ViewModelBase
     {
         var selected = _answers.GetValueOrDefault(Current.Id, EmptyResponse).Choices;
         foreach (var choice in Choices)
-            choice.IsSelected = selected.Contains(choice.Label, StringComparer.Ordinal);
+            choice.IsSelected = selected.Contains(choice.SelectionKey, StringComparer.Ordinal);
 
         ToggleQuestionCommand.NotifyCanExecuteChanged();
         ChooseCommand.NotifyCanExecuteChanged();

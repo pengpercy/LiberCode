@@ -25,6 +25,15 @@ public partial class ProjectSettingsView : UserControl
         ProjectShortcutField.AddHandler(KeyDownEvent, RecordActionShortcut, RoutingStrategies.Tunnel);
     }
 
+    private void ProjectImportChoiceClicked(object? sender, RoutedEventArgs args)
+    {
+        if (DataContext is SettingsViewModel settings &&
+            sender is CheckBox { DataContext: ImportedProjectChoice row, IsEffectivelyVisible: true,
+                IsEffectivelyEnabled: true, IsChecked: bool selected } check &&
+            ReferenceEquals(args.Source, check))
+            settings.RememberLocalProjectImportChoice(row, selected);
+    }
+
     internal static bool OwnsShortcutKey(KeyEventArgs args) =>
         args.Source is TextBox { Name: nameof(ProjectShortcutField), IsFocused: true, IsEffectivelyVisible: true,
             DataContext: SettingsViewModel { IsProjectActionEditorOpen: true, IsProjectActionDeleteReviewOpen: false } };

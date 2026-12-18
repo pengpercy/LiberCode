@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using static LiberCode.Providers.ProviderWire;
 
@@ -6,8 +7,10 @@ namespace LiberCode.Providers;
 /// <summary>OpenCode 2 forwards local native forms over ACP protocol 1.</summary>
 internal sealed class OpenCodeAcpForms
 {
+    internal enum NumericKind { None, Number, Integer }
+
     internal sealed record Field(ProviderUserQuestionItem Question, IReadOnlyDictionary<string, string> Values,
-        int Minimum, int Maximum, bool CanAttach);
+        int Minimum, int Maximum, bool CanAttach, NumericKind Numeric = NumericKind.None, bool Boolean = false);
 
     internal static Field[]? Read(JsonElement parameters)
     {
@@ -40,6 +43,27 @@ internal sealed class OpenCodeAcpForms
             var description = field.Text("description") is { Length: > 0 } detail ? detail : title;
             if (!SafeText(title, 256) || !SafeText(description, 4096)) return null;
             var kind = field.Text("type");
+            if (kind is "number" or "integer")
+            {
+                // Do not accept schema keywords that this native input cannot enforce.
+                if (field.EnumerateObject().Any(item => item.Name is not ("type" or "title" or "description" or "_meta")))
+                    return null;
+                result.Add(new(new(property.Name, title, description, true, [], Required: required.Contains(property.Name)),
+                    new Dictionary<string, string>(StringComparer.Ordinal), 0, 0, false,
+                    kind == "integer" ? NumericKind.Integer : NumericKind.Number));
+                continue;
+            }
+            if (kind == "boolean")
+            {
+                if (field.EnumerateObject().Any(item => item.Name is not ("type" or "title" or "description" or "_meta")))
+                    return null;
+                result.Add(new(new(property.Name, title, description, false,
+                        Array.AsReadOnly<ProviderUserQuestionOption>([new("true", "Yes"), new("false", "No")]),
+                        Required: required.Contains(property.Name)),
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["true"] = "true", ["false"] = "false" },
+                    0, 0, false, Boolean: true));
+                continue;
+            }
             if (kind is not ("string" or "array")) return null;
             var multiple = kind == "array";
             var choices = multiple ? field.Field("items").Field("anyOf") : field.Field("oneOf");
@@ -56,15 +80,51 @@ internal sealed class OpenCodeAcpForms
                 var named = choices.ValueKind != JsonValueKind.Undefined;
                 var options = named ? choices : literalValues;
                 if (options.ValueKind != JsonValueKind.Array || options.GetArrayLength() is < 1 or > 16) return null;
+                var entries = new List<(string Label, string Value, string Description)>();
+                var values = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var option in options.EnumerateArray())
                 {
                     var value = named ? option.Text("const") : option.ValueKind == JsonValueKind.String ? option.GetString() : null;
                     var label = named ? option.Text("title") ?? value : value;
                     var note = named ? option.Text("description") ?? "" : "";
-                    if (!SafeText(value, 256) || !SafeText(label, 256) ||
-                        note.Length > 2048 || LooksSensitive(note) || !native.TryAdd(label!, value!) ||
-                        native.Values.Count(item => item == value) != 1) return null;
-                    display.Add(new(label!, note));
+                    var emptyLiteral = !multiple && !named && value == "";
+                    if (emptyLiteral)
+                    {
+                        // The card selects a nonblank displayed label; the exact enum value stays empty.
+                        // A literal option named "" collides and is rejected by TryAdd below.
+                        if (field.EnumerateObject().Any(item => item.Name is not ("type" or "title" or "description" or "enum" or "_meta")))
+                            return null;
+                        label = "\"\"";
+                    }
+                    if ((!emptyLiteral && !SafeText(value, 256)) || !SafeText(label, 256) ||
+                        note.Length > 2048 || LooksSensitive(note) || !values.Add(value!)) return null;
+                    entries.Add((label!, value!, note));
+                }
+                var labels = new HashSet<string>(entries.Select(entry => entry.Label), StringComparer.Ordinal);
+                if (labels.Count != entries.Count)
+                {
+                    if (!named || entries.Select(entry => (entry.Label, entry.Description)).Distinct().Count() != entries.Count)
+                        return null;
+                    // Only titled choices may share presentation labels. Derive stable
+                    // IDs that cannot alias any label or raw wire value in this question.
+                    labels.UnionWith(values);
+                    var index = 0;
+                    foreach (var entry in entries)
+                    {
+                        string id;
+                        do { id = "#acp-choice-" + (index++).ToString(CultureInfo.InvariantCulture); }
+                        while (!labels.Add(id));
+                        native.Add(id, entry.Value);
+                        display.Add(new(entry.Label, entry.Description) { SelectionId = id });
+                    }
+                }
+                else
+                {
+                    foreach (var entry in entries)
+                    {
+                        native.Add(entry.Label, entry.Value);
+                        display.Add(new(entry.Label, entry.Description));
+                    }
                 }
             }
             var isRequired = required.Contains(property.Name);
@@ -77,6 +137,48 @@ internal sealed class OpenCodeAcpForms
                 native, minimum, maximum, freeText && field.Field("maxLength").ValueKind == JsonValueKind.Undefined));
         }
         return result.Count > 0 && required.IsSubsetOf(known) ? result.ToArray() : null;
+    }
+
+    // Keep the exact decimal value instead of serializing a rounded double.
+    // The double check only rejects values outside the upstream finite-number range.
+    internal static bool TryReadNumber(string value, NumericKind kind, out string number)
+    {
+        number = value.Trim();
+        if (number.Length == 0 || number[0] is not ('-' or >= '0' and <= '9')) return false;
+        // Reject non-ASCII (including malformed UTF-16) before constructing a JSON document.
+        foreach (var character in number)
+            if (character is not (>= '0' and <= '9' or '-' or '+' or '.' or 'e' or 'E')) return false;
+        try
+        {
+            using var parsed = JsonDocument.Parse(number);
+            return parsed.RootElement.ValueKind == JsonValueKind.Number &&
+                parsed.RootElement.TryGetDouble(out var finite) && double.IsFinite(finite) &&
+                (kind != NumericKind.Integer || IsMathematicalInteger(number));
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static bool IsMathematicalInteger(ReadOnlySpan<char> number)
+    {
+        var exponentMark = number.IndexOfAny('e', 'E');
+        var mantissa = exponentMark < 0 ? number : number[..exponentMark];
+        var exponent = 0;
+        if (exponentMark >= 0)
+        {
+            var digits = number[(exponentMark + 1)..];
+            if (!int.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent))
+                exponent = digits[0] == '-' ? int.MinValue : int.MaxValue;
+        }
+        var point = mantissa.IndexOf('.');
+        var fractionalDigits = point < 0 ? 0 : mantissa.Length - point - 1;
+        var trailingZeros = 0;
+        for (var i = mantissa.Length - 1; i >= 0; i--)
+        {
+            if (mantissa[i] == '0') trailingZeros++;
+            else if (mantissa[i] is >= '1' and <= '9')
+                return (long)fractionalDigits - exponent <= trailingZeros;
+        }
+        return true; // Every representation of zero is integral.
     }
 
     private static bool TryCount(JsonElement field, string name, int defaultValue, int limit, out int value)

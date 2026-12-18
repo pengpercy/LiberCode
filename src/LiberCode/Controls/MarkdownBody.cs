@@ -294,6 +294,19 @@ public sealed partial class MarkdownBody : ContentControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == PullRequestDescriptionProperty)
+        {
+            _canReusePrefix = false;
+            var body = PullRequestDescription is not { } detail ? "" : string.IsNullOrWhiteSpace(detail.Body) ? UiText.T("暂无描述。") : detail.Body;
+            if (!string.Equals(SourceText, body, StringComparison.Ordinal))
+                SetCurrentValue(SourceTextProperty, body);
+            else
+            {
+                _renderDirty = true;
+                if (IsVisible) EnsureRendered();
+            }
+            return;
+        }
         if (change.Property == ModelProvidersProperty && SourceText?.Contains("model:", StringComparison.Ordinal) == true)
         {
             // A catalogue can arrive after the text or change with the active project.
@@ -338,7 +351,8 @@ public sealed partial class MarkdownBody : ContentControl
         var files = Turn?.Record.ReferencedFiles ?? [];
         var openExternally = OpenChatLinksExternally;
         var turn = Turn;
-        if (_renderedBody is not null &&
+        var pullRequest = PullRequestDescription;
+        if (_renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
             (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
             string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
             ReferenceEquals(_renderedFiles, files) &&
@@ -363,7 +377,8 @@ public sealed partial class MarkdownBody : ContentControl
             return;
         }
         var held = CaptureLiveSelection();
-        var reuse = _canReusePrefix;
+        var reuse = _canReusePrefix && ReferenceEquals(_renderedPullRequestDescription, pullRequest);
+        _renderedPullRequestDescription = pullRequest;
         _renderedModelProviders = ModelProviders;
         _canReusePrefix = true;
         _renderedOpenExternally = openExternally;
@@ -1209,6 +1224,12 @@ public sealed partial class MarkdownBody : ContentControl
                 inlineLabel = text[index..urlEnd];
                 inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare, routePlainChatLink: RoutePlainChatLinkAsync));
                 end = urlEnd;
+            }
+            else if (!inert && OpenChatLinksExternally && isProse && TryReadPullRequestIssue(text, index, out var issueEnd, out var issue))
+            {
+                inlineLabel = text[index..issueEnd];
+                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, issue));
+                end = issueEnd;
             }
             else if (TryReadWindowsProsePath(text, index, out var windowsPath, out var windowsEnd))
             {

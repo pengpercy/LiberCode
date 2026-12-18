@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -16,19 +17,26 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     // Frozen threadContextDrag.browser.test.tsx:28. Reuse one mounted editor across visits.
-    internal static void NativeThreadContextDrop()
+    internal static void NativeThreadContextDrop(bool checkFreshDedup = false)
     {
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         var fixture = Directory.CreateTempSubdirectory("native-thread-context-drop-");
         try
         {
-            using var store = new SqliteOrchestrationEngine(Path.Combine(fixture.FullName, "desktop.db"));
+            var database = Path.Combine(fixture.FullName, "desktop.db");
+            using var store = new SqliteOrchestrationEngine(database);
             store.WriteSetting("project.location:fixture", fixture.CreateSubdirectory("work").FullName);
             var a = store.CreateThread("fixture", "Fixture", "First", Selection);
             var b = store.CreateThread("fixture", "Fixture", "Second", Selection);
             var source = store.CreateThread("fixture", "Fixture", "Source", Selection);
             store.WriteComposerDraft(a.ThreadId, "First draft");
-            store.WriteComposerDraft(b.ThreadId, "Second draft");
+            var link = $"[Source](<t3-thread://v2/local/{source.ThreadId}>) ";
+            var secondDraft = checkFreshDedup
+                ? "---\nmetadata: " + link.TrimEnd() + "\n---\n\n" +
+                  "```md\n" + link.TrimEnd() + "\n```\n\n" +
+                  "`inline literal begins\n" + link.TrimEnd() + "\nand ends`\n\nSecond draft"
+                : "Second draft";
+            store.WriteComposerDraft(b.ThreadId, secondDraft);
             store.WriteComposerDraft(source.ThreadId, "Source draft");
             var vm = new MainWindowViewModel(store) { ActiveThread = a };
             typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
@@ -60,14 +68,13 @@ internal static partial class ChatControlChecks
                 Require(editor.Text == "First draft", "the shared Composer starts in A");
                 vm.SelectThreadCommand.Execute(b);
                 Pump(270);
-                Require(editor.IsEffectivelyVisible && editor.Text == "Second draft" && vm.ActiveThread?.ThreadId == b.ThreadId,
+                Require(editor.IsEffectivelyVisible && editor.Text == secondDraft && vm.ActiveThread?.ThreadId == b.ThreadId,
                     "the same native editor now owns B");
-                var link = $"[Source](<t3-thread://v2/local/{source.ThreadId}>) ";
                 var current = Begin();
                 var hover = Dispatch(DragDrop.DragOverEvent, current);
                 var accepted = Dispatch(DragDrop.DropEvent, current);
                 Pump(100);
-                Require(editor.Text == "Second draft " + link && vm.ComposerText == editor.Text,
+                Require(editor.Text == secondDraft + " " + link && vm.ComposerText == editor.Text,
                     "the reused Composer must append the dropped local thread to B alone");
                 Require(starts == 1 && current.TryGetValue(session) == source.ThreadId &&
                     current.TryGetValue(grant) is { Length: > 0 } && !current.Formats.Contains(DataFormat.Text) &&
@@ -79,8 +86,65 @@ internal static partial class ChatControlChecks
                 Release();
                 Reject(current);
                 Flush();
-                Require(store.ReadComposerDraft(b.ThreadId) == "Second draft " + link && editor.Text == vm.ComposerText,
+                Require(store.ReadComposerDraft(b.ThreadId) == secondDraft + " " + link && editor.Text == vm.ComposerText,
                     "repeated drop delivery must not duplicate the reference");
+
+                if (checkFreshDedup)
+                {
+                    const string renamed = "Renamed source";
+                    var first = secondDraft + " " + link;
+                    var before = store.ReadComposerDraftWriteGuard(b.ThreadId);
+                    vm.RenameThread(vm.Threads.Single(row => row.ThreadId == source.ThreadId), renamed);
+                    Require(vm.Threads.Single(row => row.ThreadId == source.ThreadId).Title == renamed &&
+                        store.GetThread(source.ThreadId)?.Title == renamed && editor.Text == first &&
+                        store.ReadComposerDraftWriteGuard(b.ThreadId) == before,
+                        "the real rename changes the source title without rewriting the existing live/durable draft label");
+                    var second = Begin();
+                    Require(starts == 2 && current.TryGetValue(grant) is { Length: > 0 } priorNonce &&
+                        second.TryGetValue(grant) is { Length: > 0 } freshNonce && freshNonce != priorNonce &&
+                        second.TryGetValue(session) == source.ThreadId,
+                        "a separate real pointer drag authorizes the same exact source under a newly issued native grant");
+                    var repeatHover = Dispatch(DragDrop.DragOverEvent, second);
+                    Require(repeatHover.Handled && repeatHover.DragEffects == DragDropEffects.Move,
+                        "the same local source is a valid drop target even when it needs no text change");
+                    Require(editor.Focus(), "the captured composer caret is owned before delivery");
+                    editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = 2;
+                    Console.WriteLine("W1134 native preflight: renamed local source has a new valid grant; fenced literal and first active link remain.");
+                    var duplicate = Dispatch(DragDrop.DropEvent, second);
+                    if (editor.Text != first)
+                        Console.WriteLine("W1134 native old outcome: a second valid local drag appended another reference for the same thread.");
+                    Require(duplicate.Handled && duplicate.DragEffects == DragDropEffects.Move &&
+                        editor.Text == first && editor.CaretIndex == 2 && editor.SelectionStart == 2 && editor.SelectionEnd == 2,
+                        "W1134 red: a different valid grant for the same local thread must preserve its first link and caret.");
+                    Reject(second);
+                    Release();
+                    Flush();
+                    Require(store.ReadComposerDraftWriteGuard(b.ThreadId) == before &&
+                        store.ReadComposerDraft(b.ThreadId) == first,
+                        "duplicate detection consumes only the grant and does not revise the durable draft");
+                    vm.RenameThread(vm.Threads.Single(row => row.ThreadId == a.ThreadId), renamed);
+                    var distinct = Begin(a.ThreadId);
+                    Require(starts == 3 && distinct.TryGetValue(session) == a.ThreadId &&
+                        Dispatch(DragDrop.DropEvent, distinct).DragEffects == DragDropEffects.Move,
+                        "a separate source with the same renamed title is not falsely deduplicated");
+                    Release();
+                    Flush();
+                    var expected = first + NativeThreadLinks.FormatLocal(a.ThreadId, renamed) + " ";
+                    Require(editor.Text == expected && vm.ComposerText == expected,
+                        "the first old label remains and only the distinct ID adds a new marker");
+                    using var reopened = SqliteOrchestrationEngine.OpenCurrentSchema(database);
+                    vm.SelectThreadCommand.Execute(vm.Threads.Single(row => row.ThreadId == a.ThreadId));
+                    Pump(270);
+                    vm.SelectThreadCommand.Execute(vm.Threads.Single(row => row.ThreadId == b.ThreadId));
+                    Pump(270);
+                    Require(editor.Text == expected && reopened.ReadComposerDraft(b.ThreadId) == expected &&
+                        reopened.ReadComposerDraft(a.ThreadId) == "First draft" && reopened.ReadComposerDraft(source.ThreadId) == "Source draft" &&
+                        reopened.ListThreads().Count == 3 && reopened.ListThreads().All(thread => thread.Turns.Count == 0) &&
+                        reopened.ReadComposerQueue().Count == 0 && vm.Attachments.Count == 0,
+                        "same-database reopen restores one original active marker, plus only the independent same-title ID");
+                    Console.WriteLine("W1134 native local thread drop: fresh same-ID grant deduplicates, original label survives reopen, same-title ID stays independent.");
+                    return;
+                }
 
                 var stale = Begin();
                 Reject(Transfer("not-the-active-nonce"));
@@ -176,7 +240,7 @@ internal static partial class ChatControlChecks
                     if (nonce is not null) data.Add(DataTransferItem.Create(grant, nonce));
                     return data;
                 }
-                Button AimSource()
+                Button AimSource(string id)
                 {
                     // A project draft flush inserts a row above RecentThreads. Move off
                     // the old coordinates, then wait for a live hit after hover layout.
@@ -184,21 +248,21 @@ internal static partial class ChatControlChecks
                     for (var attempt = 0; attempt < 50; attempt++)
                     {
                         Pump(30);
-                        var row = VisibleRow(source.ThreadId);
+                        var row = VisibleRow(id);
                         if (!row.IsEffectivelyEnabled || row.Bounds.Width <= 0 || row.Bounds.Height <= 0) continue;
                         var point = Center(row, window);
                         window.MouseMove(point);
                         Pump(30);
-                        if (ReferenceEquals(VisibleRow(source.ThreadId), row) && Center(row, window) == point &&
+                        if (ReferenceEquals(VisibleRow(id), row) && Center(row, window) == point &&
                             window.InputHitTest(point) is Visual hit &&
                             ReferenceEquals(hit.FindAncestorOfType<Button>(includeSelf: true), row)) return row;
                     }
                     throw new InvalidOperationException("the source row never became a stable pointer target");
                 }
 
-                IDataTransfer Begin()
+                IDataTransfer Begin(string? id = null)
                 {
-                    var row = AimSource();
+                    var row = AimSource(id ?? source.ThreadId);
                     // Old builds have no replaceable platform transport. Deliver their exact
                     // one-format row payload to the same real Drop route, not an OS drag.
                     if (hook is null) return Transfer(null);

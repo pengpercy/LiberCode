@@ -151,6 +151,10 @@ public partial class Composer : UserControl
 
     internal void FocusEditor() => MessageInput.Focus();
 
+    internal bool OwnsThreadNavigationFocus =>
+        MessageInput.IsFocused && MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled &&
+        !ImeOwnsEditorKey(Key.None);
+
     internal bool HasCollapsedMessageCaret =>
         MessageInput.IsKeyboardFocusWithin && MessageInput.SelectionStart == MessageInput.SelectionEnd;
 
@@ -276,6 +280,7 @@ public partial class Composer : UserControl
             StartVoiceHold(workspace);
             return;
         }
+        if (ReferenceEquals(sender, MessageInput) && TryPasteAsText(workspace, args)) return;
 
         if (!workspace.IsComposerMenuOpen && args.Key == Key.Back &&
             (args.KeyModifiers == KeyModifiers.None && TryExitCodeFence() ||

@@ -45,17 +45,26 @@ internal static partial class ChatControlChecks
                 BindingFlags.Static | BindingFlags.NonPublic)!;
             var parsed = ((IReadOnlyList<PullRequestDetail>)parse.Invoke(null, [raw, "fixture/repository"])!).Single();
             var row = new PullRequestItemViewModel(parsed);
+            var panel = new RightPanelTabs { DataContext = vm };
+            window = new Window { Width = 710, Height = 760, Content = panel };
+            window.Show();
+            // Let the real initially mounted inspector resolve the empty local
+            // checkout first; a previous in-flight list must not erase our
+            // exact typed fixture response after it is installed.
+            bool ObservedInitialList() => !string.IsNullOrWhiteSpace(vm.InspectorGitHubStatus) &&
+                vm.InspectorGitHubStatus != "正在读取 GitHub…" && vm.IsPullRequestListVisible;
+            for (var i = 0; i < 150 && !ObservedInitialList(); i++) Pump(20);
+            Require(ObservedInitialList(), "initial local PR observation did not finish: " + vm.InspectorGitHubStatus);
             typeof(MainWindowViewModel).GetMethod("BindInspectorReviewDraftSource", hidden)
                 ?.Invoke(vm, [row, repo, temp.FullName]);
             vm.InspectorRecentPullRequests.Add(row);
             vm.SelectedPullRequest = row;
-            var panel = new RightPanelTabs { DataContext = vm };
-            window = new Window { Width = 710, Height = 760, Content = panel };
-            window.Show();
-            Pump(220);
+            Pump(150);
             Require(vm.ActiveThread?.ThreadId == thread.ThreadId && vm.ComposerText == original &&
                     parsed.Url == url && vm.IsPullRequestDetailVisible,
-                "the actual PR detail and existing local draft are mounted without a provider");
+                $"the actual PR detail and existing local draft are mounted without a provider: " +
+                $"thread {vm.ActiveThread?.ThreadId == thread.ThreadId}, draft {vm.ComposerText == original}, " +
+                $"url {parsed.Url == url}, detail {vm.IsPullRequestDetailVisible}");
             var add = panel.FindControl<Button>("AddPrReviewBodyToDraftButton");
             Require(add is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
                 "the native PR detail offers a draft-only action for the submitted body-only review");
