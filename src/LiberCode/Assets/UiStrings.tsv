@@ -2520,3 +2520,5 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 本地检出路径：{0}	Local checkout path: {0}
 归档会话和关联的子会话也会从 LiberCode 删除。其他检出和磁盘文件不受影响。此操作无法撤销。	Archived and related child conversations are also deleted from LiberCode. Other checkouts and files on disk are unaffected. This cannot be undone.
 无法核对该检出的会话范围。请取消后重试。	Could not verify the conversations in this checkout. Cancel and try again.
+添加评审备注到草稿	Add review comment to draft
+已将文件评审备注添加到草稿。	Added the file review comment to the draft.

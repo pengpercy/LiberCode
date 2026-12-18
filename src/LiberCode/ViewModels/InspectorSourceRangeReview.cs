@@ -1,7 +1,12 @@
+using System.Data.Common;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
+using LiberCode.Core.Orchestration;
+using LiberCode.Core.Persistence;
 using LiberCode.Core.Preview;
 using LiberCode.Core.Projects;
 
@@ -14,11 +19,12 @@ public sealed partial class MainWindowViewModel
 
     private RangeReviewDraft? _rangeReview;
     private bool _rangeReviewReloading;
+    private bool _rangeReviewAttaching;
     private int _rangeReviewReloadRevision;
     [ObservableProperty] private string _sourceRangeReviewFirst = "";
     [ObservableProperty] private string _sourceRangeReviewLast = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSourceRangeReviewTextForm))]
+    [NotifyPropertyChangedFor(nameof(HasSourceRangeReviewTextForm), nameof(CanAttachSourcePatchReview))]
     private string _sourceRangeReviewText = "";
     [ObservableProperty] private string _sourceRangeReviewStatus = "";
 
@@ -28,6 +34,10 @@ public sealed partial class MainWindowViewModel
     public bool HasSourceRangeReview => _rangeReview is not null;
     public bool HasSourceRangeReviewTextForm => HasSourceRangeReview || SourceRangeReviewText.Length > 0;
     public bool CanCopySourceRangeReview => CurrentRangeReview(_rangeReview);
+    public bool ShowsSourcePatchReviewAttachment => _rangeReview is { } draft &&
+        string.Equals(Path.GetExtension(draft.File.FullPath), ".diff", StringComparison.OrdinalIgnoreCase);
+    public bool CanAttachSourcePatchReview => ShowsSourcePatchReviewAttachment && !_rangeReviewAttaching &&
+        CurrentRangeReview(_rangeReview) && !string.IsNullOrWhiteSpace(SourceRangeReviewText);
     public bool CanReloadSourceRangeReview => !_rangeReviewReloading && OwnsRangeReview(_rangeReview);
     public string SourceRangeReviewLabel => _rangeReview is { } draft
         ? FormattableString.Invariant($"L{draft.First} to L{draft.Last}") : "";
@@ -113,8 +123,65 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(HasSourceRangeReview));
         OnPropertyChanged(nameof(HasSourceRangeReviewTextForm));
         OnPropertyChanged(nameof(CanCopySourceRangeReview));
+        OnPropertyChanged(nameof(ShowsSourcePatchReviewAttachment));
+        OnPropertyChanged(nameof(CanAttachSourcePatchReview));
         OnPropertyChanged(nameof(CanReloadSourceRangeReview));
         OnPropertyChanged(nameof(SourceRangeReviewLabel));
+    }
+
+    internal async Task AttachSourcePatchReviewAsync(Func<bool> mounted)
+    {
+        if (!CanAttachSourcePatchReview || !mounted() || _rangeReview is not { } draft ||
+            PersistentEngine is not { } store || ActiveThread is not { ImportedConversation: null } thread ||
+            ComposerContextId != thread.ThreadId || !CanOwnDraftReview(thread) || CaptureFileReview() is not { } review ||
+            FileReviewComment.Create(review.RelativePath, review.Source, draft.First, draft.Last, SourceRangeReviewText) is not { } comment ||
+            comment.Source.Length is 0 or > 16_384) return;
+
+        var editorText = SourceRangeReviewText;
+        var original = ComposerText;
+        bool Current() => mounted() && ReferenceEquals(draft, _rangeReview) && CurrentRangeReview(draft) &&
+            ReferenceEquals(thread, ActiveThread) && CanOwnDraftReview(thread) && ComposerContextId == thread.ThreadId &&
+            SourceRangeReviewText == editorText && ComposerText == original && review.Current();
+        void Refuse()
+        {
+            if (Current()) SourceRangeReviewStatus = UiText.T("未保存备注，当前草稿及输入已保留。");
+        }
+
+        _rangeReviewAttaching = true;
+        NotifySourceRangeReview();
+        try
+        {
+            if (!await review.Revalidate(_hostLifetime.Token) || !Current())
+            {
+                Refuse();
+                return;
+            }
+            var id = Guid.NewGuid().ToString("N");
+            var label = ComposerContextPresentation.SanitizeLabel(Path.GetFileName(comment.FilePath), "diff");
+            var marker = FormattableString.Invariant($"[{label} {comment.Range}](t3-context://v1/review-comment/review-comment_{id})");
+            var lead = original.Length != 0 && !char.IsWhiteSpace(original[^1]);
+            var scope = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\0',
+                new[] { "source-patch-range", draft.Project.Id, draft.Checkout, comment.FilePath, draft.Identity, comment.Range, comment.Source })))).ToLowerInvariant();
+            var reference = new ComposerReviewDraftReference(id, scope, marker, comment.FilePath,
+                SentReviewChip.SourceRangePrefix + comment.Range, comment.Text, comment.Source, lead, 0);
+            var body = original + (lead ? " " : "") + marker + " ";
+            if (CaptureReviewDraftInput(store, thread.ThreadId, original) is not { } snapshot ||
+                !store.TrySaveReviewDraftReference(thread.ThreadId, snapshot.Guard, body, reference, null,
+                    snapshot.Reply, snapshot.Files, snapshot.PendingBody))
+            {
+                Refuse();
+                return;
+            }
+            ApplyReviewDraftBody(thread.ThreadId, body);
+            ClearSourceRangeReview();
+            SourceRangeReviewStatus = UiText.T("已将文件评审备注添加到草稿。");
+        }
+        catch (DbException) { Refuse(); }
+        finally
+        {
+            _rangeReviewAttaching = false;
+            NotifySourceRangeReview();
+        }
     }
 
     internal async Task<bool> CopySourceRangeReviewAsync(Func<bool> mounted, Func<string, Task<bool>> clipboard)

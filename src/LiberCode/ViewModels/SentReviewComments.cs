@@ -21,8 +21,27 @@ public sealed class SentReviewChip
     public string Label { get; }
     public string Description => (UiText.IsEnglish ? "Review comment, " : "审查备注，") + Label;
 
+    internal const string SourceRangePrefix = "file-lines ";
+
+    internal static (int First, int Last)? SourceRange(string header)
+    {
+        if (!header.StartsWith(SourceRangePrefix, StringComparison.Ordinal)) return null;
+        var range = header.AsSpan(SourceRangePrefix.Length);
+        if (range.Length < 2 || range[0] != 'L') return null;
+        var cut = range.IndexOf(" to L", StringComparison.Ordinal);
+        if (!int.TryParse(cut < 0 ? range[1..] : range[1..cut], NumberStyles.None, CultureInfo.InvariantCulture, out var first) ||
+            first <= 0) return null;
+        var last = first;
+        if (cut >= 0 && (!int.TryParse(range[(cut + 5)..], NumberStyles.None, CultureInfo.InvariantCulture, out last) ||
+            last < first || last - first >= 200)) return null;
+        return (first, last);
+    }
+
     private static string RangeLabel(string header)
     {
+        if (SourceRange(header) is { } sourceRange)
+            return sourceRange.First == sourceRange.Last ? FormattableString.Invariant($":L{sourceRange.First}") :
+                FormattableString.Invariant($":L{sourceRange.First}–L{sourceRange.Last}");
         // The existing hunk owns the post-image range. Never infer one from note
         // text, a pasted location marker, a filename or the number of diff rows.
         var plus = header.IndexOf(" +", StringComparison.Ordinal);

@@ -72,7 +72,10 @@ public sealed partial class MainWindowViewModel
     private static bool AppendReviewQuote(StringBuilder target, ComposerReviewDraftReference item) =>
         AppendBounded(target, ReviewQuoteOpening) &&
         AppendQuotedReviewValue(target, "File: ", item.Path) &&
-        AppendQuotedReviewValue(target, "Hunk: ", item.Header) &&
+        (SentReviewChip.SourceRange(item.Header) is { } range
+            ? AppendQuotedReviewValue(target, "Lines: ", range.First == range.Last ? FormattableString.Invariant($"L{range.First}") :
+                FormattableString.Invariant($"L{range.First} to L{range.Last}"))
+            : AppendQuotedReviewValue(target, "Hunk: ", item.Header)) &&
         AppendQuotedReviewValue(target, "Note: ", item.Note) &&
         AppendQuotedReviewValue(target, "Diff: ", item.Diff) &&
         AppendBounded(target, "\n");
