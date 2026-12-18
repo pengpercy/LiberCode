@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.1.56
+
+### 中文
+
+#### OpenCode ACP 表单与搜索预览
+
+- 全面增强 OpenCode ACP 原生表单：支持 `number`/`integer` 数值输入字段，允许跳过带正最小项数的可选数组，精确区分省略与显式选择并保留归一化空文本回答，同时使相同标题的单选与多选项各自独立绑定原始值。
+- OpenCode grep 工具完成后在工作日志中展示有界、惰性的匹配分组与高亮预览。
+
+#### 命令面板、文件浏览、引用与快捷键
+
+- 实时切换命令面板模式时不携带上一模式的陈旧选项；忽略长按快捷键重复触发并正确注销已卸载的命令面板。
+- 在检查器「文件」预览中支持直接浏览已加载的同目录工作区兄弟文件。
+- 支持将所属的字面差异（diff）文件行范围附加到审查草稿中；同一草稿内自动对新增本地会话引用去重。
+- 通过所属引用跳转导航后精确聚焦对应的已挂载回复；输入框内支持使用已配置的会话导航快捷键。
+
+#### 本地项目与 Claude 会话导入
+
+- 项目会话导入自动过滤不存在的本地工作目录以及常规 T3 worktree 沙箱目录，并默认预选近期项目而不覆盖用户已有勾选。
+- 增强 Claude 本地会话导入：保留已回答的裸命令、规范化输入命令历史，并在有界导入中始终保留初始用户请求。
+
+#### 剪贴板、Pull Request 关联与 Windows 终端
+
+- 输入框粘贴时准确区分剪贴板中的单个本地 PDF 文件与普通文本内容。
+- 将裸 `#issue` 引用准确关联到当前观测到的 Pull Request 所属仓库。
+- 修复 Windows 内置终端相对路径诊断信息的精确跨度识别。
+
+### English
+
+#### OpenCode ACP forms and search output
+
+- Enhanced OpenCode ACP native forms: accept `number`/`integer` fields, allow skipping optional arrays with positive `minItems`, preserve omitted vs. explicit choices and normalized empty text answers, and keep same-title single and multi-select choices independently bound to their raw values.
+- Display bounded inert match groups with highlights in completed OpenCode grep work logs.
+
+#### Command palette, file browsing, citations, and shortcuts
+
+- Replace live command palette intent without carrying over stale choices; ignore held palette shortcut repeats and cleanly retire detached palettes.
+- Browse loaded workspace sibling files directly from Files previews.
+- Attach owned literal diff file line ranges to review drafts, and deduplicate fresh native local thread references within the same draft.
+- Focus the exact mounted reply after owned citation navigation, and honor configured thread navigation shortcuts inside the owned composer.
+
+#### Local project and Claude session import
+
+- Omit missing local working directories and exclude conventional T3 worktree sandboxes from local project session import, while preselecting eligible recent projects without overwriting user choices.
+- Improved Claude local session import: preserve answered bare commands, normalize typed command history, and keep the initial Claude request in capped imports.
+
+#### Clipboard, pull request links, and Windows terminal
+
+- Distinguish a sole local PDF file on the clipboard from ordinary composer text paste.
+- Link bare `#issue` references to the observed pull request repository.
+- Keep Windows relative terminal diagnostic spans exact.
+
 ## 0.1.55
 
 ### 中文
