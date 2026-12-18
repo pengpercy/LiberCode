@@ -3,6 +3,7 @@ using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -168,7 +169,140 @@ internal static partial class ChatControlChecks
         }
     }
 
-    private sealed class BackgroundAnnouncementFixtureDriver : IStreamingProviderDriver
+    internal static void NativeBackgroundSnoozedAttention()
+    {
+        if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Requires the opt-in Linux shell-free fixture.");
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const string project = "background-snoozed-fixture";
+        const string title = "Snoozed background owner";
+        var deadline = new DateTimeOffset(2099, 1, 1, 9, 0, 0, TimeSpan.Zero);
+        var root = Directory.CreateTempSubdirectory("libercode-background-snoozed-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "fixture.sqlite");
+            using var store = new SqliteOrchestrationEngine(path);
+            using var observer = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+            var selection = new ModelSelection(project, ProviderDriverKind.Codex, "fixture-model", "");
+            var provider = new ProviderInstanceInfo(selection.InstanceId, selection.Driver, "Offline fixture", "", true, true,
+                [new(selection.ModelId, "Fixture model", selection.Driver, [], "")],
+                new ProviderConfiguration(BinaryPath: "/bin/false", HomePath: root.FullName));
+            store.WriteSetting("providers.enableUpdateChecks", "false");
+            store.WriteSetting("providers.configured", JsonSerializer.Serialize(new List<ProviderInstanceInfo> { provider },
+                LiberCodeJsonContext.Default.ListProviderInstanceInfo));
+            store.WriteSetting($"project.location:{project}", root.FullName);
+            var foreground = store.CreateThread(project, "Fixture", "Foreground stays focused", selection);
+            var target = store.CreateThread(project, "Fixture", title, selection);
+            var vm = new MainWindowViewModel(store);
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            typeof(SettingsViewModel).GetMethod("SyncProviders", hidden)!.Invoke(vm.Settings, [new SettingsProvider[] { new(provider) }]);
+            typeof(MainWindowViewModel).GetProperty(nameof(MainWindowViewModel.Providers))!.SetValue(vm, new[] { provider });
+            var driver = new BackgroundAnnouncementFixtureDriver(requestRun: 2);
+            var router = (ProviderRouter)typeof(MainWindowViewModel).GetField("_providerRouter", hidden)!.GetValue(vm)!;
+            ((Dictionary<ProviderDriverKind, IStreamingProviderDriver>)typeof(ProviderRouter)
+                .GetField("_drivers", hidden)!.GetValue(router)!)[driver.Kind] = driver;
+            var window = new MainWindow { Width = 1250, Height = 830, DataContext = vm };
+            try
+            {
+                window.Show();
+                window.Activate();
+                Pump(170);
+                var sidebar = window.FindControl<WorkspaceSidebar>("Sidebar")!;
+                var composer = window.FindControl<Composer>("ChatComposer")!;
+                var input = composer.FindControl<TextBox>("MessageInput")!;
+                var send = composer.FindControl<Button>("PrimarySendButton")!;
+                var region = window.FindControl<TextBlock>("BackgroundThreadAnnouncementRegion")!;
+                var automation = ControlAutomationPeer.CreatePeerForElement(region)!;
+                var notices = new List<(string EventName, string PeerName)>();
+                automation.PropertyChanged += (_, args) =>
+                {
+                    if (args.Property == AutomationElementIdentifiers.NameProperty &&
+                        args.NewValue is string { Length: > 0 } name)
+                        notices.Add((name, automation.GetName()));
+                };
+
+                StartBackgroundRun(1);
+                driver.Complete(1);
+                Await(() => observer.GetThread(target.ThreadId) is { Turns.Count: 1 } durable &&
+                    durable.Turns[0].Execution?.Status == ThreadStatus.Completed &&
+                    vm.Threads.Any(row => row.ThreadId == target.ThreadId && row.Turns.Count == 1 &&
+                        row.Status == ThreadStatus.Completed),
+                    "the first snoozed background completion is mounted and persisted");
+                Require(notices.Count == 0 && ForegroundOwnsInput() &&
+                    observer.ReadThreadUiStates()[target.ThreadId].SnoozedUntil == deadline,
+                    "completing while snoozed remains silent without moving the foreground");
+                vm.Snooze(Target(), null);
+                Await(() => observer.ReadThreadUiStates()[target.ThreadId].SnoozedUntil is null,
+                    "waking goes through the ordinary durable local snooze path");
+                Require(notices.Count == 0 && ForegroundOwnsInput(), "waking the identical completed run cannot replay its notice");
+
+                StartBackgroundRun(2);
+                driver.StepFirstRun(0);
+                Await(() => Rows().Any(row => row.Thread.ThreadId == target.ThreadId &&
+                    row.Thread.Status == ThreadStatus.Waiting) && ForegroundOwnsInput() &&
+                    observer.ReadThreadUiStates()[target.ThreadId].SnoozedUntil == deadline,
+                    "a real background provider approval is waiting while this exact run remains durably snoozed");
+                Console.WriteLine("Native snoozed attention preflight: a completed snoozed run stays silent after waking; a newer owned approval waits on a snoozed background route.");
+                Await(() => notices.Count >= 1,
+                    "Native snoozed attention semantic gap: the fresh background approval must announce while its conversation is snoozed.");
+                Require(notices.Count == 1 && notices[0].EventName == notices[0].PeerName &&
+                    notices[0].EventName is "Needs approval: Snoozed background owner" or "需要审批：Snoozed background owner" &&
+                    ForegroundOwnsInput(),
+                    "the mounted polite accessibility peer announces only the exact new approval without stealing focus");
+                vm.MarkUnread(Target());
+                Pump(125);
+                Require(notices.Count == 1 && ForegroundOwnsInput() &&
+                    driver.Requests.All(request => request.ConversationOwnerId == target.ThreadId) &&
+                    observer.GetThread(foreground.ThreadId)!.Turns.Count == 0 && observer.ReadComposerQueue().Count == 0,
+                    "a sidebar rebuild does not duplicate the approval, switch conversation, or send another message");
+                Console.WriteLine("Native snoozed attention accepted: a snoozed completion stays silent and a fresh approval announces once.");
+
+                void StartBackgroundRun(int run)
+                {
+                    if (run == 1) Click(window, Row(target.ThreadId));
+                    else
+                    {
+                        Require(vm.SelectThreadCommand.CanExecute(Target()), "the real workspace navigation command can reopen the same conversation");
+                        vm.SelectThreadCommand.Execute(Target());
+                    }
+                    Await(() => vm.ActiveThread?.ThreadId == target.ThreadId, "the actual target is selected");
+                    Require(input.IsFocused || input.Focus(), "the actual target composer takes focus");
+                    window.KeyTextInput($"Snoozed request {run}");
+                    Await(() => input.Text == $"Snoozed request {run}" && send.IsEffectivelyEnabled,
+                        "the fixture prompt appears in the actual Composer");
+                    Click(window, send);
+                    Await(() => driver.Requests.Count == run && vm.ActiveThread?.Status == ThreadStatus.Running,
+                        "the owned runtime reached the offline driver and is still running");
+                    Click(window, Row(foreground.ThreadId));
+                    Await(() => vm.ActiveThread?.ThreadId == foreground.ThreadId, "the foreground stays on the other conversation");
+                    Require(input.IsFocused || input.Focus(), "the other foreground composer owns keyboard focus");
+                    vm.Snooze(Target(), deadline);
+                    Await(() => observer.ReadThreadUiStates()[target.ThreadId].SnoozedUntil == deadline && ForegroundOwnsInput(),
+                        "the real snooze path commits before the held background activity proceeds");
+                }
+                ThreadRecord Target() => vm.Threads.Single(item => item.ThreadId == target.ThreadId);
+                bool ForegroundOwnsInput() => vm.ActiveThread?.ThreadId == foreground.ThreadId && input.IsFocused && window.IsActive;
+                IEnumerable<ThreadRow> Rows() => vm.RecentThreads.Concat(vm.RunningThreads).Concat(vm.SettledThreads).Concat(vm.SnoozedThreads);
+                Button Row(string id) => sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && button.Classes.Contains("threadRow") && button.DataContext is ThreadRow row &&
+                    row.Thread.ThreadId == id);
+            }
+            finally
+            {
+                driver.CompleteAll();
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+            }
+        }
+        finally { root.Delete(recursive: true); }
+
+        static void Await(Func<bool> ready, string reason)
+        {
+            for (var i = 0; i < 325 && !ready(); i++) Pump(20);
+            Require(ready(), reason);
+        }
+    }
+
+    private sealed class BackgroundAnnouncementFixtureDriver(int requestRun = 1) : IStreamingProviderDriver
     {
         private readonly TaskCompletionSource[] _release = Enumerable.Range(0, 3)
             .Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
@@ -200,7 +334,7 @@ internal static partial class ChatControlChecks
         {
             Requests.Add(request);
             var run = Requests.Count;
-            if (run == 1 && await _requestsEnabled.Task.WaitAsync(cancellationToken))
+            if (run == requestRun && await _requestsEnabled.Task.WaitAsync(cancellationToken))
             {
                 await _requestPhase[0].Task.WaitAsync(cancellationToken);
                 var approval = (ProviderApproval)Activator.CreateInstance(typeof(ProviderApproval),

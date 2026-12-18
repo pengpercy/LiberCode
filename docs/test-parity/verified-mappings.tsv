@@ -548,7 +548,7 @@ a42c55e22d048d5f	apps/web/src/components/ThreadNotificationCoordinator.badge.bro
 800780b39d0126bf	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	346	gap_confirmed	-	离线完成没有跨重连通知一次的台账。
 b1d4c632a6df58d8	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	393	partial_verified	T3NativeVisitProjection	本窗口会清自己已阅行，不含跨客户端通知撤销。
 02b4a85db8ea556d	apps/web/src/components/ThreadNotificationCoordinator.badge.browser.test.ts	421	gap_confirmed	-	无 Windows 通知标签替换。
-709ea2f93426386c	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	49	gap_confirmed	-	本机暂缓未读状态不等价通知层压制已完成而仍允许需注意。
+709ea2f93426386c	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	49	verified	BackgroundThreadAnnouncementTests.SnoozedCompletionIsConsumedButFreshApprovalStillAnnounces; native-background-snoozed-attention	The same snoozed completion remains silent on wake; a fresh owned approval still triggers exactly one native accessibility announcement. Linux mounted both themes; no web notification mechanism claim.
 f1d24bc8d3bc7844	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	59	gap_confirmed	-	无网页当次完成通知分类。
 ec83262f72183c9b	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	70	gap_confirmed	-	无网页按更新回合序号区分连续完成通知。
 2815525f5de19385	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	84	gap_confirmed	-	无网页需注意一段的去重且不压制后续完成这一机制。

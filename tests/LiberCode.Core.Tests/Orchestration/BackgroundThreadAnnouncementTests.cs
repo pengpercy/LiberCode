@@ -56,6 +56,31 @@ public sealed class BackgroundThreadAnnouncementTests
         Assert.Empty(Next(noFalseStop.Memory, [done, stillRunning with { ActiveRunId = null }], null).Notices);
     }
 
+    [Fact]
+    public void SnoozedCompletionIsConsumedButFreshApprovalStillAnnounces()
+    {
+        var initial = Next(new Dictionary<string, MemoryEntry>(), [Login], null);
+        var completion = Login with { Terminal = Outcome.Done, Snoozed = true };
+        var muted = Next(initial.Memory, [completion], null);
+        Assert.Empty(muted.Notices);
+        var awake = Next(muted.Memory, [completion with { Snoozed = false }], null);
+        Assert.Empty(awake.Notices);
+
+        var approval = Login with
+        {
+            RunId = "run-2",
+            ActiveRunId = "run-2",
+            Pending = Request.Approval,
+            RequestId = "run-2:approval",
+            Snoozed = true,
+        };
+        var needsAttention = Next(awake.Memory, [approval], null);
+        Assert.Equal([new Notice(Kind.NeedsApproval, Login.Id, Login.Title)], needsAttention.Notices);
+        Assert.Empty(Next(needsAttention.Memory, [approval], null).Notices);
+        Assert.Empty(Next(needsAttention.Memory, [approval with { Snoozed = false }], null).Notices);
+        Assert.Empty(Next(awake.Memory, [approval], Login.Id).Notices);
+    }
+
     private static Notice[] Speak(params Snapshot[][] frames)
     {
         IReadOnlyDictionary<string, MemoryEntry> previous = new Dictionary<string, MemoryEntry>();

@@ -34,10 +34,11 @@ public static class BackgroundThreadAnnouncement
             var settled = knownRun is not null && thread.Terminal is not null ? knownRun : before?.SettledRunId;
             memory.Add(thread.Id, new(thread.Pending, thread.RequestId, settled));
             // Keep muted states current; remounting, switching or waking never plays old activity.
-            if (before is null || thread.Id == openId || thread.Snoozed) continue;
+            if (before is null || thread.Id == openId) continue;
             if (thread.Pending is { } request && (request != before.Pending || thread.RequestId != before.RequestId))
                 notices.Add(new(request == Request.Approval ? Kind.NeedsApproval : Kind.NeedsInput, thread.Id, thread.Title));
-            if (outcome is { } end && knownRun is not null && knownRun != before.SettledRunId &&
+            // Snooze mutes background terminal outcomes, not fresh requests for input.
+            if (!thread.Snoozed && outcome is { } end && knownRun is not null && knownRun != before.SettledRunId &&
                 (thread.ActiveRunId is null || thread.ActiveRunId == knownRun))
                 notices.Add(new(end, thread.Id, thread.Title));
         }
