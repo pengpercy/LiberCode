@@ -88,6 +88,7 @@ public sealed partial class MainWindowViewModel
         RefreshWorkspaceTextCreationScope();
         RefreshGitLabScope();
         if (IsStaticPreview) return;
+        RetireHiddenDiffHunkNotesOutsideOwner();
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
@@ -208,6 +209,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        UpdateHiddenDiffHunkVisibility(value);
         InvalidatePullRequestNumberLookup();
         if (!value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;

@@ -508,6 +508,7 @@ public sealed partial class MainWindowViewModel
     private void RefreshDiffFiles()
     {
         if (!IsRightPanelOpen || !IsDiffTab || IsStaticPreview || CurrentProject?.IsRemote == true) return;
+        RetireHiddenDiffHunkReveal(discardNotes: true);
         ResetDiffHunkPanel();
         var request = ++_workspaceRequest;
         var root = InspectorWorkingDirectory;
@@ -686,6 +687,8 @@ public sealed partial class MainWindowViewModel
                 if (status.Count == 0 && frame.Entries.Count == 0)
                     status.Add(UiText.T("工作区暂无改动。"));
                 InspectorWorkspaceStatus = string.Join(" ", status);
+                // Partial frames share the request but cannot authorize a reopened note.
+                if (!scanPending && !frame.IsIncomplete) RestoreNotesFromCompletedDiffFrame(request);
             }
         }
         catch (OperationCanceledException) when (cancelled.IsCancellationRequested) { }

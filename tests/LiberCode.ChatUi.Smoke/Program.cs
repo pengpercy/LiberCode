@@ -2916,6 +2916,11 @@ if (only is "native-first-local-commit" or "native-selected-local-commit")
     ChatControlChecks.ThreadFirstLocalCommit(existingCommit: only == "native-selected-local-commit");
     return 0;
 }
+if (only == "native-diff-hunk-note-auto-reopen")
+{
+    ChatControlChecks.NativeDiffHunkNoteAutoReopen();
+    return 0;
+}
 if (only == "native-diff-review-draft-reference")
 {
     ChatControlChecks.NativeDiffReviewDraftReference();
