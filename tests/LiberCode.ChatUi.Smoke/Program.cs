@@ -395,6 +395,11 @@ if (only == "native-live-branch-picker-refresh")
     ChatControlChecks.LiveBranchPickerRefresh();
     return 0;
 }
+if (only == "native-delimited-preview-byte-size")
+{
+    ChatControlChecks.NativeDelimitedPreviewByteSize();
+    return 0;
+}
 if (only == "native-thread-details-shipping")
 {
     ChatControlChecks.ThreadDetailsShipping();

@@ -11,12 +11,7 @@ public sealed partial class MainWindowViewModel
         var rows = result.Rows.Select(row => string.Join('\t', row.Select(ReadableCell)));
         var body = FormatInspectorText(new(string.Join('\n', rows), result.Truncated));
         var culture = UiText.UsageNumberCulture;
-        var size = preview.Bytes switch
-        {
-            >= 1024 * 1024 => (preview.Bytes / (1024m * 1024m)).ToString("0.#", culture) + " MB",
-            >= 1024 => (preview.Bytes / 1024m).ToString("0.#", culture) + " KB",
-            _ => preview.Bytes.ToString("N0", culture) + " B"
-        };
+        var size = PreviewByteSize.Format(preview.Bytes, culture);
         var label = result.Truncated ? "{0:N0} 行 · {1:N0} 列 · {2}（部分）" : "{0:N0} 行 · {1:N0} 列 · {2}";
         return (body, string.Format(culture, UiText.T(label), result.DataRowCount, result.ColumnCount, size));
     }
