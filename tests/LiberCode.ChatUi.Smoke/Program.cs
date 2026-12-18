@@ -2781,6 +2781,11 @@ if (only == "native-panel-terminal-focus-on-close")
     ChatControlChecks.T3PanelTerminalFocusOnClose();
     return 0;
 }
+if (only == "native-pr-owned-issue-reference")
+{
+    ChatControlChecks.NativePullRequestOwnedIssueReference();
+    return 0;
+}
 if (only == "native-pr-prose-code")
 {
     ChatControlChecks.T3NativePullRequestProseAndCode();

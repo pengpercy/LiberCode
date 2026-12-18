@@ -1877,7 +1877,7 @@ b608be19992c5714	packages/client-runtime/src/pullRequestMarkdown.test.ts	304	gap
 af4e70df98227c74	packages/client-runtime/src/pullRequestMarkdown.test.ts	335	partial_verified	T3NativePullRequestProseAndCode	原生验证保留普通链接、字面标签及代码内容，非上游媒体分段。
 fcf044af027d2310	packages/client-runtime/src/pullRequestMarkdown.test.ts	344	partial_verified	T3NativePullRequestProseAndCode	原生验证保留普通链接、字面标签及代码内容，非上游媒体分段。
 4b187d119de50a6d	packages/client-runtime/src/pullRequestMarkdown.test.ts	357	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
-3ad14d1913d16824	packages/client-runtime/src/pullRequestMarkdown.test.ts	388	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
+3ad14d1913d16824	packages/client-runtime/src/pullRequestMarkdown.test.ts	388	verified	native-pr-owned-issue-reference; GitHubPullRequestIssueReferenceTests	GitHub Enterprise PR 描述的裸 issue 引用按当前已确认仓库生成精确目标；切换同正文不同仓库不会串用，代码、显式链接与原文保持。
 193cb94c26e5d4c5	packages/client-runtime/src/pullRequestMarkdown.test.ts	397	gap_confirmed	-	未提升媒体结构、保持分段源位置或实现仓库上下文自动链接。
 115b2240b0db6099	packages/client-runtime/src/readAloud.test.ts	20	gap_confirmed	-	没有会话回复朗读、音频焦点、分块播放与进度状态；本机语音输入不是对应行为。
 e954506d14096941	packages/client-runtime/src/readAloud.test.ts	53	gap_confirmed	-	没有会话回复朗读、音频焦点、分块播放与进度状态；本机语音输入不是对应行为。
