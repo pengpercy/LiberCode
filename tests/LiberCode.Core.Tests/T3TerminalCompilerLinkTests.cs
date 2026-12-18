@@ -135,6 +135,57 @@ public sealed class T3TerminalCompilerLinkTests
         Assert.All(Enumerable.Range(0, text.Length), index => Assert.Null(AtWindows(text, index)));
     }
 
+    [Theory]
+    [InlineData("src/app/[id]/page.tsx", 3, 10)]
+    [InlineData("node_modules/.pnpm/react@18.3.1/node_modules/react/index.js", 12, 5)]
+    [InlineData("main.c", 1, 25)]
+    public void WindowsRelativeSeeDiagnosticsKeepExactFrozenPathAndCellSpan(string path, int line, int column)
+    {
+        var token = $"{path}:{line}:{column}";
+        var text = $"see {token} for details";
+        const int start = 4;
+        var expected = new TerminalCompilerLink(path, line, column, start, start + token.Length);
+        Assert.Equal(expected, TerminalCompilerLink.At(text, start, windows: true));
+
+        var screen = new VtScreenBuffer(cols: 132, rows: 2);
+        screen.FeedText(text);
+        var visible = screen.GetSnapshot(0);
+        for (var index = 0; index < 132; index++)
+        {
+            var hit = index >= start && index < expected.End ? expected : null;
+            Assert.Equal(hit, TerminalCompilerLink.AtCell(visible, (0, index), windows: true));
+            Assert.Equal(hit, TerminalCompilerLink.AtCell(visible, (0, index), windows: false));
+        }
+    }
+
+    [Theory]
+    [InlineData("My Folder/main.c:1:25", "My Folder/main.c", 0, "My Folder/main.c:1:25", 25)]
+    [InlineData("see main.c:1:25", "see main.c", 0, "see main.c:1:25", 25)]
+    [InlineData("2>My Folder/main.c(1,25): error CS1234: x", "My Folder/main.c", 2, "My Folder/main.c(1,25)", 25)]
+    [InlineData("see C:/repo/main.c:1 for details", "C:/repo/main.c", 4, "C:/repo/main.c:1", null)]
+    public void WindowsRelativeSeeDiagnosticsDoNotChangeExistingLiteralOrAbsoluteLocations(string text,
+        string path, int start, string clickable, int? column)
+    {
+        var end = start + clickable.Length;
+        var expected = new TerminalCompilerLink(path, 1, column, start, end);
+        for (var index = 0; index < text.Length; index++)
+            Assert.Equal(index >= start && index < end ? expected : null,
+                TerminalCompilerLink.At(text, index, windows: true));
+    }
+
+    [Theory]
+    [InlineData("../main.c")]
+    [InlineData("src/../main.c")]
+    [InlineData("src/CON.c")]
+    [InlineData("main.c:stream")]
+    [InlineData(@"\server\share\main.c")]
+    [InlineData(@"\\?\C:\repo\main.c")]
+    public void WindowsRelativeSeeDiagnosticsRejectUnsafeCandidatesRatherThanRetryingSuffixes(string path)
+    {
+        var text = $"see {path}:1:25 for details";
+        Assert.All(Enumerable.Range(0, text.Length), i => Assert.Null(TerminalCompilerLink.At(text, i, windows: true)));
+    }
+
     // Frozen terminal-links.test.ts:19 and :149. Exercise the hit test on
     // every displayed cell, not selection, host Path APIs or file navigation.
     [Theory]

@@ -81,6 +81,12 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
     [GeneratedRegex(@"[A-Za-z]:[\\/]", RegexOptions.CultureInvariant, 50)]
     private static partial Regex WindowsAbsolutePrefix();
 
+    // Treat only this complete diagnostic sentence as a relative link with
+    // prose around it. Ordinary paths with spaces keep the broad grammar.
+    [GeneratedRegex(@"^see (?<link>(?<path>(?:[\p{L}\p{N}_@.\[\]-]+/)*[\p{L}\p{N}_@.\[\]-]+\.[\p{L}\p{N}]+):(?<line>[0-9]{1,9}):(?<column>[0-9]{1,9})) for details[ \t]*\z",
+        RegexOptions.CultureInvariant, 50)]
+    private static partial Regex WindowsRelativeSeeDiagnostic();
+
     // Only explicit, row-leading prose can introduce an embedded diagnostic.
     // An arbitrary space could be part of the first directory name instead.
     [GeneratedRegex(@"^[ \t]*(?:(?:error at|warning in)[ \t]+|see[ \t]+(?=[A-Za-z]:))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 50)]
@@ -305,6 +311,9 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
             }
             if (windows)
             {
+                var relativeSee = WindowsRelativeSeeDiagnostic().Match(text);
+                if (relativeSee.Success)
+                    return ReadMatch(relativeSee, relativeSee.Groups["link"], character, windows: true);
                 var row = WindowsDiagnosticRow().Match(text);
                 // A complete MSBuild location wins even when its explanation
                 // contains another filename. Only colon diagnostics use a lead-in.
