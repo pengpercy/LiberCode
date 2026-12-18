@@ -29,6 +29,9 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private ProviderDevice? _projectImportDevice;
     [ObservableProperty] private IReadOnlyList<ImportedProjectChoice> _importProjectChoices = [];
 
+    internal bool OwnsLocalProjectImportRoute(ProviderDevice device) =>
+        device.Host.Length == 0 && IsProjectImportOpen && ReferenceEquals(ProjectImportDevice, device);
+
     [RelayCommand]
     private void OpenProjectImport()
     {
@@ -59,6 +62,7 @@ public sealed partial class SettingsViewModel
             ImportProjectChoices = [];
             var result = await scan(device, token);
             token.ThrowIfCancellationRequested();
+            if (device.Host.Length == 0 && !OwnsLocalProjectImportRoute(device)) return;
             ImportProjectChoices = result.Projects;
             ProjectImportStatus = result.Error ?? (ImportProjectChoices.Count == 0
                 ? UiText.T("此设备没有找到可导入的会话。") : "");
@@ -79,6 +83,7 @@ public sealed partial class SettingsViewModel
         {
             var result = await import(device, selected, IncludeProjectSessions, token);
             token.ThrowIfCancellationRequested();
+            if (device.Host.Length == 0 && !OwnsLocalProjectImportRoute(device)) return;
             foreach (var project in selected) project.IsSelected = false;
             ProjectImportStatus = result;
         }, UiText.T("正在导入项目…"));

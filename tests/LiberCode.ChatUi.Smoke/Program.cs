@@ -2686,6 +2686,11 @@ if (only == "native-distinct-session-homes")
     ChatControlChecks.NativeDistinctSessionHomes();
     return 0;
 }
+if (only == "native-project-import-missing-cwd")
+{
+    ChatControlChecks.NativeProjectImportMissingCwd();
+    return 0;
+}
 if (only == "native-project-import-roots")
 {
     ChatControlChecks.NativeProjectImportRoots();

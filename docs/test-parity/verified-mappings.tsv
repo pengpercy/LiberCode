@@ -206,7 +206,7 @@ ad20230fb9853aa5	apps/server/src/preview/ServerBrowserPage.test.ts	524	gap_confi
 273702294bfb4117	apps/server/src/project/AgentSessionScanner.test.ts	369	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	可按 cwd 组队，无 web 已导入项目标记。
 42adb5c41f44d41c	apps/server/src/project/AgentSessionScanner.test.ts	415	verified	native-distinct-session-homes	原生导入扫描对共用同一已验证本地目录的 Codex 实例去重，独立目录保持。真实按钮与合成目录在临时 SQLite 验证，没有访问实际用户会话或提供方。
 ec9d18c51e61d64c	apps/server/src/project/AgentSessionScanner.test.ts	458	partial_verified	T3ClaudeSessionScannerTests; NativeSessionImport	用显式本机 HomePath，无 T3 实例环境变量解析。
-8a6050c5c50c95a1	apps/server/src/project/AgentSessionScanner.test.ts	573	gap_confirmed		无对应候选剔除阶段。
+8a6050c5c50c95a1	apps/server/src/project/AgentSessionScanner.test.ts	573	verified	native-project-import-missing-cwd	本地项目导入扫描剔除不存在目录及非目录 cwd，保留有效同级项目；应用前再核对目录，真实挂载界面和 SQLite 重开均验证未创建失效项目。
 085e4eddebfc2522	apps/server/src/project/AgentSessionScanner.test.ts	591	verified	native-project-import-roots	Linux Headless 设置→项目：四条合成 Claude 历史只展示并导入临时根下的 workspace，精确排除主目录、临时根及应用配置根；复核旧选择、重开 SQLite 和当前会话。仅本机项目发现，不含符号链接解析、远程扫描或手动添加。
 0fd49066523280f7	apps/server/src/project/AgentSessionScanner.test.ts	618	gap_confirmed		无 T3 工作树沙箱识别。
 bf32b06ee51f01e2	apps/server/src/project/AgentSessionScanner.test.ts	639	gap_confirmed		无链接工作树按主 checkout 聚合。

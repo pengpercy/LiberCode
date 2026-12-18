@@ -18,6 +18,10 @@ public sealed partial class MainWindowViewModel
         new[] { ProjectBrowserHome, Path.GetTempPath(), _projectImportDataRoot }
             .Select(path => NormalizeProjectDirectory(path)).OfType<string>().ToHashSet(ProjectWorkspace.PathComparer);
 
+    private static bool IsExistingLocalImportDirectory(string path) =>
+        Path.IsPathFullyQualified(path) && NormalizeProjectDirectory(path) is { } canonical &&
+        ProjectWorkspace.PathComparer.Equals(path, canonical) && Directory.Exists(canonical);
+
     private async Task<(IReadOnlyList<ImportedProjectChoice> Projects, string? Error)> ScanProjectSessionsAsync(
         ProviderDevice device, CancellationToken cancellation)
     {
@@ -35,10 +39,24 @@ public sealed partial class MainWindowViewModel
             }
         }, token)));
         var local = device.Host.Length == 0;
+        token.ThrowIfCancellationRequested();
+        if (local && !Settings.OwnsLocalProjectImportRoute(device)) return ([], null);
         var reserved = local ? ReservedLocalImportRoots() : null;
-        var projects = results.SelectMany(item => item.Sessions)
+        // One worker for the bounded scanner results, one directory observation
+        // per normalized local group. A local path can itself live on a slow mount.
+        var projects = local ? await Task.Run(BuildChoices, token).WaitAsync(token) : BuildChoices();
+        token.ThrowIfCancellationRequested();
+        if (local && !Settings.OwnsLocalProjectImportRoute(device)) return ([], null);
+        var errors = results.Select(result => result.Error).OfType<string>().ToArray();
+        return (projects, errors.Length == 0 ? null : string.Join("\n", errors));
+
+        ImportedProjectChoice[] BuildChoices() => results.SelectMany(item => item.Sessions)
             .GroupBy(item => ImportProjectPath(item.Folder, local), local ? ProjectWorkspace.PathComparer : StringComparer.Ordinal)
-            .Where(group => reserved?.Contains(group.Key) != true)
+            .Where(group =>
+            {
+                token.ThrowIfCancellationRequested();
+                return reserved?.Contains(group.Key) != true && (!local || IsExistingLocalImportDirectory(group.Key));
+            })
             .OrderByDescending(group => group.Max(item => item.UpdatedAt))
             .ThenByDescending(group => group.Max(item => item.UpdatedAt) is null ? group.Max(item => item.SourceModifiedAt) : null)
             .ThenBy(group => group.Key, StringComparer.Ordinal)
@@ -47,8 +65,6 @@ public sealed partial class MainWindowViewModel
                 .ThenBy(item => item.Id, StringComparer.Ordinal)
                 .ThenBy(item => item.Provider.InstanceId, StringComparer.Ordinal)
                 .ThenBy(item => item.File, StringComparer.Ordinal).ToArray())).ToArray();
-        var errors = results.Select(result => result.Error).OfType<string>().ToArray();
-        return (projects, errors.Length == 0 ? null : string.Join("\n", errors));
     }
 
     private async Task<string> ImportProjectSessionsAsync(ProviderDevice device, IReadOnlyList<ImportedProjectChoice> selected,
@@ -67,6 +83,7 @@ public sealed partial class MainWindowViewModel
         {
             token.ThrowIfCancellationRequested();
             var location = candidate.Location;
+            if (local && !OwnsLocalChoice(candidate)) continue;
             if (reserved?.Contains(ImportProjectPath(location, local)) == true) continue;
             var project = Projects.FirstOrDefault(item => (item.Configuration.RemoteHost ?? "") == device.Host &&
                 item.Location.Length > 0 && comparer.Equals(ImportProjectPath(item.Location, local), location));
@@ -109,6 +126,9 @@ public sealed partial class MainWindowViewModel
                 }
 
             token.ThrowIfCancellationRequested();
+            if (local && (!OwnsLocalChoice(candidate) ||
+                !await Task.Run(() => IsExistingLocalImportDirectory(location), token).WaitAsync(token))) continue;
+            token.ThrowIfCancellationRequested();
             if (project is not null && (!Projects.Contains(project) || project.IsArchived ||
                     (project.Configuration.RemoteHost ?? "") != device.Host ||
                     !comparer.Equals(ImportProjectPath(project.Location, local), location)))
@@ -118,6 +138,9 @@ public sealed partial class MainWindowViewModel
                     comparer.Equals(ImportProjectPath(item.Location, local), location)))
                 continue;
             var candidates = threads.Where(thread => !appendExisting.Contains(thread.ThreadId) || CanRefreshImport(thread.ThreadId)).ToArray();
+            // Directory existence was just observed, not pinned. Recheck the
+            // exact picker ownership after that possibly slow filesystem call.
+            if (local && !OwnsLocalChoice(candidate)) continue;
             var result = store.ImportProjectHistoryChanges(id, location, configuration, candidates, appendExisting);
             newThreads += result.Inserted;
             if (project is null)
@@ -141,6 +164,10 @@ public sealed partial class MainWindowViewModel
         }
 
         return string.Format(UiText.T("已导入 {0} 个项目、{1} 个会话。读取失败 {2} 个。"), newProjects, newThreads, failures);
+
+        bool OwnsLocalChoice(ImportedProjectChoice candidate) =>
+            !IsOrchestrationClosing && Settings.OwnsLocalProjectImportRoute(device) &&
+            Settings.ImportProjectChoices.Any(choice => ReferenceEquals(choice, candidate) && choice.IsSelected);
     }
 
     private ThreadRecord BuildImportedThread(NativeSessionHistory history, string id, string projectId, string projectName, string device)
