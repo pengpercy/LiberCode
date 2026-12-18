@@ -1762,7 +1762,7 @@ c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	partial_verif
 7ace228df3188f15	apps/web/src/terminal/ghostty/surface.test.ts	318	partial_verified	-	源码 Mac Cmd+C 受选区保护，未直接触发测试。
 370802611ff46727	apps/web/src/terminal/ghostty/surface.test.ts	326	gap_confirmed	-	无 Kitty 仅报告已拥有按键释放的机制。
 41b2d6534538ae9f	apps/web/src/terminal/ghostty/surface.test.ts	347	verified	native-terminal-focus-reporting	真实 Linux 原生终端在对端启用 DEC 1004 后，每次实际进出焦点各送一次标准通知，关闭后不发。真实惰性 PTY 接收字节，不触发命令。
-ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	partial_verified	T3NativeTerminalRenderBoundariesTests	原生重绘保留有界内容，不会像 T3 按所选文本变化清除选区。
+ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	verified	NativeTerminalSelectionRedraw	原生已挂载终端双主题实际拖选 * Working |，相同 VT 清行重绘保留复制文本；* Working / 改变所选文本时重绘清除锚点，随后真实复制不覆盖新剪贴板。
 48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	verified	TerminalDragRowTests; native-terminal-selection-scroll-drag	真实原生终端鼠标拖选固定在同一文本行，备用屏幕滚动两行后剪贴板精确保留三条，加滚后锚点被逐出则不复制另一行。
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed	-	原生终端没有点击前的异步路径查证。
 2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed	-	没有识别并重组成软换行链接。

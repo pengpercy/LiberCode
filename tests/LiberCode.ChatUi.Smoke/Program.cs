@@ -1365,6 +1365,11 @@ if (only == "native-terminal-selection-scroll-drag")
     ChatControlChecks.TerminalSelectionScrollDrag();
     return 0;
 }
+if (only == "native-terminal-selection-redraw")
+{
+    ChatControlChecks.NativeTerminalSelectionRedraw();
+    return 0;
+}
 if (only == "native-terminal-node-frame")
 {
     ChatControlChecks.TerminalNodeFrame();
