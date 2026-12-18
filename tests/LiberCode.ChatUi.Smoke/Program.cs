@@ -1934,6 +1934,11 @@ if (only == "native-typography")
     ChatControlChecks.NativeTypography();
     return 0;
 }
+if (only == "native-thread-navigation-shortcuts")
+{
+    ChatControlChecks.NativeThreadNavigationShortcuts();
+    return 0;
+}
 if (only == "native-composer-usage-shortcut")
 {
     ChatControlChecks.NativeComposerUsageShortcut();

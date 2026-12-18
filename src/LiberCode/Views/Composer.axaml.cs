@@ -151,6 +151,10 @@ public partial class Composer : UserControl
 
     internal void FocusEditor() => MessageInput.Focus();
 
+    internal bool OwnsThreadNavigationFocus =>
+        MessageInput.IsFocused && MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled &&
+        !ImeOwnsEditorKey(Key.None);
+
     internal bool HasCollapsedMessageCaret =>
         MessageInput.IsKeyboardFocusWithin && MessageInput.SelectionStart == MessageInput.SelectionEnd;
 
