@@ -348,6 +348,25 @@ public sealed partial class ProviderSetup
 
                 // Historical local Claude UI envelope only; never interpret an
                 // inline, quoted, fenced or partially matching wrapper.
+                string? canonicalClaudeTitle = null;
+                if (localClaude && type == "user" && role == "user" && !preserveLeadingWhitespace)
+                {
+                    if (ClaudeArgumentCommandEnvelope().Match(content) is { Success: true } typed &&
+                        !string.IsNullOrWhiteSpace(typed.Groups[2].Value))
+                    {
+                        canonicalClaudeTitle = typed.Groups[2].Value.Trim();
+                        content = typed.Groups[1].Value + " " + canonicalClaudeTitle;
+                    }
+                    else if (ClaudeShellInputEnvelope().Match(content) is { Success: true } shell)
+                    {
+                        content = "!" + shell.Groups[1].Value;
+                        canonicalClaudeTitle = "";
+                    }
+                    else if (ClaudeGeneratedUserEnvelope().IsMatch(content))
+                    {
+                        content = "";
+                    }
+                }
                 var bareClaudeCommand = localClaude && role == "user" && !preserveLeadingWhitespace &&
                     ClaudeBareCommandEnvelope().Match(content) is { Success: true } command
                     ? command.Groups[1].Value : null;
@@ -367,7 +386,7 @@ public sealed partial class ProviderSetup
                 if (driver == ProviderDriverKind.Claude && role == "user" && visible is not null &&
                     bareClaudeCommand is null && firstClaudeRequestTitle is null)
                 {
-                    var prompt = ClaudeProjectTitlePreamble().Replace(visible.Content, "", 1);
+                    var prompt = canonicalClaudeTitle ?? ClaudeProjectTitlePreamble().Replace(visible.Content, "", 1);
                     if (!string.IsNullOrWhiteSpace(prompt)) firstClaudeRequestTitle = prompt;
                 }
                 if ((visible is not null || type is "session" or "session_meta") &&
@@ -418,6 +437,15 @@ public sealed partial class ProviderSetup
 
         return new(new(provider, file, id, folder, title, activityAt, sourceModifiedAt?.ToUniversalTime()), model, messages.TakeLast(200).ToArray());
     }
+
+    [GeneratedRegex(@"\A<command-name>(/[A-Za-z][A-Za-z0-9:_-]{0,127})</command-name>\s*<command-message>[^<]*</command-message>\s*<command-args>([^<]*)</command-args>\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeArgumentCommandEnvelope();
+
+    [GeneratedRegex(@"\A<bash-input>([^<]+)</bash-input>\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeShellInputEnvelope();
+
+    [GeneratedRegex(@"\A(?:<local-command-stdout>[^<]*</local-command-stdout>|<bash-stdout>[^<]*</bash-stdout>(?:\s*<bash-stderr>[^<]*</bash-stderr>)?|<task-notification>\s*<task-id>[^<]+</task-id>\s*<status>[^<]+</status>\s*</task-notification>|\[Request interrupted by user(?: for tool use)?\])\s*\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ClaudeGeneratedUserEnvelope();
 
     [GeneratedRegex(@"\A<command-name>(/[A-Za-z][A-Za-z0-9:_-]{0,127})</command-name>\s*\z", RegexOptions.NonBacktracking)]
     private static partial Regex ClaudeBareCommandEnvelope();

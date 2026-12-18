@@ -2691,6 +2691,11 @@ if (only == "native-project-import-missing-cwd")
     ChatControlChecks.NativeProjectImportMissingCwd();
     return 0;
 }
+if (only == "native-claude-typed-history-import")
+{
+    ChatControlChecks.NativeClaudeTypedHistoryImport();
+    return 0;
+}
 if (only == "native-claude-bare-command-import")
 {
     ChatControlChecks.NativeClaudeBareCommandImport();
