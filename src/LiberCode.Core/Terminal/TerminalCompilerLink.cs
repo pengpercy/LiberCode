@@ -58,6 +58,24 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
         RegexOptions.CultureInvariant, 50)]
     private static partial Regex NodeEsmFrame();
 
+    // Only a complete stack frame with an encoded local drive path. Keep
+    // its printed cells; do not parse, resolve or open a general file URI.
+    [GeneratedRegex(@"^[ 	]*at[ 	]+(?:async[ 	]+)?[A-Za-z_$][A-Za-z0-9_$.]{0,127}[ 	]+\((?<link>file:///(?<path>[A-Za-z]%3[Aa]/(?:[A-Za-z0-9._@+/-]|%20)+\.mjs):(?<line>[0-9]{1,9}):(?<column>[0-9]{1,9}))\)[ 	]*\z",
+        RegexOptions.CultureInvariant, 50)]
+    private static partial Regex WindowsNodeEsmFrame();
+
+    private static TerminalCompilerLink? ReadWindowsNodeEsmFrame(string text, int character)
+    {
+        var frame = WindowsNodeEsmFrame().Match(text);
+        if (!frame.Success || ReadMatch(frame, frame.Groups["link"], character, windows: true) is not { } node)
+            return null;
+
+        // The anchored grammar proved the drive and each accepted escape.
+        // Decode exactly once; keep the link offsets in printed coordinates.
+        var path = node.Path[..1] + ":" + node.Path[4..].Replace("%20", " ", StringComparison.Ordinal);
+        return !InvalidWindowsPath(path) ? node with { Path = path, IsNodeEsmFrame = true } : null;
+    }
+
     // The final field separator in "./main.go:10:5: undefined: x" is
     // not part of the clickable region or the position.
     [GeneratedRegex(@"(?<![^\s(])(?<path>(?:\./)?[\p{L}\p{N}_@.\[\]-]+(?:/[\p{L}\p{N}_@.\[\]-]+)*):(?<line>[0-9]{1,9})(?::(?<column>[0-9]{1,9}))?(?=:(?:\s|$)|\.(?:\s|$)|\s|\)|$)",
@@ -300,7 +318,8 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
             return link;
         }
         // A closing parenthesis on the right edge could hide a wrapped suffix.
-        if (link is { IsNodeEsmFrame: true } && link.End + 1 == row.Length) return null;
+        if (link is { IsNodeEsmFrame: true } && (link.End + 1 == row.Length ||
+            windows && TerminalLogicalLink.IsSoftWrapped(screen, cell.Row))) return null;
         // A stack frame, quoted location or Windows diagnostic may start after a
         // lead-in that is itself a continuation of an unrelated path.
         if (!list && link.Start != 0 && content[link.Start - 1] != '"' &&
@@ -340,7 +359,7 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
                 (rowText.StartsWith("at ", StringComparison.Ordinal) || rowText.StartsWith("at\t", StringComparison.Ordinal)) &&
                 rowText.Contains("file:/", StringComparison.OrdinalIgnoreCase))
             {
-                if (windows) return null;
+                if (windows) return ReadWindowsNodeEsmFrame(text, character);
                 var frame = NodeEsmFrame().Match(text);
                 if (!frame.Success || frame.Groups["path"].ValueSpan.Contains("//", StringComparison.Ordinal) ||
                     ReadMatch(frame, frame.Groups["link"], character, windows: false) is not { } node) return null;
