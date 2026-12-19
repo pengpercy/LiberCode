@@ -184,16 +184,24 @@ public partial class MainWindow : Window
         WireInspectorComposerFocus();
         WireRemovedWorkspaceActionFocus();
         AddHandler(GotFocusEvent, RememberDrawerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(GotFocusEvent, DelayBackgroundAnnouncementsForFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(GotFocusEvent, CancelTerminalFocusForComposerFocus, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, CancelPendingTerminalFocusForInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, CancelPendingTerminalFocusForInput, RoutingStrategies.Tunnel, handledEventsToo: true);
         DataContextChanged += (_, _) => AttachWorkspace(DataContext as MainWindowViewModel);
         Activated += (_, _) => RefreshConversationVisit();
-        Deactivated += (_, _) => _workspace?.SetConversationWindowActive(false);
+        Deactivated += (_, _) =>
+        {
+            CancelPendingBackgroundAnnouncements();
+            _workspace?.SetConversationWindowActive(false);
+        };
         PropertyChanged += (_, change) =>
         {
             if (change.Property == WindowStateProperty || change.Property == IsVisibleProperty)
+            {
+                if (!IsVisible || WindowState == WindowState.Minimized) CancelPendingBackgroundAnnouncements();
                 RefreshConversationVisit();
+            }
         };
         SizeChanged += (_, _) =>
         {
@@ -209,6 +217,7 @@ public partial class MainWindow : Window
             CancelManualDrawerFocus();
             if (_workspace is { } closedWorkspace)
                 closedWorkspace.BackgroundAnnouncementRequested -= AnnounceBackgroundThread;
+            CancelPendingBackgroundAnnouncements();
             BackgroundThreadAnnouncementRegion.Clear();
             _workspace?.SetConversationWindowActive(null);
             ++_drawerFocusRevision;
@@ -271,13 +280,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AnnounceBackgroundThread(MainWindowViewModel owner, string message)
-    {
-        if (ReferenceEquals(_workspace, owner) && IsActive && IsVisible &&
-            !owner.IsOverlayOpen && !owner.IsSettingsOpen)
-            BackgroundThreadAnnouncementRegion.Announce(message);
-    }
-
     private void AttachWorkspace(MainWindowViewModel? workspace)
     {
         var retiredPalette = !ReferenceEquals(_workspace, workspace) ? _commandPalette : null;
@@ -310,6 +312,7 @@ public partial class MainWindow : Window
             _inspectorWidth = savedInspectorWidth ?? DefaultInspectorWidth;
             _inspectorWidthIsCustom = savedInspectorWidth is not null;
         }
+        CancelPendingBackgroundAnnouncements();
         BackgroundThreadAnnouncementRegion.Clear();
         _workspace = workspace;
         retiredPalette?.Close();
@@ -468,9 +471,11 @@ public partial class MainWindow : Window
                 RestoreDrawerFocus(workspace);
                 break;
             case nameof(MainWindowViewModel.IsOverlayOpen):
+                if (workspace.IsOverlayOpen) CancelPendingBackgroundAnnouncements();
                 RefreshConversationVisit();
                 break;
             case nameof(MainWindowViewModel.IsSettingsOpen):
+                if (workspace.IsSettingsOpen) CancelPendingBackgroundAnnouncements();
                 ShowSettings(workspace);
                 RefreshConversationVisit();
                 break;
