@@ -2266,6 +2266,11 @@ if (only == "native-composer-dictation-hold-startup")
     ChatControlChecks.NativeComposerDictationHoldStartup();
     return 0;
 }
+if (only == "native-composer-dictation-escape")
+{
+    ChatControlChecks.NativeComposerDictationEscape();
+    return 0;
+}
 if (only == "native-composer-dictation-insertion")
 {
     ChatControlChecks.NativeComposerDictationInsertion();

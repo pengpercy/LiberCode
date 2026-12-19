@@ -397,6 +397,15 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    internal bool TryCancelOwnedVoiceRecordingFromShortcut()
+    {
+        if (!OperatingSystem.IsLinux() || IsOrchestrationClosing || !IsRecordingVoice ||
+            _composerMedia is not { Voice: true } active || !OwnsMediaDraft(active))
+            return false;
+        CancelComposerMedia();
+        return true;
+    }
+
     [RelayCommand]
     private void CancelComposerMedia()
     {

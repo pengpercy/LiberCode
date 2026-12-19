@@ -1148,6 +1148,34 @@ public partial class MainWindow : Window
         return true;
     }
 
+    private bool TryCancelMainDictationOnEscape(MainWindowViewModel workspace, KeyEventArgs args)
+    {
+        if (args.Handled || args.Key != Key.Escape || args.KeyModifiers != KeyModifiers.None ||
+            !IsActive || !IsVisible || workspace.IsStaticPreview || workspace.IsImportedPreview ||
+            workspace.IsOverlayOpen || workspace.IsSettingsOpen ||
+            workspace.IsAddProjectOpen || workspace.IsModelPickerOpen || workspace.IsComposerMenuOpen ||
+            workspace.IsCitationCommentOpen || DetailsPopup.IsOpen || DeleteConversationOverlay.IsVisible ||
+            _commandPalette is { IsVisible: true } || OpenedPopups.Any(popup => popup.IsLightDismissEnabled) ||
+            args.Source is not Visual source || IsSidebarShortcutOwnedByTerminal(source))
+            return false;
+
+        // Ordinary main conversation controls and sidebar search are not
+        // another recording editor. Do not take Escape from a side pane.
+        var main = ConversationPane.IsEffectivelyVisible &&
+            (ReferenceEquals(ConversationPane, source) || ConversationPane.IsVisualAncestorOf(source));
+        var sidebar = Sidebar.IsEffectivelyVisible &&
+            (ReferenceEquals(Sidebar, source) || Sidebar.IsVisualAncestorOf(source));
+        if (!main && !sidebar) return false;
+
+        var input = source as TextBox ?? source.GetVisualAncestors().OfType<TextBox>().FirstOrDefault();
+        if (input?.GetVisualDescendants().OfType<TextPresenter>().Any(p => p.PreeditText is { Length: > 0 }) == true ||
+            !workspace.TryCancelOwnedVoiceRecordingFromShortcut())
+            return false;
+
+        args.Handled = true;
+        return true;
+    }
+
     private void HandleWorkspaceKeys(object? sender, KeyEventArgs args)
     {
         if (args.Handled)
@@ -1208,6 +1236,7 @@ public partial class MainWindow : Window
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
         if (TryDismissTranscriptSelectionOnEscape(args)) return;
+        if (TryCancelMainDictationOnEscape(workspace, args)) return;
         if (TryHandleInspectorReopenShortcut(workspace, args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
 
