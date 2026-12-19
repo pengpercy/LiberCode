@@ -541,6 +541,7 @@ public sealed partial class MarkdownBody : ContentControl
             else if (HeadingLevel(line) is var level && level > 0)
             {
                 var heading = InlineText(line[(level + 1)..], files, isProse: false);
+                heading.SelectionHeadingLevel = level;
                 heading.FontSize = level == 1 ? 18 : 15;
                 heading.FontWeight = FontWeight.SemiBold;
                 heading.Margin = new Thickness(0, 5, 0, 0);
