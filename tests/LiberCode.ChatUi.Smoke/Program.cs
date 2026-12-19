@@ -729,6 +729,11 @@ if (only == "native-cancel-writing-bracketed-paste")
     ChatControlChecks.NativeCancelWritingBracketedPaste();
     return 0;
 }
+if (only == "native-project-provider-override-checkouts")
+{
+    ChatControlChecks.NativeProjectProviderOverrideCheckouts();
+    return 0;
+}
 if (only == "native-project-disabled-provider-queue")
 {
     ChatControlChecks.NativeProjectDisabledProviderQueue();

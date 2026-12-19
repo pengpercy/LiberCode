@@ -61,7 +61,11 @@ public sealed record GitWorkspaceFileDiffSnapshot(IReadOnlyList<GitFileDiffEntry
 
 public sealed record GitTrackingBranchStatus(string Label, int? Ahead, int? Behind);
 public sealed record GitWorktreeEntry(string Path, string? Branch, string? HeadSha);
-public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot);
+public sealed record GitCheckoutIdentity(string Repository, string RelativePath, string CheckoutRoot)
+{
+    // Remote-normalized Repository identifies UI groups, not a shared local checkout.
+    public string? LocalCommonDirectory { get; init; }
+}
 internal sealed record GitWorktreeOwnership(string Root, string CommonDirectory, string Reference);
 public sealed record GitBusyCheckout(string WorkingDirectory, string ThreadTitle)
 {
@@ -92,13 +96,15 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
             ["config", "--local", "--no-includes", "--null", "--get-regexp", @"^remote\..*\.url$"], ct);
         var remote = remoteCode == 0 ? GitRepositoryKey.SelectConfiguredRemote(configured) : null;
         var identity = remote is null ? null : GitRepositoryKey.Normalize(remote);
+        var localCommonDirectory = !_machine.IsRemote ? await GetCommonGitDirectoryAsync(directory, ct) : null;
         if (string.IsNullOrEmpty(identity))
         {
-            var (_, common, _) = await RunGitAsync(directory, ["rev-parse", "--path-format=absolute", "--git-common-dir"], ct);
-            identity = _machine.IsAbsolute(common.Trim()) ? common.Trim() : root;
+            var common = localCommonDirectory ?? (_machine.IsRemote
+                ? await GetCommonGitDirectoryAsync(directory, ct) : null);
+            identity = common ?? root;
             if (_machine.IsRemote) identity = $"{_machine.Host}:{identity}";
         }
-        return new(identity, lines[1].TrimEnd('\r', '/'), root);
+        return new(identity, lines[1].TrimEnd('\r', '/'), root) { LocalCommonDirectory = localCommonDirectory };
     }
 
     public async Task<string?> GetRepositoryRootAsync(string workingDirectory, CancellationToken ct = default)

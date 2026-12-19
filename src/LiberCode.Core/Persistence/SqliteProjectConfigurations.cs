@@ -8,18 +8,43 @@ public sealed partial class SqliteOrchestrationEngine
 {
     // A label, pin or archive edit can affect several checkouts. Protect the
     // entire set under the same writer transaction, not a cached UI read.
-    // False means an existing document could not be read; storage errors propagate.
+    // False means a document was unreadable/stale or a write was ignored; storage errors propagate.
     public bool TryWriteProjectConfigurations(IEnumerable<(string Id, ProjectConfiguration Configuration)> changes,
         (string Id, ProjectConfiguration Configuration)? newActionBaseline = null,
-        ProjectConfiguration? inheritedActionsBaseline = null)
+        ProjectConfiguration? inheritedActionsBaseline = null,
+        IEnumerable<(string Id, ProjectConfiguration Configuration)>? providerGroupBaselines = null,
+        IEnumerable<(string Id, string Location)>? providerGroupLocations = null)
     {
         var expected = new Dictionary<string, string>(StringComparer.Ordinal);
         if (newActionBaseline is { } before)
             expected.Add(ProjectConfiguration.SettingKey(before.Id), before.Configuration.Serialize());
         if (inheritedActionsBaseline is not null)
             expected.Add(ProjectConfiguration.GlobalActionsKey, inheritedActionsBaseline.Serialize());
-        return TryWriteProjectConfigurationRows(changes.Select(change => (ProjectConfiguration.SettingKey(change.Id),
-            change.Configuration.Serialize())).ToArray(), expected);
+        var rows = changes.Select(change => (Key: ProjectConfiguration.SettingKey(change.Id),
+            Value: change.Configuration.Serialize())).ToArray();
+        if ((providerGroupBaselines is null) != (providerGroupLocations is null)) return false;
+        Dictionary<string, string>? locations = null;
+        if (providerGroupBaselines is not null && providerGroupLocations is not null)
+        {
+            locations = new(StringComparer.Ordinal);
+            var groupKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (id, configuration) in providerGroupBaselines)
+            {
+                var key = ProjectConfiguration.SettingKey(id);
+                if (!groupKeys.Add(key)) return false;
+                var value = configuration.Serialize();
+                if (!expected.TryAdd(key, value) && expected[key] != value) return false;
+            }
+            foreach (var (id, location) in providerGroupLocations)
+                if (!groupKeys.Contains(ProjectConfiguration.SettingKey(id)) || string.IsNullOrEmpty(location) ||
+                    !locations.TryAdd($"project.location:{id}", location)) return false;
+            if (locations.Count != groupKeys.Count) return false;
+
+            // Never silently fall back to a blind write for an affected checkout.
+            var writeKeys = new HashSet<string>(StringComparer.Ordinal);
+            if (rows.Any(row => !groupKeys.Contains(row.Key) || !writeKeys.Add(row.Key))) return false;
+        }
+        return TryWriteProjectConfigurationRows(rows, expected, locations);
     }
 
     public bool TryWriteNewGlobalProjectAction(ProjectConfiguration expected, ProjectConfiguration updated) =>
@@ -28,7 +53,8 @@ public sealed partial class SqliteOrchestrationEngine
             { [ProjectConfiguration.GlobalActionsKey] = expected.Serialize() });
 
     private bool TryWriteProjectConfigurationRows(IReadOnlyList<(string Key, string Value)> rows,
-        IReadOnlyDictionary<string, string> expected)
+        IReadOnlyDictionary<string, string> expected,
+        IReadOnlyDictionary<string, string>? locations = null)
     {
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: false);
@@ -36,6 +62,14 @@ public sealed partial class SqliteOrchestrationEngine
         command.Transaction = transaction;
         command.CommandText = "SELECT value FROM app_settings WHERE key = $key;";
         var key = command.Parameters.Add("$key", SqliteType.Text);
+        if (locations is not null)
+            foreach (var (locationKey, expectedLocation) in locations)
+            {
+                key.Value = locationKey;
+                if (command.ExecuteScalar() is not string actualLocation ||
+                    !string.Equals(actualLocation, expectedLocation, StringComparison.Ordinal)) return false;
+            }
+
         foreach (var readKey in rows.Select(row => row.Key).Concat(expected.Keys).Distinct(StringComparer.Ordinal))
         {
             key.Value = readKey;
@@ -65,7 +99,7 @@ public sealed partial class SqliteOrchestrationEngine
         {
             key.Value = row.Key;
             value.Value = row.Value;
-            command.ExecuteNonQuery();
+            if (command.ExecuteNonQuery() != 1) return false;
         }
         transaction.Commit();
         return true;

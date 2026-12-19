@@ -70,8 +70,44 @@ public sealed partial class MainWindowViewModel
                     Pinned = before.Pinned != configuration.Pinned ? configuration.Pinned : member.Configuration.Pinned,
                     Archived = before.Archived != configuration.Archived ? configuration.Archived : member.Configuration.Archived
                 };
+        var beforeDisabled = before.DisabledProviderInstances ?? [];
+        var afterDisabled = configuration.DisabledProviderInstances ?? [];
+        var providerOverridesChanged = !beforeDisabled.SequenceEqual(afterDisabled, StringComparer.Ordinal);
+        List<(string Id, ProjectConfiguration Configuration)>? providerGroupBaselines = null;
+        List<(string Id, string Location)>? providerGroupLocations = null;
+        if (providerOverridesChanged && !addingAction && !project.IsRemote && !project.IsArchived &&
+            (configuration with { DisabledProviderInstances = before.DisabledProviderInstances }) == before)
+        {
+            var added = afterDisabled.Except(beforeDisabled, StringComparer.Ordinal).ToArray();
+            if (added is [var instanceId] && !string.IsNullOrEmpty(instanceId) &&
+                !beforeDisabled.Except(afterDisabled, StringComparer.Ordinal).Any())
+            {
+                // A shared remote can group independent clones for display. It
+                // must not authorize writing their independent local settings.
+                if (project.CheckoutIdentity?.LocalCommonDirectory is { Length: > 0 } commonDirectory)
+                {
+                    var group = project.GroupKey;
+                    foreach (var member in Projects.Where(member => !ReferenceEquals(member, project) &&
+                        !member.IsRemote && !member.IsArchived && member.GroupKey == group &&
+                        string.Equals(member.CheckoutIdentity?.LocalCommonDirectory, commonDirectory, StringComparison.Ordinal)))
+                    {
+                        var baseline = member.Configuration;
+                        (providerGroupBaselines ??= [(project.Id, before)]).Add((member.Id, baseline));
+                        (providerGroupLocations ??= [(project.Id, project.Location)]).Add((member.Id, member.Location));
+                        if (baseline.IsProviderDisabled(instanceId)) continue;
+                        updates[member] = baseline with
+                        {
+                            DisabledProviderInstances = (baseline.DisabledProviderInstances ?? [])
+                                .Append(instanceId).OrderBy(id => id, StringComparer.Ordinal).ToArray()
+                        };
+                    }
+                }
+            }
+        }
+
         if (PersistentEngine?.TryWriteProjectConfigurations(updates.Select(entry => (entry.Key.Id, entry.Value)),
-            addingAction ? (project.Id, before) : null, inheritedActionsBaseline) == false)
+            addingAction ? (project.Id, before) : null, inheritedActionsBaseline,
+            providerGroupBaselines: providerGroupBaselines, providerGroupLocations: providerGroupLocations) == false)
         {
             if (addingAction) throw new IOException(UiText.T("项目操作已在另一窗口变更或无法读取，请重新打开设置后重试。"));
             throw new UnreadableProjectSettingsException();
@@ -84,12 +120,12 @@ public sealed partial class MainWindowViewModel
                 foreach (var (terminal, run) in _activeLifecycleActions.Where(entry => entry.Value.Route.ProjectId == member.Id).ToArray())
                     if (!LifecycleActionIsCurrent(run.Route, run.Action)) RemoveActionTerminal(terminal);
         }
-        if (!(before.DisabledProviderInstances ?? []).SequenceEqual(configuration.DisabledProviderInstances ?? [], StringComparer.Ordinal))
+        if (providerOverridesChanged)
         {
             OnPropertyChanged(nameof(SessionProviders));
             OnPropertyChanged(nameof(NewThreadProviders));
             OnPropertyChanged(nameof(CanCreateThread));
-            if (CurrentProject == project) RefreshPicker();
+            if (CurrentProject is { } current && updates.ContainsKey(current)) RefreshPicker();
         }
         if (before.Title != configuration.Title || before.Pinned != configuration.Pinned)
             Settings.RefreshOrderedProjectOptions();
