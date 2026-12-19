@@ -46,7 +46,7 @@ public partial class RightPanelTabs
             Spacing = 4, IsVisible = false,
             Children = { editTitle, renameField, new WrapPanel { Children = { confirmRename, confirmRemove, cancelEdit } } }
         };
-        var feedback = new TextBlock { IsVisible = false, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap };
+        var feedback = new TextBlock { Name = "PrSavedViewFeedback", IsVisible = false, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(feedback, AutomationLiveSetting.Polite);
         var content = new StackPanel
         {
@@ -157,6 +157,24 @@ public partial class RightPanelTabs
             else field.Focus(NavigationMethod.Tab);
         }
 
+        void UpdateSelectedView(Button button, MainWindowViewModel.InspectorPullRequestSavedViewMenu snapshot,
+            MainWindowViewModel.PullRequestSavedView view)
+        {
+            if (!managing || editor.IsVisible || !StillOwnsPopup() || !PopupContains(button) ||
+                !ReferenceEquals(lease, snapshot) || opener is not { } owner) return;
+            if (!owner.TryUpdateInspectorPullRequestView(snapshot, view))
+            {
+                SetFeedback(UiText.T("无法更改保存的视图，请重新打开此菜单。"));
+                return;
+            }
+
+            lease = owner.CaptureInspectorPullRequestSavedViewMenu();
+            if (lease is null) { flyout.Hide(); return; }
+            SetFeedback("");
+            FillChoices();
+            manage.Focus(NavigationMethod.Tab);
+        }
+
         void FillChoices()
         {
             choices.Children.Clear();
@@ -176,6 +194,13 @@ public partial class RightPanelTabs
                 if (managing)
                 {
                     var label = new TextBlock { Text = view.Name, TextTrimming = TextTrimming.CharacterEllipsis };
+                    var update = NamedSavedPrViewButton("UpdatePrSavedViewButton", "更新保存的视图");
+                    update.Classes.Add("pr-saved-view-update");
+                    update.Tag = view;
+                    update.IsEnabled = view.Query != snapshot.Query ||
+                        view.OnlyPassingOrUnknownChecks != snapshot.OnlyPassingOrUnknownChecks;
+                    AutomationProperties.SetName(update, string.Format(UiText.T("更新视图“{0}”"), view.Name));
+                    update.Click += (_, _) => UpdateSelectedView(update, snapshot, view);
                     var rename = NamedSavedPrViewButton("RenamePrSavedViewButton", "重命名");
                     var remove = NamedSavedPrViewButton("RemovePrSavedViewButton", "移除");
                     rename.Classes.Add("pr-saved-view-rename");
@@ -188,7 +213,7 @@ public partial class RightPanelTabs
                     choices.Children.Add(new StackPanel
                     {
                         Spacing = 2,
-                        Children = { label, new WrapPanel { Children = { rename, remove } } }
+                        Children = { label, new WrapPanel { Children = { update, rename, remove } } }
                     });
                     continue;
                 }

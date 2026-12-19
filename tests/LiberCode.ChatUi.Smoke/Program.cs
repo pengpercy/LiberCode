@@ -2671,6 +2671,11 @@ if (only == "native-provider-status-dismissal")
     ChatControlChecks.NativeProviderStatusDismissal();
     return 0;
 }
+if (only == "native-pr-saved-view-update")
+{
+    ChatControlChecks.NativePrSavedViewUpdate();
+    return 0;
+}
 if (only == "native-pr-saved-view-management")
 {
     ChatControlChecks.NativePrSavedViewManagement();

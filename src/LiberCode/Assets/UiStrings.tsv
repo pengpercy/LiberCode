@@ -2588,3 +2588,5 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 无法读取本机麦克风设置。	Could not read the local microphone setting.
 无法保存本机麦克风设置。	Could not save the local microphone setting.
 重新打开刚关闭的文件	Reopen last closed file
+更新保存的视图	Update saved view
+更新视图“{0}”	Update view “{0}”

@@ -67,6 +67,16 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    internal bool TryUpdateInspectorPullRequestView(InspectorPullRequestSavedViewMenu menu, PullRequestSavedView view)
+    {
+        // Updating saves the live filter pair seen when this popup opened. If
+        // the underlying owner or either filter moved, require a fresh popup.
+        if (PullRequestQuery != menu.Query || OnlyPassingOrUnknownChecks != menu.OnlyPassingOrUnknownChecks)
+            return false;
+        var replacement = view with { Query = menu.Query, OnlyPassingOrUnknownChecks = menu.OnlyPassingOrUnknownChecks };
+        return replacement != view && IsValidSavedPrView(replacement) && TryChangeSavedPrView(menu, view, replacement);
+    }
+
     internal bool TryRenameInspectorPullRequestView(InspectorPullRequestSavedViewMenu menu, PullRequestSavedView view, string name)
     {
         var replacement = view with { Name = name.Trim() };
