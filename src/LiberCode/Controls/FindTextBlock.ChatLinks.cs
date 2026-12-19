@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.Documents;
+using Avalonia.Data;
+using Avalonia.Media;
 using LiberCode.Core.Orchestration;
 
 namespace LiberCode.Controls;
@@ -14,6 +16,36 @@ public sealed partial class FindTextBlock
     {
         get => GetValue(ChatPlainTextProperty);
         set => SetValue(ChatPlainTextProperty, value);
+    }
+
+    public static readonly StyledProperty<bool> UseChatProseDirectionProperty =
+        AvaloniaProperty.Register<FindTextBlock, bool>(nameof(UseChatProseDirection));
+
+    public bool UseChatProseDirection
+    {
+        get => GetValue(UseChatProseDirectionProperty);
+        set => SetValue(UseChatProseDirectionProperty, value);
+    }
+
+    private FlowDirection? _ownedProseDirection;
+    private IDisposable? _proseDirectionValue;
+
+    private void ApplyChatPlainTextDirection()
+    {
+        var direction = (UseChatProseDirection ? ChatProseDirection.Resolve(ChatPlainText) : null) switch
+        {
+            ProseDirection.RightToLeft => FlowDirection.RightToLeft,
+            ProseDirection.LeftToRight => FlowDirection.LeftToRight,
+            _ => (FlowDirection?)null
+        };
+        if (_ownedProseDirection == direction) return;
+        _ownedProseDirection = direction;
+        _proseDirectionValue?.Dispose();
+        // The contextual direction can override inheritance, not an explicit
+        // direction supplied by another owner on this text control.
+        _proseDirectionValue = direction is { } chosen
+            ? SetValue(FlowDirectionProperty, chosen, BindingPriority.StyleTrigger)
+            : null;
     }
 
     private void RenderChatPlainText(string? source)

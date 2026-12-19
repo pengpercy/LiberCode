@@ -69,7 +69,13 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         if (change.Property == FindQueryProperty || change.Property == TextProperty)
             _findSpans = null;
         base.OnPropertyChanged(change);
-        if (change.Property == ChatPlainTextProperty) RenderChatPlainText(ChatPlainText);
+        if (change.Property == ChatPlainTextProperty)
+        {
+            ApplyChatPlainTextDirection();
+            RenderChatPlainText(ChatPlainText);
+        }
+        else if (change.Property == UseChatProseDirectionProperty)
+            ApplyChatPlainTextDirection();
     }
 
     internal (int Offset, int Length)[] FindSpans()

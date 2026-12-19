@@ -230,6 +230,11 @@ if (only == "native-composer-fence-exit")
     ChatControlChecks.NativeComposerFenceExit();
     return 0;
 }
+if (only == "native-timeline-rtl-prose")
+{
+    ChatControlChecks.NativeTimelineRtlProse();
+    return 0;
+}
 if (only == "native-composer-rtl-newline")
 {
     ChatControlChecks.NativeComposerRtlNewline();

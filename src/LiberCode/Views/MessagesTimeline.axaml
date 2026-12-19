@@ -287,7 +287,7 @@
                                                 </ItemsControl>
                                                 <local:UserMessageFold x:Name="UserMessageFold" IsVisible="{Binding ShowUserTextBody}"
                                                                        IsExpanded="{Binding IsUserMessageDisclosureOpen}">
-                                                    <local:FindTextBlock Classes="sentMessageProse" ChatPlainText="{Binding UserMessageDisplayText}"
+                                                    <local:FindTextBlock Classes="sentMessageProse" ChatPlainText="{Binding UserMessageDisplayText}" UseChatProseDirection="True"
                                                                          CanRefillPrompt="{Binding CanRefillPrompt}" RefillPromptRequested="RefillPastPrompt"
                                                                          FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"
                                                                          FontSize="13" LineHeight="19" TextWrapping="Wrap" />
