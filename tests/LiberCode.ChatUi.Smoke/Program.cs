@@ -2381,6 +2381,11 @@ if (only == "native-citation-response-focus")
     ChatControlChecks.NativeCitationResponseFocus();
     return 0;
 }
+if (only == "native-live-work-group-follow")
+{
+    ChatControlChecks.NativeLiveWorkGroupFollow();
+    return 0;
+}
 if (only == "native-timeline-follow-rearm")
 {
     ChatControlChecks.T3NativeTimelineFollowRearm();

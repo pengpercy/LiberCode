@@ -1262,8 +1262,23 @@ public partial class MessagesTimeline : UserControl
         return true;
     }
 
-    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header) =>
-        AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null, group: header.DataContext as TurnActivityGroupViewModel);
+    internal void OnUserWorkDisclosureToggle(ChatTurnViewModel turn, Button header)
+    {
+        var group = header.DataContext as TurnActivityGroupViewModel;
+        // Expanding work in the live tail is not navigation when the user is
+        // already following the end. Let ordinary layout repair keep following.
+        if (group is { IsExpanded: false } && turn.IsLive &&
+            _workspace is { ActiveThread: not null } workspace &&
+            ReferenceEquals(workspace.ActiveTurns.LastOrDefault(), turn) &&
+            turn.PresentedWorkRows.Any(row => ReferenceEquals(row, group)) &&
+            OwnsViewport(_follow.Visit) && header.IsEffectivelyVisible &&
+            header.TranslatePoint(default, TurnList) is not null &&
+            _follow.Mode == TimelineFollowMode.FollowingEnd && IsAtLogicalEnd() &&
+            !_scrollAnimating && _jumpIndex is null && _workDisclosureAnchor is null)
+            return;
+
+        AnchorTranscriptDisclosure(turn, header, header.Name, planItemId: null, group: group);
+    }
 
     private (string RowKey, string PlanItemId)? PlanDisclosureKey(ProviderTurnPlanView card)
     {
