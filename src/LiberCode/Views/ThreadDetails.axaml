@@ -291,9 +291,9 @@
                                Classes="muted" FontSize="11.5" Margin="10,0,10,3" />
 
                     <Button x:Name="ThreadDetailsCurrentBranchPullRequest" x:DataType="vm:PullRequestItemViewModel"
-                            DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CurrentDetailsBranchPullRequest}"
+                            DataContext="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).DisplayedDetailsBranchPullRequest}"
                             Classes="ghost row" Height="32" Padding="10,0" HorizontalAlignment="Stretch"
-                            IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasCurrentDetailsBranchPullRequest}"
+                            IsVisible="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).HasDisplayedDetailsBranchPullRequest}"
                             Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectPullRequestCommand}"
                             CommandParameter="{Binding}" ToolTip.Tip="{Binding Title}">
                         <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding NumberLabel}"/><Run Text=": "/><Run Text="{Binding Title}"/></TextBlock>

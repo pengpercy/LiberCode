@@ -1791,6 +1791,11 @@ if (only == "native-palette-pull-request")
     return 0;
 }
 
+if (only == "native-current-branch-pr-visibility")
+{
+    ChatControlChecks.NativeCurrentBranchPrVisibility();
+    return 0;
+}
 if (only == "native-palette-linked-pr-status")
 {
     ChatControlChecks.NativePaletteLinkedPrStatus();

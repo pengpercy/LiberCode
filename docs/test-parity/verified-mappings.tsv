@@ -557,7 +557,7 @@ f9647f7de1f57050	apps/web/src/components/ThreadNotificationCoordinator.logic.tes
 fa62336aec7ca4f3	apps/web/src/components/ThreadNotificationCoordinator.logic.test.ts	162	gap_confirmed	-	无唤醒后按发生时间筛选暂缓前／期间事件的网页通知契约。
 0098abe6e4c5cf3b	apps/web/src/components/ThreadStatusIndicators.linkedPr.browser.test.tsx	20	verified	native-palette-linked-pr-status	原生命令面板由精准本机显式关联和同项目同工作副本的可信只读清单显示已合并、待同步、草稿；焦点及选中项保留，不借用分支推断或其他仓库同号。
 030c45d875b6bd52	apps/web/src/components/ThreadStatusIndicators.test.ts	59	gap_confirmed		无会话显式 PR 在不同 checkout 分支里的优先规则。
-e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	gap_confirmed		无未绑定分支的 open/merged PR 状态自动选择。
+e454a7a34587ef2a	apps/web/src/components/ThreadStatusIndicators.test.ts	71	partial_verified	ChatUi.Smoke/native-current-branch-pr-visibility; ChatUi.Smoke/native-palette-linked-pr-status	Linux actual details card shows only the exact branch Open indicator; merged raw evidence and explicit link preserved. Browser provider projection not claimed.
 d84a642b588f4e6a	apps/web/src/components/ThreadStatusIndicators.test.ts	87	gap_confirmed		无取消绑定后抑制该 PR 的状态。
 f5b27ba095b14a48	apps/web/src/components/ThreadStatusIndicators.test.ts	108	partial_verified	sidebar-title	普通会话不会由标题误附加示例 PR；非跨分支绑定与校验。
 627c129d14e6d173	apps/web/src/components/ThreadTerminalDrawer.browser.test.tsx	406	verified	native-drawer-terminal-exit-owner	真实本地终端退出滞后送达：快速切换到同 ID 会话后仅关闭原终端；当前终端保留，已移到检查器的原终端输出不被清除。

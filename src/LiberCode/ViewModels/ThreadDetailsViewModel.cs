@@ -72,9 +72,17 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(VisibleDetailsBranches), nameof(VisibleDetailsRemoteBranches), nameof(HasVisibleDetailsRemoteBranches))]
     private string _detailsBranchSearch = "";
     partial void OnDetailsBranchSearchChanged(string value) => NotifyDetailsBranchCreation();
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasCurrentDetailsBranchPullRequest), nameof(DetailsPrimaryPublicationLabel))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DisplayedDetailsBranchPullRequest),
+        nameof(HasDisplayedDetailsBranchPullRequest), nameof(DetailsPrimaryPublicationLabel))]
     private PullRequestItemViewModel? _currentDetailsBranchPullRequest;
-    public bool HasCurrentDetailsBranchPullRequest => CurrentDetailsBranchPullRequest is not null;
+
+    // The raw result still feeds publication and merged-tip evidence. This
+    // automatic navigation card only represents an open PR on the current branch;
+    // explicit thread associations and repository history have their own views.
+    public PullRequestItemViewModel? DisplayedDetailsBranchPullRequest =>
+        CurrentDetailsBranchPullRequest is { } pr && string.Equals(pr.HeadRefName, DetailsBranchName, StringComparison.Ordinal)
+            && string.Equals(pr.State, "OPEN", StringComparison.OrdinalIgnoreCase) ? pr : null;
+    public bool HasDisplayedDetailsBranchPullRequest => DisplayedDetailsBranchPullRequest is not null;
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
     private List<PullRequestItemViewModel> _allDetailsPullRequests = [];
     private DetailsChecksDraftScope? _detailsChecksDraftScope;
@@ -87,7 +95,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailsBranchDisplay), nameof(DetailsLocalBranchMismatch), nameof(HasDetailsLocalBranchMismatch),
-        nameof(DetailsPrimaryPublicationLabel))]
+        nameof(DetailsPrimaryPublicationLabel), nameof(DisplayedDetailsBranchPullRequest), nameof(HasDisplayedDetailsBranchPullRequest))]
     private string _detailsBranchName = "main";
     partial void OnDetailsBranchNameChanged(string value) => NotifyDetailsBranchCreation();
 
