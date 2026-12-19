@@ -3259,6 +3259,16 @@ if (only == "native-inspector-png-fit-width")
     ChatControlChecks.NativeInspectorPngFitWidth();
     return 0;
 }
+if (only == "native-docx-long-paragraph-near-display-budget")
+{
+    ChatControlChecks.NativeDocxLongParagraphBoundary(nearDisplayBudget: true);
+    return 0;
+}
+if (only == "native-docx-long-paragraph-boundary")
+{
+    ChatControlChecks.NativeDocxLongParagraphBoundary();
+    return 0;
+}
 if (only == "native-docx-files-preview")
 {
     ChatControlChecks.NativeDocxFilesPreview();

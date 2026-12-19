@@ -112,7 +112,8 @@ public sealed partial class MainWindowViewModel
                 runs.Add(new("\n", DocumentTextMarks.None));
             }
         }
-        var rich = BoundStyledDisplay(new StyledTextDocument(runs));
+        var rich = BoundStyledDisplay(new StyledTextDocument(runs), document.HasTruncatedBody
+            ? UiText.T("内容过长，预览已截断。") : null);
         var media = document.EmbeddedPngs.Count != 0 || document.HasOmittedEmbeddedImages
             ? new InspectorDocxMediaPreview(document.EmbeddedPngs, document.HasOmittedEmbeddedImages) : null;
         return new(string.Concat(rich.Runs.Select(item => item.Text)), rich, DocxMedia: media);
@@ -212,13 +213,16 @@ public sealed partial class MainWindowViewModel
         return result.ToString();
     }
 
-    private static StyledTextDocument BoundStyledDisplay(StyledTextDocument document)
+    private static StyledTextDocument BoundStyledDisplay(StyledTextDocument document, string? finalNotice = null)
     {
         var runs = new List<DocumentTextRun>();
-        var remaining = 128 * 1024;
+        // A native DOCX paragraph stop has its own user-facing notice. Reserve
+        // one run plus space for it, its newline and any generic ellipsis.
+        var remaining = 128 * 1024 - (finalNotice is null ? 0 : finalNotice.Length + 2);
+        var runBudget = finalNotice is null ? 2_000 : 1_998;
         foreach (var run in document.Runs)
         {
-            if (runs.Count >= 2_000 || remaining == 0)
+            if (runs.Count >= runBudget || remaining == 0)
             {
                 runs.Add(new("…", DocumentTextMarks.None));
                 break;
@@ -233,6 +237,7 @@ public sealed partial class MainWindowViewModel
             runs.Add(run);
             remaining -= run.Text.Length;
         }
+        if (finalNotice is not null) runs.Add(new("\n" + finalNotice, DocumentTextMarks.None));
         return new(runs);
     }
 

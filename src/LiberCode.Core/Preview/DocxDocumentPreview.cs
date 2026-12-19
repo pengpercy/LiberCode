@@ -24,6 +24,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
     private const int MaximumXmlNodes = 48_000;
     private const int MaximumLines = 4000;
     private const int MaximumTextCharacters = 180_000;
+    private const int MaximumBodyParagraphCharacters = 128 * 1024;
     private const string RelationshipsPart = "word/_rels/document.xml.rels";
     private const string RelationshipType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
     private static readonly XNamespace Word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -32,6 +33,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
 
     public IReadOnlyList<DocxEmbeddedPngPreview> EmbeddedPngs { get; private init; } = [];
     public bool HasOmittedEmbeddedImages { get; private init; }
+    public bool HasTruncatedBody { get; private init; }
 
     public IReadOnlyList<string> RetainedParts { get; private init; } = [];
 
@@ -58,6 +60,9 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
         {
             var doc = Xml("word/document.xml", Word + "document", required: true)!;
             var body = doc.Element(Word + "body") ?? throw Invalid();
+            // Xml has already validated the entire bounded part. Only trim its
+            // private display projection, before collecting images or notes.
+            var truncatedBody = KeepCompleteBodyPrefix(body, token);
             var relationships = Xml(RelationshipsPart, Package + "Relationships");
             var links = ReadRelationships(relationships);
             var images = DocxEmbeddedPngs.Read(body, relationships, archive, files, token);
@@ -100,6 +105,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
             {
                 RetainedParts = Array.AsReadOnly(retained.Order(StringComparer.Ordinal).ToArray()),
                 EmbeddedPngs = images.Pngs,
+                HasTruncatedBody = truncatedBody,
                 HasOmittedEmbeddedImages = images.Omitted
             };
 
@@ -189,6 +195,38 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
             if (root?.Name != expectedRoot) throw Invalid();
             retained.Add(name);
             return root;
+        }
+    }
+
+    private static bool KeepCompleteBodyPrefix(XElement body, CancellationToken token)
+    {
+        var blocks = body.Elements().ToArray();
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!blocks[i].DescendantsAndSelf(Word + "p").Any(ExceedsBudget)) continue;
+            // Never cut through a paragraph or table: all following body
+            // blocks and their image/note references are outside the preview.
+            for (var j = i; j < blocks.Length; j++)
+            {
+                token.ThrowIfCancellationRequested();
+                blocks[j].Remove();
+            }
+            return true;
+        }
+        return false;
+
+        bool ExceedsBudget(XElement paragraph)
+        {
+            var remaining = MaximumBodyParagraphCharacters;
+            foreach (var text in paragraph.Descendants(Word + "t"))
+            {
+                token.ThrowIfCancellationRequested();
+                var length = text.Value.Length;
+                if (length > remaining) return true;
+                remaining -= length;
+            }
+            return false;
         }
     }
 
