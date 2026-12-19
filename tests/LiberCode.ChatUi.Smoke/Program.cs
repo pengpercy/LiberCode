@@ -2146,6 +2146,11 @@ if (only == "native-attachment-oversize-path-denials")
     ChatControlChecks.NativeOversizedAttachmentLocalPath("symlink");
     return 0;
 }
+if (only == "native-composer-named-link-paste")
+{
+    await ChatControlChecks.NativeComposerNamedLinkPaste();
+    return 0;
+}
 if (only == "native-composer-pdf-paste")
 {
     ChatControlChecks.NativeComposerPdfPaste();

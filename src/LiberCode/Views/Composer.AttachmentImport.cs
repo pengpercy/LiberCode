@@ -60,19 +60,27 @@ public partial class Composer
         var revision = _structuredEditRevision;
         var pathEdit = CaptureAttachmentPathEdit(workspace, import);
         var selection = (MessageInput.SelectionStart, MessageInput.SelectionEnd);
+        var namedLinksOwner = !asText && OperatingSystem.IsLinux() && CanRestoreNamedLinks()
+            ? TopLevel.GetTopLevel(this) : null;
         try
         {
             using var data = await clipboard.TryGetDataAsync();
-            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision, pathEdit, asText, selection);
+            if (data is not null) await PasteDataAsync(workspace, import, data, visit, revision, pathEdit, asText, selection,
+                namedLinksOwner);
         }
         catch (OperationCanceledException) when (import.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsAttachmentError(ex)) { ReportAttachmentError(workspace, import.Context, ex); }
         finally { workspace.EndComposerImport(import); }
+
+        bool CanRestoreNamedLinks() => workspace.CanPasteOwnedNamedLinks(import) &&
+            MessageInput.IsFocused && MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled &&
+            !MessageInput.IsReadOnly && MessageInput.Text is null or "" && selection == (0, 0) &&
+            visit == _draftUndoScopeRevision && revision == _structuredEditRevision && !ImeOwnsEditorKey(Key.None);
     }
 
     private async Task PasteDataAsync(MainWindowViewModel workspace, MainWindowViewModel.ComposerImport import,
         IAsyncDataTransfer data, long visit, long revision, AttachmentPathEdit? pathEdit, bool asText,
-        (int Start, int End) selection)
+        (int Start, int End) selection, TopLevel? namedLinksOwner)
     {
         string? text = null;
         var readText = false;
@@ -131,15 +139,46 @@ public partial class Composer
             // literal source; it never follows a rewritten byte range.
             var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
             var context = !asText && normalized == text ? await ReadClipboardContextAsync(data, text) : null;
+            string? named = null;
+            var restoreNamedLinks = context is null && normalized.Length <= ComposerNamedLinksPaste.MaximumPlainLength &&
+                image is null && files is null or { Length: 0 } &&
+                !data.Formats.Contains(DataFormat.File) && !data.Formats.Contains(DataFormat.Bitmap) &&
+                !data.Formats.Contains(ContextFragmentFormat) && data.Formats.Contains(ContextHtmlFormat) &&
+                OwnsNamedLinks();
+            if (restoreNamedLinks)
+            {
+                named = await ReadNamedLinksFromClipboardAsync(data, normalized);
+                if (!OwnsNamedLinks()) return;
+            }
             import.Token.ThrowIfCancellationRequested();
             if (DataContext != workspace || import.Context != workspace.ComposerContextId || !MessageInput.IsFocused ||
                 visit != _draftUndoScopeRevision || revision != _structuredEditRevision || MessageInput.IsReadOnly ||
                 asText && selection != (MessageInput.SelectionStart, MessageInput.SelectionEnd)) return;
             var start = Math.Min(MessageInput.SelectionStart, MessageInput.SelectionEnd);
-            MessageInput.SelectedText = normalized;
+            MessageInput.SelectedText = named is not null && OwnsNamedLinks() ? named : normalized;
             if (context is not null && MessageInput.Text is { } updated && start <= updated.Length &&
                 updated.AsSpan(start).StartsWith(text, StringComparison.Ordinal))
                 _capturedContext = new(visit, start, text, context);
+        }
+
+        bool OwnsNamedLinks() => namedLinksOwner is not null && TopLevel.GetTopLevel(this) == namedLinksOwner &&
+            this.IsAttachedToVisualTree() && ReferenceEquals(DataContext, workspace) &&
+            workspace.CanPasteOwnedNamedLinks(import) && MessageInput.IsFocused && MessageInput.IsEffectivelyVisible &&
+            MessageInput.IsEffectivelyEnabled && !MessageInput.IsReadOnly && MessageInput.Text is null or "" &&
+            selection == (0, 0) && MessageInput.SelectionStart == 0 && MessageInput.SelectionEnd == 0 &&
+            visit == _draftUndoScopeRevision && revision == _structuredEditRevision && !ImeOwnsEditorKey(Key.None);
+    }
+
+    private static async Task<string?> ReadNamedLinksFromClipboardAsync(IAsyncDataTransfer data, string plain)
+    {
+        try
+        {
+            return ComposerNamedLinksPaste.TryRestore(plain, await data.TryGetValueAsync(ContextHtmlFormat));
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or
+            NotSupportedException or IOException)
+        {
+            return null;
         }
     }
 
