@@ -31,4 +31,44 @@ public sealed class T3NativeTerminalCursorKeyEncodingTests
     {
         Assert.Equal(expected, TerminalCursorKeyEncoding.Encode(direction, application, controlOnly: false, altOnly: true));
     }
+
+    [Theory]
+    [InlineData('D', false, "\u001bb", "\u001b[1;3D")]
+    [InlineData('C', true, "\u0005", "\u001b[1;9C")]
+    public void TheFrozenMacPromptChordsFollowTheActualAlternateScreen(char direction, bool commandOnly,
+        string prompt, string app)
+    {
+        var buffer = new VtScreenBuffer();
+        var encoder = typeof(VtScreenBuffer).GetMethod("EncodeMacHorizontalCursorKey");
+        string? Send() => encoder is null
+            // Before the product has a Mac-specific branch, Canvas calls this existing encoder.
+            ? TerminalCursorKeyEncoding.Encode(direction, buffer.ApplicationCursorKeys, controlOnly: false, altOnly: !commandOnly)
+            : (string?)encoder.Invoke(buffer, [direction, commandOnly]);
+        var atPrompt = Send();
+        buffer.FeedText("\u001b[?1049h");
+        var inApplication = Send();
+        buffer.FeedText("\u001b[?1049l");
+        var backAtPrompt = Send();
+        Assert.Equal(new[] { prompt, app, prompt }, new[] { atPrompt, inApplication, backAtPrompt });
+    }
+
+    [Theory]
+    [InlineData('C', false, "\u001bf", "\u001b[1;3C")]
+    [InlineData('D', true, "\u0001", "\u001b[1;9D")]
+    public void TheOppositeMacChordWorksWithoutChangingUnmodifiedApplicationArrows(char direction, bool commandOnly,
+        string prompt, string app)
+    {
+        var buffer = new VtScreenBuffer();
+        var encoder = typeof(VtScreenBuffer).GetMethod("EncodeMacHorizontalCursorKey")!;
+        string? Send() => (string?)encoder.Invoke(buffer, [direction, commandOnly]);
+        buffer.FeedText("\u001b[?1h");
+        Assert.Equal(prompt, Send());
+        Assert.Equal($"\u001bO{direction}", TerminalCursorKeyEncoding.Encode(direction, buffer.ApplicationCursorKeys, false));
+        buffer.FeedText("\u001b[?1049h");
+        Assert.Equal(app, Send());
+        Assert.Equal($"\u001b[1;5{direction}", TerminalCursorKeyEncoding.Encode(direction, buffer.ApplicationCursorKeys, true));
+        Assert.Null(encoder.Invoke(buffer, ['A', commandOnly]));
+        buffer.FeedText("\u001b[?1049l");
+        Assert.Equal(prompt, Send());
+    }
 }

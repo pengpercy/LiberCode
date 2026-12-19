@@ -1741,7 +1741,7 @@ d7cefb3f015697ca	apps/web/src/terminal-links.test.ts	182	verified	native-termina
 273533290bbbe3b8	apps/web/src/terminal-links.test.ts	202	verified	TerminalLogicalLinkTests;native-terminal-wrapped-web-link	Linux Core 从任一物理行重组同一完整逻辑文本并核对两段偏移；原生深浅主题真实软折行的两段用修饰键均命中同一完整 HTTP(S) 地址，显式换行的续行不拼接。启动由本地记录器捕获。
 5ae2d2333e85718b	apps/web/src/terminal-links.test.ts	237	verified	ChatControlChecks.TerminalCompilerLocation	Linux 原生终端真实修饰键点击 TypeScript path(42,7) 打开当前工作区文件，精确行列位置与源码行高亮；同一语法覆盖 C# 诊断。
 c7ad54cd7b5b5831	apps/web/src/terminal/ghostty/core.test.ts	81	verified	T3NativeTerminalCursorKeyEncodingTests	合成验证 Ctrl+方向键保留修饰符，普通与应用光标模式一致。
-3fac0b1ed707b66a	apps/web/src/terminal/ghostty/core.test.ts	103	gap_confirmed	-	无 macOS Option/Cmd 在命令提示行和全屏应用间不同编码。
+3fac0b1ed707b66a	apps/web/src/terminal/ghostty/core.test.ts	103	partial_verified	T3NativeTerminalCursorKeyEncodingTests.TheFrozenMacPromptChordsFollowTheActualAlternateScreen; T3NativeTerminalCursorKeyEncodingTests.TheOppositeMacChordWorksWithoutChangingUnmodifiedApplicationArrows	Exact Linux-hosted in-memory VT alternate-screen transitions reproduce the frozen Mac key byte sequences, and the native desktop routing builds. No physical macOS keyboard or terminal transport execution claimed.
 009b8205e8224dd7	apps/web/src/terminal/ghostty/core.test.ts	132	partial_verified	-	原生支持逻辑键常用序列，不是上游全部物理码和 Kitty 模式。
 41ff50362ea9b369	apps/web/src/terminal/ghostty/core.test.ts	169	partial_verified	-	原生保留 OS 交付文本，未验证指定 macOS Option 键模式。
 08b3fba784ec24f8	apps/web/src/terminal/ghostty/core.test.ts	189	partial_verified	T3NativeTerminalRenderBoundariesTests	原生宽字符占位与样式存在，无 WASM 共享内存增长和选择恢复。

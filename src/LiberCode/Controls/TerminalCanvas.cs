@@ -864,6 +864,10 @@ public sealed partial class TerminalCanvas : Control
             Key.Escape => "\x1B",
             Key.Up => TerminalCursorKeyEncoding.Encode('A', appCursor, mods == KeyModifiers.Control),
             Key.Down => TerminalCursorKeyEncoding.Encode('B', appCursor, mods == KeyModifiers.Control),
+            Key.Right when OperatingSystem.IsMacOS() && mods is (KeyModifiers.Alt or KeyModifiers.Meta) =>
+                _boundSession.ScreenBuffer.EncodeMacHorizontalCursorKey('C', mods == KeyModifiers.Meta),
+            Key.Left when OperatingSystem.IsMacOS() && mods is (KeyModifiers.Alt or KeyModifiers.Meta) =>
+                _boundSession.ScreenBuffer.EncodeMacHorizontalCursorKey('D', mods == KeyModifiers.Meta),
             Key.Right => TerminalCursorKeyEncoding.Encode('C', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Left => TerminalCursorKeyEncoding.Encode('D', appCursor, mods == KeyModifiers.Control, mods == KeyModifiers.Alt),
             Key.Home => "\x1B[H",

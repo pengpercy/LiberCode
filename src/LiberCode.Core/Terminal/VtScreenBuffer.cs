@@ -113,6 +113,19 @@ public sealed partial class VtScreenBuffer
 
     public string Title { get; private set; } = "";
     public bool ApplicationCursorKeys { get { lock (_sync) return _applicationCursorKeys; } }
+    // Operates only on exact macOS Option or Command horizontal chords, not DECCKM.
+    // The application and prompt use different protocols when the alternate screen is active.
+    public string? EncodeMacHorizontalCursorKey(char direction, bool commandOnly)
+    {
+        if (direction is not ('C' or 'D')) return null;
+        lock (_sync)
+        {
+            if (_inAltScreen) return $"\u001b[1;{(commandOnly ? '9' : '3')}{direction}";
+            if (commandOnly) return direction == 'D' ? "\u0001" : "\u0005";
+            return TerminalCursorKeyEncoding.Encode(direction, _applicationCursorKeys, controlOnly: false, altOnly: true);
+        }
+    }
+
     public int ScrollbackCount { get { lock (_sync) return _inAltScreen ? 0 : _scrollback.Count; } }
     public bool FocusReportingMode { get { lock (_sync) return _focusReportingMode; } }
     public bool BracketedPasteMode { get { lock (_sync) return _bracketedPasteMode; } }
