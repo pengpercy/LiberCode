@@ -241,19 +241,32 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                 (string?)relationship.Attribute("TargetMode") is not (null or "Internal") ||
                 (string?)relationship.Attribute("Target") is not { Length: > 0 and <= 64 } target) continue;
             var role = type[RelationshipType.Length..];
-            var admissible = role is "header" or "footer" ? NumberedPart(target, role) :
-                (role is "footnotes" or "endnotes" or "comments") && target == role + ".xml";
-            if (admissible && !known.TryAdd(id, (role, "word/" + target))) throw Invalid();
+            var part = role is "header" or "footer" ? SectionPart(target, role) :
+                (role is "footnotes" or "endnotes" or "comments") && target == role + ".xml" ? "word/" + target : null;
+            if (part is not null && !known.TryAdd(id, (role, part))) throw Invalid();
             if (known.Count > 64) throw Invalid();
         }
         return known;
 
-        static bool NumberedPart(string target, string role)
+        static string? SectionPart(string target, string role)
         {
-            if (!target.StartsWith(role, StringComparison.Ordinal) || !target.EndsWith(".xml", StringComparison.Ordinal))
-                return false;
-            var digits = target.AsSpan(role.Length, target.Length - role.Length - 4);
-            return digits.Length <= 4 && digits.IndexOfAnyExceptInRange('0', '9') < 0;
+            // These are aliases in an immutable ZIP catalog, not host paths.
+            // Match only the two known prefixes and a role-specific literal
+            // leaf. Do not URI-decode, normalize generically, or traverse.
+            var leaf = target.AsSpan();
+            if (leaf.StartsWith("/word/", StringComparison.Ordinal)) leaf = leaf[6..];
+            else if (leaf.StartsWith("%2e%2e", StringComparison.OrdinalIgnoreCase) &&
+                leaf[6..].StartsWith("/word/", StringComparison.Ordinal)) leaf = leaf[12..];
+            if (!leaf.StartsWith(role, StringComparison.Ordinal) || !leaf.EndsWith(".xml", StringComparison.Ordinal))
+                return null;
+            var digits = leaf[role.Length..^4];
+            if (digits.StartsWith(" ", StringComparison.Ordinal))
+            {
+                digits = digits[1..];
+                if (digits.IsEmpty) return null;
+            }
+            if (digits.Length > 4 || digits.IndexOfAnyExceptInRange('0', '9') >= 0) return null;
+            return "word/" + leaf.ToString();
         }
     }
 
