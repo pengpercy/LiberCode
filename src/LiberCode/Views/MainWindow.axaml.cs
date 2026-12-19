@@ -161,6 +161,9 @@ public partial class MainWindow : Window
         AddHandler(KeyUpEvent, (_, args) =>
         {
             if (args.Key == _heldArchiveUndo) _heldArchiveUndo = null;
+            _heldInspectorSplitKeys.Remove(args.PhysicalKey);
+            if (args.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt)
+                _heldInspectorSplitKeys.Clear();
             ReleaseInspectorReopenKey(args);
             _heldDrawerKeys.Remove(args.Key);
             if (args.Key == _heldThreadPanel || IsSidebarPrimaryKey(args.Key)) _heldThreadPanel = null;
@@ -170,6 +173,7 @@ public partial class MainWindow : Window
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) =>
         {
+            _heldInspectorSplitKeys.Clear();
             _workspace?.DismissDrawerEntry();
             CancelManualDrawerFocus();
             _heldSidebarToggle = null;
@@ -1176,6 +1180,8 @@ public partial class MainWindow : Window
         return true;
     }
 
+    private readonly HashSet<PhysicalKey> _heldInspectorSplitKeys = [];
+
     private void HandleWorkspaceKeys(object? sender, KeyEventArgs args)
     {
         if (args.Handled)
@@ -1371,6 +1377,14 @@ public partial class MainWindow : Window
             if (args.Handled || composingText) return;
             if (terminalFocused)
             {
+                if (IsActive && IsVisible && !DetailsPopup.IsOpen &&
+                    _commandPalette is not { IsVisible: true } &&
+                    !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) && AddPanelButton.Flyout?.IsOpen != true &&
+                    Inspector.TryCycleInspectorSplitFocus(workspace, args, _heldInspectorSplitKeys))
+                {
+                    args.Handled = true;
+                    return;
+                }
                 // Only an owned, focused canvas can route Cmd+B through the terminal guard.
                 // Ctrl+B, F6 and all other terminal input keep their original routing.
                 if (_macSidebarShortcuts && IsActive && args.KeyModifiers == KeyModifiers.Meta &&
