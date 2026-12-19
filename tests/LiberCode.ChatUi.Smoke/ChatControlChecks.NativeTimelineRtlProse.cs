@@ -83,12 +83,12 @@ internal static partial class ChatControlChecks
 
                 Require(rtl.FlowDirection == FlowDirection.RightToLeft && ltr.FlowDirection == FlowDirection.LeftToRight,
                     "W1184 red: actual mixed transcript prose needs content direction without changing its neighboring row");
-                Require(lead.FlowDirection == FlowDirection.LeftToRight && tail.FlowDirection == FlowDirection.LeftToRight &&
+                Require(lead.FlowDirection == FlowDirection.RightToLeft && tail.FlowDirection == FlowDirection.RightToLeft &&
                     fence.FlowDirection == FlowDirection.LeftToRight && ordinary.FlowDirection == FlowDirection.LeftToRight &&
                     rtlBubble.FlowDirection == FlowDirection.LeftToRight && ltrBubble.FlowDirection == FlowDirection.LeftToRight &&
                     sidebar.FlowDirection == FlowDirection.LeftToRight && composer.FlowDirection == FlowDirection.LeftToRight &&
                     input.FlowDirection == FlowDirection.LeftToRight,
-                    "RTL is isolated to authored prose; assistant prose, neutral text, fences, bubble placement and sibling controls stay LTR");
+                    "authored and assistant prose can each be RTL; neutral text, fences, bubble placement and sibling controls stay LTR");
 
                 var strictS = rtl.TextLayout.HitTestTextPosition(0);
                 var strictT = rtl.TextLayout.HitTestTextPosition(1);
@@ -111,7 +111,7 @@ internal static partial class ChatControlChecks
                 Require(reader.GetThread(thread.ThreadId)!.Turns.Count == 3 && vm.ActiveThread?.ThreadId == thread.ThreadId &&
                     reader.ReadComposerQueue().Count == 0 && string.IsNullOrEmpty(reader.ReadComposerDraft(thread.ThreadId)),
                     "reading mixed-script text sends nothing and never mutates the ordinary draft");
-                Console.WriteLine("Native timeline RTL accepted: mixed authored prose, Latin glyph order, assistant/neutral/fence/chrome isolation.");
+                Console.WriteLine("Native timeline RTL accepted: mixed authored prose, Latin glyph order, assistant prose and neutral/fence/chrome isolation.");
 
                 bool ValidLayout(FindTextBlock block, int offset)
                 {

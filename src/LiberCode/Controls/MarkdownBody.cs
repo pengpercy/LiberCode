@@ -391,6 +391,14 @@ public sealed partial class MarkdownBody : ContentControl
         try
         {
             Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
+            if (Classes.Contains("assistantMarkdownDirection"))
+            {
+                var rtl = ResolveProseDirection(source) == ProseDirection.RightToLeft;
+                // Direction belongs to assistant prose, not the whole
+                // Markdown body or its code and controls.
+                foreach (var block in _findBlocks)
+                    block.Classes.Set("assistantRtlProse", rtl && block.Classes.Contains("markdownProse"));
+            }
         }
         finally { _previousTypeScriptFence = null; }
         if (held is not null) RestoreLiveSelection(held);
@@ -1091,6 +1099,8 @@ public sealed partial class MarkdownBody : ContentControl
             else if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
             {
                 var code = BuildInlineCodePill(block, codeText);
+                if (Classes.Contains("assistantMarkdownDirection"))
+                    code.FlowDirection = FlowDirection.LeftToRight;
                 if (!inert && !InertAttachment && OpenChatLinksExternally && Turn is { } owner &&
                     owner.Record.ReferencedFiles.Count > 0 && codeText is { Length: > 0 and <= 4096 })
                 {
