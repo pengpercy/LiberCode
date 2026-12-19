@@ -54,6 +54,11 @@ if (only == "native-assistant-quote-passages")
     ChatControlChecks.NativeAssistantQuotePassages();
     return 0;
 }
+if (only == "native-project-icon-custom-color")
+{
+    ChatControlChecks.NativeProjectIconCustomColor();
+    return 0;
+}
 if (only == "native-citation-comment-unmount")
 {
     ChatControlChecks.NativeCitationCommentUnmount();

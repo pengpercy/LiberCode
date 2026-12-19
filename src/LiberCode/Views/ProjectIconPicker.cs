@@ -37,6 +37,16 @@ internal sealed class ProjectIconPicker : StackPanel
     private readonly ProjectBadge _monogramPreview = new() { Width = 48, Height = 48 };
     private readonly TextBox _search = new() { Classes = { "compact" }, PlaceholderText = UiText.T("搜索全部 Lucide 图标") };
     private readonly TextBox _letters = new() { Classes = { "compact" } };
+    private readonly TextBox _customColor = new() { Name = "ProjectIconCustomColor", Classes = { "compact" },
+        PlaceholderText = "#RRGGBB" };
+    private readonly Slider _customHue = new() { Name = "ProjectIconCustomHue", Minimum = 0, Maximum = 360,
+        SmallChange = 1, LargeChange = 15, IsEnabled = false };
+    private bool _syncingColor;
+    private HsvColor? _customColorSeed;
+    private string? _lastHueHex;
+    private bool _customColorInvalid;
+    private readonly TextBlock _invalidColor = new() { Classes = { "muted" }, IsVisible = false,
+        Text = UiText.T("请输入六位十六进制颜色。") };
     private readonly TextBox _customEmoji = new() { Classes = { "compact" }, PlaceholderText = UiText.T("粘贴表情") };
     private readonly Button _save = new() { Classes = { "primary" }, Content = UiText.T("保存图标") };
     private readonly ListBox _colors = ChoiceGrid("图标颜色", 26);
@@ -74,8 +84,17 @@ internal sealed class ProjectIconPicker : StackPanel
         };
         _icon = current?.Kind == ProjectIconKind.Symbol ? current.Value : PopularIcons[0];
         _emoji = current?.Kind == ProjectIconKind.Emoji ? current.Value : Emojis[0].Emoji;
-        _color = current?.Kind is ProjectIconKind.Symbol or ProjectIconKind.Monogram &&
-            ProjectIconPalette.Colors.Any(color => color.Name == current.Color) ? current.Color : _automatic.Color;
+        var storedColor = current?.Kind is ProjectIconKind.Symbol or ProjectIconKind.Monogram ? current.Color : null;
+        if (ProjectIconCustomColor.TryRead(storedColor, out var custom))
+        {
+            _color = ProjectIconCustomColor.Format(custom);
+            _customColor.Text = _color;
+            _customColorSeed = custom.ToHsv();
+            _customHue.Value = _customColorSeed.Value.H;
+            _customHue.IsEnabled = true;
+        }
+        else
+            _color = ProjectIconPalette.Colors.Any(color => color.Name == storedColor) ? storedColor! : _automatic.Color;
         _letters.Text = current?.Kind == ProjectIconKind.Monogram ? current.Value : _automatic.Value;
         Spacing = 12;
         Margin = new Thickness(18);
@@ -93,7 +112,10 @@ internal sealed class ProjectIconPicker : StackPanel
         _colors.ItemsSource = ProjectIconPalette.Colors.Select(color => Choice(
             new ProjectIconAppearance(ProjectIconKind.Monogram, "●", color.Name), UiText.T(color.Label), 18)).ToArray();
         _colors.SelectedIndex = Array.FindIndex(ProjectIconPalette.Colors, color => color.Name == _color);
-        _colorsSection = new StackPanel { Spacing = 5, Children = { Label("颜色"), _colors } };
+        AutomationProperties.SetName(_customColor, UiText.T("自定义颜色"));
+        AutomationProperties.SetName(_customHue, UiText.T("色相"));
+        _colorsSection = new StackPanel { Spacing = 5, Children =
+            { Label("颜色"), _colors, Label("自定义颜色"), _customColor, _customHue, _invalidColor } };
 
         _icons.Height = 250;
         _iconsSection = new StackPanel
@@ -131,12 +153,47 @@ internal sealed class ProjectIconPicker : StackPanel
         });
         _colors.SelectionChanged += (_, _) =>
         {
-            if (SelectedChoice(_colors) is not { } swatch) return;
-            _color = swatch.Color;
-            foreach (var item in _icons.Items.OfType<ListBoxItem>())
-                if (item.Content is ProjectBadge { Appearance: { } icon } badge)
-                    badge.Appearance = icon with { Color = _color };
-            UpdateDraft();
+            if (_syncingColor || SelectedChoice(_colors) is not { } swatch) return;
+            _syncingColor = true;
+            try
+            {
+                _customColorSeed = null;
+                _lastHueHex = null;
+                _customColor.Text = "";
+                _customColorInvalid = _invalidColor.IsVisible = _customHue.IsEnabled = false;
+            }
+            finally { _syncingColor = false; }
+            SetPickerColor(swatch.Color);
+        };
+        _customColor.TextChanged += (_, _) =>
+        {
+            if (_syncingColor || _lastHueHex is { } derived && _customColor.Text == derived) return;
+            _lastHueHex = null;
+            _syncingColor = true;
+            try
+            {
+                _colors.SelectedIndex = -1;
+                var validColor = ProjectIconCustomColor.TryRead(_customColor.Text, out var color);
+                _customColorInvalid = _invalidColor.IsVisible = !validColor;
+                _customHue.IsEnabled = validColor;
+                _customColorSeed = validColor ? color.ToHsv() : null;
+                if (validColor)
+                {
+                    _customHue.Value = _customColorSeed!.Value.H;
+                    SetPickerColor(ProjectIconCustomColor.Format(color));
+                }
+                else UpdateDraft();
+            }
+            finally { _syncingColor = false; }
+        };
+        _customHue.ValueChanged += (_, _) =>
+        {
+            if (_syncingColor || _customColorSeed is not { } hsv) return;
+            var hex = ProjectIconCustomColor.Format(new HsvColor(1, _customHue.Value, hsv.S, hsv.V).ToRgb());
+            _syncingColor = true;
+            try { _lastHueHex = _customColor.Text = hex; }
+            finally { _syncingColor = false; }
+            SetPickerColor(hex);
         };
         _icons.SelectionChanged += (_, _) =>
         {
@@ -244,6 +301,15 @@ internal sealed class ProjectIconPicker : StackPanel
         _refreshingIcons = false;
     }
 
+    private void SetPickerColor(string color)
+    {
+        _color = color;
+        foreach (var item in _icons.Items.OfType<ListBoxItem>())
+            if (item.Content is ProjectBadge { Appearance: { } icon } badge)
+                badge.Appearance = icon with { Color = _color };
+        UpdateDraft();
+    }
+
     private void UpdateDraft()
     {
         _iconsSection.IsVisible = _mode == ProjectIconKind.Symbol;
@@ -255,9 +321,9 @@ internal sealed class ProjectIconPicker : StackPanel
         var valid = ProjectIconAppearance.IsValidMonogram(letters);
         _draft = _mode switch
         {
-            ProjectIconKind.Symbol => new(_mode, _icon, _color),
+            ProjectIconKind.Symbol when !_customColorInvalid => new(_mode, _icon, _color),
             ProjectIconKind.Emoji => new(_mode, _emoji),
-            ProjectIconKind.Monogram when valid => new(_mode, letters, _color),
+            ProjectIconKind.Monogram when valid && !_customColorInvalid => new(_mode, letters, _color),
             _ => null
         };
         _monogramPreview.Appearance = new(ProjectIconKind.Monogram, valid ? letters : _automatic.Value, _color);

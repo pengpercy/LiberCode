@@ -2556,3 +2556,6 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 无法复制回答，文本仍保留在此窗口。	Could not copy the answers. They are still kept in this window.
 自动续写 Markdown 列表	Continue Markdown lists automatically
 关闭后，换行不会自动添加列表标记。	When off, a new line does not automatically add a list marker.
+自定义颜色	Custom color
+色相	Hue
+请输入六位十六进制颜色。	Enter a six-digit hex color.
