@@ -40,11 +40,34 @@ public sealed partial class MainWindowViewModel
                 IsTerminalSplitHorizontal = false;
                 IsTerminalSplitVertical = false;
             }
+            else if (wasActive && SecondaryTerminal is null && isCurrentOwner && IsTerminalOpen &&
+                     !(IsRightPanelOpen && IsInspectorTerminal))
+            {
+                // Choose before removing the exiting row: the ordinary close
+                // fallback intentionally has a different ordering policy.
+                ActiveTerminal = FindOwnedDrawerExitSuccessor(terminal, owner);
+            }
             RemoveActionTerminal(terminal); // Exact tab reference, never a reused ID or the current close command.
             if (!wasActive && !wasSecondary) return;
             if (isCurrentOwner && ActiveTerminal is null && SecondaryTerminal is null)
                 IsTerminalOpen = false;
             RefreshInspectorTabs();
         });
+    }
+
+    private TerminalTab? FindOwnedDrawerExitSuccessor(TerminalTab exiting, ProjectActionRoute owner)
+    {
+        var index = Terminals.IndexOf(exiting);
+        for (var previous = index - 1; previous >= 0; previous--)
+            if (IsEligible(Terminals[previous])) return Terminals[previous];
+        for (var next = index + 1; index >= 0 && next < Terminals.Count; next++)
+            if (IsEligible(Terminals[next])) return Terminals[next];
+        return null;
+
+        bool IsEligible(TerminalTab candidate) =>
+            candidate is { InteractiveRoute: { Host: null } route, RemoteHost: null, LifecycleRoute: null,
+                WorkingDirectory.Length: > 0, KeepCompletedInspectorTranscript: false } &&
+            route.Matches(owner) && ProjectWorkspace.PathComparer.Equals(candidate.WorkingDirectory, owner.Checkout) &&
+            candidate.CanBecomeOwnedDrawerExitSuccessor;
     }
 }

@@ -1420,6 +1420,11 @@ if (only == "native-terminal-foreground-command")
     ChatControlChecks.NativeForegroundCommand();
     return 0;
 }
+if (only == "native-nearest-drawer-terminal-exit")
+{
+    ChatControlChecks.NativeNearestDrawerTerminalExit();
+    return 0;
+}
 if (only == "native-drawer-terminal-exit-owner")
 {
     ChatControlChecks.DrawerTerminalExitOwner();

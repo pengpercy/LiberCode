@@ -147,6 +147,12 @@ public sealed partial class TerminalTab : ObservableObject, IDisposable
     internal bool KeepCompletedInspectorTranscript { get; set; }
     internal Task<int?> NaturalExit => _naturalExit.Task;
 
+    // Completion can already be observed on the transport while its owning
+    // UI exit callback is still pending. Do not select that tab in the gap.
+    internal bool CanBecomeOwnedDrawerExitSuccessor => !_disposed && !NaturalExit.IsCompleted &&
+        (_ptySession is not { IsCompleted: true } startup ||
+            startup.IsCompletedSuccessfully && !startup.Result.Completion.IsCompleted);
+
     internal bool CanReportLocalMouse => !_disposed && _ptySession is { IsCompletedSuccessfully: true } ready &&
         ready.Result.Kind is (InteractiveTerminalKind.LinuxNativePty or InteractiveTerminalKind.MacPty or
             InteractiveTerminalKind.WindowsConPty) && !ready.Result.Completion.IsCompleted;
