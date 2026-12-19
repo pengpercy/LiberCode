@@ -119,8 +119,9 @@ public partial class RightPanelTabs : UserControl
         {
             if (!ready) return;
             var query = search.Text?.Trim() ?? "";
-            var matches = _workspace?.DiffBaseReferences.Where(item =>
-                item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(100).ToArray() ?? [];
+            var matches = _workspace is { } owner ? owner.DiffBaseReferences.Where(item =>
+                (query.Length == 0 || !owner.IsAutomaticDiffBaseChoice(item)) &&
+                item.Label.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(100).ToArray() : [];
             choices.ItemsSource = matches;
             status.IsVisible = matches.Length == 0;
             if (matches.Length == 0) status.Text = UiText.T("没有匹配的 Git 引用。");
