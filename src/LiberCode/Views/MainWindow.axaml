@@ -369,6 +369,12 @@
             <Border Classes="resizeLine" Height="1" VerticalAlignment="Center"
                     Background="{DynamicResource AccentBrush}" IsHitTestVisible="False" />
         </Border>
+        <Canvas x:Name="TranscriptSelectionOverlay" Grid.RowSpan="3" Grid.ColumnSpan="3" ZIndex="9"
+                ClipToBounds="True">
+            <Button x:Name="TranscriptSelectionCopy" Width="132" Height="30" IsVisible="False" Focusable="False"
+                    Classes="soft" Content="{local:UiString '复制所选文字'}"
+                    AutomationProperties.Name="{local:UiString '复制所选文字'}" Click="CopyTranscriptSelection" />
+        </Canvas>
         <Popup x:Name="DetailsPopup" ShouldUseOverlayLayer="True" Placement="BottomEdgeAlignedRight" VerticalOffset="6" IsLightDismissEnabled="True">
             <views:ThreadDetails Width="280" MaxHeight="580" />
         </Popup>

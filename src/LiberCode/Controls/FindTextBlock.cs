@@ -7,6 +7,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using LiberCode.Core.Orchestration;
+using LiberCode.Views;
 
 namespace LiberCode.Controls;
 
@@ -209,11 +210,16 @@ public sealed partial class FindTextBlock : SelectableTextBlock
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        var selectedByMouse = _dragStart is not null && e.InitialPressMouseButton == MouseButton.Left;
         _dragStart = null;
         // Right-click opens the text menu without moving the selection.
         if (!IsSourceLine && e.InitialPressMouseButton == MouseButton.Right && e.Pointer.Captured == this)
             e.Pointer.Capture(null);
         base.OnPointerReleased(e);
+        if (selectedByMouse && SelectionStart != SelectionEnd && CanCopy && !IsSourceLine &&
+            Classes.Contains("markdownProse") && SelectionOwner is { HasBlockSelection: false } &&
+            TopLevel.GetTopLevel(this) is MainWindow window)
+            window.ShowTranscriptSelectionAction(this, e.GetPosition(this));
     }
 
     protected override void OnLostFocus(FocusChangedEventArgs e)
@@ -353,7 +359,7 @@ public sealed partial class FindTextBlock : SelectableTextBlock
             SelectAll();
     }
 
-    private async void CopySelection()
+    internal async void CopySelection()
     {
         if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { Clipboard: { } clipboard } owner) return;
         if (TryGetRichListClipboard() is { } rich)

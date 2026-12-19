@@ -965,6 +965,11 @@ if (only == "native-sidebar-archive-undo")
     ChatControlChecks.NativeSidebarArchiveUndo();
     return 0;
 }
+if (only == "native-transcript-selection-escape")
+{
+    ChatControlChecks.NativeTranscriptSelectionEscape();
+    return 0;
+}
 if (only == "native-escape-sidebar-batch")
 {
     ChatControlChecks.NativeEscapeSidebarBatch();

@@ -1771,7 +1771,7 @@
                         </ItemsControl>
 
                         <StackPanel Spacing="10" IsVisible="{Binding !IsImportedPreview}">
-                            <local:MarkdownBody OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
+                            <local:MarkdownBody Classes="sideTranscriptSelection" OpenChatLinksExternally="True" SourceText="{Binding SideThreadPreview}" IsVisible="{Binding !!SideThreadPreview}" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

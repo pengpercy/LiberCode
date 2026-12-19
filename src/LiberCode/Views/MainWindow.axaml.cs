@@ -128,6 +128,7 @@ public partial class MainWindow : Window
         WireInspectorAddMenuKeys();
         WireSidebarPullRequestsFocus();
         WireOwnedSideReplyFocus();
+        WireTranscriptSelectionAction();
         ChatComposer.NavigateTimelinePage = Timeline.NavigatePageFromComposer;
         ApplyDesktopChrome(this, titleBarHeight: 44);
         SmallAppIcon.IsVisible = !DesktopWindowChrome.ButtonsOnLeft;
@@ -1206,6 +1207,7 @@ public partial class MainWindow : Window
             Sidebar.SetSidebarShortcutBadges(true);
 
         if (!workspace.IsOverlayOpen && ChatComposer.DeferWorkspaceKeyToEditor(args)) return;
+        if (TryDismissTranscriptSelectionOnEscape(args)) return;
         if (TryHandleInspectorReopenShortcut(workspace, args)) return;
         if (TryHandleInspectorAddShortcut(workspace, args)) return;
 

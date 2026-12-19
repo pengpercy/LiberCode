@@ -408,7 +408,7 @@
                                             <local:CitationResponseTarget x:Name="SearchAssistantMessage" CornerRadius="5"
                                                                           IsTabStop="False" IsVisible="{Binding HasAssistantText}"
                                                     Classes.activeSearchMatch="{Binding IsAssistantSearchMatch}">
-                                                <local:MarkdownBody Classes="chatMessageBody assistantMarkdownDirection" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" OfferCodexArtifactTemplates="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="{DynamicResource WorkspaceProseFontSize}"
+                                                <local:MarkdownBody Classes="chatMessageBody assistantMarkdownDirection mainTranscriptSelection" OpenChatLinksExternally="True" RouteConversationIssueLinks="True" OfferCodexArtifactTemplates="True" Turn="{Binding}" SourceText="{Binding AssistantDisplayMarkdown}" PreviewMarkdownFences="True" FontSize="{DynamicResource WorkspaceProseFontSize}"
                                                                     ModelProviders="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).SessionProviders}"
                                                                     FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}" />
                                             </local:CitationResponseTarget>
