@@ -8,7 +8,7 @@ public sealed class SidebarSettleUndoReceipt
 {
     internal SidebarSettleUndoReceipt(ThreadRecord thread, ThreadUiState previous, ThreadUiState settled,
         string token, string revision, string? projectSettings, string? settledOrder,
-        (string Id, long? Rank, long Pinned, long Settled, long Archived, string? Snooze)[] shelf)
+        (string Id, long? Rank, long Pinned, long Settled, long Archived, string? Snooze)[]? shelf)
     {
         Thread = thread;
         Previous = previous;
@@ -25,9 +25,16 @@ public sealed class SidebarSettleUndoReceipt
     internal string Revision { get; }
     internal string? ProjectSettings { get; }
     internal string? SettledOrder { get; }
-    internal (string Id, long? Rank, long Pinned, long Settled, long Archived, string? Snooze)[] Shelf { get; }
+    internal (string Id, long? Rank, long Pinned, long Settled, long Archived, string? Snooze)[]? Shelf { get; }
     public ThreadUiState Previous { get; }
     public ThreadUiState Settled { get; }
+}
+
+public sealed class SidebarUnpinUndoReceipt
+{
+    internal SidebarUnpinUndoReceipt(SidebarSettleUndoReceipt capability) => Capability = capability;
+    internal SidebarSettleUndoReceipt Capability { get; }
+    public ThreadUiState Unpinned => Capability.Settled;
 }
 
 public sealed partial class SqliteOrchestrationEngine
@@ -88,10 +95,53 @@ public sealed partial class SqliteOrchestrationEngine
         }
     }
 
+    public SidebarUnpinUndoReceipt? TryUnpinSidebarThreadWithUndo(ThreadRecord thread, ThreadUiState expected)
+    {
+        if (!thread.IsPinned || !expected.IsPinned || thread.IsSettled || expected.IsSettled || expected.IsArchived ||
+            expected.WorktreePath is not null || expected.SnoozedUntil is not null ||
+            thread.LocalSideChatParentId is not null || thread.ImportedConversation is not null ||
+            thread.Status is not (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or
+                ThreadStatus.Failed or ThreadStatus.Cancelled)) return null;
+
+        lock (_sync)
+        {
+            using var connection = OpenConnection();
+            connection.DefaultTimeout = 1;
+            using var tx = connection.BeginTransaction(deferred: false);
+            var current = ObservePassiveSettleRow(connection, tx, thread, expected);
+            if (current is not { } before) return null;
+            // Unpin and settle are mutually exclusive lifecycle writes, so they
+            // share the existing invalidation trigger and capability slot.
+            using var generation = connection.CreateCommand();
+            generation.Transaction = tx;
+            generation.CommandText = InvalidatePassiveSettleReceiptSchema;
+            generation.ExecuteNonQuery();
+            var token = Guid.NewGuid().ToString("N");
+            var unpinned = expected with { IsPinned = false };
+            WriteThreadUiState(connection, tx, thread.ThreadId, unpinned);
+            // Write only after our own lifecycle mutation has triggered the
+            // invalidation, but keep both changes within this same lock.
+            generation.CommandText = "INSERT INTO app_settings (key,value) VALUES ($key,$token);";
+            generation.Parameters.AddWithValue("$key", PassiveSettleReceiptKey(thread.ThreadId));
+            generation.Parameters.AddWithValue("$token", token);
+            if (generation.ExecuteNonQuery() != 1) return null;
+            tx.Commit();
+            return new(new SidebarSettleUndoReceipt(thread, expected, unpinned, token, before.Revision, before.Settings, before.SettledOrder, null));
+        }
+    }
+
     public ThreadUiState? TryUndoSidebarSettle(SidebarSettleUndoReceipt receipt, DateTimeOffset now)
     {
         if (receipt.Settled.SettledAt is not { } changedAt || now < changedAt || receipt.Previous.SnoozedUntil <= now)
             return null;
+        return TryRestoreSidebarLifecycle(receipt);
+    }
+
+    public ThreadUiState? TryUndoSidebarUnpin(SidebarUnpinUndoReceipt receipt) =>
+        TryRestoreSidebarLifecycle(receipt.Capability);
+
+    private ThreadUiState? TryRestoreSidebarLifecycle(SidebarSettleUndoReceipt receipt)
+    {
         lock (_sync)
         {
             using var connection = OpenConnection();
@@ -100,8 +150,9 @@ public sealed partial class SqliteOrchestrationEngine
             var current = ObservePassiveSettleRow(connection, tx, receipt.Thread, receipt.Settled);
             if (current is not { } exact || exact.Revision != receipt.Revision ||
                 exact.Settings != receipt.ProjectSettings || exact.SettledOrder != receipt.SettledOrder ||
-                ReadPassiveSettleShelf(connection, tx, receipt.Thread.ProjectId) is not { } shelf ||
-                !shelf.SequenceEqual(receipt.Shelf)) return null;
+                receipt.Shelf is { } savedShelf &&
+                    (ReadPassiveSettleShelf(connection, tx, receipt.Thread.ProjectId) is not { } shelf ||
+                     !shelf.SequenceEqual(savedShelf))) return null;
             using var generation = connection.CreateCommand();
             generation.Transaction = tx;
             generation.CommandText = "SELECT value FROM app_settings WHERE key=$key;";

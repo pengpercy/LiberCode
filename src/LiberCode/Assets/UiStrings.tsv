@@ -291,6 +291,9 @@ Esc 关闭	Esc to close
 无法撤销归档，请重试。	Could not undo the archive. Try again.
 会话已收尾	Conversation settled
 关闭收尾提示	Dismiss settle notice
+已取消置顶	Conversation unpinned
+撤销取消置顶	Undo unpin
+关闭取消置顶提示	Dismiss unpin notice
 撤销归档	Undo archive
 关闭归档提示	Dismiss archive notice
 删除会话？	Delete conversation?

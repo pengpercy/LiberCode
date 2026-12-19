@@ -578,6 +578,23 @@
                     </Grid>
                 </Border>
 
+                <Border HorizontalAlignment="Stretch" Margin="10,3,10,7" Padding="8,4"
+                        Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="5"
+                        IsVisible="{Binding HasSidebarUnpinUndo}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                        <TextBlock Text="{Binding SidebarUnpinNotice}" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="1" x:Name="SidebarUndoUnpin" Classes="soft tool"
+                                Content="{local:UiString '撤销取消置顶'}" AutomationProperties.Name="{local:UiString '撤销取消置顶'}"
+                                Command="{Binding UndoSidebarUnpinCommand}" CommandParameter="{Binding SidebarUnpinUndoToken}"/>
+                        <Button Grid.Column="2" Classes="ghost tool" Command="{Binding DismissSidebarUnpinUndoCommand}"
+                                CommandParameter="{Binding SidebarUnpinUndoToken}" AutomationProperties.Name="{local:UiString '关闭取消置顶提示'}">
+                            <local:SymbolIcon Classes="icon xs" IconKey="CloseIcon" />
+                        </Button>
+                    </Grid>
+                </Border>
+
                 <Button x:Name="HostPressureButton" IsVisible="False"
                         Classes="ghost hostPressure" HorizontalAlignment="Stretch"
                         Margin="10,4,10,7" Padding="7,4" Click="OpenHostPressure"

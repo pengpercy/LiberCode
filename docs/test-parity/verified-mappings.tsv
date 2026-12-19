@@ -1409,7 +1409,7 @@ a1f2abf532b0f094	apps/web/src/fileContextMenu.test.ts	59	gap_confirmed		无 T3 �
 4923732e204e5deb	apps/web/src/fileContextMenu.test.ts	85	partial_verified	native-file-menu-presentation	原生打开、显示、选择编辑器等项目可呈现且不误触动作；非网页按主机分发。
 5f778f7728c5503f	apps/web/src/hooks/showThreadUndoNotice.test.ts	37	gap_confirmed		没有上游可被替换与撤销的会话提示 claim。
 9d1dd65a8132dccb	apps/web/src/hooks/showThreadUndoNotice.test.ts	50	partial_verified	native-archive-undo-shortcut	可见原生归档提示优先捕获一次主输入框 Mod+Z，输入后归还撤销键，新提示重新接管既有本机归档令牌。未覆盖置顶等其它会话操作。
-5fd7bf86b6e4e68c	apps/web/src/hooks/threadUndo.test.ts	6	gap_confirmed	-	本机没有延后置顶/取消置顶撤销令牌，而非已验证失效。
+5fd7bf86b6e4e68c	apps/web/src/hooks/threadUndo.test.ts	6	verified	SidebarUnpinUndoPersistenceTests; ChatUi.Smoke/native-sidebar-unpin-undo	Native owned sidebar pin-unpin cycles: old Undo and dismissal cannot affect newest token; physical latest Undo restores once and exact persisted rank and neighbor draft stay intact.
 79f7acebb0f4963a	apps/web/src/hooks/useCopyToClipboard.test.ts	12	partial_verified	T3ComposerContextClipboardTests	本机保留可见文本与已验证片段，不回传任意调用者 HTML。
 7cb33cf7b9cf90fa	apps/web/src/hooks/useCopyToClipboard.test.ts	44	gap_confirmed		无浏览器点击手势保存且延迟等待 PNG 机制。
 edcb77e6a44b3884	apps/web/src/hooks/useDefaultTheme.test.ts	46	gap_confirmed		无环境默认主题 generation 及去重重放收据。

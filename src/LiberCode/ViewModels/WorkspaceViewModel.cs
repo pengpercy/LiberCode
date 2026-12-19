@@ -317,6 +317,7 @@ public sealed partial class MainWindowViewModel
         if (index < 0) return;
         var current = Threads[index];
         if (current.IsPinned == pinned && (!pinned || !_snoozes.ContainsKey(current.ThreadId))) return;
+        if (!pinned && TryHandleSidebarUnpin(index, current)) return;
         var next = current with { IsPinned = pinned, IsSettled = pinned ? false : current.IsSettled };
         var state = CaptureThreadUiState(next);
         if (!TryCommitThreadLifecycle(next, pinned ? state with { SnoozedUntil = null } : state)) return;
@@ -373,6 +374,8 @@ public sealed partial class MainWindowViewModel
 
     private void PublishSidebarThread(int index, ThreadRecord thread)
     {
+        if (_sidebarUnpinClaim is { } unpin && unpin.Thread.ThreadId == thread.ThreadId &&
+            !ReferenceEquals(unpin.Thread, thread)) SetSidebarUnpinClaim(null);
         if (Threads[index] != thread) Threads[index] = thread;
         if (ActiveThread?.ThreadId == thread.ThreadId)
             ActiveThread = thread;

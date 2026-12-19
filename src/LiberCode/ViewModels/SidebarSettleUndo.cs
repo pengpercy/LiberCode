@@ -89,4 +89,63 @@ public sealed partial class MainWindowViewModel
         }
         catch (DbException) { /* This one-shot notice cannot write over a stale claim. */ }
     }
+    private sealed record SidebarUnpinClaim(ThreadRecord Thread, ProjectOption Project,
+        SidebarUnpinUndoReceipt Receipt, string Token);
+    private SidebarUnpinClaim? _sidebarUnpinClaim;
+    public string? SidebarUnpinUndoToken => _sidebarUnpinClaim?.Token;
+    public bool HasSidebarUnpinUndo => _sidebarUnpinClaim is not null;
+    public string SidebarUnpinNotice => UiText.T("已取消置顶");
+
+    private void SetSidebarUnpinClaim(SidebarUnpinClaim? claim)
+    {
+        _sidebarUnpinClaim = claim;
+        OnPropertyChanged(nameof(SidebarUnpinUndoToken));
+        OnPropertyChanged(nameof(HasSidebarUnpinUndo));
+    }
+
+    private bool TryHandleSidebarUnpin(int index, ThreadRecord thread)
+    {
+        if (PersistentEngine is not { } store || IsStaticPreview || IsImportedPreview || IsScheduledWorker ||
+            IsOrchestrationClosing || !IsSidebarOpen || IsSearchingThreads || IsBatchSelection ||
+            !CanOwnPassiveSettle(thread, out var project) || !thread.IsPinned || thread.IsSettled ||
+            _threadUiStates.GetValueOrDefault(thread.ThreadId) is not
+                { IsPinned: true, IsSettled: false, IsArchived: false, WorktreePath: null, SnoozedUntil: null } expected)
+            return false;
+        try
+        {
+            if (store.TryUnpinSidebarThreadWithUndo(thread, expected) is not { } receipt) return true;
+            var unpinned = thread with { IsPinned = false };
+            _threadUiStates[thread.ThreadId] = receipt.Unpinned;
+            PublishSidebarThread(index, unpinned);
+            SetSidebarUnpinClaim(new(unpinned, project, receipt, Guid.NewGuid().ToString("N")));
+        }
+        catch (DbException) { /* A denied exact write is never retried without its ownership guard. */ }
+        return true;
+    }
+
+    [RelayCommand]
+    private void DismissSidebarUnpinUndo(string? token)
+    {
+        if (_sidebarUnpinClaim is { } claim && claim.Token == token) SetSidebarUnpinClaim(null);
+    }
+
+    [RelayCommand]
+    private void UndoSidebarUnpin(string? token)
+    {
+        if (_sidebarUnpinClaim is not { } claim || claim.Token != token) return;
+        SetSidebarUnpinClaim(null);
+        if (PersistentEngine is not { } store || IsOrchestrationClosing || !IsSidebarOpen || IsSearchingThreads ||
+            IsBatchSelection || IsSettingsOpen || IsOverlayOpen ||
+            !CanOwnPassiveSettle(claim.Thread, out var project) || !ReferenceEquals(project, claim.Project) ||
+            _threadUiStates.GetValueOrDefault(claim.Thread.ThreadId) != claim.Receipt.Unpinned) return;
+        var index = Threads.ToList().FindIndex(thread => ReferenceEquals(thread, claim.Thread));
+        if (index < 0) return;
+        try
+        {
+            if (store.TryUndoSidebarUnpin(claim.Receipt) is not { } restored) return;
+            _threadUiStates[claim.Thread.ThreadId] = restored;
+            PublishSidebarThread(index, claim.Thread with { IsPinned = true });
+        }
+        catch (DbException) { /* This one-shot notice cannot write over a stale claim. */ }
+    }
 }
