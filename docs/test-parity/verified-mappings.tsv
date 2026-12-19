@@ -1677,7 +1677,7 @@ b2ae3e57cc7881a6	apps/web/src/questionAttachments.test.ts	71	partial_verified	qu
 3ea0c58a6bfc49a6	apps/web/src/questionAttachments.test.ts	87	partial_verified	question-collapse	本机精确请求取消只清自身附件快照，不验证跨设备答案广播。
 e5bfb778e23c4327	apps/web/src/questionAttachments.test.ts	121	gap_confirmed		本机折叠保留当前答案，但取消不会把答案、会话芯片或附件并回普通草稿。
 c98114e3a7ee9254	apps/web/src/rightPanelStore.test.ts	44	gap_confirmed		无网页 hosted 子→父操作路由。
-085cc898a7f22fd3	apps/web/src/rightPanelStore.test.ts	61	gap_confirmed		无排序的批量关闭/重开历史。
+085cc898a7f22fd3	apps/web/src/rightPanelStore.test.ts	61	partial_verified	InspectorBatchCloseHistoryTests; ChatUi.Smoke/native-inspector-bulk-close-history; ChatUi.Smoke/native-inspector-explicit-reopen; ChatUi.Smoke/native-closed-side-chat	Actual native Inspector Close to Right and Close Others remove only one complete captured clean Files/Changes set and atomically record newest-first history; mixed sets are refused. Other frozen web surface kinds and unmounted editors are not covered.
 e44cd5f188cf2e59	apps/web/src/rightPanelStore.test.ts	82	gap_confirmed		无网页主机设备实例 tab ID/改名。
 63014e27c2feb006	apps/web/src/rightPanelStore.test.ts	115	gap_confirmed		无网页设备重载后的 dismissal 恢复。
 75ac4a68239d3015	apps/web/src/rightPanelStore.test.ts	154	gap_confirmed		无按会话的主动面板优先级。

@@ -1699,6 +1699,9 @@ Webhook 地址	Webhook URL
 打开方式	Open With
 复制提及	Copy Mention
 打开工作区文件夹	Open Workspace Folder
+关闭右侧标签	Close tabs to the right
+关闭其他标签	Close other tabs
+无法记录批量关闭，标签未改动。	The tab close history could not be saved. No tabs were closed.
 提交并推送	Commit & Push
 创建首次本地提交	Create First Local Commit
 仅提交选中文件	Commit Selected Files

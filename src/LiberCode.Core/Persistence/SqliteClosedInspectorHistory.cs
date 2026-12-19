@@ -9,6 +9,26 @@ public sealed partial class SqliteOrchestrationEngine
     public ClosedInspectorHistory ReadClosedInspectorHistory() =>
         ClosedInspectorHistory.Read(ReadSetting(ClosedPanelSetting));
 
+    public ClosedInspectorHistory? RecordInspectorPanelBatchClose(string owner, IReadOnlyList<string> panels)
+    {
+        if (string.IsNullOrWhiteSpace(owner) || owner.Length > 256 || owner.Any(char.IsControl) ||
+            panels.Count is < 1 or > 2 ||
+            panels.Distinct(StringComparer.Ordinal).Count() != panels.Count ||
+            panels.Any(panel => panel is not ("Files" or "Diff"))) return null;
+        ClosedInspectorHistory? saved = null;
+        return TryTransformSetting(ClosedPanelSetting, current =>
+        {
+            var history = ClosedInspectorHistory.Read(current);
+            if (current is not null && !string.Equals(current, history.Serialize(), StringComparison.Ordinal))
+                return null; // Do not replace an unrecognized history document.
+            // Rightmost of the closed panes becomes the newest history
+            // entry, without interleaving with another window's close.
+            foreach (var panel in panels) history = history.Close(owner, panel);
+            saved = history;
+            return history.Serialize();
+        }, timeoutSeconds: 2) ? saved : null;
+    }
+
     // Read and mutate in one write transaction so another window's unrelated
     // close is not overwritten by this window's cached launcher state.
     public ClosedInspectorHistory UpdateClosedInspectorHistory(string owner, string panel,

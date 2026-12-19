@@ -1919,6 +1919,11 @@ if (only == "native-closed-panel-shortcut-queue")
     ChatControlChecks.NativeClosedPanelShortcutQueue();
     return 0;
 }
+if (only == "native-inspector-bulk-close-history")
+{
+    ChatControlChecks.NativeInspectorBulkCloseHistory();
+    return 0;
+}
 if (only == "native-inspector-explicit-reopen")
 {
     ChatControlChecks.T3NativeInspectorExplicitReopen();
