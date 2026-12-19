@@ -862,6 +862,10 @@ public sealed partial class TerminalCanvas : Control
             Key.Back => "\x7F",
             Key.Tab => "\t",
             Key.Escape => "\x1B",
+            Key.Up when OperatingSystem.IsLinux() && mods == KeyModifiers.Alt && IsFocused && !e.Handled =>
+                TerminalCursorKeyEncoding.EncodeLinuxAltVertical('A'),
+            Key.Down when OperatingSystem.IsLinux() && mods == KeyModifiers.Alt && IsFocused && !e.Handled =>
+                TerminalCursorKeyEncoding.EncodeLinuxAltVertical('B'),
             Key.Up => TerminalCursorKeyEncoding.Encode('A', appCursor, mods == KeyModifiers.Control),
             Key.Down => TerminalCursorKeyEncoding.Encode('B', appCursor, mods == KeyModifiers.Control),
             Key.Right when OperatingSystem.IsMacOS() && mods is (KeyModifiers.Alt or KeyModifiers.Meta) =>
