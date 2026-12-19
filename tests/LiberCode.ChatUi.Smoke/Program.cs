@@ -265,6 +265,11 @@ if (only == "native-sidebar-missing-worktree")
     ChatControlChecks.NativeSidebarMissingWorktree();
     return 0;
 }
+if (only == "native-collapsed-plan-fence")
+{
+    ChatControlChecks.NativeCollapsedPlanFence();
+    return 0;
+}
 if (only == "native-sidebar-plan-ready")
 {
     ChatControlChecks.NativeSidebarPlanReady();

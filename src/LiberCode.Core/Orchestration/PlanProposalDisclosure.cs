@@ -47,6 +47,36 @@ public readonly record struct PlanProposalDisclosure(bool CanCollapse, int Previ
         return new(true, prefix);
     }
 
+    /// <summary>Optional inert display line; the searchable source prefix remains unchanged.</summary>
+    public string? ClosingFenceForPrefix(string body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (!CanCollapse || PreviewLength <= 0 || PreviewLength > PreviewCharacters || PreviewLength >= body.Length)
+            return null;
+
+        TranscriptMarkdown.CodeFence? active = null;
+        var prefix = body.AsSpan(0, PreviewLength);
+        for (var start = 0; start < prefix.Length;)
+        {
+            var remaining = prefix[start..];
+            var newline = remaining.IndexOfAny('\r', '\n');
+            // A character cap may cut an opening or closing line. Do not
+            // grant that partial line fence meaning.
+            if (newline < 0 && body[PreviewLength] is not ('\r' or '\n')) break;
+            var line = newline < 0 ? remaining : remaining[..newline];
+            if (active is { } open)
+            {
+                if (TranscriptMarkdown.IsClosingFence(line, open)) active = null;
+            }
+            else active = TranscriptMarkdown.ReadFence(line);
+
+            if (newline < 0) break;
+            start += newline + 1;
+            if (start < prefix.Length && prefix[start - 1] == '\r' && prefix[start] == '\n') start++;
+        }
+        return active is { } fence ? new string(' ', fence.Indent) + new string(fence.Marker, fence.Count) : null;
+    }
+
     public bool HidesOccurrence(int offset, int length) =>
         CanCollapse && offset >= 0 && length > 0 && (long)offset + length > PreviewLength;
 }
