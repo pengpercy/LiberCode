@@ -21,9 +21,24 @@ public sealed partial class MainWindowViewModel
     internal InlineFileReference? MatchRawEditorCitation(ChatTurnViewModel turn, string spelling)
     {
         if (spelling is not { Length: > 0 and <= 4096 } ||
-            spelling.Any(c => c is '\\' or ':' or '?' or '#' || char.IsControl(c)) ||
-            spelling.Split('/').Any(part => part is "" or "." or "..") ||
+            spelling.Any(c => c is '\\' or '?' or '#' || char.IsControl(c)) ||
             CurrentProject is not { IsRemote: false, IsArchived: false }) return null;
+
+        // Only the raw-code citation backed by an exact recorded file can
+        // distinguish a Linux basename ending in :digits from a line reference.
+        var absolute = spelling[0] == '/';
+        var colon = spelling.IndexOf(':');
+        var hasLiteralSuffix = colon >= 0;
+        if (hasLiteralSuffix)
+        {
+            if (!OperatingSystem.IsLinux() || colon <= spelling.LastIndexOf('/') + 1 ||
+                colon == spelling.Length - 1) return null;
+            foreach (var c in spelling.AsSpan(colon + 1))
+                if (!char.IsAsciiDigit(c)) return null;
+        }
+        else if (absolute) return null; // Ordinary raw paths still require checkout-relative spelling.
+        if (spelling[(absolute ? 1 : 0)..].Split('/').Any(part => part is "" or "." or ".."))
+            return null;
         var root = InspectorWorkingDirectory;
         if (!Path.IsPathFullyQualified(root)) return null;
         InlineFileReference? match = null;
@@ -34,7 +49,11 @@ public sealed partial class MainWindowViewModel
             string relative;
             try { relative = Path.GetRelativePath(root, file.FullPath).Replace(Path.DirectorySeparatorChar, '/'); }
             catch (ArgumentException) { continue; }
-            if (!string.Equals(relative, spelling, StringComparison.Ordinal)) continue;
+            if (hasLiteralSuffix && (file.LineRange is not null || file.Column is not null ||
+                Path.IsPathFullyQualified(relative) || relative == ".." ||
+                relative.StartsWith("../", StringComparison.Ordinal))) continue;
+            var expected = absolute ? file.FullPath : relative;
+            if (!string.Equals(expected, spelling, StringComparison.Ordinal)) continue;
             if (match is not null) return null; // Duplicate evidence cannot authorize an inferred action.
             match = file;
         }
