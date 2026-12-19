@@ -93,6 +93,7 @@ public sealed partial class MainWindowViewModel
         Settings.StopProviderBackgroundRefresh();
         _threadSnoozeTimer?.Stop();
         DismissBulkSnooze();
+        SetSidebarUnpinClaim(null);
         _usageLimitTimer?.Stop();
         FlushDeferredPickerSelections();
         FlushComposerTextDraft();

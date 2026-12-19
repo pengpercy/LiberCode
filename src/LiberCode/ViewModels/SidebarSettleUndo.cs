@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Diagnostics;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.Input;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
@@ -89,18 +91,40 @@ public sealed partial class MainWindowViewModel
         }
         catch (DbException) { /* This one-shot notice cannot write over a stale claim. */ }
     }
+    private static readonly TimeSpan SidebarUnpinLifetime = TimeSpan.FromSeconds(5);
     private sealed record SidebarUnpinClaim(ThreadRecord Thread, ProjectOption Project,
-        SidebarUnpinUndoReceipt Receipt, string Token);
+        SidebarUnpinUndoReceipt Receipt, string Token, long OfferedAt);
     private SidebarUnpinClaim? _sidebarUnpinClaim;
+    private IDisposable? _sidebarUnpinExpiry;
     public string? SidebarUnpinUndoToken => _sidebarUnpinClaim?.Token;
     public bool HasSidebarUnpinUndo => _sidebarUnpinClaim is not null;
     public string SidebarUnpinNotice => UiText.T("已取消置顶");
 
     private void SetSidebarUnpinClaim(SidebarUnpinClaim? claim)
     {
+        if (claim is not null && IsOrchestrationClosing) return;
+        if (ReferenceEquals(_sidebarUnpinClaim, claim)) return;
+        _sidebarUnpinExpiry?.Dispose();
+        _sidebarUnpinExpiry = null;
         _sidebarUnpinClaim = claim;
+        if (claim is not null) ScheduleSidebarUnpinExpiry(claim);
         OnPropertyChanged(nameof(SidebarUnpinUndoToken));
         OnPropertyChanged(nameof(HasSidebarUnpinUndo));
+    }
+
+    private void ScheduleSidebarUnpinExpiry(SidebarUnpinClaim claim)
+    {
+        // A replaced or consumed notice cannot be dismissed by its old callback.
+        // Recheck monotonic elapsed time even if the dispatcher wakes slightly early.
+        if (!ReferenceEquals(_sidebarUnpinClaim, claim)) return;
+        var remaining = SidebarUnpinLifetime - Stopwatch.GetElapsedTime(claim.OfferedAt);
+        if (remaining <= TimeSpan.Zero)
+        {
+            SetSidebarUnpinClaim(null);
+            return;
+        }
+        _sidebarUnpinExpiry = DispatcherTimer.RunOnce(
+            () => ScheduleSidebarUnpinExpiry(claim), remaining, DispatcherPriority.Background);
     }
 
     private bool TryHandleSidebarUnpin(int index, ThreadRecord thread)
@@ -117,7 +141,7 @@ public sealed partial class MainWindowViewModel
             var unpinned = thread with { IsPinned = false };
             _threadUiStates[thread.ThreadId] = receipt.Unpinned;
             PublishSidebarThread(index, unpinned);
-            SetSidebarUnpinClaim(new(unpinned, project, receipt, Guid.NewGuid().ToString("N")));
+            SetSidebarUnpinClaim(new(unpinned, project, receipt, Guid.NewGuid().ToString("N"), Stopwatch.GetTimestamp()));
         }
         catch (DbException) { /* A denied exact write is never retried without its ownership guard. */ }
         return true;
@@ -134,7 +158,10 @@ public sealed partial class MainWindowViewModel
     {
         if (_sidebarUnpinClaim is not { } claim || claim.Token != token) return;
         SetSidebarUnpinClaim(null);
-        if (PersistentEngine is not { } store || IsOrchestrationClosing || !IsSidebarOpen || IsSearchingThreads ||
+        // The UI timer is presentation, not the permission to restore;
+        // an overdue callback is inert even before its timer can run.
+        if (Stopwatch.GetElapsedTime(claim.OfferedAt) >= SidebarUnpinLifetime ||
+            PersistentEngine is not { } store || IsOrchestrationClosing || !IsSidebarOpen || IsSearchingThreads ||
             IsBatchSelection || IsSettingsOpen || IsOverlayOpen ||
             !CanOwnPassiveSettle(claim.Thread, out var project) || !ReferenceEquals(project, claim.Project) ||
             _threadUiStates.GetValueOrDefault(claim.Thread.ThreadId) != claim.Receipt.Unpinned) return;
