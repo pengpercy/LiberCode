@@ -123,6 +123,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedProviderChanged(ProviderInstanceInfo? value)
     {
+        RefreshComposerProviderStatus();
         DismissComposerUsage();
         OnPropertyChanged(nameof(PermissionDescription));
         OnPropertyChanged(nameof(CanSelectApprovalMode));

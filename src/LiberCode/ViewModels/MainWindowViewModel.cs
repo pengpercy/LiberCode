@@ -206,19 +206,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
                 SaveConfiguredProviders(sqliteStore, updated);
         };
         Settings.ProviderInstanceRetired += RetireOwnedProviderInstanceRuns;
-        Settings.ProvidersChanged += updated =>
-        {
-            Providers = updated;
-            foreach (var model in _turnModels.Values) model.ConversationProviders = updated;
-            OnPropertyChanged(nameof(Providers));
-            OnPropertyChanged(nameof(SessionProviders));
-            OnPropertyChanged(nameof(NewThreadProviders));
-            if (IsNewThreadOpen) SelectNewThreadProvider();
-            Settings.RefreshProjectModels();
-            ApplyConfiguredProviders();
-            RefreshPendingHandoffPresentation();
-            ResumeQueuedThreadMessages();
-        };
+        Settings.ProvidersChanged += OnComposerProvidersChanged;
         if (PersistentEngine is { } sqlite)
         {
             Settings.BindLocalUsageReader(sqlite.ReadLocalUsage);
@@ -355,6 +343,22 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             SidebarConversationOpening?.Invoke(newValue.ThreadId);
     }
 
+    private void OnComposerProvidersChanged(IReadOnlyList<ProviderInstanceInfo> updated)
+    {
+        RetireChangedProviderStatusDismissals(updated);
+        Providers = updated;
+        foreach (var model in _turnModels.Values) model.ConversationProviders = updated;
+        OnPropertyChanged(nameof(Providers));
+        OnPropertyChanged(nameof(SessionProviders));
+        OnPropertyChanged(nameof(NewThreadProviders));
+        if (IsNewThreadOpen) SelectNewThreadProvider();
+        Settings.RefreshProjectModels();
+        ApplyConfiguredProviders();
+        RefreshPendingHandoffPresentation();
+        RefreshComposerProviderStatus();
+        ResumeQueuedThreadMessages();
+    }
+
     partial void OnActiveThreadChanged(ThreadRecord? oldValue, ThreadRecord? newValue)
     {
         RefreshConversationStart();
@@ -418,6 +422,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         RefreshQueuedPromptEditor();
         NotifyComposerStopPresentation();
         RefreshUsageLimitBanner();
+        RefreshComposerProviderStatus();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)

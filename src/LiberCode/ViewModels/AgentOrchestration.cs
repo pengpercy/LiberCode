@@ -90,6 +90,7 @@ public sealed partial class MainWindowViewModel
         CancelFileTreeReload();
         CancelFileTreeDecoration();
         ClearVoiceRetry();
+        Settings.ProvidersChanged -= OnComposerProvidersChanged;
         Settings.StopProviderBackgroundRefresh();
         _threadSnoozeTimer?.Stop();
         DismissBulkSnooze();

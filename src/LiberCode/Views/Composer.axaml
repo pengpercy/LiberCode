@@ -321,6 +321,18 @@
                 </StackPanel>
             </Grid>
         </Border>
+        <Border x:Name="MainProviderStatusBanner" IsVisible="{Binding !!MainProviderStatusNotice}"
+                Padding="10,5" CornerRadius="8" BorderThickness="1"
+                Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding MainProviderStatusNotice.LocalizedMessage}"
+                           Foreground="{DynamicResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                           VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <Button Grid.Column="1" x:Name="DismissMainProviderStatus" Classes="ghost compact"
+                        Content="{local:UiString '关闭提示'}" Command="{Binding DismissComposerProviderStatusCommand}"
+                        CommandParameter="{Binding MainProviderStatusNotice}" />
+            </Grid>
+        </Border>
         <Border x:Name="UsageLimitRecoveryBanner" IsVisible="{Binding UsageLimitBannerVisible}"
                 Padding="11,7" CornerRadius="9" BorderThickness="1"
                 Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}">

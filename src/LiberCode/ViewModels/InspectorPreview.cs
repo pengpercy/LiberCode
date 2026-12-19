@@ -52,7 +52,7 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SideThreadTitle), nameof(SideThreadPreview), nameof(SideThreadProvider), nameof(SideThreadMeta), nameof(SideModelTriggerLabel),
         nameof(PreviewSideTurns), nameof(CanOpenPreviewSideThread), nameof(HasSideApproval), nameof(SideApproval), nameof(HasSideAgentParent),
-        nameof(SideConversationStatus), nameof(SideConversationStatusDriver), nameof(IsSideReplyAvailable))]
+        nameof(SideConversationStatus), nameof(SideConversationStatusDriver), nameof(IsSideReplyAvailable), nameof(SideProviderStatusNotice))]
     private ThreadRecord? _sideThread;
 
     [ObservableProperty]
@@ -212,6 +212,7 @@ public sealed partial class MainWindowViewModel
     {
         ClearClosedOwnedFileTab();
         UpdateHiddenDiffHunkVisibility(value);
+        OnPropertyChanged(nameof(SideProviderStatusNotice));
         InvalidatePullRequestNumberLookup();
         if (!value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
@@ -254,6 +255,7 @@ public sealed partial class MainWindowViewModel
     partial void OnActiveRightPanelTabChanged(string value)
     {
         if (value != "Files") ClearClosedOwnedFileTab();
+        OnPropertyChanged(nameof(SideProviderStatusNotice));
         InvalidatePullRequestNumberLookup();
         if (value != "Files") RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;

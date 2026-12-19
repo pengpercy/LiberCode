@@ -2661,6 +2661,11 @@ if (only == "native-pr-list-query")
     ChatControlChecks.NativePrListQuery();
     return 0;
 }
+if (only == "native-provider-status-dismissal")
+{
+    ChatControlChecks.NativeProviderStatusDismissal();
+    return 0;
+}
 if (only == "native-pr-saved-view-management")
 {
     ChatControlChecks.NativePrSavedViewManagement();

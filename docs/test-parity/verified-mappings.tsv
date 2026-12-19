@@ -681,7 +681,7 @@ d708f916f222c992	apps/web/src/components/chat/MessagesTimeline.logic.test.ts	356
 5800b8e39f5115b5	apps/web/src/components/chat/ProposedPlanCard.browser.test.tsx	20	verified	plan-find	相同仅 CR 换行 21 步计划在本机折叠为首段，展开显示最后一步和原文。
 45d456563dfa72d8	apps/web/src/components/chat/ProviderModelPicker.composition.browser.test.tsx	60	verified	ChatControlChecks.T3UiModelPickerComposition	实际 Avalonia 预输入、Enter、Escape 及模型提交。
 6a5486c9c3d4de06	apps/web/src/components/chat/ProviderStatusBanner.test.ts	40	gap_confirmed	-	原生没有健康但版本不兼容的聊天级提醒和该关闭重置逻辑。
-15114f4020a6d398	apps/web/src/components/chat/ProviderStatusBanner.test.ts	72	gap_confirmed	-	原生没有同一会话不同视图共享该警告关闭状态。
+15114f4020a6d398	apps/web/src/components/chat/ProviderStatusBanner.test.ts	72	partial_verified	ChatUi.Smoke/native-provider-status-dismissal; ChatUi.Smoke/native-side-chat-inheritance; ChatUi.Smoke/native-local-side-chat	Native local Claude main and owned side share a physical status dismissal; revisits and same-status repeats remain hidden, another instance is unaffected, changed same-health public text resurfaces. Other providers and hosts do not yet use this native notice.
 64cc8f2f3c88376c	apps/web/src/components/chat/ProviderStatusBanner.test.ts	92	gap_confirmed	-	原生缺失或未登录在设置页显示，不按服务能力跳转 Welcome。
 813cd3b239430aac	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	107	partial_verified	Composer.axaml; ComposerViewModel.cs	原生按活动会话绑定队列集合，没有验证流式输入期间的重绘次数。
 bf7a258782475977	apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx	167	verified	native-queue-guide	真实快捷键由队首持有，正在编辑队首时消费但不发送；编辑后续条目时只引导队首一次，确认前不移除，保留后续草稿与焦点。

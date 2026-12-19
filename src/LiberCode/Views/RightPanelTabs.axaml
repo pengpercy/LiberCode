@@ -1785,6 +1785,18 @@
                     <Panel IsVisible="{Binding HasSideApproval}">
                         <views:ApprovalCard DataContext="{Binding SideApproval}" />
                     </Panel>
+                    <Border x:Name="SideProviderStatusBanner" IsVisible="{Binding !!SideProviderStatusNotice}"
+                            Padding="10,5" CornerRadius="8" BorderThickness="1"
+                            Background="{DynamicResource SurfaceCardBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Text="{Binding SideProviderStatusNotice.LocalizedMessage}"
+                                       Foreground="{DynamicResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                            <Button Grid.Column="1" x:Name="DismissSideProviderStatus" Classes="ghost compact"
+                                    Content="{local:UiString '关闭提示'}" Command="{Binding DismissComposerProviderStatusCommand}"
+                                    CommandParameter="{Binding SideProviderStatusNotice}" />
+                        </Grid>
+                    </Border>
                     <TextBlock IsVisible="{Binding !!SideMessageFeedback}" Text="{Binding SideMessageFeedback}"
                                FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
                     <Border Background="{DynamicResource SurfaceCardBrush}"

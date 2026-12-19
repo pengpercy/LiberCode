@@ -1816,6 +1816,7 @@ fx 已安装，但无法确定登录状态。	fx is installed but login state co
 fx 的默认后端 {0} 未登录。请选择其他后端的模型，或登录。	fx's default backend, {0}, is signed out. Pick a model on another backend or sign in.
 fx 已安装，但无法列出所有模型。模型选项可能不完整。	fx is installed but model listing failed. Model options may be incomplete.
 在 PATH 中找不到 Claude Agent CLI（`claude`）。	Claude Agent CLI (`claude`) was not found on PATH.
+关闭提示	Dismiss notice
 Claude Agent CLI 已安装，但运行失败。	Claude Agent CLI is installed but failed to run.
 Claude Agent CLI 已安装，但运行失败。运行命令时超时。	Claude Agent CLI is installed but failed to run. Timed out while running command.
 无法执行 Claude Agent CLI 状态检查。	Failed to execute Claude Agent CLI health check.
