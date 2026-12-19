@@ -799,7 +799,7 @@
                 <!-- File viewer mode -->
                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsFileViewerVisible}">
                     <StackPanel>
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <ScrollViewer x:Name="InspectorOpenFileTabsScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <ItemsControl x:Name="InspectorOpenFileTabs" ItemsSource="{Binding InspectorOpenFileTabs}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>

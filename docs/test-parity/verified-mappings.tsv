@@ -1703,7 +1703,7 @@ c21691e3778e6cb2	apps/web/src/rightPanelStore.test.ts	734	verified	native-inspec
 e319ec00af87bcaf	apps/web/src/rightPanelStore.test.ts	762	partial_verified	native-inspector-tabs; InspectorPreview	相同原生投影不再重置列表，不订阅浏览器状态。
 28df4dffb62ccb10	apps/web/src/rightPanelStore.test.ts	776	gap_confirmed		无网页服务管理器观察与重整。
 e62592ea30b55050	apps/web/src/rightPanelStore.test.ts	827	partial_verified	native-inspector-tabs; InspectorPreview	实际重排和 stale target 防守，无跨 surface reconciliation。
-29d3740d2275b4e5	apps/web/src/rightPanelStore.test.ts	853	gap_confirmed		无拖动时自动提升临时网页文件标签。
+29d3740d2275b4e5	apps/web/src/rightPanelStore.test.ts	853	partial_verified	native-inspector-file-tab-drag; native-inspector-keep-file-open	Native local Files tabs reorder by exact owned reference; no-op or moving another tab leaves the preview temporary, a real move promotes only that tab, and the next preview does not replace it. T3 shared Diff and file surface ordering remains distinct.
 b4947bcaaa946f4a	apps/web/src/session-logic.test.ts	65	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	已有原生纯活动与停止显示，不调用命令。
 d4788e25afb8b57d	apps/web/src/session-logic.test.ts	92	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生具有精确拥有者停止 affordance，无服务端 V2 路由测试。
 4768d5e0b786aa4e	apps/web/src/session-logic.test.ts	1133	partial_verified	T3SessionPresentationBoundaryTests; ChatTurnViewModel	原生退出码失败行不会凭空展示输出，非同一网页传输。

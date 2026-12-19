@@ -63,6 +63,7 @@ public partial class RightPanelTabs : UserControl
         WireInspectorSourceViewport();
         WireReadOnlyMarkdown();
         WireFileTreePathHints();
+        WireInspectorFileTabReorder();
         FilesContentSearchField.AddHandler(KeyDownEvent, RouteProjectContentSearchEnter, RoutingStrategies.Tunnel);
         FileTreeSearchField.AddHandler(KeyDownEvent, RouteFilenameSearchNavigation, RoutingStrategies.Tunnel);
         FileTreeSearchField.LostFocus += (_, _) => _fileTreeSearchEscapeHeld = false;
