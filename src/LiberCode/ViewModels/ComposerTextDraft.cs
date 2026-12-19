@@ -31,6 +31,7 @@ public sealed partial class MainWindowViewModel
         _composerVoiceTextRevision++;
         if (!_restoringComposerTextDraft) _pendingSidebarPark = null;
         PruneComposerDraftPullRequests(value);
+        NotifyQueueOnlyFollowUp();
         if (ActiveThread is { } thread && _nativeFollowUps.GetValueOrDefault(thread.ThreadId)?.Registration?.PiCompactScope is not null)
             OnPropertyChanged(nameof(CanSteer));
         if (_applyingComposerHistory) return;
@@ -43,6 +44,7 @@ public sealed partial class MainWindowViewModel
         if (!_restoringComposerTextDraft && ComposerContextId is { } context)
             _missingRestoredComposerReplies.Remove(context);
         AdoptComposerDraftMetadataChange();
+        NotifyQueueOnlyFollowUp();
     }
 
     private void AdoptComposerDraftMetadataChange()

@@ -53,6 +53,7 @@ public sealed partial class MainWindowViewModel
     private void NotifyFreshComposerContext()
     {
         OnPropertyChanged(nameof(HasFreshComposerContext));
+        NotifyQueueOnlyFollowUp();
         OnPropertyChanged(nameof(OffersCodexManualResume));
         RefreshPendingHandoffPresentation();
     }

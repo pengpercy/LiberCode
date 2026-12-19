@@ -66,5 +66,6 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(CanSendOrdinaryFollowUp));
         OnPropertyChanged(nameof(ActiveTurnStopLabel));
         OnPropertyChanged(nameof(CanSteer));
+        NotifyQueueOnlyFollowUp();
     }
 }

@@ -29,6 +29,36 @@ public sealed partial class MainWindowViewModel
 
     private readonly Dictionary<string, NativeFollowUpOwner> _nativeFollowUps = new(StringComparer.Ordinal);
 
+    internal const string ConfirmedQueueOnlyAction = "queue-unsupported";
+
+    public bool IsQueueOnlyFollowUp => ConfirmedQueueOnlyOwner() is not null;
+    public bool ShowsOrdinaryFollowUp => IsActiveThreadRunning && !IsQueueOnlyFollowUp;
+
+    private void NotifyQueueOnlyFollowUp()
+    {
+        OnPropertyChanged(nameof(IsQueueOnlyFollowUp));
+        OnPropertyChanged(nameof(ShowsOrdinaryFollowUp));
+    }
+
+    // Missing steer registration alone is ambiguous while the provider starts.
+    // Limit this route to OpenCode's known no-steer contract and an owned reply.
+    private (string ThreadId, CancellationTokenSource Run, ProviderExecutionScope Execution)? ConfirmedQueueOnlyOwner()
+    {
+        if (IsStaticPreview || IsImportedPreview || IsOrchestrationClosing || !CanSendActiveFollowUp ||
+            CurrentProject is not { IsRemote: false, IsArchived: false } project ||
+            ActiveThread is not { Status: ThreadStatus.Running, LocalSideChatParentId: null } thread ||
+            thread.ProjectId != project.Id || _archivedThreads.Contains(thread.ThreadId) ||
+            _nativeFollowUps.ContainsKey(thread.ThreadId) ||
+            _liveRuns.GetValueOrDefault(thread.ThreadId) is not { IsCancellationRequested: false } run ||
+            _activeProviderExecutions.GetValueOrDefault(thread.ThreadId) is not
+                { IsLocal: true, IsDirectComposerTurn: true, Selection.Driver: ProviderDriverKind.OpenCode,
+                    OpenCodeReplyObserved: true } execution ||
+            Attachments.Count != 0 || ReplyDraft is not null || HasFreshComposerContext ||
+            ComposerText.TrimStart().StartsWith('/') || ComposerTriggerDetection.TryParseSideChat(ComposerText, out _))
+            return null;
+        return (thread.ThreadId, run, execution);
+    }
+
     private bool IsConfirmedNativeSteerAvailable(string threadId) =>
         CanSendActiveFollowUp && _nativeFollowUps.GetValueOrDefault(threadId) is
             { AwaitingReceipt: false, AcceptedCount: < 8, Registration.Lease.IsAvailable: true } owner &&

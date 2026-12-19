@@ -992,6 +992,9 @@ public sealed partial class MainWindowViewModel
     private async Task SendPromptCore(string? action, CitationCommentDraft? citation = null,
         Action? onCitationAccepted = null)
     {
+        var queueOnly = action == ConfirmedQueueOnlyAction;
+        var confirmedQueueOwner = queueOnly ? ConfirmedQueueOnlyOwner() : null;
+        if (queueOnly && (confirmedQueueOwner is null || citation is not null)) return;
         if (citation is not null && !CanDispatchOwnedCitationDraft(citation, ownDispatch: false)) return;
         // Only the normal, explicit send route can lift a pending Stop's
         // queue hold. An explicit steer or alternate shortcut cannot.
@@ -1191,7 +1194,7 @@ public sealed partial class MainWindowViewModel
         }
         var mode = action switch
         {
-            "queue" => ComposerFollowUp.Queue,
+            "queue" or ConfirmedQueueOnlyAction => ComposerFollowUp.Queue,
             "steer" => ComposerFollowUp.Steer,
             _ => Settings.ReadComposerPreferences().FollowUp
         };
@@ -1238,7 +1241,7 @@ public sealed partial class MainWindowViewModel
         }
         else
         {
-            if (!ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id) || !CommitSelection()) return;
+            if (queueOnly || !ProjectStillAllowsSubmission(ActiveThread?.ProjectId ?? CurrentProject?.Id) || !CommitSelection()) return;
             if (citation is not null && !TryConsumeOwnedCitationDraft(citation)) return;
             if (ActiveThread is { } thread && submission.FreshContextRequested)
                 ConsumeFreshComposerContext(thread.ThreadId);
@@ -1279,6 +1282,11 @@ public sealed partial class MainWindowViewModel
 
         bool StoppedFollowUp()
         {
+            if (confirmedQueueOwner is { } captured &&
+                (ConfirmedQueueOnlyOwner() is not { } current || captured.ThreadId != current.ThreadId ||
+                    !ReferenceEquals(captured.Run, current.Run) ||
+                    !ReferenceEquals(captured.Execution, current.Execution)))
+                return true;
             if (stoppedOwner is not null)
             {
                 // The acknowledged Stop may finish while local files are

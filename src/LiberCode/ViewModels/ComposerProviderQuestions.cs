@@ -350,7 +350,7 @@ public sealed partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProviderQuestion), nameof(CanSendActiveFollowUp), nameof(CanQueueOrdinarySendWhileStopping),
-        nameof(CanSendOrdinaryFollowUp), nameof(CanSteer))]
+        nameof(CanSendOrdinaryFollowUp), nameof(CanSteer), nameof(IsQueueOnlyFollowUp), nameof(ShowsOrdinaryFollowUp))]
     private ComposerProviderQuestion? _providerQuestion;
 
     public bool HasProviderQuestion => ProviderQuestion is not null;

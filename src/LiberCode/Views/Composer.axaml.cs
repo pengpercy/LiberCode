@@ -432,6 +432,12 @@ public partial class Composer : UserControl
             args.Handled = true;
             return true;
         }
+        if (workspace.IsQueueOnlyFollowUp && workspace.Settings.MatchesComposerAlternate(args))
+        {
+            _heldComposerActionKey = args.Key;
+            args.Handled = true;
+            return true;
+        }
         var action = workspace.Settings.MatchesComposerAlternate(args) && workspace.CanSendActiveFollowUp &&
                      ComposerSendRowPolicy.HasContent(workspace.ComposerText, workspace.Attachments.Count)
             ? workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer"
@@ -481,7 +487,7 @@ public partial class Composer : UserControl
         {
             // Once the alternate action is remapped, the ordinary primary
             // chord keeps its normal send semantics instead of reversing it.
-            if (!repeated || !workspace.Settings.HasComposerAlternateRemap)
+            if (!workspace.IsQueueOnlyFollowUp && (!repeated || !workspace.Settings.HasComposerAlternateRemap))
                 workspace.SendPromptCommand.Execute(workspace.Settings.HasComposerAlternateRemap ? null :
                     workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer");
             args.Handled = true;
@@ -515,7 +521,8 @@ public partial class Composer : UserControl
                 if (ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
                     workspace.CanWriteMainConversation, workspace.HasProviderQuestion,
                     workspace.IsActiveThreadStopping && !workspace.CanQueueOrdinarySendWhileStopping, routeEnabled: true))
-                    workspace.SendPromptCommand.Execute(null);
+                    workspace.SendPromptCommand.Execute(workspace.IsQueueOnlyFollowUp
+                        ? MainWindowViewModel.ConfirmedQueueOnlyAction : null);
                 args.Handled = true;
                 break;
         }

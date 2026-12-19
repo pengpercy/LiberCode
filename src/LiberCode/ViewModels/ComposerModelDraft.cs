@@ -47,6 +47,7 @@ public sealed partial class MainWindowViewModel
             AttachmentFeedback = "";
         if (IsModelPickerOpen) RefreshPicker();
         RefreshPendingHandoffPresentation();
+        NotifyQueueOnlyFollowUp();
     }
 
     private void ShowProviderLockFeedback() => AttachmentFeedback = UiText.T(ProviderLockFeedback);

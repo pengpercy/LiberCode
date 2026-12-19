@@ -1190,7 +1190,17 @@ public sealed partial class MainWindowViewModel
                             nativeFollowUpOwner?.PendingReceipt is { } steerReceipt)
                             await steerReceipt.Task;
                         if (!string.IsNullOrWhiteSpace(evt.Text))
+                        {
                             model.ObserveLiveProviderOutput("正在回复…");
+                            if (selection.Driver == ProviderDriverKind.OpenCode &&
+                                _activeProviderExecutions.GetValueOrDefault(id) is
+                                    { IsLocal: true, IsDirectComposerTurn: true, OpenCodeReplyObserved: false } observedExecution &&
+                                OwnsProviderRun(id, run) && !token.IsCancellationRequested)
+                            {
+                                _activeProviderExecutions[id] = observedExecution with { OpenCodeReplyObserved = true };
+                                NotifyQueueOnlyFollowUp();
+                            }
+                        }
                         if (evt.MessageId is { } messageId)
                             model.ApplyKeyedReply(messageId, evt.Text, evt.ReplacesMessage);
                         else if (evt.OwnedAssistantItemId is { } assistantItem && evt.NativeTurnId is { } assistantTurn &&

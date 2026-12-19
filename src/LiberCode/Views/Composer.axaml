@@ -614,7 +614,22 @@
                                     Content="{local:UiString '继续原 Codex 会话'}"
                                     IsVisible="{Binding OffersCodexManualResume}" IsEnabled="{Binding !IsActiveThreadRunning}"
                                     Command="{Binding ContinueNativeCodexConversationCommand}" />
-                            <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding IsActiveThreadRunning}"
+                            <Button x:Name="QueueOnlyFollowUpSendButton" Classes="ghost compact"
+                                    IsVisible="{Binding IsQueueOnlyFollowUp}" Margin="4,0,0,0"
+                                    Content="{local:UiString '排队'}" ToolTip.Tip="{local:UiString '排队'}" AutomationProperties.Name="{local:UiString '排队'}"
+                                    Command="{Binding SendPromptCommand}" CommandParameter="queue-unsupported">
+                                <Button.IsEnabled>
+                                    <MultiBinding Converter="{x:Static views:Composer.SendRowEnabled}">
+                                        <Binding Path="ComposerText" />
+                                        <Binding Path="Attachments.Count" />
+                                        <Binding Path="CanWriteMainConversation" />
+                                        <Binding Path="HasProviderQuestion" />
+                                        <Binding Path="IsActiveThreadSettling" />
+                                        <Binding Path="CanSendOrdinaryFollowUp" />
+                                    </MultiBinding>
+                                </Button.IsEnabled>
+                            </Button>
+                            <Button x:Name="FollowUpSendButton" Classes="ghost tool circleAction composerFollowUp" IsVisible="{Binding ShowsOrdinaryFollowUp}"
                                     Command="{Binding SendPromptCommand}" Margin="4,0,0,0"
                                     ToolTip.Tip="{local:UiString '发送后续消息'}" AutomationProperties.Name="{local:UiString '发送后续消息'}">
                                 <Button.ContextMenu>

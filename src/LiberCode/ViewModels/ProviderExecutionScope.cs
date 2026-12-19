@@ -48,6 +48,7 @@ public sealed partial class MainWindowViewModel
         bool IsLocal, bool IsDirectComposerTurn, string? RemoteHost)
     {
         public string? NativeSessionScope { get; init; }
+        public bool OpenCodeReplyObserved { get; init; }
     }
 
     internal HashSet<string> ActiveHostPressureTargets() => _activeProviderExecutions.Values

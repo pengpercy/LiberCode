@@ -281,6 +281,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         {
             AdoptComposerDraftMetadataChange();
             NotifyQueueShortcut();
+            NotifyQueueOnlyFollowUp();
         };
         InitializePicker();
         LoadWorkspace();
