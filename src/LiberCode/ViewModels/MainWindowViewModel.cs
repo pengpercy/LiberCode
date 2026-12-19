@@ -356,6 +356,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         RefreshConversationStart();
         OnPropertyChanged(nameof(HasNativeThreadStash));
+        OnPropertyChanged(nameof(HasCanceledQuestionDraftRecovery));
         if (oldValue?.ThreadId != newValue?.ThreadId)
         {
             InvalidatePullRequestNumberLookup();

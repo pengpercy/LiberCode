@@ -1854,6 +1854,11 @@ if (only == "native-acp-numeric-fields")
     ChatControlChecks.NativeAcpNumericFields();
     return 0;
 }
+if (only == "native-stopped-question-draft-text")
+{
+    ChatControlChecks.NativeStoppedQuestionDraftText();
+    return 0;
+}
 if (only == "native-question-answer-recovery")
 {
     ChatControlChecks.NativeQuestionAnswerRecovery();

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using LiberCode.Contracts;
+using LiberCode.Core.Projects;
 using Microsoft.Data.Sqlite;
 
 namespace LiberCode.Core.Persistence;
@@ -158,6 +160,65 @@ public sealed partial class SqliteOrchestrationEngine
         var changed = command.ExecuteNonQuery() == 1;
         tx.Commit();
         return changed;
+    }
+
+    /// <summary>Checks that a visible ordinary draft snapshot is its exact stored revision.</summary>
+    public static bool ComposerDraftWriteGuardMatchesVisible(ComposerDraftWriteGuard guard, string body,
+        string? replyTurnId, IReadOnlyList<ComposerQueueAttachment> attachments)
+    {
+        var storedBody = body.Length != 0 || replyTurnId is not null || attachments.Count != 0 ? body : null;
+        return guard == new ComposerDraftWriteGuard(storedBody, replyTurnId, SerializeComposerFiles(attachments) as string);
+    }
+
+    /// <summary>Replaces just the exact body of an available owned local main conversation draft.</summary>
+    public bool TryReplaceOwnedLocalMainComposerDraftBody(string projectId, string threadId,
+        ComposerDraftWriteGuard guard, string body)
+    {
+        if (string.IsNullOrWhiteSpace(projectId) || string.IsNullOrWhiteSpace(threadId) ||
+            body.Length == 0 || body == guard.Body) return false;
+
+        using var conn = OpenConnection();
+        conn.DefaultTimeout = 1;
+        using var tx = conn.BeginTransaction(deferred: false);
+        if (ReadComposerDraftWriteGuard(conn, tx, threadId) != guard) return false;
+
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandTimeout = 1;
+        cmd.CommandText = """
+            SELECT t.payload_json, p.value FROM threads t
+            LEFT JOIN app_settings p ON p.key = 'project.settings:' || t.project_id
+            WHERE t.thread_id = $thread AND t.project_id = $project
+              AND NOT EXISTS (SELECT 1 FROM thread_ui_state u WHERE u.thread_id = t.thread_id AND u.is_archived != 0)
+              AND NOT EXISTS (SELECT 1 FROM delegated_tasks d WHERE d.child_id = t.thread_id);
+            """;
+        cmd.Parameters.AddWithValue("$thread", threadId);
+        cmd.Parameters.AddWithValue("$project", projectId);
+        using (var row = cmd.ExecuteReader())
+        {
+            if (!row.Read() || row.IsDBNull(0)) return false;
+            try
+            {
+                if (JsonSerializer.Deserialize(row.GetString(0), LiberCodeJsonContext.Default.ThreadRecord) is not
+                    { LocalSideChatParentId: null, ImportedConversation: null, IsBorrowedWorktree: false } thread ||
+                    thread.ThreadId != threadId || thread.ProjectId != projectId ||
+                    thread.ImportedOmittedMessageCount != 0) return false;
+                if (!row.IsDBNull(1) &&
+                    (JsonSerializer.Deserialize(row.GetString(1), ProjectConfigurationJson.Default.ProjectConfiguration) is not
+                        { Archived: false } project || !string.IsNullOrEmpty(project.RemoteHost))) return false;
+            }
+            catch (JsonException) { return false; }
+        }
+
+        cmd.CommandText = """
+            INSERT INTO composer_drafts (thread_id, body)
+            SELECT thread_id, $body FROM threads WHERE thread_id = $thread AND project_id = $project
+            ON CONFLICT(thread_id) DO UPDATE SET body = excluded.body;
+            """;
+        cmd.Parameters.AddWithValue("$body", body);
+        if (cmd.ExecuteNonQuery() != 1) return false;
+        tx.Commit();
+        return true;
     }
 
     /// <summary>Replaces exactly the visible pre-edit snapshot, using the ordinary draft format.</summary>

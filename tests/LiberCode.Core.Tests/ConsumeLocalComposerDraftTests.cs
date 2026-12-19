@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using LiberCode.Contracts;
 using LiberCode.Core.Persistence;
 using LiberCode.Core.Projects;
@@ -82,6 +84,78 @@ public sealed class ConsumeLocalComposerDraftTests : IDisposable
         Assert.Equal(threadDraft, peer.ReadComposerDraftWriteGuard(thread.ThreadId));
         Assert.Equal(projectDraft, peer.ReadComposerDraftWriteGuard(project.ThreadId));
         Assert.Equal(remoteDraft, peer.ReadComposerDraftWriteGuard(remote.ThreadId));
+    }
+
+    [Fact]
+    public void OwnedMainBodyReplacementPreservesReplyMetadataAttachmentsAndPeers()
+    {
+        using var store = Open();
+        using var peer = Open();
+        var owner = store.CreateThread("local", "Local", "Body owner", Model);
+        var other = store.CreateThread("local", "Local", "Other draft", Model);
+        var turn = store.AppendTurn(owner.ThreadId, "Previous", "Source reply", Model);
+        var attachment = new ComposerQueueAttachment(new string('A', 64), "retained.txt", "text/plain", 10);
+        store.WriteComposerDraft(owner.ThreadId, "Before", turn.TurnId, [attachment]);
+        store.WriteComposerDraft(other.ThreadId, "Peer content");
+        var exact = store.ReadComposerDraftWriteGuard(owner.ThreadId);
+        var otherBefore = store.ReadComposerDraftWriteGuard(other.ThreadId);
+        Assert.True(SqliteOrchestrationEngine.ComposerDraftWriteGuardMatchesVisible(exact, "Before", turn.TurnId, [attachment]));
+        Assert.False(SqliteOrchestrationEngine.ComposerDraftWriteGuardMatchesVisible(exact, "Before", turn.TurnId, []));
+        Assert.False(store.TryReplaceOwnedLocalMainComposerDraftBody("wrong", owner.ThreadId, exact, "Suggested"));
+        Assert.True(store.TryReplaceOwnedLocalMainComposerDraftBody(owner.ProjectId, owner.ThreadId, exact, "Suggested"));
+        Assert.Equal(exact with { Body = "Suggested" }, peer.ReadComposerDraftWriteGuard(owner.ThreadId));
+        Assert.Equal(otherBefore, peer.ReadComposerDraftWriteGuard(other.ThreadId));
+
+        peer.WriteComposerDraft(owner.ThreadId, "Peer replacement", turn.TurnId, [attachment]);
+        Assert.False(store.TryReplaceOwnedLocalMainComposerDraftBody(owner.ProjectId, owner.ThreadId, exact, "Second"));
+        Assert.Equal("Peer replacement", store.ReadComposerDraft(owner.ThreadId));
+        Assert.Empty(store.ReadComposerQueue());
+    }
+
+    [Theory]
+    [InlineData("side")]
+    [InlineData("delegated")]
+    [InlineData("imported")]
+    [InlineData("archived")]
+    [InlineData("remote")]
+    [InlineData("mismatched-payload")]
+    public void OwnedMainBodyReplacementRefusesIneligibleStoredScope(string kind)
+    {
+        using var store = Open();
+        var thread = store.CreateThread("local", "Local", "Body owner", Model);
+        store.WriteComposerDraft(thread.ThreadId, "Before");
+        var exact = store.ReadComposerDraftWriteGuard(thread.ThreadId);
+        if (kind == "archived")
+            store.WriteThreadUiStates([KeyValuePair.Create(thread.ThreadId,
+                new ThreadUiState(false, false, true, null, false, null, null, null))]);
+        else if (kind == "remote")
+            store.WriteSetting(ProjectConfiguration.SettingKey(thread.ProjectId),
+                new ProjectConfiguration { RemoteHost = "fixture.invalid" }.Serialize());
+        else
+        {
+            using var fixture = new SqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = Path.Combine(_directory.FullName, "fixture.sqlite") }.ToString());
+            fixture.Open();
+            using var command = fixture.CreateCommand();
+            command.Parameters.AddWithValue("$thread", thread.ThreadId);
+            command.CommandText = kind == "delegated"
+                ? "INSERT INTO delegated_tasks (task_id, parent_id, child_id, payload_json) VALUES ('fixture', 'parent', $thread, '{}');"
+                : "UPDATE threads SET payload_json = $payload WHERE thread_id = $thread;";
+            if (kind != "delegated")
+            {
+                var payload = kind switch
+                {
+                    "side" => thread with { LocalSideChatParentId = "parent" },
+                    "imported" => thread with { ImportedConversation = new("fixture", "session", "/checkout", "", "", "") },
+                    _ => thread with { ProjectId = "different-payload-project" }
+                };
+                command.Parameters.AddWithValue("$payload", JsonSerializer.Serialize(payload, LiberCodeJsonContext.Default.ThreadRecord));
+            }
+            command.ExecuteNonQuery();
+        }
+
+        Assert.False(store.TryReplaceOwnedLocalMainComposerDraftBody(thread.ProjectId, thread.ThreadId, exact, "Suggested"));
+        Assert.Equal(exact, store.ReadComposerDraftWriteGuard(thread.ThreadId));
     }
 
     private SqliteOrchestrationEngine Open() => new(Path.Combine(_directory.FullName, "fixture.sqlite"));

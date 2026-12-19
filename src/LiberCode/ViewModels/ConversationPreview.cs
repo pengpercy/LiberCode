@@ -1337,10 +1337,14 @@ public sealed partial class MainWindowViewModel
                 providerClock.BeginLocalSettlement();
                 model.SetExecution(model.Record.Execution! with { LocalSettlementStartedAt = providerClock.LocalSettlementStartedAt });
                 if (_pendingActions.Remove(id)) _delegations.ReportRunState(id, DelegatedTaskState.Running);
-                ClearProviderQuestion(id);
+                var stoppingQuestion = _providerQuestions.GetValueOrDefault(id);
+                var clearedQuestion = ClearProviderQuestion(id);
+                FinishQuestionStopDraft(id, run, status, clearedQuestion ? stoppingQuestion : null);
                 _delegations.InterruptNative(id, turn.TurnId);
                 RefreshPendingAction();
             }
+            else
+                FinishQuestionStopDraft(id, run, status, clearedQuestion: null);
         }
         if (!OwnsProviderRun(id, run)) return ThreadStatus.Interrupted;
         if (explicitlyRequestedAcpCompact && resumeRefusal == ProviderResumeRefusal.AcpCompactUnsupported)
@@ -1741,6 +1745,7 @@ public sealed partial class MainWindowViewModel
     {
         if (target is null || !TryLatchComposerStop(target, out var run)) return;
         var threadId = target.ThreadId;
+        CaptureQuestionStopDraft(threadId, run);
         if (_nativeFollowUps.GetValueOrDefault(threadId) is { } followUp && ReferenceEquals(followUp.Run, run))
             followUp.UnreadClaudeGuideAtStop = followUp.Registration?.TakeClaudeUnreadGuideOnExplicitStop?.Invoke();
         if (_directStartupOwners.TryGetValue(threadId, out var startup) && ReferenceEquals(startup.Run, run))

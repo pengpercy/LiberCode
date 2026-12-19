@@ -538,6 +538,15 @@
                                 Content="{local:UiString '取消'}" Command="{Binding CancelComposerMediaCommand}"
                                 IsEnabled="{Binding CanCancelComposerMedia}"/>
                     </Grid>
+                    <Grid x:Name="CanceledQuestionDraftRecoveryNotice" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                          IsVisible="{Binding HasCanceledQuestionDraftRecovery}">
+                        <TextBlock Text="{local:UiString '回答未能加入草稿，仅保留在此窗口。'}"
+                                   Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="1" x:Name="CopyCanceledQuestionAnswersButton" Classes="ghost compact"
+                                Content="{local:UiString '复制回答'}" AutomationProperties.Name="{local:UiString '复制回答'}"
+                                Click="CopyCanceledQuestionDraftRecovery" />
+                    </Grid>
                     <TextBlock x:Name="AttachmentFeedbackLabel" Text="{Binding AttachmentFeedback}"
                                IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
                                FontSize="12" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
