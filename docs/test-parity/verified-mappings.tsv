@@ -2213,7 +2213,7 @@ e66c0382de1e065a	packages/client-runtime/src/work-log/commandLabel.test.ts	95	ve
 651c36558deeb565	packages/client-runtime/src/work-log/commandLabel.test.ts	111	verified	T3CommandRunningLabelTests	纯文本验证跳过相同开头空白注释、简单准备命令和已知 shell 选项，不执行命令。
 a9547037955946c9	packages/client-runtime/src/work-log/commandLabel.test.ts	117	verified	ShellCommandDisplayTests.ShowsTheFrozenLiteralBashBodyWithoutInterpretingOtherForms; native-work-log-bash-display	固定用例 bash -eo pipefail -c 的安全字面脚本在原生工作日志展开区只显示正文；原始记录和输出不变，不执行或解释命令。覆盖限定字面包装，不泛化其他分类。
 139502bc1c4247cb	packages/client-runtime/src/work-log/commandLabel.test.ts	128	verified	ShellCommandDisplayTests.ShowsFrozenIntactRedactedZshBodyWithoutDecoding; native-work-log-redacted-zsh-display	展开工作日志原样显示有完整单引号的已脱敏 Zsh 登录包装正文，保留脱敏标记与原记录。限定展示，不解析或执行命令。
-666d893141e88bac	packages/client-runtime/src/work-log/commandLabel.test.ts	138	gap_confirmed	-	缺少相同的输入、包装、命令查找、重定向或语言分类。
+666d893141e88bac	packages/client-runtime/src/work-log/commandLabel.test.ts	138	verified	ShellCommandDisplayTests.ShowsTheExactFrozenWindowsWrapperBody; ShellCommandDisplayTests.DoesNotExtractDynamicOrMalformedWindowsBodies	All three frozen Windows-wrapper strings pass through the native work-log display formatter, including unchanged stdin mode. This transforms inert display text only; native Windows execution is not exercised.
 7199d07cf153b1ef	packages/client-runtime/src/work-log/commandLabel.test.ts	151	gap_confirmed	-	缺少相同的输入、包装、命令查找、重定向或语言分类。
 5392b93c93f7f50d	packages/client-runtime/src/work-log/itemDetail.test.ts	88	gap_confirmed		无上游通用读取片段合约。
 74d3c6400e339ed9	packages/client-runtime/src/work-log/itemDetail.test.ts	110	gap_confirmed		无上游整文件去行号显示。
