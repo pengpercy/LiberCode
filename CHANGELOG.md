@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.1.58
+
+### 中文
+
+#### 检查器、主题导入与计划预览
+
+- 支持在单次有序操作中批量关闭所有干净的所属检查器标签页，并按顺序记录到可重开关闭历史中。
+- 本地 VS Code 编辑器画布主题导入支持经过严格白名单校验的 `type` 与 `editor.foreground` 元数据字段。
+- 仅在折叠态计划预览（Plan Preview）中显示惰性匹配的代码块围栏闭合行。
+- 精确支持打开文件名本身包含 `:数字` 后缀的已记录 Linux 文件芯片，避免被误判为行号引用。
+
+#### 工作日志与命令高亮
+
+- 仅对完整闭合的字面 Python here-document 正文应用 Python 语法高亮。
+- 跳过支持的前导字面重定向，准确标注工作日志中的实际运行命令。
+- 在工作日志中展示 Windows 命令包装器的字面正文内容。
+
+#### 内置终端
+
+- macOS 内置终端根据实际主屏与备屏（alt-screen）模式精确选择 `Option` / `Command` 水平方向键的发送字节序列。
+
+### English
+
+#### Inspector, theme import, and plan preview
+
+- Close all clean owned inspector tabs in one ordered operation while recording them in reopen history.
+- Accept narrowly validated VS Code `type` and `editor.foreground` canvas appearance metadata when importing local editor themes.
+- Show an inert matching fence closer only inside collapsed plan previews.
+- Open exact recorded Linux file chip names containing a numeric `:digits` suffix without confusing them with line references.
+
+#### Work logs and command highlighting
+
+- Highlight only closed literal Python here-document bodies in shell command work logs.
+- Label running commands accurately after supported leading literal redirections.
+- Display literal Windows command wrapper bodies in work logs.
+
+#### Integrated terminal
+
+- Select macOS `Option` / `Command` horizontal cursor key byte sequences according to the actual primary or alternate terminal screen mode.
+
 ## 0.1.57
 
 ### 中文
