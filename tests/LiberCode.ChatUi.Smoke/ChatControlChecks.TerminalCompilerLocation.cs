@@ -15,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 internal static partial class ChatControlChecks
 {
     internal static void TerminalCompilerLocation(bool checkAddress = false, bool checkMixedLinks = false, bool checkGrepFallback = false,
-        bool checkQuotedEnoent = false)
+        bool checkQuotedEnoent = false, bool checkWrappedSource = false)
     {
         var temp = Directory.CreateTempSubdirectory("libercode-terminal-compiler-location-");
         try
@@ -86,6 +86,115 @@ internal static partial class ChatControlChecks
                 Require(workspace.ActiveInspectorFile is { LineRange: "10", Column: 5 } opened &&
                     opened.FullPath == source && workspace.OpenFiles.Count == 1,
                     "the frozen compiler location opens exactly main.go at 10:5 without including its trailing diagnostic colon");
+
+                if (checkWrappedSource)
+                {
+                    // The first segment ends in the basename; the second can
+                    // look like an unrelated diagnostic, but has no namesake.
+                    const string relative = "./src/wrapped-owned-source.cs";
+                    const string location = relative + ":2:1";
+                    const string full = location + ": error fixture";
+                    const int split = 15;
+                    const string raw = "// first\n// real second line\n// last\n";
+                    const string clearScreen = "\u001b[2J\u001b[H";
+                    var target = Path.Combine(root, relative[2..]);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.WriteAllText(target, raw);
+                    var suffix = full[split..];
+                    var unrelated = relative[split..];
+                    var ready = typeof(MainWindowViewModel).GetProperty("InspectorSourceViewportReady", hidden)!;
+                    var preview = typeof(MainWindowViewModel).GetProperty("InspectorSelectableSource", hidden)!;
+                    var navigation = typeof(MainWindowViewModel).GetField("_terminalCompilerNavigation", hidden)!;
+                    int Requests() => (int)navigation.GetValue(workspace)!;
+                    bool ExactPreview() => workspace.ActiveInspectorFile is { LineRange: "2", Column: 1 } opened &&
+                        opened.FullPath == target && ready.GetValue(workspace) is true &&
+                        Equals(preview.GetValue(workspace), raw) &&
+                        workspace.InspectorFileLines.Any(line => line.IsTarget && line.Number == 2 && line.Text == "// real second line");
+                    bool InertSource() => workspace.ActiveInspectorFile is { LineRange: "10", Column: 5 } opened &&
+                        opened.FullPath == source;
+                    string Row(TerminalRenderSnapshot frame, int row, int count) =>
+                        new(frame.Lines[row].Take(count).Select(cell => cell.Char).ToArray());
+
+                    // Render and navigate the matching unwrapped file first to
+                    // prove route, permission, hit-testing and preview readiness.
+                    tab.ScreenBuffer.FeedText(clearScreen + full + "\r\n" + diagnostic);
+                    Pump(100);
+                    var unwrapped = tab.ScreenBuffer.GetSourceLocationSnapshot(0);
+                    Require(unwrapped.Columns > full.Length && unwrapped.Lines.Length >= 3 &&
+                        Row(unwrapped, 0, full.Length) == full && Row(unwrapped, 1, diagnostic.Length) == diagnostic &&
+                        !TerminalLogicalLink.IsSoftWrapped(unwrapped, 0) && File.Exists(target) &&
+                        !File.Exists(Path.Combine(root, unrelated)) && !File.Exists(Path.Combine(root, "src", unrelated)) &&
+                        ReferenceEquals(window.InputHitTest(ViewCell(0, 5).Point), canvas) &&
+                        ReferenceEquals(window.InputHitTest(ViewCell(1, 4).Point), canvas),
+                        "mounted compiler preflight is a real ordinary checkout file with no unrelated suffix namesake");
+                    ClickCell(0, 5, mod);
+                    WaitFor(ExactPreview, "the unwrapped control opens the actual checkout file and its exact raw line 2:1");
+                    ClickCell(1, 4, mod);
+                    WaitFor(InertSource, "the existing ordinary source is restored after unwrapped preflight");
+
+                    const int physicalFirst = 2; // Below the floating terminal toolbar.
+                    const int physicalSecond = physicalFirst + 1;
+                    const int physicalControl = physicalSecond + 1;
+                    const string belowToolbar = "\r\n\r\n";
+                    var padding = new string(' ', unwrapped.Columns - split);
+                    // Same glyph slices as the true autowrap, but separated by
+                    // hard CRLF. Do not feed strings through a parser helper.
+                    tab.ScreenBuffer.FeedText(clearScreen + belowToolbar + padding + full[..split] + "\r\n" + suffix + "\r\n" + diagnostic);
+                    Pump(105);
+                    var hard = tab.ScreenBuffer.GetSourceLocationSnapshot(0);
+                    Require(Row(hard, physicalFirst, hard.Columns) == padding + full[..split] &&
+                        Row(hard, physicalSecond, suffix.Length) == suffix &&
+                        !TerminalLogicalLink.IsSoftWrapped(hard, physicalFirst) && !TerminalLogicalLink.IsSoftWrapped(hard, physicalSecond),
+                        "the negative fixture has identical visible slices separated by a real hard break");
+                    var firstHit = padding.Length + 5;
+                    const int secondHit = 4;
+                    ClickCell(physicalFirst, firstHit, mod);
+                    ClickCell(physicalSecond, secondHit, mod);
+                    Pump(185);
+                    Require(InertSource(), "hard line breaks cannot reconstruct the checkout source");
+
+                    tab.ScreenBuffer.FeedText(clearScreen + belowToolbar + padding + full + "\r\n" + diagnostic);
+                    Pump(105);
+                    var wrapped = tab.ScreenBuffer.GetSourceLocationSnapshot(0);
+                    Require(Row(wrapped, physicalFirst, wrapped.Columns) == padding + full[..split] &&
+                        Row(wrapped, physicalSecond, suffix.Length) == suffix && Row(wrapped, physicalControl, diagnostic.Length) == diagnostic &&
+                        wrapped.RowWraps[physicalFirst].WrapsToNextAfterColumn == wrapped.Columns && wrapped.RowWraps[physicalSecond].IsContinuation &&
+                        !wrapped.RowWraps[physicalSecond].WrapsToNextAfterColumn.HasValue &&
+                        ReferenceEquals(window.InputHitTest(ViewCell(physicalFirst, firstHit).Point), canvas) &&
+                        ReferenceEquals(window.InputHitTest(ViewCell(physicalSecond, secondHit).Point), canvas) &&
+                        InertSource() && canvas.IsFocused,
+                        $"both exact hit cells are mounted on one real soft-wrapped diagnostic before any activation: " +
+                        $"rows={Row(wrapped, physicalFirst, wrapped.Columns) == padding + full[..split]}/" +
+                        $"{Row(wrapped, physicalSecond, suffix.Length) == suffix}/" +
+                        $"{Row(wrapped, physicalControl, diagnostic.Length) == diagnostic}, " +
+                        $"edges={wrapped.RowWraps[physicalFirst]}/{wrapped.RowWraps[physicalSecond]}, " +
+                        $"hit={window.InputHitTest(ViewCell(physicalFirst, firstHit).Point)?.GetType().Name}/" +
+                        $"{window.InputHitTest(ViewCell(physicalSecond, secondHit).Point)?.GetType().Name}, " +
+                        $"owner={InertSource()}/{canvas.IsFocused}");
+                    var baselineRequests = Requests();
+                    ClickCell(physicalFirst, firstHit, RawInputModifiers.None);
+                    ClickCell(physicalSecond, location.Length - split, mod);
+                    ClickCell(physicalSecond, suffix.IndexOf("error", StringComparison.Ordinal), mod);
+                    Pump(120);
+                    Require(Requests() == baselineRequests && InertSource(),
+                        "unmodified selection, trailing delimiter and diagnostic prose do not activate the wrapped path");
+                    Console.WriteLine("W1169 wrapped compiler preflight: actual VT soft wrap, identical inert hard break, unwrapped positive and both physical hit cells proven.");
+
+                    ClickCell(physicalFirst, firstHit, mod);
+                    for (var i = 0; i < 85 && !ExactPreview(); i++) Pump(25);
+                    Require(ExactPreview(),
+                        "W1169 wrapped compiler semantic gap: modifier-click on the first physical segment must open the full checkout source at 2:1.");
+                    ClickCell(physicalControl, 4, mod);
+                    WaitFor(InertSource, "restore the control source so the continuation must activate independently");
+                    ClickCell(physicalSecond, secondHit, mod);
+                    WaitFor(ExactPreview, "modifier-click on the continuation opens the full path, exact coordinates and raw preview independently");
+                    Require(workspace.OpenFiles.Count == 2 && canvas.IsFocused && browser.Count == 0 &&
+                        engine.GetThread(conversation.ThreadId)!.Turns.Count == 0 && tab.WorkingDirectory is null &&
+                        File.ReadAllText(target) == raw,
+                        "two hits use the same preview without shell, external launch, file modification or send");
+                    Console.WriteLine("W1169 wrapped compiler accepted: both physical halves independently resolve the same verified checkout file and line without broadening file authority.");
+                    return;
+                }
 
                 if (checkQuotedEnoent)
                 {

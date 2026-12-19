@@ -1450,6 +1450,11 @@ if (only == "native-terminal-quoted-enoent")
     ChatControlChecks.TerminalCompilerLocation(checkQuotedEnoent: true);
     return 0;
 }
+if (only == "native-terminal-wrapped-compiler-location")
+{
+    ChatControlChecks.TerminalCompilerLocation(checkWrappedSource: true);
+    return 0;
+}
 if (only == "native-terminal-compiler-location")
 {
     ChatControlChecks.TerminalCompilerLocation();

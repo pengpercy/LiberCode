@@ -212,6 +212,52 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
         return true;
     }
 
+    public TerminalLinkCell? WrappedStart { get; private init; }
+    public TerminalLinkCell? WrappedEnd { get; private init; }
+    public bool IsWrappedLocalDiagnostic => WrappedStart.HasValue;
+
+    private static TerminalCompilerLink? AtWrappedLocalDiagnostic(TerminalRenderSnapshot screen, (int Row, int Col) cell)
+    {
+        if (TerminalLogicalLink.Collect(screen, cell.Row) is not { } logical) return null;
+        var row = logical.Segments.First(part => part.Row == cell.Row);
+        if ((uint)cell.Col >= (uint)row.Text.Length) return null;
+        var at = row.StartOffset + cell.Col;
+        if (At(logical.Text, at, windows: false) is not { Line: > 0, Column: > 0 } location ||
+            !location.Path.StartsWith("./", StringComparison.Ordinal) || location.Path.Length > 1024 ||
+            location.IsGrepToken || location.IsNodeEsmFrame || location.IsPythonTraceback ||
+            location.IsUnixQuotedEnoent || location.End >= logical.RawLength - 1)
+            return null;
+
+        // Do not reinterpret terminal text as an absolute, home, shell or
+        // foreign path. Existing workspace ownership and file verification
+        // are still required to open this single diagnostic form.
+        foreach (var component in location.Path[2..].Split('/'))
+            if (component is "" or "." or ".." ||
+                component.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('_' or '-' or '.' or '@')))
+                return null;
+        if (!logical.Text.AsSpan(location.Start, location.End - location.Start).SequenceEqual(
+                (location.Path + ":" + location.Line.Value.ToString(CultureInfo.InvariantCulture) +
+                 ":" + location.Column.Value.ToString(CultureInfo.InvariantCulture)).AsSpan()))
+            return null;
+
+        var start = Map(location.Start);
+        var end = Map(location.End - 1);
+        if (start.Row == end.Row) return null;
+        return location with
+        {
+            Start = Math.Max(row.StartOffset, location.Start) - row.StartOffset,
+            End = Math.Min(row.EndOffset, location.End) - row.StartOffset,
+            WrappedStart = start,
+            WrappedEnd = end
+        };
+
+        TerminalLinkCell Map(int offset)
+        {
+            var part = logical.Segments.First(segment => offset < segment.EndOffset);
+            return new(part.Row, offset - part.StartOffset);
+        }
+    }
+
     public static TerminalCompilerLink? AtCell(TerminalRenderSnapshot screen, (int Row, int Col) cell) =>
         AtCell(screen, cell, OperatingSystem.IsWindows());
 
@@ -220,6 +266,8 @@ public sealed partial record TerminalCompilerLink(string Path, int? Line, int? C
         if ((uint)cell.Row >= (uint)screen.Lines.Length) return null;
         var row = screen.Lines[cell.Row];
         if (row.Length > MaximumRowLength || (uint)cell.Col >= (uint)row.Length) return null;
+        if (!windows && TerminalLogicalLink.IsSoftWrapped(screen, cell.Row) &&
+            AtWrappedLocalDiagnostic(screen, cell) is { } wrapped) return wrapped;
         // A wide character at the right edge wraps BEFORE the last cell.
         // A mixed list depends on its whole row, so reject both targets when
         // the next glyph might be a suffix, including a clipped next row.

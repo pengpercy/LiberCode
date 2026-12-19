@@ -97,7 +97,7 @@ public sealed partial class TerminalCanvas : Control
 
     private bool _selecting;
     private int _terminalAttachmentVisit;
-    private (TerminalTab Session, (int Row, int Col) Cell, TerminalCompilerLink Link)? _compilerPress;
+    private (TerminalTab Session, (int Row, int Col) Cell, TerminalCompilerLink Link, int ScreenRevision, int ScrollOffset)? _compilerPress;
     private sealed record PrintedWebPress(TerminalTab Session, MainWindowViewModel Workspace, TopLevel Window,
         IPointer Pointer, (int Row, int Col) Cell, VtScreenBuffer.DragRowAnchor Row, TerminalPrintedWebLink Link,
         long DraftVisit, int AttachmentVisit, int ScreenRevision, int ScrollOffset);
@@ -639,9 +639,12 @@ public sealed partial class TerminalCanvas : Control
         {
             var cell = PointToCell(e.GetPosition(this));
             if (BeginPrintedWebPress(e, cell) is { } webPress) ArmPrintedWebPress(webPress);
+            var revision = Volatile.Read(ref _printedWebScreenRevision);
+            var scroll = _scrollOffset;
             _compilerPress = _printedWebPress is null && e.ClickCount == 1 && e.KeyModifiers == TerminalLocationModifier &&
-                _boundSession is { } candidate && CompilerLinkAt(candidate, cell) is { } link
-                    ? (candidate, cell, link) : null;
+                _boundSession is { } candidate && CompilerLinkAt(candidate, cell) is { } link &&
+                (!link.IsWrappedLocalDiagnostic || revision == Volatile.Read(ref _printedWebScreenRevision))
+                    ? (candidate, cell, link, revision, scroll) : null;
             _selecting = true;
             _completedSelectionText = null;
             _dragAnchorLost = false;
@@ -704,6 +707,7 @@ public sealed partial class TerminalCanvas : Control
         base.OnPointerReleased(e);
         if (TryReportMouseRelease(e)) return;
         var click = _compilerPress;
+        var ownsCompilerCapture = ReferenceEquals(e.Pointer.Captured, this) && ReferenceEquals(e.Pointer, _selectionPointer);
         var webClick = ReferenceEquals(e.Pointer.Captured, this) ? _printedWebPress : null;
         _compilerPress = null;
         CancelPrintedWebPress();
@@ -715,6 +719,8 @@ public sealed partial class TerminalCanvas : Control
         if (click is { } press && e.InitialPressMouseButton == MouseButton.Left &&
             e.KeyModifiers == TerminalLocationModifier && ReferenceEquals(_boundSession, press.Session) &&
             PointToCell(e.GetPosition(this)) == press.Cell && CompilerLinkAt(press.Session, press.Cell) == press.Link &&
+            (!press.Link.IsWrappedLocalDiagnostic || ownsCompilerCapture && press.ScrollOffset == _scrollOffset &&
+                press.ScreenRevision == Volatile.Read(ref _printedWebScreenRevision)) &&
             DataContext is MainWindowViewModel workspace)
         {
             var visit = _terminalAttachmentVisit;
@@ -723,8 +729,9 @@ public sealed partial class TerminalCanvas : Control
             _ = workspace.OpenTerminalCompilerLocationAsync(press.Session, press.Link,
                 () => visit == _terminalAttachmentVisit && ReferenceEquals(_boundSession, press.Session) &&
                     ReferenceEquals(DataContext, workspace) && IsEffectivelyVisible &&
-                    (!(press.Link.IsGrepToken || press.Link.IsUnixQuotedEnoent) ||
+                    (!(press.Link.IsGrepToken || press.Link.IsUnixQuotedEnoent || press.Link.IsWrappedLocalDiagnostic) ||
                         revision == Volatile.Read(ref _printedWebScreenRevision) &&
+                        (!press.Link.IsWrappedLocalDiagnostic || revision == press.ScreenRevision && scroll == press.ScrollOffset) &&
                         scroll == _scrollOffset && CompilerLinkAt(press.Session, press.Cell) == press.Link));
         }
         if (webClick is not null) OpenPrintedWebPress(webClick, e);
