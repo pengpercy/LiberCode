@@ -653,6 +653,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveInspectorFileChanged(InlineFileReference? value)
     {
+        if (value is not null) ClearClosedOwnedFileTab();
         ++_fileTreeRevealViewEpoch;
         SynchronizeInspectorFileTabs();
         CancelSourceLineReview();
@@ -970,7 +971,7 @@ public sealed partial class MainWindowViewModel
     private Task OpenFileInRightPanelAsync(InlineFileReference file) => OpenFileInRightPanelCoreAsync(file, null);
 
     private async Task OpenFileInRightPanelCoreAsync(InlineFileReference file, Func<bool>? ownerRemains,
-        ContentPreview? searchPreview = null, bool asPreview = false, bool reselectTab = false)
+        ContentPreview? searchPreview = null, bool asPreview = false, bool reselectTab = false, bool requireFile = false)
     {
         ResetStaleInspectorFileTabs();
         if (ownerRemains?.Invoke() == false) return;
@@ -983,6 +984,7 @@ public sealed partial class MainWindowViewModel
                 : WorkspaceFilePreviewRoute.Resolve(file.FullPath, InspectorWorkingDirectory, roots);
             if (route.Kind == WorkspaceFilePreviewKind.Explorer)
             {
+                if (requireFile) return;
                 if (IsRightPanelOpen && IsFilesTab && IsInspectorTextEditing)
                 {
                     await BackToInspectorFileTreeAsync();

@@ -2009,6 +2009,11 @@ if (only == "native-closed-side-chat")
     ChatControlChecks.NativeClosedSideChat();
     return 0;
 }
+if (only == "native-owned-file-tab-reopen")
+{
+    ChatControlChecks.NativeOwnedFileTabReopen();
+    return 0;
+}
 if (only == "native-closed-panel-history")
 {
     ChatControlChecks.NativePanelHistory();

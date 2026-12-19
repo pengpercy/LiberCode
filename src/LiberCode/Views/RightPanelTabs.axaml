@@ -606,6 +606,9 @@
                                           AutomationProperties.Name="{local:UiString '搜索整个工作区的文件内容'}"
                                           IsChecked="{Binding IsFileContentSearchMode, Mode=TwoWay}" />
                             <StackPanel Grid.Row="1" Grid.ColumnSpan="5" IsVisible="{Binding !IsFileContentSearchMode}">
+                                <Button x:Name="ReopenClosedOwnedFileTabButton" Classes="ghost" HorizontalAlignment="Left"
+                                        IsVisible="{Binding CanReopenClosedOwnedFileTab}" Command="{Binding ReopenClosedOwnedFileTabCommand}"
+                                        Content="{local:UiString '重新打开刚关闭的文件'}" />
                                 <TextBlock x:Name="FileTreeRefreshOverBudgetStatus" Classes="muted" Margin="1,4,1,1"
                                            TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                                            IsVisible="{Binding IsFileTreeRefreshOverBudget}"

@@ -2574,3 +2574,4 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 录音仍使用已保存的偏好。请选择设备，或明确应用系统默认。	Recording still uses the saved preference. Choose a device, or explicitly apply System default.
 无法读取本机麦克风设置。	Could not read the local microphone setting.
 无法保存本机麦克风设置。	Could not save the local microphone setting.
+重新打开刚关闭的文件	Reopen last closed file
