@@ -2,6 +2,7 @@ using LiberCode.Core.Orchestration;
 using LiberCode.Contracts;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Data.Common;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -81,8 +82,62 @@ public sealed partial class MainWindowViewModel
     // explicit thread associations and repository history have their own views.
     public PullRequestItemViewModel? DisplayedDetailsBranchPullRequest =>
         CurrentDetailsBranchPullRequest is { } pr && string.Equals(pr.HeadRefName, DetailsBranchName, StringComparison.Ordinal)
-            && string.Equals(pr.State, "OPEN", StringComparison.OrdinalIgnoreCase) ? pr : null;
+            && string.Equals(pr.State, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+            !IsDisplayedBranchPullRequestDismissed(pr) ? pr : null;
     public bool HasDisplayedDetailsBranchPullRequest => DisplayedDetailsBranchPullRequest is not null;
+    private sealed record BranchPullRequestHint(PullRequestItemViewModel Row, DetailsRefreshOwner Owner, string Url);
+    private BranchPullRequestHint? _branchPullRequestHint;
+    private bool _branchPullRequestDismissed;
+
+    private DetailsRefreshOwner? CurrentBranchPullRequestHintOwner() =>
+        !IsStaticPreview && !IsImportedPreview && !IsOrchestrationClosing &&
+        CurrentProject is { IsRemote: false, IsArchived: false } project &&
+        ActiveThread is { } thread && thread.ProjectId == project.Id && !_archivedThreads.Contains(thread.ThreadId)
+            ? new(project.Id, thread.ThreadId, ComposerDraftVisit, InspectorWorkingDirectory)
+            : null;
+
+    private bool IsDisplayedBranchPullRequestDismissed(PullRequestItemViewModel row) =>
+        _branchPullRequestDismissed && _branchPullRequestHint is { } hint &&
+        ReferenceEquals(hint.Row, row) && hint.Owner == CurrentBranchPullRequestHintOwner();
+
+    internal void PublishDetailsBranchPullRequest(PullRequestItemViewModel? row, string? repository)
+    {
+        _branchPullRequestHint = row is { } candidate && repository is not null &&
+            string.Equals(candidate.HeadRefName, DetailsBranchName, StringComparison.Ordinal) &&
+            CurrentBranchPullRequestHintOwner() is { } owner &&
+            PullRequestDraftContext.CanonicalOpenPullRequestUrl(candidate.Model, repository) is { } url
+                ? new(candidate, owner, url) : null;
+        _branchPullRequestDismissed = _branchPullRequestHint is { } hint && ReadBranchPullRequestDismissal(hint);
+        if (ReferenceEquals(CurrentDetailsBranchPullRequest, row)) NotifyBranchPullRequestDismissal();
+        else CurrentDetailsBranchPullRequest = row;
+    }
+
+    private bool ReadBranchPullRequestDismissal(BranchPullRequestHint hint)
+    {
+        try
+        {
+            return hint.Owner is { ProjectId: { } projectId, ThreadId: { } threadId } &&
+                PersistentEngine?.IsLocalPullRequestDismissed(projectId, threadId, hint.Url) == true;
+        }
+        catch (DbException) { return false; }
+    }
+
+    private void RefreshBranchPullRequestDismissal(string projectId, string threadId, string url)
+    {
+        if (_branchPullRequestHint is not { } hint || hint.Owner != CurrentBranchPullRequestHintOwner() ||
+            !ReferenceEquals(hint.Row, CurrentDetailsBranchPullRequest) ||
+            hint.Owner.ProjectId != projectId || hint.Owner.ThreadId != threadId ||
+            !string.Equals(hint.Url, url, StringComparison.OrdinalIgnoreCase)) return;
+        _branchPullRequestDismissed = ReadBranchPullRequestDismissal(hint);
+        NotifyBranchPullRequestDismissal();
+    }
+
+    private void NotifyBranchPullRequestDismissal()
+    {
+        OnPropertyChanged(nameof(DisplayedDetailsBranchPullRequest));
+        OnPropertyChanged(nameof(HasDisplayedDetailsBranchPullRequest));
+    }
+
     public ObservableCollection<PullRequestItemViewModel> VisibleDetailsPullRequests { get; } = [];
     private List<PullRequestItemViewModel> _allDetailsPullRequests = [];
     private DetailsChecksDraftScope? _detailsChecksDraftScope;
@@ -152,6 +207,11 @@ public sealed partial class MainWindowViewModel
     partial void OnCurrentDetailsBranchPullRequestChanged(PullRequestItemViewModel? value)
     {
         if (value is not null) SetSyncedDraft(null);
+        if (_branchPullRequestHint is { } hint && !ReferenceEquals(hint.Row, value))
+        {
+            _branchPullRequestHint = null;
+            _branchPullRequestDismissed = false;
+        }
     }
 
     internal bool DetailsOfferDraftPreview => _syncedDraft is { Clean: true } draft &&
@@ -501,7 +561,7 @@ public sealed partial class MainWindowViewModel
                     if (isExactMergedTip || !HasDetailsRepositoryDefaultStatus) DetailsTrackingStatusLabel = shippingLabel;
                     if (isExactMergedTip) DetailsRepositoryDefaultStatusLabel = "";
                 }
-                CurrentDetailsBranchPullRequest = prs.FirstOrDefault() is { } item ? new PullRequestItemViewModel(item) : null;
+                PublishDetailsBranchPullRequest(prs.FirstOrDefault() is { } item ? new PullRequestItemViewModel(item) : null, repository);
                 if (ProjectWorkspace.PathComparer.Equals(root, InspectorWorkingDirectory)) SetSyncedDraft(offer);
             });
         }
