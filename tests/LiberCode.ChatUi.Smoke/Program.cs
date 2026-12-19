@@ -2716,6 +2716,11 @@ if (only == "native-sidebar-search-ranked")
     ChatControlChecks.T3SidebarSearch();
     return 0;
 }
+if (only == "native-sidebar-updated-id-ties")
+{
+    ChatControlChecks.NativeSidebarUpdatedIdTies();
+    return 0;
+}
 if (only == "native-sidebar-search-order")
 {
     ChatControlChecks.NativeSidebarSearchOrder();

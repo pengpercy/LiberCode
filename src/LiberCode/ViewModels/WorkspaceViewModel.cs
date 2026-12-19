@@ -1389,7 +1389,7 @@ public sealed partial class MainWindowViewModel
         }
         // Replace only changed rows instead of resetting the navigation on an
         // unrelated title, unread marker, or background update.
-        SyncVisibleRows(RecentThreads, recent, refreshLabels);
+        SyncVisibleRows(RecentThreads, ResolveRecentActivityTies(recent), refreshLabels);
         SyncVisibleRows(RunningThreads, running, refreshLabels);
         ApplyManualSettledOrder(orderedSettled);
         SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);
@@ -1400,6 +1400,59 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ShowEmptySidebarTagFilter));
         OnPropertyChanged(nameof(IsBatchSelection));
         PublishBackgroundAnnouncementFrame(announcements);
+    }
+
+    private IReadOnlyList<ThreadRow> ResolveRecentActivityTies(List<ThreadRow> recent)
+    {
+        // The ordinary descending activity path can prove there are no ties
+        // without allocating a dictionary on every sidebar refresh.
+        var previous = long.MaxValue;
+        var verifyBuckets = false;
+        foreach (var row in recent)
+        {
+            if (EligibleInstant(row) is not { } instant) continue;
+            if (instant >= previous) { verifyBuckets = true; break; }
+            previous = instant;
+        }
+        if (!verifyBuckets) return recent;
+
+        // Existing ordering may be non-monotonic. Refill only exact equal-time
+        // slots, never shifting remote, ranked, pinned or older/newer rows.
+        var firstSlots = new Dictionary<long, int>();
+        Dictionary<long, List<int>>? ties = null;
+        for (var slot = 0; slot < recent.Count; slot++)
+        {
+            if (EligibleInstant(recent[slot]) is not { } instant || firstSlots.TryAdd(instant, slot)) continue;
+            ties ??= [];
+            if (!ties.TryGetValue(instant, out var slots)) ties[instant] = slots = [firstSlots[instant]];
+            slots.Add(slot);
+        }
+
+        if (ties is null) return recent;
+        ThreadRow[]? ordered = null;
+        foreach (var slots in ties.Values)
+        {
+            var occupants = slots.Select(slot => recent[slot])
+                .OrderByDescending(row => row.Thread.ThreadId, StringComparer.Ordinal).ToArray();
+            for (var index = 0; index < slots.Count; index++)
+            {
+                var slot = slots[index];
+                if (ReferenceEquals(recent[slot], occupants[index])) continue;
+                ordered ??= recent.ToArray();
+                ordered[slot] = occupants[index];
+            }
+        }
+        return (IReadOnlyList<ThreadRow>?)ordered ?? recent;
+
+        long? EligibleInstant(ThreadRow row)
+        {
+            var thread = row.Thread;
+            if (row.Project.IsRemote || row.IsRunning || row.HasPendingTitleInput || row.SnoozedUntil is not null ||
+                thread.IsPinned || thread.IsSettled || thread.ImportedConversation is not null ||
+                _threadUiStates.GetValueOrDefault(thread.ThreadId)?.SortIndex is not null)
+                return null;
+            return thread.LastActivityAt?.UtcTicks;
+        }
     }
 
     private void RefreshShelves(bool refreshLabels = false)
