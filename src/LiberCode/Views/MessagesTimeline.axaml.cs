@@ -583,6 +583,7 @@ public partial class MessagesTimeline : UserControl
 
         var layoutChanged = args.ExtentDelta.Y != 0 || args.ViewportDelta.Y != 0;
         var offsetChanged = args.OffsetDelta.Y != 0;
+        if (offsetChanged) Minimap.DismissPointerTooltipOnScroll();
         var passive = _passiveOffset is { } expected && Math.Abs(expected - MessageScroll.Offset.Y) <= 1;
         if (offsetChanged) _passiveOffset = null;
         var hadMeasuredTimeline = _hasMeasuredTimeline;

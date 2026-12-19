@@ -2701,6 +2701,11 @@ if (only == "native-pull-request-markdown")
     ChatControlChecks.T3NativePullRequestMarkdown();
     return 0;
 }
+if (only == "native-timeline-tooltip-scroll")
+{
+    ChatControlChecks.NativeTimelineTooltipScroll();
+    return 0;
+}
 if (only == "native-timeline-minimap-wheel")
 {
     ChatControlChecks.T3NativeTimelineMinimapWheel();
