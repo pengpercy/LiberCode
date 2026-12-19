@@ -1765,7 +1765,7 @@ c224ae78d53165eb	apps/web/src/terminal/ghostty/surface.test.ts	306	verified	Nati
 ace1bd2953c55ab5	apps/web/src/terminal/ghostty/surface.test.ts	417	verified	NativeTerminalSelectionRedraw	原生已挂载终端双主题实际拖选 * Working |，相同 VT 清行重绘保留复制文本；* Working / 改变所选文本时重绘清除锚点，随后真实复制不覆盖新剪贴板。
 48794c9e87eba2ad	apps/web/src/terminal/ghostty/surface.test.ts	463	verified	TerminalDragRowTests; native-terminal-selection-scroll-drag	真实原生终端鼠标拖选固定在同一文本行，备用屏幕滚动两行后剪贴板精确保留三条，加滚后锚点被逐出则不复制另一行。
 a369b39ea559ff99	apps/web/src/terminal/ghostty/surface.test.ts	479	gap_confirmed	-	原生终端没有点击前的异步路径查证。
-2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	gap_confirmed	-	没有识别并重组成软换行链接。
+2a9d56094722ba06	apps/web/src/terminal/ghostty/surface.test.ts	556	verified	PreservesPrintedPathAndHttpsTextAndInclusiveCellRanges;NativeTerminalPrintedPathCopy	真实 VT 的 HTTPS、~/ 与 Windows 盘符及带空格 PowerShell 折行路径正确定界，> 分隔符不命中；原生菜单只复制字面路径且阻止硬换行和陈旧输出，不执行或打开路径。
 3d34ebecf1c9d06c	apps/web/src/terminal/ghostty/surface.test.ts	625	verified	native-terminal-mouse-reporting; TerminalMouseReportingTests	Linux mounted owned local terminal emits exact enabled SGR motion once per cell, resets after a real press, and distinguishes raw legacy from UTF-8 delivery. Mouse mode off and Shift retain ordinary selection.
 d5342a8c362bd38f	apps/web/src/terminal/ghostty/surface.test.ts	648	verified	native-terminal-fractional-wheel	Linux 原生鼠标路由四次 5/16 行亚行增量精确滚动一行并保留余量，后续可见行验证继续累计；方向反转、标准滚轮与会话重绑分别验证。
 4664dcd129611bbb	apps/web/src/terminal/ghostty/surface.test.ts	662	partial_verified	T3TerminalLocalClickSelectionTests	原生根据 Avalonia 点击次数选词或可见行，未实现 Ghostty 的坐标和时间识别。

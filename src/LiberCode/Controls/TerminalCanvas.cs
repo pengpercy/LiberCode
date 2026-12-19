@@ -104,6 +104,47 @@ public sealed partial class TerminalCanvas : Control
     private PrintedWebPress? _printedWebPress;
     private int _printedWebScreenRevision;
 
+    private sealed record PrintedPathCopy(TerminalTab Session, TopLevel Window, object? Context, long? DraftVisit,
+        int AttachmentVisit, int ScreenRevision, int ScrollOffset, (int Row, int Col) Cell, VtScreenBuffer.DragRowAnchor Row,
+        TerminalPrintedPath Path);
+    private PrintedPathCopy? _printedPathCopy;
+
+    private PrintedPathCopy? CapturePrintedPathCopy(Point point)
+    {
+        if (!ContainsPrintedWebPoint(point) || !IsEffectivelyVisible || _boundSession is not { } session ||
+            TopLevel.GetTopLevel(this) is not { } window) return null;
+        var screenRevision = Volatile.Read(ref _printedWebScreenRevision);
+        var cell = PointToCell(point);
+        var scroll = _scrollOffset;
+        if (session.ScreenBuffer.CaptureDragRow(cell.Row, scroll) is not { } row) return null;
+        var snapshot = session.ScreenBuffer.GetAlignedDragSnapshot(scroll, row, null, out var mapped, out _);
+        if (mapped != cell.Row || TerminalPrintedPath.AtCell(snapshot, cell) is not { } path ||
+            screenRevision != Volatile.Read(ref _printedWebScreenRevision)) return null;
+        return new(session, window, DataContext, (DataContext as MainWindowViewModel)?.ComposerDraftVisit,
+            _terminalAttachmentVisit, screenRevision, scroll, cell, row, path);
+    }
+
+    private async Task CopyPrintedPathAsync(PrintedPathCopy copy)
+    {
+        if (!ReferenceEquals(copy.Session, _boundSession) || !ReferenceEquals(copy.Window, TopLevel.GetTopLevel(this)) ||
+            !ReferenceEquals(copy.Context, DataContext) || copy.DraftVisit != (DataContext as MainWindowViewModel)?.ComposerDraftVisit ||
+            !IsEffectivelyVisible || copy.AttachmentVisit != _terminalAttachmentVisit || copy.ScrollOffset != _scrollOffset ||
+            copy.ScreenRevision != Volatile.Read(ref _printedWebScreenRevision)) return;
+        var snapshot = copy.Session.ScreenBuffer.GetAlignedDragSnapshot(copy.ScrollOffset, copy.Row, null,
+            out var mapped, out _);
+        if (mapped != copy.Cell.Row || TerminalPrintedPath.AtCell(snapshot, copy.Cell) != copy.Path ||
+            copy.ScreenRevision != Volatile.Read(ref _printedWebScreenRevision) || copy.Window.Clipboard is not { } clipboard)
+            return;
+
+        // Literal clipboard only: a printed path never grants file access.
+        try { await clipboard.SetTextAsync(copy.Path.Text); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or NotSupportedException or
+            OperationCanceledException or System.Runtime.InteropServices.ExternalException)
+        {
+            AppDiagnostics.Event("terminal.printed_path_copy_unavailable");
+        }
+    }
+
     private static KeyModifiers TerminalLocationModifier => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
 
     private TerminalCompilerLink? CompilerLinkAt(TerminalTab terminal, (int Row, int Col) cell)
@@ -203,7 +244,41 @@ public sealed partial class TerminalCanvas : Control
     public TerminalCanvas()
     {
         var reference = new MenuItem();
+        var copyPath = new MenuItem { Name = "TerminalCopyPrintedPath" };
         var selectionMenu = new ContextMenu { Items = { reference } };
+        var selectionPlacement = selectionMenu.Placement;
+        void RetirePrintedPathMenu()
+        {
+            _printedPathCopy = null;
+            selectionMenu.Items.Remove(copyPath);
+            selectionMenu.Placement = selectionPlacement;
+        }
+
+        AddHandler(ContextRequestedEvent, (_, e) =>
+        {
+            var target = e.TryGetPosition(this, out var point) ? CapturePrintedPathCopy(point) : null;
+            if (target is null)
+            {
+                RetirePrintedPathMenu();
+                return; // Preserve the stock keyboard/selection context menu.
+            }
+
+            _printedPathCopy = target;
+            copyPath.Header = UiText.IsEnglish ? "Copy printed path" : "复制终端路径文本";
+            if (!selectionMenu.Items.Contains(copyPath)) selectionMenu.Items.Add(copyPath);
+            if (!selectionMenu.IsOpen)
+            {
+                selectionMenu.Placement = PlacementMode.Pointer;
+                selectionMenu.Open(this);
+            }
+            e.Handled = true;
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
+        selectionMenu.Closed += (_, _) => RetirePrintedPathMenu();
+        copyPath.Click += (_, _) =>
+        {
+            if (_printedPathCopy is { } copy && selectionMenu.Items.Contains(copyPath))
+                _ = CopyPrintedPathAsync(copy);
+        };
         selectionMenu.Opened += (_, _) =>
         {
             reference.Header = UiText.T("将选中的终端输出引用到草稿");

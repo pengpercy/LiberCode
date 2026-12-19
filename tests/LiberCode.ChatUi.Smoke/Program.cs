@@ -1455,6 +1455,11 @@ if (only == "native-terminal-wrapped-compiler-location")
     ChatControlChecks.TerminalCompilerLocation(checkWrappedSource: true);
     return 0;
 }
+if (only == "native-terminal-printed-path-copy")
+{
+    ChatControlChecks.NativeTerminalPrintedPathCopy();
+    return 0;
+}
 if (only == "native-terminal-compiler-location")
 {
     ChatControlChecks.TerminalCompilerLocation();
