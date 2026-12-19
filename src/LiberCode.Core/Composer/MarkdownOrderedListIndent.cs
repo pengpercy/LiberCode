@@ -170,7 +170,8 @@ public static class MarkdownOrderedListIndent
     }
 
     /// <summary>Split the current item, updating only subsequent siblings in this list.</summary>
-    public static MarkdownOrderedIndentEdit? ContinueAtCaret(string text, int caret, string defaultNewLine)
+    public static MarkdownOrderedIndentEdit? ContinueAtCaret(string text, int caret, string defaultNewLine,
+        bool continueTasks = true)
     {
         if (caret <= 0 || caret > text.Length) return null;
         var start = LineStart(text, caret);
@@ -182,6 +183,7 @@ public static class MarkdownOrderedListIndent
 
         var body = line[item.Content..];
         var task = IsTask(body);
+        if (task && !continueTasks) return null;
         if (task)
         {
             var content = body[3..].TrimStart();

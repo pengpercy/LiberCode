@@ -235,6 +235,11 @@ if (only == "native-timeline-rtl-prose")
     ChatControlChecks.NativeTimelineRtlProse();
     return 0;
 }
+if (only == "native-composer-list-continuation-preference")
+{
+    ChatControlChecks.NativeComposerListContinuationPreference();
+    return 0;
+}
 if (only == "native-composer-rtl-newline")
 {
     ChatControlChecks.NativeComposerRtlNewline();

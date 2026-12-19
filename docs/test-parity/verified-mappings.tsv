@@ -727,7 +727,7 @@ e621d5f15303dba9	apps/web/src/components/chat/composerAttachmentFiles.test.ts	27
 70dc2976b6503f94	apps/web/src/components/chat/composerAttachmentReferences.test.ts	19	partial_verified	native-deferred-draft-owner	原生延迟归属与切换会话隔离，未执行图片压缩或网页内联、光标行为。
 2901e8061539bf34	apps/web/src/components/chat/composerCommandKey.test.ts	83	gap_confirmed	-	原生没有该行内预测和 Tab 或右方向键填入逻辑。
 038ea0b698d45375	apps/web/src/components/chat/composerCommandKey.test.ts	92	partial_verified	composer-menu-keys	原生预编辑和带修饰键的方向键不被建议列表抢占；无行内预测及网页 keyCode 229。
-09b302bedefd5f62	apps/web/src/components/chat/composerCommandKey.test.ts	125	gap_confirmed	-	原生输入框不是可选富文本编辑器，无该有序列表续行策略。
+09b302bedefd5f62	apps/web/src/components/chat/composerCommandKey.test.ts	125	partial_verified	ChatUi.Smoke/native-composer-list-continuation-preference; ComposerMarkdownListPreferenceTests	Linux native setting retains literal ordered Shift+Enter continuation on/off, caret and no send. Browser rich-text command model and nonordered nodes not claimed.
 d61fa940f8700d33	apps/web/src/components/chat/composerCommandKey.test.ts	161	verified	composer-menu-keys	普通上下方向键移动已打开的原生建议高亮。
 a27a82d416b1dc5b	apps/web/src/components/chat/composerCommandKey.test.ts	167	verified	composer-menu-keys	原生带修饰键方向键由编辑器保留，不移动建议高亮。
 ce8e352112ebcfb3	apps/web/src/components/chat/composerContextUndo.test.ts	44	partial_verified	native-literal-context-undo	真实本机 undo/redo 恢复字面标记和输入，不恢复 T3 图片字节、附件或批注对象。

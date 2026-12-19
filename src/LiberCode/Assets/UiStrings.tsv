@@ -2554,3 +2554,5 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 回答未能加入草稿，仅保留在此窗口。	The answers could not be added to the draft. They are kept in this window only.
 复制回答	Copy answers
 无法复制回答，文本仍保留在此窗口。	Could not copy the answers. They are still kept in this window.
+自动续写 Markdown 列表	Continue Markdown lists automatically
+关闭后，换行不会自动添加列表标记。	When off, a new line does not automatically add a list marker.
