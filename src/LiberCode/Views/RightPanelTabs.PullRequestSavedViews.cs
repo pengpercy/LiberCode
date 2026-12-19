@@ -30,6 +30,22 @@ public partial class RightPanelTabs
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         AutomationProperties.SetName(save, UiText.T("保存当前视图"));
+        var manage = NamedSavedPrViewButton("ManagePrSavedViewsButton", "管理保存的视图");
+        var renameField = new TextBox
+        {
+            Name = "PrSavedViewRenameName", Classes = { "compact" }, MaxLength = 64,
+            PlaceholderText = UiText.T("新视图名称")
+        };
+        AutomationProperties.SetName(renameField, UiText.T("新视图名称"));
+        var editTitle = new TextBlock { FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var confirmRename = NamedSavedPrViewButton("ConfirmPrSavedViewRenameButton", "确认重命名");
+        var confirmRemove = NamedSavedPrViewButton("ConfirmPrSavedViewRemoveButton", "确认移除");
+        var cancelEdit = NamedSavedPrViewButton("CancelPrSavedViewEditButton", "取消");
+        var editor = new StackPanel
+        {
+            Spacing = 4, IsVisible = false,
+            Children = { editTitle, renameField, new WrapPanel { Children = { confirmRename, confirmRemove, cancelEdit } } }
+        };
         var feedback = new TextBlock { IsVisible = false, Classes = { "muted" }, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetLiveSetting(feedback, AutomationLiveSetting.Polite);
         var content = new StackPanel
@@ -39,7 +55,7 @@ public partial class RightPanelTabs
             {
                 title,
                 new ScrollViewer { Content = choices, MaxHeight = 160, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto },
-                empty, field, save, feedback
+                empty, manage, field, save, editor, feedback
             }
         };
         var flyout = new Flyout { Content = content, Placement = PlacementMode.BottomEdgeAlignedRight };
@@ -51,6 +67,10 @@ public partial class RightPanelTabs
         Window? window = null;
         string? thread = null;
         long visit = 0;
+        bool managing = false;
+        MainWindowViewModel.PullRequestSavedView? editTarget = null;
+        MainWindowViewModel.InspectorPullRequestSavedViewMenu? editLease = null;
+        bool removing = false;
 
         bool Mounted(MainWindowViewModel owner) =>
             ReferenceEquals(DataContext, owner) && this.IsAttachedToVisualTree() &&
@@ -75,12 +95,103 @@ public partial class RightPanelTabs
             save.IsEnabled = field.IsEnabled && !string.IsNullOrWhiteSpace(field.Text);
         }
 
+        bool PopupContains(Control control) =>
+            TopLevel.GetTopLevel(content) is { } popupRoot && ReferenceEquals(TopLevel.GetTopLevel(control), popupRoot) &&
+            content.IsVisualAncestorOf(control) && control.IsEffectivelyVisible && control.IsEffectivelyEnabled;
+
+        void ClearEdit()
+        {
+            editTarget = null;
+            editLease = null;
+            removing = false;
+            editor.IsVisible = false;
+            renameField.Text = "";
+        }
+
+        void BeginEdit(Button button, MainWindowViewModel.InspectorPullRequestSavedViewMenu snapshot,
+            MainWindowViewModel.PullRequestSavedView view, bool remove)
+        {
+            if (!managing || !StillOwnsPopup() || !PopupContains(button) || !ReferenceEquals(lease, snapshot)) return;
+            SetFeedback("");
+            editTarget = view;
+            editLease = snapshot;
+            removing = remove;
+            editTitle.Text = string.Format(UiText.T(remove ? "移除视图“{0}”？" : "重命名视图“{0}”"), view.Name);
+            renameField.IsVisible = confirmRename.IsVisible = !remove;
+            confirmRemove.IsVisible = remove;
+            renameField.Text = remove ? "" : view.Name;
+            editor.IsVisible = true;
+            if (remove) cancelEdit.Focus(NavigationMethod.Tab);
+            else
+            {
+                renameField.Focus(NavigationMethod.Tab);
+                renameField.SelectAll();
+            }
+        }
+
+        void ConfirmEdit(Button button, bool remove)
+        {
+            if (!managing || !StillOwnsPopup() || !PopupContains(button) || !editor.IsVisible || removing != remove ||
+                editTarget is not { } target || editLease is not { } snapshot ||
+                !ReferenceEquals(lease, snapshot) || opener is not { } owner) return;
+            var name = renameField.Text?.Trim() ?? "";
+            if (!remove && (name.Length == 0 || snapshot.Presets.Any(view => !ReferenceEquals(view, target) &&
+                    string.Equals(view.Name, name, StringComparison.OrdinalIgnoreCase))))
+            {
+                SetFeedback(UiText.T(name.Length == 0 ? "请输入视图名称。" : "已有同名视图。"));
+                return;
+            }
+            if (!(remove ? owner.TryDeleteInspectorPullRequestView(snapshot, target) :
+                    owner.TryRenameInspectorPullRequestView(snapshot, target, name)))
+            {
+                SetFeedback(UiText.T("无法更改保存的视图，请重新打开此菜单。"));
+                return;
+            }
+
+            ClearEdit();
+            lease = owner.CaptureInspectorPullRequestSavedViewMenu();
+            if (lease is null) { flyout.Hide(); return; }
+            SetFeedback("");
+            FillChoices();
+            if (manage.IsVisible) manage.Focus(NavigationMethod.Tab);
+            else field.Focus(NavigationMethod.Tab);
+        }
+
         void FillChoices()
         {
             choices.Children.Clear();
-            if (lease is not { } snapshot || opener is not { } owner) return;
+            if (lease is not { } snapshot || opener is not { } owner)
+            {
+                manage.IsVisible = false;
+                return;
+            }
+            if (snapshot.Presets.Count == 0) managing = false;
+            manage.IsVisible = snapshot.Presets.Count > 0;
+            var manageLabel = UiText.T(managing ? "完成管理" : "管理保存的视图");
+            manage.Content = manageLabel;
+            AutomationProperties.SetName(manage, manageLabel);
+            field.IsVisible = save.IsVisible = !managing;
             foreach (var view in snapshot.Presets.Take(16))
             {
+                if (managing)
+                {
+                    var label = new TextBlock { Text = view.Name, TextTrimming = TextTrimming.CharacterEllipsis };
+                    var rename = NamedSavedPrViewButton("RenamePrSavedViewButton", "重命名");
+                    var remove = NamedSavedPrViewButton("RemovePrSavedViewButton", "移除");
+                    rename.Classes.Add("pr-saved-view-rename");
+                    remove.Classes.Add("pr-saved-view-remove");
+                    rename.Tag = remove.Tag = view;
+                    AutomationProperties.SetName(rename, string.Format(UiText.T("重命名视图“{0}”"), view.Name));
+                    AutomationProperties.SetName(remove, string.Format(UiText.T("移除视图“{0}”"), view.Name));
+                    rename.Click += (_, _) => BeginEdit(rename, snapshot, view, remove: false);
+                    remove.Click += (_, _) => BeginEdit(remove, snapshot, view, remove: true);
+                    choices.Children.Add(new StackPanel
+                    {
+                        Spacing = 2,
+                        Children = { label, new WrapPanel { Children = { rename, remove } } }
+                    });
+                    continue;
+                }
                 var caption = new TextBlock { Text = view.Name, TextTrimming = TextTrimming.CharacterEllipsis };
                 var option = new Button
                 {
@@ -143,6 +254,8 @@ public partial class RightPanelTabs
             visit = owner.ComposerDraftVisit;
             window = TopLevel.GetTopLevel(trigger) as Window;
             lease = owner.CaptureInspectorPullRequestSavedViewMenu();
+            managing = false;
+            ClearEdit();
             field.Text = "";
             SetFeedback(lease is null ? UiText.T("无法读取保存的视图。") :
                 lease.Presets.Count >= 16 ? UiText.T("已达到 16 个保存视图的上限。") : "");
@@ -159,10 +272,32 @@ public partial class RightPanelTabs
             thread = null;
             choices.Children.Clear();
             empty.IsVisible = false;
+            managing = false;
+            ClearEdit();
             field.Text = "";
             SetFeedback("");
         };
         field.TextChanged += (_, _) => UpdateSave();
+        manage.Click += (_, _) =>
+        {
+            if (!StillOwnsPopup() || !PopupContains(manage) || lease?.Presets.Count is not > 0) return;
+            managing = !managing;
+            ClearEdit();
+            SetFeedback("");
+            FillChoices();
+            if (managing && choices.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(button => button.Classes.Contains("pr-saved-view-rename")) is { } first)
+                first.Focus(NavigationMethod.Tab);
+        };
+        confirmRename.Click += (_, _) => ConfirmEdit(confirmRename, remove: false);
+        confirmRemove.Click += (_, _) => ConfirmEdit(confirmRemove, remove: true);
+        cancelEdit.Click += (_, _) =>
+        {
+            if (!StillOwnsPopup() || !PopupContains(cancelEdit)) return;
+            ClearEdit();
+            SetFeedback("");
+            manage.Focus(NavigationMethod.Tab);
+        };
         save.Click += (_, _) =>
         {
             if (!StillOwnsPopup() || opener is not { } owner || lease is not { } snapshot ||
@@ -174,5 +309,13 @@ public partial class RightPanelTabs
             }
             flyout.Hide();
         };
+    }
+
+    private static Button NamedSavedPrViewButton(string name, string label)
+    {
+        var text = UiText.T(label);
+        var button = new Button { Name = name, Classes = { "ghost" }, Content = text };
+        AutomationProperties.SetName(button, text);
+        return button;
     }
 }

@@ -2541,3 +2541,13 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 已达到 16 个保存视图的上限。	You can save up to 16 views.
 无法保存视图，请检查名称或重新打开此菜单。	Could not save this view. Check the name or reopen the menu.
 已保存的视图	Saved views
+管理保存的视图	Manage saved views
+完成管理	Done managing
+新视图名称	New view name
+确认重命名	Confirm rename
+移除视图“{0}”？	Remove view “{0}”?
+重命名视图“{0}”	Rename view “{0}”
+移除视图“{0}”	Remove view “{0}”
+请输入视图名称。	Enter a view name.
+已有同名视图。	A view with this name already exists.
+无法更改保存的视图，请重新打开此菜单。	Could not change the saved view. Reopen this menu and try again.

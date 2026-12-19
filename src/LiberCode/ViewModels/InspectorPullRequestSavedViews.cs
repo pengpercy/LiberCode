@@ -67,6 +67,52 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    internal bool TryRenameInspectorPullRequestView(InspectorPullRequestSavedViewMenu menu, PullRequestSavedView view, string name)
+    {
+        var replacement = view with { Name = name.Trim() };
+        return IsValidSavedPrView(replacement) && TryChangeSavedPrView(menu, view, replacement);
+    }
+
+    internal bool TryDeleteInspectorPullRequestView(InspectorPullRequestSavedViewMenu menu, PullRequestSavedView view) =>
+        TryChangeSavedPrView(menu, view, replacement: null);
+
+    private bool TryChangeSavedPrView(InspectorPullRequestSavedViewMenu menu, PullRequestSavedView view, PullRequestSavedView? replacement)
+    {
+        if (PersistentEngine is not { } store || !OwnsInspectorPullRequestSavedViewMenu(menu) ||
+            !menu.Presets.Any(preset => ReferenceEquals(preset, view))) return false;
+        try
+        {
+            string? written = null;
+            if (!store.TryTransformSetting(InspectorPullRequestSavedViewsSetting, raw =>
+                {
+                    if (!TryDecodeSavedPrViews(raw, out var latest)) return null;
+                    // Match the full loaded record, not its display name alone:
+                    // another window may have edited that name or the saved filters.
+                    var selected = latest.IndexOf(view);
+                    if (selected < 0) return null;
+                    if (replacement is null)
+                        latest.RemoveAt(selected);
+                    else
+                    {
+                        if (latest.Where((_, index) => index != selected).Any(existing =>
+                            string.Equals(existing.Name, replacement.Name, StringComparison.OrdinalIgnoreCase))) return null;
+                        latest[selected] = replacement;
+                    }
+                    return written = EncodeSavedPrViews(latest);
+                }, timeoutSeconds: 1))
+                return false;
+
+            // The serialized readback also covers every untouched sibling,
+            // including a peer's edits that were already committed at lock time.
+            return written is not null &&
+                string.Equals(store.ReadSetting(InspectorPullRequestSavedViewsSetting), written, StringComparison.Ordinal);
+        }
+        catch (Exception error) when (error is DbException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     internal bool TryApplyInspectorPullRequestView(InspectorPullRequestSavedViewMenu menu, PullRequestSavedView view)
     {
         if (PersistentEngine is not { } store || !OwnsInspectorPullRequestSavedViewMenu(menu) ||
