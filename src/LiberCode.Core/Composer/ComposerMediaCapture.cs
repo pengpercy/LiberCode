@@ -67,12 +67,18 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
         return result with { Retry = null };
     }
 
+    public Task<ComposerVoiceResult> RecordAndTranscribeAsync(string language, CancellationToken finish,
+        CancellationToken cancel, Func<CancellationToken, Task>? recorderReady = null) =>
+        RecordAndTranscribeAsync(language, finish, cancel, recorderReady, microphone: null);
+
     public async Task<ComposerVoiceResult> RecordAndTranscribeAsync(string language, CancellationToken finish,
-        CancellationToken cancel, Func<CancellationToken, Task>? recorderReady = null)
+        CancellationToken cancel, Func<CancellationToken, Task>? recorderReady, LinuxMicrophoneId? microphone)
     {
         if (cancel.IsCancellationRequested) return new(ComposerMediaStatus.Canceled);
         if (!VoiceAvailable) return new(ComposerMediaStatus.Unavailable);
         if (finish.IsCancellationRequested) return new(ComposerMediaStatus.Silent);
+        if (microphone is { } named && (!OperatingSystem.IsLinux() || !named.IsValid))
+            return new(ComposerMediaStatus.Unavailable);
         var pcm = new byte[MaxAudioBytes];
         var count = 0;
         var keep = false;
@@ -81,7 +87,12 @@ public sealed class ComposerMediaCapture(ComposerMediaTools tools, string? tempo
         {
             using var recording = CancellationTokenSource.CreateLinkedTokenSource(finish, cancel);
             recording.CancelAfter(TimeSpan.FromSeconds(recorderReady is null ? 120 : 5));
-            using (var recorder = Start(tools.Recorder!, ["-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]))
+            var input = microphone is { } selected
+                ? FormattableString.Invariant($"plughw:CARD={selected.Card},DEV={selected.Device}") : null;
+            string[] recorderArgs = input is null
+                ? ["-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]
+                : ["-D", input, "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"];
+            using (var recorder = Start(tools.Recorder!, recorderArgs))
             {
                 var error = ReadBoundedTextAsync(recorder.StandardError, 4096);
                 try

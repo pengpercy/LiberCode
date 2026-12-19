@@ -650,6 +650,34 @@
                                 <Panel IsVisible="{Binding IsChatSection}">
                                     <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
                                             DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
+                                            x:DataType="vm:SettingsViewModel" IsVisible="{Binding HasLinuxMicrophonePicker}">
+                                        <StackPanel Spacing="7">
+                                            <TextBlock Text="{local:UiString '本机麦克风'}" FontWeight="SemiBold" />
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                <ComboBox Name="LinuxMicrophonePicker"
+                                                          ItemsSource="{Binding LinuxMicrophoneOptions}"
+                                                          SelectedItem="{Binding SelectedLinuxMicrophone, Mode=OneWay}"
+                                                          IsEnabled="{Binding IsLinuxMicrophonePickerEnabled}"
+                                                          AutomationProperties.Name="{local:UiString '麦克风'}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="composer:LinuxMicrophoneOption">
+                                                            <TextBlock Text="{Binding Label}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <Button Grid.Column="1" Name="RefreshLinuxMicrophonePicker" Click="RefreshLinuxMicrophoneDevices"
+                                                        Content="{local:UiString '刷新设备'}" />
+                                                <Button Grid.Column="2" Name="ApplyLinuxMicrophonePicker" Click="CommitLinuxMicrophoneDevice"
+                                                        IsEnabled="{Binding IsLinuxMicrophonePickerEnabled}" Content="{local:UiString '应用'}" />
+                                            </Grid>
+                                            <TextBlock Classes="muted" Text="{Binding LinuxMicrophoneFeedback}" TextWrapping="Wrap"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                        </StackPanel>
+                                    </Border>
+                                </Panel>
+                                <Panel IsVisible="{Binding IsChatSection}">
+                                    <Border Classes="setCard" Padding="13,11" Margin="0,0,0,15"
+                                            DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
                                             x:DataType="vm:SettingsViewModel" IsVisible="{Binding HasVoiceVocabularySettings}">
                                         <StackPanel Spacing="7">
                                             <TextBlock Text="{local:UiString '本机语音词典'}" FontWeight="SemiBold" />

@@ -339,6 +339,7 @@ public partial class SettingsWindow : Window
 
     private void UnsubscribeSettings()
     {
+        _settings?.EndLinuxMicrophoneRefresh();
         _fontChoices?.Menu.Hide();
         CancelInterfaceFontCommit();
         if (_settings is null)
@@ -455,6 +456,7 @@ public partial class SettingsWindow : Window
 
     private void ShowSelectedPage(SettingsPage page)
     {
+        if (!page.IsChatSection) _settings?.EndLinuxMicrophoneRefresh();
         if (page.IsProviderSection) _settings?.DevicePairing.EnterGuestPolicy();
         SettingsScroll.Offset = default;
         SettingsSelectionSlide.InvalidateArrange();
@@ -471,6 +473,24 @@ public partial class SettingsWindow : Window
                     border.DataContext is SettingRowViewModel { IsSearchMatch: true });
             match?.BringIntoView();
         }, DispatcherPriority.Loaded);
+    }
+
+    private async void RefreshLinuxMicrophoneDevices(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: SettingsViewModel settings } &&
+            IsVisible && ReferenceEquals(_settings, settings) && settings.SelectedPage?.IsChatSection == true)
+            await settings.RefreshLinuxMicrophonesAsync();
+    }
+
+    private void CommitLinuxMicrophoneDevice(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SettingsViewModel settings } button ||
+            !IsVisible || !ReferenceEquals(_settings, settings) || settings.SelectedPage?.IsChatSection != true)
+            return;
+        var picker = button.FindAncestorOfType<Border>()?.GetVisualDescendants().OfType<ComboBox>()
+            .SingleOrDefault(candidate => candidate.Name == "LinuxMicrophonePicker" && candidate.IsEffectivelyVisible);
+        if (picker?.SelectedItem is LiberCode.Core.Composer.LinuxMicrophoneOption option)
+            settings.ApplyLinuxMicrophone(option);
     }
 
     private void ClearSearch(object? sender, RoutedEventArgs args)

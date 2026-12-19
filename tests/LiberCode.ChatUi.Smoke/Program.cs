@@ -2276,6 +2276,11 @@ if (only == "native-composer-dictation-insertion")
     ChatControlChecks.NativeComposerDictationInsertion();
     return 0;
 }
+if (only == "native-linux-microphone-picker")
+{
+    ChatControlChecks.NativeLinuxMicrophonePicker();
+    return 0;
+}
 if (only == "native-voice-dictionary-punctuation")
 {
     ChatControlChecks.NativeVoiceDictionaryPunctuation();

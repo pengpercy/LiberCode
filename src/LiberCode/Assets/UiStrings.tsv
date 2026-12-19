@@ -2564,3 +2564,13 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 请输入六位十六进制颜色。	Enter a six-digit hex color.
 复制标题为 Markdown	Copy heading as Markdown
 复制所选文字	Copy selected text
+本机麦克风	Local microphone
+麦克风	Microphone
+刷新设备	Refresh devices
+应用	Apply
+系统默认	System default
+麦克风设置已变化，请重新选择。	Microphone settings changed. Select the device again.
+本机麦克风设置已保存。	Local microphone setting saved.
+录音仍使用已保存的偏好。请选择设备，或明确应用系统默认。	Recording still uses the saved preference. Choose a device, or explicitly apply System default.
+无法读取本机麦克风设置。	Could not read the local microphone setting.
+无法保存本机麦克风设置。	Could not save the local microphone setting.
