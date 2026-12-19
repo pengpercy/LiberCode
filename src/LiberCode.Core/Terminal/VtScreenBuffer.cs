@@ -414,6 +414,14 @@ public sealed partial class VtScreenBuffer
             _state = ParseState.Ground;
             return;
         }
+        // CR and LF execute while a CSI is still being parsed, including
+        // an oversized CSI whose payload is being ignored. Neither control
+        // belongs to the parameter buffer, and neither finishes the CSI.
+        if ((_state is ParseState.CsiEntry or ParseState.CsiIgnore) && (ch is '\r' or '\n'))
+        {
+            ProcessGround(ch);
+            return;
+        }
         switch (_state)
         {
             case ParseState.Ground:

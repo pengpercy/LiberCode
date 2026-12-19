@@ -1455,6 +1455,11 @@ if (only == "native-terminal-selection-scroll-drag")
     ChatControlChecks.TerminalSelectionScrollDrag();
     return 0;
 }
+if (only == "native-terminal-csi-line-break")
+{
+    ChatControlChecks.NativeTerminalCsiLineBreak();
+    return 0;
+}
 if (only == "native-terminal-selection-redraw")
 {
     ChatControlChecks.NativeTerminalSelectionRedraw();
