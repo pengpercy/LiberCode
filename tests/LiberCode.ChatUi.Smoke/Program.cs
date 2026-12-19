@@ -2681,6 +2681,11 @@ if (only == "native-inline-recommended-prompt")
     ChatControlChecks.NativeInlineRecommendedPrompt();
     return 0;
 }
+if (only == "native-thread-details-recorded-snapshot")
+{
+    ChatControlChecks.NativeThreadDetailsRecordedSnapshot();
+    return 0;
+}
 if (only == "native-pr-checks-filter")
 {
     ChatControlChecks.NativePrChecksFilter();

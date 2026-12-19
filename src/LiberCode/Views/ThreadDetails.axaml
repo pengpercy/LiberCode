@@ -167,6 +167,46 @@
                 </ItemsControl>
             </StackPanel>
 
+            <StackPanel Margin="16,4" Spacing="3" IsVisible="{Binding CanConfigureRecordedThreadDetails}">
+                <Button x:Name="ThreadDetailsDiagnosticsSettings" Classes="ghost compact"
+                        Content="{local:UiString '详情显示选项'}">
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                            <StackPanel Spacing="4" Width="225">
+                                <Button x:Name="ThreadDetailsToggleShared" Classes="ghost compact"
+                                        Classes.selected="{Binding DefaultRecordedThreadDetailsVisible}"
+                                        Content="{local:UiString '默认显示本机记录'}"
+                                        Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="shared" />
+                                <TextBlock Classes="muted" Text="{local:UiString '用量限制'}" />
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="ThreadDetailsUseSharedUsage" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsUsageIsDefault}"
+                                            Content="{local:UiString '默认'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="usage:default" />
+                                    <Button x:Name="ThreadDetailsShowUsage" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsUsageIsShown}"
+                                            Content="{local:UiString '显示此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="usage:show" />
+                                    <Button x:Name="ThreadDetailsHideUsage" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsUsageIsHidden}"
+                                            Content="{local:UiString '隐藏此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="usage:hide" />
+                                </StackPanel>
+                                <TextBlock Classes="muted" Text="{local:UiString '上下文窗口'}" />
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="ThreadDetailsUseSharedContext" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsContextIsDefault}"
+                                            Content="{local:UiString '默认'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="context:default" />
+                                    <Button x:Name="ThreadDetailsShowContext" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsContextIsShown}"
+                                            Content="{local:UiString '显示此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="context:show" />
+                                    <Button x:Name="ThreadDetailsHideContext" Classes="ghost compact" Classes.selected="{Binding ThreadDetailsContextIsHidden}"
+                                            Content="{local:UiString '隐藏此项'}" Command="{Binding SetRecordedThreadDetailsVisibilityCommand}" CommandParameter="context:hide" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <TextBlock IsVisible="{Binding !!RecordedThreadDetailsError}" Classes="muted"
+                           TextWrapping="Wrap" Text="{Binding RecordedThreadDetailsError}" />
+                <TextBlock x:Name="ThreadDetailsUsageSnapshot" IsVisible="{Binding HasRecordedThreadUsage}"
+                           Classes="muted" TextWrapping="Wrap" Text="{Binding RecordedThreadUsage}" />
+                <TextBlock x:Name="ThreadDetailsContextSnapshot" IsVisible="{Binding HasRecordedThreadContext}"
+                           Classes="muted" TextWrapping="Wrap" Text="{Binding RecordedThreadContext}" />
+            </StackPanel>
+
             <!-- Section 2: Version Control (live Git branch, recent PRs, Commit & Push, Diff stats) -->
             <StackPanel IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
                 <Border Height="1" Margin="0,6" Background="{DynamicResource DetailsDividerBrush}" />

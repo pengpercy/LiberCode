@@ -273,6 +273,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         };
         InitializePicker();
         LoadWorkspace();
+        InitializeRecordedDetailsPreferences();
         ObserveClaudeResumeContext();
         RestoreThreadMailbox();
         Threads.CollectionChanged += OnUsageLimitThreadProjectionChanged;
@@ -423,6 +424,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         NotifyComposerStopPresentation();
         RefreshUsageLimitBanner();
         RefreshComposerProviderStatus();
+        NotifyRecordedDetails();
     }
 
     private void RestoreComposerDraft(string? previous, string? next)

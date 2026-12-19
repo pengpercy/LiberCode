@@ -1708,6 +1708,14 @@ Webhook 地址	Webhook URL
 关闭右侧标签	Close tabs to the right
 关闭其他标签	Close other tabs
 无法记录批量关闭，标签未改动。	The tab close history could not be saved. No tabs were closed.
+详情显示选项	Details display options
+默认显示本机记录	Show local records by default
+显示此项	Show this item
+隐藏此项	Hide this item
+上下文窗口：已记录 {0} 个令牌	Context window: recorded {0} tokens
+最近记录的限额 · 重置时间 {0}	Last recorded limit · reset time {0}
+最近记录的限额 · 重置时间未知	Last recorded limit · reset time unknown
+未能保存会话详情显示设置。	Could not save thread details display options.
 提交并推送	Commit & Push
 创建首次本地提交	Create First Local Commit
 仅提交选中文件	Commit Selected Files
