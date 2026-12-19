@@ -2118,7 +2118,7 @@ b9b13e92fed95803	packages/client-runtime/src/state/threadSnoozed.test.ts	279	gap
 d4318e22f341f6ce	packages/client-runtime/src/state/threadSort.test.ts	31	verified	T3SettledThreadOrderingTests; native-settled-shelf-ordering	本机已结算栏以持久结算时间优先于较新的普通活动，离线生产投影和纯排序测试验证。
 2669a60bcb727974	packages/client-runtime/src/state/threadSort.test.ts	58	partial_verified	T3SettledThreadOrderingTests; native-settled-shelf-ordering	自动结算按已有模型记录的最近用户消息/完成时间，未映射网页 run 启动回退。
 5b66750bba254393	packages/client-runtime/src/state/threadSort.test.ts	80	partial_verified	native-sidebar-updated-id-ties	Native unranked ordinary local Recent projection orders exact valid equal activity instants by descending ordinal ID in their original slots. Real SQLite and mounted sidebar preserve original payloads, unknown legacy order, pins, archive omission and foreground selection; T3 authored timestamp fallback and raw invalid-date tie ordering remain distinct.
-6a9060de38507d35	packages/client-runtime/src/state/threadSort.test.ts	96	gap_confirmed		无同一按真实用户作者身份与用户角色来源独立区分的排序。
+6a9060de38507d35	packages/client-runtime/src/state/threadSort.test.ts	96	verified	ChatUi.Smoke/native-sidebar-human-activity	Mounted Recent exact authored 10:00 and 10:10 inputs, later typed synthetic 10:30 does not reorder; preserves manual/pinned/legacy slots, current selection and durable source.
 c50e43201481ef31	packages/client-runtime/src/state/threadSort.test.ts	118	partial_verified	WorkspaceViewModel.cs	本机过滤组排序保留其他组的槽位，无上游分数键实体。
 dfb161f38a0583ab	packages/client-runtime/src/state/threadSort.test.ts	136	gap_confirmed		无网页分数键扩展。
 a41f68630104c871	packages/client-runtime/src/state/threadSort.test.ts	154	partial_verified	WorkspaceViewModel.cs	本机已有持久活动排序，无上游新开/恢复线程的完整优先方案。

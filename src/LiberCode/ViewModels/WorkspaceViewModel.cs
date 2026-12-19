@@ -1389,7 +1389,11 @@ public sealed partial class MainWindowViewModel
         }
         // Replace only changed rows instead of resetting the navigation on an
         // unrelated title, unread marker, or background update.
-        SyncVisibleRows(RecentThreads, ResolveRecentActivityTies(recent), refreshLabels);
+        // Resolve fallback activity ties first; real authored timestamps take precedence.
+        var activityOrderedRecent = ResolveRecentActivityTies(recent);
+        var authoredOrderedRecent = activityOrderedRecent as List<ThreadRow> ?? activityOrderedRecent.ToList();
+        OrderLocalRecentByAuthoredInput(authoredOrderedRecent);
+        SyncVisibleRows(RecentThreads, authoredOrderedRecent, refreshLabels);
         SyncVisibleRows(RunningThreads, running, refreshLabels);
         ApplyManualSettledOrder(orderedSettled);
         SyncVisibleRows(SettledThreads, orderedSettled, refreshLabels);

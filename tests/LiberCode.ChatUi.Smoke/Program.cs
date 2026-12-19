@@ -79,6 +79,11 @@ if (only == "native-citation-comment-outside-press")
     ChatControlChecks.NativeCitationCommentUnmount(outsidePress: true);
     return 0;
 }
+if (only == "native-sidebar-human-activity")
+{
+    ChatControlChecks.NativeSidebarHumanActivity();
+    return 0;
+}
 if (only == "native-citation-comment-mid-text")
 {
     ChatControlChecks.NativeCitationCommentMidText();
