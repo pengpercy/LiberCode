@@ -78,6 +78,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         }
         else if (change.Property == UseChatProseDirectionProperty)
             ApplyChatPlainTextDirection();
+        else if (change.Property == RenderAuthoredStrikethroughProperty)
+            RenderChatPlainText(ChatPlainText);
     }
 
     internal (int Offset, int Length)[] FindSpans()
@@ -132,6 +134,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
         var selected = SelectedText;
         if (selected.Length == 0) return selected;
         var start = Math.Min(SelectionStart, SelectionEnd);
+        if (_authoredStrike is { } authored)
+            return authored.CopyRawRange(AuthoredDisplayOffset(start), AuthoredDisplayOffset(Math.Max(SelectionStart, SelectionEnd)));
         // The gutter isn't a selected character. Include the displayed item
         // marker only when the user selected from the start of this item.
         var marker = start == 0 ? SelectionListMarker : null;
@@ -369,7 +373,8 @@ public sealed partial class FindTextBlock : SelectableTextBlock
                 System.Diagnostics.Trace.TraceWarning("Unable to copy chat selection.");
             return;
         }
-        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && SelectionListMarker is null)
+        if (SelectionOwner?.HasBlockSelection != true && _inlineLabels is null && _authoredStrike is null &&
+            SelectionListMarker is null)
         {
             if (!CanCopy) return;
             WindowClipboardWrites.For(owner).NotifyStart();

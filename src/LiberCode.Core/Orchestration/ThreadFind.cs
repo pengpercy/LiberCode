@@ -39,8 +39,9 @@ public static class ThreadFind
     {
         foreach (var match in AttachmentHits(turnId, attachments, query, cancellation))
             yield return match;
-        foreach (var match in Blocks([user], isUser: true))
-            yield return match;
+        var authored = AuthoredStrikeProjection.TryCreate(UserMessagePresentation.WithoutTrailingBlankLines(user), cancellation);
+        foreach (var match in Blocks([authored?.Display ?? user], isUser: true))
+            yield return authored is null ? match : match with { Offset = authored.RawOccurrenceOffset(match.Offset) };
         for (var steer = 0; steer < nativeSteerInputs.Count; steer++)
             foreach (var match in Blocks([nativeSteerInputs[steer]], isUser: true, steer: steer))
                 yield return match;

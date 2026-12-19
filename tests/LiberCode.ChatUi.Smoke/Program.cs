@@ -2686,6 +2686,11 @@ if (only == "native-thread-details-recorded-snapshot")
     ChatControlChecks.NativeThreadDetailsRecordedSnapshot();
     return 0;
 }
+if (only == "native-authored-strike-copy")
+{
+    await ChatControlChecks.NativeAuthoredStrikeCopy();
+    return 0;
+}
 if (only == "native-pr-checks-filter")
 {
     ChatControlChecks.NativePrChecksFilter();

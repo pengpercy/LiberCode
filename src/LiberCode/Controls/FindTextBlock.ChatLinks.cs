@@ -48,10 +48,23 @@ public sealed partial class FindTextBlock
             : null;
     }
 
+    public static readonly StyledProperty<bool> RenderAuthoredStrikethroughProperty =
+        AvaloniaProperty.Register<FindTextBlock, bool>(nameof(RenderAuthoredStrikethrough));
+
+    public bool RenderAuthoredStrikethrough
+    {
+        get => GetValue(RenderAuthoredStrikethroughProperty);
+        set => SetValue(RenderAuthoredStrikethroughProperty, value);
+    }
+
+    private AuthoredStrikeProjection? _authoredStrike;
+
     private void RenderChatPlainText(string? source)
     {
         _findSpans = null;
         _inlineLabels = null;
+        _authoredStrike = RenderAuthoredStrikethrough && source is not null ? AuthoredStrikeProjection.TryCreate(source) : null;
+        source = _authoredStrike?.Display ?? source;
         var inlines = new InlineCollection();
         if (!string.IsNullOrEmpty(source))
         {
@@ -82,6 +95,12 @@ public sealed partial class FindTextBlock
                 if (TranscriptMarkdown.TryReadInlineCode(source, i, out _, out var codeEnd)) { i = codeEnd; continue; }
                 if (!ChatWebUrls.TryReadBare(source, i, out var end, out var uri)) { i++; continue; }
 
+                // A display projection must not synthesize a new link target.
+                if (_authoredStrike is { } projected && !projected.IsUnchangedRawLink(i, end, uri))
+                {
+                    i = end;
+                    continue;
+                }
                 // Authored messages and steers have no bound assistant turn.
                 // Keep hosted thread references selectable, never external links.
                 if (source.AsSpan(i).StartsWith(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal))
@@ -91,7 +110,7 @@ public sealed partial class FindTextBlock
                 }
                 if (i > plain)
                 {
-                    inlines.Add(new Run(source[plain..i]));
+                    AddProse(source, plain, i);
                     offset += i - plain;
                 }
                 var label = source[i..end];
@@ -100,7 +119,8 @@ public sealed partial class FindTextBlock
                 plain = i = end;
             }
 
-            if (inlines.Count > 0 && plain < source.Length) inlines.Add(new Run(source[plain..]));
+            if ((inlines.Count > 0 || _authoredStrike is not null) && plain < source.Length)
+                AddProse(source, plain, source.Length);
         }
         if (inlines.Count > 0)
         {
@@ -112,5 +132,35 @@ public sealed partial class FindTextBlock
             Inlines = null;
             SetCurrentValue(TextProperty, source);
         }
+
+        void AddProse(string text, int start, int end)
+        {
+            if (_authoredStrike is { } projection)
+            {
+                foreach (var span in projection.Strikes)
+                {
+                    if (span.End <= start) continue;
+                    if (span.Start >= end) break;
+                    if (span.Start > start) inlines.Add(new Run(text[start..span.Start]));
+                    var styledEnd = Math.Min(span.End, end);
+                    inlines.Add(new Run(text[Math.Max(start, span.Start)..styledEnd])
+                    { TextDecorations = Avalonia.Media.TextDecorations.Strikethrough });
+                    start = styledEnd;
+                }
+            }
+            if (start < end) inlines.Add(new Run(text[start..end]));
+        }
+    }
+
+    private int AuthoredDisplayOffset(int layoutOffset)
+    {
+        var expanded = layoutOffset;
+        if (_inlineLabels is not null)
+            foreach (var (layoutIndex, label) in _inlineLabels)
+            {
+                if (layoutIndex >= layoutOffset) break;
+                expanded += label.Length - 1;
+            }
+        return expanded;
     }
 }
