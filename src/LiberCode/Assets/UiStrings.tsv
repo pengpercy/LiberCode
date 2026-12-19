@@ -2399,6 +2399,7 @@ Mermaid 图表	Mermaid diagram
 显示 Mermaid 源码	Show Mermaid source
 显示渲染后的图表	Show rendered diagram
 此图表语法暂不支持，仅显示源码。	This diagram syntax is not supported. Showing source only.
+此图表包含不支持的标记。可以查看源码。	This diagram uses unsupported markup. You can show its source.
 要在 {0} 中构建什么？	What should we build in {0}?
 要做些什么？	What should we work on?
 或不使用项目开始	or start without a project

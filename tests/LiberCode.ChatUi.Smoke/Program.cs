@@ -170,6 +170,11 @@ if (only == "native-recorded-edit-diff")
     ChatControlChecks.NativeRecordedEditDiff();
     return 0;
 }
+if (only == "native-mermaid-attachment-source-disclosure")
+{
+    ChatControlChecks.NativeMermaidAttachmentPreview(checkSourceDisclosure: true);
+    return 0;
+}
 if (only == "native-mermaid-attachment-preview")
 {
     ChatControlChecks.NativeMermaidAttachmentPreview();
