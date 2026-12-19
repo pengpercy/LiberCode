@@ -102,6 +102,7 @@ public partial class RightPanelTabs : UserControl
             if (_workspace is not null)
                 _workspace.PropertyChanged += WorkspaceChanged;
         };
+        WirePullRequestSavedViews();
         WireRenderedMarkdownFind();
     }
 

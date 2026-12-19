@@ -2532,3 +2532,12 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 原始搜索输出	Raw search output
 初次导入时省略了 {0} 条消息	Initial import omitted {0} messages.
 浏览同目录	Browse folder contents
+已保存的 PR 视图	Saved PR views
+还没有保存的视图。	No views saved yet.
+视图名称	View name
+保存当前视图	Save current view
+无法应用保存的视图，请重新打开此菜单。	Could not apply this saved view. Reopen the menu and try again.
+无法读取保存的视图。	Could not read saved views.
+已达到 16 个保存视图的上限。	You can save up to 16 views.
+无法保存视图，请检查名称或重新打开此菜单。	Could not save this view. Check the name or reopen the menu.
+已保存的视图	Saved views

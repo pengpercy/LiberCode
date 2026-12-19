@@ -1476,8 +1476,13 @@
                             <TextBlock Classes="muted" Text="{local:UiString '仅解析地址，尚未验证或关联此 PR。'}" TextWrapping="Wrap" />
                             <SelectableTextBlock x:Name="PrNumberLookupPreview" Text="{Binding PrNumberLookupPreview}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <CheckBox x:Name="PassingPrChecksFilter" Margin="8,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
-                                  Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
+                        <WrapPanel Margin="8,0">
+                            <CheckBox x:Name="PassingPrChecksFilter" Margin="0,0,6,0" IsChecked="{Binding OnlyPassingOrUnknownChecks, Mode=TwoWay}"
+                                      Content="{local:UiString '仅显示检查通过或状态未知的 PR'}" />
+                            <Button x:Name="PrSavedViewsButton" Classes="ghost" IsVisible="False"
+                                    Content="{local:UiString '已保存的视图'}"
+                                    AutomationProperties.Name="{local:UiString '已保存的 PR 视图'}" />
+                        </WrapPanel>
                         <TextBlock x:Name="PrListNoMatches" Classes="muted" Margin="8,4" TextWrapping="Wrap" IsVisible="{Binding NoMatchingPullRequests}"
                                    Text="{local:UiString '没有符合当前筛选条件的 PR。'}" />
                         <ItemsControl ItemsSource="{Binding VisibleInspectorPullRequests}">

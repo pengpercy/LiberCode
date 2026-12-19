@@ -52,6 +52,7 @@ public sealed partial class MainWindowViewModel
         ++_pullRequestNumberViewEpoch;
         _pullRequestNumberRepository = null;
         ClearPullRequestNumberIntent();
+        OnPropertyChanged(nameof(CanUseInspectorPullRequestSavedViews));
     }
 
     private void ClearPullRequestNumberIntent()
@@ -66,6 +67,7 @@ public sealed partial class MainWindowViewModel
         _pullRequestNumberRepository = before is { } owner && owner == CurrentPullRequestNumberLookupOwner() &&
             verifiedRoute is not null ? (owner, verifiedRoute) : null;
         FindLoadedPrNumberCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanUseInspectorPullRequestSavedViews));
     }
 
     private PullRequestItemViewModel? ResolveLoadedPrNumber()

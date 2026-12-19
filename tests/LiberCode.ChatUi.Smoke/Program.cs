@@ -2566,6 +2566,11 @@ if (only == "native-pr-list-query")
     ChatControlChecks.NativePrListQuery();
     return 0;
 }
+if (only == "native-pr-saved-view")
+{
+    ChatControlChecks.NativePrSavedView();
+    return 0;
+}
 if (only == "native-pr-checks-filter")
 {
     ChatControlChecks.NativePrChecksFilter();
