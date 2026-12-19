@@ -74,6 +74,11 @@ if (only == "native-citation-comment-outside-press")
     ChatControlChecks.NativeCitationCommentUnmount(outsidePress: true);
     return 0;
 }
+if (only == "native-citation-comment-mid-text")
+{
+    ChatControlChecks.NativeCitationCommentMidText();
+    return 0;
+}
 if (only == "native-citation-comment-keyboard-save")
 {
     ChatControlChecks.NativeCitationCommentUnmount(keyboardSave: true);

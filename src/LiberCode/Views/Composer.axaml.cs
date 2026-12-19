@@ -21,8 +21,17 @@ public partial class Composer : UserControl
     private bool _focusEffortOnOpen;
     private Key? _heldComposerActionKey;
 
+    private (MainWindowViewModel Owner, Window Window, long Visit, long Scope, string Text, int Caret)? _citationCaretBookmark;
+
     internal void FocusCitationCommentEditor(MainWindowViewModel owner)
     {
+        var bookmark = _citationCaretBookmark;
+        _citationCaretBookmark = null;
+        if (bookmark is { } insertion && ReferenceEquals(insertion.Owner, owner) &&
+            ReferenceEquals(DataContext, owner) && TopLevel.GetTopLevel(this) == insertion.Window &&
+            owner.ComposerDraftVisit == insertion.Visit && insertion.Scope == _draftUndoScopeRevision &&
+            MessageInput.Text == insertion.Text)
+            owner.CaptureCitationCommentInsertion(insertion.Text, insertion.Caret);
         var visit = _draftUndoScopeRevision;
         Dispatcher.UIThread.Post(() =>
         {
@@ -59,6 +68,11 @@ public partial class Composer : UserControl
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         MessageInput.LostFocus += (_, _) =>
         {
+            _citationCaretBookmark = DataContext is MainWindowViewModel { IsCitationCommentOpen: false } owner &&
+                ReferenceEquals(MessageInput.DataContext, owner) && TopLevel.GetTopLevel(this) is Window window &&
+                MessageInput.Text is { Length: > 0 } text && owner.ComposerText == text &&
+                MessageInput.SelectionStart == MessageInput.SelectionEnd && !ImeOwnsEditorKey(Key.None)
+                ? (owner, window, owner.ComposerDraftVisit, _draftUndoScopeRevision, text, MessageInput.CaretIndex) : null;
             _enterHeld = _suppressEnterRepeat = false;
             _heldComposerActionKey = null;
             (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
@@ -123,9 +137,29 @@ public partial class Composer : UserControl
             }, DispatcherPriority.Loaded));
             return;
         }
-        // Unmodified Enter still saves only through the existing guarded command.
-        var save = owner.SaveCitationCommentCommand;
-        if (save.CanExecute(null)) save.Execute(null);
+        var ownedWindow = TopLevel.GetTopLevel(this) as Window;
+        var ownedVisit = owner.ComposerDraftVisit;
+        var ownedThread = owner.ActiveThread?.ThreadId;
+        var scope = _draftUndoScopeRevision;
+        if (owner.SaveOwnedCitationComment() is not int caret || ownedWindow is null) return;
+        var savedText = owner.ComposerText;
+        // This is the same input event that committed the annotation. Never
+        // reclaim focus later, after the user has had a chance to move it.
+        if (!ReferenceEquals(DataContext, owner) || TopLevel.GetTopLevel(this) != ownedWindow ||
+            !ownedWindow.IsActive || _draftUndoScopeRevision != scope || owner.ComposerDraftVisit != ownedVisit ||
+            owner.ActiveThread?.ThreadId != ownedThread || owner.IsCitationCommentOpen ||
+            owner.IsOverlayOpen || owner.IsSettingsOpen || owner.IsModelPickerOpen || MessageInput.Text != savedText ||
+            !MessageInput.IsEffectivelyVisible || !MessageInput.IsEffectivelyEnabled || ImeOwnsEditorKey(Key.None))
+            return;
+        var currentFocus = ownedWindow.FocusManager?.GetFocusedElement();
+        if (currentFocus is not null && !ReferenceEquals(currentFocus, ownedWindow) &&
+            !ReferenceEquals(currentFocus, CitationCommentInput) && !ReferenceEquals(currentFocus, MessageInput))
+            return;
+        if (!MessageInput.IsFocused && !MessageInput.Focus()) return;
+        MessageInput.SelectionStart = MessageInput.SelectionEnd = caret;
+        MessageInput.CaretIndex = caret;
+        // The save key is still down when focus changes.
+        _enterHeld = _suppressEnterRepeat = true;
     }
 
     private void HandleCitationCommentOutsidePress(object? sender, PointerPressedEventArgs args)

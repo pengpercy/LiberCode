@@ -14,7 +14,7 @@ public sealed partial class MainWindowViewModel
 
     private sealed record CitationCommentDraft(SqliteOrchestrationEngine Store, string ThreadId, string ProjectId,
         long Visit, string TurnId, string Assistant, string? Final, AssistantQuoteLink Citation, string Marker,
-        string Original, TurnReplyReference? Reply, IReadOnlyList<ComposerAttachment> Files, ComposerDraftWriteGuard Guard);
+        string Original, TurnReplyReference? Reply, IReadOnlyList<ComposerAttachment> Files, ComposerDraftWriteGuard Guard, int? InsertionOffset = null);
 
     private CitationCommentDraft? _citationComment;
     [ObservableProperty] private string _citationCommentText = "";
@@ -137,13 +137,27 @@ public sealed partial class MainWindowViewModel
         { return false; }
     }
 
+    internal void CaptureCitationCommentInsertion(string editorText, int caret)
+    {
+        if (_citationComment is not { InsertionOffset: null } pending ||
+            editorText != pending.Original || editorText != ComposerText || caret <= 0 || caret >= editorText.Length ||
+            !char.IsWhiteSpace(editorText[caret]) || char.IsWhiteSpace(editorText[caret - 1]) ||
+            editorText.AsSpan().IndexOfAny("\r\n`[]<>".AsSpan()) >= 0 ||
+            !CanOwnCitationComment(pending.ThreadId, pending.ProjectId, pending.Visit))
+            return;
+        _citationComment = pending with { InsertionOffset = caret };
+    }
+
     [RelayCommand]
-    private void SaveCitationComment()
+    private void SaveCitationComment() => SaveOwnedCitationComment();
+
+    // The caller receives a caret only after the owned draft was updated.
+    internal int? SaveOwnedCitationComment()
     {
         if (_citationComment is not { } pending || CitationCommentText.Trim() is not { Length: > 0 and <= CitationCommentLimit } comment)
-            return;
+            return null;
         if (!CanOwnCitationComment(pending.ThreadId, pending.ProjectId, pending.Visit) ||
-            !ReferenceEquals(PersistentEngine, pending.Store)) { CancelCitationComment(); return; }
+            !ReferenceEquals(PersistentEngine, pending.Store)) { CancelCitationComment(); return null; }
 
         try
         {
@@ -151,21 +165,28 @@ public sealed partial class MainWindowViewModel
             var sourceStillOwns = current is { LocalSideChatParentId: null } && current.ProjectId == pending.ProjectId &&
                 current.Turns.Any(item => item.TurnId == pending.TurnId && (item.AssistantMarkdown ?? "") == pending.Assistant &&
                     item.WorkLog?.FinalMarkdown == pending.Final);
-            var body = (pending.Original.Length == 0 ? "" : pending.Original + "\n\n") + pending.Marker + "\n" + comment;
+            var annotation = pending.Marker + "\n" + comment;
+            var insertionPrefix = pending.InsertionOffset is int at
+                ? pending.Original[..at] + "\n\n" + annotation + "\n\n" : null;
+            var body = insertionPrefix is null
+                ? (pending.Original.Length == 0 ? "" : pending.Original + "\n\n") + annotation
+                : insertionPrefix + pending.Original[pending.InsertionOffset!.Value..];
             if (!sourceStillOwns || ComposerText != pending.Original || ReplyDraft != pending.Reply ||
                 !Attachments.SequenceEqual(pending.Files) || !ComposerSubmissionValidator.ValidateProviderTurn(body, pending.Reply).CanDispatch ||
                 !pending.Store.TryReplaceComposerDraftBody(pending.ThreadId, pending.Guard, body))
             {
                 AttachmentFeedback = UiText.T(CitationCommentConflict);
-                return;
+                return null;
             }
             CancelCitationComment();
             if (AttachmentFeedback == UiText.T(CitationCommentConflict)) AttachmentFeedback = "";
             SetComposerDraftFields(body, pending.Reply, persist: false);
+            return insertionPrefix?.Length;
         }
         catch (Exception error) when (error is DbException or IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             AttachmentFeedback = UiText.T(CitationCommentConflict);
+            return null;
         }
     }
 }
