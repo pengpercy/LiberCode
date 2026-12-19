@@ -66,6 +66,9 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
             var relationships = Xml(RelationshipsPart, Package + "Relationships");
             var links = ReadRelationships(relationships);
             var images = DocxEmbeddedPngs.Read(body, relationships, archive, files, token);
+            var numbering = DocxDecimalNumbering.Read(
+                links.Values.Any(link => link is ("numbering", "word/numbering.xml"))
+                    ? Xml("word/numbering.xml", Word + "numbering") : null, token);
             var styles = new Dictionary<string, XElement>(StringComparer.Ordinal);
             if (Xml("word/styles.xml", Word + "styles") is { } styleRoot)
                 foreach (var style in styleRoot.Elements(Word + "style"))
@@ -129,6 +132,8 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
             void Paragraph(XElement paragraph, Marks inherited, bool captureNotes)
             {
                 var property = paragraph.Element(Word + "pPr");
+                var marker = captureNotes && !paragraph.Elements(Word + "pPr").Skip(1).Any()
+                    ? numbering.TakeMarker(property) : null;
                 var paragraphMarks = inherited.Overlay(ResolveStyle(Value(property?.Element(Word + "pStyle")), "paragraph", 0))
                     .Overlay(ReadMarks(property?.Element(Word + "rPr")));
                 foreach (var run in paragraph.Elements(Word + "r").Concat(
@@ -150,6 +155,11 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                     var text = string.Concat(run.Elements().Select(element => element.Name == Word + "t" ? element.Value :
                         element.Name == Word + "tab" ? "\t" : element.Name == Word + "br" ? "\n" : ""));
                     if (text.Length == 0) continue;
+                    if (marker is not null)
+                    {
+                        text = marker + text;
+                        marker = null;
+                    }
                     if (text.Length > MaximumTextCharacters - totalCharacters || lines.Count == MaximumLines) throw Invalid();
                     totalCharacters += text.Length;
                     lines.Add(new(text, marks.Bold ?? false, marks.HalfPoints, marks.Color));
@@ -242,7 +252,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                 (string?)relationship.Attribute("Target") is not { Length: > 0 and <= 64 } target) continue;
             var role = type[RelationshipType.Length..];
             var part = role is "header" or "footer" ? SectionPart(target, role) :
-                (role is "footnotes" or "endnotes" or "comments") && target == role + ".xml" ? "word/" + target : null;
+                (role is "footnotes" or "endnotes" or "comments" or "numbering") && target == role + ".xml" ? "word/" + target : null;
             if (part is not null && !known.TryAdd(id, (role, part))) throw Invalid();
             if (known.Count > 64) throw Invalid();
         }

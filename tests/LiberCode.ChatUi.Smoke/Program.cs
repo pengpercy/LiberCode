@@ -3269,6 +3269,11 @@ if (only == "native-docx-long-paragraph-boundary")
     ChatControlChecks.NativeDocxLongParagraphBoundary();
     return 0;
 }
+if (only == "native-docx-decimal-lists")
+{
+    ChatControlChecks.NativeDocxDecimalLists();
+    return 0;
+}
 if (only == "native-docx-literal-header-part")
 {
     ChatControlChecks.NativeDocxLiteralHeaderPart();
