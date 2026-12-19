@@ -52,6 +52,8 @@ public partial class Composer : UserControl
         ObserveVoiceHold();
         ConfigureCodeFenceMenu();
         ConfigureQueueEditor();
+        DataContextChanged += (_, _) => DismissInlinePrompt();
+        DetachedFromVisualTree += (_, _) => DismissInlinePrompt();
         MessageInput.PropertyChanged += OnEditorPropertyChanged;
         MessageInput.AddHandler(KeyDownEvent, HandleInputKey, RoutingStrategies.Tunnel);
         CitationCommentInput.AddHandler(KeyDownEvent, HandleCitationCommentKey, RoutingStrategies.Tunnel);
@@ -75,6 +77,7 @@ public partial class Composer : UserControl
                 ? (owner, window, owner.ComposerDraftVisit, _draftUndoScopeRevision, text, MessageInput.CaretIndex) : null;
             _enterHeld = _suppressEnterRepeat = false;
             _heldComposerActionKey = null;
+            DismissInlinePrompt();
             (DataContext as MainWindowViewModel)?.DismissComposerSuggestions();
         };
         MessageInput.PastingFromClipboard += PasteIntoComposer;
@@ -275,7 +278,11 @@ public partial class Composer : UserControl
 
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
-        if (args.Property == TextBox.TextProperty) _capturedContext = null;
+        if (args.Property == TextBox.TextProperty)
+        {
+            _capturedContext = null;
+            if (MessageInput.Text is { Length: > 0 }) DismissInlinePrompt();
+        }
         if (args.Property != TextBox.CaretIndexProperty && args.Property != TextBox.TextProperty) return;
         if (_editorSyncPosted) return;
         // The text binding and the native editor set their caret on separate notifications.
@@ -300,6 +307,7 @@ public partial class Composer : UserControl
         // Avalonia's native IME forwards processed keys to the platform only
         // if the routed event is unhandled. Leave every composition key alone.
         if (imeOwnsKey) return;
+        if (TryHandleInlinePromptKey(sender, args)) return;
         if (!args.Handled && ReferenceEquals(sender, MessageInput) && OwnsUsageOpenShortcut(args))
         {
             args.Handled = true;

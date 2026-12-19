@@ -550,12 +550,20 @@
                     <TextBlock x:Name="AttachmentFeedbackLabel" Text="{Binding AttachmentFeedback}"
                                IsVisible="{Binding HasAttachmentFeedback}" TextWrapping="Wrap"
                                FontSize="12" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
-                    <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
-                             TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="14"
-                             Foreground="{DynamicResource ComposerTextBrush}" Padding="8,5,8,0"
-                             VerticalContentAlignment="Top"
-                             PlaceholderText="{local:UiString '想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令'}"
-                             AutomationProperties.Name="{local:UiString '输入消息'}" />
+                    <Grid>
+                        <TextBox x:Name="MessageInput" Classes="flat" MinHeight="55" MaxHeight="140" AcceptsReturn="True"
+                                 TextWrapping="Wrap" Text="{Binding ComposerText}" FontSize="14"
+                                 Foreground="{DynamicResource ComposerTextBrush}" Padding="8,5,8,0"
+                                 VerticalContentAlignment="Top"
+                                 PlaceholderText="{local:UiString '想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令'}"
+                                 AutomationProperties.Name="{local:UiString '输入消息'}" />
+                        <TextBlock x:Name="InlineRecommendedPrompt" Classes="muted" IsVisible="False"
+                                   Margin="9,5,8,0" VerticalAlignment="Top" IsHitTestVisible="False" FontSize="14"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.HelpText="{local:UiString '按 Tab 或右方向键填入，按 Esc 取消。'}" />
+                        <TextBlock Classes="muted" Text="Tab / →" IsVisible="{Binding #InlineRecommendedPrompt.IsVisible}"
+                                   IsHitTestVisible="False" Margin="9,25,8,0" VerticalAlignment="Top" FontSize="11" />
+                    </Grid>
                     <Grid x:Name="ComposerToolbar" MinHeight="32" ColumnDefinitions="Auto,Auto,*,Auto">
                         <Button Classes="ghost tool" Width="32" Height="30" VerticalAlignment="Center" Click="AttachFile"
                                 IsEnabled="{Binding !IsAttachmentImporting}" ToolTip.Tip="{local:UiString '添加附件'}" AutomationProperties.Name="{local:UiString '添加附件'}">

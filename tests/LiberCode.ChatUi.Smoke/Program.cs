@@ -2671,6 +2671,11 @@ if (only == "native-pr-saved-view")
     ChatControlChecks.NativePrSavedView();
     return 0;
 }
+if (only == "native-inline-recommended-prompt")
+{
+    ChatControlChecks.NativeInlineRecommendedPrompt();
+    return 0;
+}
 if (only == "native-pr-checks-filter")
 {
     ChatControlChecks.NativePrChecksFilter();

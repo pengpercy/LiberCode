@@ -1280,6 +1280,9 @@ SSH 的本地进程使用重定向输入和输出。此面板不提供本地 PTY
 无法保存会话目标，请重试。	Could not save the conversation goal. Try again.
 无法读取会话目标	Could not load the conversation goal
 推荐提示词	Suggested prompts
+显示行内建议	Show inline suggestion
+运行检查	Run the checks
+按 Tab 或右方向键填入，按 Esc 取消。	Press Tab or Right to fill, or Esc to dismiss.
 对照会话目标	Review the conversation goal
 请对照下面的会话目标，说明当前进展、尚未完成的事项和建议的下一步。先不要执行。	Compare the current progress with the conversation goal below. Outline what is unfinished and suggest the next step. Do not execute it yet.
 目标或草稿已更改，未插入提示词。	The goal or draft changed. The prompt was not inserted.
