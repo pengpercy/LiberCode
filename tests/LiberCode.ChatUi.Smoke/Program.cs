@@ -2039,6 +2039,11 @@ if (only == "native-usage-shortcut-settings")
     ChatControlChecks.NativeUsageShortcutSettings();
     return 0;
 }
+if (only == "native-editor-theme-canvas-fallback")
+{
+    ChatControlChecks.NativeEditorThemeCanvasFallback();
+    return 0;
+}
 if (only is "native-editor-theme-import-paste" or "native-editor-theme-import-file")
 {
     ChatControlChecks.NativeEditorThemeImport(only == "native-editor-theme-import-file");

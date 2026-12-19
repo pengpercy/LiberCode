@@ -1800,7 +1800,7 @@ dd112cba2e9a34be	apps/web/src/threadSelectionStore.test.ts	20	verified	T3NativeS
 f5a0d51ba86b0c65	apps/web/src/vscodeThemeImport.test.ts	73	gap_confirmed		无 T3 原生主题 schema。
 9b62801c666bcce0	apps/web/src/vscodeThemeImport.test.ts	88	gap_confirmed		无 VS Code 角色映射。
 9dbbe82b24f84ebe	apps/web/src/vscodeThemeImport.test.ts	99	gap_confirmed		无导入缺失角色的可读配色派生。
-a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	gap_confirmed		无从导入配色推断主题类型。
+a0526d8e398cc5ef	apps/web/src/vscodeThemeImport.test.ts	112	partial_verified	ChatUi.Smoke/native-editor-theme-canvas-fallback; ChatUi.Smoke/native-editor-theme-import-file; ChatUi.Smoke/native-editor-theme-import-paste	Native owned theme import accepts both exact frozen untyped and hc-light inputs, derives light editor canvas from the exact accepted background, validates optional foreground but does not apply it as a global palette, and rejects unknown or unsafe metadata. Broader web theme derivation is not claimed.
 4ac6d25e6894dae4	apps/web/src/vscodeThemeImport.test.ts	126	gap_confirmed		无 TextMate 主题语法优先级。
 8a9c6dfdc08c2e04	apps/web/src/vscodeThemeImport.test.ts	156	gap_confirmed		无按导入主题家族配对深浅两色。
 924bf7d436b40e56	apps/web/src/vscodeThemeImport.test.ts	185	gap_confirmed		无导入命名碰撞和 CSS 保留。
