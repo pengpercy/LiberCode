@@ -12,17 +12,40 @@ public static class CommandActivityProgram
     private static string? Extract(ReadOnlySpan<char> text, int depth)
     {
         if (depth > 3) return null;
+        string? wrapper = null, wrapperName = null;
+        var skippingRedirect = false;
         for (var i = 0; i < 12; i++)
         {
-            text = text.TrimStart();
+            var trimmed = text.TrimStart();
+            if ((skippingRedirect || wrapper is not null) && CrossesLine(text, trimmed))
+                return null;
+            text = trimmed;
             if (text.StartsWith("#", StringComparison.Ordinal))
             {
+                if (skippingRedirect || wrapper is not null) return null;
                 var newline = text.IndexOfAny('\r', '\n');
                 if (newline < 0) return null;
                 text = text[(newline + 1)..];
                 continue;
             }
+            switch (TakeRedirect(ref text))
+            {
+                case Redirect.Invalid: return null;
+                case Redirect.Consumed:
+                    skippingRedirect = true;
+                    continue;
+            }
             if (TakeWord(ref text) is not { } word) return null;
+            var wasCommand = wrapper == "command";
+            if (wrapper is not null && word.StartsWith('-'))
+            {
+                if (wrapper == "command" && word is ("-v" or "-V")) return null;
+                if (wrapper == "command" && word == "-p") continue;
+                if (word != "--") return wrapperName;
+                wrapper = null;
+                continue;
+            }
+            wrapper = null;
             if (word.Contains('=')) continue; // POSIX environment assignment before the program.
             if (word == ".") word = "source"; // POSIX dot command; only the display heuristic treats these alike.
             var slash = word.LastIndexOfAny(['/', '\\']);
@@ -42,16 +65,13 @@ public static class CommandActivityProgram
                 text = text[2..];
                 continue;
             }
-            if (stem is "env" or "command" or "exec" or "nohup")
+            var following = text.TrimStart();
+            if (stem is ("env" or "command" or "exec" or "nohup") ||
+                (word == "sudo" && wasCommand || word == "builtin") &&
+                !CrossesLine(text, following) && TakeRedirect(ref following) != Redirect.None)
             {
-                // POSIX command -v/-V only describes a lookup; it is not
-                // an execution of the queried command or a named tool run.
-                var probe = text;
-                if (stem == "command" && (TakeWord(ref probe) is "-v" or "-V")) return null;
-                // With unrecognized wrapper flags, don't display an argument as a program.
-                text = text.TrimStart();
-                if (text.StartsWith("-- ", StringComparison.Ordinal)) text = text[3..];
-                else if (text.StartsWith("-", StringComparison.Ordinal)) return name;
+                wrapper = stem;
+                wrapperName = name;
                 continue;
             }
             if (stem is "sh" or "bash" or "zsh" or "dash" or "ksh" or "fish")
@@ -70,10 +90,33 @@ public static class CommandActivityProgram
         return null;
     }
 
-    private static string? TakeWord(ref ReadOnlySpan<char> text)
+    private static bool CrossesLine(ReadOnlySpan<char> text, ReadOnlySpan<char> trimmed) =>
+        text[..(text.Length - trimmed.Length)].ContainsAny('\r', '\n');
+
+    private enum Redirect { None, Consumed, Invalid }
+
+    // Only skip a single literal target. Unsupported or multiline grammar stays generic.
+    private static Redirect TakeRedirect(ref ReadOnlySpan<char> text)
     {
-        text = text.TrimStart();
-        if (text.IsEmpty || text[0] is '#' or '&' or '|' or ';' or '<' or '>' or '(' or ')' or '$') return null;
+        var start = 0;
+        while (start < text.Length && char.IsAsciiDigit(text[start])) start++;
+        if (start == text.Length || text[start] is not ('<' or '>')) return Redirect.None;
+        var end = start + 1;
+        while (end < text.Length && text[end] == text[start]) end++;
+        if (text[start] == '>' ? end - start > 2 : end - start is not (1 or 3))
+            return Redirect.Invalid;
+        while (end < text.Length && text[end] is ' ' or '\t') end++;
+        var rest = text[end..];
+        if (TakeWord(ref rest, redirectTarget: true) is null) return Redirect.Invalid;
+        text = rest;
+        return Redirect.Consumed;
+    }
+
+    private static string? TakeWord(ref ReadOnlySpan<char> text, bool redirectTarget = false)
+    {
+        if (!redirectTarget) text = text.TrimStart();
+        if (text.IsEmpty
+            || (redirectTarget && char.IsWhiteSpace(text[0])) || text[0] is '#' or '&' or '|' or ';' or '<' or '>' or '(' or ')' or '$') return null;
         var word = new System.Text.StringBuilder();
         char quote = '\0';
         var i = 0;
@@ -82,17 +125,20 @@ public static class CommandActivityProgram
             var current = text[i];
             if (quote == '\0' && (char.IsWhiteSpace(current) || current is '&' or '|' or ';' or '<' or '>'))
                 break;
+            if (redirectTarget && (current is '\r' or '\n' || quote != '\'' &&
+                (current is '$' or '`' || quote == '\0' && (current is '(' or ')' or '~' or '*' or '?' or '[' or '{' or '}'))))
+                return null;
             if (current is '\'' or '"')
             {
                 if (quote == '\0') { quote = current; continue; }
                 if (quote == current) { quote = '\0'; continue; }
             }
             if (current == '\\' && quote != '\'' && i + 1 < text.Length &&
-                (char.IsWhiteSpace(text[i + 1]) || text[i + 1] is '"' or '\''))
+                ((char.IsWhiteSpace(text[i + 1]) && (!redirectTarget || text[i + 1] is ' ' or '\t')) || text[i + 1] is '"' or '\''))
                 current = text[++i];
             word.Append(current);
         }
-        if (quote != '\0' || word.Length == 0) return null;
+        if (quote != '\0' || (word.Length == 0 && !redirectTarget)) return null;
         text = text[i..];
         return word.ToString();
     }

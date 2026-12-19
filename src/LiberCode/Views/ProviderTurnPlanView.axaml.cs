@@ -63,6 +63,7 @@ public partial class ProviderTurnPlanView : UserControl
         DefaultProposalTitle.IsVisible = display.Title is null;
         _displayBody = display.Body;
         _disclosure = PlanProposalDisclosure.Analyze(_displayBody);
+        PlanPreviewFenceCloser.Text = _disclosure.ClosingFenceForPrefix(_displayBody);
         _findRevealed = false;
         _manuallyExpanded = _plan is not null &&
             this.FindAncestorOfType<MessagesTimeline>()?.IsManualPlanDisclosureExpanded(this) == true;
@@ -77,6 +78,7 @@ public partial class ProviderTurnPlanView : UserControl
         var folded = IsCollapsed;
         SearchPlanProposal.Text = folded ? _displayBody[.._disclosure.PreviewLength] : _displayBody;
         PlanPreviewOmission.IsVisible = folded && _disclosure.PreviewLength < _displayBody.Length;
+        PlanPreviewFenceCloser.IsVisible = PlanPreviewOmission.IsVisible && PlanPreviewFenceCloser.Text is { Length: > 0 };
         PlanDisclosureButton.IsVisible = _disclosure.CanCollapse;
         PlanDisclosureButton.Content = UiText.T(folded ? "展开计划" : "收起计划");
     }

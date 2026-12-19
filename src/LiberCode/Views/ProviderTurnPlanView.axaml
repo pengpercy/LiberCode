@@ -45,6 +45,8 @@
                      or submit the proposal as instructions. -->
                 <local:FindTextBlock x:Name="SearchPlanProposal" FontSize="12" TextWrapping="Wrap"
                      FindQuery="{Binding $parent[views:MessagesTimeline].((vm:MainWindowViewModel)DataContext).ThreadFindHighlightQuery}"/>
+                <TextBlock x:Name="PlanPreviewFenceCloser" Classes="muted mono" FontSize="12"
+                           IsHitTestVisible="False" IsVisible="False" />
                 <TextBlock x:Name="PlanPreviewOmission" Classes="muted" Text="…" IsVisible="False" />
                 <Button x:Name="PlanDisclosureButton" Classes="ghost" HorizontalAlignment="Left"
                         Click="ToggleProposalDisclosure" IsVisible="False" />

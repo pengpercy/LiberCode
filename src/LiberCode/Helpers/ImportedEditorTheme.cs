@@ -36,12 +36,15 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
             {
                 CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 10
             });
-            if (!Fields(document.RootElement, 3, out var root) ||
-                root.Keys.Any(k => k is not ("name" or "colors" or "tokenColors")) ||
+            if (!Fields(document.RootElement, 4, out var root) ||
+                root.Keys.Any(k => k is not ("name" or "colors" or "tokenColors" or "type")) ||
+                (root.TryGetValue("type", out var type) && !IsLiteralType(type)) ||
                 !root.TryGetValue("name", out var n) || n.ValueKind != JsonValueKind.String ||
                 !TryNormalizeName(n.GetString(), out var name) ||
-                !root.TryGetValue("colors", out var c) || !Fields(c, 1, out var colors) ||
+                !root.TryGetValue("colors", out var c) || !Fields(c, 2, out var colors) ||
+                colors.Keys.Any(k => k is not ("editor.background" or "editor.foreground")) ||
                 !colors.TryGetValue("editor.background", out var background) || !Rgb(background, out var rgb) ||
+                (colors.TryGetValue("editor.foreground", out var foreground) && !Rgb(foreground, out _)) ||
                 (root.TryGetValue("tokenColors", out var tokens) && !CanIgnoreTokens(tokens)))
                 return false;
             theme = new(name, rgb);
@@ -70,6 +73,12 @@ public sealed record ImportedEditorTheme(string Name, uint CanvasRgb)
         name = result;
         return true;
     }
+
+    // Appearance and foreground contrast still come from the accepted
+    // canvas background. Theme metadata never changes the rest of the app.
+    private static bool IsLiteralType(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 and <= 24 } type &&
+        type.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-');
 
     private static bool Fields(JsonElement element, int limit, out Dictionary<string, JsonElement> fields)
     {

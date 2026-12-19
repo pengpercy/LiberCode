@@ -32,4 +32,24 @@ public sealed class ShellCommandDisplayTests
         })
             Assert.Equal(raw, ShellCommandDisplay.ForWorkLog(raw));
     }
+
+    [Theory]
+    [InlineData("\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -Command \"Get-Date -Format 'yyyy-MM-dd HH:mm:ss'\"", "Get-Date -Format 'yyyy-MM-dd HH:mm:ss'")]
+    [InlineData("cmd.exe /c \"npm test\"", "npm test")]
+    [InlineData("pwsh -NoProfile -Command -", "pwsh -NoProfile -Command -")]
+    public void ShowsTheExactFrozenWindowsWrapperBody(string input, string expected) =>
+        Assert.Equal(expected, ShellCommandDisplay.ForWorkLog(input));
+
+    [Theory]
+    [InlineData("cmd.exe /c \"npm %TOKEN%\"")]
+    [InlineData("pwsh.exe -Command \"echo $env:USER\"")]
+    [InlineData("cmd.exe /c \"npm test\" extra")]
+    [InlineData("pwsh.exe -Command \"'unfinished\"")]
+    [InlineData("pwsh.exe -Command \"Get-Date")]
+    [InlineData("pwsh.exe -Command \"-\"")]
+    [InlineData("cmd.exe /c \"npm\u202Etest\"")]
+    [InlineData("\"\\\\host\\share\\cmd.exe\" /c \"npm test\"")]
+    [InlineData(" cmd.exe /c \"npm test\"")]
+    public void DoesNotExtractDynamicOrMalformedWindowsBodies(string input) =>
+        Assert.Equal(input, ShellCommandDisplay.ForWorkLog(input));
 }

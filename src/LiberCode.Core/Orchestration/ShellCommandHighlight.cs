@@ -16,7 +16,79 @@ public static class ShellCommandHighlight
         "function", "select", "foreach", "switch", "break", "continue", "return", "exit", "try", "catch", "finally",
     };
 
-    public static IReadOnlyList<ShellCommandToken> Tokenize(string? source) => Tokenize(source, escapeControls: true);
+    public static IReadOnlyList<ShellCommandToken> Tokenize(string? source)
+    {
+        if (string.IsNullOrEmpty(source)) return [];
+        var text = WithVisibleControls(source);
+        return TryPythonHereDocument(text) ?? Tokenize(text, escapeControls: false);
+    }
+
+    // Color a single, closed interpreter body as inert text. Markdown's internal
+    // shell lexer does not use this path, and no words are decoded or evaluated.
+    private static IReadOnlyList<ShellCommandToken>? TryPythonHereDocument(string text)
+    {
+        if (text.Length > 8192) return null;
+        var newline = text.IndexOf('\n');
+        if (newline < 0) return null;
+        var header = text.AsSpan(0, newline);
+        if (!header.IsEmpty && header[^1] == '\r') header = header[..^1];
+        header = header.TrimEnd(" \t");
+        const string python3 = "python3 - <<'";
+        const string python = "python - <<'";
+        var prefixLength = header.StartsWith(python3, StringComparison.Ordinal) ? python3.Length
+            : header.StartsWith(python, StringComparison.Ordinal) ? python.Length : 0;
+        if (prefixLength == 0 || header.Length <= prefixLength + 1 || header[^1] != '\'') return null;
+        var delimiter = header[prefixLength..^1];
+        if (delimiter.Length > 32 || !char.IsAsciiLetter(delimiter[0]) && delimiter[0] != '_') return null;
+        foreach (var ch in delimiter)
+            if (!char.IsAsciiLetterOrDigit(ch) && ch != '_') return null;
+
+        var bodyStart = newline + 1;
+        for (var lineStart = bodyStart; lineStart < text.Length;)
+        {
+            var remainder = text.AsSpan(lineStart);
+            var next = remainder.IndexOf('\n');
+            var line = next < 0 ? remainder : remainder[..next];
+            if (next >= 0 && !line.IsEmpty && line[^1] == '\r') line = line[..^1];
+            if (line.SequenceEqual(delimiter))
+            {
+                if (lineStart == bodyStart || next >= 0 && next != remainder.Length - 1) return null;
+                return JoinPythonHereDocument(text, bodyStart, lineStart);
+            }
+            if (next < 0) break;
+            lineStart += next + 1;
+        }
+        return null;
+    }
+
+    private static IReadOnlyList<ShellCommandToken>? JoinPythonHereDocument(string text, int start, int end)
+    {
+        var body = text[start..end];
+        var tokens = Tokenize(text[..start], escapeControls: false).ToList();
+        var offset = 0;
+        foreach (var span in MarkdownCodeHighlight.Tokenize("python", body))
+        {
+            if (span.Start < offset || span.Length <= 0 || span.Start > body.Length - span.Length) return null;
+            if (span.Start > offset) tokens.Add(new(body[offset..span.Start], ShellCommandTokenKind.Plain));
+            offset = span.Start + span.Length;
+            var kind = span.Tone switch
+            {
+                MarkdownCodeTone.Keyword => ShellCommandTokenKind.Keyword,
+                MarkdownCodeTone.Comment => ShellCommandTokenKind.Comment,
+                MarkdownCodeTone.String => ShellCommandTokenKind.String,
+                MarkdownCodeTone.Number => ShellCommandTokenKind.Number,
+                MarkdownCodeTone.Operator => ShellCommandTokenKind.Operator,
+                MarkdownCodeTone.Type => ShellCommandTokenKind.Option,
+                MarkdownCodeTone.Name => ShellCommandTokenKind.Command,
+                _ => ShellCommandTokenKind.Plain,
+            };
+            tokens.Add(new(body[span.Start..offset], kind));
+            if (tokens.Count > MaximumTokens) return null;
+        }
+        if (offset < body.Length) tokens.Add(new(body[offset..], ShellCommandTokenKind.Plain));
+        tokens.AddRange(Tokenize(text[end..], escapeControls: false));
+        return tokens.Count <= MaximumTokens ? tokens.AsReadOnly() : null;
+    }
 
     internal static IReadOnlyList<ShellCommandToken> Tokenize(string? source, bool escapeControls)
     {

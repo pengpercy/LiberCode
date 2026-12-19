@@ -192,9 +192,13 @@
                                         ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
                                         PointerPressed="HandleInspectorTabPointerPressed">
                                     <Border.ContextMenu>
-                                        <ContextMenu>
+                                        <ContextMenu Opened="InspectorBulkMenuOpened" Closed="InspectorBulkMenuClosed">
                                             <MenuItem Header="{local:UiString '关闭标签'}"
                                                       Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseInspectorTabCommand}" CommandParameter="{Binding}" />
+                                            <MenuItem x:Name="CloseInspectorTabsToRight" Header="{local:UiString '关闭右侧标签'}"
+                                                      IsEnabled="False" Click="CloseInspectorTabsToRightClick" />
+                                            <MenuItem x:Name="CloseOtherInspectorTabs" Header="{local:UiString '关闭其他标签'}"
+                                                      IsEnabled="False" Click="CloseOtherInspectorTabsClick" />
                                         </ContextMenu>
                                     </Border.ContextMenu>
                                     <Grid ColumnDefinitions="Auto,Auto" VerticalAlignment="Center" Margin="6,0,8,0" ColumnSpacing="5">

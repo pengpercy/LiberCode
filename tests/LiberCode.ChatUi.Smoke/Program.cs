@@ -19,6 +19,11 @@ Application.Current!.RequestedThemeVariant = args.Contains("--dark", StringCompa
     ? ThemeVariant.Dark : ThemeVariant.Light;
 var onlyIndex = Array.IndexOf(args, "--only");
 var only = onlyIndex < 0 ? null : args.ElementAtOrDefault(onlyIndex + 1);
+if (only == "native-literal-file-citation")
+{
+    ChatControlChecks.NativeLiteralFileCitation();
+    return 0;
+}
 if (only == "native-raw-citation-drag-triple-click")
 {
     ChatControlChecks.NativeRawCitationDragTripleClick();
@@ -263,6 +268,11 @@ if (only == "native-gitlab-project-merge-strategies")
 if (only == "native-sidebar-missing-worktree")
 {
     ChatControlChecks.NativeSidebarMissingWorktree();
+    return 0;
+}
+if (only == "native-collapsed-plan-fence")
+{
+    ChatControlChecks.NativeCollapsedPlanFence();
     return 0;
 }
 if (only == "native-sidebar-plan-ready")
@@ -1919,6 +1929,11 @@ if (only == "native-closed-panel-shortcut-queue")
     ChatControlChecks.NativeClosedPanelShortcutQueue();
     return 0;
 }
+if (only == "native-inspector-bulk-close-history")
+{
+    ChatControlChecks.NativeInspectorBulkCloseHistory();
+    return 0;
+}
 if (only == "native-inspector-explicit-reopen")
 {
     ChatControlChecks.T3NativeInspectorExplicitReopen();
@@ -2027,6 +2042,11 @@ if (only == "native-sidebar-navigation-preferences")
 if (only == "native-usage-shortcut-settings")
 {
     ChatControlChecks.NativeUsageShortcutSettings();
+    return 0;
+}
+if (only == "native-editor-theme-canvas-fallback")
+{
+    ChatControlChecks.NativeEditorThemeCanvasFallback();
     return 0;
 }
 if (only is "native-editor-theme-import-paste" or "native-editor-theme-import-file")
