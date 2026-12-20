@@ -445,6 +445,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             else _replyDrafts.Remove(previous);
         }
         RestoreComposerDraftFields(next);
+        if (next is not null && next == ProjectDraftId) BindCenteredDraftWorkspace(restore: true);
+        else _centeredDraftWorkspaceOwner = null;
     }
 
     private void AddTurnModel(ChatTurnRecord record) => AppendActiveTimelineModel(GetTurnModel(record));
@@ -476,12 +478,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         return model;
     }
 
-    private IReadOnlyList<AgentRunRow> HistoricalTurnAgents(string threadId, ChatTurnRecord record)
+    private IReadOnlyList<HistoricalAgentCard> HistoricalTurnAgents(string threadId, ChatTurnRecord record)
     {
         var owner = record.Execution?.ApplicationRunId ?? (IsImportedPreview ? record.TurnId : null);
         return owner is null ? [] : _delegations.ListByParent(threadId)
             .Where(task => string.Equals(task.ParentRunId, owner, StringComparison.Ordinal))
-            .Select(task => new AgentRunRow(task, null)).ToArray();
+            .Select(task => new HistoricalAgentCard(new AgentRunRow(task, null))).ToArray();
     }
 
     private static IReadOnlyList<ProviderInstanceInfo> LoadConfiguredProviders(

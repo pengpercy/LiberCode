@@ -398,7 +398,11 @@ public sealed partial class MainWindowViewModel
 
     private void RememberProjectComposerRevision(string projectId, string? revision)
     {
-        if (revision is null) _projectComposerDraftRevisions.Remove(projectId);
+        if (revision is null)
+        {
+            _projectComposerDraftRevisions.Remove(projectId);
+            ForgetCenteredDraftWorkspace(projectId);
+        }
         else _projectComposerDraftRevisions[projectId] = revision;
     }
 

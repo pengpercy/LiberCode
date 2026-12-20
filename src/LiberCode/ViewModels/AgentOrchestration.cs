@@ -23,6 +23,26 @@ public sealed record AgentRunRow(DelegatedTaskRecord Task, PendingPreviewAction?
     public bool IsActive => Task.IsActive;
 }
 
+public sealed class HistoricalAgentCard(AgentRunRow row) : ObservableObject
+{
+    public AgentRunRow Row { get; private set; } = row;
+    public string Title => Row.Task.Title;
+    public string Status => Row.Status;
+
+    internal void Complete(DelegatedTaskRecord task)
+    {
+        var previous = Row.Task;
+        if (!previous.IsActive || previous.IsNative || task.IsNative || task.State != DelegatedTaskState.Completed ||
+            previous.TaskId != task.TaskId || previous.ParentThreadId != task.ParentThreadId ||
+            previous.ParentRunId != task.ParentRunId || previous.ChildThreadId != task.ChildThreadId)
+            return;
+
+        Row = Row with { Task = task };
+        if (previous.Title != task.Title) OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Status));
+    }
+}
+
 public sealed partial class MainWindowViewModel
 {
     private const int AgentInitialCount = 6;
@@ -210,9 +230,13 @@ public sealed partial class MainWindowViewModel
         Dispatcher.UIThread.Post(() =>
         {
             if (_hostLifetime.IsCancellationRequested) return;
-            var task = _delegations.GetTask(changed.TaskId) ?? changed;
+            var current = _delegations.GetTask(changed.TaskId);
+            var task = current ?? changed;
             if (task.ChildThreadId is { } childId && _engine.GetThread(childId) is { } child)
             {
+                if (current is not null && current.ParentThreadId == changed.ParentThreadId &&
+                    current.ParentRunId == changed.ParentRunId && current.ChildThreadId == changed.ChildThreadId)
+                    CompleteHistoricalAgentCard(current, child);
                 var projected = Threads.FirstOrDefault(item => item.ThreadId == childId);
                 if (projected is null) Threads.Insert(0, child);
                 if (ChildConversationState.CanProjectTerminal(task, childId, projected?.LastActivityAt ?? child.LastActivityAt,
@@ -234,6 +258,27 @@ public sealed partial class MainWindowViewModel
             if (!task.IsActive && !task.IsNative && !_liveRuns.ContainsKey(task.ParentThreadId))
                 ContinueAfterAgentUpdate(task.ParentThreadId);
         });
+    }
+
+    private void CompleteHistoricalAgentCard(DelegatedTaskRecord task, ThreadRecord child)
+    {
+        if (IsImportedPreview || task is not { IsNative: false, State: DelegatedTaskState.Completed,
+                ParentRunId: { Length: > 0 } run, ChildThreadId: { Length: > 0 } childId } ||
+            child.ThreadId != childId || childId == task.ParentThreadId || child.ImportedConversation is not null ||
+            Threads.FirstOrDefault(thread => thread.ThreadId == task.ParentThreadId) is not { } parent ||
+            parent.ProjectId != child.ProjectId || parent.ImportedConversation is not null ||
+            !Projects.Any(project => project.Id == parent.ProjectId && !project.IsRemote) ||
+            parent.Turns.LastOrDefault(record => !record.IsInherited &&
+                record.Execution is { Status: ThreadStatus.Completed } execution &&
+                execution.ApplicationRunId == run) is not { } settled ||
+            !_turnModels.TryGetValue(settled.TurnId, out var model) || model.IsLive || model.Record.IsInherited ||
+            model.Record.Execution is not { Status: ThreadStatus.Completed } mountedExecution ||
+            mountedExecution.ApplicationRunId != run)
+            return;
+
+        // An already-rendered card (including one cached while its parent is out of sight)
+        // keeps its container, focus and order. Other parents/runs are not reprojected.
+        model.HistoricalAgents.FirstOrDefault(card => card.Row.Task.TaskId == task.TaskId)?.Complete(task);
     }
 
     private DelegatedTaskRecord[] PendingAgentResults(string parent)

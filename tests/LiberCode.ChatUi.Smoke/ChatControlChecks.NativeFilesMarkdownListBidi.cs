@@ -1,0 +1,209 @@
+using System.Reflection;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Input.Raw;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using LiberCode.Contracts;
+using LiberCode.Controls;
+using LiberCode.Core.Persistence;
+using LiberCode.Core.Preview;
+using LiberCode.ViewModels;
+using LiberCode.Views;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    // Frozen apps/mobile/src/lib/markdownTextDirection.test.ts:6–21 (831525d477b52124).
+    internal static void NativeFilesMarkdownListBidi()
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const string project = "native-local-markdown-bidi";
+        const string heading = "للنمو والتقوية";
+        const string firstTail = "، Haarserum 100 مل، 14,95 €. سيروم مخصص للشعر الطويل بالكافيين، أغلى واحد في القائمة.";
+        const string secondTail = "، زيت إكليل الجبل للفروة والشعر، موجه للشعر اللي بيخف.";
+        const string first = "Plantur" + firstTail;
+        const string second = "Bali Curls" + secondTail;
+        const string source = "## " + heading + "\n\n- **Plantur**" + firstTail + "\n- **Bali Curls**" + secondTail;
+        const string visibleCopy = heading + "\n\n- " + first + "\n- " + second;
+        const string code = "const a = 'مرحبا';";
+        const string taskProse = "npm تشغيل الأوامر من المجلد الرئيسي ";
+        const string guardSource = "- A plain English list item\n\n" +
+            "- [ ] " + taskProse + "`npm --version` [دليل](guide.md)\n\n" + "```\n" + code + "\n```";
+        var utf8 = new UTF8Encoding(false, true);
+        var folder = Directory.CreateTempSubdirectory("lc-native-files-list-bidi-");
+        try
+        {
+            var checkout = folder.CreateSubdirectory("checkout");
+            var path = Path.Combine(checkout.FullName, "mixed.md");
+            var nextPath = Path.Combine(checkout.FullName, "guards.md");
+            byte[] exact = utf8.GetBytes(source), guardBytes = utf8.GetBytes(guardSource);
+            File.WriteAllBytes(path, exact);
+            File.WriteAllBytes(nextPath, guardBytes);
+            var database = Path.Combine(folder.FullName, "fixture.db");
+            using var store = new SqliteOrchestrationEngine(database);
+            using var reader = SqliteOrchestrationEngine.OpenCurrentSchema(database);
+            store.WriteSetting("project.location:" + project, checkout.FullName);
+            store.WriteSetting("providers.enableUpdateChecks", "false");
+            store.WriteSetting("providers.configured", "[]");
+            var thread = store.CreateThread(project, "Fixture", "Local Markdown reading", Selection);
+            var workspace = new MainWindowViewModel(store) { ActiveThread = thread, IsRightPanelOpen = true };
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(workspace.Settings, null);
+            var writes = 0;
+            Func<WorkspaceTextSnapshot, string, CancellationToken, Task<WorkspaceTextSaveOutcome>> writer = (_, _, _) =>
+            {
+                Interlocked.Increment(ref writes);
+                return Task.FromResult(WorkspaceTextSaveOutcome.Unavailable);
+            };
+            typeof(MainWindowViewModel).GetField("_writeInspectorText", hidden)!.SetValue(workspace, writer);
+            var pane = new RightPanelTabs { DataContext = workspace };
+            var window = new Window
+            {
+                Width = 1100, Height = 730, Content = pane, DataContext = workspace, FlowDirection = FlowDirection.LeftToRight
+            };
+            try
+            {
+                window.Show();
+                window.Activate();
+                workspace.SelectInspectorTabCommand.Execute("Files");
+                var tree = pane.FindControl<ItemsControl>("InspectorFileTreeRows")!;
+                var host = pane.FindControl<Border>("InspectorMarkdownHost")!;
+                var edit = pane.FindControl<Button>("EditInspectorText")!;
+                var editor = pane.FindControl<TextBox>("InspectorTextEditor")!;
+                var eye = pane.FindControl<ToggleButton>("InspectorMarkdownPreviewToggle")!;
+                var body = OpenPreview(path, source);
+                WaitFor(() => Find(body, first) is { } a && ValidLayout(a) &&
+                              Find(body, second) is { } b && ValidLayout(b),
+                    "both exact frozen Latin-leading Arabic list rows have native text layout in the owned Files preview");
+                var frozen = new[] { (Find(body, first)!, "Plantur"), (Find(body, second)!, "Bali Curls") };
+                Require(frozen.All(pair => pair.Item1.Inlines!.OfType<Run>().Any(run =>
+                    run.Text == pair.Item2 && run.FontWeight == FontWeight.SemiBold)),
+                    "each real list keeps the exact styled Latin name before the Arabic text");
+                var clipboard = window.Clipboard!;
+                CopyVisible(visibleCopy);
+                Require(File.ReadAllBytes(path).SequenceEqual(exact) && workspace.InspectorTextDraft == source,
+                    "visible rendered copy adds no directional controls and the authored Markdown bytes stay intact");
+                Console.WriteLine("Native local Markdown list preflight: exact two frozen rows with bold names, physical selection/copy, unchanged source.");
+
+                Require(frozen.All(pair => pair.Item1.FlowDirection == FlowDirection.RightToLeft),
+                    "W-local-bidi red: both Latin-leading Arabic list rows need native right-to-left prose layout");
+
+                foreach (var (row, _) in frozen)
+                {
+                    var a = row.TextLayout.HitTestTextPosition(0).Center;
+                    var b = row.TextLayout.HitTestTextPosition(1).Center;
+                    Require(a.X < b.X && Math.Abs(a.Y - b.Y) < 1, "the first Latin letters lay out left to right within each RTL row");
+                    var grid = row.GetVisualAncestors().OfType<Grid>().First(g => g.Classes.Contains("markdownListRow"));
+                    var gutter = grid.Children.OfType<TextBlock>().Single();
+                    Require(gutter.Text == "•" && Grid.GetColumn(gutter) == 0 && grid.FlowDirection == FlowDirection.LeftToRight &&
+                            gutter.FlowDirection == FlowDirection.LeftToRight,
+                        "only the list text changes direction, not the gutter, indentation grid or native pane");
+                }
+                CopyVisible(visibleCopy);
+                Click(window, eye);
+                WaitFor(() => editor.IsEffectivelyVisible && editor.Text == source && !host.IsEffectivelyVisible,
+                    "switching back displays the exact unmodified Markdown in its existing native source editor");
+
+                var back = pane.GetVisualDescendants().OfType<Button>().Single(button =>
+                    button.IsEffectivelyVisible && ReferenceEquals(button.Command, workspace.BackToInspectorFileTreeCommand));
+                Click(window, back);
+                WaitFor(() => tree.IsEffectivelyVisible && !workspace.IsInspectorTextEditing && !workspace.IsFileViewerVisible,
+                    "the normal Files back button leaves source editing and exposes the original owned tree");
+                var guard = OpenPreview(nextPath, guardSource);
+                FindTextBlock? english = null, task = null, fence = null;
+                SelectableTextBlock? pill = null;
+                CheckBox? box = null;
+                WaitFor(() => (english = Find(guard, "A plain English list item")) is not null &&
+                    (task = guard.GetVisualDescendants().OfType<FindTextBlock>().SingleOrDefault(x =>
+                        x.Classes.Contains("markdownProse") && Text(x).StartsWith(taskProse.TrimEnd(), StringComparison.Ordinal))) is not null &&
+                    (fence = guard.GetVisualDescendants().OfType<FindTextBlock>().SingleOrDefault(x =>
+                        x.Classes.Contains("markdownCodeText") && Text(x).TrimEnd('\n') == code)) is not null &&
+                    (pill = guard.GetVisualDescendants().OfType<SelectableTextBlock>().SingleOrDefault(x =>
+                        x.Classes.Contains("markdownInlineCodeText") && x.Text == "npm --version")) is not null &&
+                    (box = guard.GetVisualDescendants().OfType<CheckBox>().SingleOrDefault()) is not null,
+                    "the next owned file mounts the English item, RTL task, literal inline and fenced code, and original checkbox");
+                Require(english!.FlowDirection == FlowDirection.LeftToRight && task!.FlowDirection == FlowDirection.RightToLeft &&
+                        fence!.FlowDirection == FlowDirection.LeftToRight && pill!.FlowDirection == FlowDirection.LeftToRight &&
+                        guard.FlowDirection == FlowDirection.LeftToRight && box is { IsChecked: false, IsEnabled: true,
+                            FlowDirection: FlowDirection.LeftToRight },
+                    "a reading-direction change never mirrors English text, code, the list container or checkbox");
+                Require(task!.Inlines!.OfType<Run>().Any(run => run.Text == "دليل") &&
+                        !task.GetVisualDescendants().OfType<Button>().Any(),
+                    "the relative Markdown link is still an inert styled-preview label, not a navigation action");
+                Pump(550);
+                Require(writes == 0 && File.ReadAllBytes(path).SequenceEqual(exact) &&
+                        File.ReadAllBytes(nextPath).SequenceEqual(guardBytes) && workspace.InspectorTextDraft == guardSource &&
+                        reader.GetThread(thread.ThreadId) is { Turns.Count: 0 } && reader.ReadComposerQueue().Count == 0 &&
+                        reader.ReadComposerDraft(thread.ThreadId) is null or "",
+                    "opening, rendering and copying do not write files or submit a message");
+
+                Console.WriteLine("Native local Markdown list accepted: both frozen RTL rows, native Latin glyph order, exact clipboard and source, LTR gutter/code/tasks unchanged.");
+
+                MarkdownBody OpenPreview(string expectedPath, string expectedText)
+                {
+                    Button? file = null;
+                    WaitFor(() => (file = tree.GetVisualDescendants().OfType<Button>()
+                        .SingleOrDefault(button => button.IsEffectivelyVisible &&
+                            button.DataContext is FileTreeNode { IsDirectory: false } node && node.FullPath == expectedPath &&
+                            ReferenceEquals(button.Command, workspace.ActivateFileTreeNodeCommand))) is not null,
+                        "the real Files tree exposes the exact registered checkout file");
+                    Click(window, file!);
+                    WaitFor(() => workspace.ActiveInspectorFile?.FullPath == expectedPath && workspace.CanStartInspectorTextEdit &&
+                        typeof(MainWindowViewModel).GetProperty("InspectorSelectableSource", hidden)!.GetValue(workspace) is string raw && raw == expectedText,
+                        "the exact owned local file loads without an editor or stale result");
+                    Click(window, edit);
+                    WaitFor(() => editor.IsEffectivelyVisible && editor.Text == expectedText && eye.IsEffectivelyVisible &&
+                        eye.IsEffectivelyEnabled && eye.IsChecked != true,
+                        "the actual source editor owns the precise disk text and the normal preview action");
+                    Click(window, eye);
+                    WaitFor(() => host.IsEffectivelyVisible && !editor.IsEffectivelyVisible &&
+                        host.Child is MarkdownBody mounted && mounted.SourceText == expectedText,
+                        "the owned native Files render action opens the correct file revision");
+                    return (MarkdownBody)host.Child!;
+                }
+
+                void CopyVisible(string expected)
+                {
+                    var row = frozen[0].Item1;
+                    Require(row.Focus() && row.IsFocused, "the actual selectable list prose owns keyboard focus");
+                    clipboard.SetTextAsync("previous clipboard").GetAwaiter().GetResult();
+                    var mods = Application.Current?.PlatformSettings?.HotkeyConfiguration.SelectAll
+                        .FirstOrDefault(key => key.Key == Key.A)?.KeyModifiers;
+                    Require(mods is KeyModifiers.Meta or KeyModifiers.Control, "a simple real Select All gesture is available");
+                    Press(Key.A, PhysicalKey.A, mods == KeyModifiers.Meta ? RawInputModifiers.Meta : RawInputModifiers.Control);
+                    Press(Key.C, PhysicalKey.C, ClipboardModifier(Key.C));
+                    WaitFor(() => clipboard.TryGetTextAsync().GetAwaiter().GetResult() == expected,
+                        "real Select All plus Copy returns exact literal rendered text in logical order");
+                }
+
+                void Press(Key key, PhysicalKey physical, RawInputModifiers modifiers)
+                {
+                    window.KeyPress(key, modifiers, physical, null);
+                    window.KeyRelease(key, modifiers, physical, null);
+                    Pump(70);
+                }
+            }
+            finally
+            {
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(workspace, []);
+            }
+        }
+        finally { folder.Delete(recursive: true); }
+
+        static FindTextBlock? Find(MarkdownBody body, string literal) =>
+            body.GetVisualDescendants().OfType<FindTextBlock>().SingleOrDefault(x =>
+                x.IsEffectivelyVisible && x.Classes.Contains("markdownProse") && Text(x) == literal);
+
+        static string Text(FindTextBlock block) => block.Text ?? block.Inlines?.Text ?? "";
+        static bool ValidLayout(FindTextBlock block) => block.Bounds.Width > 0 && block.TextLayout.TextLines.Count > 0 &&
+            block.TextLayout.HitTestTextPosition(0).Height > 0;
+    }
+}

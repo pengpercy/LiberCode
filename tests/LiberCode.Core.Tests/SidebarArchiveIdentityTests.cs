@@ -79,7 +79,7 @@ public sealed class SidebarArchiveIdentityTests
                 command.CommandText = "PRAGMA schema_version;";
                 var cookie = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
                 // A matching current receipt is insufficient if archive schema is incomplete.
-                current.WriteSetting("storage.desktop-initialization", FormattableString.Invariant($"11:{cookie}"));
+                current.WriteSetting("storage.desktop-initialization", FormattableString.Invariant($"12:{cookie}"));
             }
             using (var worker = SqliteOrchestrationEngine.OpenCurrentSchema(path))
                 Assert.Equal(0, CountTokenTables(path));

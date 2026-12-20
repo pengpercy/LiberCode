@@ -216,8 +216,8 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
 
     public ChatTurnRecord Record { get; private set; }
     private readonly string? _attachmentSnapshotRoot;
-    private IReadOnlyList<AgentRunRow> _historicalAgents = [];
-    public IReadOnlyList<AgentRunRow> HistoricalAgents
+    private IReadOnlyList<HistoricalAgentCard> _historicalAgents = [];
+    public IReadOnlyList<HistoricalAgentCard> HistoricalAgents
     {
         get => _historicalAgents;
         internal set
@@ -654,7 +654,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
             VisibleActivities.Skip(tailStart).All(entry =>
                 entry.IsCommand && entry.Item.Lifecycle is
                     TurnActivityLifecycle.Running or TurnActivityLifecycle.Completed or TurnActivityLifecycle.Failed &&
-                !(_compactionIds?.Contains(entry.Item.Id) ?? false));
+                !(_compactionIds?.ContainsKey(entry.Item.Id) ?? false));
         List<object> collapsedTail = [];
         for (var noteIndex = 0; noteIndex < progress.Count; noteIndex++)
         {
@@ -701,7 +701,7 @@ public sealed partial class ChatTurnViewModel : ViewModelBase
                 var activity = VisibleActivities[activityIndex];
                 // A compaction is a timeline boundary, not part of the adjacent
                 // collapsible tool group. Its own activity row carries the live label.
-                if (_compactionIds?.Contains(activity.Item.Id) == true)
+                if (_compactionIds?.ContainsKey(activity.Item.Id) == true)
                 {
                     CommitWorkGroup();
                     activity.IsStandalone = true;

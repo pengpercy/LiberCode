@@ -13,7 +13,7 @@ public sealed partial class MainWindowViewModel
         internal readonly long ViewEpoch = viewEpoch;
         internal readonly ProjectOption Project = project;
         internal readonly string Root = root;
-        internal readonly string Query = query;
+        internal string Query = query;
         internal readonly string? PriorPath = priorPath;
         internal bool Loading = true;
         internal bool Opening;

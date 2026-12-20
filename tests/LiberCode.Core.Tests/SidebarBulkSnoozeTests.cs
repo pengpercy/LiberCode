@@ -177,7 +177,7 @@ public sealed class SidebarBulkSnoozeTests : IDisposable
                 DROP TABLE sidebar_snooze_claims;
                 """);
             var cookie = Convert.ToInt64(Scalar("PRAGMA schema_version;"), CultureInfo.InvariantCulture);
-            seed.WriteSetting("storage.desktop-initialization", FormattableString.Invariant($"11:{cookie}"));
+            seed.WriteSetting("storage.desktop-initialization", FormattableString.Invariant($"12:{cookie}"));
         }
 
         const string count = "SELECT count(*) FROM sqlite_schema WHERE name IN " +

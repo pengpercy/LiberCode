@@ -357,12 +357,12 @@
                                     </ItemsControl>
                                     <ItemsControl ItemsSource="{Binding HistoricalAgents}" IsVisible="{Binding HasHistoricalAgents}">
                                         <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:AgentRunRow">
+                                            <DataTemplate x:DataType="vm:HistoricalAgentCard">
                                                 <Button Classes="ghost row" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                         Padding="8,5" Click="OpenHistoricalAgent" ToolTip.Tip="{local:UiString '在侧聊中打开'}">
                                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                                                         <local:SymbolIcon Classes="icon" IconKey="BotIcon" Width="13" Height="13" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Task.Title}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="11" Classes="muted" />
                                                     </Grid>
                                                 </Button>

@@ -131,6 +131,21 @@ public sealed partial class MainWindowViewModel
     private HashSet<string> _gitignoreNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly FileTreeSearchDisplayOwner _fileSearchOwner = new();
 
+    private sealed class PendingFilenameScan(long version, string root, string raw, bool includeAncestors)
+    {
+        internal readonly long Version = version;
+        internal readonly string Root = root;
+        internal string Raw = raw;
+        internal readonly string Trimmed = raw.Trim();
+        internal readonly bool IncludeAncestors = includeAncestors;
+        internal CancellationTokenSource? Lifetime;
+    }
+
+    private static readonly TimeSpan FilenameSearchDelay = TimeSpan.FromMilliseconds(200);
+    internal Func<TimeSpan, CancellationToken, Task> WaitForFilenameSearchAsync { get; set; } =
+        static (delay, token) => Task.Delay(delay, token);
+    private PendingFilenameScan? _pendingFilenameScan;
+
     private readonly VisibleFileTreeCollection _visibleFileTreeNodes = new();
     public ObservableCollection<FileTreeNode> VisibleFileTreeNodes => _visibleFileTreeNodes;
 
@@ -180,12 +195,16 @@ public sealed partial class MainWindowViewModel
 
     partial void OnFileTreeSearchQueryChanged(string value)
     {
+        if (RebindPendingFilenameSearch(value)) return;
         RetireFileTreeDirectoryLoads();
         FileTreeSearchFailed = false;
         FileTreeSearchHasMoreMatches = false;
         FileTreeSearchStatus = "";
         ResetVisibleContents();
         var version = _fileSearchOwner.Advance();
+        var previousScan = _pendingFilenameScan;
+        _pendingFilenameScan = null;
+        previousScan?.Lifetime?.Cancel();
         BeginFilenameKeyboardSearch(version, value, InspectorWorkingDirectory);
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -217,10 +236,61 @@ public sealed partial class MainWindowViewModel
             FileTreeSearchFailed = !string.IsNullOrWhiteSpace(root);
             return;
         }
-        FileTreeSearchStatus = UiText.T("正在搜索文件…");
-        var ignoredNames = _gitignoreNames;
         var includeAncestorMatches = IncludeAncestorFilePathMatches;
-        _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version, includeAncestorMatches));
+        var pending = _filenameKeyboard is not null
+            ? new PendingFilenameScan(version, root, value, includeAncestorMatches) : null;
+        _pendingFilenameScan = pending;
+        FileTreeSearchStatus = UiText.T("正在搜索文件…");
+        if (!_fileSearchOwner.IsCurrent(version)) return; // A synchronous observer may change the query.
+        var ignoredNames = _gitignoreNames;
+        if (pending is not null)
+            _ = RunDelayedFilenameSearchAsync(pending, query, ignoredNames);
+        else
+            _ = Task.Run(() => SearchWorkspaceFilesAsync(root, query, ignoredNames, version, includeAncestorMatches));
+    }
+
+    private bool OwnsPendingFilenameScan(PendingFilenameScan scan) =>
+        ReferenceEquals(_pendingFilenameScan, scan) && _fileSearchOwner.IsCurrent(scan.Version) &&
+        string.Equals(scan.Root, InspectorWorkingDirectory, StringComparison.Ordinal);
+
+    private bool RebindPendingFilenameSearch(string raw)
+    {
+        if (_pendingFilenameScan is not { } scan || !OwnsPendingFilenameScan(scan) ||
+            scan.Raw == raw || raw.Trim() != scan.Trimmed ||
+            scan.IncludeAncestors != IncludeAncestorFilePathMatches) return false;
+        scan.Raw = raw;
+        // A pane can retire its key owner while the display scan stays alive.
+        // Updating a raw query must never create or revive that keyboard owner.
+        if (_filenameKeyboard is { Loading: true } keyboard && keyboard.Version == scan.Version &&
+            OwnsFilenameKeyboard(keyboard)) keyboard.Query = raw;
+        return true;
+    }
+
+    private async Task RunDelayedFilenameSearchAsync(PendingFilenameScan scan, ProjectFileNameSearch query,
+        HashSet<string> ignoredNames)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime.Token);
+        scan.Lifetime = lifetime;
+        var token = lifetime.Token;
+        try
+        {
+            await WaitForFilenameSearchAsync(FilenameSearchDelay, token);
+            if (!await Dispatcher.UIThread.InvokeAsync(() =>
+                !token.IsCancellationRequested && OwnsPendingFilenameScan(scan) && scan.Raw == FileTreeSearchQuery))
+                return;
+            await Task.Run(() => SearchWorkspaceFilesAsync(scan.Root, query, ignoredNames, scan.Version,
+                scan.IncludeAncestors, scan, token), token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            // Query replacement can cancel the source on the UI thread. Withdraw it before disposing.
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                scan.Lifetime = null;
+                if (ReferenceEquals(_pendingFilenameScan, scan)) _pendingFilenameScan = null;
+            });
+        }
     }
 
     private void EnsureFileTreeLoaded(bool forceRefresh = false)
@@ -380,7 +450,8 @@ public sealed partial class MainWindowViewModel
     }
 
     private async Task SearchWorkspaceFilesAsync(string root, ProjectFileNameSearch query,
-        HashSet<string> ignoredNames, long version, bool includeAncestorMatches)
+        HashSet<string> ignoredNames, long version, bool includeAncestorMatches,
+        PendingFilenameScan? owner = null, CancellationToken token = default)
     {
         const int maximumMatches = 80;
         const int maximumDepth = 64;
@@ -394,7 +465,7 @@ public sealed partial class MainWindowViewModel
 
         while (pending.Count > 0 && !truncated)
         {
-            if (!_fileSearchOwner.IsCurrent(version)) return;
+            if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) return;
             var (directory, prefix, depth) = pending.Dequeue();
             var parentMatches = prefix.Length != 0 && query.Matches(prefix);
             try
@@ -403,7 +474,7 @@ public sealed partial class MainWindowViewModel
                 // cannot follow directory aliases outside the active checkout.
                 foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
                 {
-                    if (!_fileSearchOwner.IsCurrent(version)) return;
+                    if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version)) return;
                     var name = Path.GetFileName(entry);
                     if (name.Length == 0 || name == ".git") continue;
                     FileAttributes attributes;
@@ -450,8 +521,10 @@ public sealed partial class MainWindowViewModel
         Flatten(roots);
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            if (!_fileSearchOwner.IsCurrent(version) ||
-                !string.Equals(root, InspectorWorkingDirectory, StringComparison.Ordinal)) return;
+            if (token.IsCancellationRequested || !_fileSearchOwner.IsCurrent(version) ||
+                !string.Equals(root, InspectorWorkingDirectory, StringComparison.Ordinal) ||
+                owner is not null && (!OwnsPendingFilenameScan(owner) || owner.Raw != FileTreeSearchQuery)) return;
+            if (owner is not null && ReferenceEquals(_pendingFilenameScan, owner)) _pendingFilenameScan = null;
             VisibleFileTreeNodes.Clear();
             ResetVisibleContents();
             foreach (var item in projection) VisibleFileTreeNodes.Add(item);

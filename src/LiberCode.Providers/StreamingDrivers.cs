@@ -1,1203 +1,3 @@
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Text.Json;
-using LiberCode.Contracts;
-using LiberCode.Core.Orchestration;
-using ActivityKind = LiberCode.Contracts.ActivityKind;
-
-namespace LiberCode.Providers;
-
-public enum ProviderStreamEventKind
-{
-    TextDelta,
-    ReasoningDelta,
-    ToolCallStarted,
-    ToolCallCompleted,
-    SessionIdentity,
-    Subagent,
-    ApprovalRequired,
-    ApprovalResolved,
-    PermissionNotice,
-    Completed,
-    Error,
-    // Presentation only. Text is a stable phase token, never provider output.
-    StartupPhase,
-    UserQuestionRequired,
-    UserQuestionResolved,
-    UserQuestionUnavailable,
-    PlanUpdated,
-    GeneratedImage,
-    ProviderRetryUpdated,
-    NativeFollowUpReplyBoundary,
-    MuseSessionRecovered,
-    PromptAccepted,
-    CodexAsyncQuestion,
-    OwnedAssistantMessageCompleted
-}
-
-public sealed record ClaudeTitleSyncIntent(string TitleAtSend, string? PreviousTitle, string? ExpectedNativeSession,
-    Func<bool> StillOwns);
-
-public sealed record ProviderStreamEvent(
-    ProviderStreamEventKind Kind,
-    string Text,
-    string? ToolName = null,
-    string? Detail = null,
-    ProviderSubagentUpdate? Subagent = null,
-    string? ActivityId = null,
-    ActivityKind? Activity = null,
-    bool StartsMessage = false,
-    IReadOnlyList<string>? ChangedFiles = null,
-    ProviderApproval? Approval = null,
-    string? MessageId = null,
-    bool ReplacesMessage = false, bool ToolFailed = false, ProviderUserQuestion? UserQuestion = null,
-    ProviderTurnPlan? Plan = null, ProviderGeneratedImage? Image = null, ProviderUsageLimit? UsageLimit = null,
-    ProviderRetryProgress? ProviderRetry = null, CodexTurnUsage? CodexUsage = null, string? NativeTurnId = null, ProviderNativeFileChange? NativeFileChange = null, ClaudeTurnUsage? ClaudeUsage = null,
-    string? PromptReceiptId = null)
-{
-    public string? ToolDisplayName { get; init; }
-    public int? CommandExitCode { get; init; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public ToolSearchDisplay? SearchDisplay { get; internal init; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public int? CodexViewedImageIndex { get; internal init; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsOwnedCodexRecordedEdit { get; internal init; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string? OwnedAssistantItemId { get; internal init; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsOwnedAssistantContinuationWork { get; internal init; }
-    public ProviderResumeRefusal? ResumeRefusal { get; init; }
-    public bool ExplicitCodexStopConfirmed { get; init; }
-    public ClaudeContextSnapshot? ClaudeContext { get; init; }
-    public ClaudeCompactionReceipt? ClaudeCompaction { get; init; }
-    public ClaudeNativeTitleSyncReceipt? ClaudeTitleSync { get; init; }
-    public CodexMcpStartupNotice? CodexMcpStartup { get; init; }
-    public CodexAsyncQuestion? CodexAsyncQuestion { get; init; }
-    [System.Text.Json.Serialization.JsonIgnore]
-    public CodexWatchReply? CodexWatchReply { get; internal init; }
-}
-
-public sealed record CodexMcpStartupNotice(string Server, bool RequiresSignIn);
-
-public enum ProviderNativeFileOperation { Edit, Add, Delete, Update }
-
-public sealed record ProviderNativeFileChange(string File, string? OldText, string? NewText, string? Patch)
-{
-    // A one-sided edit (e.g. Muse "write") is not evidence of creation or deletion.
-    public ProviderNativeFileOperation Operation { get; init; }
-    public string? MovePath { get; init; }
-}
-
-public sealed class ProviderGeneratedImage(string codexHome, string threadId, string? savedPath, string? inlineBase64 = null)
-{
-    public string CodexHome { get; } = codexHome;
-    public string ThreadId { get; } = threadId;
-    public string? SavedPath { get; } = savedPath;
-    // Do not format generated payloads into record debug strings.
-    public string? InlineBase64 { get; } = inlineBase64;
-}
-
-public sealed record ProviderTurnRequest(
-    string WorkingDirectory,
-    string Prompt,
-    ModelSelection Selection,
-    RuntimeMode RuntimeMode,
-    InteractionMode InteractionMode,
-    ProviderLaunch? Launch = null,
-    ProviderConfiguration? Configuration = null,
-    string? SessionDirectory = null,
-    IReadOnlyList<MessageAttachment>? Attachments = null,
-    string? Command = null,
-    string? CommandArguments = null,
-    string? TrailingCommandText = null,
-    string? ResumeSessionId = null,
-    ProviderOrchestrator? Orchestrator = null,
-    bool IsDelegated = false,
-    IReadOnlyList<string>? AdditionalWorkingDirectories = null,
-    string? ConversationOwnerId = null,
-    string? CodexThreadReuseScope = null,
-    Guid? NativeSteerRunId = null,
-    Action<ProviderNativeSteerRegistration?>? RegisterNativeSteer = null, bool RequireExactResume = false,
-    LiberCode.Core.Mcp.OrchestratorMcpServer? CodexOrchestrator = null, string? PiSessionScope = null,
-    MuseMissingSessionRecovery? MuseRecovery = null)
-{
-    public CodexGoalCommand? CodexGoal { get; init; }
-    public bool ImportedNativeSession { get; init; }
-    public CancellationToken ExplicitCodexStop { get; init; }
-    public Action<bool>? SetCodexQueuedStopAvailable { get; init; }
-    public bool ExpandPiSkillReferences { get; init; }
-    public bool ClaudeSkillAttachmentContext { get; init; }
-    public bool ExplicitClaudeCompaction { get; init; }
-    public Func<bool>? ConfirmExplicitClaudeCompaction { get; init; }
-    public CodexManualResumeAnchor? ManualCodexResume { get; init; }
-    public Func<bool>? ConfirmManualCodexResume { get; init; }
-    public CodexStartupBoundary? StartupBoundary { get; init; }
-    public ClaudeTitleSyncIntent? ClaudeTitleSync { get; init; }
-    public bool ExplicitAcpCompaction { get; init; }
-    public Func<bool>? ConfirmExplicitAcpCompaction { get; init; }
-    public Func<bool>? ConfirmManualAcpBusyRetry { get; init; }
-}
-
-public sealed record ProviderNativeSteerRegistration(NativeSteerTurnIdentity Identity, NativeSteerLease Lease,
-    string? PiCompactScope = null)
-{
-    public Func<string, bool>? ClaudeNeedsOwnTurn { get; init; }
-    public Func<string?>? TakeClaudeUnreadGuideOnExplicitStop { get; init; }
-}
-
-public interface IStreamingProviderDriver : IProviderDriver
-{
-    IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
-        ProviderTurnRequest request,
-        CancellationToken cancellationToken = default);
-}
-
-internal static class ProviderProcess
-{
-    internal static void Stop(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-        }
-        catch (InvalidOperationException) { }
-        catch (System.ComponentModel.Win32Exception) { }
-    }
-}
-
-public sealed class ClaudeCliDriver : IStreamingProviderDriver, IDisposable
-{
-    private readonly TimeSpan _startupTimeout;
-    private readonly ClaudeLiveQuerySlot _liveQueries;
-
-    public ClaudeCliDriver() : this(TimeSpan.FromSeconds(30)) { }
-
-    internal ClaudeCliDriver(TimeSpan startupTimeout, TimeSpan? liveLeaseTimeout = null)
-    {
-        _startupTimeout = startupTimeout;
-        _liveQueries = new(liveLeaseTimeout ?? TimeSpan.FromSeconds(20));
-    }
-
-    public void Dispose() => _liveQueries.Dispose();
-
-    public ProviderDriverKind Kind => ProviderDriverKind.Claude;
-    public string DisplayName => "Claude";
-
-    internal static bool IsSupportedEffort(string effort) => effort is "low" or "medium" or "high" or "xhigh" or "max";
-
-    public Task<ProviderInstanceInfo> ProbeAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(BuiltInProviderCatalog.GetDefaultInstances().First(p => p.Driver == Kind));
-
-    internal const string DynamicMcpEnvironment = "LIBERCODE_CLAUDE_DYNAMIC_MCP";
-    internal const string DynamicMcpArgument = "--libercode-dynamic-mcp";
-    internal const string LiveQueryArgument = "--libercode-live-query";
-    private const string ClaudeOwnershipLost = "Claude Code è¿”å›äº†ä¸å±äºå½“å‰ä¼šè¯æˆ–è½®æ¬¡çš„äº‹ä»¶ï¼Œå·²å…³é—­è¿æ¥ã€‚";
-    private const string UnconfirmedResume = "æ— æ³•ç¡®è®¤ Claude Code æ¢å¤äº†åŒä¸€ä¸ªä¼šè¯ï¼Œæœªå‘é€ç»§ç»­æ¶ˆæ¯ã€‚";
-
-    public async IAsyncEnumerable<ProviderStreamEvent> ExecuteTurnAsync(
-        ProviderTurnRequest request,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        var launch = request.Launch;
-        var liveOptIn = launch?.Arguments.Contains(LiveQueryArgument, StringComparer.Ordinal) == true;
-        var argumentOptIn = liveOptIn || launch?.Arguments.Contains(DynamicMcpArgument, StringComparer.Ordinal) == true;
-        if (argumentOptIn && launch is not null)
-            request = request with { Launch = launch with
-            {
-                Arguments = launch.Arguments.Where(arg => arg is not (DynamicMcpArgument or LiveQueryArgument)).ToArray()
-            } };
-        var environmentOptIn = launch?.Environment.TryGetValue(DynamicMcpEnvironment, out var configured) == true
-            ? configured == "1"
-            : launch?.RemovedEnvironment.Contains(DynamicMcpEnvironment, StringComparer.Ordinal) != true &&
-                Environment.GetEnvironmentVariable(DynamicMcpEnvironment) == "1";
-        // A persistent/configured CLI MCP registration set is not ours to replace.
-        var mode = request.Launch?.Remote is null && request.Orchestrator is not null &&
-            request.Launch?.Arguments.Any(arg => arg.Split('=', 2)[0] == "--mcp-config") != true &&
-            (argumentOptIn || environmentOptIn)
-            ? new DynamicMcpAttempt(liveOptIn) : null;
-        var ticket = _liveQueries.NewTurn(request.ConversationOwnerId);
-        if (ticket.Blocked)
-        {
-            yield return new(ProviderStreamEventKind.Error, "æ­¤ Claude ä¼šè¯ä»æœ‰ä¸€è½®åœ¨æ‰§è¡Œï¼Œæœªå‘é€æ–°æ¶ˆæ¯ã€‚");
-            yield break;
-        }
-        try
-        {
-            await foreach (var evt in ExecuteClaudeTurnAsync(request, mode, ticket, cancellationToken))
-                yield return evt;
-            if (mode?.FallbackBeforePrompt == true)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                yield return new(ProviderStreamEventKind.PermissionNotice,
-                    "Claude Code ä¸æ”¯æŒä¸ºæ­¤è½®åŠ¨æ€è¿æ¥ LiberCode å·¥å…·ï¼Œæ­£åœ¨æ”¹ç”¨æ ‡å‡†è¿æ¥æ–¹å¼ã€‚");
-                await foreach (var evt in ExecuteClaudeTurnAsync(request, null, ticket, cancellationToken))
-                    yield return evt;
-            }
-        }
-        finally { _liveQueries.EndTurn(ticket); }
-    }
-
-    private sealed class DynamicMcpAttempt(bool live)
-    {
-        public bool Live { get; } = live;
-        public bool FallbackBeforePrompt { get; set; }
-    }
-
-    private async IAsyncEnumerable<ProviderStreamEvent> ExecuteClaudeTurnAsync(
-        ProviderTurnRequest request, DynamicMcpAttempt? dynamicMcp, ClaudeLiveQuerySlot.Ticket ticket,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        if (request.Launch?.Arguments.Any(IsPermissionOverride) == true)
-        {
-            yield return new(ProviderStreamEventKind.Error, "Claude è‡ªå®šä¹‰å‚æ•°ä¸ä¼šè¯æƒé™æˆ–å®¡æ‰¹é€šé“å†²çªã€‚");
-            yield break;
-        }
-        var thinking = request.Selection.Thinking;
-        if (thinking is not null && request.Launch?.Arguments.Any(arg => arg.Split('=', 2)[0] == "--settings") == true)
-        {
-            yield return new(ProviderStreamEventKind.Error, "Claude è‡ªå®šä¹‰ --settings ä¸æ¨¡å‹é€‰æ‹©å™¨çš„ Thinking è®¾ç½®å†²çªã€‚è¯·åœ¨å…¶ä¸­ä¸€å¤„é…ç½®æ­¤é€‰é¡¹ã€‚");
-            yield break;
-        }
-        var psi = new ProcessStartInfo(request.Launch?.Executable ?? "claude")
-        {
-            WorkingDirectory = request.WorkingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        if (request.Launch?.Remote is null)
-            ProviderSetup.RemoveClaudeHostSessionEnvironment(psi);
-        request.Launch?.Apply(psi);
-        if (request.Launch?.Remote is null) psi.Environment.Remove(DynamicMcpEnvironment);
-        psi.ArgumentList.Add("-p");
-        if (dynamicMcp is null && request.Orchestrator is { } interfaceLaunch)
-        {
-            psi.ArgumentList.Add("--mcp-config");
-            psi.ArgumentList.Add("{\"mcpServers\":{\"libercode\":" + interfaceLaunch.AsStdioJson() + "}}");
-        }
-        foreach (var directory in request.AdditionalWorkingDirectories ?? [])
-        {
-            psi.ArgumentList.Add("--add-dir");
-            psi.ArgumentList.Add(directory);
-        }
-        psi.ArgumentList.Add("--permission-mode");
-        psi.ArgumentList.Add(PermissionMode(request));
-        if (request.InteractionMode == InteractionMode.Plan)
-        {
-            psi.ArgumentList.Add("--disallowedTools");
-            psi.ArgumentList.Add("ExitPlanMode");
-        }
-        psi.ArgumentList.Add("--permission-prompt-tool=stdio");
-        psi.ArgumentList.Add("--input-format");
-        psi.ArgumentList.Add("stream-json");
-        psi.ArgumentList.Add("--output-format");
-        psi.ArgumentList.Add("stream-json");
-        psi.ArgumentList.Add("--verbose");
-        psi.ArgumentList.Add("--include-partial-messages");
-        var enableQuerySteer = request.Launch?.Remote is null && !request.IsDelegated &&
-            request.NativeSteerRunId is { } steerRun && steerRun != Guid.Empty && request.RegisterNativeSteer is not null;
-        if (enableQuerySteer) psi.ArgumentList.Add("--replay-user-messages");
-        var effort = ProviderSetup.ClaudeWireEffort(request.Selection.Effort.ToLowerInvariant(), request.Selection.ModelId);
-        if (effort is not null && IsSupportedEffort(effort))
-        {
-            psi.ArgumentList.Add("--effort");
-            psi.ArgumentList.Add(effort);
-        }
-        // Thinking is an initialization setting; the SDK only guarantees
-        // applying selected other settings to a running session.
-        if (thinking is { } enabled)
-        {
-            psi.ArgumentList.Add("--settings");
-            psi.ArgumentList.Add(enabled ? "{\"alwaysThinkingEnabled\":true}" : "{\"alwaysThinkingEnabled\":false}");
-        }
-        var wireModel = ProviderSetup.ClaudeWireModel(request.Selection);
-        if (!string.IsNullOrWhiteSpace(wireModel))
-        {
-            psi.ArgumentList.Add("--model");
-            psi.ArgumentList.Add(wireModel);
-        }
-        cancellationToken.ThrowIfCancellationRequested();
-        var live = dynamicMcp?.Live == true && !request.IsDelegated &&
-            !string.IsNullOrWhiteSpace(request.ConversationOwnerId) && request.Launch is { Arguments.Count: 0 } &&
-            Path.IsPathFullyQualified(psi.FileName) && request.Launch.Environment.TryGetValue("ANTHROPIC_API_KEY", out var apiKey) &&
-            !string.IsNullOrWhiteSpace(apiKey) &&
-            (!psi.Environment.TryGetValue("ANTHROPIC_AUTH_TOKEN", out var authToken) || string.IsNullOrWhiteSpace(authToken));
-        string? liveScope = null;
-        if (live)
-        {
-            psi.Environment["CLAUDE_CODE_SDK_READS_SESSION_STATE"] = "1";
-            liveScope = ClaudeLiveQuery.TryScope(psi, request);
-            if (liveScope is null)
-            {
-                live = false;
-                psi.Environment.Remove("CLAUDE_CODE_SDK_READS_SESSION_STATE");
-            }
-        }
-        var resumeId = ProviderOrchestrationEvents.IsSessionId(request.ResumeSessionId) ? request.ResumeSessionId : null;
-        if (request.ExplicitClaudeCompaction &&
-            (request.Launch?.Remote is not null || request.IsDelegated || !request.RequireExactResume ||
-             resumeId is null || request.ConversationOwnerId is not { Length: > 0 } ||
-             request.Command is not (null or "compact") || request.Prompt != "/compact" ||
-             !string.IsNullOrEmpty(request.CommandArguments) || request.TrailingCommandText is not null ||
-             request.Attachments is { Count: > 0 } || request.NativeSteerRunId is not null ||
-             request.AdditionalWorkingDirectories is { Count: > 0 }))
-        {
-            yield return new(ProviderStreamEventKind.Error, "æ— æ³•ç¡®è®¤åŸ Claude ä¼šè¯æˆ–å‹ç¼©è¯·æ±‚å·²å˜æ›´ï¼Œæœªå‘é€å‹ç¼©å‘½ä»¤ã€‚");
-            yield break;
-        }
-        if ((request.RequireExactResume || request.ImportedNativeSession) && resumeId is null)
-        {
-            yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
-            yield break;
-        }
-        if (!await _liveQueries.TryClaimSessionAsync(ticket, resumeId))
-        {
-            yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-            yield break;
-        }
-        var query = await _liveQueries.TakeAsync(ticket, liveScope, resumeId);
-        var warm = query is not null;
-        if (!warm && request.Launch?.Remote is null && resumeId is not null &&
-            await ClaudeResumeTranscript.CheckAsync(psi, resumeId, request.ImportedNativeSession, cancellationToken) is { } refusal)
-        {
-            // Do not send a new message under an empty imported identity or
-            // replace it automatically. The composer can offer a fresh context.
-            yield return new ProviderStreamEvent(ProviderStreamEventKind.Error,
-                refusal == ProviderResumeRefusal.EmptyClaudeTranscript
-                    ? "åŸ Claude ä¼šè¯åªæœ‰å…ƒæ•°æ®ï¼Œæ²¡æœ‰å¯æ¢å¤çš„æ¶ˆæ¯ã€‚æœªå‘é€æ¶ˆæ¯ï¼›å¦‚éœ€ç»§ç»­ï¼Œè¯·æ˜ç¡®å¼€å¯æ–°ä¸Šä¸‹æ–‡ã€‚"
-                    : "æ— æ³•ç¡®è®¤å¯¼å…¥çš„åŸ Claude ä¼šè¯æœ‰å¯æ¢å¤çš„å†å²ã€‚æœªå‘é€æ¶ˆæ¯ï¼›å¦‚éœ€ç»§ç»­ï¼Œè¯·æ˜ç¡®å¼€å¯æ–°ä¸Šä¸‹æ–‡ã€‚")
-            {
-                ResumeRefusal = refusal
-            };
-            yield break;
-        }
-        if (resumeId is not null)
-        {
-            psi.ArgumentList.Add("--resume");
-            psi.ArgumentList.Add(resumeId);
-        }
-        if (!warm)
-        {
-            var started = Process.Start(ProviderSetup.WrapRemote(psi, request.Launch));
-            if (started is null)
-            {
-                yield return new(ProviderStreamEventKind.Error, "Unable to launch `claude` CLI.");
-                yield break;
-            }
-            query = new ClaudeLiveQuery(started, live, live ? _liveQueries.Forget : null);
-            if (live) _liveQueries.Track(query);
-        }
-        var owner = query!;
-        var proc = owner.Process;
-        var output = owner.Output;
-        using var input = new ClaudeTurnInput(proc, cancellationToken);
-        using var authority = owner.BeginTurn(input, cancellationToken, warm, resumeId);
-        if (authority is null)
-        {
-            await owner.DisposeAsync();
-            cancellationToken.ThrowIfCancellationRequested();
-            if (dynamicMcp is not null) dynamicMcp.FallbackBeforePrompt = true;
-            yield break;
-        }
-        using var stop = cancellationToken.Register(input.RequestCancellation);
-        string? keepSessionId = null;
-        var steer = enableQuerySteer ? new ClaudeNativeSteer() : null;
-        var steerSkillScope = enableQuerySteer && request.Launch is { Remote: null, Arguments.Count: 0 } &&
-            (request.AdditionalWorkingDirectories?.Count ?? 0) == 0
-            ? ClaudeSteerSkills.TryCreateScope(psi)
-            : null;
-        authority.Steer = steer;
-        var steerRegistered = false;
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (warm)
-                yield return new(ProviderStreamEventKind.StartupPhase, "ready");
-            else if (request.Launch?.Remote is not null)
-                yield return new(ProviderStreamEventKind.StartupPhase, "connecting");
-            else
-                yield return new(ProviderStreamEventKind.StartupPhase, resumeId is not null ? "resume" : "starting");
-            var requestedFast = request.Selection.ServiceTier == "fast";
-            (bool FastBlocked, string? Error, string? SessionId) startup = warm
-                ? (false, null, resumeId)
-                : await InitializeClaudeTurnAsync(input, output, request.Selection, resumeId, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (startup.Error is not null)
-                ProviderProcess.Stop(proc);
-            var fastNoticeShown = startup.FastBlocked;
-            if (fastNoticeShown)
-                yield return new(ProviderStreamEventKind.PermissionNotice, "Claude æŠ¥å‘Šå¿«é€Ÿæ¨¡å¼å½“å‰ä¸å¯ç”¨ï¼Œæ­¤è½®å¯èƒ½ä»¥æ ‡å‡†é€Ÿåº¦è¿è¡Œã€‚");
-            if (startup.Error is { } startupError)
-            {
-                yield return new(ProviderStreamEventKind.Error, startupError);
-                yield break;
-            }
-            var sessionId = startup.SessionId;
-            if (resumeId is not null && sessionId is not null && sessionId != resumeId)
-            {
-                yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
-                yield break;
-            }
-            if (dynamicMcp is not null)
-            {
-                var (attached, bridgeSession) = await SetClaudeTurnMcpAsync(input, owner, request.Orchestrator, live, cancellationToken);
-                if (!attached)
-                {
-                    // Unsupported bridges can fall back only before sending a
-                    // prompt, and not when another native session appeared.
-                    if (owner.CanGrant(authority)) dynamicMcp.FallbackBeforePrompt = true;
-                    else yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-                    yield break;
-                }
-                if (resumeId is not null && bridgeSession is not null && bridgeSession != resumeId)
-                {
-                    yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
-                    yield break;
-                }
-                sessionId ??= bridgeSession;
-            }
-            // The --resume argument is a request, not proof the CLI loaded that session.
-            if (request.RequireExactResume && sessionId != resumeId)
-            {
-                yield return new(ProviderStreamEventKind.Error, UnconfirmedResume);
-                yield break;
-            }
-            if (request.InteractionMode != InteractionMode.Plan && request.RuntimeMode is RuntimeMode.Auto or RuntimeMode.FullAccess)
-                yield return new(ProviderStreamEventKind.PermissionNotice, "Claude ä½¿ç”¨æä¾›æ–¹çš„é»˜è®¤å·¥å…·è§„åˆ™ï¼Œä»ä¼šæ˜¾ç¤ºæä¾›æ–¹è¦æ±‚çš„å®¡æ‰¹ã€‚");
-            if (!owner.ConfirmSession(authority, sessionId) || !await _liveQueries.TryClaimSessionAsync(ticket, sessionId))
-            {
-                yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-                yield break;
-            }
-            var knownTitle = request.ClaudeTitleSync is { } proposedTitle &&
-                request.Launch?.Remote is null && !request.IsDelegated && !request.ImportedNativeSession &&
-                request.ConversationOwnerId is { Length: > 0 } && !request.ExplicitClaudeCompaction &&
-                ValidClaudeTitle(proposedTitle.TitleAtSend) ? proposedTitle : null;
-            var titleSyncConfirmed = false;
-            if (knownTitle is { PreviousTitle: { } lastTitle } rename && lastTitle != rename.TitleAtSend &&
-                sessionId is { } native && resumeId == native && rename.ExpectedNativeSession == native &&
-                owner.CanGrant(authority) && rename.StillOwns())
-            {
-                titleSyncConfirmed = await TrySyncClaudeTitleAsync(input, owner, authority, native, rename, cancellationToken);
-                if (!owner.CanGrant(authority))
-                {
-                    yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-                    yield break;
-                }
-            }
-            var prompt = await ProviderAttachmentInput.ClaudeMessageAsync(request, cancellationToken, steer?.PromptUuid);
-            Func<bool>? maySendCompact = request.ExplicitClaudeCompaction
-                ? () => owner.CanDispatch(authority) && request.ConfirmExplicitClaudeCompaction?.Invoke() == true
-                : null;
-            if (maySendCompact?.Invoke() == false)
-            {
-                yield return new(ProviderStreamEventKind.Error, "å·²åˆ‡æ¢ä¼šè¯ï¼Œæœªå‘é€ Claude å‹ç¼©å‘½ä»¤ã€‚");
-                yield break;
-            }
-            if (!owner.BeginPrompt(authority))
-            {
-                if (dynamicMcp is not null && owner.CanGrant(authority)) dynamicMcp.FallbackBeforePrompt = true;
-                else yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-                yield break;
-            }
-            if (await WriteClaudeFirstPromptAsync(input, prompt, cancellationToken, maySendCompact) is { } promptError)
-            {
-                yield return new(ProviderStreamEventKind.Error, promptError);
-                yield break;
-            }
-            if (sessionId is not null)
-                yield return new(ProviderStreamEventKind.SessionIdentity, sessionId);
-            var streamedText = false;
-            var usageLimit = new ClaudeUsageLimit();
-            var taskChecklist = new ClaudeTaskChecklist(request.Launch?.Remote is null &&
-                request.ConversationOwnerId is { Length: > 0 } taskOwner && resumeId is { } requestedTaskSession
-                ? () => sessionId == requestedTaskSession ? ClaudeStoredTaskList.Read(psi, taskOwner, requestedTaskSession) : []
-                : null);
-            string? heldOriginal = null;
-            var startsSteerReply = false;
-            var crossedSteer = false;
-            var steerUsage = new ClaudeSteerTokenAccounting();
-            string? heldUsageId = null;
-            var hasSubagents = false;
-            ClaudeContextSnapshot? contextSnapshot = null;
-            ClaudeCompactionReceipt? compactReceipt = null;
-            var competingCompactBoundaries = false;
-            while (await ReadClaudeSteerLineAsync(output, steer, cancellationToken) is { } line)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!owner.CanDispatch(authority))
-                {
-                    yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-                    yield break;
-                }
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                if (steer is not null && steer.TakeFilteredResult(line, out var keepOriginal, out var measuredSegment))
-                {
-                    if (keepOriginal)
-                    {
-                        heldOriginal = line;
-                        heldUsageId = measuredSegment;
-                    }
-                    continue;
-                }
-                if (!steerRegistered && steer?.ProvenSession is { } steerSession && owner.CanGrant(authority))
-                {
-                    var identity = new NativeSteerTurnIdentity(request.NativeSteerRunId!.Value, steerSession, steer.PromptUuid);
-                    var skillNames = steerSkillScope?.Read(cancellationToken);
-                    request.RegisterNativeSteer!(new(identity, new NativeSteerLease(identity,
-                        new ComposerRunningTurn(request.Selection, request.RuntimeMode, request.InteractionMode),
-                        true, (steerRequest, ct) =>
-                        {
-                            if (ClaudeSteerSkills.Mentions(steerRequest.Text).Any() &&
-                                (steerSkillScope?.Read(ct) is not { } current ||
-                                 ClaudeSteerSkills.Mentions(steerRequest.Text).Any(current.Contains)))
-                                return ValueTask.FromResult(new NativeSteerReceipt(null, Rejected: true));
-                            return steer.SendAsync(steerRequest, input, authority.Disconnected, ct,
-                                () => owner.CanGrant(authority));
-                        },
-                        retainCorrelatedReceiptOnTerminal: true, allowsClaudeModelSteer: true))
-                    {
-                        TakeClaudeUnreadGuideOnExplicitStop = request.Launch?.Remote is null
-                            ? () => owner.CanGrant(authority) ? steer.TakeUnreadGuideOnExplicitStop() : null
-                            : null,
-                        ClaudeNeedsOwnTurn = skillNames is null
-                            ? null : text => ClaudeSteerSkills.Mentions(text).Any(skillNames.Contains)
-                    });
-                    steerRegistered = true;
-                }
-                if (steer?.TakeAcceptance(line) == true)
-                {
-                    // Unlike a new local queue entry, this is another reply
-                    // segment in the same app run. Do not suppress its full
-                    // assistant frame because the original reply had deltas.
-                    streamedText = false;
-                    startsSteerReply = crossedSteer = true;
-                }
-                if (heldOriginal is not null && steer?.TakeCrossedNotice() == true)
-                {
-                    var prior = heldUsageId is null ? null : ClaudeTokenAccounting.Report(
-                        ProviderWire.Parse(heldOriginal), hasSubagents, completed: false, crossedSteer: false);
-                    steerUsage.Observe(heldUsageId, prior);
-                    yield return new(ProviderStreamEventKind.PermissionNotice, "Claude å·²åœ¨åŒä¸€ä¼šè¯çš„ä¸‹ä¸€æ®µæ¥æ”¶å¼•å¯¼ã€‚",
-                        ClaudeUsage: steerUsage.Partial(hasSubagents));
-                }
-                var frame = ProviderWire.Parse(line);
-                var isChildFrame = ProviderOrchestrationEvents.IsClaudeChildFrame(line);
-                var completed = !isChildFrame && frame.Text("type") == "result";
-                var frameSession = frame.Text("session_id");
-                if (request.ExplicitClaudeCompaction && !isChildFrame && sessionId == resumeId &&
-                    frameSession == resumeId && frame.Text("type") == "system" &&
-                    frame.Text("subtype") == "compact_boundary" &&
-                    frame.Text("uuid") is { } boundaryId && Guid.TryParse(boundaryId, out var boundary) && boundary != Guid.Empty &&
-                    frame.Field("compact_metadata") is { ValueKind: JsonValueKind.Object } metadata &&
-                    metadata.Text("trigger") == "manual")
-                {
-                    var count = metadata.Field("post_tokens");
-                    long? post = count.ValueKind == JsonValueKind.Number && count.TryGetInt64(out var raw) &&
-                        raw is > 0 and <= 9_007_199_254_740_991L ? raw : null;
-                    if (compactReceipt is not null && compactReceipt.NativeBoundaryId != boundaryId)
-                        competingCompactBoundaries = true;
-                    compactReceipt ??= new(resumeId!, boundaryId, post);
-                }
-                var rootSessionMatches = !isChildFrame &&
-                    (sessionId is null || frameSession is null || frameSession == sessionId);
-                if (rootSessionMatches) usageLimit.Observe(frame);
-                if (isChildFrame && sessionId is not null && frameSession == sessionId &&
-                    frame.Text("type") is "assistant" or "stream_event" or "result")
-                    hasSubagents = true;
-                // Snapshot identity before processing a result: a terminal frame cannot
-                // grant itself authority by being the first report of a native session.
-                var mayReportUsage = completed && sessionId is not null && frameSession == sessionId;
-                if (!isChildFrame && request.Launch?.Remote is null && !request.IsDelegated && !crossedSteer &&
-                    sessionId is { } contextSession && frameSession == contextSession && frame.Text("type") == "assistant" &&
-                    ClaudeTokenAccounting.Context(frame, contextSession, DateTimeOffset.UtcNow) is { } measuredContext)
-                    contextSnapshot = measuredContext;
-                var limitTerminal = completed && rootSessionMatches ? usageLimit.Terminal(frame, DateTimeOffset.UtcNow) : null;
-                var canDrain = true;
-                if (completed && dynamicMcp is not null)
-                {
-                    var (detached, _) = await SetClaudeTurnMcpAsync(input, owner, null, live, cancellationToken);
-                    canDrain = detached;
-                    if (!detached) ProviderProcess.Stop(proc);
-                    if (canDrain && live && limitTerminal is null && sessionId is not null && (resumeId is null || resumeId == sessionId) &&
-                        frame.Field("is_error").ValueKind == JsonValueKind.False && !HasClaudeTerminalApiFailure(frame))
-                    {
-                        try
-                        {
-                            await authority.IdleAfterTerminal.Task.WaitAsync(TimeSpan.FromMilliseconds(400), cancellationToken);
-                            if (steer?.MutableSettingsTouched != true) keepSessionId = sessionId;
-                        }
-                        catch (TimeoutException) { }
-                    }
-                }
-                if (!owner.CanDispatch(authority))
-                {
-                    yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-                    yield break;
-                }
-                if (!fastNoticeShown && requestedFast && completed && ProviderSetup.HasClaudeBlockedFastMode(frame))
-                {
-                    fastNoticeShown = true;
-                    yield return new(ProviderStreamEventKind.PermissionNotice, "Claude æŠ¥å‘Šå¿«é€Ÿæ¨¡å¼å½“å‰ä¸å¯ç”¨ï¼Œæ­¤è½®å¯èƒ½ä»¥æ ‡å‡†é€Ÿåº¦è¿è¡Œã€‚");
-                }
-                if (frame.Text("type") == "control_request" && frame.Text("request_id") is { Length: > 0 } id)
-                {
-                    var body = frame.Field("request");
-                    var tool = body.Text("tool_name");
-                    var toolInput = body.Field("input");
-                    if (body.Text("subtype") != "can_use_tool" || string.IsNullOrWhiteSpace(tool) || toolInput.ValueKind != JsonValueKind.Object)
-                    {
-                        await SendClaudeControlAsync(input, authority,
-                            ControlReply(id, "error", "\"error\":\"Unsupported control request\""), cancellationToken);
-                        continue;
-                    }
-                    var approval = authority.Approvals.Begin(id, tool, DescribeAction(body, toolInput));
-                    if (approval is null) continue;
-                    if (steer?.WaitingForContinuation == true)
-                    {
-                        approval.TryDecide(ProviderApprovalDecision.Deny);
-                    }
-                    else if (request.InteractionMode == InteractionMode.Plan) approval.Cancel();
-                    else yield return new(ProviderStreamEventKind.ApprovalRequired, "", Approval: approval);
-                    var decision = await approval.WaitAsync();
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (owner.CanGrant(authority) && authority.Approvals.CanReply(id))
-                        await SendClaudeControlAsync(input, authority, BuildApprovalReply(id, toolInput, decision),
-                            cancellationToken, () => owner.CanGrant(authority) && authority.Approvals.CanReply(id));
-                    steer?.ApprovalResolved(id);
-                    yield return new(ProviderStreamEventKind.ApprovalResolved, "", Approval: approval);
-                    continue;
-                }
-                foreach (var orchestration in ProviderOrchestrationEvents.ParseClaude(line))
-                {
-                    if (orchestration.Kind == ProviderStreamEventKind.SessionIdentity)
-                    {
-                        if (isChildFrame || orchestration.Text == sessionId) continue;
-                        if (live && !await _liveQueries.TryClaimSessionAsync(ticket, orchestration.Text))
-                        {
-                            owner.Stop();
-                            yield return new(ProviderStreamEventKind.Error, ClaudeOwnershipLost);
-                            yield break;
-                        }
-                        sessionId = orchestration.Text;
-                    }
-                    yield return orchestration;
-                }
-                if (sessionId is not null && frameSession == sessionId && taskChecklist.Observe(frame) is { } taskPlan)
-                    yield return new(ProviderStreamEventKind.PlanUpdated, "", Plan: taskPlan);
-                if (isChildFrame) continue;
-                var partialText = false;
-                var evt = limitTerminal ?? ParseClaudeNdjsonLine(line, streamedText, out partialText);
-                streamedText |= partialText;
-                if (evt is { Kind: ProviderStreamEventKind.Completed or ProviderStreamEventKind.Error })
-                {
-                    var finalUsage = mayReportUsage ? ClaudeTokenAccounting.Report(frame, hasSubagents,
-                        evt.Kind == ProviderStreamEventKind.Completed, crossedSteer: false) : null;
-                    evt = evt with { ClaudeUsage = crossedSteer
-                        ? steerUsage.Finish(finalUsage, steer?.IsExactAcceptedUsageResult(frame) == true, hasSubagents)
-                        : finalUsage };
-                    if (mayReportUsage && !crossedSteer && evt.Kind == ProviderStreamEventKind.Completed &&
-                        frame.Text("subtype") == "success" && contextSnapshot?.NativeSessionId == sessionId)
-                        evt = evt with { ClaudeContext = contextSnapshot };
-                    if (knownTitle is { } sync && mayReportUsage && !crossedSteer &&
-                        evt.Kind == ProviderStreamEventKind.Completed && sessionId is { } syncedSession &&
-                        frame.Text("subtype") == "success" && frame.Field("is_error").ValueKind == JsonValueKind.False &&
-                        (sync.ExpectedNativeSession is null || sync.ExpectedNativeSession == syncedSession))
-                    {
-                        var baseline = sync.PreviousTitle is null || titleSyncConfirmed ? sync.TitleAtSend : sync.PreviousTitle;
-                        evt = evt with { ClaudeTitleSync = new(syncedSession, baseline) };
-                    }
-                    if (request.ExplicitClaudeCompaction && evt.Kind == ProviderStreamEventKind.Completed &&
-                        mayReportUsage && frameSession == resumeId && sessionId == resumeId &&
-                        frame.Text("subtype") == "success" && frame.Field("is_error").ValueKind == JsonValueKind.False &&
-                        !competingCompactBoundaries && compactReceipt is not null &&
-                        owner.CanDispatch(authority) && !cancellationToken.IsCancellationRequested)
-                        evt = evt with { ClaudeCompaction = compactReceipt };
-                }
-                if (frame.Text("type") == "result" && frame.Field("permission_denials") is { ValueKind: JsonValueKind.Array } denials)
-                {
-                    var tools = denials.EnumerateArray().Select(denial => denial.Text("tool_name")).OfType<string>().Distinct().ToArray();
-                    if (tools.Length > 0)
-                        yield return new(ProviderStreamEventKind.PermissionNotice, "Claude æŠ¥å‘Šä»¥ä¸‹å·¥å…·è°ƒç”¨å·²è¢«æ‹’ç»ï¼š" + string.Join(", ", tools));
-                }
-                if (evt is { Kind: ProviderStreamEventKind.TextDelta } && startsSteerReply)
-                {
-                    startsSteerReply = false;
-                    evt = evt with { StartsMessage = true };
-                }
-                else if (evt is { Kind: ProviderStreamEventKind.Completed, Text.Length: > 0 } && startsSteerReply)
-                {
-                    startsSteerReply = false;
-                    yield return new(ProviderStreamEventKind.TextDelta, evt.Text, StartsMessage: true);
-                }
-                if (evt is not null)
-                    yield return evt;
-                if (completed)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    // If revocation was ambiguous, the transport has already been killed.
-                    if (!canDrain || keepSessionId is not null) yield break;
-                    try { await input.CloseAsync(cancellationToken); }
-                    catch (IOException) { cancellationToken.ThrowIfCancellationRequested(); }
-                    await WaitForClaudeExitAsync(proc, cancellationToken);
-                    yield break;
-                }
-            }
-
-            if (heldOriginal is not null && steer?.HasAcceptedContinuation != true)
-            {
-                // An unconsumed steer does not replace the prior result or get
-                // resubmitted. The composer receives no positive ACK.
-                steer?.Retire();
-                owner.Stop();
-                if (ParseClaudeNdjsonLine(heldOriginal, streamedText, out _) is { } original)
-                {
-                    var finalUsage = heldUsageId is null ? null : ClaudeTokenAccounting.Report(
-                        ProviderWire.Parse(heldOriginal), hasSubagents, original.Kind == ProviderStreamEventKind.Completed,
-                        crossedSteer: false);
-                    yield return original with { ClaudeUsage = crossedSteer
-                        ? steerUsage.Finish(finalUsage, heldUsageId is not null, hasSubagents) : finalUsage };
-                }
-                yield break;
-            }
-
-            if (await WaitForClaudeExitAsync(proc, cancellationToken))
-                yield return new(ProviderStreamEventKind.Error, $"Claude åœ¨è¿”å›ç»“æœå‰é€€å‡ºï¼ˆ{proc.ExitCode}ï¼‰ã€‚",
-                    ClaudeUsage: steerUsage.Partial(hasSubagents));
-            else
-            {
-                ProviderProcess.Stop(proc);
-                yield return new(ProviderStreamEventKind.Error, "Claude åœ¨è¿”å›ç»“æœå‰å…³é—­äº†è¿æ¥ã€‚",
-                    ClaudeUsage: steerUsage.Partial(hasSubagents));
-            }
-        }
-        finally
-        {
-            steer?.Retire();
-            if (steerRegistered) request.RegisterNativeSteer!(null);
-            // Drain the per-turn cancellation callback before transferring ownership.
-            await stop.DisposeAsync();
-            if (keepSessionId is not null && liveScope is not null && steer?.MutableSettingsTouched != true &&
-                !cancellationToken.IsCancellationRequested && owner.TryPark(authority))
-                await _liveQueries.StoreAsync(ticket, liveScope, keepSessionId, owner);
-            else
-            {
-                await input.FinishAsync();
-                await owner.DisposeAsync();
-            }
-        }
-    }
-
-    private static bool ValidClaudeTitle(string title) => title is { Length: > 0 and <= 240 } &&
-        !string.IsNullOrWhiteSpace(title) && !title.Any(char.IsControl);
-
-    private static async Task<bool> TrySyncClaudeTitleAsync(ClaudeTurnInput input,
-        ClaudeLiveQuery owner, ClaudeLiveQuery.Turn authority, string session, ClaudeTitleSyncIntent intent, CancellationToken ct)
-    {
-        var requestId = "libercode-title-" + Guid.NewGuid().ToString("N");
-        owner.ExpectTitleSync(authority, requestId);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        budget.CancelAfter(TimeSpan.FromSeconds(2));
-        var wrote = false;
-        try
-        {
-            await input.SendAsync("{\"type\":\"control_request\",\"request_id\":" + ProviderWire.Quote(requestId) +
-                ",\"request\":{\"subtype\":\"rename_session\",\"title\":" + ProviderWire.Quote(intent.TitleAtSend) +
-                ",\"source\":\"host\"}}", budget.Token, mayWrite: () =>
-                {
-                    wrote = owner.CanGrant(authority) && intent.StillOwns();
-                    return wrote;
-                });
-            if (!wrote) return false;
-            while (await owner.Output.ReadAsync(budget.Token) is { } line)
-            {
-                var frame = ProviderWire.Parse(line);
-                if (frame.Field("parent_tool_use_id").ValueKind == JsonValueKind.String) continue;
-                if (frame.Text("type") == "result") return false;
-                if (frame.Text("type") != "control_response") continue;
-                var response = frame.Field("response");
-                if (response.Text("request_id") != requestId) continue;
-                var source = frame.Field("session_id");
-                if (source.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null) &&
-                    (source.ValueKind != JsonValueKind.String || !source.ValueEquals(session))) continue;
-                return owner.CanGrant(authority) && response.Text("subtype") == "success";
-            }
-            return false;
-        }
-        catch (Exception error) when (error is OperationCanceledException or IOException)
-        {
-            ct.ThrowIfCancellationRequested();
-            return false;
-        }
-    }
-
-    private static async Task<(bool Accepted, string? SessionId)> SetClaudeTurnMcpAsync(ClaudeTurnInput input, ClaudeLiveQuery owner,
-        ProviderOrchestrator? bridge, bool live, CancellationToken ct)
-    {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(3));
-        var token = deadline.Token;
-        var requestId = bridge is null ? "libercode-detach-bridge" : "libercode-attach-bridge";
-        if (live) requestId += "-" + Guid.NewGuid().ToString("N");
-        owner.ExpectMcp(requestId);
-        var servers = bridge is null ? "{}" : "{\"libercode\":" + bridge.AsStdioJson() + "}";
-        try
-        {
-            await input.SendAsync("{\"type\":\"control_request\",\"request_id\":" + ProviderWire.Quote(requestId) +
-                ",\"request\":{\"subtype\":\"mcp_set_servers\",\"servers\":" + servers + "}}", token);
-            var (response, sessionId, ended, _) = await ReadClaudeStartupResponseAsync(owner.Output, requestId, token);
-            if (ended || response.Text("subtype") != "success") return (false, null);
-            var result = response.Field("response");
-            var errors = result.Field("errors");
-            var changed = result.Field(bridge is null ? "removed" : "added");
-            var unchanged = result.Field(bridge is null ? "added" : "removed");
-            if (errors.ValueKind != JsonValueKind.Object || errors.EnumerateObject().Any() ||
-                unchanged.ValueKind != JsonValueKind.Array || unchanged.GetArrayLength() != 0 ||
-                changed.ValueKind != JsonValueKind.Array || changed.GetArrayLength() != 1 ||
-                changed[0].ValueKind != JsonValueKind.String || changed[0].GetString() != "libercode")
-                return (false, null);
-            return (true, sessionId);
-        }
-        catch (Exception error) when (error is OperationCanceledException or IOException)
-        {
-            ct.ThrowIfCancellationRequested();
-            return (false, null);
-        }
-        finally { owner.ExpectMcp(null); }
-    }
-
-    private static async Task<bool> WaitForClaudeExitAsync(Process proc, CancellationToken ct)
-    {
-        using var drain = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        drain.CancelAfter(TimeSpan.FromSeconds(2));
-        try { await proc.WaitForExitAsync(drain.Token); return true; }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
-    }
-
-    private static async Task SendClaudeControlAsync(ClaudeTurnInput input, ClaudeLiveQuery.Turn authority,
-        string frame, CancellationToken ct, Func<bool>? mayWrite = null)
-    {
-        try
-        {
-            await input.SendAsync(frame, authority.Disconnected,
-                mayWrite: () => !input.IsCompleted && (mayWrite?.Invoke() ?? true));
-        }
-        catch (Exception error) when (authority.Disconnected.IsCancellationRequested &&
-            error is OperationCanceledException or IOException)
-        {
-            ct.ThrowIfCancellationRequested();
-        }
-    }
-
-    private static async Task<string?> ReadClaudeSteerLineAsync(ProviderLineReader output, ClaudeNativeSteer? steer,
-        CancellationToken token)
-    {
-        if (steer?.HoldRemaining() is not { } remaining) return await output.ReadAsync(token);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(remaining);
-        try { return await output.ReadAsync(deadline.Token); }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return null; }
-    }
-
-    private static async Task<string?> WriteClaudeFirstPromptAsync(ClaudeTurnInput input, string prompt, CancellationToken ct,
-        Func<bool>? mayWrite = null)
-    {
-        try
-        {
-            var authorized = true;
-            await input.SendAsync(prompt, ct, beginsTurn: true,
-                mayWrite: mayWrite is null ? null : () => authorized = mayWrite());
-            ct.ThrowIfCancellationRequested();
-            return authorized ? null : "å·²åˆ‡æ¢ä¼šè¯ï¼Œæœªå‘é€ Claude å‹ç¼©å‘½ä»¤ã€‚";
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return "å‘ Claude Code å‘é€é¦–æ¡æ¶ˆæ¯è¶…æ—¶ï¼Œæ— æ³•ç¡®è®¤æ˜¯å¦æ”¶åˆ°ã€‚";
-        }
-        catch (IOException)
-        {
-            ct.ThrowIfCancellationRequested();
-            return "å‘ Claude Code å‘é€é¦–æ¡æ¶ˆæ¯æ—¶è¿æ¥å…³é—­ï¼Œæ— æ³•ç¡®è®¤æ˜¯å¦æ”¶åˆ°ã€‚";
-        }
-    }
-
-    private async Task<(bool FastBlocked, string? Error, string? SessionId)> InitializeClaudeTurnAsync(
-        ClaudeTurnInput input, ProviderLineReader output, ModelSelection selection, string? resumeId, CancellationToken ct)
-    {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(_startupTimeout);
-        var token = deadline.Token;
-        var stage = "åˆå§‹åŒ–";
-        var fastBlocked = false;
-        const string missingResume = "Claude Code æ‰¾ä¸åˆ°è¦æ¢å¤çš„ä¼šè¯ã€‚æœªå‘é€æ¶ˆæ¯ï¼Œä¹Ÿæ²¡æœ‰æ–°å»ºä¼šè¯ã€‚";
-        try
-        {
-            const string init = "libercode-initialize";
-            await input.SendAsync("{\"type\":\"control_request\",\"request_id\":\"" + init +
-                "\",\"request\":{\"subtype\":\"initialize\"}}", token);
-            var (initialized, sessionId, ended, missing) = await ReadClaudeStartupResponseAsync(output, init, token, resumeId);
-            if (ended) return (false, missing ? missingResume : "Claude Code åœ¨åˆå§‹åŒ–å®Œæˆå‰ç»“æŸäº†ä¼šè¯ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-            if (initialized.ValueKind == JsonValueKind.Undefined)
-                return (false, "Claude Code åœ¨åˆå§‹åŒ–æ—¶å…³é—­äº†è¿æ¥ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-            if (initialized.Text("subtype") != "success")
-                return (false, "Claude Code æ‹’ç»äº†åˆå§‹åŒ–ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-            fastBlocked = selection.ServiceTier == "fast" &&
-                ProviderSetup.HasClaudeBlockedFastMode(initialized.Field("response"));
-
-            if (ClaudeModelFlags(selection) is { } flags)
-            {
-                stage = "åº”ç”¨æ¨¡å‹é€‰é¡¹";
-                const string requestId = "libercode-model-settings";
-                await input.SendAsync(
-                    "{\"type\":\"control_request\",\"request_id\":\"" + requestId +
-                    "\",\"request\":{\"subtype\":\"apply_flag_settings\",\"settings\":" + flags + "}}", token);
-                var (applied, appliedSessionId, endedDuringFlags, missingDuringFlags) =
-                    await ReadClaudeStartupResponseAsync(output, requestId, token, resumeId);
-                if (endedDuringFlags)
-                    return (fastBlocked, missingDuringFlags ? missingResume : "Claude Code åœ¨åº”ç”¨æ¨¡å‹é€‰é¡¹å‰ç»“æŸäº†ä¼šè¯ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-                if (applied.ValueKind == JsonValueKind.Undefined)
-                    return (fastBlocked, "Claude Code åœ¨åº”ç”¨æ¨¡å‹é€‰é¡¹æ—¶å…³é—­äº†è¿æ¥ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-                if (applied.Text("subtype") != "success")
-                    return (fastBlocked, "Claude Code æœªæ¥å—é€‰å®šçš„æ¨¡å‹é€‰é¡¹ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-                sessionId ??= appliedSessionId;
-            }
-            return (fastBlocked, null, sessionId);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            // Includes both the overall startup deadline and the per-write send deadline.
-            return (fastBlocked, $"Claude Code {stage}è¶…æ—¶ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-        }
-        catch (IOException)
-        {
-            ct.ThrowIfCancellationRequested();
-            // Vendor stderr and protocol error text can contain paths or credentials.
-            return (fastBlocked, $"Claude Code åœ¨{stage}æ—¶å…³é—­äº†è¿æ¥ï¼Œæœªå‘é€æ¶ˆæ¯ã€‚", null);
-        }
-    }
-
-    private static async Task<(JsonElement Response, string? SessionId, bool Ended, bool ResumeMissing)> ReadClaudeStartupResponseAsync(
-        ProviderLineReader output, string requestId, CancellationToken ct, string? resumeId = null)
-    {
-        string? sessionId = null;
-        while (await output.ReadAsync(ct) is { } line)
-        {
-            var frame = ProviderWire.Parse(line);
-            if (frame.Field("parent_tool_use_id").ValueKind == JsonValueKind.String) continue;
-            if (frame.Text("type") == "result")
-                return (default, null, true, HasExactMissingClaudeResume(frame, resumeId));
-            // The SDK's message reader runs during initialize; remember only a validated
-            // parent identity here, not arbitrary startup frames, payloads or approvals.
-            if (frame.Text("type") == "system" && frame.Text("subtype") == "init" &&
-                frame.Text("session_id") is { } id && ProviderOrchestrationEvents.IsSessionId(id))
-                sessionId ??= id;
-            if (frame.Text("type") != "control_response") continue;
-            var response = frame.Field("response");
-            if (response.Text("request_id") == requestId && response.Text("subtype") is "success" or "error")
-                return (response, sessionId, false, false);
-        }
-        return default;
-    }
-
-    private static bool HasExactMissingClaudeResume(JsonElement result, string? resumeId)
-    {
-        if (resumeId is null || result.Field("is_error").ValueKind != JsonValueKind.True ||
-            result.Field("errors") is not { ValueKind: JsonValueKind.Array } errors)
-            return false;
-        var session = result.Field("session_id");
-        if (session.ValueKind != JsonValueKind.Undefined &&
-            (session.ValueKind != JsonValueKind.String || !session.ValueEquals(resumeId)))
-            return false;
-
-        // Match the provider's explicit diagnosis for this request only. No
-        // provider output or native session identifier reaches the UI message.
-        var expected = "No conversation found with session ID: " + resumeId;
-        return errors.EnumerateArray().Take(16).Any(error => error.ValueKind == JsonValueKind.String && error.ValueEquals(expected));
-    }
-
-    internal static string? ClaudeModelFlags(ModelSelection selection)
-    {
-        var values = new List<string>();
-        if (selection.ServiceTier is "fast" or "standard") values.Add(selection.ServiceTier == "fast" ? "\"fastMode\":true" : "\"fastMode\":false");
-        if (selection.Ultracode is { } ultracode) values.Add(ultracode ? "\"ultracode\":true" : "\"ultracode\":false");
-        return values.Count == 0 ? null : "{" + string.Join(',', values) + "}";
-    }
-
-    private static bool IsPermissionOverride(string arg) => arg.Split('=', 2)[0] is "--" or "--permission-mode" or
-        "--permission-prompt-tool" or "--dangerously-skip-permissions" or "--allow-dangerously-skip-permissions" or
-        "--allowedTools" or "--allowed-tools" or "--input-format" or "--output-format" or "--replay-user-messages" or
-        "--continue" or "-c" or "--resume" or "-r" or "--session-id";
-
-    internal static string PermissionMode(ProviderTurnRequest request) => request.InteractionMode == InteractionMode.Plan ? "plan"
-        : request.RuntimeMode == RuntimeMode.AutoAcceptEdits ? "acceptEdits" : "default";
-
-    private static string DescribeAction(JsonElement body, JsonElement input) => string.Join("\n", new[]
-    {
-        body.Text("description"), body.Text("blocked_path"), input.GetRawText(), body.Text("decision_reason")
-    }.Where(value => !string.IsNullOrWhiteSpace(value)));
-
-    internal static string BuildApprovalReply(string id, JsonElement input, ProviderApprovalDecision decision) =>
-        ControlReply(id, "success", "\"response\":" + (decision == ProviderApprovalDecision.AllowOnce
-            ? "{\"behavior\":\"allow\",\"updatedInput\":" + input.GetRawText() + "}"
-            : "{\"behavior\":\"deny\",\"message\":\"Permission was not granted for this tool call.\"}"));
-
-    private static string ControlReply(string id, string subtype, string payload) =>
-        "{\"type\":\"control_response\",\"response\":{\"subtype\":" + ProviderWire.Quote(subtype) +
-        ",\"request_id\":" + ProviderWire.Quote(id) + "," + payload + "}}";
-
-    private static string RemoveClaudeMetering(JsonElement diagnostic)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            foreach (var property in diagnostic.EnumerateObject())
-                if (property.Name is not ("usage" or "modelUsage")) property.WriteTo(writer);
-            writer.WriteEndObject();
-        }
-        return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-    }
-
-    private static bool HasClaudeTerminalApiFailure(JsonElement result)
-    {
-        var reason = result.Text("terminal_reason");
-        if (reason == "api_error") return true;
-        // An abort belongs to the existing Stop/steer path, even if it carries
-        // an HTTP status retained from an earlier attempt.
-        if (reason is "aborted_tools" or "aborted_streaming" or "interrupt" or "interrupted" or "canceled" or "cancelled")
-            return false;
-        var status = result.Field("api_error_status");
-        return status.ValueKind == JsonValueKind.Number && status.TryGetInt32(out var code) && code is >= 400 and <= 599;
-    }
-
-    public static ProviderStreamEvent? ParseClaudeNdjsonLine(string jsonLine) =>
-        ParseClaudeNdjsonLine(jsonLine, false, out _);
-
-    private static ProviderStreamEvent? ParseClaudeNdjsonLine(string jsonLine, bool streamedText, out bool partialText)
-    {
-        partialText = false;
-        try
-        {
-            using var doc = JsonDocument.Parse(jsonLine);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("type", out var typeProp))
-                return null;
-
-            var type = typeProp.GetString();
-            if (type == "stream_event" && root.TryGetProperty("event", out var update) &&
-                update.TryGetProperty("delta", out var delta))
-            {
-                if (delta.TryGetProperty("text", out var text))
-                {
-                    partialText = true;
-                    return new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, text.GetString() ?? "");
-                }
-                if (delta.TryGetProperty("thinking", out var thought))
-                    return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, thought.GetString() ?? "");
-            }
-            if (type == "result")
-            {
-                // Some SDK errors arrive in success-shaped results. Never
-                // present their raw diagnostic as an assistant reply.
-                if (HasClaudeTerminalApiFailure(root))
-                    return new ProviderStreamEvent(ProviderStreamEventKind.Error, "Claude API è¯·æ±‚å¤±è´¥ã€‚");
-                if (root.TryGetProperty("is_error", out var failed) && failed.ValueKind == JsonValueKind.True)
-                    return new ProviderStreamEvent(ProviderStreamEventKind.Error, RemoveClaudeMetering(root));
-            }
-            if (type == "assistant" &&
-                root.TryGetProperty("message", out var msg) &&
-                msg.TryGetProperty("content", out var content) &&
-                content.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var block in content.EnumerateArray())
-                {
-                    if (!streamedText && block.TryGetProperty("type", out var bt) && bt.GetString() == "text" &&
-                        block.TryGetProperty("text", out var textProp))
-                    {
-                        return new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, textProp.GetString() ?? string.Empty);
-                    }
-                    if (block.TryGetProperty("type", out var bt2) && bt2.GetString() == "tool_use" &&
-                        block.TryGetProperty("name", out var nameProp))
-                    {
-                        return new ProviderStreamEvent(ProviderStreamEventKind.ToolCallStarted, nameProp.GetString() ?? "tool", nameProp.GetString());
-                    }
-                }
-            }
-            if (type == "result" && root.TryGetProperty("result", out var resProp))
-            {
-                return new ProviderStreamEvent(ProviderStreamEventKind.Completed, resProp.GetString() ?? string.Empty);
-            }
-        }
-        catch (JsonException) { }
-        return null;
-    }
-}
-
-public sealed partial class CodexCliDriver : IStreamingProviderDriver
-{
-    public ProviderDriverKind Kind => ProviderDriverKind.Codex;
-    public string DisplayName => "Codex";
-
-    public Task<ProviderInstanceInfo> ProbeAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(BuiltInProviderCatalog.GetDefaultInstances().First(p => p.Driver == Kind));
-
-    public static ProviderStreamEvent? ParseCodexJsonlLine(string jsonLine)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(jsonLine);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("type", out var typeProp))
-                return null;
-
-            var type = typeProp.GetString();
-            if (type is "error" or "turn.failed")
-                return new ProviderStreamEvent(ProviderStreamEventKind.Error, root.GetRawText());
-            if ((type is "item.started" or "item.completed") && root.TryGetProperty("item", out var item))
-            {
-                if (type == "item.completed" && item.TryGetProperty("type", out var it) && it.GetString() == "agent_message" &&
-                    item.TryGetProperty("text", out var txt))
-                {
-                    return new ProviderStreamEvent(ProviderStreamEventKind.TextDelta, txt.GetString() ?? string.Empty, StartsMessage: true);
-                }
-                if (type == "item.completed" && item.TryGetProperty("type", out var reason) &&
-                    reason.GetString() == "reasoning" && item.TryGetProperty("text", out var thought))
-                    return new ProviderStreamEvent(ProviderStreamEventKind.ReasoningDelta, thought.GetString() ?? "", ActivityId: Text(item, "id"),
-                        ReplacesMessage: true);
-                if (item.TryGetProperty("type", out var it2) && it2.GetString() == "command_execution" &&
-                    item.TryGetProperty("command", out var cmd))
-                {
-                    var exitCode = item.TryGetProperty("exit_code", out var exit) &&
-                        exit.ValueKind == JsonValueKind.Number && exit.TryGetInt32(out var code) ? code : (int?)null;
-                    var output = Text(item, "aggregated_output");
-                    return new ProviderStreamEvent(
-                        type == "item.started" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
-                        cmd.GetString() ?? "", "shell",
-                        TimelineToolOutput.RetainCommandTail(output), ActivityId: Text(item, "id"), Activity: ActivityKind.Command,
-                        ToolFailed: type == "item.completed" && (Text(item, "status") == "failed" ||
-                            TimelineToolOutput.CommandIndicatesFailure(exitCode, output)));
-                }
-                if (Text(item, "type") == "file_change" && item.TryGetProperty("changes", out var changes) && changes.ValueKind == JsonValueKind.Array)
-                {
-                    var files = changes.EnumerateArray().Select(change => Text(change, "path"))
-                        .OfType<string>().Where(path => path.Length > 0).ToArray();
-                    return new ProviderStreamEvent(type == "item.started" ? ProviderStreamEventKind.ToolCallStarted : ProviderStreamEventKind.ToolCallCompleted,
-                        string.Join("\n", files), "file_change", ActivityId: Text(item, "id"), Activity: ActivityKind.FileEdit, ChangedFiles: files);
-                }
-            }
-        }
-        catch (JsonException) { }
-        return null;
-    }
-
-    private static string? Text(JsonElement item, string name) =>
-        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() : null;
-}
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíÛm:å:-jZ.¶›­–)Ş³WW6–ær7—7FVÒäF–væ÷7F–73°§W6–ær7—7FVÒå'VçF–ÖRä6ö×–ÆW%6W'f–6W3°§W6–ær7—7FVÒåFW‡C°§W6–ær7—7FVÒåFW‡Bä§6öã°§W6–ærÆ–&W$6öFRä6öçG&7G3°§W6–ærÆ–&W$6öFRä6÷&Rä÷&6†W7G&F–öã°§W6–ær7F—f—G”¶–æBÒÆ–&W$6öFRä6öçG&7G2ä7F—f—G”¶–æC° ¦æÖW76RÆ–&W$6öFRå&÷f–FW'3° §V&Æ–2VçVÒ&÷f–FW%7G&VÔWfVçD¶–æ@§°¢FW‡DFVÇFÀ¢&V6öæ–ætFVÇFÀ¢FööÄ6ÆÅ7F'FVBÀ¢FööÄ6ÆÄ6ö×ÆWFVBÀ¢6W76–öä–FVçF—G’À¢7V&vVçBÀ¢&÷fÅ&WV—&VBÀ¢&÷fÅ&W6öÇfVBÀ¢W&Ö—76–öäæ÷F–6RÀ¢6ö×ÆWFVBÀ¢W'&÷"À¢òò&W6VçFF–öâöæÇ’âFW‡B—27F&ÆR†6RFö¶VâÂæWfW"&÷f–FW"÷WGWBà¢7F'GW†6RÀ¢W6W%VW7F–öå&WV—&VBÀ¢W6W%VW7F–öå&W6öÇfVBÀ¢W6W%VW7F–öåVæf–Æ&ÆRÀ¢ÆåWFFVBÀ¢vVæW&FVD–ÖvRÀ¢&÷f–FW%&WG'•WFFVBÀ¢æF—fTföÆÆ÷uW&WÇ”&÷VæF'’À¢×W6U6W76–öå&V6÷fW&VBÀ¢&ö×D66WFVBÀ¢6öFW„7–æ5VW7F–öâÀ¢÷væVD76—7FçDÖW76vT6ö×ÆWFV@§Ğ §V&Æ–26VÆVB&V6÷&B6ÆVFUF—FÆU7–æ4–çFVçB‡7G&–ærF—FÆTE6VæBÂ7G&–æsò&Wf–÷W5F—FÆRÂ7G&–æsòW‡V7FVDæF—fU6W76–öâÀ¢gVæ3Æ&ööÃâ7F–ÆÄ÷vç2“° §V&Æ–26VÆVB&V6÷&B&÷f–FW%7G&VÔWfVçB€¢&÷f–FW%7G&VÔWfVçD¶–æB¶–æBÀ¢7G&–ærFW‡BÀ¢7G&–æsòFööÄæÖRÒçVÆÂÀ¢7G&–æsòFWF–ÂÒçVÆÂÀ¢&÷f–FW%7V&vVçEWFFSò7V&vVçBÒçVÆÂÀ¢7G&–æsò7F—f—G”–BÒçVÆÂÀ¢7F—f—G”¶–æCò7F—f—G’ÒçVÆÂÀ¢&ööÂ7F'G4ÖW76vRÒfÇ6RÀ¢•&VDöæÇ”Æ—7CÇ7G&–æsãò6†ævVDf–ÆW2ÒçVÆÂÀ¢&÷f–FW$&÷fÃò&÷fÂÒçVÆÂÀ¢7G&–æsòÖW76vT–BÒçVÆÂÀ¢&ööÂ&WÆ6W4ÖW76vRÒfÇ6RÂ&ööÂFööÄf–ÆVBÒfÇ6RÂ&÷f–FW%W6W%VW7F–öãòW6W%VW7F–öâÒçVÆÂÀ¢&÷f–FW%GW&åÆãòÆâÒçVÆÂÂ&÷f–FW$vVæW&FVD–ÖvSò–ÖvRÒçVÆÂÂ&÷f–FW%W6vTÆ–Ö—CòW6vTÆ–Ö—BÒçVÆÂÀ¢&÷f–FW%&WG'•&öw&W73ò&÷f–FW%&WG'’ÒçVÆÂÂ6öFW…GW&åW6vSò6öFW…W6vRÒçVÆÂÂ7G&–æsòæF—fUGW&ä–BÒçVÆÂÂ&÷f–FW$æF—fTf–ÆT6†ævSòæF—fTf–ÆT6†ævRÒçVÆÂÂ6ÆVFUGW&åW6vSò6ÆVFUW6vRÒçVÆÂÀ¢7G&–æsò&ö×E&V6V—D–BÒçVÆÂ§°¢V&Æ–27G&–æsòFööÄF—7Æ”æÖR²vWC²–æ—C²Ğ¢V&Æ–2–çCò6öÖÖæDW†—D6öFR²vWC²–æ—C²Ğ¢µ7—7FVÒåFW‡Bä§6öâå6W&–Æ—¦F–öâä§6öä–væ÷&UĞ¢V&Æ–2FööÅ6V&6„F—7Æ“ò6V&6„F—7Æ’²vWC²–çFW&æÂ–æ—C²Ğ¢µ7—7FVÒåFW‡Bä§6öâå6W&–Æ—¦F–öâä§6öä–væ÷&UĞ¢V&Æ–2–çCò6öFW…f–WvVD–ÖvT–æFW‚²vWC²–çFW&æÂ–æ—C²Ğ¢µ7—7FVÒåFW‡Bä§6öâå6W&–Æ—¦F–öâä§6öä–væ÷&UĞ¢V&Æ–2&ööÂ—4÷væVD6öFW…&V6÷&FVDVF—B²vWC²–çFW&æÂ–æ—C²Ğ¢µ7—7FVÒåFW‡Bä§6öâå6W&–Æ—¦F–öâä§6öä–væ÷&UĞ¢V&Æ–27G&–æsò÷væVD76—7FçD—FVÔ–B²vWC²–çFW&æÂ–æ—C²Ğ¢µ7—7FVÒåFW‡Bä§6öâå6W&–Æ—¦F–öâä§6öä–væ÷&UĞ¢V&Æ–2&ööÂ—4÷væVD76—7FçD6öçF–çVF–öåv÷&²²vWC²–çFW&æÂ–æ—C²Ğ¢V&Æ–2&÷f–FW%&W7VÖU&VgW6Ãò&W7VÖU&VgW6Â²vWC²–æ—C²Ğ¢V&Æ–2&ööÂW‡Æ–6—D6öFW…7F÷6öæf—&ÖVB²vWC²–æ—C²Ğ¢µ7—7FVÒåFW‡Bä§6öâå6W&–Æ—¦F–öâä§6öä–væ÷&UĞ¢V&Æ–2&ööÂ—4÷væVDW‡Æ–6—D6öFW„6ö×7F–öâ²vWC²–çFW&æÂ–æ—C²Ğ¢V&Æ–26ÆVFT6öçFW‡E6æ6†÷Cò6ÆVFT6öçFW‡B²vWC²–æ—C²Ğ¢V&Æ–26ÆVFT6ö×7F–öå&V6V—Cò6ÆVFT6ö×7F–öâ²vWC²–æ—C²Ğ¢V&Æ–26ÆVFTæF—fUF—FÆU7–æ5&V6V—Cò6ÆVFUF—FÆU7–æ2²vWC²–æ—C²Ğ¢V&Æ–26öFW„Ö77F'GWæ÷F–6Sò6öFW„Ö77F'GW²vWC²–æ—C²Ğ¢V&Æ–26öFW„7–æ5VW7F–öãò6öFW„7–æ5VW7F–öâ²vWC²–æ—C²Ğ¢µ7—7FVÒåFW‡Bä§6öâå6W&–Æ—¦F–öâä§6öä–væ÷&UĞ¢V&Æ–26öFW…vF6…&WÇ“ò6öFW…vF6…&WÇ’²vWC²–çFW&æÂ–æ—C²Ğ§Ğ §V&Æ–26VÆVB&V6÷&B6öFW„Ö77F'GWæ÷F–6R‡7G&–ær6W'fW"Â&ööÂ&WV—&W56–vä–â“° §V&Æ–2VçVÒ&÷f–FW$æF—fTf–ÆT÷W&F–öâ²VF—BÂFBÂFVÆWFRÂWFFRĞ §V&Æ–26VÆVB&V6÷&B&÷f–FW$æF—fTf–ÆT6†ævR‡7G&–ærf–ÆRÂ7G&–æsòöÆEFW‡BÂ7G&–æsòæWuFW‡BÂ7G&–æsòF6‚§°¢òòöæR×6–FVBVF—B†Rærâ×W6R'w&—FR"’—2æ÷BWf–FVæ6Röb7&VF–öâ÷"FVÆWF–öâà¢V&Æ–2&÷f–FW$æF—fTf–ÆT÷W&F–öâ÷W&F–öâ²vWC²–æ—C²Ğ¢V&Æ–27G&–æsòÖ÷fUF‚²vWC²–æ—C²Ğ§Ğ §V&Æ–26VÆVB6Æ72&÷f–FW$vVæW&FVD–ÖvR‡7G&–ær6öFW„†öÖRÂ7G&–ærF‡&VD–BÂ7G&–æsò6fVEF‚Â7G&–æsò–æÆ–æT&6ScBÒçVÆÂ§°¢V&Æ–27G&–ær6öFW„†öÖR²vWC²ÒÒ6öFW„†öÖS°¢V&Æ–27G&–ærF‡&VD–B²vWC²ÒÒF‡&VD–C°¢V&Æ–27G&–æsò6fVEF‚²vWC²ÒÒ6fVEFƒ°¢òòFòæ÷Bf÷&ÖBvVæW&FVB–ÆöG2–çFò&V6÷&BFV'Vr7G&–æw2à¢V&Æ–27G&–æsò–æÆ–æT&6ScB²vWC²ÒÒ–æÆ–æT&6ScC°§Ğ §V&Æ–26VÆVB&V6÷&B&÷f–FW%GW&å&WVW7B€¢7G&–ærv÷&¶–ætF—&V7F÷'’À¢7G&–ær&ö×BÀ¢ÖöFVÅ6VÆV7F–öâ6VÆV7F–öâÀ¢'VçF–ÖTÖöFR'VçF–ÖTÖöFRÀ¢–çFW&7F–öäÖöFR–çFW&7F–öäÖöFRÀ¢&÷f–FW$ÆVæ6ƒòÆVæ6‚ÒçVÆÂÀ¢&÷f–FW$6öæf–wW&F–öãò6öæf–wW&F–öâÒçVÆÂÀ¢7G&–æsò6W76–öäF—&V7F÷'’ÒçVÆÂÀ¢•&VDöæÇ”Æ—7CÄÖW76vTGF6†ÖVçCãòGF6†ÖVçG2ÒçVÆÂÀ¢7G&–æsò6öÖÖæBÒçVÆÂÀ¢7G&–æsò6öÖÖæD&wVÖVçG2ÒçVÆÂÀ¢7G&–æsòG&–Æ–æt6öÖÖæEFW‡BÒçVÆÂÀ¢7G&–æsò&W7VÖU6W76–öä–BÒçVÆÂÀ¢&÷f–FW$÷&6†W7G&F÷#ò÷&6†W7G&F÷"ÒçVÆÂÀ¢&ööÂ—4FVÆVvFVBÒfÇ6RÀ¢•&VDöæÇ”Æ—7CÇ7G&–æsãòFF—F–öæÅv÷&¶–ætF—&V7F÷&–W2ÒçVÆÂÀ¢7G&–æsò6öçfW'6F–öä÷væW$–BÒçVÆÂÀ¢7G&–æsò6öFW…F‡&VE&WW6U66÷RÒçVÆÂÀ¢wV–CòæF—fU7FVW%'Vä–BÒçVÆÂÀ¢7F–öãÅ&÷f–FW$æF—fU7FVW%&Vv—7G&F–öãóãò&Vv—7FW$æF—fU7FVW"ÒçVÆÂÂ&ööÂ&WV—&TW†7E&W7VÖRÒfÇ6RÀ¢Æ–&W$6öFRä6÷&RäÖ7ä÷&6†W7G&F÷$Ö76W'fW#ò6öFW„÷&6†W7G&F÷"ÒçVÆÂÂ7G&–æsò•6W76–öå66÷RÒçVÆÂÀ¢×W6TÖ—76–æu6W76–öå&V6÷fW'“ò×W6U&V6÷fW'’ÒçVÆÂ§°¢V&Æ–26öFW„vöÄ6öÖÖæCò6öFW„vöÂ²vWC²–æ—C²Ğ¢V&Æ–2&ööÂ–×÷'FVDæF—fU6W76–öâ²vWC²–æ—C²Ğ¢V&Æ–26æ6VÆÆF–öåFö¶VâW‡Æ–6—D6öFW…7F÷²vWC²–æ—C²Ğ¢V&Æ–27F–öãÆ&ööÃãò6WD6öFW…VWVVE7F÷f–Æ&ÆR²vWC²–æ—C²Ğ¢V&Æ–2&ööÂW‡æE•6¶–ÆÅ&VfW&Væ6W2²vWC²–æ—C²Ğ¢V&Æ–2&ööÂ6ÆVFU6¶–ÆÄGF6†ÖVçD6öçFW‡B²vWC²–æ—C²Ğ¢V&Æ–2&ööÂW‡Æ–6—D6ÆVFT6ö×7F–öâ²vWC²–æ—C²Ğ¢V&Æ–2gVæ3Æ&ööÃãò6öæf—&ÔW‡Æ–6—D6ÆVFT6ö×7F–öâ²vWC²–æ—C²Ğ¢V&Æ–26öFW„ÖçVÅ&W7VÖTæ6†÷#òÖçVÄ6öFW…&W7VÖR²vWC²–æ—C²Ğ¢V&Æ–2gVæ3Æ&ööÃãò6öæf—&ÔÖçVÄ6öFW…&W7VÖR²vWC²–æ—C²Ğ¢V&Æ–26öFW…7F'GW&÷VæF'“ò7F'GW&÷VæF'’²vWC²–æ—C²Ğ¢V&Æ–26ÆVFUF—FÆU7–æ4–çFVçCò6ÆVFUF—FÆU7–æ2²vWC²–æ—C²Ğ¢V&Æ–2&ööÂW‡Æ–6—D76ö×7F–öâ²vWC²–æ—C²Ğ¢V&Æ–2gVæ3Æ&ööÃãò6öæf—&ÔW‡Æ–6—D76ö×7F–öâ²vWC²–æ—C²Ğ¢V&Æ–2gVæ3Æ&ööÃãò6öæf—&ÔÖçVÄ7'W7•&WG'’²vWC²–æ—C²Ğ§Ğ §V&Æ–26VÆVB&V6÷&B&÷f–FW$æF—fU7FVW%&Vv—7G&F–öâ„æF—fU7FVW%GW&ä–FVçF—G’–FVçF—G’ÂæF—fU7FVW$ÆV6RÆV6RÀ¢7G&–æsò”6ö×7E66÷RÒçVÆÂ§°¢V&Æ–2gVæ3Ç7G&–ærÂ&ööÃãò6ÆVFTæVVG4÷våGW&â²vWC²–æ—C²Ğ¢V&Æ–2gVæ3Ç7G&–æsóãòF¶T6ÆVFUVç&VDwV–FTöäW‡Æ–6—E7F÷²vWC²–æ—C²Ğ§Ğ §V&Æ–2–çFW&f6R•7G&VÖ–æu&÷f–FW$G&—fW"¢•&÷f–FW$G&—fW §°¢”7–æ4VçVÖW&&ÆSÅ&÷f–FW%7G&VÔWfVçCâW†V7WFUGW&ä7–æ2€¢&÷f–FW%GW&å&WVW7B&WVW7BÀ¢6æ6VÆÆF–öåFö¶Vâ6æ6VÆÆF–öåFö¶VâÒFVfVÇB“°§Ğ ¦–çFW&æÂ7FF–26Æ72&÷f–FW%&ö6W70§°¢–çFW&æÂ7FF–2fö–B7F÷…&ö6W72&ö6W72¢°¢G'¢°¢–b‚&ö6W72ä†4W†—FVB¢&ö6W72ä¶–ÆÂ†VçF—&U&ö6W75G&VS¢G'VR“°¢Ğ¢6F6‚„–çfÆ–D÷W&F–öäW†6WF–öâ’²Ğ¢6F6‚…7—7FVÒä6ö×öæVçDÖöFVÂåv–ã3$W†6WF–öâ’²Ğ¢Ğ§Ğ §V&Æ–26VÆVB6Æ726ÆVFT6Æ”G&—fW"¢•7G&VÖ–æu&÷f–FW$G&—fW"Â”F—7÷6&ÆP§°¢&—fFR&VFöæÇ’F–ÖU7â÷7F'GWF–ÖV÷WC°¢&—fFR&VFöæÇ’6ÆVFTÆ—fUVW'•6Æ÷BöÆ—fUVW&–W3° ¢V&Æ–26ÆVFT6Æ”G&—fW"‚’¢F†—2…F–ÖU7âäg&öÕ6V6öæG2ƒ3’’²Ğ ¢–çFW&æÂ6ÆVFT6Æ”G&—fW"…F–ÖU7â7F'GWF–ÖV÷WBÂF–ÖU7ãòÆ—fTÆV6UF–ÖV÷WBÒçVÆÂ¢°¢÷7F'GWF–ÖV÷WBÒ7F'GWF–ÖV÷WC°¢öÆ—fUVW&–W2ÒæWr†Æ—fTÆV6UF–ÖV÷WBóòF–ÖU7âäg&öÕ6V6öæG2ƒ#’“°¢Ğ ¢V&Æ–2fö–BF—7÷6R‚’ÓâöÆ—fUVW&–W2äF—7÷6R‚“° ¢V&Æ–2&÷f–FW$G&—fW$¶–æB¶–æBÓâ&÷f–FW$G&—fW$¶–æBä6ÆVFS°¢V&Æ–27G&–ærF—7Æ”æÖRÓâ$6ÆVFR#° ¢–çFW&æÂ7FF–2&ööÂ—57W÷'FVDVff÷'B‡7G&–ærVff÷'B’ÓâVff÷'B—2&Æ÷r"÷"&ÖVF—VÒ"÷"&†–v‚"÷"'††–v‚"÷"&Ö‚#° ¢V&Æ–2F6³Å&÷f–FW$–ç7Fæ6T–æfóâ&ö&T7–æ2„6æ6VÆÆF–öåFö¶Vâ6æ6VÆÆF–öåFö¶VâÒFVfVÇB’Óà¢F6²äg&öÕ&W7VÇB„'V–ÇD–å&÷f–FW$6FÆörävWDFVfVÇD–ç7Fæ6W2‚’äf—'7B‡ÓâäG&—fW"ÓÒ¶–æB’“° ¢–çFW&æÂ6öç7B7G&–ærG–æÖ–4Ö7Vçf—&öæÖVçBÒ$Ä”$U$4ôDUô4ÄTDUôE”äÔ”5ôÔ5#°¢–çFW&æÂ6öç7B7G&–ærG–æÖ–4Ö7&wVÖVçBÒ"ÒÖÆ–&W&6öFRÖG–æÖ–2ÖÖ7#°¢–çFW&æÂ6öç7B7G&–ærÆ—fUVW'”&wVÖVçBÒ"ÒÖÆ–&W&6öFRÖÆ—fR×VW'’#°¢&—fFR6öç7B7G&–ær6ÆVFT÷væW'6†—Æ÷7BÒ$6ÆVFR6öFR‹ùNY¹îK¨nKˆŞ[îK¨î[Ù>X˜ŞKÉ®ŠùŞh‰n‹ÚîjÊy¨NK¨¾K»nûÈÎ[{.X[>™zŞ‹ùîhê^8"#°¢&—fFR6öç7B7G&–ærVæ6öæf—&ÖVE&W7VÖRÒ.izk9^zîŠêB6ÆVFR6öFRh.ZHŞK¨nYÎKˆKŠ®KÉ®ŠùŞûÈÎiÊ®Xù˜{º~{ºŞkhhş8"#° ¢V&Æ–27–æ2”7–æ4VçVÖW&&ÆSÅ&÷f–FW%7G&VÔWfVçCâW†V7WFUGW&ä7–æ2€¢&÷f–FW%GW&å&WVW7B&WVW7BÀ¢´VçVÖW&F÷$6æ6VÆÆF–öåÒ6æ6VÆÆF–öåFö¶Vâ6æ6VÆÆF–öåFö¶VâÒFVfVÇB¢°¢f"ÆVæ6‚Ò&WVW7BäÆVæ6ƒ°¢f"Æ—fT÷D–âÒÆVæ6ƒòä&wVÖVçG2ä6öçF–ç2„Æ—fUVW'”&wVÖVçBÂ7G&–æt6ö×&W"ä÷&F–æÂ’ÓÒG'VS°¢f"&wVÖVçD÷D–âÒÆ—fT÷D–âÇÂÆVæ6ƒòä&wVÖVçG2ä6öçF–ç2„G–æÖ–4Ö7&wVÖVçBÂ7G&–æt6ö×&W"ä÷&F–æÂ’ÓÒG'VS°¢–b†&wVÖVçD÷D–âbbÆVæ6‚—2æ÷BçVÆÂ¢&WVW7BÒ&WVW7Bv—F‚²ÆVæ6‚ÒÆVæ6‚v—F€¢°¢&wVÖVçG2ÒÆVæ6‚ä&wVÖVçG2åv†W&R†&rÓâ&r—2æ÷B„G–æÖ–4Ö7&wVÖVçB÷"Æ—fUVW'”&wVÖVçB’’åFô'&’‚¢ÒÓ°¢f"Vçf—&öæÖVçD÷D–âÒÆVæ6ƒòäVçf—&öæÖVçBåG'”vWEfÇVR„G–æÖ–4Ö7Vçf—&öæÖVçBÂ÷WBf"6öæf–wW&VB’ÓÒG'VP¢ò6öæf–wW&VBÓÒ# ¢¢ÆVæ6ƒòå&VÖ÷fVDVçf—&öæÖVçBä6öçF–ç2„G–æÖ–4Ö7Vçf—&öæÖVçBÂ7G&–æt6ö×&W"ä÷&F–æÂ’ÒG'VRb`¢Vçf—&öæÖVçBävWDVçf—&öæÖVçEf&–&ÆR„G–æÖ–4Ö7Vçf—&öæÖVçB’ÓÒ##°¢òòW'6—7FVçBö6öæf–wW&VB4Ä’Ô5&Vv—7G&F–öâ6WB—2æ÷B÷W'2Fò&WÆ6Rà¢f"ÖöFRÒ&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÂbb&WVW7Bä÷&6†W7G&F÷"—2æ÷BçVÆÂb`¢&WVW7BäÆVæ6ƒòä&wVÖVçG2äç’†&rÓâ&rå7Æ—B‚sÒrÂ"•³ÒÓÒ"ÒÖÖ7Ö6öæf–r"’ÒG'VRb`¢†&wVÖVçD÷D–âÇÂVçf—&öæÖVçD÷D–â¢òæWrG–æÖ–4Ö7GFV×B†Æ—fT÷D–â’¢çVÆÃ°¢f"F–6¶WBÒöÆ—fUVW&–W2äæWuGW&â‡&WVW7Bä6öçfW'6F–öä÷væW$–B“°¢–b‡F–6¶WBä&Æö6¶VB¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â.jÚB6ÆVFRKÉ®ŠùŞK¸ŞiÈKˆ‹ÚîYÊhš~ŠÎûÈÎiÊ®Xù˜ikkhhş8""“°¢––VÆB'&V³°¢Ğ¢G'¢°¢v—Bf÷&V6‚‡f"WgB–âW†V7WFT6ÆVFUGW&ä7–æ2‡&WVW7BÂÖöFRÂF–6¶WBÂ6æ6VÆÆF–öåFö¶Vâ’¢––VÆB&WGW&âWgC°¢–b†ÖöFSòäfÆÆ&6´&Vf÷&U&ö×BÓÒG'VR¢°¢6æ6VÆÆF–öåFö¶VâåF‡&÷t–d6æ6VÆÆF–öå&WVW7FVB‚“°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBåW&Ö—76–öäæ÷F–6RÀ¢$6ÆVFR6öFRKˆŞiJşhÈK‹®jÚN‹ÚîXªh‹ùîhêRÆ–&W$6öFR[z^X[~ûÈÎjÚ>YÊiKyJj~Xxn‹ùîhê^ik[Èş8""“°¢v—Bf÷&V6‚‡f"WgB–âW†V7WFT6ÆVFUGW&ä7–æ2‡&WVW7BÂçVÆÂÂF–6¶WBÂ6æ6VÆÆF–öåFö¶Vâ’¢––VÆB&WGW&âWgC°¢Ğ¢Ğ¢f–æÆÇ’²öÆ—fUVW&–W2äVæEGW&â‡F–6¶WB“²Ğ¢Ğ ¢&—fFR6VÆVB6Æ72G–æÖ–4Ö7GFV×B†&ööÂÆ—fR¢°¢V&Æ–2&ööÂÆ—fR²vWC²ÒÒÆ—fS°¢V&Æ–2&ööÂfÆÆ&6´&Vf÷&U&ö×B²vWC²6WC²Ğ¢Ğ ¢&—fFR7–æ2”7–æ4VçVÖW&&ÆSÅ&÷f–FW%7G&VÔWfVçCâW†V7WFT6ÆVFUGW&ä7–æ2€¢&÷f–FW%GW&å&WVW7B&WVW7BÂG–æÖ–4Ö7GFV×CòG–æÖ–4Ö7Â6ÆVFTÆ—fUVW'•6Æ÷BåF–6¶WBF–6¶WBÀ¢´VçVÖW&F÷$6æ6VÆÆF–öåÒ6æ6VÆÆF–öåFö¶Vâ6æ6VÆÆF–öåFö¶Vâ¢°¢–b‡&WVW7BäÆVæ6ƒòä&wVÖVçG2äç’„—5W&Ö—76–öä÷fW'&–FR’ÓÒG'VR¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â$6ÆVFRˆz®Zé®K˜Xø.i[KˆîKÉ®ŠùŞiØ>™™h‰nZêh›˜	®˜>Xk.z¨8""“°¢––VÆB'&V³°¢Ğ¢f"F†–æ¶–ærÒ&WVW7Bå6VÆV7F–öâåF†–æ¶–æs°¢–b‡F†–æ¶–ær—2æ÷BçVÆÂbb&WVW7BäÆVæ6ƒòä&wVÖVçG2äç’†&rÓâ&rå7Æ—B‚sÒrÂ"•³ÒÓÒ"Ò×6WGF–æw2"’ÓÒG'VR¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â$6ÆVFRˆz®Zé®K˜’Ò×6WGF–æw2KˆîjŠYè¾˜hºYšy¨BF†–æ¶–ærŠëî{ÚîXk.z¨8.Šû~YÊX[nKŠŞKˆZHN˜XŞ{ÚîjÚN˜š8""“°¢––VÆB'&V³°¢Ğ¢f"6’ÒæWr&ö6W757F'D–æfò‡&WVW7BäÆVæ6ƒòäW†V7WF&ÆRóò&6ÆVFR"¢°¢v÷&¶–ætF—&V7F÷'’Ò&WVW7Båv÷&¶–ætF—&V7F÷'’À¢W6U6†VÆÄW†V7WFRÒfÇ6RÀ¢&VF—&V7E7FæF&D÷WGWBÒG'VRÀ¢&VF—&V7E7FæF&DW'&÷"ÒG'VRÀ¢&VF—&V7E7FæF&D–çWBÒG'VRÀ¢7FæF&D–çWDVæ6öF–ærÒæWrUDc„Væ6öF–ær†fÇ6R’À¢7FæF&D÷WGWDVæ6öF–ærÒVæ6öF–æråUDc‚À¢7FæF&DW'&÷$Væ6öF–ærÒVæ6öF–æråUDc€¢Ó°¢–b‡&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÂ¢&÷f–FW%6WGWå&VÖ÷fT6ÆVFT†÷7E6W76–öäVçf—&öæÖVçB‡6’“°¢&WVW7BäÆVæ6ƒòäÇ’‡6’“°¢–b‡&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÂ’6’äVçf—&öæÖVçBå&VÖ÷fR„G–æÖ–4Ö7Vçf—&öæÖVçB“°¢6’ä&wVÖVçDÆ—7BäFB‚"×"“°¢–b†G–æÖ–4Ö7—2çVÆÂbb&WVW7Bä÷&6†W7G&F÷"—2²Ò–çFW&f6TÆVæ6‚¢°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖÖ7Ö6öæf–r"“°¢6’ä&wVÖVçDÆ—7BäFB‚'µÂ&Ö76W'fW'5Â#§µÂ&Æ–&W&6öFUÂ#¢"²–çFW&f6TÆVæ6‚ä57FF–ô§6öâ‚’²'×Ò"“°¢Ğ¢f÷&V6‚‡f"F—&V7F÷'’–â&WVW7BäFF—F–öæÅv÷&¶–ætF—&V7F÷&–W2óòµÒ¢°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖFBÖF—""“°¢6’ä&wVÖVçDÆ—7BäFB†F—&V7F÷'’“°¢Ğ¢6’ä&wVÖVçDÆ—7BäFB‚"Ò×W&Ö—76–öâÖÖöFR"“°¢6’ä&wVÖVçDÆ—7BäFB…W&Ö—76–öäÖöFR‡&WVW7B’“°¢–b‡&WVW7Bä–çFW&7F–öäÖöFRÓÒ–çFW&7F–öäÖöFRåÆâ¢°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖF—6ÆÆ÷vVEFööÇ2"“°¢6’ä&wVÖVçDÆ—7BäFB‚$W†—EÆäÖöFR"“°¢Ğ¢6’ä&wVÖVçDÆ—7BäFB‚"Ò×W&Ö—76–öâ×&ö×B×FööÃ×7FF–ò"“°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖ–çWBÖf÷&ÖB"“°¢6’ä&wVÖVçDÆ—7BäFB‚'7G&VÒÖ§6öâ"“°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖ÷WGWBÖf÷&ÖB"“°¢6’ä&wVÖVçDÆ—7BäFB‚'7G&VÒÖ§6öâ"“°¢6’ä&wVÖVçDÆ—7BäFB‚"Ò×fW&&÷6R"“°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖ–æ6ÇVFR×'F–ÂÖÖW76vW2"“°¢f"Væ&ÆUVW'•7FVW"Ò&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÂbb&WVW7Bä—4FVÆVvFVBb`¢&WVW7BäæF—fU7FVW%'Vä–B—2²Ò7FVW%'Vâbb7FVW%'VâÒwV–BäV×G’bb&WVW7Bå&Vv—7FW$æF—fU7FVW"—2æ÷BçVÆÃ°¢–b†Væ&ÆUVW'•7FVW"’6’ä&wVÖVçDÆ—7BäFB‚"Ò×&WÆ’×W6W"ÖÖW76vW2"“°¢f"Vff÷'BÒ&÷f–FW%6WGWä6ÆVFUv—&TVff÷'B‡&WVW7Bå6VÆV7F–öâäVff÷'BåFôÆ÷vW$–çf&–çB‚’Â&WVW7Bå6VÆV7F–öâäÖöFVÄ–B“°¢–b†Vff÷'B—2æ÷BçVÆÂbb—57W÷'FVDVff÷'B†Vff÷'B’¢°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖVff÷'B"“°¢6’ä&wVÖVçDÆ—7BäFB†Vff÷'B“°¢Ğ¢òòF†–æ¶–ær—2â–æ—F–Æ—¦F–öâ6WGF–æs²F†R4D²öæÇ’wV&çFVW0¢òòÇ––ær6VÆV7FVB÷F†W"6WGF–æw2Fò'Vææ–ær6W76–öâà¢–b‡F†–æ¶–ær—2²ÒVæ&ÆVB¢°¢6’ä&wVÖVçDÆ—7BäFB‚"Ò×6WGF–æw2"“°¢6’ä&wVÖVçDÆ—7BäFB†Væ&ÆVBò'µÂ&Çv—5F†–æ¶–ætVæ&ÆVEÂ#§G'VWÒ"¢'µÂ&Çv—5F†–æ¶–ætVæ&ÆVEÂ#¦fÇ6WÒ"“°¢Ğ¢f"v—&TÖöFVÂÒ&÷f–FW%6WGWä6ÆVFUv—&TÖöFVÂ‡&WVW7Bå6VÆV7F–öâ“°¢–b‚7G&–ærä—4çVÆÄ÷%v†—FU76R‡v—&TÖöFVÂ’¢°¢6’ä&wVÖVçDÆ—7BäFB‚"ÒÖÖöFVÂ"“°¢6’ä&wVÖVçDÆ—7BäFB‡v—&TÖöFVÂ“°¢Ğ¢6æ6VÆÆF–öåFö¶VâåF‡&÷t–d6æ6VÆÆF–öå&WVW7FVB‚“°¢f"Æ—fRÒG–æÖ–4Ö7òäÆ—fRÓÒG'VRbb&WVW7Bä—4FVÆVvFVBb`¢7G&–ærä—4çVÆÄ÷%v†—FU76R‡&WVW7Bä6öçfW'6F–öä÷væW$–B’bb&WVW7BäÆVæ6‚—2²&wVÖVçG2ä6÷VçC¢Òb`¢F‚ä—5F„gVÆÇ•VÆ–f–VB‡6’äf–ÆTæÖR’bb&WVW7BäÆVæ6‚äVçf—&öæÖVçBåG'”vWEfÇVR‚$åD…$õ”5ô•ô´U’"Â÷WBf"”¶W’’b`¢7G&–ærä—4çVÆÄ÷%v†—FU76R†”¶W’’b`¢‚6’äVçf—&öæÖVçBåG'”vWEfÇVR‚$åD…$õ”5ôUD…õDô´Tâ"Â÷WBf"WF…Fö¶Vâ’ÇÂ7G&–ærä—4çVÆÄ÷%v†—FU76R†WF…Fö¶Vâ’“°¢7G&–æsòÆ—fU66÷RÒçVÆÃ°¢–b†Æ—fR¢°¢6’äVçf—&öæÖVçE²$4ÄTDUô4ôDUõ4Dµõ$TE5õ4U54”ôåõ5DDR%ÒÒ##°¢Æ—fU66÷RÒ6ÆVFTÆ—fUVW'’åG'•66÷R‡6’Â&WVW7B“°¢–b†Æ—fU66÷R—2çVÆÂ¢°¢Æ—fRÒfÇ6S°¢6’äVçf—&öæÖVçBå&VÖ÷fR‚$4ÄTDUô4ôDUõ4Dµõ$TE5õ4U54”ôåõ5DDR"“°¢Ğ¢Ğ¢f"&W7VÖT–BÒ&÷f–FW$÷&6†W7G&F–öäWfVçG2ä—56W76–öä–B‡&WVW7Bå&W7VÖU6W76–öä–B’ò&WVW7Bå&W7VÖU6W76–öä–B¢çVÆÃ°¢–b‡&WVW7BäW‡Æ–6—D6ÆVFT6ö×7F–öâb`¢‡&WVW7BäÆVæ6ƒòå&VÖ÷FR—2æ÷BçVÆÂÇÂ&WVW7Bä—4FVÆVvFVBÇÂ&WVW7Bå&WV—&TW†7E&W7VÖRÇÀ¢&W7VÖT–B—2çVÆÂÇÂ&WVW7Bä6öçfW'6F–öä÷væW$–B—2æ÷B²ÆVæwFƒ¢âÒÇÀ¢&WVW7Bä6öÖÖæB—2æ÷B†çVÆÂ÷"&6ö×7B"’ÇÂ&WVW7Bå&ö×BÒ"ö6ö×7B"ÇÀ¢7G&–ærä—4çVÆÄ÷$V×G’‡&WVW7Bä6öÖÖæD&wVÖVçG2’ÇÂ&WVW7BåG&–Æ–æt6öÖÖæEFW‡B—2æ÷BçVÆÂÇÀ¢&WVW7BäGF6†ÖVçG2—2²6÷VçC¢âÒÇÂ&WVW7BäæF—fU7FVW%'Vä–B—2æ÷BçVÆÂÇÀ¢&WVW7BäFF—F–öæÅv÷&¶–ætF—&V7F÷&–W2—2²6÷VçC¢âÒ’¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â.izk9^zîŠêNXéò6ÆVFRKÉ®ŠùŞh‰nXè¾{ÊŠû~k.[{.Xùi»NûÈÎiÊ®Xù˜Xè¾{ÊYŞKºN8""“°¢––VÆB'&V³°¢Ğ¢–b‚‡&WVW7Bå&WV—&TW†7E&W7VÖRÇÂ&WVW7Bä–×÷'FVDæF—fU6W76–öâ’bb&W7VÖT–B—2çVÆÂ¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"ÂVæ6öæf—&ÖVE&W7VÖR“°¢––VÆB'&V³°¢Ğ¢–b‚v—BöÆ—fUVW&–W2åG'”6Æ–Õ6W76–öä7–æ2‡F–6¶WBÂ&W7VÖT–B’¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â6ÆVFT÷væW'6†—Æ÷7B“°¢––VÆB'&V³°¢Ğ¢f"VW'’Òv—BöÆ—fUVW&–W2åF¶T7–æ2‡F–6¶WBÂÆ—fU66÷RÂ&W7VÖT–B“°¢f"v&ÒÒVW'’—2æ÷BçVÆÃ°¢–b‚v&Òbb&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÂbb&W7VÖT–B—2æ÷BçVÆÂb`¢v—B6ÆVFU&W7VÖUG&ç67&—Bä6†V6´7–æ2‡6’Â&W7VÖT–BÂ&WVW7Bä–×÷'FVDæF—fU6W76–öâÂ6æ6VÆÆF–öåFö¶Vâ’—2²Ò&VgW6Â¢°¢òòFòæ÷B6VæBæWrÖW76vRVæFW"âV×G’–×÷'FVB–FVçF—G’÷ ¢òò&WÆ6R—BWFöÖF–6ÆÇ’âF†R6ö×÷6W"6âöffW"g&W6‚6öçFW‡Bà¢––VÆB&WGW&âæWr&÷f–FW%7G&VÔWfVçB…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"À¢&VgW6ÂÓÒ&÷f–FW%&W7VÖU&VgW6ÂäV×G”6ÆVFUG&ç67&—@¢ò.Xéò6ÆVFRKÉ®ŠùŞXú®iÈXX>i[hÚîûÈÎk*iÈXúşh.ZHŞy¨Nkhhş8.iÊ®Xù˜khhşûÉ¾Zh.™È{º~{ºŞûÈÎŠû~iˆîzî[ÈY
+şikKˆ®Kˆ¾ih~8" ¢¢.izk9^zîŠêNZûÎXZ^y¨NXéò6ÆVFRKÉ®ŠùŞiÈXúşh.ZHŞy¨NXènXû.8.iÊ®Xù˜khhşûÉ¾Zh.™È{º~{ºŞûÈÎŠû~iˆîzî[ÈY
+şikKˆ®Kˆ¾ih~8""¢°¢&W7VÖU&VgW6ÂÒ&VgW6À¢Ó°¢––VÆB'&V³°¢Ğ¢–b‡&W7VÖT–B—2æ÷BçVÆÂ¢°¢6’ä&wVÖVçDÆ—7BäFB‚"Ò×&W7VÖR"“°¢6’ä&wVÖVçDÆ—7BäFB‡&W7VÖT–B“°¢Ğ¢–b‚v&Ò¢°¢f"7F'FVBÒ&ö6W72å7F'B…&÷f–FW%6WGWåw&&VÖ÷FR‡6’Â&WVW7BäÆVæ6‚’“°¢–b‡7F'FVB—2çVÆÂ¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â%Væ&ÆRFòÆVæ6‚6ÆVFV4Ä’â"“°¢––VÆB'&V³°¢Ğ¢VW'’ÒæWr6ÆVFTÆ—fUVW'’‡7F'FVBÂÆ—fRÂÆ—fRòöÆ—fUVW&–W2äf÷&vWB¢çVÆÂ“°¢–b†Æ—fR’öÆ—fUVW&–W2åG&6²‡VW'’“°¢Ğ¢f"÷væW"ÒVW'’°¢f"&ö2Ò÷væW"å&ö6W73°¢f"÷WGWBÒ÷væW"ä÷WGWC°¢W6–ærf"–çWBÒæWr6ÆVFUGW&ä–çWB‡&ö2Â6æ6VÆÆF–öåFö¶Vâ“°¢W6–ærf"WF†÷&—G’Ò÷væW"ä&Vv–åGW&â†–çWBÂ6æ6VÆÆF–öåFö¶VâÂv&ÒÂ&W7VÖT–B“°¢–b†WF†÷&—G’—2çVÆÂ¢°¢v—B÷væW"äF—7÷6T7–æ2‚“°¢6æ6VÆÆF–öåFö¶VâåF‡&÷t–d6æ6VÆÆF–öå&WVW7FVB‚“°¢–b†G–æÖ–4Ö7—2æ÷BçVÆÂ’G–æÖ–4Ö7äfÆÆ&6´&Vf÷&U&ö×BÒG'VS°¢––VÆB'&V³°¢Ğ¢W6–ærf"7F÷Ò6æ6VÆÆF–öåFö¶Vâå&Vv—7FW"†–çWBå&WVW7D6æ6VÆÆF–öâ“°¢7G&–æsò¶VW6W76–öä–BÒçVÆÃ°¢f"7FVW"ÒVæ&ÆUVW'•7FVW"òæWr6ÆVFTæF—fU7FVW"‚’¢çVÆÃ°¢f"7FVW%6¶–ÆÅ66÷RÒVæ&ÆUVW'•7FVW"bb&WVW7BäÆVæ6‚—2²&VÖ÷FS¢çVÆÂÂ&wVÖVçG2ä6÷VçC¢Òb`¢‡&WVW7BäFF—F–öæÅv÷&¶–ætF—&V7F÷&–W3òä6÷VçBóò’ÓÒ ¢ò6ÆVFU7FVW%6¶–ÆÇ2åG'”7&VFU66÷R‡6’¢¢çVÆÃ°¢WF†÷&—G’å7FVW"Ò7FVW#°¢f"7FVW%&Vv—7FW&VBÒfÇ6S°¢G'¢°¢6æ6VÆÆF–öåFö¶VâåF‡&÷t–d6æ6VÆÆF–öå&WVW7FVB‚“°¢–b‡v&Ò¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBå7F'GW†6RÂ'&VG’"“°¢VÇ6R–b‡&WVW7BäÆVæ6ƒòå&VÖ÷FR—2æ÷BçVÆÂ¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBå7F'GW†6RÂ&6öææV7F–ær"“°¢VÇ6P¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBå7F'GW†6RÂ&W7VÖT–B—2æ÷BçVÆÂò'&W7VÖR"¢'7F'F–ær"“°¢f"&WVW7FVDf7BÒ&WVW7Bå6VÆV7F–öâå6W'f–6UF–W"ÓÒ&f7B#°¢†&ööÂf7D&Æö6¶VBÂ7G&–æsòW'&÷"Â7G&–æsò6W76–öä–B’7F'GWÒv&Ğ¢ò†fÇ6RÂçVÆÂÂ&W7VÖT–B¢¢v—B–æ—F–Æ—¦T6ÆVFUGW&ä7–æ2†–çWBÂ÷WGWBÂ&WVW7Bå6VÆV7F–öâÂ&W7VÖT–BÂ6æ6VÆÆF–öåFö¶Vâ“°¢6æ6VÆÆF–öåFö¶VâåF‡&÷t–d6æ6VÆÆF–öå&WVW7FVB‚“°¢–b‡7F'GWäW'&÷"—2æ÷BçVÆÂ¢&÷f–FW%&ö6W72å7F÷‡&ö2“°¢f"f7Dæ÷F–6U6†÷vâÒ7F'GWäf7D&Æö6¶VC°¢–b†f7Dæ÷F–6U6†÷vâ¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBåW&Ö—76–öäæ÷F–6RÂ$6ÆVFRhª^Y®[ú¾˜	şjŠ[Èş[Ù>X˜ŞKˆŞXúşyJûÈÎjÚN‹ÚîXúşˆ;ŞKº^j~Xxn˜	ş[ªn‹ùŠÎ8""“°¢–b‡7F'GWäW'&÷"—2²Ò7F'GWW'&÷"¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â7F'GWW'&÷"“°¢––VÆB'&V³°¢Ğ¢f"6W76–öä–BÒ7F'GWå6W76–öä–C°¢–b‡&W7VÖT–B—2æ÷BçVÆÂbb6W76–öä–B—2æ÷BçVÆÂbb6W76–öä–BÒ&W7VÖT–B¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"ÂVæ6öæf—&ÖVE&W7VÖR“°¢––VÆB'&V³°¢Ğ¢–b†G–æÖ–4Ö7—2æ÷BçVÆÂ¢°¢f"†GF6†VBÂ'&–FvU6W76–öâ’Òv—B6WD6ÆVFUGW&äÖ77–æ2†–çWBÂ÷væW"Â&WVW7Bä÷&6†W7G&F÷"ÂÆ—fRÂ6æ6VÆÆF–öåFö¶Vâ“°¢–b‚GF6†VB¢°¢òòVç7W÷'FVB'&–FvW26âfÆÂ&6²öæÇ’&Vf÷&R6VæF–ær¢òò&ö×BÂæBæ÷Bv†Vâæ÷F†W"æF—fR6W76–öâV&VBà¢–b†÷væW"ä6äw&çB†WF†÷&—G’’’G–æÖ–4Ö7äfÆÆ&6´&Vf÷&U&ö×BÒG'VS°¢VÇ6R––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â6ÆVFT÷væW'6†—Æ÷7B“°¢––VÆB'&V³°¢Ğ¢–b‡&W7VÖT–B—2æ÷BçVÆÂbb'&–FvU6W76–öâ—2æ÷BçVÆÂbb'&–FvU6W76–öâÒ&W7VÖT–B¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"ÂVæ6öæf—&ÖVE&W7VÖR“°¢––VÆB'&V³°¢Ğ¢6W76–öä–BóóÒ'&–FvU6W76–öã°¢Ğ¢òòF†RÒ×&W7VÖR&wVÖVçB—2&WVW7BÂæ÷B&ööbF†R4Ä’ÆöFVBF†B6W76–öâà¢–b‡&WVW7Bå&WV—&TW†7E&W7VÖRbb6W76–öä–BÒ&W7VÖT–B¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"ÂVæ6öæf—&ÖVE&W7VÖR“°¢––VÆB'&V³°¢Ğ¢–b‡&WVW7Bä–çFW&7F–öäÖöFRÒ–çFW&7F–öäÖöFRåÆâbb&WVW7Bå'VçF–ÖTÖöFR—2'VçF–ÖTÖöFRäWFò÷"'VçF–ÖTÖöFRägVÆÄ66W72¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBåW&Ö—76–öäæ÷F–6RÂ$6ÆVFRKÛşyJhùKé¾iky¨N›¹ŠêN[z^X[~ŠxNX‰ûÈÎK¸ŞKÉ®i‹îzK®hùKé¾ikŠhk.y¨NZêh›8""“°¢–b‚÷væW"ä6öæf—&Õ6W76–öâ†WF†÷&—G’Â6W76–öä–B’ÇÂv—BöÆ—fUVW&–W2åG'”6Æ–Õ6W76–öä7–æ2‡F–6¶WBÂ6W76–öä–B’¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â6ÆVFT÷væW'6†—Æ÷7B“°¢––VÆB'&V³°¢Ğ¢f"¶æ÷våF—FÆRÒ&WVW7Bä6ÆVFUF—FÆU7–æ2—2²Ò&÷÷6VEF—FÆRb`¢&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÂbb&WVW7Bä—4FVÆVvFVBbb&WVW7Bä–×÷'FVDæF—fU6W76–öâb`¢&WVW7Bä6öçfW'6F–öä÷væW$–B—2²ÆVæwFƒ¢âÒbb&WVW7BäW‡Æ–6—D6ÆVFT6ö×7F–öâb`¢fÆ–D6ÆVFUF—FÆR‡&÷÷6VEF—FÆRåF—FÆTE6VæB’ò&÷÷6VEF—FÆR¢çVÆÃ°¢f"F—FÆU7–æ46öæf—&ÖVBÒfÇ6S°¢–b†¶æ÷våF—FÆR—2²&Wf–÷W5F—FÆS¢²ÒÆ7EF—FÆRÒ&VæÖRbbÆ7EF—FÆRÒ&VæÖRåF—FÆTE6VæBb`¢6W76–öä–B—2²ÒæF—fRbb&W7VÖT–BÓÒæF—fRbb&VæÖRäW‡V7FVDæF—fU6W76–öâÓÒæF—fRb`¢÷væW"ä6äw&çB†WF†÷&—G’’bb&VæÖRå7F–ÆÄ÷vç2‚’¢°¢F—FÆU7–æ46öæf—&ÖVBÒv—BG'•7–æ46ÆVFUF—FÆT7–æ2†–çWBÂ÷væW"ÂWF†÷&—G’ÂæF—fRÂ&VæÖRÂ6æ6VÆÆF–öåFö¶Vâ“°¢–b‚÷væW"ä6äw&çB†WF†÷&—G’’¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â6ÆVFT÷væW'6†—Æ÷7B“°¢––VÆB'&V³°¢Ğ¢Ğ¢f"&ö×BÒv—B&÷f–FW$GF6†ÖVçD–çWBä6ÆVFTÖW76vT7–æ2‡&WVW7BÂ6æ6VÆÆF–öåFö¶VâÂ7FVW#òå&ö×EWV–B“°¢gVæ3Æ&ööÃãòÖ•6VæD6ö×7BÒ&WVW7BäW‡Æ–6—D6ÆVFT6ö×7F–öà¢ò‚’Óâ÷væW"ä6äF—7F6‚†WF†÷&—G’’bb&WVW7Bä6öæf—&ÔW‡Æ–6—D6ÆVFT6ö×7F–öãòä–çfö¶R‚’ÓÒG'VP¢¢çVÆÃ°¢–b†Ö•6VæD6ö×7Còä–çfö¶R‚’ÓÒfÇ6R¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â.[{.Xˆ~hÚ.KÉ®ŠùŞûÈÎiÊ®Xù˜6ÆVFRXè¾{ÊYŞKºN8""“°¢––VÆB'&V³°¢Ğ¢–b‚÷væW"ä&Vv–å&ö×B†WF†÷&—G’’¢°¢–b†G–æÖ–4Ö7—2æ÷BçVÆÂbb÷væW"ä6äw&çB†WF†÷&—G’’’G–æÖ–4Ö7äfÆÆ&6´&Vf÷&U&ö×BÒG'VS°¢VÇ6R––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â6ÆVFT÷væW'6†—Æ÷7B“°¢––VÆB'&V³°¢Ğ¢–b†v—Bw&—FT6ÆVFTf—'7E&ö×D7–æ2†–çWBÂ&ö×BÂ6æ6VÆÆF–öåFö¶VâÂÖ•6VæD6ö×7B’—2²Ò&ö×DW'&÷"¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â&ö×DW'&÷"“°¢––VÆB'&V³°¢Ğ¢–b‡6W76–öä–B—2æ÷BçVÆÂ¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBå6W76–öä–FVçF—G’Â6W76–öä–B“°¢f"7G&VÖVEFW‡BÒfÇ6S°¢f"W6vTÆ–Ö—BÒæWr6ÆVFUW6vTÆ–Ö—B‚“°¢f"F6´6†V6¶Æ—7BÒæWr6ÆVFUF6´6†V6¶Æ—7B‡&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÂb`¢&WVW7Bä6öçfW'6F–öä÷væW$–B—2²ÆVæwFƒ¢âÒF6´÷væW"bb&W7VÖT–B—2²Ò&WVW7FVEF6µ6W76–öà¢ò‚’Óâ6W76–öä–BÓÒ&WVW7FVEF6µ6W76–öâò6ÆVFU7F÷&VEF6´Æ—7Bå&VB‡6’ÂF6´÷væW"Â&WVW7FVEF6µ6W76–öâ’¢µĞ¢¢çVÆÂ“°¢7G&–æsò†VÆD÷&–v–æÂÒçVÆÃ°¢f"7F'G57FVW%&WÇ’ÒfÇ6S°¢f"7&÷76VE7FVW"ÒfÇ6S°¢f"7FVW%W6vRÒæWr6ÆVFU7FVW%Fö¶Vä66÷VçF–ær‚“°¢7G&–æsò†VÆEW6vT–BÒçVÆÃ°¢f"†57V&vVçG2ÒfÇ6S°¢6ÆVFT6öçFW‡E6æ6†÷Cò6öçFW‡E6æ6†÷BÒçVÆÃ°¢6ÆVFT6ö×7F–öå&V6V—Cò6ö×7E&V6V—BÒçVÆÃ°¢f"6ö×WF–æt6ö×7D&÷VæF&–W2ÒfÇ6S°¢v†–ÆR†v—B&VD6ÆVFU7FVW$Æ–æT7–æ2†÷WGWBÂ7FVW"Â6æ6VÆÆF–öåFö¶Vâ’—2²ÒÆ–æR¢°¢6æ6VÆÆF–öåFö¶VâåF‡&÷t–d6æ6VÆÆF–öå&WVW7FVB‚“°¢–b‚÷væW"ä6äF—7F6‚†WF†÷&—G’’¢°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBäW'&÷"Â6ÆVFT÷væW'6†—Æ÷7B“°¢––VÆB'&V³°¢Ğ¢–b‡7G&–ærä—4çVÆÄ÷%v†—FU76R†Æ–æR’’6öçF–çVS°¢–b‡7FVW"—2æ÷BçVÆÂbb7FVW"åF¶Tf–ÇFW&VE&W7VÇB†Æ–æRÂ÷WBf"¶VW÷&–v–æÂÂ÷WBf"ÖV7W&VE6VvÖVçB’¢°¢–b†¶VW÷&–v–æÂ¢°¢†VÆD÷&–v–æÂÒÆ–æS°¢†VÆEW6vT–BÒÖV7W&VE6VvÖVçC°¢Ğ¢6öçF–çVS°¢Ğ¢–b‚7FVW%&Vv—7FW&VBbb7FVW#òå&÷fVå6W76–öâ—2²Ò7FVW%6W76–öâbb÷væW"ä6äw&çB†WF†÷&—G’’¢°¢f"–FVçF—G’ÒæWræF—fU7FVW%GW&ä–FVçF—G’‡&WVW7BäæF—fU7FVW%'Vä–BåfÇVRÂ7FVW%6W76–öâÂ7FVW"å&ö×EWV–B“°¢f"6¶–ÆÄæÖW2Ò7FVW%6¶–ÆÅ66÷Sòå&VB†6æ6VÆÆF–öåFö¶Vâ“°¢&WVW7Bå&Vv—7FW$æF—fU7FVW"†æWr†–FVçF—G’ÂæWræF—fU7FVW$ÆV6R†–FVçF—G’À¢æWr6ö×÷6W%'Vææ–æuGW&â‡&WVW7Bå6VÆV7F–öâÂ&WVW7Bå'VçF–ÖTÖöFRÂ&WVW7Bä–çFW&7F–öäÖöFR’À¢G'VRÂ‡7FVW%&WVW7BÂ7B’Óà¢°¢–b„6ÆVFU7FVW%6¶–ÆÇ2äÖVçF–öç2‡7FVW%&WVW7BåFW‡B’äç’‚’b`¢‡7FVW%6¶–ÆÅ66÷Sòå&VB†7B’—2æ÷B²Ò7W'&VçBÇÀ¢6ÆVFU7FVW%6¶–ÆÇ2äÖVçF–öç2‡7FVW%&WVW7BåFW‡B’äç’†7W'&VçBä6öçF–ç2’’¢&WGW&âfÇVUF6²äg&öÕ&W7VÇB†æWræF—fU7FVW%&V6V—B†çVÆÂÂ&V¦V7FVC¢G'VR’“°¢&WGW&â7FVW"å6VæD7–æ2‡7FVW%&WVW7BÂ–çWBÂWF†÷&—G’äF—66öææV7FVBÂ7BÀ¢‚’Óâ÷væW"ä6äw&çB†WF†÷&—G’’“°¢ÒÀ¢&WF–ä6÷'&VÆFVE&V6V—DöåFW&Ö–æÃ¢G'VRÂÆÆ÷w46ÆVFTÖöFVÅ7FVW#¢G'VR’¢°¢F¶T6ÆVFUVç&VDwV–FTöäW‡Æ–6—E7F÷Ò&WVW7BäÆVæ6ƒòå&VÖ÷FR—2çVÆÀ¢ò‚’Óâ÷væW"ä6äw&çB†WF†÷&—G’’ò7FVW"åF¶UVç&VDwV–FTöäW‡Æ–6—E7F÷‚’¢çVÆÀ¢¢çVÆÂÀ¢6ÆVFTæVVG4÷våGW&âÒ6¶–ÆÄæÖW2—2çVÆÀ¢òçVÆÂ¢FW‡BÓâ6ÆVFU7FVW%6¶–ÆÇ2äÖVçF–öç2‡FW‡B’äç’‡6¶–ÆÄæÖW2ä6öçF–ç2¢Ò“°¢7FVW%&Vv—7FW&VBÒG'VS°¢Ğ¢–b‡7FVW#òåF¶T66WFæ6R†Æ–æR’ÓÒG'VR¢°¢òòVæÆ–¶RæWrÆö6ÂVWVRVçG'’ÂF†—2—2æ÷F†W"&WÇ¢òò6VvÖVçB–âF†R6ÖR'VââFòæ÷B7W&W72—G2gVÆÀ¢òò76—7FçBg&ÖR&V6W6RF†R÷&–v–æÂ&WÇ’†BFVÇF2à¢7G&VÖVEFW‡BÒfÇ6S°¢7F'G57FVW%&WÇ’Ò7&÷76VE7FVW"ÒG'VS°¢Ğ¢–b††VÆD÷&–v–æÂ—2æ÷BçVÆÂbb7FVW#òåF¶T7&÷76VDæ÷F–6R‚’ÓÒG'VR¢°¢f"&–÷"Ò†VÆEW6vT–B—2çVÆÂòçVÆÂ¢6ÆVFUFö¶Vä66÷VçF–ærå&W÷'B€¢&÷f–FW%v—&Rå'6R††VÆD÷&–v–æÂ’Â†57V&vVçG2Â6ö×ÆWFVC¢fÇ6RÂ7&÷76VE7FVW#¢fÇ6R“°¢7FVW%W6vRäö'6W'fR††VÆEW6vT–BÂ&–÷"“°¢––VÆB&WGW&âæWr…&÷f–FW%7G&VÔWfVçD¶–æBåW&Ö—76–öäæ÷F–6RÂ$6ÆVFR[{.YÊYÎKˆKÉ®ŠùŞy¨NKˆ¾Kˆjë^hê^iKn[É^ZûÎ8""À¢´ë›h‘éì¶»§q«^u…È½É¡•ÍÑÉ…Ñ¥½¸¥¸AÉ½Ù¥‘•É=É¡•ÍÑÉ…Ñ¥½¹Ù•¹ÑÌ¹A…ÉÍ•±…Õ‘”¡±¥¹”¤¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€¥˜€¡½É¡•ÍÑÉ…Ñ¥½¸¹-¥¹€ôôAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹M•ÍÍ¥½¹%‘•¹Ñ¥Ñä¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡¥Í¡¥±‘É…µ”ñğ½É¡•ÍÑÉ…Ñ¥½¸¹Q•áĞ€ôôÍ•ÍÍ¥½¹%¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡±¥Ù”€˜˜€……İ…¥Ğ}±¥Ù•EÕ•É¥•Ì¹QÉå±…¥µM•ÍÍ¥½¹Íå¹Œ¡Ñ¥­•Ğ°½É¡•ÍÑÉ…Ñ¥½¸¹Q•áĞ¤¤(€€€€€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€€€€€½İ¹•È¹MÑ½À ¤ì(€€€€€€€€€€€€€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸¹•Ü¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹ÉÉ½È°±…Õ‘•=İ¹•ÉÍ¡¥Á1½ÍĞ¤ì(€€€€€€€€€€€€€€€€€€€€€€€€€€€å¥•±‰É•…¬ì(€€€€€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€€€€€€Í•ÍÍ¥½¹%€ô½É¡•ÍÑÉ…Ñ¥½¸¹Q•áĞì(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸½É¡•ÍÑÉ…Ñ¥½¸ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€¡Í•ÍÍ¥½¹%¥Ì¹½Ğ¹Õ±°€˜˜™É…µ•M•ÍÍ¥½¸€ôôÍ•ÍÍ¥½¹%€˜˜Ñ…Í­¡•­±¥ÍĞ¹=‰Í•ÉÙ”¡™É…µ”¤¥ÌìôÑ…Í­A±…¸¤(€€€€€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸¹•Ü¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹A±…¹UÁ‘…Ñ•°€ˆˆ°A±…¸èÑ…Í­A±…¸¤ì(€€€€€€€€€€€€€€€¥˜€¡¥Í¡¥±‘É…µ”¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€€€€€Ù…ÈÁ…ÉÑ¥…±Q•áĞ€ô™…±Í”ì(€€€€€€€€€€€€€€€Ù…È•ÙĞ€ô±¥µ¥ÑQ•Éµ¥¹…°€üüA…ÉÍ•±…Õ‘•9‘©Í½¹1¥¹”¡±¥¹”°ÍÑÉ•…µ•‘Q•áĞ°½ÕĞÁ…ÉÑ¥…±Q•áĞ¤ì(€€€€€€€€€€€€€€€ÍÑÉ•…µ•‘Q•áĞğôÁ…ÉÑ¥…±Q•áĞì(€€€€€€€€€€€€€€€¥˜€¡•ÙĞ¥Ìì-¥¹èAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•½ÈAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹ÉÉ½Èô¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Ù…È™¥¹…±UÍ…”€ôµ…åI•Á½ÉÑUÍ…”€ü±…Õ‘•Q½­•¹½Õ¹Ñ¥¹œ¹I•Á½ÉĞ¡™É…µ”°¡…ÍMÕ‰…•¹ÑÌ°(€€€€€€€€€€€€€€€€€€€€€€€•ÙĞ¹-¥¹€ôôAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•°É½ÍÍ•‘MÑ••Èè™…±Í”¤€è¹Õ±°ì(€€€€€€€€€€€€€€€€€€€•ÙĞ€ô•ÙĞİ¥Ñ ì±…Õ‘•UÍ…”€ôÉ½ÍÍ•‘MÑ••È(€€€€€€€€€€€€€€€€€€€€€€€€üÍÑ••ÉUÍ…”¹¥¹¥Í ¡™¥¹…±UÍ…”°ÍÑ••Èü¹%Íá…Ñ•ÁÑ•‘UÍ…•I•ÍÕ±Ğ¡™É…µ”¤€ôôÑÉÕ”°¡…ÍMÕ‰…•¹ÑÌ¤(€€€€€€€€€€€€€€€€€€€€€€€€è™¥¹…±UÍ…”ôì(€€€€€€€€€€€€€€€€€€€¥˜€¡µ…åI•Á½ÉÑUÍ…”€˜˜€…É½ÍÍ•‘MÑ••È€˜˜•ÙĞ¹-¥¹€ôôAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•€˜˜(€€€€€€€€€€€€€€€€€€€€€€€™É…µ”¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€ôô€‰ÍÕ•ÍÌˆ€˜˜½¹Ñ•áÑM¹…ÁÍ¡½Ğü¹9…Ñ¥Ù•M•ÍÍ¥½¹%€ôôÍ•ÍÍ¥½¹%¤(€€€€€€€€€€€€€€€€€€€€€€€•ÙĞ€ô•ÙĞİ¥Ñ ì±…Õ‘•½¹Ñ•áĞ€ô½¹Ñ•áÑM¹…ÁÍ¡½Ğôì(€€€€€€€€€€€€€€€€€€€¥˜€¡­¹½İ¹Q¥Ñ±”¥ÌìôÍå¹Œ€˜˜µ…åI•Á½ÉÑUÍ…”€˜˜€…É½ÍÍ•‘MÑ••È€˜˜(€€€€€€€€€€€€€€€€€€€€€€€•ÙĞ¹-¥¹€ôôAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•€˜˜Í•ÍÍ¥½¹%¥ÌìôÍå¹•‘M•ÍÍ¥½¸€˜˜(€€€€€€€€€€€€€€€€€€€€€€€™É…µ”¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€ôô€‰ÍÕ•ÍÌˆ€˜˜™É…µ”¹¥•± ‰¥Í}•ÉÉ½Èˆ¤¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹…±Í”€˜˜(€€€€€€€€€€€€€€€€€€€€€€€€¡Íå¹Œ¹áÁ•Ñ•‘9…Ñ¥Ù•M•ÍÍ¥½¸¥Ì¹Õ±°ñğÍå¹Œ¹áÁ•Ñ•‘9…Ñ¥Ù•M•ÍÍ¥½¸€ôôÍå¹•‘M•ÍÍ¥½¸¤¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€Ù…È‰…Í•±¥¹”€ôÍå¹Œ¹AÉ•Ù¥½ÕÍQ¥Ñ±”¥Ì¹Õ±°ñğÑ¥Ñ±•Må¹½¹™¥Éµ•€üÍå¹Œ¹Q¥Ñ±•ÑM•¹€èÍå¹Œ¹AÉ•Ù¥½ÕÍQ¥Ñ±”ì(€€€€€€€€€€€€€€€€€€€€€€€•ÙĞ€ô•ÙĞİ¥Ñ ì±…Õ‘•Q¥Ñ±•Må¹Œ€ô¹•Ü¡Íå¹•‘M•ÍÍ¥½¸°‰…Í•±¥¹”¤ôì(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€€¥˜€¡É•ÅÕ•ÍĞ¹áÁ±¥¥Ñ±…Õ‘•½µÁ…Ñ¥½¸€˜˜•ÙĞ¹-¥¹€ôôAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•€˜˜(€€€€€€€€€€€€€€€€€€€€€€€µ…åI•Á½ÉÑUÍ…”€˜˜™É…µ•M•ÍÍ¥½¸€ôôÉ•ÍÕµ•%€˜˜Í•ÍÍ¥½¹%€ôôÉ•ÍÕµ•%€˜˜(€€€€€€€€€€€€€€€€€€€€€€€™É…µ”¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€ôô€‰ÍÕ•ÍÌˆ€˜˜™É…µ”¹¥•± ‰¥Í}•ÉÉ½Èˆ¤¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹…±Í”€˜˜(€€€€€€€€€€€€€€€€€€€€€€€€…½µÁ•Ñ¥¹½µÁ…Ñ	½Õ¹‘…É¥•Ì€˜˜½µÁ…ÑI••¥ÁĞ¥Ì¹½Ğ¹Õ±°€˜˜(€€€€€€€€€€€€€€€€€€€€€€€½İ¹•È¹…¹¥ÍÁ…Ñ ¡…ÕÑ¡½É¥Ñä¤€˜˜€……¹•±±…Ñ¥½¹Q½­•¸¹%Í…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ•¤(€€€€€€€€€€€€€€€€€€€€€€€•ÙĞ€ô•ÙĞİ¥Ñ ì±…Õ‘•½µÁ…Ñ¥½¸€ô½µÁ…ÑI••¥ÁĞôì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€¡™É…µ”¹Q•áĞ ‰ÑåÁ”ˆ¤€ôô€‰É•ÍÕ±Ğˆ€˜˜™É…µ”¹¥•± ‰Á•Éµ¥ÍÍ¥½¹}‘•¹¥…±Ìˆ¤¥ÌìY…±Õ•-¥¹è)Í½¹Y…±Õ•-¥¹¹ÉÉ…äô‘•¹¥…±Ì¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Ù…ÈÑ½½±Ì€ô‘•¹¥…±Ì¹¹Õµ•É…Ñ•ÉÉ…ä ¤¹M•±•Ğ¡‘•¹¥…°€ôø‘•¹¥…°¹Q•áĞ ‰Ñ½½±}¹…µ”ˆ¤¤¹=™QåÁ”ñÍÑÉ¥¹œø ¤¹¥ÍÑ¥¹Ğ ¤¹Q½ÉÉ…ä ¤ì(€€€€€€€€€€€€€€€€€€€¥˜€¡Ñ½½±Ì¹1•¹Ñ €ø€À¤(€€€€€€€€€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸¹•Ü¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹A•Éµ¥ÍÍ¥½¹9½Ñ¥”°€‰±…Õ‘”ƒš*—–F+’î—’â/–Ş—–ß¢ÂR£–ŞË¢Š¯š.Kîw¾òhˆ€¬ÍÑÉ¥¹œ¹)½¥¸ ˆ°€ˆ°Ñ½½±Ì¤¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€¡•ÙĞ¥Ìì-¥¹èAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q•áÑ•±Ñ„ô€˜˜ÍÑ…ÉÑÍMÑ••ÉI•Á±ä¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€ÍÑ…ÉÑÍMÑ••ÉI•Á±ä€ô™…±Í”ì(€€€€€€€€€€€€€€€€€€€•ÙĞ€ô•ÙĞİ¥Ñ ìMÑ…ÉÑÍ5•ÍÍ…”€ôÑÉÕ”ôì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€•±Í”¥˜€¡•ÙĞ¥Ìì-¥¹èAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•°Q•áĞ¹1•¹Ñ è€ø€Àô€˜˜ÍÑ…ÉÑÍMÑ••ÉI•Á±ä¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€ÍÑ…ÉÑÍMÑ••ÉI•Á±ä€ô™…±Í”ì(€€€€€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸¹•Ü¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q•áÑ•±Ñ„°•ÙĞ¹Q•áĞ°MÑ…ÉÑÍ5•ÍÍ…”èÑÉÕ”¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€¡•ÙĞ¥Ì¹½Ğ¹Õ±°¤(€€€€€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸•ÙĞì(€€€€€€€€€€€€€€€¥˜€¡½µÁ±•Ñ•¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€…¹•±±…Ñ¥½¹Q½­•¸¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ì(€€€€€€€€€€€€€€€€€€€€¼¼%˜É•Ù½…Ñ¥½¸İ…Ì…µ‰¥Õ½ÕÌ°Ñ¡”ÑÉ…¹ÍÁ½ÉĞ¡…Ì…±É•…‘ä‰••¸­¥±±•¸(€€€€€€€€€€€€€€€€€€€¥˜€ ……¹É…¥¸ñğ­••ÁM•ÍÍ¥½¹%¥Ì¹½Ğ¹Õ±°¤å¥•±‰É•…¬ì(€€€€€€€€€€€€€€€€€€€ÑÉäì…İ…¥Ğ¥¹ÁÕĞ¹±½Í•Íå¹Œ¡…¹•±±…Ñ¥½¹Q½­•¸¤ìô(€€€€€€€€€€€€€€€€€€€…Ñ €¡%=á•ÁÑ¥½¸¤ì…¹•±±…Ñ¥½¹Q½­•¸¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ìô(€€€€€€€€€€€€€€€€€€€…İ…¥Ğ]…¥Ñ½É±…Õ‘•á¥ÑÍå¹Œ¡ÁÉ½Œ°…¹•±±…Ñ¥½¹Q½­•¸¤ì(€€€€€€€€€€€€€€€€€€€å¥•±‰É•…¬ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€ô((€€€€€€€€€€€¥˜€¡¡•±‘=É¥¥¹…°¥Ì¹½Ğ¹Õ±°€˜˜ÍÑ••Èü¹!…Í•ÁÑ•‘½¹Ñ¥¹Õ…Ñ¥½¸€„ôÑÉÕ”¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€¼¼¸Õ¹½¹ÍÕµ•ÍÑ••È‘½•Ì¹½ĞÉ•Á±…”Ñ¡”ÁÉ¥½ÈÉ•ÍÕ±Ğ½È•Ğ(€€€€€€€€€€€€€€€€¼¼É•ÍÕ‰µ¥ÑÑ•¸Q¡”½µÁ½Í•ÈÉ••¥Ù•Ì¹¼Á½Í¥Ñ¥Ù”,¸(€€€€€€€€€€€€€€€ÍÑ••Èü¹I•Ñ¥É” ¤ì(€€€€€€€€€€€€€€€½İ¹•È¹MÑ½À ¤ì(€€€€€€€€€€€€€€€¥˜€¡A…ÉÍ•±…Õ‘•9‘©Í½¹1¥¹”¡¡•±‘=É¥¥¹…°°ÍÑÉ•…µ•‘Q•áĞ°½ÕĞ|¤¥Ììô½É¥¥¹…°¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Ù…È™¥¹…±UÍ…”€ô¡•±‘UÍ…•%¥Ì¹Õ±°€ü¹Õ±°€è±…Õ‘•Q½­•¹½Õ¹Ñ¥¹œ¹I•Á½ÉĞ (€€€€€€€€€€€€€€€€€€€€€€€AÉ½Ù¥‘•É]¥É”¹A…ÉÍ”¡¡•±‘=É¥¥¹…°¤°¡…ÍMÕ‰…•¹ÑÌ°½É¥¥¹…°¹-¥¹€ôôAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•°(€€€€€€€€€€€€€€€€€€€€€€€É½ÍÍ•‘MÑ••Èè™…±Í”¤ì(€€€€€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸½É¥¥¹…°İ¥Ñ ì±…Õ‘•UÍ…”€ôÉ½ÍÍ•‘MÑ••È(€€€€€€€€€€€€€€€€€€€€€€€€üÍÑ••ÉUÍ…”¹¥¹¥Í ¡™¥¹…±UÍ…”°¡•±‘UÍ…•%¥Ì¹½Ğ¹Õ±°°¡…ÍMÕ‰…•¹ÑÌ¤€è™¥¹…±UÍ…”ôì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€å¥•±‰É•…¬ì(€€€€€€€€€€€ô((€€€€€€€€€€€¥˜€¡…İ…¥Ğ]…¥Ñ½É±…Õ‘•á¥ÑÍå¹Œ¡ÁÉ½Œ°…¹•±±…Ñ¥½¹Q½­•¸¤¤(€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸¹•Ü¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹ÉÉ½È°€‰±…Õ‘”ƒ–r£¢şS–n{îOšzs–&7¦–ë¾ò!íÁÉ½Œ¹á¥Ñ½‘•÷¾ò'ˆ°(€€€€€€€€€€€€€€€€€€€±…Õ‘•UÍ…”èÍÑ••ÉUÍ…”¹A…ÉÑ¥…°¡¡…ÍMÕ‰…•¹ÑÌ¤¤ì(€€€€€€€€€€€•±Í”(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€AÉ½Ù¥‘•ÉAÉ½•ÍÌ¹MÑ½À¡ÁÉ½Œ¤ì(€€€€€€€€€€€€€€€å¥•±É•ÑÕÉ¸¹•Ü¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹ÉÉ½È°€‰±…Õ‘”ƒ–r£¢şS–n{îOšzs–&7–Ï¦^·’ê¢ş{š:—ˆ°(€€€€€€€€€€€€€€€€€€€±…Õ‘•UÍ…”èÍÑ••ÉUÍ…”¹A…ÉÑ¥…°¡¡…ÍMÕ‰…•¹ÑÌ¤¤ì(€€€€€€€€€€€ô(€€€€€€€ô(€€€€€€€™¥¹…±±ä(€€€€€€€ì(€€€€€€€€€€€ÍÑ••Èü¹I•Ñ¥É” ¤ì(€€€€€€€€€€€¥˜€¡ÍÑ••ÉI•¥ÍÑ•É•¤É•ÅÕ•ÍĞ¹I•¥ÍÑ•É9…Ñ¥Ù•MÑ••È„¡¹Õ±°¤ì(€€€€€€€€€€€€¼¼É…¥¸Ñ¡”Á•ÈµÑÕÉ¸…¹•±±…Ñ¥½¸…±±‰…¬‰•™½É”ÑÉ…¹Í™•ÉÉ¥¹œ½İ¹•ÉÍ¡¥À¸(€€€€€€€€€€€…İ…¥ĞÍÑ½À¹¥ÍÁ½Í•Íå¹Œ ¤ì(€€€€€€€€€€€¥˜€¡­••ÁM•ÍÍ¥½¹%¥Ì¹½Ğ¹Õ±°€˜˜±¥Ù•M½Á”¥Ì¹½Ğ¹Õ±°€˜˜ÍÑ••Èü¹5ÕÑ…‰±•M•ÑÑ¥¹ÍQ½Õ¡•€„ôÑÉÕ”€˜˜(€€€€€€€€€€€€€€€€……¹•±±…Ñ¥½¹Q½­•¸¹%Í…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ•€˜˜½İ¹•È¹QÉåA…É¬¡…ÕÑ¡½É¥Ñä¤¤(€€€€€€€€€€€€€€€…İ…¥Ğ}±¥Ù•EÕ•É¥•Ì¹MÑ½É•Íå¹Œ¡Ñ¥­•Ğ°±¥Ù•M½Á”°­••ÁM•ÍÍ¥½¹%°½İ¹•È¤ì(€€€€€€€€€€€•±Í”(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€…İ…¥Ğ¥¹ÁÕĞ¹¥¹¥Í¡Íå¹Œ ¤ì(€€€€€€€€€€€€€€€…İ…¥Ğ½İ¹•È¹¥ÍÁ½Í•Íå¹Œ ¤ì(€€€€€€€€€€€ô(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ‰½½°Y…±¥‘±…Õ‘•Q¥Ñ±”¡ÍÑÉ¥¹œÑ¥Ñ±”¤€ôøÑ¥Ñ±”¥Ìì1•¹Ñ è€ø€À…¹€ğô€ÈĞÀô€˜˜(€€€€€€€€…ÍÑÉ¥¹œ¹%Í9Õ±±=É]¡¥Ñ•MÁ…”¡Ñ¥Ñ±”¤€˜˜€…Ñ¥Ñ±”¹¹ä¡¡…È¹%Í½¹ÑÉ½°¤ì((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ…Íå¹ŒQ…Í¬ñ‰½½°øQÉåMå¹±…Õ‘•Q¥Ñ±•Íå¹Œ¡±…Õ‘•QÕÉ¹%¹ÁÕĞ¥¹ÁÕĞ°(€€€€€€€±…Õ‘•1¥Ù•EÕ•Éä½İ¹•È°±…Õ‘•1¥Ù•EÕ•Éä¹QÕÉ¸…ÕÑ¡½É¥Ñä°ÍÑÉ¥¹œÍ•ÍÍ¥½¸°±…Õ‘•Q¥Ñ±•Må¹%¹Ñ•¹Ğ¥¹Ñ•¹Ğ°…¹•±±…Ñ¥½¹Q½­•¸Ğ¤(€€€ì(€€€€€€€Ù…ÈÉ•ÅÕ•ÍÑ%€ô€‰±¥‰•É½‘”µÑ¥Ñ±”´ˆ€¬Õ¥¹9•İÕ¥ ¤¹Q½MÑÉ¥¹œ ‰8ˆ¤ì(€€€€€€€½İ¹•È¹áÁ•ÑQ¥Ñ±•Må¹Œ¡…ÕÑ¡½É¥Ñä°É•ÅÕ•ÍÑ%¤ì(€€€€€€€ÕÍ¥¹œÙ…È‰Õ‘•Ğ€ô…¹•±±…Ñ¥½¹Q½­•¹M½ÕÉ”¹É•…Ñ•1¥¹­•‘Q½­•¹M½ÕÉ”¡Ğ¤ì(€€€€€€€‰Õ‘•Ğ¹…¹•±™Ñ•È¡Q¥µ•MÁ…¸¹É½µM•½¹‘Ì È¤¤ì(€€€€€€€Ù…ÈİÉ½Ñ”€ô™…±Í”ì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€…İ…¥Ğ¥¹ÁÕĞ¹M•¹‘Íå¹Œ ‰íp‰ÑåÁ•pˆép‰½¹ÑÉ½±}É•ÅÕ•ÍÑpˆ±p‰É•ÅÕ•ÍÑ}¥‘pˆèˆ€¬AÉ½Ù¥‘•É]¥É”¹EÕ½Ñ”¡É•ÅÕ•ÍÑ%¤€¬(€€€€€€€€€€€€€€€€ˆ±p‰É•ÅÕ•ÍÑpˆéíp‰ÍÕ‰ÑåÁ•pˆép‰É•¹…µ•}Í•ÍÍ¥½¹pˆ±p‰Ñ¥Ñ±•pˆèˆ€¬AÉ½Ù¥‘•É]¥É”¹EÕ½Ñ”¡¥¹Ñ•¹Ğ¹Q¥Ñ±•ÑM•¹¤€¬(€€€€€€€€€€€€€€€€ˆ±p‰Í½ÕÉ•pˆép‰¡½ÍÑp‰õôˆ°‰Õ‘•Ğ¹Q½­•¸°µ…å]É¥Ñ”è€ ¤€ôø(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€İÉ½Ñ”€ô½İ¹•È¹…¹É…¹Ğ¡…ÕÑ¡½É¥Ñä¤€˜˜¥¹Ñ•¹Ğ¹MÑ¥±±=İ¹Ì ¤ì(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸İÉ½Ñ”ì(€€€€€€€€€€€€€€€ô¤ì(€€€€€€€€€€€¥˜€ …İÉ½Ñ”¤É•ÑÕÉ¸™…±Í”ì(€€€€€€€€€€€İ¡¥±”€¡…İ…¥Ğ½İ¹•È¹=ÕÑÁÕĞ¹I•…‘Íå¹Œ¡‰Õ‘•Ğ¹Q½­•¸¤¥Ììô±¥¹”¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…È™É…µ”€ôAÉ½Ù¥‘•É]¥É”¹A…ÉÍ”¡±¥¹”¤ì(€€€€€€€€€€€€€€€¥˜€¡™É…µ”¹¥•± ‰Á…É•¹Ñ}Ñ½½±}ÕÍ•}¥ˆ¤¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹MÑÉ¥¹œ¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€€€€€¥˜€¡™É…µ”¹Q•áĞ ‰ÑåÁ”ˆ¤€ôô€‰É•ÍÕ±Ğˆ¤É•ÑÕÉ¸™…±Í”ì(€€€€€€€€€€€€€€€¥˜€¡™É…µ”¹Q•áĞ ‰ÑåÁ”ˆ¤€„ô€‰½¹ÑÉ½±}É•ÍÁ½¹Í”ˆ¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€€€€€Ù…ÈÉ•ÍÁ½¹Í”€ô™É…µ”¹¥•± ‰É•ÍÁ½¹Í”ˆ¤ì(€€€€€€€€€€€€€€€¥˜€¡É•ÍÁ½¹Í”¹Q•áĞ ‰É•ÅÕ•ÍÑ}¥ˆ¤€„ôÉ•ÅÕ•ÍÑ%¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€€€€€Ù…ÈÍ½ÕÉ”€ô™É…µ”¹¥•± ‰Í•ÍÍ¥½¹}¥ˆ¤ì(€€€€€€€€€€€€€€€¥˜€¡Í½ÕÉ”¹Y…±Õ•-¥¹¥Ì¹½Ğ€¡)Í½¹Y…±Õ•-¥¹¹U¹‘•™¥¹•½È)Í½¹Y…±Õ•-¥¹¹9Õ±°¤€˜˜(€€€€€€€€€€€€€€€€€€€€¡Í½ÕÉ”¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹MÑÉ¥¹œñğ€…Í½ÕÉ”¹Y…±Õ•ÅÕ…±Ì¡Í•ÍÍ¥½¸¤¤¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€€€€€É•ÑÕÉ¸½İ¹•È¹…¹É…¹Ğ¡…ÕÑ¡½É¥Ñä¤€˜˜É•ÍÁ½¹Í”¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€ôô€‰ÍÕ•ÍÌˆì(€€€€€€€€€€€ô(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì(€€€€€€€ô(€€€€€€€…Ñ €¡á•ÁÑ¥½¸•ÉÉ½È¤İ¡•¸€¡•ÉÉ½È¥Ì=Á•É…Ñ¥½¹…¹•±•‘á•ÁÑ¥½¸½È%=á•ÁÑ¥½¸¤(€€€€€€€ì(€€€€€€€€€€€Ğ¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ì(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ…Íå¹ŒQ…Í¬ğ¡‰½½°•ÁÑ•°ÍÑÉ¥¹œüM•ÍÍ¥½¹%¤øM•Ñ±…Õ‘•QÕÉ¹5ÁÍå¹Œ¡±…Õ‘•QÕÉ¹%¹ÁÕĞ¥¹ÁÕĞ°±…Õ‘•1¥Ù•EÕ•Éä½İ¹•È°(€€€€€€€AÉ½Ù¥‘•É=É¡•ÍÑÉ…Ñ½Èü‰É¥‘”°‰½½°±¥Ù”°…¹•±±…Ñ¥½¹Q½­•¸Ğ¤(€€€ì(€€€€€€€ÕÍ¥¹œÙ…È‘•…‘±¥¹”€ô…¹•±±…Ñ¥½¹Q½­•¹M½ÕÉ”¹É•…Ñ•1¥¹­•‘Q½­•¹M½ÕÉ”¡Ğ¤ì(€€€€€€€‘•…‘±¥¹”¹…¹•±™Ñ•È¡Q¥µ•MÁ…¸¹É½µM•½¹‘Ì Ì¤¤ì(€€€€€€€Ù…ÈÑ½­•¸€ô‘•…‘±¥¹”¹Q½­•¸ì(€€€€€€€Ù…ÈÉ•ÅÕ•ÍÑ%€ô‰É¥‘”¥Ì¹Õ±°€ü€‰±¥‰•É½‘”µ‘•Ñ… µ‰É¥‘”ˆ€è€‰±¥‰•É½‘”µ…ÑÑ… µ‰É¥‘”ˆì(€€€€€€€¥˜€¡±¥Ù”¤É•ÅÕ•ÍÑ%€¬ô€ˆ´ˆ€¬Õ¥¹9•İÕ¥ ¤¹Q½MÑÉ¥¹œ ‰8ˆ¤ì(€€€€€€€½İ¹•È¹áÁ•Ñ5À¡É•ÅÕ•ÍÑ%¤ì(€€€€€€€Ù…ÈÍ•ÉÙ•ÉÌ€ô‰É¥‘”¥Ì¹Õ±°€ü€‰íôˆ€è€‰íp‰±¥‰•É½‘•pˆèˆ€¬‰É¥‘”¹ÍMÑ‘¥½)Í½¸ ¤€¬€‰ôˆì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€…İ…¥Ğ¥¹ÁÕĞ¹M•¹‘Íå¹Œ ‰íp‰ÑåÁ•pˆép‰½¹ÑÉ½±}É•ÅÕ•ÍÑpˆ±p‰É•ÅÕ•ÍÑ}¥‘pˆèˆ€¬AÉ½Ù¥‘•É]¥É”¹EÕ½Ñ”¡É•ÅÕ•ÍÑ%¤€¬(€€€€€€€€€€€€€€€€ˆ±p‰É•ÅÕ•ÍÑpˆéíp‰ÍÕ‰ÑåÁ•pˆép‰µÁ}Í•Ñ}Í•ÉÙ•ÉÍpˆ±p‰Í•ÉÙ•ÉÍpˆèˆ€¬Í•ÉÙ•ÉÌ€¬€‰õôˆ°Ñ½­•¸¤ì(€€€€€€€€€€€Ù…È€¡É•ÍÁ½¹Í”°Í•ÍÍ¥½¹%°•¹‘•°|¤€ô…İ…¥ĞI•…‘±…Õ‘•MÑ…ÉÑÕÁI•ÍÁ½¹Í•Íå¹Œ¡½İ¹•È¹=ÕÑÁÕĞ°É•ÅÕ•ÍÑ%°Ñ½­•¸¤ì(€€€€€€€€€€€¥˜€¡•¹‘•ñğÉ•ÍÁ½¹Í”¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€„ô€‰ÍÕ•ÍÌˆ¤É•ÑÕÉ¸€¡™…±Í”°¹Õ±°¤ì(€€€€€€€€€€€Ù…ÈÉ•ÍÕ±Ğ€ôÉ•ÍÁ½¹Í”¹¥•± ‰É•ÍÁ½¹Í”ˆ¤ì(€€€€€€€€€€€Ù…È•ÉÉ½ÉÌ€ôÉ•ÍÕ±Ğ¹¥•± ‰•ÉÉ½ÉÌˆ¤ì(€€€€€€€€€€€Ù…È¡…¹•€ôÉ•ÍÕ±Ğ¹¥•±¡‰É¥‘”¥Ì¹Õ±°€ü€‰É•µ½Ù•ˆ€è€‰…‘‘•ˆ¤ì(€€€€€€€€€€€Ù…ÈÕ¹¡…¹•€ôÉ•ÍÕ±Ğ¹¥•±¡‰É¥‘”¥Ì¹Õ±°€ü€‰…‘‘•ˆ€è€‰É•µ½Ù•ˆ¤ì(€€€€€€€€€€€¥˜€¡•ÉÉ½ÉÌ¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹=‰©•Ğñğ•ÉÉ½ÉÌ¹¹Õµ•É…Ñ•=‰©•Ğ ¤¹¹ä ¤ñğ(€€€€€€€€€€€€€€€Õ¹¡…¹•¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹ÉÉ…äñğÕ¹¡…¹•¹•ÑÉÉ…å1•¹Ñ  ¤€„ô€Àñğ(€€€€€€€€€€€€€€€¡…¹•¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹ÉÉ…äñğ¡…¹•¹•ÑÉÉ…å1•¹Ñ  ¤€„ô€Äñğ(€€€€€€€€€€€€€€€¡…¹•‘lÁt¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹MÑÉ¥¹œñğ¡…¹•‘lÁt¹•ÑMÑÉ¥¹œ ¤€„ô€‰±¥‰•É½‘”ˆ¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡™…±Í”°¹Õ±°¤ì(€€€€€€€€€€€É•ÑÕÉ¸€¡ÑÉÕ”°Í•ÍÍ¥½¹%¤ì(€€€€€€€ô(€€€€€€€…Ñ €¡á•ÁÑ¥½¸•ÉÉ½È¤İ¡•¸€¡•ÉÉ½È¥Ì=Á•É…Ñ¥½¹…¹•±•‘á•ÁÑ¥½¸½È%=á•ÁÑ¥½¸¤(€€€€€€€ì(€€€€€€€€€€€Ğ¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ì(€€€€€€€€€€€É•ÑÕÉ¸€¡™…±Í”°¹Õ±°¤ì(€€€€€€€ô(€€€€€€€™¥¹…±±äì½İ¹•È¹áÁ•Ñ5À¡¹Õ±°¤ìô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ…Íå¹ŒQ…Í¬ñ‰½½°ø]…¥Ñ½É±…Õ‘•á¥ÑÍå¹Œ¡AÉ½•ÍÌÁÉ½Œ°…¹•±±…Ñ¥½¹Q½­•¸Ğ¤(€€€ì(€€€€€€€ÕÍ¥¹œÙ…È‘É…¥¸€ô…¹•±±…Ñ¥½¹Q½­•¹M½ÕÉ”¹É•…Ñ•1¥¹­•‘Q½­•¹M½ÕÉ”¡Ğ¤ì(€€€€€€€‘É…¥¸¹…¹•±™Ñ•È¡Q¥µ•MÁ…¸¹É½µM•½¹‘Ì È¤¤ì(€€€€€€€ÑÉäì…İ…¥ĞÁÉ½Œ¹]…¥Ñ½Éá¥ÑÍå¹Œ¡‘É…¥¸¹Q½­•¸¤ìÉ•ÑÕÉ¸ÑÉÕ”ìô(€€€€€€€…Ñ €¡=Á•É…Ñ¥½¹…¹•±•‘á•ÁÑ¥½¸¤İ¡•¸€ …Ğ¹%Í…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ•¤ìÉ•ÑÕÉ¸™…±Í”ìô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ…Íå¹ŒQ…Í¬M•¹‘±…Õ‘•½¹ÑÉ½±Íå¹Œ¡±…Õ‘•QÕÉ¹%¹ÁÕĞ¥¹ÁÕĞ°±…Õ‘•1¥Ù•EÕ•Éä¹QÕÉ¸…ÕÑ¡½É¥Ñä°(€€€€€€€ÍÑÉ¥¹œ™É…µ”°…¹•±±…Ñ¥½¹Q½­•¸Ğ°Õ¹Œñ‰½½°øüµ…å]É¥Ñ”€ô¹Õ±°¤(€€€ì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€…İ…¥Ğ¥¹ÁÕĞ¹M•¹‘Íå¹Œ¡™É…µ”°…ÕÑ¡½É¥Ñä¹¥Í½¹¹•Ñ•°(€€€€€€€€€€€€€€€µ…å]É¥Ñ”è€ ¤€ôø€…¥¹ÁÕĞ¹%Í½µÁ±•Ñ•€˜˜€¡µ…å]É¥Ñ”ü¹%¹Ù½­” ¤€üüÑÉÕ”¤¤ì(€€€€€€€ô(€€€€€€€…Ñ €¡á•ÁÑ¥½¸•ÉÉ½È¤İ¡•¸€¡…ÕÑ¡½É¥Ñä¹¥Í½¹¹•Ñ•¹%Í…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ•€˜˜(€€€€€€€€€€€•ÉÉ½È¥Ì=Á•É…Ñ¥½¹…¹•±•‘á•ÁÑ¥½¸½È%=á•ÁÑ¥½¸¤(€€€€€€€ì(€€€€€€€€€€€Ğ¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ì(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ…Íå¹ŒQ…Í¬ñÍÑÉ¥¹œüøI•…‘±…Õ‘•MÑ••É1¥¹•Íå¹Œ¡AÉ½Ù¥‘•É1¥¹•I•…‘•È½ÕÑÁÕĞ°±…Õ‘•9…Ñ¥Ù•MÑ••ÈüÍÑ••È°(€€€€€€€…¹•±±…Ñ¥½¹Q½­•¸Ñ½­•¸¤(€€€ì(€€€€€€€¥˜€¡ÍÑ••Èü¹!½±‘I•µ…¥¹¥¹œ ¤¥Ì¹½ĞìôÉ•µ…¥¹¥¹œ¤É•ÑÕÉ¸…İ…¥Ğ½ÕÑÁÕĞ¹I•…‘Íå¹Œ¡Ñ½­•¸¤ì(€€€€€€€ÕÍ¥¹œÙ…È‘•…‘±¥¹”€ô…¹•±±…Ñ¥½¹Q½­•¹M½ÕÉ”¹É•…Ñ•1¥¹­•‘Q½­•¹M½ÕÉ”¡Ñ½­•¸¤ì(€€€€€€€‘•…‘±¥¹”¹…¹•±™Ñ•È¡É•µ…¥¹¥¹œ¤ì(€€€€€€€ÑÉäìÉ•ÑÕÉ¸…İ…¥Ğ½ÕÑÁÕĞ¹I•…‘Íå¹Œ¡‘•…‘±¥¹”¹Q½­•¸¤ìô(€€€€€€€…Ñ €¡=Á•É…Ñ¥½¹…¹•±•‘á•ÁÑ¥½¸¤İ¡•¸€ …Ñ½­•¸¹%Í…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ•¤ìÉ•ÑÕÉ¸¹Õ±°ìô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ…Íå¹ŒQ…Í¬ñÍÑÉ¥¹œüø]É¥Ñ•±…Õ‘•¥ÉÍÑAÉ½µÁÑÍå¹Œ¡±…Õ‘•QÕÉ¹%¹ÁÕĞ¥¹ÁÕĞ°ÍÑÉ¥¹œÁÉ½µÁĞ°…¹•±±…Ñ¥½¹Q½­•¸Ğ°(€€€€€€€Õ¹Œñ‰½½°øüµ…å]É¥Ñ”€ô¹Õ±°¤(€€€ì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€Ù…È…ÕÑ¡½É¥é•€ôÑÉÕ”ì(€€€€€€€€€€€…İ…¥Ğ¥¹ÁÕĞ¹M•¹‘Íå¹Œ¡ÁÉ½µÁĞ°Ğ°‰•¥¹ÍQÕÉ¸èÑÉÕ”°(€€€€€€€€€€€€€€€µ…å]É¥Ñ”èµ…å]É¥Ñ”¥Ì¹Õ±°€ü¹Õ±°€è€ ¤€ôø…ÕÑ¡½É¥é•€ôµ…å]É¥Ñ” ¤¤ì(€€€€€€€€€€€Ğ¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ì(€€€€€€€€€€€É•ÑÕÉ¸…ÕÑ¡½É¥é•€ü¹Õ±°€è€‹–ŞË–"š6‹’òk¢¾w¾ò3šr«–>G¦±…Õ‘”ƒ–:/ò§–F÷’î“ˆì(€€€€€€€ô(€€€€€€€…Ñ €¡=Á•É…Ñ¥½¹…¹•±•‘á•ÁÑ¥½¸¤İ¡•¸€ …Ğ¹%Í…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ•¤(€€€€€€€ì(€€€€€€€€€€€É•ÑÕÉ¸€‹–BD±…Õ‘”½‘”ƒ–>G¦¦š[šv‡šÚ#š¿¢Úš^Û¾ò3š^ƒšÎW†»¢º“šb¿–B›šRÛ–"Ãˆì(€€€€€€€ô(€€€€€€€…Ñ €¡%=á•ÁÑ¥½¸¤(€€€€€€€ì(€€€€€€€€€€€Ğ¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ì(€€€€€€€€€€€É•ÑÕÉ¸€‹–BD±…Õ‘”½‘”ƒ–>G¦¦š[šv‡šÚ#š¿š^Û¢ş{š:—–Ï¦^·¾ò3š^ƒšÎW†»¢º“šb¿–B›šRÛ–"Ãˆì(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”…Íå¹ŒQ…Í¬ğ¡‰½½°…ÍÑ	±½­•°ÍÑÉ¥¹œüÉÉ½È°ÍÑÉ¥¹œüM•ÍÍ¥½¹%¤ø%¹¥Ñ¥…±¥é•±…Õ‘•QÕÉ¹Íå¹Œ (€€€€€€€±…Õ‘•QÕÉ¹%¹ÁÕĞ¥¹ÁÕĞ°AÉ½Ù¥‘•É1¥¹•I•…‘•È½ÕÑÁÕĞ°5½‘•±M•±•Ñ¥½¸Í•±•Ñ¥½¸°ÍÑÉ¥¹œüÉ•ÍÕµ•%°…¹•±±…Ñ¥½¹Q½­•¸Ğ¤(€€€ì(€€€€€€€ÕÍ¥¹œÙ…È‘•…‘±¥¹”€ô…¹•±±…Ñ¥½¹Q½­•¹M½ÕÉ”¹É•…Ñ•1¥¹­•‘Q½­•¹M½ÕÉ”¡Ğ¤ì(€€€€€€€‘•…‘±¥¹”¹…¹•±™Ñ•È¡}ÍÑ…ÉÑÕÁQ¥µ•½ÕĞ¤ì(€€€€€€€Ù…ÈÑ½­•¸€ô‘•…‘±¥¹”¹Q½­•¸ì(€€€€€€€Ù…ÈÍÑ…”€ô€‹–"w–/–2Xˆì(€€€€€€€Ù…È™…ÍÑ	±½­•€ô™…±Í”ì(€€€€€€€½¹ÍĞÍÑÉ¥¹œµ¥ÍÍ¥¹I•ÍÕµ”€ô€‰±…Õ‘”½‘”ƒš&û’â7–"Ã¢šš‹–’7j’òk¢¾wšr«–>G¦šÚ#š¿¾ò3’æšÊ‡šr'šZÃ–îë’òk¢¾wˆì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€½¹ÍĞÍÑÉ¥¹œ¥¹¥Ğ€ô€‰±¥‰•É½‘”µ¥¹¥Ñ¥…±¥é”ˆì(€€€€€€€€€€€…İ…¥Ğ¥¹ÁÕĞ¹M•¹‘Íå¹Œ ‰íp‰ÑåÁ•pˆép‰½¹ÑÉ½±}É•ÅÕ•ÍÑpˆ±p‰É•ÅÕ•ÍÑ}¥‘pˆépˆˆ€¬¥¹¥Ğ€¬(€€€€€€€€€€€€€€€€‰pˆ±p‰É•ÅÕ•ÍÑpˆéíp‰ÍÕ‰ÑåÁ•pˆép‰¥¹¥Ñ¥…±¥é•p‰õôˆ°Ñ½­•¸¤ì(€€€€€€€€€€€Ù…È€¡¥¹¥Ñ¥…±¥é•°Í•ÍÍ¥½¹%°•¹‘•°µ¥ÍÍ¥¹œ¤€ô…İ…¥ĞI•…‘±…Õ‘•MÑ…ÉÑÕÁI•ÍÁ½¹Í•Íå¹Œ¡½ÕÑÁÕĞ°¥¹¥Ğ°Ñ½­•¸°É•ÍÕµ•%¤ì(€€€€€€€€€€€¥˜€¡•¹‘•¤É•ÑÕÉ¸€¡™…±Í”°µ¥ÍÍ¥¹œ€üµ¥ÍÍ¥¹I•ÍÕµ”€è€‰±…Õ‘”½‘”ƒ–r£–"w–/–2[–º3š"C–&7îOšv’ê’òk¢¾w¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€€€€€¥˜€¡¥¹¥Ñ¥…±¥é•¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹U¹‘•™¥¹•¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡™…±Í”°€‰±…Õ‘”½‘”ƒ–r£–"w–/–2[š^Û–Ï¦^·’ê¢ş{š:—¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€€€€€¥˜€¡¥¹¥Ñ¥…±¥é•¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€„ô€‰ÍÕ•ÍÌˆ¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡™…±Í”°€‰±…Õ‘”½‘”ƒš.Kîw’ê–"w–/–2[¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€€€€€™…ÍÑ	±½­•€ôÍ•±•Ñ¥½¸¹M•ÉÙ¥•Q¥•È€ôô€‰™…ÍĞˆ€˜˜(€€€€€€€€€€€€€€€AÉ½Ù¥‘•ÉM•ÑÕÀ¹!…Í±…Õ‘•	±½­•‘…ÍÑ5½‘”¡¥¹¥Ñ¥…±¥é•¹¥•± ‰É•ÍÁ½¹Í”ˆ¤¤ì((€€€€€€€€€€€¥˜€¡±…Õ‘•5½‘•±±…Ì¡Í•±•Ñ¥½¸¤¥Ììô™±…Ì¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€ÍÑ…”€ô€‹–êSR£š¢‡–z/¦'¦†äˆì(€€€€€€€€€€€€€€€½¹ÍĞÍÑÉ¥¹œÉ•ÅÕ•ÍÑ%€ô€‰±¥‰•É½‘”µµ½‘•°µÍ•ÑÑ¥¹Ìˆì(€€€€€€€€€€€€€€€…İ…¥Ğ¥¹ÁÕĞ¹M•¹‘Íå¹Œ (€€€€€€€€€€€€€€€€€€€€‰íp‰ÑåÁ•pˆép‰½¹ÑÉ½±}É•ÅÕ•ÍÑpˆ±p‰É•ÅÕ•ÍÑ}¥‘pˆépˆˆ€¬É•ÅÕ•ÍÑ%€¬(€€€€€€€€€€€€€€€€€€€€‰pˆ±p‰É•ÅÕ•ÍÑpˆéíp‰ÍÕ‰ÑåÁ•pˆép‰…ÁÁ±å}™±…}Í•ÑÑ¥¹Ípˆ±p‰Í•ÑÑ¥¹Ípˆèˆ€¬™±…Ì€¬€‰õôˆ°Ñ½­•¸¤ì(€€€€€€€€€€€€€€€Ù…È€¡…ÁÁ±¥•°…ÁÁ±¥•‘M•ÍÍ¥½¹%°•¹‘•‘ÕÉ¥¹±…Ì°µ¥ÍÍ¥¹ÕÉ¥¹±…Ì¤€ô(€€€€€€€€€€€€€€€€€€€…İ…¥ĞI•…‘±…Õ‘•MÑ…ÉÑÕÁI•ÍÁ½¹Í•Íå¹Œ¡½ÕÑÁÕĞ°É•ÅÕ•ÍÑ%°Ñ½­•¸°É•ÍÕµ•%¤ì(€€€€€€€€€€€€€€€¥˜€¡•¹‘•‘ÕÉ¥¹±…Ì¤(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡™…ÍÑ	±½­•°µ¥ÍÍ¥¹ÕÉ¥¹±…Ì€üµ¥ÍÍ¥¹I•ÍÕµ”€è€‰±…Õ‘”½‘”ƒ–r£–êSR£š¢‡–z/¦'¦†ç–&7îOšv’ê’òk¢¾w¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€€€€€€€€€¥˜€¡…ÁÁ±¥•¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹U¹‘•™¥¹•¤(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡™…ÍÑ	±½­•°€‰±…Õ‘”½‘”ƒ–r£–êSR£š¢‡–z/¦'¦†çš^Û–Ï¦^·’ê¢ş{š:—¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€€€€€€€€€¥˜€¡…ÁÁ±¥•¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€„ô€‰ÍÕ•ÍÌˆ¤(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡™…ÍÑ	±½­•°€‰±…Õ‘”½‘”ƒšr«š:—–>_¦'–ºkjš¢‡–z/¦'¦†ç¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€€€€€€€€€Í•ÍÍ¥½¹%€üüô…ÁÁ±¥•‘M•ÍÍ¥½¹%ì(€€€€€€€€€€€ô(€€€€€€€€€€€É•ÑÕÉ¸€¡™…ÍÑ	±½­•°¹Õ±°°Í•ÍÍ¥½¹%¤ì(€€€€€€€ô(€€€€€€€…Ñ €¡=Á•É…Ñ¥½¹…¹•±•‘á•ÁÑ¥½¸¤İ¡•¸€ …Ğ¹%Í…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ•¤(€€€€€€€ì(€€€€€€€€€€€€¼¼%¹±Õ‘•Ì‰½Ñ Ñ¡”½Ù•É…±°ÍÑ…ÉÑÕÀ‘•…‘±¥¹”…¹Ñ¡”Á•ÈµİÉ¥Ñ”Í•¹‘•…‘±¥¹”¸(€€€€€€€€€€€É•ÑÕÉ¸€¡™…ÍÑ	±½­•°€‰±…Õ‘”½‘”íÍÑ…•÷¢Úš^Û¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€ô(€€€€€€€…Ñ €¡%=á•ÁÑ¥½¸¤(€€€€€€€ì(€€€€€€€€€€€Ğ¹Q¡É½İ%™…¹•±±…Ñ¥½¹I•ÅÕ•ÍÑ• ¤ì(€€€€€€€€€€€€¼¼Y•¹‘½ÈÍÑ‘•ÉÈ…¹ÁÉ½Ñ½½°•ÉÉ½ÈÑ•áĞ…¸½¹Ñ…¥¸Á…Ñ¡Ì½ÈÉ•‘•¹Ñ¥…±Ì¸(€€€€€€€€€€€É•ÑÕÉ¸€¡™…ÍÑ	±½­•°€‰±…Õ‘”½‘”ƒ–r¡íÍÑ…•÷š^Û–Ï¦^·’ê¢ş{š:—¾ò3šr«–>G¦šÚ#š¿ˆ°¹Õ±°¤ì(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ…Íå¹ŒQ…Í¬ğ¡)Í½¹±•µ•¹ĞI•ÍÁ½¹Í”°ÍÑÉ¥¹œüM•ÍÍ¥½¹%°‰½½°¹‘•°‰½½°I•ÍÕµ•5¥ÍÍ¥¹œ¤øI•…‘±…Õ‘•MÑ…ÉÑÕÁI•ÍÁ½¹Í•Íå¹Œ (€€€€€€€AÉ½Ù¥‘•É1¥¹•I•…‘•È½ÕÑÁÕĞ°ÍÑÉ¥¹œÉ•ÅÕ•ÍÑ%°…¹•±±…Ñ¥½¹Q½­•¸Ğ°ÍÑÉ¥¹œüÉ•ÍÕµ•%€ô¹Õ±°¤(€€€ì(€€€€€€€ÍÑÉ¥¹œüÍ•ÍÍ¥½¹%€ô¹Õ±°ì(€€€€€€€İ¡¥±”€¡…İ…¥Ğ½ÕÑÁÕĞ¹I•…‘Íå¹Œ¡Ğ¤¥Ììô±¥¹”¤(€€€€€€€ì(€€€€€€€€€€€Ù…È™É…µ”€ôAÉ½Ù¥‘•É]¥É”¹A…ÉÍ”¡±¥¹”¤ì(€€€€€€€€€€€¥˜€¡™É…µ”¹¥•± ‰Á…É•¹Ñ}Ñ½½±}ÕÍ•}¥ˆ¤¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹MÑÉ¥¹œ¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€¥˜€¡™É…µ”¹Q•áĞ ‰ÑåÁ”ˆ¤€ôô€‰É•ÍÕ±Ğˆ¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡‘•™…Õ±Ğ°¹Õ±°°ÑÉÕ”°!…Íá…Ñ5¥ÍÍ¥¹±…Õ‘•I•ÍÕµ”¡™É…µ”°É•ÍÕµ•%¤¤ì(€€€€€€€€€€€€¼¼Q¡”M,Ìµ•ÍÍ…”É•…‘•ÈÉÕ¹Ì‘ÕÉ¥¹œ¥¹¥Ñ¥…±¥é”ìÉ•µ•µ‰•È½¹±ä„Ù…±¥‘…Ñ•(€€€€€€€€€€€€¼¼Á…É•¹Ğ¥‘•¹Ñ¥Ñä¡•É”°¹½Ğ…É‰¥ÑÉ…ÉäÍÑ…ÉÑÕÀ™É…µ•Ì°Á…å±½…‘Ì½È…ÁÁÉ½Ù…±Ì¸(€€€€€€€€€€€¥˜€¡™É…µ”¹Q•áĞ ‰ÑåÁ”ˆ¤€ôô€‰ÍåÍÑ•´ˆ€˜˜™É…µ”¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤€ôô€‰¥¹¥Ğˆ€˜˜(€€€€€€€€€€€€€€€™É…µ”¹Q•áĞ ‰Í•ÍÍ¥½¹}¥ˆ¤¥Ììô¥€˜˜AÉ½Ù¥‘•É=É¡•ÍÑÉ…Ñ¥½¹Ù•¹ÑÌ¹%ÍM•ÍÍ¥½¹%¡¥¤¤(€€€€€€€€€€€€€€€Í•ÍÍ¥½¹%€üüô¥ì(€€€€€€€€€€€¥˜€¡™É…µ”¹Q•áĞ ‰ÑåÁ”ˆ¤€„ô€‰½¹ÑÉ½±}É•ÍÁ½¹Í”ˆ¤½¹Ñ¥¹Õ”ì(€€€€€€€€€€€Ù…ÈÉ•ÍÁ½¹Í”€ô™É…µ”¹¥•± ‰É•ÍÁ½¹Í”ˆ¤ì(€€€€€€€€€€€¥˜€¡É•ÍÁ½¹Í”¹Q•áĞ ‰É•ÅÕ•ÍÑ}¥ˆ¤€ôôÉ•ÅÕ•ÍÑ%€˜˜É•ÍÁ½¹Í”¹Q•áĞ ‰ÍÕ‰ÑåÁ”ˆ¤¥Ì€‰ÍÕ•ÍÌˆ½È€‰•ÉÉ½Èˆ¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸€¡É•ÍÁ½¹Í”°Í•ÍÍ¥½¹%°™…±Í”°™…±Í”¤ì(€€€€€€€ô(€€€€€€€É•ÑÕÉ¸‘•™…Õ±Ğì(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ‰½½°!…Íá…Ñ5¥ÍÍ¥¹±…Õ‘•I•ÍÕµ”¡)Í½¹±•µ•¹ĞÉ•ÍÕ±Ğ°ÍÑÉ¥¹œüÉ•ÍÕµ•%¤(€€€ì(€€€€€€€¥˜€¡É•ÍÕµ•%¥Ì¹Õ±°ñğÉ•ÍÕ±Ğ¹¥•± ‰¥Í}•ÉÉ½Èˆ¤¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹QÉÕ”ñğ(€€€€€€€€€€€É•ÍÕ±Ğ¹¥•± ‰•ÉÉ½ÉÌˆ¤¥Ì¹½ĞìY…±Õ•-¥¹è)Í½¹Y…±Õ•-¥¹¹ÉÉ…äô•ÉÉ½ÉÌ¤(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì(€€€€€€€Ù…ÈÍ•ÍÍ¥½¸€ôÉ•ÍÕ±Ğ¹¥•± ‰Í•ÍÍ¥½¹}¥ˆ¤ì(€€€€€€€¥˜€¡Í•ÍÍ¥½¸¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹U¹‘•™¥¹•€˜˜(€€€€€€€€€€€€¡Í•ÍÍ¥½¸¹Y…±Õ•-¥¹€„ô)Í½¹Y…±Õ•-¥¹¹MÑÉ¥¹œñğ€…Í•ÍÍ¥½¸¹Y…±Õ•ÅÕ…±Ì¡É•ÍÕµ•%¤¤¤(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì((€€€€€€€€¼¼5…Ñ Ñ¡”ÁÉ½Ù¥‘•ÈÌ•áÁ±¥¥Ğ‘¥…¹½Í¥Ì™½ÈÑ¡¥ÌÉ•ÅÕ•ÍĞ½¹±ä¸9¼(€€€€€€€€¼¼ÁÉ½Ù¥‘•È½ÕÑÁÕĞ½È¹…Ñ¥Ù”Í•ÍÍ¥½¸¥‘•¹Ñ¥™¥•ÈÉ•…¡•ÌÑ¡”U$µ•ÍÍ…”¸(€€€€€€€Ù…È•áÁ•Ñ•€ô€‰9¼½¹Ù•ÉÍ…Ñ¥½¸™½Õ¹İ¥Ñ Í•ÍÍ¥½¸%è€ˆ€¬É•ÍÕµ•%ì(€€€€€€€É•ÑÕÉ¸•ÉÉ½ÉÌ¹¹Õµ•É…Ñ•ÉÉ…ä ¤¹Q…­” ÄØ¤¹¹ä¡•ÉÉ½È€ôø•ÉÉ½È¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹MÑÉ¥¹œ€˜˜•ÉÉ½È¹Y…±Õ•ÅÕ…±Ì¡•áÁ•Ñ•¤¤ì(€€€ô((€€€¥¹Ñ•É¹…°ÍÑ…Ñ¥ŒÍÑÉ¥¹œü±…Õ‘•5½‘•±±…Ì¡5½‘•±M•±•Ñ¥½¸Í•±•Ñ¥½¸¤(€€€ì(€€€€€€€Ù…ÈÙ…±Õ•Ì€ô¹•Ü1¥ÍĞñÍÑÉ¥¹œø ¤ì(€€€€€€€¥˜€¡Í•±•Ñ¥½¸¹M•ÉÙ¥•Q¥•È¥Ì€‰™…ÍĞˆ½È€‰ÍÑ…¹‘…Éˆ¤Ù…±Õ•Ì¹‘¡Í•±•Ñ¥½¸¹M•ÉÙ¥•Q¥•È€ôô€‰™…ÍĞˆ€ü€‰p‰™…ÍÑ5½‘•pˆéÑÉÕ”ˆ€è€‰p‰™…ÍÑ5½‘•pˆé™…±Í”ˆ¤ì(€€€€€€€¥˜€¡Í•±•Ñ¥½¸¹U±ÑÉ…½‘”¥ÌìôÕ±ÑÉ…½‘”¤Ù…±Õ•Ì¹‘¡Õ±ÑÉ…½‘”€ü€‰p‰Õ±ÑÉ…½‘•pˆéÑÉÕ”ˆ€è€‰p‰Õ±ÑÉ…½‘•pˆé™…±Í”ˆ¤ì(€€€€€€€É•ÑÕÉ¸Ù…±Õ•Ì¹½Õ¹Ğ€ôô€À€ü¹Õ±°€è€‰ìˆ€¬ÍÑÉ¥¹œ¹)½¥¸ œ°œ°Ù…±Õ•Ì¤€¬€‰ôˆì(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ‰½½°%ÍA•Éµ¥ÍÍ¥½¹=Ù•ÉÉ¥‘”¡ÍÑÉ¥¹œ…Éœ¤€ôø…Éœ¹MÁ±¥Ğ œôœ°€È¥lÁt¥Ì€ˆ´´ˆ½È€ˆ´µÁ•Éµ¥ÍÍ¥½¸µµ½‘”ˆ½È(€€€€€€€€ˆ´µÁ•Éµ¥ÍÍ¥½¸µÁÉ½µÁĞµÑ½½°ˆ½È€ˆ´µ‘…¹•É½ÕÍ±äµÍ­¥ÀµÁ•Éµ¥ÍÍ¥½¹Ìˆ½È€ˆ´µ…±±½Üµ‘…¹•É½ÕÍ±äµÍ­¥ÀµÁ•Éµ¥ÍÍ¥½¹Ìˆ½È(€€€€€€€€ˆ´µ…±±½İ•‘Q½½±Ìˆ½È€ˆ´µ…±±½İ•µÑ½½±Ìˆ½È€ˆ´µ¥¹ÁÕĞµ™½Éµ…Ğˆ½È€ˆ´µ½ÕÑÁÕĞµ™½Éµ…Ğˆ½È€ˆ´µÉ•Á±…äµÕÍ•Èµµ•ÍÍ…•Ìˆ½È(€€€€€€€€ˆ´µ½¹Ñ¥¹Õ”ˆ½È€ˆµŒˆ½È€ˆ´µÉ•ÍÕµ”ˆ½È€ˆµÈˆ½È€ˆ´µÍ•ÍÍ¥½¸µ¥ˆì((€€€¥¹Ñ•É¹…°ÍÑ…Ñ¥ŒÍÑÉ¥¹œA•Éµ¥ÍÍ¥½¹5½‘”¡AÉ½Ù¥‘•ÉQÕÉ¹I•ÅÕ•ÍĞÉ•ÅÕ•ÍĞ¤€ôøÉ•ÅÕ•ÍĞ¹%¹Ñ•É…Ñ¥½¹5½‘”€ôô%¹Ñ•É…Ñ¥½¹5½‘”¹A±…¸€ü€‰Á±…¸ˆ(€€€€€€€€èÉ•ÅÕ•ÍĞ¹IÕ¹Ñ¥µ•5½‘”€ôôIÕ¹Ñ¥µ•5½‘”¹ÕÑ½•ÁÑ‘¥ÑÌ€ü€‰…•ÁÑ‘¥ÑÌˆ€è€‰‘•™…Õ±Ğˆì((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒÍÑÉ¥¹œ•ÍÉ¥‰•Ñ¥½¸¡)Í½¹±•µ•¹Ğ‰½‘ä°)Í½¹±•µ•¹Ğ¥¹ÁÕĞ¤€ôøÍÑÉ¥¹œ¹)½¥¸ ‰q¸ˆ°¹•İmt(€€€ì(€€€€€€€‰½‘ä¹Q•áĞ ‰‘•ÍÉ¥ÁÑ¥½¸ˆ¤°‰½‘ä¹Q•áĞ ‰‰±½­•‘}Á…Ñ ˆ¤°¥¹ÁÕĞ¹•ÑI…İQ•áĞ ¤°‰½‘ä¹Q•áĞ ‰‘•¥Í¥½¹}É•…Í½¸ˆ¤(€€€ô¹]¡•É”¡Ù…±Õ”€ôø€…ÍÑÉ¥¹œ¹%Í9Õ±±=É]¡¥Ñ•MÁ…”¡Ù…±Õ”¤¤¤ì((€€€¥¹Ñ•É¹…°ÍÑ…Ñ¥ŒÍÑÉ¥¹œ	Õ¥±‘ÁÁÉ½Ù…±I•Á±ä¡ÍÑÉ¥¹œ¥°)Í½¹±•µ•¹Ğ¥¹ÁÕĞ°AÉ½Ù¥‘•ÉÁÁÉ½Ù…±•¥Í¥½¸‘•¥Í¥½¸¤€ôø(€€€€€€€½¹ÑÉ½±I•Á±ä¡¥°€‰ÍÕ•ÍÌˆ°€‰p‰É•ÍÁ½¹Í•pˆèˆ€¬€¡‘•¥Í¥½¸€ôôAÉ½Ù¥‘•ÉÁÁÉ½Ù…±•¥Í¥½¸¹±±½İ=¹”(€€€€€€€€€€€€ü€‰íp‰‰•¡…Ù¥½Épˆép‰…±±½İpˆ±p‰ÕÁ‘…Ñ•‘%¹ÁÕÑpˆèˆ€¬¥¹ÁÕĞ¹•ÑI…İQ•áĞ ¤€¬€‰ôˆ(€€€€€€€€€€€€è€‰íp‰‰•¡…Ù¥½Épˆép‰‘•¹åpˆ±p‰µ•ÍÍ…•pˆép‰A•Éµ¥ÍÍ¥½¸İ…Ì¹½ĞÉ…¹Ñ•™½ÈÑ¡¥ÌÑ½½°…±°¹p‰ôˆ¤¤ì((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒÍÑÉ¥¹œ½¹ÑÉ½±I•Á±ä¡ÍÑÉ¥¹œ¥°ÍÑÉ¥¹œÍÕ‰ÑåÁ”°ÍÑÉ¥¹œÁ…å±½…¤€ôø(€€€€€€€€‰íp‰ÑåÁ•pˆép‰½¹ÑÉ½±}É•ÍÁ½¹Í•pˆ±p‰É•ÍÁ½¹Í•pˆéíp‰ÍÕ‰ÑåÁ•pˆèˆ€¬AÉ½Ù¥‘•É]¥É”¹EÕ½Ñ”¡ÍÕ‰ÑåÁ”¤€¬(€€€€€€€€ˆ±p‰É•ÅÕ•ÍÑ}¥‘pˆèˆ€¬AÉ½Ù¥‘•É]¥É”¹EÕ½Ñ”¡¥¤€¬€ˆ°ˆ€¬Á…å±½…€¬€‰õôˆì((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒÍÑÉ¥¹œI•µ½Ù•±…Õ‘•5•Ñ•É¥¹œ¡)Í½¹±•µ•¹Ğ‘¥…¹½ÍÑ¥Œ¤(€€€ì(€€€€€€€ÕÍ¥¹œÙ…È‰Õ™™•È€ô¹•Ü5•µ½ÉåMÑÉ•…´ ¤ì(€€€€€€€ÕÍ¥¹œ€¡Ù…ÈİÉ¥Ñ•È€ô¹•ÜUÑ˜á)Í½¹]É¥Ñ•È¡‰Õ™™•È¤¤(€€€€€€€ì(€€€€€€€€€€€İÉ¥Ñ•È¹]É¥Ñ•MÑ…ÉÑ=‰©•Ğ ¤ì(€€€€€€€€€€€™½É•… €¡Ù…ÈÁÉ½Á•ÉÑä¥¸‘¥…¹½ÍÑ¥Œ¹¹Õµ•É…Ñ•=‰©•Ğ ¤¤(€€€€€€€€€€€€€€€¥˜€¡ÁÉ½Á•ÉÑä¹9…µ”¥Ì¹½Ğ€ ‰ÕÍ…”ˆ½È€‰µ½‘•±UÍ…”ˆ¤¤ÁÉ½Á•ÉÑä¹]É¥Ñ•Q¼¡İÉ¥Ñ•È¤ì(€€€€€€€€€€€İÉ¥Ñ•È¹]É¥Ñ•¹‘=‰©•Ğ ¤ì(€€€€€€€ô(€€€€€€€É•ÑÕÉ¸MåÍÑ•´¹Q•áĞ¹¹½‘¥¹œ¹UQà¹•ÑMÑÉ¥¹œ¡‰Õ™™•È¹•Ñ	Õ™™•È ¤°€À°€¡¥¹Ğ¥‰Õ™™•È¹1•¹Ñ ¤ì(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ‰½½°!…Í±…Õ‘•Q•Éµ¥¹…±Á¥…¥±ÕÉ”¡)Í½¹±•µ•¹ĞÉ•ÍÕ±Ğ¤(€€€ì(€€€€€€€Ù…ÈÉ•…Í½¸€ôÉ•ÍÕ±Ğ¹Q•áĞ ‰Ñ•Éµ¥¹…±}É•…Í½¸ˆ¤ì(€€€€€€€¥˜€¡É•…Í½¸€ôô€‰…Á¥}•ÉÉ½Èˆ¤É•ÑÕÉ¸ÑÉÕ”ì(€€€€€€€€¼¼¸…‰½ÉĞ‰•±½¹ÌÑ¼Ñ¡”•á¥ÍÑ¥¹œMÑ½À½ÍÑ••ÈÁ…Ñ °•Ù•¸¥˜¥Ğ…ÉÉ¥•Ì(€€€€€€€€¼¼…¸!QQ@ÍÑ…ÑÕÌÉ•Ñ…¥¹•™É½´…¸•…É±¥•È…ÑÑ•µÁĞ¸(€€€€€€€¥˜€¡É•…Í½¸¥Ì€‰…‰½ÉÑ•‘}Ñ½½±Ìˆ½È€‰…‰½ÉÑ•‘}ÍÑÉ•…µ¥¹œˆ½È€‰¥¹Ñ•ÉÉÕÁĞˆ½È€‰¥¹Ñ•ÉÉÕÁÑ•ˆ½È€‰…¹•±•ˆ½È€‰…¹•±±•ˆ¤(€€€€€€€€€€€É•ÑÕÉ¸™…±Í”ì(€€€€€€€Ù…ÈÍÑ…ÑÕÌ€ôÉ•ÍÕ±Ğ¹¥•± ‰…Á¥}•ÉÉ½É}ÍÑ…ÑÕÌˆ¤ì(€€€€€€€É•ÑÕÉ¸ÍÑ…ÑÕÌ¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹9Õµ‰•È€˜˜ÍÑ…ÑÕÌ¹QÉå•Ñ%¹ĞÌÈ¡½ÕĞÙ…È½‘”¤€˜˜½‘”¥Ì€øô€ĞÀÀ…¹€ğô€Ôääì(€€€ô((€€€ÁÕ‰±¥ŒÍÑ…Ñ¥ŒAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹ĞüA…ÉÍ•±…Õ‘•9‘©Í½¹1¥¹”¡ÍÑÉ¥¹œ©Í½¹1¥¹”¤€ôø(€€€€€€€A…ÉÍ•±…Õ‘•9‘©Í½¹1¥¹”¡©Í½¹1¥¹”°™…±Í”°½ÕĞ|¤ì((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹ĞüA…ÉÍ•±…Õ‘•9‘©Í½¹1¥¹”¡ÍÑÉ¥¹œ©Í½¹1¥¹”°‰½½°ÍÑÉ•…µ•‘Q•áĞ°½ÕĞ‰½½°Á…ÉÑ¥…±Q•áĞ¤(€€€ì(€€€€€€€Á…ÉÑ¥…±Q•áĞ€ô™…±Í”ì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€ÕÍ¥¹œÙ…È‘½Œ€ô)Í½¹½Õµ•¹Ğ¹A…ÉÍ”¡©Í½¹1¥¹”¤ì(€€€€€€€€€€€Ù…ÈÉ½½Ğ€ô‘½Œ¹I½½Ñ±•µ•¹Ğì(€€€€€€€€€€€¥˜€ …É½½Ğ¹QÉå•ÑAÉ½Á•ÉÑä ‰ÑåÁ”ˆ°½ÕĞÙ…ÈÑåÁ•AÉ½À¤¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸¹Õ±°ì((€€€€€€€€€€€Ù…ÈÑåÁ”€ôÑåÁ•AÉ½À¹•ÑMÑÉ¥¹œ ¤ì(€€€€€€€€€€€¥˜€¡ÑåÁ”€ôô€‰ÍÑÉ•…µ}•Ù•¹Ğˆ€˜˜É½½Ğ¹QÉå•ÑAÉ½Á•ÉÑä ‰•Ù•¹Ğˆ°½ÕĞÙ…ÈÕÁ‘…Ñ”¤€˜˜(€€€€€€€€€€€€€€€ÕÁ‘…Ñ”¹QÉå•ÑAÉ½Á•ÉÑä ‰‘•±Ñ„ˆ°½ÕĞÙ…È‘•±Ñ„¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥˜€¡‘•±Ñ„¹QÉå•ÑAÉ½Á•ÉÑä ‰Ñ•áĞˆ°½ÕĞÙ…ÈÑ•áĞ¤¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Á…ÉÑ¥…±Q•áĞ€ôÑÉÕ”ì(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q•áÑ•±Ñ„°Ñ•áĞ¹•ÑMÑÉ¥¹œ ¤€üü€ˆˆ¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€¡‘•±Ñ„¹QÉå•ÑAÉ½Á•ÉÑä ‰Ñ¡¥¹­¥¹œˆ°½ÕĞÙ…ÈÑ¡½Õ¡Ğ¤¤(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹I•…Í½¹¥¹•±Ñ„°Ñ¡½Õ¡Ğ¹•ÑMÑÉ¥¹œ ¤€üü€ˆˆ¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€¥˜€¡ÑåÁ”€ôô€‰É•ÍÕ±Ğˆ¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€¼¼M½µ”M,•ÉÉ½ÉÌ…ÉÉ¥Ù”¥¸ÍÕ•ÍÌµÍ¡…Á•É•ÍÕ±ÑÌ¸9•Ù•È(€€€€€€€€€€€€€€€€¼¼ÁÉ•Í•¹ĞÑ¡•¥ÈÉ…Ü‘¥…¹½ÍÑ¥Œ…Ì…¸…ÍÍ¥ÍÑ…¹ĞÉ•Á±ä¸(€€€€€€€€€€€€€€€¥˜€¡!…Í±…Õ‘•Q•Éµ¥¹…±Á¥…¥±ÕÉ”¡É½½Ğ¤¤(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹ÉÉ½È°€‰±…Õ‘”A$ƒ¢¾ßšÆ–’Ç¢Ò—ˆ¤ì(€€€€€€€€€€€€€€€¥˜€¡É½½Ğ¹QÉå•ÑAÉ½Á•ÉÑä ‰¥Í}•ÉÉ½Èˆ°½ÕĞÙ…È™…¥±•¤€˜˜™…¥±•¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹QÉÕ”¤(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹ÉÉ½È°I•µ½Ù•±…Õ‘•5•Ñ•É¥¹œ¡É½½Ğ¤¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€¥˜€¡ÑåÁ”€ôô€‰…ÍÍ¥ÍÑ…¹Ğˆ€˜˜(€€€€€€€€€€€€€€€É½½Ğ¹QÉå•ÑAÉ½Á•ÉÑä ‰µ•ÍÍ…”ˆ°½ÕĞÙ…ÈµÍœ¤€˜˜(€€€€€€€€€€€€€€€µÍœ¹QÉå•ÑAÉ½Á•ÉÑä ‰½¹Ñ•¹Ğˆ°½ÕĞÙ…È½¹Ñ•¹Ğ¤€˜˜(€€€€€€€€€€€€€€€½¹Ñ•¹Ğ¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹ÉÉ…ä¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€™½É•… €¡Ù…È‰±½¬¥¸½¹Ñ•¹Ğ¹¹Õµ•É…Ñ•ÉÉ…ä ¤¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€¥˜€ …ÍÑÉ•…µ•‘Q•áĞ€˜˜‰±½¬¹QÉå•ÑAÉ½Á•ÉÑä ‰ÑåÁ”ˆ°½ÕĞÙ…È‰Ğ¤€˜˜‰Ğ¹•ÑMÑÉ¥¹œ ¤€ôô€‰Ñ•áĞˆ€˜˜(€€€€€€€€€€€€€€€€€€€€€€€‰±½¬¹QÉå•ÑAÉ½Á•ÉÑä ‰Ñ•áĞˆ°½ÕĞÙ…ÈÑ•áÑAÉ½À¤¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q•áÑ•±Ñ„°Ñ•áÑAÉ½À¹•ÑMÑÉ¥¹œ ¤€üüÍÑÉ¥¹œ¹µÁÑä¤ì(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€€¥˜€¡‰±½¬¹QÉå•ÑAÉ½Á•ÉÑä ‰ÑåÁ”ˆ°½ÕĞÙ…È‰ĞÈ¤€˜˜‰ĞÈ¹•ÑMÑÉ¥¹œ ¤€ôô€‰Ñ½½±}ÕÍ”ˆ€˜˜(€€€€€€€€€€€€€€€€€€€€€€€‰±½¬¹QÉå•ÑAÉ½Á•ÉÑä ‰¹…µ”ˆ°½ÕĞÙ…È¹…µ•AÉ½À¤¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q½½±…±±MÑ…ÉÑ•°¹…µ•AÉ½À¹•ÑMÑÉ¥¹œ ¤€üü€‰Ñ½½°ˆ°¹…µ•AÉ½À¹•ÑMÑÉ¥¹œ ¤¤ì(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€ô(€€€€€€€€€€€¥˜€¡ÑåÁ”€ôô€‰É•ÍÕ±Ğˆ€˜˜É½½Ğ¹QÉå•ÑAÉ½Á•ÉÑä ‰É•ÍÕ±Ğˆ°½ÕĞÙ…ÈÉ•ÍAÉ½À¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹½µÁ±•Ñ•°É•ÍAÉ½À¹•ÑMÑÉ¥¹œ ¤€üüÍÑÉ¥¹œ¹µÁÑä¤ì(€€€€€€€€€€€ô(€€€€€€€ô(€€€€€€€…Ñ €¡)Í½¹á•ÁÑ¥½¸¤ìô(€€€€€€€É•ÑÕÉ¸¹Õ±°ì(€€€ô)ô()ÁÕ‰±¥ŒÍ•…±•Á…ÉÑ¥…°±…ÍÌ½‘•á±¥É¥Ù•È€è%MÑÉ•…µ¥¹AÉ½Ù¥‘•ÉÉ¥Ù•È)ì(€€€ÁÕ‰±¥ŒAÉ½Ù¥‘•ÉÉ¥Ù•É-¥¹-¥¹€ôøAÉ½Ù¥‘•ÉÉ¥Ù•É-¥¹¹½‘•àì(€€€ÁÕ‰±¥ŒÍÑÉ¥¹œ¥ÍÁ±…å9…µ”€ôø€‰½‘•àˆì((€€€ÁÕ‰±¥ŒQ…Í¬ñAÉ½Ù¥‘•É%¹ÍÑ…¹•%¹™¼øAÉ½‰•Íå¹Œ¡…¹•±±…Ñ¥½¹Q½­•¸…¹•±±…Ñ¥½¹Q½­•¸€ô‘•™…Õ±Ğ¤€ôø(€€€€€€€Q…Í¬¹É½µI•ÍÕ±Ğ¡	Õ¥±Ñ%¹AÉ½Ù¥‘•É…Ñ…±½œ¹•Ñ•™…Õ±Ñ%¹ÍÑ…¹•Ì ¤¹¥ÉÍĞ¡À€ôøÀ¹É¥Ù•È€ôô-¥¹¤¤ì((€€€ÁÕ‰±¥ŒÍÑ…Ñ¥ŒAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹ĞüA…ÉÍ•½‘•á)Í½¹±1¥¹”¡ÍÑÉ¥¹œ©Í½¹1¥¹”¤(€€€ì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€ÕÍ¥¹œÙ…È‘½Œ€ô)Í½¹½Õµ•¹Ğ¹A…ÉÍ”¡©Í½¹1¥¹”¤ì(€€€€€€€€€€€Ù…ÈÉ½½Ğ€ô‘½Œ¹I½½Ñ±•µ•¹Ğì(€€€€€€€€€€€¥˜€ …É½½Ğ¹QÉå•ÑAÉ½Á•ÉÑä ‰ÑåÁ”ˆ°½ÕĞÙ…ÈÑåÁ•AÉ½À¤¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸¹Õ±°ì((€€€€€€€€€€€Ù…ÈÑåÁ”€ôÑåÁ•AÉ½À¹•ÑMÑÉ¥¹œ ¤ì(€€€€€€€€€€€¥˜€¡ÑåÁ”¥Ì€‰•ÉÉ½Èˆ½È€‰ÑÕÉ¸¹™…¥±•ˆ¤(€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹ÉÉ½È°É½½Ğ¹•ÑI…İQ•áĞ ¤¤ì(€€€€€€€€€€€¥˜€ ¡ÑåÁ”¥Ì€‰¥Ñ•´¹ÍÑ…ÉÑ•ˆ½È€‰¥Ñ•´¹½µÁ±•Ñ•ˆ¤€˜˜É½½Ğ¹QÉå•ÑAÉ½Á•ÉÑä ‰¥Ñ•´ˆ°½ÕĞÙ…È¥Ñ•´¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥˜€¡ÑåÁ”€ôô€‰¥Ñ•´¹½µÁ±•Ñ•ˆ€˜˜¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰ÑåÁ”ˆ°½ÕĞÙ…È¥Ğ¤€˜˜¥Ğ¹•ÑMÑÉ¥¹œ ¤€ôô€‰…•¹Ñ}µ•ÍÍ…”ˆ€˜˜(€€€€€€€€€€€€€€€€€€€¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰Ñ•áĞˆ°½ÕĞÙ…ÈÑáĞ¤¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q•áÑ•±Ñ„°ÑáĞ¹•ÑMÑÉ¥¹œ ¤€üüÍÑÉ¥¹œ¹µÁÑä°MÑ…ÉÑÍ5•ÍÍ…”èÑÉÕ”¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€¡ÑåÁ”€ôô€‰¥Ñ•´¹½µÁ±•Ñ•ˆ€˜˜¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰ÑåÁ”ˆ°½ÕĞÙ…ÈÉ•…Í½¸¤€˜˜(€€€€€€€€€€€€€€€€€€€É•…Í½¸¹•ÑMÑÉ¥¹œ ¤€ôô€‰É•…Í½¹¥¹œˆ€˜˜¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰Ñ•áĞˆ°½ÕĞÙ…ÈÑ¡½Õ¡Ğ¤¤(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡AÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹I•…Í½¹¥¹•±Ñ„°Ñ¡½Õ¡Ğ¹•ÑMÑÉ¥¹œ ¤€üü€ˆˆ°Ñ¥Ù¥Ñå%èQ•áĞ¡¥Ñ•´°€‰¥ˆ¤°(€€€€€€€€€€€€€€€€€€€€€€€I•Á±…•Í5•ÍÍ…”èÑÉÕ”¤ì(€€€€€€€€€€€€€€€¥˜€¡¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰ÑåÁ”ˆ°½ÕĞÙ…È¥ĞÈ¤€˜˜¥ĞÈ¹•ÑMÑÉ¥¹œ ¤€ôô€‰½µµ…¹‘}•á•ÕÑ¥½¸ˆ€˜˜(€€€€€€€€€€€€€€€€€€€¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰½µµ…¹ˆ°½ÕĞÙ…Èµ¤¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Ù…È•á¥Ñ½‘”€ô¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰•á¥Ñ}½‘”ˆ°½ÕĞÙ…È•á¥Ğ¤€˜˜(€€€€€€€€€€€€€€€€€€€€€€€•á¥Ğ¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹9Õµ‰•È€˜˜•á¥Ğ¹QÉå•Ñ%¹ĞÌÈ¡½ÕĞÙ…È½‘”¤€ü½‘”€è€¡¥¹Ğü¥¹Õ±°ì(€€€€€€€€€€€€€€€€€€€Ù…È½ÕÑÁÕĞ€ôQ•áĞ¡¥Ñ•´°€‰…É•…Ñ•‘}½ÕÑÁÕĞˆ¤ì(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ (€€€€€€€€€€€€€€€€€€€€€€€ÑåÁ”€ôô€‰¥Ñ•´¹ÍÑ…ÉÑ•ˆ€üAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q½½±…±±MÑ…ÉÑ•€èAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q½½±…±±½µÁ±•Ñ•°(€€€€€€€€€€€€€€€€€€€€€€€µ¹•ÑMÑÉ¥¹œ ¤€üü€ˆˆ°€‰Í¡•±°ˆ°(€€€€€€€€€€€€€€€€€€€€€€€Q¥µ•±¥¹•Q½½±=ÕÑÁÕĞ¹I•Ñ…¥¹½µµ…¹‘Q…¥°¡½ÕÑÁÕĞ¤°Ñ¥Ù¥Ñå%èQ•áĞ¡¥Ñ•´°€‰¥ˆ¤°Ñ¥Ù¥ÑäèÑ¥Ù¥Ñå-¥¹¹½µµ…¹°(€€€€€€€€€€€€€€€€€€€€€€€Q½½±…¥±•èÑåÁ”€ôô€‰¥Ñ•´¹½µÁ±•Ñ•ˆ€˜˜€¡Q•áĞ¡¥Ñ•´°€‰ÍÑ…ÑÕÌˆ¤€ôô€‰™…¥±•ˆñğ(€€€€€€€€€€€€€€€€€€€€€€€€€€€Q¥µ•±¥¹•Q½½±=ÕÑÁÕĞ¹½µµ…¹‘%¹‘¥…Ñ•Í…¥±ÕÉ”¡•á¥Ñ½‘”°½ÕÑÁÕĞ¤¤¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥˜€¡Q•áĞ¡¥Ñ•´°€‰ÑåÁ”ˆ¤€ôô€‰™¥±•}¡…¹”ˆ€˜˜¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä ‰¡…¹•Ìˆ°½ÕĞÙ…È¡…¹•Ì¤€˜˜¡…¹•Ì¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹ÉÉ…ä¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Ù…È™¥±•Ì€ô¡…¹•Ì¹¹Õµ•É…Ñ•ÉÉ…ä ¤¹M•±•Ğ¡¡…¹”€ôøQ•áĞ¡¡…¹”°€‰Á…Ñ ˆ¤¤(€€€€€€€€€€€€€€€€€€€€€€€€¹=™QåÁ”ñÍÑÉ¥¹œø ¤¹]¡•É”¡Á…Ñ €ôøÁ…Ñ ¹1•¹Ñ €ø€À¤¹Q½ÉÉ…ä ¤ì(€€€€€€€€€€€€€€€€€€€É•ÑÕÉ¸¹•ÜAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ğ¡ÑåÁ”€ôô€‰¥Ñ•´¹ÍÑ…ÉÑ•ˆ€üAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q½½±…±±MÑ…ÉÑ•€èAÉ½Ù¥‘•ÉMÑÉ•…µÙ•¹Ñ-¥¹¹Q½½±…±±½µÁ±•Ñ•°(€€€€€€€€€€€€€€€€€€€€€€€ÍÑÉ¥¹œ¹)½¥¸ ‰q¸ˆ°™¥±•Ì¤°€‰™¥±•}¡…¹”ˆ°Ñ¥Ù¥Ñå%èQ•áĞ¡¥Ñ•´°€‰¥ˆ¤°Ñ¥Ù¥ÑäèÑ¥Ù¥Ñå-¥¹¹¥±•‘¥Ğ°¡…¹•‘¥±•Ìè™¥±•Ì¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€ô(€€€€€€€ô(€€€€€€€…Ñ €¡)Í½¹á•ÁÑ¥½¸¤ìô(€€€€€€€É•ÑÕÉ¸¹Õ±°ì(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒÍÑÉ¥¹œüQ•áĞ¡)Í½¹±•µ•¹Ğ¥Ñ•´°ÍÑÉ¥¹œ¹…µ”¤€ôø(€€€€€€€¥Ñ•´¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹=‰©•Ğ€˜˜¥Ñ•´¹QÉå•ÑAÉ½Á•ÉÑä¡¹…µ”°½ÕĞÙ…ÈÙ…±Õ”¤€˜˜Ù…±Õ”¹Y…±Õ•-¥¹€ôô)Í½¹Y…±Õ•-¥¹¹MÑÉ¥¹œ(€€€€€€€€€€€€üÙ…±Õ”¹•ÑMÑÉ¥¹œ ¤€è¹Õ±°ì)ô(

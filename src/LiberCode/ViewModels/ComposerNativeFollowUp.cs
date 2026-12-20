@@ -40,23 +40,30 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ShowsOrdinaryFollowUp));
     }
 
-    // Missing steer registration alone is ambiguous while the provider starts.
-    // Limit this route to OpenCode's known no-steer contract and an owned reply.
-    private (string ThreadId, CancellationTokenSource Run, ProviderExecutionScope Execution)? ConfirmedQueueOnlyOwner()
+    // Absence of a steer lease is not evidence. Either a known non-steering
+    // OpenCode already replied, or a correlated explicit compact is running.
+    private (string ThreadId, CancellationTokenSource Run, ProviderExecutionScope Execution, NativeFollowUpOwner? Compact)?
+        ConfirmedQueueOnlyOwner()
     {
         if (IsStaticPreview || IsImportedPreview || IsOrchestrationClosing || !CanSendActiveFollowUp ||
             CurrentProject is not { IsRemote: false, IsArchived: false } project ||
             ActiveThread is not { Status: ThreadStatus.Running, LocalSideChatParentId: null } thread ||
             thread.ProjectId != project.Id || _archivedThreads.Contains(thread.ThreadId) ||
-            _nativeFollowUps.ContainsKey(thread.ThreadId) ||
             _liveRuns.GetValueOrDefault(thread.ThreadId) is not { IsCancellationRequested: false } run ||
             _activeProviderExecutions.GetValueOrDefault(thread.ThreadId) is not
-                { IsLocal: true, IsDirectComposerTurn: true, Selection.Driver: ProviderDriverKind.OpenCode,
-                    OpenCodeReplyObserved: true } execution ||
+                { IsLocal: true, IsDirectComposerTurn: true } execution ||
             Attachments.Count != 0 || ReplyDraft is not null || HasFreshComposerContext ||
             ComposerText.TrimStart().StartsWith('/') || ComposerTriggerDetection.TryParseSideChat(ComposerText, out _))
             return null;
-        return (thread.ThreadId, run, execution);
+        var owner = _nativeFollowUps.GetValueOrDefault(thread.ThreadId);
+        if (execution.Selection.Driver == ProviderDriverKind.OpenCode && execution.OpenCodeReplyObserved && owner is null)
+            return (thread.ThreadId, run, execution, null);
+        if (execution.Selection.Driver == ProviderDriverKind.Codex && !IsMultiModel && CurrentSelection() == execution.Selection &&
+            OwnsProviderRun(thread.ThreadId, run) && owner is { Registration: null, Model.HasRunningExplicitCodexCompaction: true } &&
+            ReferenceEquals(owner.Run, run) && !_pendingActions.ContainsKey(thread.ThreadId) &&
+            !_delegations.ListByParent(thread.ThreadId).Any(task => task.IsActive))
+            return (thread.ThreadId, run, execution, owner);
+        return null;
     }
 
     private bool IsConfirmedNativeSteerAvailable(string threadId) =>

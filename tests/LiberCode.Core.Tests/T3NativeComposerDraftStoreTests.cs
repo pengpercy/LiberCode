@@ -12,6 +12,90 @@ public sealed class T3NativeComposerDraftStoreTests : IDisposable
     private string Database => Path.Combine(_fixture.FullName, "drafts.db");
     private static readonly ModelSelection Selection = new("fixture", ProviderDriverKind.Codex, "model", "");
 
+    [Fact]
+    public void CenteredDraftWorkspaceChoiceIsScopedToExactRevisionAndClearedOnMove()
+    {
+        const string project = "centered-workspace";
+        const string target = "other-workspace";
+        var location = _fixture.CreateSubdirectory("original").FullName;
+        var destination = _fixture.CreateSubdirectory("destination").FullName;
+        var choice = new ProjectComposerWorkspaceChoice(location, true, "topic", "refs/heads/topic");
+        using var owner = new SqliteOrchestrationEngine(Database);
+        using var peer = new SqliteOrchestrationEngine(Database);
+        owner.WriteSettings([($"project.location:{project}", location), ($"project.location:{target}", destination)]);
+        var initial = Assert.IsType<string>(owner.WriteProjectComposerDraft(project, "owned body", null));
+        var id = owner.ReadProjectComposerDraftIdentity(project)!.DraftId;
+        Assert.True(owner.TryReadProjectComposerDraftWorkspaceChoice(project, id, initial, location, out var absent));
+        Assert.Null(absent);
+        Assert.False(peer.TryReadProjectComposerDraftWorkspaceChoice(project, id, initial, destination, out _));
+        Assert.Null(peer.TryUpdateProjectComposerDraftWorkspaceChoice(project, "wrong", initial, location, choice));
+        Assert.Null(peer.TryUpdateProjectComposerDraftWorkspaceChoice(project, id, initial, location,
+            choice with { CanonicalRef = "refs/remotes/origin/topic" }));
+        var selected = Assert.IsType<string>(owner.TryUpdateProjectComposerDraftWorkspaceChoice(project, id, initial, location, choice));
+        Assert.Null(peer.TryUpdateProjectComposerDraftWorkspaceChoice(project, id, initial, location, null));
+        Assert.False(peer.TryReadProjectComposerDraftWorkspaceChoice(project, id, initial, location, out _));
+        using var reopened = new SqliteOrchestrationEngine(Database);
+        Assert.True(reopened.TryReadProjectComposerDraftWorkspaceChoice(project, id, selected, location, out var restored));
+        Assert.Equal(choice, restored);
+        var edited = Assert.IsType<string>(peer.WriteProjectComposerDraft(project, "peer's newer body", selected));
+        Assert.True(reopened.TryReadProjectComposerDraftWorkspaceChoice(project, id, edited, location, out var preserved));
+        Assert.Equal(choice, preserved);
+        foreach (var settings in new[] { "{", "{\"archived\":true}", "{\"remoteHost\":\"test\"}" })
+        {
+            owner.WriteSetting($"project.settings:{project}", settings);
+            Assert.False(peer.TryReadProjectComposerDraftWorkspaceChoice(project, id, edited, location, out _));
+            Assert.Null(peer.TryUpdateProjectComposerDraftWorkspaceChoice(project, id, edited, location, null));
+        }
+        owner.WriteSetting($"project.settings:{project}", "{}");
+        Assert.True(owner.MoveProjectComposerDraft(project, location, target, destination, id, edited, Selection));
+        Assert.False(peer.TryReadProjectComposerDraftWorkspaceChoice(project, id, edited, location, out _));
+        var moved = peer.ReadProjectComposerDraft(target)!.Value;
+        Assert.Equal("peer's newer body", moved.Body);
+        Assert.Equal(id, peer.ReadProjectComposerDraftIdentity(target)!.DraftId);
+        Assert.True(peer.TryReadProjectComposerDraftWorkspaceChoice(target, id, moved.Revision, destination, out var cleared));
+        Assert.Null(cleared);
+        Assert.Empty(owner.ListThreads());
+        Assert.Empty(owner.ReadComposerQueue());
+    }
+
+    [Fact]
+    public void DesktopRepairsMissingWorkspaceChoiceColumnWithMatchingReceiptAndWorkerDoesNot()
+    {
+        const string project = "old-workspace";
+        var path = _fixture.CreateSubdirectory("old-checkout").FullName;
+        string revision;
+        string id;
+        using (var seed = new SqliteOrchestrationEngine(Database))
+        {
+            seed.WriteSetting("project.location:" + project, path);
+            revision = Assert.IsType<string>(seed.WriteProjectComposerDraft(project, "keep old draft", null));
+            id = seed.ReadProjectComposerDraftIdentity(project)!.DraftId;
+        }
+        using var raw = OpenFixtureConnection();
+        using var cmd = raw.CreateCommand();
+        cmd.CommandText = """
+            ALTER TABLE project_composer_drafts DROP COLUMN workspace_choice_json;
+            UPDATE app_settings SET value='12:' || (SELECT schema_version FROM pragma_schema_version)
+                WHERE key='storage.desktop-initialization';
+            """;
+        cmd.ExecuteNonQuery();
+        const string column = "SELECT COUNT(*) FROM pragma_table_info('project_composer_drafts') WHERE name = 'workspace_choice_json';";
+        using (var worker = SqliteOrchestrationEngine.OpenCurrentSchema(Database))
+        {
+            Assert.Equal("keep old draft", worker.ReadProjectComposerDraft(project)!.Value.Body);
+            Assert.False(worker.TryReadProjectComposerDraftWorkspaceChoice(project, id, revision, path, out _));
+            cmd.CommandText = column;
+            Assert.Equal(0L, cmd.ExecuteScalar());
+        }
+        using var desktop = new SqliteOrchestrationEngine(Database);
+        Assert.Equal(1L, cmd.ExecuteScalar());
+        Assert.Equal("keep old draft", desktop.ReadProjectComposerDraft(project)!.Value.Body);
+        Assert.Equal(revision, desktop.ReadProjectComposerDraft(project)!.Value.Revision);
+        Assert.Equal(id, desktop.ReadProjectComposerDraftIdentity(project)!.DraftId);
+        Assert.True(desktop.TryReadProjectComposerDraftWorkspaceChoice(project, id, revision, path, out var choice));
+        Assert.Null(choice);
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("\"not-an-array\"")]

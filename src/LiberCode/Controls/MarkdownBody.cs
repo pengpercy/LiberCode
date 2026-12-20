@@ -1,1541 +1,1 @@
-using Avalonia;
-using Avalonia.Automation;
-using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Documents;
-using Avalonia.Input;
-using Avalonia.Input.Platform;
-using Avalonia.Layout;
-using Avalonia.Markup.Xaml.MarkupExtensions;
-using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.VisualTree;
-using LiberCode.Contracts;
-using LiberCode.Core.Orchestration;
-using LiberCode.ViewModels;
-using LiberCode.Views;
-using static LiberCode.Core.Orchestration.TranscriptMarkdown;
-
-namespace LiberCode.Controls;
-
-public sealed partial class MarkdownBody : ContentControl
-{
-    public static readonly AttachedProperty<double> CodeBlockFontSizeProperty =
-        AvaloniaProperty.RegisterAttached<MarkdownBody, Control, double>(
-            "CodeBlockFontSize", 12, inherits: true,
-            validate: value => double.IsFinite(value) && value is >= 8 and <= 18);
-
-    public static readonly AttachedProperty<bool> CodeWordBreakProperty =
-        AvaloniaProperty.RegisterAttached<MarkdownBody, Control, bool>("CodeWordBreak", inherits: true);
-
-    public static readonly StyledProperty<ChatTurnViewModel?> TurnProperty =
-        AvaloniaProperty.Register<MarkdownBody, ChatTurnViewModel?>(nameof(Turn));
-
-    public static readonly StyledProperty<string> SourceTextProperty =
-        AvaloniaProperty.Register<MarkdownBody, string>(nameof(SourceText), "");
-
-    public static readonly StyledProperty<string?> FindQueryProperty =
-        AvaloniaProperty.Register<MarkdownBody, string?>(nameof(FindQuery));
-
-    public static readonly StyledProperty<bool> OpenChatLinksExternallyProperty =
-        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OpenChatLinksExternally));
-
-    public static readonly StyledProperty<bool> RouteConversationIssueLinksProperty =
-        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(RouteConversationIssueLinks));
-
-    public static readonly StyledProperty<bool> OfferCodexArtifactTemplatesProperty =
-        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(OfferCodexArtifactTemplates));
-
-    public bool OfferCodexArtifactTemplates
-    {
-        get => GetValue(OfferCodexArtifactTemplatesProperty);
-        set => SetValue(OfferCodexArtifactTemplatesProperty, value);
-    }
-
-    public static readonly StyledProperty<bool> PreviewMarkdownFencesProperty =
-        AvaloniaProperty.Register<MarkdownBody, bool>(nameof(PreviewMarkdownFences));
-
-    public bool PreviewMarkdownFences
-    {
-        get => GetValue(PreviewMarkdownFencesProperty);
-        set => SetValue(PreviewMarkdownFencesProperty, value);
-    }
-
-    public bool RouteConversationIssueLinks
-    {
-        get => GetValue(RouteConversationIssueLinksProperty);
-        set => SetValue(RouteConversationIssueLinksProperty, value);
-    }
-
-    public bool OpenChatLinksExternally
-    {
-        get => GetValue(OpenChatLinksExternallyProperty);
-        set => SetValue(OpenChatLinksExternallyProperty, value);
-    }
-
-    private readonly List<FindTextBlock> _findBlocks = [];
-    private readonly List<(int NextLine, int FindCount)> _renderedBlocks = [];
-    private readonly List<Bitmap> _ownedBitmaps = [];
-    private readonly Dictionary<(int Line, string Language), bool> _fenceWrapOverrides = [];
-    private (int First, int Last)? _selectedBlocks;
-    private StackPanel? _renderedBody;
-    private string _renderedSource = "";
-    private int _renderedFrontmatterEnd;
-    private int _renderedLineCount;
-    private IReadOnlyList<InlineFileReference>? _renderedFiles;
-    private bool _renderedOpenExternally;
-    private bool _renderedPreviewMarkdownFences;
-    private bool _renderedStreamingReply;
-    private bool _renderedArtifactTemplates;
-    private int _firstArtifactActionBlock = -1;
-    private ChatTurnViewModel? _renderedTurn;
-    private IEnumerable<ProviderInstanceInfo>? _renderedModelProviders;
-    private bool _renderDirty;
-    private bool _canReusePrefix = true;
-
-    internal bool HasBlockSelection => _selectedBlocks is not null;
-
-    internal bool CanCopyBlockSelection
-    {
-        get
-        {
-            if (_selectedBlocks is not { } range) return false;
-            for (var index = range.First; index <= range.Last; index++)
-                if (_findBlocks[index].CanCopy) return true;
-            return false;
-        }
-    }
-
-    internal bool ExtendSelection(FindTextBlock anchor, int start, Point position)
-    {
-        if (_findBlocks.Count < 2 || anchor.TranslatePoint(default, this) is not { } origin) return false;
-        if (!HasBlockSelection && new Rect(origin, anchor.Bounds.Size).Contains(position)) return false;
-
-        var nearest = FindNearestBlock(position);
-        if (nearest is null || (!HasBlockSelection && ReferenceEquals(nearest, anchor))) return false;
-        var end = this.TranslatePoint(position, nearest);
-        if (end is null) return false;
-        return SelectBlocks(_findBlocks.IndexOf(anchor), start, _findBlocks.IndexOf(nearest), nearest.OffsetAt(end.Value));
-    }
-
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
-    {
-        base.OnPointerPressed(e);
-        // Text blocks already handle their own presses. Start a drag from the nearest block in the gaps.
-        if (!e.Handled && e.Pointer.Type == PointerType.Mouse &&
-            !InlineFileChip.IsEditorCitationPointerSource(e.Source) &&
-            !InlineCodeSelection.OwnsInput(e.Source) &&
-            e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
-            FindNearestBlock(e.GetPosition(this))?.BeginSelectionFromGap(e);
-    }
-
-    private FindTextBlock? FindNearestBlock(Point position)
-    {
-        FindTextBlock? nearest = null;
-        var distance = double.PositiveInfinity;
-        foreach (var block in _findBlocks)
-        {
-            if (block.TranslatePoint(default, this) is not { } topLeft) continue;
-            var bounds = new Rect(topLeft, block.Bounds.Size);
-            var dx = Math.Max(0, Math.Max(bounds.X - position.X, position.X - bounds.Right));
-            var dy = Math.Max(0, Math.Max(bounds.Y - position.Y, position.Y - bounds.Bottom));
-            var squaredDistance = dx * dx + dy * dy;
-            if (squaredDistance >= distance) continue;
-            nearest = block;
-            distance = squaredDistance;
-            if (distance == 0) break;
-        }
-
-        return nearest;
-    }
-
-    internal void SelectAllBlocks()
-    {
-        EnsureRendered();
-        if (_findBlocks.Count > 0)
-            SelectBlocks(0, 0, _findBlocks.Count - 1, _findBlocks[^1].TextLength);
-    }
-
-    private bool SelectBlocks(int anchor, int start, int extent, int end)
-    {
-        if (TranscriptSelectionRange.Normalize(_findBlocks.Count, anchor, start, extent, end) is not { } range ||
-            range.Start > _findBlocks[range.First].TextLength || range.End > _findBlocks[range.Last].TextLength)
-            return false;
-        (anchor, start, extent, end) = range;
-        var previous = _selectedBlocks ?? (anchor, extent);
-        _selectedBlocks = (anchor, extent);
-
-        // Formatters and embedded controls keep their own layouts. Paint a single range across them in reading order.
-        for (var index = Math.Min(previous.First, anchor); index <= Math.Max(previous.Last, extent); index++)
-        {
-            var block = _findBlocks[index];
-            if (index < anchor || index > extent)
-                block.ClearSelection();
-            else
-            {
-                block.SetCurrentValue(SelectableTextBlock.SelectionStartProperty, index == anchor ? start : 0);
-                block.SetCurrentValue(SelectableTextBlock.SelectionEndProperty, index == extent ? end : block.TextLength);
-            }
-        }
-        return true;
-    }
-
-    internal void ClearBlockSelection()
-    {
-        if (_selectedBlocks is not { } range) return;
-        _selectedBlocks = null;
-        for (var index = range.First; index <= range.Last; index++)
-            _findBlocks[index].ClearSelection();
-    }
-
-    internal void ClearUnfocusedSelection()
-    {
-        if (!IsKeyboardFocusWithin && !_findBlocks.Any(block => block.ContextMenu?.IsOpen == true))
-            ClearBlockSelection();
-    }
-
-    internal string? CopyBlockSelection()
-    {
-        if (_selectedBlocks is not { } range) return null;
-        var copied = new System.Text.StringBuilder();
-        for (var index = range.First; index <= range.Last; index++)
-        {
-            var block = _findBlocks[index];
-            var text = block.CopyText();
-            if (index < range.Last && _findBlocks[index + 1] is { } quotedCode &&
-                ReferenceEquals(quotedCode.QuotedFenceLead, block) && text.Length > 0 &&
-                block.SelectionStart == 0 && block.SelectionEnd == block.TextLength &&
-                quotedCode.TextLength > 0 && quotedCode.SelectionStart == 0 && quotedCode.SelectionEnd == quotedCode.TextLength)
-            {
-                if (copied.Length > 0) copied.Append(block.SelectionSeparator);
-                copied.Append("> ").Append(text).Append("\n>");
-                var code = quotedCode.CopyText().AsSpan();
-                foreach (var line in code.Split('\n'))
-                {
-                    copied.Append("\n>");
-                    var literal = code[line];
-                    if (!literal.IsEmpty) copied.Append(' ').Append(literal);
-                }
-                index++;
-                continue;
-            }
-            if (copied.Length > 0 && (text.Length > 0 || index < range.Last)) copied.Append(block.SelectionSeparator);
-            // Only a complete fence selected together with its own list marker
-            // is a continuation. A code-only drag must still yield literal text.
-            var lead = block.ListCodeLeadIndex;
-            if (lead >= range.First && lead < index && block.SelectionEnd == block.TextLength &&
-                _findBlocks[lead] is { SelectionStart: 0, SelectionEnd: > 0, SelectionListMarker: { } marker })
-            {
-                // Align after the bullet, not a task checkbox. Never pad blank lines.
-                var indent = marker.IndexOf(' ') + 1;
-                foreach (var line in text.AsSpan().Split('\n'))
-                {
-                    if (line.Start.Value != 0) copied.Append('\n');
-                    var literal = text.AsSpan()[line];
-                    if (!literal.IsEmpty) copied.Append(' ', indent).Append(literal);
-                }
-            }
-            else copied.Append(text);
-        }
-        return copied.ToString();
-    }
-
-    public string? FindQuery
-    {
-        get => GetValue(FindQueryProperty);
-        set => SetValue(FindQueryProperty, value);
-    }
-
-    // The standalone owned attachment preview does not activate inline links,
-    // file chips, commands or images, even when ordinary chat would.
-    internal bool InertAttachment { get; init; }
-    internal bool JoinGitLabProse { get; init; }
-
-    // Only the local Files editor provides an owner-bound mutation for a complete draft.
-    internal Func<int, bool, bool>? EditLocalTask { get; init; }
-    internal Func<string, Image?>? LocalImageSlot { get; init; }
-    internal bool ReadOnlyLocalTasks { get; init; }
-
-    internal int CountFindOccurrences()
-    {
-        EnsureRendered();
-        return _findBlocks.Sum(block => block.FindSpans().Length);
-    }
-
-    internal (FindTextBlock Text, Rect Bounds)? FindOccurrence(int occurrence)
-    {
-        EnsureRendered();
-        foreach (var block in _findBlocks)
-        {
-            var spans = block.FindSpans();
-            if (occurrence < spans.Length) return (block, block.BoundsForOffset(spans[occurrence].Offset));
-            occurrence -= spans.Length;
-        }
-        return null;
-    }
-
-    internal IReadOnlyList<FindTextBlock> FindRows
-    {
-        get { EnsureRendered(); return _findBlocks; }
-    }
-
-    public string SourceText
-    {
-        get => GetValue(SourceTextProperty);
-        set => SetValue(SourceTextProperty, value);
-    }
-
-    public ChatTurnViewModel? Turn
-    {
-        get => GetValue(TurnProperty);
-        set => SetValue(TurnProperty, value);
-    }
-
-    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
-    {
-        base.OnPropertyChanged(change);
-        if (change.Property == PullRequestDescriptionProperty)
-        {
-            _canReusePrefix = false;
-            var body = PullRequestDescription is not { } detail ? "" : string.IsNullOrWhiteSpace(detail.Body) ? UiText.T("æš‚æ— æè¿°ã€‚") : detail.Body;
-            if (!string.Equals(SourceText, body, StringComparison.Ordinal))
-                SetCurrentValue(SourceTextProperty, body);
-            else
-            {
-                _renderDirty = true;
-                if (IsVisible) EnsureRendered();
-            }
-            return;
-        }
-        if (change.Property == ModelProvidersProperty && SourceText?.Contains("model:", StringComparison.Ordinal) == true)
-        {
-            // A catalogue can arrive after the text or change with the active project.
-            _canReusePrefix = false;
-            _renderDirty = true;
-            if (IsVisible) EnsureRendered();
-        }
-        else if (change.Property == TurnProperty || change.Property == SourceTextProperty ||
-            change.Property == OpenChatLinksExternallyProperty || change.Property == PreviewMarkdownFencesProperty ||
-            change.Property == IsStreamingReplyProperty || change.Property == OfferCodexArtifactTemplatesProperty)
-        {
-            if (change.Property == TurnProperty || string.IsNullOrEmpty(SourceText)) _fenceWrapOverrides.Clear();
-            if (change.Property != SourceTextProperty) _canReusePrefix = false;
-            _renderDirty = true;
-            if (!IsVisible) return;
-            // During container recycling, Turn updates before SourceText on the same DataContext change.
-            // Deferring one render tick lets SourceText arrive first so we never re-render the old turn's markdown.
-            if (change.Property == TurnProperty && change.OldValue is not null && this.IsAttachedToVisualTree())
-            {
-                Avalonia.Threading.Dispatcher.UIThread.Post(EnsureRendered, Avalonia.Threading.DispatcherPriority.Render);
-                return;
-            }
-            EnsureRendered();
-        }
-        else if (change.Property == IsVisibleProperty && IsVisible && _renderDirty)
-        {
-            EnsureRendered();
-        }
-        else if (change.Property == FindQueryProperty)
-        {
-            // Updating find should paint the realized text again without rebuilding Markdown or file links.
-            if (!_renderDirty)
-                foreach (var block in _findBlocks) block.FindQuery = FindQuery;
-        }
-    }
-
-    private void EnsureRendered()
-    {
-        if (!_renderDirty) return;
-        _renderDirty = false;
-        var source = SourceText ?? "";
-        var files = Turn?.Record.ReferencedFiles ?? [];
-        var openExternally = OpenChatLinksExternally;
-        var turn = Turn;
-        var pullRequest = PullRequestDescription;
-        if (_renderedBody is not null && ReferenceEquals(_renderedPullRequestDescription, pullRequest) &&
-            (ReferenceEquals(_renderedModelProviders, ModelProviders) || !source.Contains("model:", StringComparison.Ordinal)) &&
-            string.Equals(_renderedSource, source, StringComparison.Ordinal) &&
-            ReferenceEquals(_renderedFiles, files) &&
-            _renderedOpenExternally == openExternally &&
-            _renderedPreviewMarkdownFences == PreviewMarkdownFences &&
-            _renderedStreamingReply == IsStreamingReply && _renderedArtifactTemplates == OfferCodexArtifactTemplates &&
-            (!(IsStreamingReply || OfferCodexArtifactTemplates) || ReferenceEquals(_renderedTurn, turn)) &&
-            (!openExternally || ReferenceEquals(_renderedTurn, turn) ||
-                !source.Contains("t3-thread://", StringComparison.Ordinal) && !source.Contains("://file/", StringComparison.Ordinal) &&
-                !source.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal)))
-        {
-            _canReusePrefix = true;
-            return;
-        }
-        if (source.Length == 0 && _renderedBody is null)
-        {
-            _canReusePrefix = true;
-            _renderedSource = "";
-            _renderedFiles = files;
-            _renderedOpenExternally = openExternally;
-            _renderedTurn = turn;
-            return;
-        }
-        var held = CaptureLiveSelection();
-        var reuse = _canReusePrefix && ReferenceEquals(_renderedPullRequestDescription, pullRequest);
-        _renderedPullRequestDescription = pullRequest;
-        _renderedModelProviders = ModelProviders;
-        _canReusePrefix = true;
-        _renderedOpenExternally = openExternally;
-        _renderedTurn = turn;
-        _renderedPreviewMarkdownFences = PreviewMarkdownFences;
-        _renderedStreamingReply = IsStreamingReply;
-        _renderedArtifactTemplates = OfferCodexArtifactTemplates;
-        _previousTypeScriptFence = _currentTypeScriptFence;
-        _currentTypeScriptFence = null;
-        try
-        {
-            Content = Render(source, files, reusePrefix: reuse, retainPanel: held is not null);
-            if (Classes.Contains("assistantMarkdownDirection"))
-            {
-                var rtl = ResolveProseDirection(source) == ProseDirection.RightToLeft;
-                // Direction belongs to assistant prose, not the whole
-                // Markdown body or its code and controls.
-                foreach (var block in _findBlocks)
-                    block.Classes.Set("assistantRtlProse", rtl && block.Classes.Contains("markdownProse"));
-            }
-        }
-        finally { _previousTypeScriptFence = null; }
-        if (held is not null) RestoreLiveSelection(held);
-    }
-
-    private int _pendingQuotedFenceLine = -1;
-
-    private StackPanel Render(string source, IReadOnlyList<InlineFileReference> files, bool reusePrefix, bool retainPanel)
-    {
-        // Preserve settled native controls, but reconsider boundaries affected
-        // by the mutable final line or a parser's one-line lookahead.
-        var maskedSource = MaskMarkdownFrontmatter(source, out var frontmatterEnd);
-        var append = reusePrefix && _renderedBody is not null && ReferenceEquals(files, _renderedFiles) &&
-            _renderedFrontmatterEnd == frontmatterEnd &&
-            source.StartsWith(_renderedSource, StringComparison.Ordinal);
-        var lines = SplitLines(maskedSource);
-        var keep = append ? Math.Max(0, _renderedBlocks.Count - 1) : 0;
-        // An enabled template button is bound to the exact authored reply.
-        // Keep the unrelated prefix, but never retain an action across a reply revision.
-        if (_firstArtifactActionBlock >= 0) keep = Math.Min(keep, _firstArtifactActionBlock);
-        _firstArtifactActionBlock = -1;
-        while (keep > 0 && _renderedBlocks[keep - 1].NextLine >= _renderedLineCount - 1)
-            keep--;
-        if (keep > 0)
-        {
-            // A just-completed display may start before the usual one-line lookback.
-            var horizon = Math.Max(0, _renderedLineCount - NativeDisplayMathLineLimit - 1);
-            for (var row = horizon; row < _renderedBlocks[keep - 1].NextLine; row++)
-                if (TryReadNativeDisplayMath(lines, row, out _, out var after) && after >= _renderedLineCount)
-                {
-                    while (keep > 0 && _renderedBlocks[keep - 1].NextLine > row) keep--;
-                    break;
-                }
-        }
-        if (_pendingDisclosureLine >= 0)
-            while (keep > 0 && _renderedBlocks[keep - 1].NextLine > _pendingDisclosureLine) keep--;
-        if (_pendingQuotedFenceLine >= 0)
-            while (keep > 0 && _renderedBlocks[keep - 1].NextLine > _pendingQuotedFenceLine) keep--;
-        _pendingQuotedFenceLine = -1;
-        // The renderer reconsiders trailing blocks even after a closing tag
-        // with a newline. Keep the exact header through the next prose delta,
-        // but only when the same fold still parses at the first rebuilt block.
-        IReadOnlyDictionary<int, Disclosure>? disclosures = null;
-        var previousFold = _liveFold;
-        _liveFold = null;
-        if (append && previousFold is not null && keep == previousFold.BlockIndex &&
-            (disclosures = ReadDisclosures(maskedSource, streaming: true)).TryGetValue(previousFold.Line, out var tail))
-        {
-            previousFold.Update(source[tail.Body]);
-            _renderedBlocks[keep] = (tail.NextLine, _renderedBlocks[keep].FindCount);
-            keep++;
-            _liveFold = previousFold;
-        }
-        _pendingDisclosureLine = -1;
-        var (startLine, findCount) = keep == 0 ? (0, 0) : _renderedBlocks[keep - 1];
-        if (_selectedBlocks is { } range && range.Last >= findCount) ClearBlockSelection();
-
-        var body = append || retainPanel ? _renderedBody! : new StackPanel { Spacing = 8, Classes = { "markdownTextSurface" } };
-        if (!append) DisposeOwnedBitmaps();
-        while (body.Children.Count > keep) body.Children.RemoveAt(body.Children.Count - 1);
-        _findBlocks.RemoveRange(findCount, _findBlocks.Count - findCount);
-        _renderedBlocks.RemoveRange(keep, _renderedBlocks.Count - keep);
-        _renderedBody = body;
-        _renderedSource = source;
-        _renderedFrontmatterEnd = frontmatterEnd;
-        _renderedFiles = files;
-
-        _renderedLineCount = lines.Length;
-        var threadLiteralLines = OpenChatLinksExternally && Turn is not null &&
-            (maskedSource.Contains("t3-thread://", StringComparison.Ordinal) ||
-             maskedSource.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal))
-            ? NativeThreadLinks.LiteralLines(lines) : null;
-        for (var lineIndex = startLine; lineIndex < lines.Length;)
-        {
-            var line = lines[lineIndex].Trim();
-            if (line.Length == 0)
-            {
-                lineIndex++;
-                continue;
-            }
-
-            var openingLine = lineIndex;
-            if (ReadFenceBlock(lines, ref lineIndex) is { } fence)
-            {
-                var card = BuildCode(fence.Language, fence.Text, openingLine, fence.IsClosed);
-                for (var depth = 0; depth < fence.QuoteDepth; depth++)
-                {
-                    var quote = new Border
-                    {
-                        Padding = new Thickness(9, 0, 0, 0), BorderThickness = new Thickness(1, 0, 0, 0),
-                        Child = card, Classes = { "markdownCodeQuote" }
-                    };
-                    quote[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
-                    card = quote;
-                }
-                body.Children.Add(card);
-            }
-            else if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
-                     (disclosures ??= ReadDisclosures(maskedSource, IsStreamingReply)).TryGetValue(lineIndex, out var disclosure))
-            {
-                body.Children.Add(BuildDisclosure(disclosure.Summary, source[disclosure.Body],
-                    IsStreamingReply ? lineIndex : null));
-                lineIndex = disclosure.NextLine;
-            }
-            else if (TryReadNativeDisplayMath(lines, lineIndex, out var tex, out var next))
-            {
-                body.Children.Add(BuildNativeDisplayMath(tex));
-                lineIndex = next;
-            }
-            else if (TryReadCodexArtifactCard(lines[lineIndex], 0, out var template))
-            {
-                body.Children.Add(BuildCodexArtifactTemplate(template, source));
-                lineIndex++;
-            }
-            else if (ReadInsight(lines, ref lineIndex) is { } insight)
-            {
-                body.Children.Add(BuildInsight(insight));
-            }
-            else if (ReadGithubAlert(lines, ref lineIndex) is { } alert)
-            {
-                body.Children.Add(BuildGithubAlert(alert, files));
-            }
-            else if (ReadQuotedFenceGroup(lines, lineIndex, out var pendingQuote) is { } quoted)
-            {
-                var lead = InlineText(quoted.Lead, files, inert: true);
-                var beforeCode = _findBlocks.Count;
-                var card = BuildCode(quoted.Fence.Language, quoted.Fence.Text, quoted.FenceLine, quoted.Fence.IsClosed);
-                if (_findBlocks.Count == beforeCode + 1 && _findBlocks[beforeCode].Classes.Contains("markdownCodeText"))
-                    _findBlocks[beforeCode].QuotedFenceLead = lead;
-                var contents = new StackPanel { Spacing = 8, Children = { lead, card } };
-                var quote = new Border
-                {
-                    Padding = new Thickness(9, 0, 0, 0), BorderThickness = new Thickness(1, 0, 0, 0),
-                    Child = contents, Classes = { "markdownCodeQuote" }
-                };
-                quote[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
-                body.Children.Add(quote);
-                lineIndex = quoted.NextLine;
-            }
-            else if (IsTableStart(lines, lineIndex))
-            {
-                body.Children.Add(BuildTable(lines, ref lineIndex, files));
-            }
-            else if (ListMarker(lines[lineIndex]) is not null)
-            {
-                body.Children.Add(BuildList(lines, ref lineIndex, files));
-            }
-            else if (HeadingLevel(line) is var level && level > 0)
-            {
-                var heading = InlineText(line[(level + 1)..], files, isProse: false);
-                heading.SelectionHeadingLevel = level;
-                heading.FontSize = level == 1 ? 18 : 15;
-                heading.FontWeight = FontWeight.SemiBold;
-                heading.Margin = new Thickness(0, 5, 0, 0);
-                body.Children.Add(heading);
-                lineIndex++;
-            }
-            else if (TryReadStandaloneImage(line, out var imageAlt, out var imageTarget))
-            {
-                if (!InertAttachment) body.Children.Add(BuildImageCard(imageAlt, imageTarget));
-                else
-                {
-                    // Keep the selectable/searchable caption even when the Files preview can show a raster.
-                    var caption = InlineText(imageAlt, [], inert: true);
-                    body.Children.Add(LocalImageSlot?.Invoke(imageTarget) is { } thumbnail
-                        ? new StackPanel { Children = { thumbnail, caption } } : caption);
-                }
-                lineIndex++;
-            }
-            else
-            {
-                if (pendingQuote && _pendingQuotedFenceLine < 0)
-                    _pendingQuotedFenceLine = lineIndex;
-                if (!InsideMarkdownDisclosure && IsDisclosureStart(lines[lineIndex]) &&
-                    lines.Length - lineIndex <= MaxDisclosureLines && _pendingDisclosureLine < 0)
-                    _pendingDisclosureLine = lineIndex;
-                var firstParagraphLine = lineIndex;
-                var paragraph = new List<string> { line };
-                while (++lineIndex < lines.Length && !string.IsNullOrWhiteSpace(lines[lineIndex]) &&
-                       !IsFenceBlockStart(lines[lineIndex]) && !IsQuotedFenceGroupStart(lines, lineIndex) &&
-                       (InsideMarkdownDisclosure || !IsDisclosureStart(lines[lineIndex])) &&
-                       !TryReadNativeDisplayMath(lines, lineIndex, out _, out _) && !TryReadCodexArtifactCard(lines[lineIndex], 0, out _) &&
-                       !IsGithubAlertStart(lines, lineIndex) &&
-                       HeadingLevel(lines[lineIndex].Trim()) == 0 && ListMarker(lines[lineIndex]) is null && !IsTableStart(lines, lineIndex) &&
-                       !TryReadStandaloneImage(lines[lineIndex].Trim(), out _, out _))
-                    paragraph.Add(lines[lineIndex].Trim());
-                var prose = InertAttachment && JoinGitLabProse && paragraph.Count > 1
-                    ? GitLabParagraph(lines, firstParagraphLine, paragraph) : string.Join('\n', paragraph);
-                var paragraphControl = InlineText(prose, files,
-                    threadLiteralLines: threadLiteralLines, threadFirstLine: firstParagraphLine);
-                paragraphControl.IsRichListParagraph = !InertAttachment;
-                body.Children.Add(paragraphControl);
-            }
-            _renderedBlocks.Add((lineIndex, _findBlocks.Count));
-        }
-
-        return body;
-    }
-
-    // Only plain GitLab paragraph continuations fold. Preserve authored Markdown hard breaks
-    // using the original (untrimmed) lines; list items, fenced code and other hosts stay separate.
-    private static string GitLabParagraph(string[] lines, int first, List<string> paragraph)
-    {
-        var text = new System.Text.StringBuilder(paragraph[0]);
-        for (var i = 1; i < paragraph.Count; i++)
-        {
-            var previous = lines[first + i - 1];
-            var escaped = (previous.Length - previous.TrimEnd('\\').Length) % 2 == 1;
-            if (escaped) text.Length--;
-            var hard = escaped || previous.EndsWith("  ", StringComparison.Ordinal) ||
-                paragraph[i - 1].StartsWith('>') || paragraph[i].StartsWith('>');
-            text.Append(hard ? '\n' : ' ').Append(paragraph[i]);
-        }
-        return text.ToString();
-    }
-
-    private Control BuildGithubAlert(GithubAlert alert, IReadOnlyList<InlineFileReference> files)
-    {
-        var (zh, en, brush) = alert.Kind switch
-        {
-            GithubAlertKind.Tip => ("æç¤º", "Tip", "SuccessBrush"),
-            GithubAlertKind.Important => ("é‡è¦", "Important", "PurpleBrush"),
-            GithubAlertKind.Warning => ("è­¦å‘Š", "Warning", "WarningBrush"),
-            GithubAlertKind.Caution => ("å½“å¿ƒ", "Caution", "DangerBrush"),
-            _ => ("æ³¨æ„", "Note", "AccentBrush")
-        };
-        var header = new TextBlock { Classes = { "markdownGithubAlertLabel" }, Text = UiText.IsEnglish ? en : zh,
-            FontWeight = FontWeight.SemiBold };
-        header[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(brush);
-        var content = new StackPanel { Spacing = 5, Children = { header } };
-        foreach (var block in alert.Blocks)
-        {
-            FindTextBlock text;
-            if (block.Literal)
-            {
-                text = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, Text = block.Text,
-                    Classes = { "mono" }, TextWrapping = TextWrapping.Wrap };
-                _findBlocks.Add(text);
-            }
-            else text = InlineText(block.Text, files, isProse: block.HeadingLevel == 0, inert: true);
-            if (block.HeadingLevel > 0)
-            {
-                text.Classes.Add("markdownGithubAlertHeading");
-                text.FontSize = block.HeadingLevel == 1 ? 18 : 15;
-                text.FontWeight = FontWeight.SemiBold;
-            }
-            content.Children.Add(text);
-        }
-        var card = new Border { Child = content, BorderThickness = new Thickness(2, 0, 0, 0),
-            Padding = new Thickness(10, 3, 0, 3), Classes = { "markdownGithubAlert", $"markdownGithubAlert-{alert.Kind.ToString().ToLowerInvariant()}" } };
-        card[!Border.BorderBrushProperty] = new DynamicResourceExtension(brush);
-        return card;
-    }
-
-    private Control BuildInsight(IReadOnlyList<InsightParagraph> insight)
-    {
-        var paragraphs = new StackPanel { Spacing = 3 };
-        foreach (var paragraph in insight)
-        {
-            var text = new FindTextBlock
-            {
-                SelectionOwner = this, FindQuery = FindQuery, Text = paragraph.Text, TextWrapping = TextWrapping.Wrap
-            };
-            if (paragraphs.Children.Count > 0) text.SelectionSeparator = "\n";
-            _findBlocks.Add(text);
-            Control node = text;
-            for (var level = 0; level < paragraph.QuoteDepth; level++)
-            {
-                var quote = new Border
-                {
-                    Padding = new Thickness(9, 0, 0, 0), BorderThickness = new Thickness(1, 0, 0, 0),
-                    Child = node, Classes = { "transcriptInsightQuote" }
-                };
-                quote[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
-                node = quote;
-            }
-            paragraphs.Children.Add(node);
-        }
-        var card = new Border
-        {
-            Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8),
-            BorderThickness = new Thickness(2, 0, 0, 0), Child = paragraphs, Classes = { "transcriptInsight" }
-        };
-        card[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
-        card[!Border.BorderBrushProperty] = new DynamicResourceExtension("AccentBrush");
-        return card;
-    }
-
-    private Control BuildCode(string language, string code, int openingLine, bool? isClosed = null)
-    {
-        var title = new TextBlock
-        {
-            Text = language.Equals("csharp", StringComparison.OrdinalIgnoreCase) ? "C#" : language.Length == 0 ? UiText.T("ä»£ç ") : language,
-            FontSize = 11, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis
-        };
-        title.Classes.Add("muted");
-        var copyIcon = new SymbolIcon { IconKey = "CopyIcon", Classes = { "icon" }, Width = 10, Height = 10 };
-        var copy = new Button
-        {
-            Content = copyIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
-            Cursor = new Cursor(StandardCursorType.Hand), Classes = { "markdownCodeCopy" }
-        };
-        copy.Classes.Add("ghost");
-        copy.Classes.Add("tool");
-        ToolTip.SetTip(copy, UiText.T("å¤åˆ¶ä»£ç "));
-        AutomationProperties.SetName(copy, UiText.T("å¤åˆ¶ä»£ç "));
-        var copying = false;
-        copy.Click += async (_, args) =>
-        {
-            args.Handled = true;
-            if (copying || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-            copying = true;
-            try
-            {
-                await clipboard.SetTextAsync(code);
-                copyIcon.IconKey = "CheckIcon";
-                await Task.Delay(900);
-            }
-            catch (Exception exception) when (exception is InvalidOperationException or IOException or System.Runtime.InteropServices.ExternalException)
-            {
-                // Clipboard availability is transient; no content is logged.
-            }
-            finally
-            {
-                copyIcon.IconKey = "CopyIcon";
-                copying = false;
-            }
-        };
-        var text = new FindTextBlock
-        {
-            SelectionOwner = this, FindQuery = FindQuery,
-            TextWrapping = TextWrapping.NoWrap, Classes = { "mono" }
-        };
-        _findBlocks.Add(text);
-
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title } };
-        text.FlowDirection = FlowDirection.LeftToRight;
-        text.Classes.Add("markdownCodeText");
-        MarkdownCodePresentation.ApplySyntax(text, language, code, OwnTypeScriptFence(language, openingLine, isClosed));
-        var scroll = HorizontalScroller(text);
-        var gutter = new MarkdownCodeGutter(text, code);
-        var codeRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { gutter, scroll } };
-        Grid.SetColumn(scroll, 1);
-
-        var wrapIcon = new SymbolIcon { IconKey = "CodeWrapIcon", Classes = { "icon" }, Width = 12, Height = 12 };
-        var key = (openingLine, language);
-        var wrap = new ToggleButton
-        {
-            Content = wrapIcon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            Classes = { "ghost", "tool", "markdownCodeWrap" }
-        };
-        var applyingDefault = false;
-        UpdateCodeFont();
-        UpdateWrapFromSettings();
-        text.PropertyChanged += (_, change) =>
-        {
-            if (change.Property == CodeBlockFontSizeProperty) UpdateCodeFont();
-            else if (change.Property == CodeWordBreakProperty) UpdateWrapFromSettings();
-        };
-        wrap.IsCheckedChanged += (_, _) =>
-        {
-            if (applyingDefault) return;
-            var enabled = wrap.IsChecked == true;
-            _fenceWrapOverrides[key] = enabled;
-            ApplyWrap(enabled);
-        };
-
-        void UpdateCodeFont()
-        {
-            var size = text.GetValue(CodeBlockFontSizeProperty);
-            text.FontSize = size;
-            text.LineHeight = size * 1.5;
-            gutter.InvalidateMeasure();
-            gutter.InvalidateVisual();
-        }
-
-        void UpdateWrapFromSettings()
-        {
-            var enabled = _fenceWrapOverrides.TryGetValue(key, out var manual)
-                ? manual
-                : text.GetValue(CodeWordBreakProperty);
-            applyingDefault = true;
-            try { wrap.IsChecked = enabled; }
-            finally { applyingDefault = false; }
-            ApplyWrap(enabled);
-        }
-
-        void ApplyWrap(bool enabled)
-        {
-            text.TextWrapping = enabled ? TextWrapping.Wrap : TextWrapping.NoWrap;
-            scroll.HorizontalScrollBarVisibility = enabled ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-            if (enabled) scroll.Offset = new Vector(0, scroll.Offset.Y);
-            var label = UiText.T(enabled ? "å…³é—­è‡ªåŠ¨æ¢è¡Œ" : "è‡ªåŠ¨æ¢è¡Œ");
-            ToolTip.SetTip(wrap, label);
-            AutomationProperties.SetName(wrap, label);
-            gutter.InvalidateVisual();
-        }
-
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { wrap, copy } };
-        Grid.SetColumn(actions, 1);
-        header.Children.Add(actions);
-        var content = new StackPanel { Spacing = 6, Children = { header, codeRow } };
-        if (PreviewMarkdownFences && !InertAttachment && code.Length <= 128 * 1024 &&
-            (language.Equals("markdown", StringComparison.OrdinalIgnoreCase) ||
-             language.Equals("md", StringComparison.OrdinalIgnoreCase)))
-        {
-            var icon = new SymbolIcon { IconKey = "FileIcon", Classes = { "icon" }, Width = 11, Height = 11 };
-            var toggle = new ToggleButton
-            {
-                Content = icon, Width = 24, Height = 23, Padding = new Thickness(0), CornerRadius = new CornerRadius(5),
-                Cursor = new Cursor(StandardCursorType.Hand), Classes = { "ghost", "tool", "markdownFencePreviewToggle" }
-            };
-            actions.Children.Insert(0, toggle);
-            MarkdownBody? rendered = null;
-            toggle.IsCheckedChanged += (_, _) => UpdatePreview();
-            UpdatePreview();
-
-            void UpdatePreview()
-            {
-                var show = toggle.IsChecked == true;
-                if (show && rendered is null)
-                {
-                    // Preview is a passive rendering of the exact code string,
-                    // never a second active conversation or attachment surface.
-                    rendered = new MarkdownBody { InertAttachment = true, SourceText = code, Classes = { "markdownFenceRendered" } };
-                    content.Children.Add(rendered);
-                }
-                if (rendered is not null) rendered.IsVisible = show;
-                wrap.IsVisible = codeRow.IsVisible = !show;
-                icon.IconKey = show ? "CodeIcon" : "FileIcon";
-                var label = UiText.T(show ? "æ˜¾ç¤º Markdown æºç " : "æ˜¾ç¤ºæ¸²æŸ“åçš„ Markdown");
-                AutomationProperties.SetName(toggle, label);
-                ToolTip.SetTip(toggle, label);
-            }
-        }
-        var card = new Border { Padding = new Thickness(12, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-            Child = content, Classes = { "card", "markdownCodeBlock" } };
-        if (isClosed is { } closed) card.Classes.Add(closed ? "markdownCodeClosed" : "markdownCodeOpen");
-        card[!Border.BackgroundProperty] = new DynamicResourceExtension("ComposerControlBrush");
-        card[!Border.BorderBrushProperty] = new DynamicResourceExtension("DetailsBorderBrush");
-        return card;
-    }
-
-    private Control BuildTable(string[] lines, ref int index, IReadOnlyList<InlineFileReference> files)
-    {
-        var columns = SplitCells(lines[index]);
-        var separators = SplitCells(lines[index + 1]);
-        var table = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",", columns.Select(_ => "Auto"))) };
-        var tableRows = new List<FindTextBlock[]>();
-        var wrapText = Turn is not null && OpenChatLinksExternally && !InertAttachment;
-        var wrappingCells = new List<Border>();
-        var copying = false;
-        Func<Task> copyPng = CopyPng;
-        Func<bool> canCopyPng = () => !copying && TablePngSize(table, out _, out _);
-        AddRow(columns, isHeader: true);
-        index += 2;
-        while (index < lines.Length && lines[index].Contains('|') && SplitCells(lines[index]) is { Length: > 0 } cells)
-        {
-            AddRow(cells, isHeader: false);
-            index++;
-        }
-        var scroller = HorizontalScroller(table);
-        if (wrappingCells.Count > 0)
-        {
-            scroller.SizeChanged += (_, change) =>
-            {
-                if (change.PreviousSize.Width == change.NewSize.Width || !double.IsFinite(change.NewSize.Width)
-                    || change.NewSize.Width <= 0) return;
-                // Auto columns keep their natural short widths. The scroll viewer still owns
-                // tables whose minimum column widths exceed the chat lane.
-                var width = Math.Clamp(Math.Floor(change.NewSize.Width / columns.Length), 72, 384);
-                foreach (var cell in wrappingCells) cell.MaxWidth = width;
-            };
-        }
-        return scroller;
-
-        void AddRow(string[] cells, bool isHeader)
-        {
-            var row = table.RowDefinitions.Count;
-            table.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var visibleCells = new FindTextBlock[columns.Length];
-            tableRows.Add(visibleCells);
-            for (var column = 0; column < columns.Length; column++)
-            {
-                var text = InlineText(column < cells.Length ? cells[column] : "", files, isProse: !isHeader);
-                visibleCells[column] = text;
-                text.CopyTableCsv = () => CopyTable(false);
-                text.CopyTableForChat = () => CopyTable(true);
-                text.CopyTablePng = copyPng;
-                text.CanCopyTablePng = canCopyPng;
-                text.CopyTableHtml = CopyHtml;
-                text.TextWrapping = TextWrapping.NoWrap;
-                if (column > 0) text.SelectionSeparator = "\t";
-                else if (row > 0) text.SelectionSeparator = "\n";
-                if (isHeader)
-                    text.FontWeight = FontWeight.SemiBold;
-                var cell = new Border
-                {
-                    Child = text,
-                    MinWidth = 72,
-                    Padding = new Thickness(8, 6),
-                    BorderThickness = new Thickness(0, 0, 0, 1)
-                };
-                // The native text layout also supplies the pixels to Copy table as PNG.
-                // Keep embedded controls at their natural width instead of clipping them.
-                if (wrapText && (text.Inlines is not { } inlines || !inlines.Any(inline => inline is InlineUIContainer)))
-                {
-                    text.TextWrapping = TextWrapping.Wrap;
-                    text.VerticalAlignment = VerticalAlignment.Top;
-                    cell.MaxWidth = 384;
-                    wrappingCells.Add(cell);
-                }
-                cell[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
-                Grid.SetColumn(cell, column);
-                Grid.SetRow(cell, row);
-                table.Children.Add(cell);
-            }
-        }
-
-        async Task CopyPng()
-        {
-            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard ||
-                !TablePngSize(table, out var pixels, out var scale)) return;
-            copying = true;
-            try
-            {
-                using var bitmap = CaptureTablePng(table, pixels, scale);
-                await ChatImageInteraction.WritePngClipboardAsync(clipboard, bitmap);
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or
-                NotSupportedException or UnauthorizedAccessException or System.Runtime.InteropServices.ExternalException)
-            {
-                // Keep clipboard rendering best effort without logging message text.
-            }
-            finally { copying = false; }
-        }
-
-        async Task CopyHtml()
-        {
-            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard) return;
-            copying = true;
-            try
-            {
-                var (html, plain) = MarkdownTableHtml.Serialize(tableRows.Select(row =>
-                    row.Select(cell => cell.IsVisible ? cell.VisibleMarkdownCellText() : "")), separators);
-                await WriteHtmlTableClipboardAsync(clipboard, html, plain);
-            }
-            catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or NotSupportedException or IOException)
-            {
-                // Clipboard access is best effort; do not log table content.
-            }
-            finally { copying = false; }
-        }
-
-        async Task CopyTable(bool forChat)
-        {
-            if (copying || TopLevel.GetTopLevel(table)?.Clipboard is not { } clipboard) return;
-            copying = true;
-            try
-            {
-                var visible = tableRows.Select(row =>
-                    row.Select(cell => cell.IsVisible ? cell.VisibleMarkdownCellText() : ""));
-                var text = forChat ? MarkdownTableChatText.Serialize(visible, separators) : MarkdownTableCsv.Serialize(visible);
-                await clipboard.SetTextAsync(text);
-            }
-            catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException or NotSupportedException)
-            {
-                // Clipboard access is best effort; do not log table content.
-            }
-            finally { copying = false; }
-        }
-    }
-
-    private static ScrollViewer HorizontalScroller(Control content) => new()
-    {
-        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-        Content = content
-    };
-
-    private Control BuildList(string[] lines, ref int index, IReadOnlyList<InlineFileReference> files)
-    {
-        var levels = new List<(int Indent, int? Number, int? Displayed)>();
-        var items = new StackPanel { Spacing = 4 };
-        var hasPriorBlock = false;
-        while (index < lines.Length)
-        {
-            var sourceRow = index;
-            if (ReadNativeListItem(lines, ref index) is not { } item) break;
-            while (levels.Count > 0 && levels[^1].Indent > item.Indent)
-                levels.RemoveAt(levels.Count - 1);
-            if (levels.Count == 0 || levels[^1].Indent < item.Indent)
-                levels.Add((item.Indent, item.Number, null));
-            var previous = levels[^1].Number;
-            int? number = item.Number is null ? null : previous ?? item.Number;
-            levels[^1] = (item.Indent, number is < int.MaxValue ? number + 1 : number, number);
-            var marker = item.TaskChecked is { } done ? done ? "â˜‘" : "â˜" : number is null ? "â€¢" : $"{number}.";
-            var copyMarker = item.TaskChecked is { } isCheckedForCopy ? isCheckedForCopy ? "- [x] " : "- [ ] "
-                : number is { } displayedNumber ? FormattableString.Invariant($"{displayedNumber}. ") : "- ";
-            var markersWidth = Math.Max(20, marker.Length * 9);
-            var row = new Grid
-            {
-                Classes = { "markdownListRow" },
-                ColumnDefinitions = new ColumnDefinitions($"{markersWidth},*"),
-                Margin = new Thickness((levels.Count - 1) * 19, 0, 0, 0)
-            };
-            if (InertAttachment && Turn is null && (ReadOnlyLocalTasks || EditLocalTask is not null) &&
-                item.TaskChecked is { } checkedState && item.Blocks.Count > 0)
-            {
-                var box = new CheckBox
-                {
-                    IsEnabled = !ReadOnlyLocalTasks, IsChecked = checkedState, MinHeight = 20, MinWidth = 20, Padding = new Thickness(0),
-                    VerticalAlignment = VerticalAlignment.Top
-                };
-                AutomationProperties.SetName(box, item.Blocks[0].Text);
-                if (!ReadOnlyLocalTasks && EditLocalTask is { } edit)
-                {
-                    BindLocalTask(box, edit, sourceRow, checkedState, lines[sourceRow], item, index);
-                }
-                row.Children.Add(box);
-            }
-            else
-            {
-                var gutter = new TextBlock { Text = marker, VerticalAlignment = VerticalAlignment.Top, Classes = { "markdownProse" } };
-                if (item.TaskChecked is { } isChecked)
-                {
-                    gutter.Classes.Add("markdownTaskState");
-                    gutter.Classes.Add(isChecked ? "markdownTaskChecked" : "markdownTaskUnchecked");
-                    gutter[!TextBlock.ForegroundProperty] = new DynamicResourceExtension(isChecked ? "SuccessBrush" : "DetailsBorderBrush");
-                    AutomationProperties.SetName(gutter, UiText.IsEnglish
-                        ? isChecked ? "Completed task" : "Incomplete task"
-                        : isChecked ? "å·²å®Œæˆä»»åŠ¡" : "æœªå®Œæˆä»»åŠ¡");
-                }
-                row.Children.Add(gutter);
-            }
-            var content = new StackPanel { Spacing = 5 };
-            var itemLead = _findBlocks.Count;
-            var firstItemBlock = true;
-            foreach (var block in item.Blocks)
-            {
-                var before = _findBlocks.Count;
-                var control = block.FenceLanguage is { } language
-                    ? BuildCode(language, block.Text, block.OpeningLine)
-                    : InlineText(block.Text, files);
-                if (_findBlocks.Count > before)
-                {
-                    if (hasPriorBlock) _findBlocks[before].SelectionSeparator = "\n";
-                    if (firstItemBlock && block.FenceLanguage is null)
-                    {
-                        _findBlocks[before].SelectionListMarker = copyMarker;
-                        if (!InertAttachment && item.TaskChecked is null && item.Blocks.Count == 1)
-                            _findBlocks[before].RichListOrdinals = levels.Select(entry => entry.Displayed).ToArray();
-                    }
-                    else if (!firstItemBlock && block.FenceLanguage is not null) _findBlocks[before].ListCodeLeadIndex = itemLead;
-                }
-                firstItemBlock = false;
-                hasPriorBlock = true;
-                content.Children.Add(control);
-            }
-            Grid.SetColumn(content, 1);
-            row.Children.Add(content);
-            items.Children.Add(row);
-        }
-        return items;
-    }
-
-    private FindTextBlock InlineText(string text, IReadOnlyList<InlineFileReference> files, bool isProse = true, bool inert = false,
-        bool[]? threadLiteralLines = null, int threadFirstLine = -1)
-    {
-        inert |= InertAttachment;
-        var block = new FindTextBlock { SelectionOwner = this, FindQuery = FindQuery, TextWrapping = TextWrapping.Wrap, Inlines = new InlineCollection() };
-        if (isProse) block.Classes.Add("markdownProse");
-        _findBlocks.Add(block);
-        // In an unbound or non-prose chat block a hosted thread URL must stay text;
-        // never hand it off to the system browser just because its owner is missing.
-        var readThreads = threadLiteralLines is not null ||
-            OpenChatLinksExternally && text.Contains(NativeThreadLinks.HostedPrefix, StringComparison.Ordinal);
-        var plain = new System.Text.StringBuilder();
-        var offset = 0;
-        for (var index = 0; index < text.Length;)
-        {
-            var end = index;
-            Inline? inline = null;
-            string? inlineLabel = null;
-            int? textLength = null;
-            if (!inert && readThreads &&
-                TryBuildNativeThreadInline(block, text, index, threadLiteralLines, threadFirstLine, out inline, out inlineLabel, out end))
-            {
-                // A transcript reference is never delegated to URL/file navigation.
-            }
-            else if ((inert || OpenChatLinksExternally) && ChatWebUrls.EndOfInertTag(text, index) is var tagEnd && tagEnd > index)
-            {
-                plain.Append(text, index, tagEnd - index);
-                index = tagEnd;
-                continue;
-            }
-            else if (TryReadInlineCode(text, index, out var codeText, out var codeEnd))
-            {
-                var code = BuildInlineCodePill(block, codeText);
-                if (Classes.Contains("assistantMarkdownDirection"))
-                    code.FlowDirection = FlowDirection.LeftToRight;
-                if (!inert && !InertAttachment && OpenChatLinksExternally && Turn is { } owner &&
-                    owner.Record.ReferencedFiles.Count > 0 && codeText is { Length: > 0 and <= 4096 })
-                {
-                    var literal = code;
-                    var surface = new Grid { Children = { literal } };
-                    MainWindowViewModel? workspace = null;
-                    InlineFileChip? chip = null;
-                    surface.AttachedToVisualTree += (_, _) =>
-                    {
-                        workspace = TopLevel.GetTopLevel(surface)?.DataContext as MainWindowViewModel;
-                        if (workspace is not null) workspace.PropertyChanged += OwnerChanged;
-                        Refresh();
-                    };
-                    surface.DetachedFromVisualTree += (_, _) =>
-                    {
-                        if (workspace is not null) workspace.PropertyChanged -= OwnerChanged;
-                        workspace = null;
-                        Refresh();
-                    };
-
-                    void OwnerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
-                    {
-                        if (args.PropertyName == nameof(MainWindowViewModel.ActiveThread)) Refresh();
-                    }
-
-                    void Refresh()
-                    {
-                        var file = ReferenceEquals(Turn, owner) && workspace is { } vm
-                            ? vm.MatchRawEditorCitation(owner, codeText) : null;
-                        if (file is not null && workspace?.BindLocalEditorCitation(owner, codeText, file, raw: true) is null)
-                            file = null;
-                        if (file is not null && chip?.File == file) return;
-                        if (chip is not null) surface.Children.Remove(chip);
-                        chip = file is null ? null : new InlineFileChip
-                        {
-                            EditorCitation = (this, owner, codeText), RawCodeSpelling = codeText, File = file
-                        };
-                        literal.IsVisible = chip is null;
-                        if (chip is not null) surface.Children.Add(chip);
-                    }
-
-                    block.AddRawCitation(offset + plain.Length,
-                        () => chip?.Content is Button { IsEffectivelyEnabled: true, IsEffectivelyVisible: true });
-                    code = surface;
-                }
-                inline = new InlineUIContainer(code)
-                {
-                    BaselineAlignment = BaselineAlignment.Center
-                };
-                inlineLabel = codeText;
-                end = codeEnd;
-            }
-            else if (!inert && text[index] == 'm' &&
-                     TryBuildModelMention(block, text, index, out inline, out inlineLabel, out end))
-            {
-                // Preserve the original spelling for transcript search and selection copy.
-            }
-            else if (text.AsSpan(index).StartsWith("**", StringComparison.Ordinal) &&
-                     text.IndexOf("**", index + 2, StringComparison.Ordinal) is var boldEnd && boldEnd > index + 2)
-            {
-                inline = new Run(text[(index + 2)..boldEnd]) { FontWeight = FontWeight.SemiBold };
-                end = boldEnd + 2;
-            }
-            else if (TryReadStrike(text, index, out var strike, out var strikeEnd))
-            {
-                inline = new Run(strike) { TextDecorations = TextDecorations.Strikethrough };
-                end = strikeEnd;
-            }
-            else if (InertAttachment && TryReadInlineImage(text, index, out var inertAlt, out _, out var inertImageEnd))
-            {
-                inline = new Run(inertAlt);
-                end = inertImageEnd;
-            }
-            else if (InertAttachment && TryReadInlineLink(text, index, out var inertLink))
-            {
-                inline = new Run(inertLink.Label);
-                end = inertLink.End;
-            }
-            else if (!inert && TryReadInlineImage(text, index, out var imageAlt, out var imageTarget, out var imageEnd))
-            {
-                inline = new InlineUIContainer(BuildImageCard(imageAlt, imageTarget, maxWidth: 320, maxHeight: 240));
-                inlineLabel = imageAlt;
-                end = imageEnd;
-            }
-            else if (!inert && TryReadInlineLink(text, index, out var link))
-            {
-                var label = link.Label;
-                var href = link.Destination;
-                if (OpenChatLinksExternally && Turn is { } owner && ResolveEditorCitation(href, files) is { } editorFile)
-                {
-                    inline = new InlineUIContainer(new InlineFileChip { EditorCitation = (this, owner, href), File = editorFile });
-                    inlineLabel = FileReferenceLabel(editorFile);
-                }
-                else
-                {
-                    var file = ResolveChatFileReference(href, files, out var shortened);
-                    // Shortened references get the owner-bound, inspector-only citation route, not external actions.
-                    inline = file is not null ? new InlineUIContainer(new InlineFileChip { CitationOnly = shortened, File = file })
-                        : ChatWebUrls.TryCreate(href, out var uri)
-                            ? new InlineUIContainer(ChatBrowserLink.Build(block, label, uri, OpenChatLinksExternally ? null : OpenInPreview, RoutePlainChatLinkAsync))
-                            : TryBuildLocalImageLink(block, label, href) is { } imageLink
-                                ? new InlineUIContainer(imageLink)
-                                : new Run(label);
-                    if (inline is InlineUIContainer) inlineLabel = file is null ? label : FileReferenceLabel(file);
-                }
-                end = link.End;
-            }
-
-            else if (!inert && TryReadCodexFollowUp(text, index, out var followUpLabel, out var followUpEnd))
-            {
-                var span = new Avalonia.Controls.Documents.Span();
-                var length = 0;
-                foreach (var (runText, isBold) in CodexFollowUpLabelRuns(followUpLabel))
-                {
-                    span.Inlines.Add(isBold ? new Run(runText) { FontWeight = FontWeight.SemiBold } : new Run(runText));
-                    length += runText.Length;
-                }
-                inline = span;
-                textLength = length;
-                end = followUpEnd;
-            }
-            else if (!inert && TryReadCodexFileCitation(text, index, out var citation))
-            {
-                var citedFile = ResolveCodexFileCitation(citation, files);
-                inline = citedFile is null ? new Run(citation.Label)
-                    : new InlineUIContainer(new InlineFileChip { CitationOnly = true, File = citedFile });
-                if (citedFile is not null) inlineLabel = FileReferenceLabel(citedFile);
-                end = citation.End;
-            }
-            else if (!inert && OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var urlEnd, out var bare))
-            {
-                inlineLabel = text[index..urlEnd];
-                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, bare, routePlainChatLink: RoutePlainChatLinkAsync));
-                end = urlEnd;
-            }
-            else if (!inert && OpenChatLinksExternally && isProse && TryReadPullRequestIssue(text, index, out var issueEnd, out var issue))
-            {
-                inlineLabel = text[index..issueEnd];
-                inline = new InlineUIContainer(ChatBrowserLink.Build(block, inlineLabel, issue));
-                end = issueEnd;
-            }
-            else if (TryReadWindowsProsePath(text, index, out var windowsPath, out var windowsEnd))
-            {
-                inline = new Run(windowsPath);
-                end = windowsEnd;
-            }
-            else if (!inert && !OpenChatLinksExternally && ChatWebUrls.TryReadBare(text, index, out var plainUrlEnd, out _))
-            {
-                plain.Append(text, index, plainUrlEnd - index);
-                index = plainUrlEnd;
-                continue;
-            }
-            else if (!inert && TryReadNativeMath(text, index, out var math))
-            {
-                inline = new Run(math.Tex) { FontStyle = FontStyle.Italic };
-                end = math.End;
-            }
-            else if (!inert && TryReadMathProseEscape(text, index, out var mathText, out var mathEnd))
-            {
-                plain.Append(mathText);
-                index = mathEnd;
-                continue;
-            }
-            else if (TryReadProseEmphasisEscape(text, index, out var escaped))
-            {
-                plain.Append(escaped);
-                index += 2;
-                continue;
-            }
-
-            if (inline is null)
-            {
-                plain.Append(text[index++]);
-                continue;
-            }
-
-            if (plain.Length > 0)
-            {
-                block.Inlines!.Add(new Run(plain.ToString()));
-                offset += plain.Length;
-                plain.Clear();
-            }
-            if (inlineLabel is not null) block.AddInlineLabel(offset, inlineLabel);
-            block.Inlines!.Add(inline);
-            offset += textLength ?? (inline is Run run ? run.Text?.Length ?? 0 : 1);
-            index = end;
-        }
-        if (plain.Length > 0)
-            block.Inlines!.Add(new Run(plain.ToString()));
-        return block;
-    }
-
-    private Task<bool> RoutePlainChatLinkAsync(Uri uri)
-    {
-        if (uri.Fragment.StartsWith("#issuecomment-", StringComparison.Ordinal) &&
-            this.FindAncestorOfType<RightPanelTabs>()?.TryRevealLoadedIssueComment(this, uri) == true)
-            return Task.FromResult(true);
-        return RouteConversationIssueLinks && this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
-            ? workspace.TryOpenConversationIssueAsync(uri, Turn)
-            : Task.FromResult(false);
-    }
-
-    private void OpenInPreview(Uri uri)
-    {
-        if (TopLevel.GetTopLevel(this)?.DataContext is not MainWindowViewModel workspace) return;
-        workspace.PreviewAddress = uri.AbsoluteUri;
-        workspace.RefreshPreviewCommand.Execute(null);
-        workspace.SelectInspectorTabCommand.Execute("Preview");
-    }
-
-    private string? ResolveWorkspaceDirectory() =>
-        this.FindAncestorOfType<MessagesTimeline>()?.DataContext is MainWindowViewModel workspace
-            ? workspace.ComposerDirectory(workspace.ActiveThread) : null;
-
-    private void DisposeOwnedBitmaps()
-    {
-        foreach (var bitmap in _ownedBitmaps) bitmap.Dispose();
-        _ownedBitmaps.Clear();
-    }
-
-    private const int CachedLocalImageLimit = 32;
-    private static readonly Dictionary<(string Path, long WriteTicks, long Length), LinkedListNode<((string Path, long WriteTicks, long Length) Key, Bitmap Image)>> LocalImageCache = [];
-    private static readonly LinkedList<((string Path, long WriteTicks, long Length) Key, Bitmap Image)> LocalImageLru = new();
-
-    private static Bitmap? TryGetCachedLocalImage(string path, out (string Path, long WriteTicks, long Length) cacheKey)
-    {
-        try
-        {
-            var info = new FileInfo(path);
-            if (!info.Exists)
-            {
-                cacheKey = default;
-                return null;
-            }
-            cacheKey = (path, info.LastWriteTimeUtc.Ticks, info.Length);
-            if (LocalImageCache.TryGetValue(cacheKey, out var node))
-            {
-                LocalImageLru.Remove(node);
-                LocalImageLru.AddFirst(node);
-                return node.Value.Image;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            cacheKey = default;
-        }
-        return null;
-    }
-
-    private static void CacheLocalImage((string Path, long WriteTicks, long Length) cacheKey, Bitmap image)
-    {
-        if (string.IsNullOrEmpty(cacheKey.Path)) return;
-        if (LocalImageCache.TryGetValue(cacheKey, out var existing))
-        {
-            LocalImageLru.Remove(existing);
-            LocalImageCache.Remove(cacheKey);
-        }
-        var node = LocalImageLru.AddFirst((cacheKey, image));
-        LocalImageCache[cacheKey] = node;
-        while (LocalImageLru.Count > CachedLocalImageLimit)
-        {
-            var oldest = LocalImageLru.Last!;
-            LocalImageLru.RemoveLast();
-            LocalImageCache.Remove(oldest.Value.Key);
-        }
-    }
-
-    private Control BuildImageCard(string alt, string target, double maxWidth = 420, double maxHeight = 350)
-    {
-        var workspaceDir = ResolveWorkspaceDirectory();
-        var generated = Turn?.ResolveGeneratedImageRenderTarget(target);
-        Bitmap? preview = generated?.Preview;
-        string? resolvedPath = generated?.ValidatedLocalPath;
-        if (generated is null && Turn?.IsDirectManagedImagePath(target, workspaceDir) != true)
-        {
-            var candidatePath = LocalMarkdownImage.ResolveLocalPath(target, workspaceDir);
-            var cacheKey = default((string Path, long WriteTicks, long Length));
-            if (candidatePath is not null && TryGetCachedLocalImage(candidatePath, out cacheKey) is { } cached)
-            {
-                resolvedPath = candidatePath;
-                preview = cached;
-            }
-            else if (LocalMarkdownImage.TryOpenRaster(target, workspaceDir, out var stream, out resolvedPath))
-            {
-                try
-                {
-                    using (stream) preview = ComposerAttachment.DecodePreview(stream, 550);
-                    if (preview is not null)
-                    {
-                        if (!string.IsNullOrEmpty(resolvedPath) && cacheKey.Path != resolvedPath)
-                            TryGetCachedLocalImage(resolvedPath, out cacheKey);
-                        if (!string.IsNullOrEmpty(cacheKey.Path))
-                            CacheLocalImage(cacheKey, preview);
-                        else
-                            _ownedBitmaps.Add(preview);
-                    }
-                }
-                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
-                {
-                    preview = null;
-                }
-            }
-        }
-
-        var fallbackName = string.IsNullOrWhiteSpace(alt)
-            ? (resolvedPath is not null ? Path.GetFileName(resolvedPath) : UiText.T("å›¾ç‰‡"))
-            : alt;
-
-        if (preview is null)
-        {
-            var unavailable = new TextBlock
-            {
-                Text = $"{fallbackName}ï¼ˆ{UiText.T("å›¾ç‰‡ä¸å¯ç”¨")}ï¼‰",
-                FontSize = 12,
-                Margin = new Thickness(8, 5),
-                TextWrapping = TextWrapping.Wrap
-            };
-            unavailable.Classes.Add("muted");
-            var placeholder = new Border
-            {
-                HorizontalAlignment = HorizontalAlignment.Left,
-                CornerRadius = new CornerRadius(7),
-                BorderThickness = new Thickness(1),
-                Child = unavailable
-            };
-            placeholder[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
-            placeholder[!Border.BorderBrushProperty] = new DynamicResourceExtension("BorderHairlineBrush");
-            return placeholder;
-        }
-
-        var image = new Image
-        {
-            Source = preview,
-            Stretch = Stretch.Uniform,
-            MaxWidth = maxWidth,
-            MaxHeight = maxHeight
-        };
-        var frame = new Border
-        {
-            CornerRadius = new CornerRadius(7),
-            ClipToBounds = true,
-            Child = image
-        };
-        var button = new Button
-        {
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(3),
-            Margin = new Thickness(0, 2, 0, 3),
-            Content = frame
-        };
-        button.Classes.Add("soft");
-        button.Classes.Add("assistantImage");
-        ToolTip.SetTip(button, fallbackName);
-        AutomationProperties.SetName(button, fallbackName);
-        FileStream? OpenRaster() => generated is not null
-            ? (generated.TryOpenPreview(out var generatedRaster) ? generatedRaster : null)
-            : OpenUnmanaged();
-        FileStream? OpenUnmanaged()
-        {
-            var currentWorkspace = ResolveWorkspaceDirectory();
-            return Turn?.IsDirectManagedImagePath(target, currentWorkspace) != true &&
-                LocalMarkdownImage.TryOpenRaster(target, currentWorkspace, out var raster, out _) ? raster : null;
-        }
-        string? ResolveFullPath() => generated is not null
-            ? generated.ValidatedLocalPath
-            : Turn?.IsDirectManagedImagePath(target, ResolveWorkspaceDirectory()) != true
-                ? LocalMarkdownImage.ResolveLocalPath(target, ResolveWorkspaceDirectory()) : null;
-        ChatImageInteraction.Attach(button, OpenRaster, ResolveFullPath, () => fallbackName);
-        button.Click += async (_, args) =>
-        {
-            args.Handled = true;
-            await ChatImageInteraction.PreviewImageAsync(button, OpenRaster, ResolveFullPath, fallbackName);
-        };
-        return button;
-    }
-
-    private Control? TryBuildLocalImageLink(FindTextBlock paragraph, string label, string href)
-    {
-        var workspaceDir = ResolveWorkspaceDirectory();
-        if (Turn?.IsDirectManagedImagePath(href, workspaceDir) == true ||
-            !LocalMarkdownImage.TryOpenRaster(href, workspaceDir, out var probe, out _))
-            return null;
-        probe.Dispose();
-
-        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center };
-        text[!TextBlock.ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
-        var icon = new SymbolIcon
-        {
-            IconKey = "ImageFileIcon", Classes = { "icon" },
-            Width = 11, Height = 11, VerticalAlignment = VerticalAlignment.Center
-        };
-        icon[!SymbolIcon.StrokeProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
-        var link = new InlineLinkButton(text)
-        {
-            Classes = { "inlineWebLink" },
-            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { icon, text } },
-            Padding = new Thickness(0),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        link[!ForegroundProperty] = new DynamicResourceExtension("InlineFileLinkBrush");
-        ToolTip.SetTip(link, href);
-        AutomationProperties.SetName(link, label);
-        link.Click += async (_, args) =>
-        {
-            args.Handled = true;
-            await ChatImageInteraction.PreviewImageAsync(link,
-                () => LocalMarkdownImage.TryOpenRaster(href, ResolveWorkspaceDirectory(), out var raster, out string? _) ? raster : null,
-                () => LocalMarkdownImage.ResolveLocalPath(href, ResolveWorkspaceDirectory()),
-                label);
-        };
-        return link;
-    }
-
-    private static Control BuildInlineCodePill(FindTextBlock paragraph, string codeText)
-    {
-        var label = new InlineCodeSelection(paragraph)
-        {
-            Text = codeText,
-            Classes = { "markdownInlineCodeText" },
-            Focusable = true,
-            IsTabStop = false,
-            FontSize = Math.Max(10.5, paragraph.FontSize * 0.88),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        label[!TextBlock.FontFamilyProperty] = new DynamicResourceExtension("CodeFont");
-        var pill = new Border
-        {
-            Child = label,
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(5, 1),
-            Margin = new Thickness(2, 0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        pill[!Border.BackgroundProperty] = new DynamicResourceExtension("SubtleSurfaceBrush");
-        return pill;
-    }
-}
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíÛúé:-jZ.¶›­–)Ş³WW6–ærfÆöæ–°§W6–ærfÆöæ–äWFöÖF–öã°§W6–ærfÆöæ–ä6öçG&öÇ3°§W6–ærfÆöæ–ä6öçG&öÇ2å&–Ö—F—fW3°§W6–ærfÆöæ–ä6öçG&öÇ2äFö7VÖVçG3°§W6–ærfÆöæ–ä–çWC°§W6–ærfÆöæ–ä–çWBåÆFf÷&Ó°§W6–ærfÆöæ–äÆ–÷WC°§W6–ærfÆöæ–äÖ&·Wå†ÖÂäÖ&·WW‡FVç6–öç3°§W6–ærfÆöæ–äÖVF–°§W6–ærfÆöæ–äÖVF–ä–Öv–æs°§W6–ærfÆöæ–åf—7VÅG&VS°§W6–ærÆ–&W$6öFRä6öçG&7G3°§W6–ærÆ–&W$6öFRä6÷&Rä÷&6†W7G&F–öã°§W6–ærÆ–&W$6öFRåf–WtÖöFVÇ3°§W6–ærÆ–&W$6öFRåf–Ww3°§W6–ær7FF–2Æ–&W$6öFRä6÷&Rä÷&6†W7G&F–öâåG&ç67&—DÖ&¶F÷vã° ¦æÖW76RÆ–&W$6öFRä6öçG&öÇ3° §V&Æ–26VÆVB'F–Â6Æ72Ö&¶F÷vä&öG’¢6öçFVçD6öçG&öÀ§°¢V&Æ–27FF–2&VFöæÇ’GF6†VE&÷W'G“ÆF÷V&ÆSâ6öFT&Æö6´föçE6—¦U&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW$GF6†VCÄÖ&¶F÷vä&öG’Â6öçG&öÂÂF÷V&ÆSâ€¢$6öFT&Æö6´föçE6—¦R"Â"Â–æ†W&—G3¢G'VRÀ¢fÆ–FFS¢fÇVRÓâF÷V&ÆRä—4f–æ—FR‡fÇVR’bbfÇVR—2ãÒ‚æBÃÒ‚“° ¢V&Æ–27FF–2&VFöæÇ’GF6†VE&÷W'G“Æ&ööÃâ6öFUv÷&D'&Vµ&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW$GF6†VCÄÖ&¶F÷vä&öG’Â6öçG&öÂÂ&ööÃâ‚$6öFUv÷&D'&V²"Â–æ†W&—G3¢G'VR“° ¢V&Æ–27FF–2&VFöæÇ’7G–ÆVE&÷W'G“Ä6†EGW&åf–WtÖöFVÃóâGW&å&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW#ÄÖ&¶F÷vä&öG’Â6†EGW&åf–WtÖöFVÃóâ†æÖVöb…GW&â’“° ¢V&Æ–27FF–2&VFöæÇ’7G–ÆVE&÷W'G“Ç7G&–æsâ6÷W&6UFW‡E&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW#ÄÖ&¶F÷vä&öG’Â7G&–æsâ†æÖVöb…6÷W&6UFW‡B’Â""“° ¢V&Æ–27FF–2&VFöæÇ’7G–ÆVE&÷W'G“Ç7G&–æsóâf–æEVW'•&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW#ÄÖ&¶F÷vä&öG’Â7G&–æsóâ†æÖVöb„f–æEVW'’’“° ¢V&Æ–27FF–2&VFöæÇ’7G–ÆVE&÷W'G“Æ&ööÃâ÷Vä6†DÆ–æ·4W‡FW&æÆÇ•&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW#ÄÖ&¶F÷vä&öG’Â&ööÃâ†æÖVöb„÷Vä6†DÆ–æ·4W‡FW&æÆÇ’’“° ¢V&Æ–27FF–2&VFöæÇ’7G–ÆVE&÷W'G“Æ&ööÃâ&÷WFT6öçfW'6F–öä—77VTÆ–æ·5&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW#ÄÖ&¶F÷vä&öG’Â&ööÃâ†æÖVöb…&÷WFT6öçfW'6F–öä—77VTÆ–æ·2’“° ¢V&Æ–27FF–2&VFöæÇ’7G–ÆVE&÷W'G“Æ&ööÃâöffW$6öFW„'F–f7EFV×ÆFW5&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW#ÄÖ&¶F÷vä&öG’Â&ööÃâ†æÖVöb„öffW$6öFW„'F–f7EFV×ÆFW2’“° ¢V&Æ–2&ööÂöffW$6öFW„'F–f7EFV×ÆFW0¢°¢vWBÓâvWEfÇVR„öffW$6öFW„'F–f7EFV×ÆFW5&÷W'G’“°¢6WBÓâ6WEfÇVR„öffW$6öFW„'F–f7EFV×ÆFW5&÷W'G’ÂfÇVR“°¢Ğ ¢V&Æ–27FF–2&VFöæÇ’7G–ÆVE&÷W'G“Æ&ööÃâ&Wf–WtÖ&¶F÷väfVæ6W5&÷W'G’Ğ¢fÆöæ–&÷W'G’å&Vv—7FW#ÄÖ&¶F÷vä&öG’Â&ööÃâ†æÖVöb…&Wf–WtÖ&¶F÷väfVæ6W2’“° ¢V&Æ–2&ööÂ&Wf–WtÖ&¶F÷väfVæ6W0¢°¢vWBÓâvWEfÇVR…&Wf–WtÖ&¶F÷väfVæ6W5&÷W'G’“°¢6WBÓâ6WEfÇVR…&Wf–WtÖ&¶F÷väfVæ6W5&÷W'G’ÂfÇVR“°¢Ğ ¢V&Æ–2&ööÂ&÷WFT6öçfW'6F–öä—77VTÆ–æ·0¢°¢vWBÓâvWEfÇVR…&÷WFT6öçfW'6F–öä—77VTÆ–æ·5&÷W'G’“°¢6WBÓâ6WEfÇVR…&÷WFT6öçfW'6F–öä—77VTÆ–æ·5&÷W'G’ÂfÇVR“°¢Ğ ¢V&Æ–2&ööÂ÷Vä6†DÆ–æ·4W‡FW&æÆÇ¢°¢vWBÓâvWEfÇVR„÷Vä6†DÆ–æ·4W‡FW&æÆÇ•&÷W'G’“°¢6WBÓâ6WEfÇVR„÷Vä6†DÆ–æ·4W‡FW&æÆÇ•&÷W'G’ÂfÇVR“°¢Ğ ¢&—fFR&VFöæÇ’Æ—7CÄf–æEFW‡D&Æö6³âöf–æD&Æö6·2ÒµÓ°¢&—fFR&VFöæÇ’Æ—7CÂ†–çBæW‡DÆ–æRÂ–çBf–æD6÷VçB“â÷&VæFW&VD&Æö6·2ÒµÓ°¢&—fFR&VFöæÇ’Æ—7CÄ&—FÖâö÷væVD&—FÖ2ÒµÓ°¢&—fFR&VFöæÇ’F–7F–öæ'“Â†–çBÆ–æRÂ7G&–ærÆæwVvR’Â&ööÃâöfVæ6Uw&÷fW'&–FW2ÒµÓ°¢&—fFR†–çBf—'7BÂ–çBÆ7B“ò÷6VÆV7FVD&Æö6·3°¢&—fFR7F6µæVÃò÷&VæFW&VD&öG“°¢&—fFR7G&–ær÷&VæFW&VE6÷W&6RÒ"#°¢&—fFR–çB÷&VæFW&VDg&öçFÖGFW$VæC°¢&—fFR–çB÷&VæFW&VDÆ–æT6÷VçC°¢&—fFR•&VDöæÇ”Æ—7CÄ–æÆ–æTf–ÆU&VfW&Væ6Sãò÷&VæFW&VDf–ÆW3°¢&—fFR&ööÂ÷&VæFW&VD÷VäW‡FW&æÆÇ“°¢&—fFR&ööÂ÷&VæFW&VE&Wf–WtÖ&¶F÷väfVæ6W3°¢&—fFR&ööÂ÷&VæFW&VE7G&VÖ–æu&WÇ“°¢&—fFR&ööÂ÷&VæFW&VD'F–f7EFV×ÆFW3°¢&—fFR–çBöf—'7D'F–f7D7F–öä&Æö6²ÒÓ°¢&—fFR6†EGW&åf–WtÖöFVÃò÷&VæFW&VEGW&ã°¢&—fFR”VçVÖW&&ÆSÅ&÷f–FW$–ç7Fæ6T–æfóãò÷&VæFW&VDÖöFVÅ&÷f–FW'3°¢&—fFR&ööÂ÷&VæFW$F—'G“°¢&—fFR&ööÂö6å&WW6U&Vf—‚ÒG'VS° ¢–çFW&æÂ&ööÂ†4&Æö6µ6VÆV7F–öâÓâ÷6VÆV7FVD&Æö6·2—2æ÷BçVÆÃ° ¢–çFW&æÂ&ööÂ6ä6÷”&Æö6µ6VÆV7F–öà¢°¢vW@¢°¢–b…÷6VÆV7FVD&Æö6·2—2æ÷B²Ò&ævR’&WGW&âfÇ6S°¢f÷"‡f"–æFW‚Ò&ævRäf—'7C²–æFW‚ÃÒ&ævRäÆ7C²–æFW‚²²¢–b…öf–æD&Æö6·5¶–æFW…Òä6ä6÷’’&WGW&âG'VS°¢&WGW&âfÇ6S°¢Ğ¢Ğ ¢–çFW&æÂ&ööÂW‡FVæE6VÆV7F–öâ„f–æEFW‡D&Æö6²æ6†÷"Â–çB7F'BÂö–çB÷6—F–öâ¢°¢–b…öf–æD&Æö6·2ä6÷VçBÂ"ÇÂæ6†÷"åG&ç6ÆFUö–çB†FVfVÇBÂF†—2’—2æ÷B²Ò÷&–v–â’&WGW&âfÇ6S°¢–b‚†4&Æö6µ6VÆV7F–öâbbæWr&V7B†÷&–v–âÂæ6†÷"ä&÷VæG2å6—¦R’ä6öçF–ç2‡÷6—F–öâ’’&WGW&âfÇ6S° ¢f"æV&W7BÒf–æDæV&W7D&Æö6²‡÷6—F–öâ“°¢–b†æV&W7B—2çVÆÂÇÂ‚†4&Æö6µ6VÆV7F–öâbb&VfW&Væ6TWVÇ2†æV&W7BÂæ6†÷"’’’&WGW&âfÇ6S°¢f"VæBÒF†—2åG&ç6ÆFUö–çB‡÷6—F–öâÂæV&W7B“°¢–b†VæB—2çVÆÂ’&WGW&âfÇ6S°¢&WGW&â6VÆV7D&Æö6·2…öf–æD&Æö6·2ä–æFW„öb†æ6†÷"’Â7F'BÂöf–æD&Æö6·2ä–æFW„öb†æV&W7B’ÂæV&W7Bäöfg6WDB†VæBåfÇVR’“°¢Ğ ¢&÷FV7FVB÷fW'&–FRfö–Böåö–çFW%&W76VB…ö–çFW%&W76VDWfVçD&w2R¢°¢&6Räöåö–çFW%&W76VB†R“°¢òòFW‡B&Æö6·2Ç&VG’†æFÆRF†V—"÷vâ&W76W2â7F'BG&rg&öÒF†RæV&W7B&Æö6²–âF†Rv2à¢–b‚Rä†æFÆVBbbRåö–çFW"åG—RÓÒö–çFW%G—RäÖ÷W6Rb`¢–æÆ–æTf–ÆT6†—ä—4VF—F÷$6—FF–öåö–çFW%6÷W&6R†Rå6÷W&6R’b`¢–æÆ–æT6öFU6VÆV7F–öâä÷vç4–çWB†Rå6÷W&6R’b`¢RävWD7W'&VçEö–çB‡F†—2’å&÷W'F–W2åö–çFW%WFFT¶–æBÓÒö–çFW%WFFT¶–æBäÆVgD'WGFöå&W76VB¢f–æDæV&W7D&Æö6²†RävWE÷6—F–öâ‡F†—2’“òä&Vv–å6VÆV7F–öäg&öÔv†R“°¢Ğ ¢&—fFRf–æEFW‡D&Æö6³òf–æDæV&W7D&Æö6²…ö–çB÷6—F–öâ¢°¢f–æEFW‡D&Æö6³òæV&W7BÒçVÆÃ°¢f"F—7Fæ6RÒF÷V&ÆRå÷6—F—fT–æf–æ—G“°¢f÷&V6‚‡f"&Æö6²–âöf–æD&Æö6·2¢°¢–b†&Æö6²åG&ç6ÆFUö–çB†FVfVÇBÂF†—2’—2æ÷B²ÒF÷ÆVgB’6öçF–çVS°¢f"&÷VæG2ÒæWr&V7B‡F÷ÆVgBÂ&Æö6²ä&÷VæG2å6—¦R“°¢f"G‚ÒÖF‚äÖ‚ƒÂÖF‚äÖ‚†&÷VæG2å‚Ò÷6—F–öâå‚Â÷6—F–öâå‚Ò&÷VæG2å&–v‡B’“°¢f"G’ÒÖF‚äÖ‚ƒÂÖF‚äÖ‚†&÷VæG2å’Ò÷6—F–öâå’Â÷6—F–öâå’Ò&÷VæG2ä&÷GFöÒ’“°¢f"7V&VDF—7Fæ6RÒG‚¢G‚²G’¢G“°¢–b‡7V&VDF—7Fæ6RãÒF—7Fæ6R’6öçF–çVS°¢æV&W7BÒ&Æö6³°¢F—7Fæ6RÒ7V&VDF—7Fæ6S°¢–b†F—7Fæ6RÓÒ’'&V³°¢Ğ ¢&WGW&âæV&W7C°¢Ğ ¢–çFW&æÂfö–B6VÆV7DÆÄ&Æö6·2‚¢°¢Vç7W&U&VæFW&VB‚“°¢–b…öf–æD&Æö6·2ä6÷VçBâ¢6VÆV7D&Æö6·2ƒÂÂöf–æD&Æö6·2ä6÷VçBÒÂöf–æD&Æö6·5µãÒåFW‡DÆVæwF‚“°¢Ğ ¢&—fFR&ööÂ6VÆV7D&Æö6·2†–çBæ6†÷"Â–çB7F'BÂ–çBW‡FVçBÂ–çBVæB¢°¢–b…G&ç67&—E6VÆV7F–öå&ævRäæ÷&ÖÆ—¦R…öf–æD&Æö6·2ä6÷VçBÂæ6†÷"Â7F'BÂW‡FVçBÂVæB’—2æ÷B²Ò&ævRÇÀ¢&ævRå7F'Bâöf–æD&Æö6·5·&ævRäf—'7EÒåFW‡DÆVæwF‚ÇÂ&ævRäVæBâöf–æD&Æö6·5·&ævRäÆ7EÒåFW‡DÆVæwF‚¢&WGW&âfÇ6S°¢†æ6†÷"Â7F'BÂW‡FVçBÂVæB’Ò&ævS°¢f"&Wf–÷W2Ò÷6VÆV7FVD&Æö6·2óò†æ6†÷"ÂW‡FVçB“°¢÷6VÆV7FVD&Æö6·2Ò†æ6†÷"ÂW‡FVçB“° ¢òòf÷&ÖGFW'2æBVÖ&VFFVB6öçG&öÇ2¶VWF†V—"÷vâÆ–÷WG2â–çB6–ævÆR&ævR7&÷72F†VÒ–â&VF–ær÷&FW"à¢f÷"‡f"–æFW‚ÒÖF‚äÖ–â‡&Wf–÷W2äf—'7BÂæ6†÷"“²–æFW‚ÃÒÖF‚äÖ‚‡&Wf–÷W2äÆ7BÂW‡FVçB“²–æFW‚²²¢°¢f"&Æö6²Òöf–æD&Æö6·5¶–æFW…Ó°¢–b†–æFW‚Âæ6†÷"ÇÂ–æFW‚âW‡FVçB¢&Æö6²ä6ÆV%6VÆV7F–öâ‚“°¢VÇ6P¢°¢&Æö6²å6WD7W'&VçEfÇVR…6VÆV7F&ÆUFW‡D&Æö6²å6VÆV7F–öå7F'E&÷W'G’Â–æFW‚ÓÒæ6†÷"ò7F'B¢“°¢&Æö6²å6WD7W'&VçEfÇVR…6VÆV7F&ÆUFW‡D&Æö6²å6VÆV7F–öäVæE&÷W'G’Â–æFW‚ÓÒW‡FVçBòVæB¢&Æö6²åFW‡DÆVæwF‚“°¢Ğ¢Ğ¢&WGW&âG'VS°¢Ğ ¢–çFW&æÂfö–B6ÆV$&Æö6µ6VÆV7F–öâ‚¢°¢–b…÷6VÆV7FVD&Æö6·2—2æ÷B²Ò&ævR’&WGW&ã°¢÷6VÆV7FVD&Æö6·2ÒçVÆÃ°¢f÷"‡f"–æFW‚Ò&ævRäf—'7C²–æFW‚ÃÒ&ævRäÆ7C²–æFW‚²²¢öf–æD&Æö6·5¶–æFW…Òä6ÆV%6VÆV7F–öâ‚“°¢Ğ ¢–çFW&æÂfö–B6ÆV%Væfö7W6VE6VÆV7F–öâ‚¢°¢–b‚—4¶W–&ö&Dfö7W5v—F†–âbböf–æD&Æö6·2äç’†&Æö6²Óâ&Æö6²ä6öçFW‡DÖVçSòä—4÷VâÓÒG'VR’¢6ÆV$&Æö6µ6VÆV7F–öâ‚“°¢Ğ ¢–çFW&æÂ7G&–æsò6÷”&Æö6µ6VÆV7F–öâ‚¢°¢–b…÷6VÆV7FVD&Æö6·2—2æ÷B²Ò&ævR’&WGW&âçVÆÃ°¢f"6÷–VBÒæWr7—7FVÒåFW‡Bå7G&–æt'V–ÆFW"‚“°¢f÷"‡f"–æFW‚Ò&ævRäf—'7C²–æFW‚ÃÒ&ævRäÆ7C²–æFW‚²²¢°¢f"&Æö6²Òöf–æD&Æö6·5¶–æFW…Ó°¢f"FW‡BÒ&Æö6²ä6÷•FW‡B‚“°¢–b†–æFW‚Â&ævRäÆ7Bbböf–æD&Æö6·5¶–æFW‚²Ò—2²ÒV÷FVD6öFRb`¢&VfW&Væ6TWVÇ2‡V÷FVD6öFRåV÷FVDfVæ6TÆVBÂ&Æö6²’bbFW‡BäÆVæwF‚âb`¢&Æö6²å6VÆV7F–öå7F'BÓÒbb&Æö6²å6VÆV7F–öäVæBÓÒ&Æö6²åFW‡DÆVæwF‚b`¢V÷FVD6öFRåFW‡DÆVæwF‚âbbV÷FVD6öFRå6VÆV7F–öå7F'BÓÒbbV÷FVD6öFRå6VÆV7F–öäVæBÓÒV÷FVD6öFRåFW‡DÆVæwF‚¢°¢–b†6÷–VBäÆVæwF‚â’6÷–VBäVæB†&Æö6²å6VÆV7F–öå6W&F÷"“°¢6÷–VBäVæB‚#â"’äVæB‡FW‡B’äVæB‚%Æãâ"“°¢f"6öFRÒV÷FVD6öFRä6÷•FW‡B‚’ä57â‚“°¢f÷&V6‚‡f"Æ–æR–â6öFRå7Æ—B‚uÆâr’¢°¢6÷–VBäVæB‚%Æãâ"“°¢f"Æ—FW&ÂÒ6öFU¶Æ–æUÓ°¢–b‚Æ—FW&Âä—4V×G’’6÷–VBäVæB‚rr’äVæB†Æ—FW&Â“°¢Ğ¢–æFW‚²³°¢6öçF–çVS°¢Ğ¢–b†6÷–VBäÆVæwF‚âbb‡FW‡BäÆVæwF‚âÇÂ–æFW‚Â&ævRäÆ7B’’6÷–VBäVæB†&Æö6²å6VÆV7F–öå6W&F÷"“°¢òòöæÇ’6ö×ÆWFRfVæ6R6VÆV7FVBFövWF†W"v—F‚—G2÷vâÆ—7BÖ&¶W ¢òò—26öçF–çVF–öââ6öFRÖöæÇ’G&r×W7B7F–ÆÂ––VÆBÆ—FW&ÂFW‡Bà¢f"ÆVBÒ&Æö6²äÆ—7D6öFTÆVD–æFWƒ°¢–b†ÆVBãÒ&ævRäf—'7BbbÆVBÂ–æFW‚bb&Æö6²å6VÆV7F–öäVæBÓÒ&Æö6²åFW‡DÆVæwF‚b`¢öf–æD&Æö6·5¶ÆVEÒ—2²6VÆV7F–öå7F'C¢Â6VÆV7F–öäVæC¢âÂ6VÆV7F–öäÆ—7DÖ&¶W#¢²ÒÖ&¶W"Ò¢°¢òòÆ–vâgFW"F†R'VÆÆWBÂæ÷BF6²6†V6¶&÷‚âæWfW"B&Ææ²Æ–æW2à¢f"–æFVçBÒÖ&¶W"ä–æFW„öb‚rr’²°¢f÷&V6‚‡f"Æ–æR–âFW‡Bä57â‚’å7Æ—B‚uÆâr’¢°¢–b†Æ–æRå7F'BåfÇVRÒ’6÷–VBäVæB‚uÆâr“°¢f"Æ—FW&ÂÒFW‡Bä57â‚•¶Æ–æUÓ°¢–b‚Æ—FW&Âä—4V×G’’6÷–VBäVæB‚rrÂ–æFVçB’äVæB†Æ—FW&Â“°¢Ğ¢Ğ¢VÇ6R6÷–VBäVæB‡FW‡B“°¢Ğ¢&WGW&â6÷–VBåFõ7G&–ær‚“°¢Ğ ¢V&Æ–27G&–æsòf–æEVW'¢°¢vWBÓâvWEfÇVR„f–æEVW'•&÷W'G’“°¢6WBÓâ6WEfÇVR„f–æEVW'•&÷W'G’ÂfÇVR“°¢Ğ ¢òòF†R7FæFÆöæR÷væVBGF6†ÖVçB&Wf–WrFöW2æ÷B7F—fFR–æÆ–æRÆ–æ·2À¢òòf–ÆR6†—2Â6öÖÖæG2÷"–ÖvW2ÂWfVâv†Vâ÷&F–æ'’6†Bv÷VÆBà¢–çFW&æÂ&ööÂ–æW'DGF6†ÖVçB²vWC²–æ—C²Ğ¢–çFW&æÂ&ööÂ¦ö–äv—DÆ%&÷6R²vWC²–æ—C²Ğ ¢òòÆö6Âf–ÆW2&Wf–Ww2÷B–â–æFWVæFVçFÇ’öb76—7FçBG&ç67&—BÆ–÷WBà¢–çFW&æÂ&ööÂÆö6Äf–ÆW4Æ—7DF—&V7F–öâ²vWC²–æ—C²Ğ ¢òòöæÇ’F†RÆö6Âf–ÆW2VF—F÷"&÷f–FW2â÷væW"Ö&÷VæB×WFF–öâf÷"6ö×ÆWFRG&gBà¢–çFW&æÂgVæ3Æ–çBÂ&ööÂÂ&ööÃãòVF—DÆö6ÅF6²²vWC²–æ—C²Ğ¢–çFW&æÂgVæ3Ç7G&–ærÂ–ÖvSóãòÆö6Ä–ÖvU6Æ÷B²vWC²–æ—C²Ğ¢–çFW&æÂ&ööÂ&VDöæÇ”Æö6ÅF6·2²vWC²–æ—C²Ğ ¢–çFW&æÂ–çB6÷VçDf–æDö67W'&Væ6W2‚¢°¢Vç7W&U&VæFW&VB‚“°¢&WGW&âöf–æD&Æö6·2å7VÒ†&Æö6²Óâ&Æö6²äf–æE7ç2‚’äÆVæwF‚“°¢Ğ ¢–çFW&æÂ„f–æEFW‡D&Æö6²FW‡BÂ&V7B&÷VæG2“òf–æDö67W'&Væ6R†–çBö67W'&Væ6R¢°¢Vç7W&U&VæFW&VB‚“°¢f÷&V6‚‡f"&Æö6²–âöf–æD&Æö6·2¢°¢f"7ç2Ò&Æö6²äf–æE7ç2‚“°¢–b†ö67W'&Væ6RÂ7ç2äÆVæwF‚’&WGW&â†&Æö6²Â&Æö6²ä&÷VæG4f÷$öfg6WB‡7ç5¶ö67W'&Væ6UÒäöfg6WB’“°¢ö67W'&Væ6RÓÒ7ç2äÆVæwFƒ°¢Ğ¢&WGW&âçVÆÃ°¢Ğ ¢–çFW&æÂ•&VDöæÇ”Æ—7CÄf–æEFW‡D&Æö6³âf–æE&÷w0¢°¢vWB²Vç7W&U&VæFW&VB‚“²&WGW&âöf–æD&Æö6·3²Ğ¢Ğ ¢V&Æ–27G&–ær6÷W&6UFW‡@¢°¢vWBÓâvWEfÇVR…6÷W&6UFW‡E&÷W'G’“°¢6WBÓâ6WEfÇVR…6÷W&6UFW‡E&÷W'G’ÂfÇVR“°¢Ğ ¢V&Æ–26†EGW&åf–WtÖöFVÃòGW&à¢°¢vWBÓâvWEfÇVR…GW&å&÷W'G’“°¢6WBÓâ6WEfÇVR…GW&å&÷W'G’ÂfÇVR“°¢Ğ ¢&÷FV7FVB÷fW'&–FRfö–Böå&÷W'G”6†ævVB„fÆöæ–&÷W'G”6†ævVDWfVçD&w26†ævR¢°¢&6Räöå&÷W'G”6†ævVB†6†ævR“°¢–b†6†ævRå&÷W'G’ÓÒVÆÅ&WVW7DFW67&—F–öå&÷W'G’¢°¢ö6å&WW6U&Vf—‚ÒfÇ6S°¢f"&öG’ÒVÆÅ&WVW7DFW67&—F–öâ—2æ÷B²ÒFWF–Âò""¢7G&–ærä—4çVÆÄ÷%v†—FU76R†FWF–Âä&öG’’òV•FW‡BåB‚.i¨.izhøş‹û8""’¢FWF–Âä&öG“°¢–b‚7G&–æräWVÇ2…6÷W&6UFW‡BÂ&öG’Â7G&–æt6ö×&—6öâä÷&F–æÂ’¢6WD7W'&VçEfÇVR…6÷W&6UFW‡E&÷W'G’Â&öG’“°¢VÇ6P¢°¢÷&VæFW$F—'G’ÒG'VS°¢–b„—5f—6–&ÆR’Vç7W&U&VæFW&VB‚“°¢Ğ¢&WGW&ã°¢Ğ¢–b†6†ævRå&÷W'G’ÓÒÖöFVÅ&÷f–FW'5&÷W'G’bb6÷W&6UFW‡Còä6öçF–ç2‚&ÖöFVÃ¢"Â7G&–æt6ö×&—6öâä÷&F–æÂ’ÓÒG'VR¢°¢òò6FÆöwVR6â'&—fRgFW"F†RFW‡B÷"6†ævRv—F‚F†R7F—fR&ö¦V7Bà¢ö6å&WW6U&Vf—‚ÒfÇ6S°¢÷&VæFW$F—'G’ÒG'VS°¢–b„—5f—6–&ÆR’Vç7W&U&VæFW&VB‚“°¢Ğ¢VÇ6R–b†6†ævRå&÷W'G’ÓÒGW&å&÷W'G’ÇÂ6†ævRå&÷W'G’ÓÒ6÷W&6UFW‡E&÷W'G’ÇÀ¢6†ævRå&÷W'G’ÓÒ÷Vä6†DÆ–æ·4W‡FW&æÆÇ•&÷W'G’ÇÂ6†ævRå&÷W'G’ÓÒ&Wf–WtÖ&¶F÷väfVæ6W5&÷W'G’ÇÀ¢6†ævRå&÷W'G’ÓÒ—57G&VÖ–æu&WÇ•&÷W'G’ÇÂ6†ævRå&÷W'G’ÓÒöffW$6öFW„'F–f7EFV×ÆFW5&÷W'G’¢°¢–b†6†ævRå&÷W'G’ÓÒGW&å&÷W'G’ÇÂ7G&–ærä—4çVÆÄ÷$V×G’…6÷W&6UFW‡B’’öfVæ6Uw&÷fW'&–FW2ä6ÆV"‚“°¢–b†6†ævRå&÷W'G’Ò6÷W&6UFW‡E&÷W'G’’ö6å&WW6U&Vf—‚ÒfÇ6S°¢÷&VæFW$F—'G’ÒG'VS°¢–b‚—5f—6–&ÆR’&WGW&ã°¢òòGW&–ær6öçF–æW"&V7–6Æ–ærÂGW&âWFFW2&Vf÷&R6÷W&6UFW‡BöâF†R6ÖRFF6öçFW‡B6†ævRà¢òòFVfW'&–æröæR&VæFW"F–6²ÆWG26÷W&6UFW‡B'&—fRf—'7B6òvRæWfW"&R×&VæFW"F†RöÆBGW&âw2Ö&¶F÷vâà¢–b†6†ævRå&÷W'G’ÓÒGW&å&÷W'G’bb6†ævRäöÆEfÇVR—2æ÷BçVÆÂbbF†—2ä—4GF6†VEFõf—7VÅG&VR‚’¢°¢fÆöæ–åF‡&VF–æräF—7F6†W"åT•F‡&VBå÷7B„Vç7W&U&VæFW&VBÂfÆöæ–åF‡&VF–æräF—7F6†W%&–÷&—G’å&VæFW"“°¢&WGW&ã°¢Ğ¢Vç7W&U&VæFW&VB‚“°¢Ğ¢VÇ6R–b†6†ævRå&÷W'G’ÓÒ—5f—6–&ÆU&÷W'G’bb—5f—6–&ÆRbb÷&VæFW$F—'G’¢°¢Vç7W&U&VæFW&VB‚“°¢Ğ¢VÇ6R–b†6†ævRå&÷W'G’ÓÒf–æEVW'•&÷W'G’¢°¢òòWFF–ærf–æB6†÷VÆB–çBF†R&VÆ—¦VBFW‡Bv–âv—F†÷WB&V'V–ÆF–ærÖ&¶F÷vâ÷"f–ÆRÆ–æ·2à¢–b‚÷&VæFW$F—'G’¢f÷&V6‚‡f"&Æö6²–âöf–æD&Æö6·2’&Æö6²äf–æEVW'’Òf–æEVW'“°¢Ğ¢Ğ ¢&—fFRfö–BVç7W&U&VæFW&VB‚¢°¢–b‚÷&VæFW$F—'G’’&WGW&ã°¢÷&VæFW$F—'G’ÒfÇ6S°¢f"6÷W&6RÒ6÷W&6UFW‡Bóò"#°¢f"f–ÆW2ÒGW&ãòå&V6÷&Bå&VfW&Væ6VDf–ÆW2óòµÓ°¢f"÷VäW‡FW&æÆÇ’Ò÷Vä6†DÆ–æ·4W‡FW&æÆÇ“°¢f"GW&âÒGW&ã°¢f"VÆÅ&WVW7BÒVÆÅ&WVW7DFW67&—F–öã°¢–b…÷&VæFW&VD&öG’—2æ÷BçVÆÂbb&VfW&Væ6TWVÇ2…÷&VæFW&VEVÆÅ&WVW7DFW67&—F–öâÂVÆÅ&WVW7B’b`¢…&VfW&Væ6TWVÇ2…÷&VæFW&VDÖöFVÅ&÷f–FW'2ÂÖöFVÅ&÷f–FW'2’ÇÂ6÷W&6Rä6öçF–ç2‚&ÖöFVÃ¢"Â7G&–æt6ö×&—6öâä÷&F–æÂ’’b`¢7G&–æräWVÇ2…÷&VæFW&VE6÷W&6RÂ6÷W&6RÂ7G&–æt6ö×&—6öâä÷&F–æÂ’b`¢&VfW&Væ6TWVÇ2…÷&VæFW&VDf–ÆW2Âf–ÆW2’b`¢÷&VæFW&VD÷VäW‡FW&æÆÇ’ÓÒ÷VäW‡FW&æÆÇ’b`¢÷&VæFW&VE&Wf–WtÖ&¶F÷väfVæ6W2ÓÒ&Wf–WtÖ&¶F÷väfVæ6W2b`¢÷&VæFW&VE7G&VÖ–æu&WÇ’ÓÒ—57G&VÖ–æu&WÇ’bb÷&VæFW&VD'F–f7EFV×ÆFW2ÓÒöffW$6öFW„'F–f7EFV×ÆFW2b`¢‚„—57G&VÖ–æu&WÇ’ÇÂöffW$6öFW„'F–f7EFV×ÆFW2’ÇÂ&VfW&Væ6TWVÇ2…÷&VæFW&VEGW&âÂGW&â’’b`¢‚÷VäW‡FW&æÆÇ’ÇÂ&VfW&Væ6TWVÇ2…÷&VæFW&VEGW&âÂGW&â’ÇÀ¢6÷W&6Rä6öçF–ç2‚'C2×F‡&VC¢òò"Â7G&–æt6ö×&—6öâä÷&F–æÂ’bb6÷W&6Rä6öçF–ç2‚#¢òöf–ÆRò"Â7G&–æt6ö×&—6öâä÷&F–æÂ’b`¢6÷W&6Rä6öçF–ç2„æF—fUF‡&VDÆ–æ·2ä†÷7FVE&Vf—‚Â7G&–æt6ö×&—6öâä÷&F–æÂ’’¢°¢ö6å&WW6U&Vf—‚ÒG'VS°¢&WGW&ã°¢Ğ¢–b‡6÷W&6RäÆVæwF‚ÓÒbb÷&VæFW&VD&öG’—2çVÆÂ¢°¢ö6å&WW6U&Vf—‚ÒG'VS°¢÷&VæFW&VE6÷W&6RÒ"#°¢÷&VæFW&VDf–ÆW2Òf–ÆW3°¢÷&VæFW&VD÷VäW‡FW&æÆÇ’Ò÷VäW‡FW&æÆÇ“°¢÷&VæFW&VEGW&âÒGW&ã°¢&WGW&ã°¢Ğ¢f"†VÆBÒ6GW&TÆ—fU6VÆV7F–öâ‚“°¢f"&WW6RÒö6å&WW6U&Vf—‚bb&VfW&Væ6TWVÇ2…÷&VæFW&VEVÆÅ&WVW7DFW67&—F–öâÂVÆÅ&WVW7B“°¢÷&VæFW&VEVÆÅ&WVW7DFW67&—F–öâÒVÆÅ&WVW7C°¢÷&VæFW&VDÖöFVÅ&÷f–FW'2ÒÖöFVÅ&÷f–FW'3°¢ö6å&WW6U&Vf—‚ÒG'VS°¢÷&VæFW&VD÷VäW‡FW&æÆÇ’Ò÷VäW‡FW&æÆÇ“°¢÷&VæFW&VEGW&âÒGW&ã°¢÷&VæFW&VE&Wf–WtÖ&¶F÷väfVæ6W2Ò&Wf–WtÖ&¶F÷väfVæ6W3°¢÷&VæFW&VE7G&VÖ–æu&WÇ’Ò—57G&VÖ–æu&WÇ“°¢÷&VæFW&VD'F–f7EFV×ÆFW2ÒöffW$6öFW„'F–f7EFV×ÆFW3°¢÷&Wf–÷W5G—U67&—DfVæ6RÒö7W'&VçEG—U67&—DfVæ6S°¢ö7W'&VçEG—U67&—DfVæ6RÒçVÆÃ°¢G'¢°¢6öçFVçBÒ&VæFW"‡6÷W&6RÂf–ÆW2Â&WW6U&Vf—ƒ¢&WW6RÂ&WF–åæVÃ¢†VÆB—2æ÷BçVÆÂ“°¢–b„6Æ76W2ä6öçF–ç2‚&76—7FçDÖ&¶F÷väF—&V7F–öâ"’¢°¢f"'FÂÒ&W6öÇfU&÷6TF—&V7F–öâ‡6÷W&6R’ÓÒ&÷6TF—&V7F–öâå&–v‡EFôÆVgC°¢òòF—&V7F–öâ&VÆöæw2Fò76—7FçB&÷6RÂæ÷BF†Rv†öÆP¢òòÖ&¶F÷vâ&öG’÷"—G26öFRæB6öçG&öÇ2à¢f÷&V6‚‡f"&Æö6²–âöf–æD&Æö6·2¢&Æö6²ä6Æ76W2å6WB‚&76—7FçE'FÅ&÷6R"Â'FÂbb&Æö6²ä6Æ76W2ä6öçF–ç2‚&Ö&¶F÷vå&÷6R"’“°¢Ğ¢Ğ¢f–æÆÇ’²÷&Wf–÷W5G—U67&—DfVæ6RÒçVÆÃ²Ğ¢–b††VÆB—2æ÷BçVÆÂ’&W7F÷&TÆ—fU6VÆV7F–öâ††VÆB“°¢Ğ ¢&—fFR–çB÷VæF–æuV÷FVDfVæ6TÆ–æRÒÓ° ¢&—fFR7F6µæVÂ&VæFW"‡7G&–ær6÷W&6RÂ•&VDöæÇ”Æ—7CÄ–æÆ–æTf–ÆU&VfW&Væ6Sâf–ÆW2Â&ööÂ&WW6U&Vf—‚Â&ööÂ&WF–åæVÂ¢°¢òò&W6W'fR6WGFÆVBæF—fR6öçG&öÇ2Â'WB&V6öç6–FW"&÷VæF&–W2ffV7FV@¢òò'’F†R×WF&ÆRf–æÂÆ–æR÷"'6W"w2öæRÖÆ–æRÆöö¶†VBà¢f"Ö6¶VE6÷W&6RÒÖ6´Ö&¶F÷väg&öçFÖGFW"‡6÷W&6RÂ÷WBf"g&öçFÖGFW$VæB“°¢f"VæBÒ&WW6U&Vf—‚bb÷&VæFW&VD&öG’—2æ÷BçVÆÂbb&VfW&Væ6TWVÇ2†f–ÆW2Â÷&VæFW&VDf–ÆW2’b`¢÷&VæFW&VDg&öçFÖGFW$VæBÓÒg&öçFÖGFW$VæBb`¢6÷W&6Rå7F'G5v—F‚…÷&VæFW&VE6÷W&6RÂ7G&–æt6ö×&—6öâä÷&F–æÂ“°¢f"Æ–æW2Ò7Æ—DÆ–æW2†Ö6¶VE6÷W&6R“°¢f"¶VWÒVæBòÖF‚äÖ‚ƒÂ÷&VæFW&VD&Æö6·2ä6÷VçBÒ’¢°¢òòâVæ&ÆVBFV×ÆFR'WGFöâ—2&÷VæBFòF†RW†7BWF†÷&VB&WÇ’à¢òò¶VWF†RVç&VÆFVB&Vf—‚Â'WBæWfW"&WF–ââ7F–öâ7&÷72&WÇ’&Wf—6–öâà¢–b…öf—'7D'F–f7D7F–öä&Æö6²ãÒ’¶VWÒÖF‚äÖ–â†¶VWÂöf—'7D'F–f7D7F–öä&Æö6²“°¢öf—'7D'F–f7D7F–öä&Æö6²ÒÓ°¢v†–ÆR†¶VWâbb÷&VæFW&VD&Æö6·5¶¶VWÒÒäæW‡DÆ–æRãÒ÷&VæFW&VDÆ–æT6÷VçBÒ¢¶VWÒÓ°¢–b†¶VWâ¢°¢òò§W7BÖ6ö×ÆWFVBF—7Æ’Ö’7F'B&Vf÷&RF†RW7VÂöæRÖÆ–æRÆöö¶&6²à¢f"†÷&—¦öâÒÖF‚äÖ‚ƒÂ÷&VæFW&VDÆ–æT6÷VçBÒæF—fTF—7Æ”ÖF„Æ–æTÆ–Ö—BÒ“°¢f÷"‡f"&÷rÒ†÷&—¦öã²&÷rÂ÷&VæFW&VD&Æö6·5¶¶VWÒÒäæW‡DÆ–æS²&÷r²²¢–b…G'•&VDæF—fTF—7Æ”ÖF‚†Æ–æW2Â&÷rÂ÷WBòÂ÷WBf"gFW"’bbgFW"ãÒ÷&VæFW&VDÆ–æT6÷VçB¢°¢v†–ÆR†¶VWâbb÷&VæFW&VD&Æö6·5¶¶VWÒÒäæW‡DÆ–æRâ&÷r’¶VWÒÓ°¢'&V³°¢Ğ¢Ğ¢–b…÷VæF–ætF—66Æ÷7W&TÆ–æRãÒ¢v†–ÆR†¶VWâbb÷&VæFW&VD&Æö6·5¶¶VWÒÒäæW‡DÆ–æRâ÷VæF–ætF—66Æ÷7W&TÆ–æR’¶VWÒÓ°¢–b…÷VæF–æuV÷FVDfVæ6TÆ–æRãÒ¢v†–ÆR†¶VWâbb÷&VæFW&VD&Æö6·5¶¶VWÒÒäæW‡DÆ–æRâ÷VæF–æuV÷FVDfVæ6TÆ–æR’¶VWÒÓ°¢÷VæF–æuV÷FVDfVæ6TÆ–æRÒÓ°¢òòF†R&VæFW&W"&V6öç6–FW'2G&–Æ–ær&Æö6·2WfVâgFW"6Æ÷6–ærFp¢òòv—F‚æWvÆ–æRâ¶VWF†RW†7B†VFW"F‡&÷Vv‚F†RæW‡B&÷6RFVÇFÀ¢òò'WBöæÇ’v†VâF†R6ÖRföÆB7F–ÆÂ'6W2BF†Rf—'7B&V'V–ÇB&Æö6²à¢•&VDöæÇ”F–7F–öæ'“Æ–çBÂF—66Æ÷7W&SãòF—66Æ÷7W&W2ÒçVÆÃ°¢f"&Wf–÷W4föÆBÒöÆ—fTföÆC°¢öÆ—fTföÆBÒçVÆÃ°¢–b†VæBbb&Wf–÷W4föÆB—2æ÷BçVÆÂbb¶VWÓÒ&Wf–÷W4föÆBä&Æö6´–æFW‚b`¢†F—66Æ÷7W&W2Ò&VDF—66Æ÷7W&W2†Ö6¶VE6÷W&6RÂ7G&VÖ–æs¢G'VR’’åG'”vWEfÇVR‡&Wf–÷W4föÆBäÆ–æRÂ÷WBf"F–Â’¢°¢&Wf–÷W4föÆBåWFFR‡6÷W&6U·F–Âä&öG•Ò“°¢÷&VæFW&VD&Æö6·5¶¶VWÒÒ‡F–ÂäæW‡DÆ–æRÂ÷&VæFW&VD&Æö6·5¶¶VWÒäf–æD6÷VçB“°¢¶VW²³°¢öÆ—fTföÆBÒ&Wf–÷W4föÆC°¢Ğ¢÷VæF–ætF—66Æ÷7W&TÆ–æRÒÓ°¢f"‡7F'DÆ–æRÂf–æD6÷VçB’Ò¶VWÓÒòƒÂ’¢÷&VæFW&VD&Æö6·5¶¶VWÒÓ°¢–b…÷6VÆV7FVD&Æö6·2—2²Ò&ævRbb&ævRäÆ7BãÒf–æD6÷VçB’6ÆV$&Æö6µ6VÆV7F–öâ‚“° ¢f"&öG’ÒVæBÇÂ&WF–åæVÂò÷&VæFW&VD&öG’¢æWr7F6µæVÂ²76–ærÒ‚Â6Æ76W2Ò²&Ö&¶F÷våFW‡E7W&f6R"ÒÓ°¢–b‚VæB’F—7÷6T÷væVD&—FÖ2‚“°¢v†–ÆR†&öG’ä6†–ÆG&Vâä6÷VçBâ¶VW’&öG’ä6†–ÆG&Vâå&VÖ÷fTB†&öG’ä6†–ÆG&Vâä6÷VçBÒ“°¢öf–æD&Æö6·2å&VÖ÷fU&ævR†f–æD6÷VçBÂöf–æD&Æö6·2ä6÷VçBÒf–æD6÷VçB“°¢÷&VæFW&VD&Æö6·2å&VÖ÷fU&ævR†¶VWÂ÷&VæFW&VD&Æö6·2ä6÷VçBÒ¶VW“°¢÷&VæFW&VD&öG’Ò&öG“°¢÷&VæFW&VE6÷W&6RÒ6÷W&6S°¢÷&VæFW&VDg&öçFÖGFW$VæBÒg&öçFÖGFW$VæC°¢÷&VæFW&VDf–ÆW2Òf–ÆW3° ¢÷&VæFW&VDÆ–æT6÷VçBÒÆ–æW2äÆVæwFƒ°¢f"F‡&VDÆ—FW&ÄÆ–æW2Ò÷Vä6†DÆ–æ·4W‡FW&æÆÇ’bbGW&â—2æ÷BçVÆÂb`¢†Ö6¶VE6÷W&6Rä6öçF–ç2‚'C2×F‡&VC¢òò"Â7G&–æt6ö×&—6öâä÷&F–æÂ’ÇÀ¢Ö6¶VE6÷W&6Rä6öçF–ç2„æF—fUF‡&VDÆ–æ·2ä†÷7FVE&Vf—‚Â7G&–æt6ö×&—6öâä÷&F–æÂ’¢òæF—fUF‡&VDÆ–æ·2äÆ—FW&ÄÆ–æW2†Æ–æW2’¢çVÆÃ°¢f÷"‡f"Æ–æT–æFW‚Ò7F'DÆ–æS²Æ–æT–æFW‚ÂÆ–æW2äÆVæwFƒ²¢°¢f"Æ–æRÒÆ–æW5¶Æ–æT–æFW…ÒåG&–Ò‚“°¢–b†Æ–æRäÆVæwF‚ÓÒ¢°¢Æ–æT–æFW‚²³°¢6öçF–çVS°¢Ğ ¢f"÷Væ–ætÆ–æRÒÆ–æT–æFWƒ°¢–b…&VDfVæ6T&Æö6²†Æ–æW2Â&VbÆ–æT–æFW‚’—2²ÒfVæ6R¢°¢f"6&BÒ'V–ÆD6öFR†fVæ6RäÆæwVvRÂfVæ6RåFW‡BÂ÷Væ–ætÆ–æRÂfVæ6Rä—46Æ÷6VB“°¢f÷"‡f"FWF‚Ò²FWF‚ÂfVæ6RåV÷FTFWFƒ²FWF‚²²¢°¢f"V÷FRÒæWr&÷&FW ¢°¢FF–ærÒæWrF†–6¶æW72ƒ’ÂÂÂ’Â&÷&FW%F†–6¶æW72ÒæWrF†–6¶æW72ƒÂÂÂ’À¢6†–ÆBÒ6&BÂ6Æ76W2Ò²&Ö&¶F÷vä6öFUV÷FR"Ğ¢Ó°¢V÷FU²&÷&FW"ä&÷&FW$''W6…&÷W'G•ÒÒæWrG–æÖ–5&W6÷W&6TW‡FVç6–öâ‚$FWF–Ç4&÷&FW$''W6‚"“°¢6&BÒV÷FS°¢Ğ¢&öG’ä6†–ÆG&VâäFB†6&B“°¢Ğ¢VÇ6R–b‚–ç6–FTÖ&¶F÷väF—66Æ÷7W&Rbb—4F—66Æ÷7W&U7F'B†Æ–æW5¶Æ–æT–æFW…Ò’b`¢†F—66Æ÷7W&W2óóÒ&VDF—66Æ÷7W&W2†Ö6¶VE6÷W&6RÂ—57G&VÖ–æu&WÇ’’’åG'”vWEfÇVR†Æ–æT–æFW‚Â÷WBf"F—66Æ÷7W&R’¢°¢&öG’ä6†–ÆG&VâäFB„'V–ÆDF—66Æ÷7W&R†F—66Æ÷7W&Rå7VÖÖ'’Â6÷W&6U¶F—66Æ÷7W&Rä&öG•ÒÀ¢—57G&VÖ–æu&WÇ’òÆ–æT–æFW‚¢çVÆÂ’“°¢Æ–æT–æFW‚ÒF—66Æ÷7W&RäæW‡DÆ–æS°¢Ğ¢VÇ6R–b…G'•&VDæF—fTF—7Æ”ÖF‚†Æ–æW2ÂÆ–æT–æFW‚Â÷WBf"FW‚Â÷WBf"æW‡B’¢°¢&öG’ä6†–ÆG&VâäFB„'V–ÆDæF—fTF—7Æ”ÖF‚‡FW‚’“°¢Æ–æT–æFW‚ÒæW‡C°¢Ğ¢VÇ6R–b…G'•&VD6öFW„'F–f7D6&B†Æ–æW5¶Æ–æT–æFW…ÒÂÂ÷WBf"FV×ÆFR’¢°¢&öG’ä6†–ÆG&VâäFB„'V–ÆD6öFW„'F–f7EFV×ÆFR‡FV×ÆFRÂ6÷W&6R’“°¢Æ–æT–æFW‚²³°¢Ğ¢VÇ6R–b…&VD–ç6–v‡B†Æ–æW2Â&VbÆ–æT–æFW‚’—2²Ò–ç6–v‡B¢°¢&öG’ä6†–ÆG&VâäFB„'V–ÆD–ç6–v‡B†–ç6–v‡B’“°¢Ğ¢VÇ6R–b…&VDv—F‡V$ÆW'B†Æ–æW2Â&VbÆ–æT–æFW‚’—2²ÒÆW'B¢°¢&öG’ä6†–ÆG&VâäFB„'V–ÆDv—F‡V$ÆW'B†ÆW'BÂf–ÆW2’“°¢Ğ¢VÇ6R–b…&VEV÷FVDfVæ6Tw&÷W†Æ–æW2ÂÆ–æT–æFW‚Â÷WBf"VæF–æuV÷FR’—2²ÒV÷FVB¢°¢f"ÆVBÒ–æÆ–æUFW‡B‡V÷FVBäÆVBÂf–ÆW2Â–æW'C¢G'VR“°¢f"&Vf÷&T6öFRÒöf–æD&Æö6·2ä6÷VçC°¢f"6&BÒ'V–ÆD6öFR‡V÷FVBäfVæ6RäÆæwVvRÂV÷FVBäfVæ6RåFW‡BÂV÷FVBäfVæ6TÆ–æRÂV÷FVBäfVæ6Rä—46Æ÷6VB“°¢–b…öf–æD&Æö6·2ä6÷VçBÓÒ&Vf÷&T6öFR²bböf–æD&Æö6·5¶&Vf÷&T6öFUÒä6Æ76W2ä6öçF–ç2‚&Ö&¶F÷vä6öFUFW‡B"’¢öf–æD&Æö6·5¶&Vf÷&T6öFUÒåV÷FVDfVæ6TÆVBÒÆVC°¢f"6öçFVçG2ÒæWr7F6µæVÂ²76–ærÒ‚Â6†–ÆG&VâÒ²ÆVBÂ6&BÒÓ°¢f"V÷FRÒæWr&÷&FW ¢°¢FF–ærÒæWrF†–6¶æW72ƒ’ÂÂÂ’Â&÷&FW%F†–6¶æW72ÒæWrF†–6¶æW72ƒÂÂÂ’À¢6†–ÆBÒ6öçFVçG2Â6Æ76W2Ò²&Ö&¶F÷vä6öFUV÷FR"Ğ¢Ó°¢V÷FU²&÷&FW"ä&÷&FW$''W6…&÷W'G•ÒÒæWrG–æÖ–5&W6÷W&6TW‡FVç6–öâ‚$FWF–Ç4&÷&FW$''W6‚"“°¢&öG’ä6†–ÆG&VâäFB‡V÷FR“°¢Æ–æT–æFW‚ÒV÷FVBäæW‡DÆ–æS°¢Ğ¢VÇ6R–b„—5F&ÆU7F'B†Æ–æW2ÂÆ–æT–æFW‚’¢°¢&öG’ä6†–ÆG&VâäFB„'V–ÆEF&ÆR†Æ–æW2Â&VbÆ–æT–æFW‚Âf–ÆW2’“°¢Ğ¢VÇ6R–b„Æ—7DÖ&¶W"†Æ–æW5¶Æ–æT–æFW…Ò’—2æ÷BçVÆÂ¢°¢&öG’ä6†–ÆG&VâäFB„'V–ÆDÆ—7B†Æ–æW2Â&VbÆ–æT–æFW‚Âf–ÆW2’“°¢Ğ¢VÇ6R–b„†VF–ætÆWfVÂ†Æ–æR’—2f"ÆWfVÂbbÆWfVÂâ¢°¢f"†VF–ærÒ–æÆ–æUFW‡B†Æ–æU²†ÆWfVÂ²’âåÒÂf–ÆW2Â—5&÷6S¢fÇ6R“°¢†VF–ærå6VÆV7F–öä†VF–ætÆWfVÂÒÆWfVÃ°¢†VF–æräföçE6—¦RÒÆWfVÂÓÒò‚¢S°¢†VF–æräföçEvV–v‡BÒföçEvV–v‡Bå6VÖ”&öÆC°¢†VF–æräÖ&v–âÒæWrF†–6¶æW72ƒÂRÂÂ“°¢&öG’ä6†–ÆG&VâäFB††VF–ær“°¢Æ–æT–æFW‚²³°¢Ğ¢VÇ6R–b…G'•&VE7FæFÆöæT–ÖvR†Æ–æRÂ÷WBf"–ÖvTÇBÂ÷WBf"–ÖvUF&vWB’¢°¢–b‚–æW'DGF6†ÖVçB’&öG’ä6†–ÆG&VâäFB„'V–ÆD–ÖvT6&B†–ÖvTÇBÂ–ÖvUF&vWB’“°¢VÇ6P¢°¢òò¶VWF†R6VÆV7F&ÆR÷6V&6†&ÆR6F–öâWfVâv†VâF†Rf–ÆW2&Wf–Wr6â6†÷r&7FW"à¢f"6F–öâÒ–æÆ–æUFW‡B†–ÖvTÇBÂµÒÂ–æW'C¢G'VR“°¢&öG’ä6†–ÆG&VâäFB„Æö6Ä–ÖvU6Æ÷Còä–çfö¶R†–ÖvUF&vWB’—2²ÒF‡VÖ&æ–À¢òæWr7F6µæVÂ²6†–ÆG&VâÒ²F‡VÖ&æ–ÂÂ6F–öâÒÒ¢6F–öâ“°¢Ğ¢Æ–æT–æFW‚²³°¢Ğ¢VÇ6P¢°¢–b‡VæF–æuV÷FRbb÷VæF–æuV÷FVDfVæ6TÆ–æRÂ¢÷VæF–æuV÷FVDfVæ6TÆ–æRÒÆ–æT–æFWƒ°¢–b‚–ç6–FTÖ&¶F÷väF—66Æ÷7W&Rbb—4F—66Æ÷7W&U7F'B†Æ–æW5¶Æ–æT–æFW…Ò’b`¢Æ–æW2äÆVæwF‚ÒÆ–æT–æFW‚ÃÒÖ„F—66Æ÷7W&TÆ–æW2bb÷VæF–ætF—66Æ÷7W&TÆ–æRÂ¢÷VæF–ætF—66Æ÷7W&TÆ–æRÒÆ–æT–æFWƒ°¢f"f—'7E&w&„Æ–æRÒÆ–æT–æFWƒ°¢f"&w&‚ÒæWrÆ—7CÇ7G&–æsâ²Æ–æRÓ°¢v†–ÆR‚²¶Æ–æT–æFW‚ÂÆ–æW2äÆVæwF‚bb7G&–ærä—4çVÆÄ÷%v†—FU76R†Æ–æW5¶Æ–æT–æFW…Ò’b`¢—4fVæ6T&Æö6µ7F'B†Æ–æW5¶Æ–æT–æFW…Ò’bb—5V÷FVDfVæ6Tw&÷W7F'B†Æ–æW2ÂÆ–æT–æFW‚’b`¢„–ç6–FTÖ&¶F÷väF—66Æ÷7W&RÇÂ—4F—66Æ÷7W&U7F'B†Æ–æW5¶Æ–æT–æFW…Ò’’b`¢G'•&VDæF—fTF—7Æ”ÖF‚†Æ–æW2ÂÆ–æT–æFW‚Â÷WBòÂ÷WBò’bbG'•&VD6öFW„'F–f7D6&B†Æ–æW5¶Æ–æT–æFW…ÒÂÂ÷WBò’b`¢—4v—F‡V$ÆW'E7F'B†Æ–æW2ÂÆ–æT–æFW‚’b`¢†VF–ætÆWfVÂ†Æ–æW5¶Æ–æT–æFW…ÒåG&–Ò‚’’ÓÒbbÆ—7DÖ&¶W"†Æ–æW5¶Æ–æT–æFW…Ò’—2çVÆÂbb—5F&ÆU7F'B†Æ–æW2ÂÆ–æT–æFW‚’b`¢G'•&VE7FæFÆöæT–ÖvR†Æ–æW5¶Æ–æT–æFW…ÒåG&–Ò‚’Â÷WBòÂ÷WBò’¢&w&‚äFB†Æ–æW5¶Æ–æT–æFW…ÒåG&–Ò‚’“°¢f"&÷6RÒ–æW'DGF6†ÖVçBbb¦ö–äv—DÆ%&÷6Rbb&w&‚ä6÷VçBâ¢òv—DÆ%&w&‚†Æ–æW2Âf—'7E&w&„Æ–æRÂ&w&‚’¢7G&–ærä¦ö–â‚uÆârÂ&w&‚“°¢f"&w&„6öçG&öÂÒ–æÆ–æUFW‡B‡&÷6RÂf–ÆW2À¢F‡&VDÆ—FW&ÄÆ–æW3¢F‡&VDÆ—FW&ÄÆ–æW2ÂF‡&VDf—'7DÆ–æS¢f—'7E&w&„Æ–æR“°¢&w&„6öçG&öÂä—5&–6„Æ—7E&w&‚Ò–æW'DGF6†ÖVçC°¢&öG’ä6†–ÆG&VâäFB‡&w&„6öçG&öÂ“°¢Ğ¢÷&VæFW&VD&Æö6·2äFB‚†Æ–æT–æFW‚Âöf–æD&Æö6·2ä6÷VçB’“°¢Ğ ¢&WGW&â&öG“°¢Ğ ¢òòöæÇ’Æ–âv—DÆ"&w&‚6öçF–çVF–öç2föÆBâ&W6W'fRWF†÷&VBÖ&¶F÷vâ†&B'&V·0¢òòW6–ærF†R÷&–v–æÂ‡VçG&–ÖÖVB’Æ–æW3²Æ—7B—FV×2ÂfVæ6VB6öFRæB÷F†W"†÷7G27F’6W&FRà¢&—fFR7FF–27G&–ærv—DÆ%&w&‚‡7G&–æuµÒÆ–æW2Â–çBf—'7BÂÆ—7CÇ7G&–æsâ&w&‚¢°¢f"FW‡BÒæWr7—7FVÒåFW‡Bå7G&–æt'V–ÆFW"‡&w&…³Ò“°¢f÷"‡f"’Ò²’Â&w&‚ä6÷VçC²’²²¢°¢f"&Wf–÷W2ÒÆ–æW5¶f—'7B²’ÒÓ°¢f"W66VBÒ‡&Wf–÷W2äÆVæwF‚Ò&Wf–÷W2åG&–ÔVæB‚uÅÂr’äÆVæwF‚’R"ÓÒ°¢–b†W66VB’FW‡BäÆVæwF‚ÒÓ°¢f"†&BÒW66VBÇÂ&Wf–÷W2äVæG5v—F‚‚""Â7G&–æt6ö×&—6öâä÷&F–æÂ’ÇÀ¢&w&…¶’ÒÒå7F'G5v—F‚‚sâr’ÇÂ&w&…¶•Òå7F'G5v—F‚‚sâr“°¢FW‡BäVæB††&BòuÆâr¢rr’äVæB‡&w&…¶•Ò“°¢Ğ¢&WGW&âFW‡BåFõ7G&–ær‚“°¢Ğ ¢&—fFR6öçG&öÂ'V–ÆDv—F‡V$ÆW'B„v—F‡V$ÆW'BÆW'BÂ•&VDöæÇ”Æ—7CÄ–æÆ–æTf–ÆU&VfW&Væ6Sâf–ÆW2¢°¢f"‡¦‚ÂVâÂ''W6‚’ÒÆW'Bä¶–æB7v—F6€¢°¢v—F‡V$ÆW'D¶–æBåF—Óâ‚.hùzK¢"Â%F—"Â%7V66W74''W6‚"’À¢v—F‡V$ÆW'D¶–æBä–×÷'FçBÓâ‚.˜xŞŠh"Â$–×÷'FçB"Â%W'ÆT''W6‚"’À¢v—F‡V$ÆW'D¶–æBåv&æ–ærÓâ‚.ŠÚnY¢"Â%v&æ–ær"Â%v&æ–æt''W6‚"’À¢v—F‡V$ÆW'D¶–æBä6WF–öâÓî;ë«h‘éì¶»§q«^uÉ½Ü¤ì(€€€€€€€€€€€€€€€Ñ…‰±”¹¡¥±‘É•¸¹‘¡•±°¤ì(€€€€€€€€€€€ô(€€€€€€€ô((€€€€€€€…Íå¹ŒQ…Í¬½ÁåA¹œ ¤(€€€€€€€ì(€€€€€€€€€€€¥˜€¡½Áå¥¹œñğQ½Á1•Ù•°¹•ÑQ½Á1•Ù•°¡Ñ…‰±”¤ü¹±¥Á‰½…É¥Ì¹½Ğìô±¥Á‰½…Éñğ(€€€€€€€€€€€€€€€€…Q…‰±•A¹M¥é”¡Ñ…‰±”°½ÕĞÙ…ÈÁ¥á•±Ì°½ÕĞÙ…ÈÍ…±”¤¤É•ÑÕÉ¸ì(€€€€€€€€€€€½Áå¥¹œ€ôÑÉÕ”ì(€€€€€€€€€€€ÑÉä(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€ÕÍ¥¹œÙ…È‰¥Ñµ…À€ô…ÁÑÕÉ•Q…‰±•A¹œ¡Ñ…‰±”°Á¥á•±Ì°Í…±”¤ì(€€€€€€€€€€€€€€€…İ…¥Ğ¡…Ñ%µ…•%¹Ñ•É…Ñ¥½¸¹]É¥Ñ•A¹±¥Á‰½…É‘Íå¹Œ¡±¥Á‰½…É°‰¥Ñµ…À¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€…Ñ €¡á•ÁÑ¥½¸•à¤İ¡•¸€¡•à¥ÌÉÕµ•¹Ñá•ÁÑ¥½¸½È%¹Ù…±¥‘=Á•É…Ñ¥½¹á•ÁÑ¥½¸½È%=á•ÁÑ¥½¸½È(€€€€€€€€€€€€€€€9½ÑMÕÁÁ½ÉÑ•‘á•ÁÑ¥½¸½ÈU¹…ÕÑ¡½É¥é•‘•ÍÍá•ÁÑ¥½¸½ÈMåÍÑ•´¹IÕ¹Ñ¥µ”¹%¹Ñ•É½ÁM•ÉÙ¥•Ì¹áÑ•É¹…±á•ÁÑ¥½¸¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€¼¼-••À±¥Á‰½…ÉÉ•¹‘•É¥¹œ‰•ÍĞ•™™½ÉĞİ¥Ñ¡½ÕĞ±½¥¹œµ•ÍÍ…”Ñ•áĞ¸(€€€€€€€€€€€ô(€€€€€€€€€€€™¥¹…±±äì½Áå¥¹œ€ô™…±Í”ìô(€€€€€€€ô((€€€€€€€…Íå¹ŒQ…Í¬½Áå!Ñµ° ¤(€€€€€€€ì(€€€€€€€€€€€¥˜€¡½Áå¥¹œñğQ½Á1•Ù•°¹•ÑQ½Á1•Ù•°¡Ñ…‰±”¤ü¹±¥Á‰½…É¥Ì¹½Ğìô±¥Á‰½…É¤É•ÑÕÉ¸ì(€€€€€€€€€€€½Áå¥¹œ€ôÑÉÕ”ì(€€€€€€€€€€€ÑÉä(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…È€¡¡Ñµ°°Á±…¥¸¤€ô5…É­‘½İ¹Q…‰±•!Ñµ°¹M•É¥…±¥é”¡Ñ…‰±•I½İÌ¹M•±•Ğ¡É½Ü€ôø(€€€€€€€€€€€€€€€€€€€É½Ü¹M•±•Ğ¡•±°€ôø•±°¹%ÍY¥Í¥‰±”€ü•±°¹Y¥Í¥‰±•5…É­‘½İ¹•±±Q•áĞ ¤€è€ˆˆ¤¤°Í•Á…É…Ñ½ÉÌ¤ì(€€€€€€€€€€€€€€€…İ…¥Ğ]É¥Ñ•!Ñµ±Q…‰±•±¥Á‰½…É‘Íå¹Œ¡±¥Á‰½…É°¡Ñµ°°Á±…¥¸¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€…Ñ €¡á•ÁÑ¥½¸•ÉÉ½È¤İ¡•¸€¡•ÉÉ½È¥Ì%¹Ù…±¥‘=Á•É…Ñ¥½¹á•ÁÑ¥½¸½ÈU¹…ÕÑ¡½É¥é•‘•ÍÍá•ÁÑ¥½¸½È9½ÑMÕÁÁ½ÉÑ•‘á•ÁÑ¥½¸½È%=á•ÁÑ¥½¸¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€¼¼±¥Á‰½…É…•ÍÌ¥Ì‰•ÍĞ•™™½ÉĞì‘¼¹½Ğ±½œÑ…‰±”½¹Ñ•¹Ğ¸(€€€€€€€€€€€ô(€€€€€€€€€€€™¥¹…±±äì½Áå¥¹œ€ô™…±Í”ìô(€€€€€€€ô((€€€€€€€…Íå¹ŒQ…Í¬½ÁåQ…‰±”¡‰½½°™½É¡…Ğ¤(€€€€€€€ì(€€€€€€€€€€€¥˜€¡½Áå¥¹œñğQ½Á1•Ù•°¹•ÑQ½Á1•Ù•°¡Ñ…‰±”¤ü¹±¥Á‰½…É¥Ì¹½Ğìô±¥Á‰½…É¤É•ÑÕÉ¸ì(€€€€€€€€€€€½Áå¥¹œ€ôÑÉÕ”ì(€€€€€€€€€€€ÑÉä(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…ÈÙ¥Í¥‰±”€ôÑ…‰±•I½İÌ¹M•±•Ğ¡É½Ü€ôø(€€€€€€€€€€€€€€€€€€€É½Ü¹M•±•Ğ¡•±°€ôø•±°¹%ÍY¥Í¥‰±”€ü•±°¹Y¥Í¥‰±•5…É­‘½İ¹•±±Q•áĞ ¤€è€ˆˆ¤¤ì(€€€€€€€€€€€€€€€Ù…ÈÑ•áĞ€ô™½É¡…Ğ€ü5…É­‘½İ¹Q…‰±•¡…ÑQ•áĞ¹M•É¥…±¥é”¡Ù¥Í¥‰±”°Í•Á…É…Ñ½ÉÌ¤€è5…É­‘½İ¹Q…‰±•ÍØ¹M•É¥…±¥é”¡Ù¥Í¥‰±”¤ì(€€€€€€€€€€€€€€€…İ…¥Ğ±¥Á‰½…É¹M•ÑQ•áÑÍå¹Œ¡Ñ•áĞ¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€…Ñ €¡á•ÁÑ¥½¸•ÉÉ½È¤İ¡•¸€¡•ÉÉ½È¥Ì%¹Ù…±¥‘=Á•É…Ñ¥½¹á•ÁÑ¥½¸½ÈU¹…ÕÑ¡½É¥é•‘•ÍÍá•ÁÑ¥½¸½È9½ÑMÕÁÁ½ÉÑ•‘á•ÁÑ¥½¸¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€¼¼±¥Á‰½…É…•ÍÌ¥Ì‰•ÍĞ•™™½ÉĞì‘¼¹½Ğ±½œÑ…‰±”½¹Ñ•¹Ğ¸(€€€€€€€€€€€ô(€€€€€€€€€€€™¥¹…±±äì½Áå¥¹œ€ô™…±Í”ìô(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒMÉ½±±Y¥•İ•È!½É¥é½¹Ñ…±MÉ½±±•È¡½¹ÑÉ½°½¹Ñ•¹Ğ¤€ôø¹•Ü ¤(€€€ì(€€€€€€€!½É¥é½¹Ñ…±MÉ½±±	…ÉY¥Í¥‰¥±¥Ñä€ôMÉ½±±	…ÉY¥Í¥‰¥±¥Ñä¹ÕÑ¼°(€€€€€€€Y•ÉÑ¥…±MÉ½±±	…ÉY¥Í¥‰¥±¥Ñä€ôMÉ½±±	…ÉY¥Í¥‰¥±¥Ñä¹¥Í…‰±•°(€€€€€€€½¹Ñ•¹Ğ€ô½¹Ñ•¹Ğ(€€€ôì((€€€ÁÉ¥Ù…Ñ”½¹ÑÉ½°	Õ¥±‘1¥ÍĞ¡ÍÑÉ¥¹mt±¥¹•Ì°É•˜¥¹Ğ¥¹‘•à°%I•…‘=¹±å1¥ÍĞñ%¹±¥¹•¥±•I•™•É•¹”ø™¥±•Ì¤(€€€ì(€€€€€€€Ù…È±•Ù•±Ì€ô¹•Ü1¥ÍĞğ¡¥¹Ğ%¹‘•¹Ğ°¥¹Ğü9Õµ‰•È°¥¹Ğü¥ÍÁ±…å•¤ø ¤ì(€€€€€€€Ù…È¥Ñ•µÌ€ô¹•ÜMÑ…­A…¹•°ìMÁ…¥¹œ€ô€Ğôì(€€€€€€€Ù…È¡…ÍAÉ¥½É	±½¬€ô™…±Í”ì(€€€€€€€İ¡¥±”€¡¥¹‘•à€ğ±¥¹•Ì¹1•¹Ñ ¤(€€€€€€€ì(€€€€€€€€€€€Ù…ÈÍ½ÕÉ•I½Ü€ô¥¹‘•àì(€€€€€€€€€€€¥˜€¡I•…‘9…Ñ¥Ù•1¥ÍÑ%Ñ•´¡±¥¹•Ì°É•˜¥¹‘•à¤¥Ì¹½Ğìô¥Ñ•´¤‰É•…¬ì(€€€€€€€€€€€İ¡¥±”€¡±•Ù•±Ì¹½Õ¹Ğ€ø€À€˜˜±•Ù•±ÍmxÅt¹%¹‘•¹Ğ€ø¥Ñ•´¹%¹‘•¹Ğ¤(€€€€€€€€€€€€€€€±•Ù•±Ì¹I•µ½Ù•Ğ¡±•Ù•±Ì¹½Õ¹Ğ€´€Ä¤ì(€€€€€€€€€€€¥˜€¡±•Ù•±Ì¹½Õ¹Ğ€ôô€Àñğ±•Ù•±ÍmxÅt¹%¹‘•¹Ğ€ğ¥Ñ•´¹%¹‘•¹Ğ¤(€€€€€€€€€€€€€€€±•Ù•±Ì¹‘ ¡¥Ñ•´¹%¹‘•¹Ğ°¥Ñ•´¹9Õµ‰•È°¹Õ±°¤¤ì(€€€€€€€€€€€Ù…ÈÁÉ•Ù¥½ÕÌ€ô±•Ù•±ÍmxÅt¹9Õµ‰•Èì(€€€€€€€€€€€¥¹Ğü¹Õµ‰•È€ô¥Ñ•´¹9Õµ‰•È¥Ì¹Õ±°€ü¹Õ±°€èÁÉ•Ù¥½ÕÌ€üü¥Ñ•´¹9Õµ‰•Èì(€€€€€€€€€€€±•Ù•±ÍmxÅt€ô€¡¥Ñ•´¹%¹‘•¹Ğ°¹Õµ‰•È¥Ì€ğ¥¹Ğ¹5…áY…±Õ”€ü¹Õµ‰•È€¬€Ä€è¹Õµ‰•È°¹Õµ‰•È¤ì(€€€€€€€€€€€Ù…Èµ…É­•È€ô¥Ñ•´¹Q…Í­¡•­•¥Ììô‘½¹”€ü‘½¹”€ü€‹ŠbDˆ€è€‹Šb@ˆ€è¹Õµ‰•È¥Ì¹Õ±°€ü€‹Šˆˆ€è€‰í¹Õµ‰•Éô¸ˆì(€€€€€€€€€€€Ù…È½Áå5…É­•È€ô¥Ñ•´¹Q…Í­¡•­•¥Ììô¥Í¡•­•‘½É½Áä€ü¥Í¡•­•‘½É½Áä€ü€ˆ´mát€ˆ€è€ˆ´lt€ˆ(€€€€€€€€€€€€€€€€è¹Õµ‰•È¥Ììô‘¥ÍÁ±…å•‘9Õµ‰•È€ü½Éµ…ÑÑ…‰±•MÑÉ¥¹œ¹%¹Ù…É¥…¹Ğ ‰í‘¥ÍÁ±…å•‘9Õµ‰•Éô¸€ˆ¤€è€ˆ´€ˆì(€€€€€€€€€€€Ù…Èµ…É­•ÉÍ]¥‘Ñ €ô5…Ñ ¹5…à ÈÀ°µ…É­•È¹1•¹Ñ €¨€ä¤ì(€€€€€€€€€€€Ù…ÈÉ½Ü€ô¹•ÜÉ¥(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€±…ÍÍ•Ì€ôì€‰µ…É­‘½İ¹1¥ÍÑI½Üˆô°(€€€€€€€€€€€€€€€½±Õµ¹•™¥¹¥Ñ¥½¹Ì€ô¹•Ü½±Õµ¹•™¥¹¥Ñ¥½¹Ì ‰íµ…É­•ÉÍ]¥‘Ñ¡ô°¨ˆ¤°(€€€€€€€€€€€€€€€5…É¥¸€ô¹•ÜQ¡¥­¹•ÍÌ ¡±•Ù•±Ì¹½Õ¹Ğ€´€Ä¤€¨€Ää°€À°€À°€À¤(€€€€€€€€€€€ôì(€€€€€€€€€€€¥˜€¡%¹•ÉÑÑÑ…¡µ•¹Ğ€˜˜QÕÉ¸¥Ì¹Õ±°€˜˜€¡I•…‘=¹±å1½…±Q…Í­Ìñğ‘¥Ñ1½…±Q…Í¬¥Ì¹½Ğ¹Õ±°¤€˜˜(€€€€€€€€€€€€€€€¥Ñ•´¹Q…Í­¡•­•¥Ììô¡•­•‘MÑ…Ñ”€˜˜¥Ñ•´¹	±½­Ì¹½Õ¹Ğ€ø€À¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…È‰½à€ô¹•Ü¡•­	½à(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€%Í¹…‰±•€ô€…I•…‘=¹±å1½…±Q…Í­Ì°%Í¡•­•€ô¡•­•‘MÑ…Ñ”°5¥¹!•¥¡Ğ€ô€ÈÀ°5¥¹]¥‘Ñ €ô€ÈÀ°A…‘‘¥¹œ€ô¹•ÜQ¡¥­¹•ÍÌ À¤°(€€€€€€€€€€€€€€€€€€€Y•ÉÑ¥…±±¥¹µ•¹Ğ€ôY•ÉÑ¥…±±¥¹µ•¹Ğ¹Q½À(€€€€€€€€€€€€€€€ôì(€€€€€€€€€€€€€€€ÕÑ½µ…Ñ¥½¹AÉ½Á•ÉÑ¥•Ì¹M•Ñ9…µ”¡‰½à°¥Ñ•´¹	±½­ÍlÁt¹Q•áĞ¤ì(€€€€€€€€€€€€€€€¥˜€ …I•…‘=¹±å1½…±Q…Í­Ì€˜˜‘¥Ñ1½…±Q…Í¬¥Ììô•‘¥Ğ¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€	¥¹‘1½…±Q…Í¬¡‰½à°•‘¥Ğ°Í½ÕÉ•I½Ü°¡•­•‘MÑ…Ñ”°±¥¹•ÍmÍ½ÕÉ•I½İt°¥Ñ•´°¥¹‘•à¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€É½Ü¹¡¥±‘É•¸¹‘¡‰½à¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…ÈÕÑÑ•È€ô¹•ÜQ•áÑ	±½¬ìQ•áĞ€ôµ…É­•È°Y•ÉÑ¥…±±¥¹µ•¹Ğ€ôY•ÉÑ¥…±±¥¹µ•¹Ğ¹Q½À°±…ÍÍ•Ì€ôì€‰µ…É­‘½İ¹AÉ½Í”ˆôôì(€€€€€€€€€€€€€€€¥˜€¡¥Ñ•´¹Q…Í­¡•­•¥Ììô¥Í¡•­•¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€ÕÑÑ•È¹±…ÍÍ•Ì¹‘ ‰µ…É­‘½İ¹Q…Í­MÑ…Ñ”ˆ¤ì(€€€€€€€€€€€€€€€€€€€ÕÑÑ•È¹±…ÍÍ•Ì¹‘¡¥Í¡•­•€ü€‰µ…É­‘½İ¹Q…Í­¡•­•ˆ€è€‰µ…É­‘½İ¹Q…Í­U¹¡•­•ˆ¤ì(€€€€€€€€€€€€€€€€€€€ÕÑÑ•Él…Q•áÑ	±½¬¹½É•É½Õ¹‘AÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸¡¥Í¡•­•€ü€‰MÕ•ÍÍ	ÉÕÍ ˆ€è€‰•Ñ…¥±Í	½É‘•É	ÉÕÍ ˆ¤ì(€€€€€€€€€€€€€€€€€€€ÕÑ½µ…Ñ¥½¹AÉ½Á•ÉÑ¥•Ì¹M•Ñ9…µ”¡ÕÑÑ•È°U¥Q•áĞ¹%Í¹±¥Í (€€€€€€€€€€€€€€€€€€€€€€€€ü¥Í¡•­•€ü€‰½µÁ±•Ñ•Ñ…Í¬ˆ€è€‰%¹½µÁ±•Ñ”Ñ…Í¬ˆ(€€€€€€€€€€€€€€€€€€€€€€€€è¥Í¡•­•€ü€‹–ŞË–º3š"C’îï–*„ˆ€è€‹šr«–º3š"C’îï–*„ˆ¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€É½Ü¹¡¥±‘É•¸¹‘¡ÕÑÑ•È¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€Ù…È½¹Ñ•¹Ğ€ô¹•ÜMÑ…­A…¹•°ìMÁ…¥¹œ€ô€Ôôì(€€€€€€€€€€€Ù…È¥Ñ•µ1•…€ô}™¥¹‘	±½­Ì¹½Õ¹Ğì(€€€€€€€€€€€Ù…È™¥ÉÍÑ%Ñ•µ	±½¬€ôÑÉÕ”ì(€€€€€€€€€€€™½É•… €¡Ù…È‰±½¬¥¸¥Ñ•´¹	±½­Ì¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…È‰•™½É”€ô}™¥¹‘	±½­Ì¹½Õ¹Ğì(€€€€€€€€€€€€€€€Ù…È½¹ÑÉ½°€ô‰±½¬¹•¹•1…¹Õ…”¥Ììô±…¹Õ…”(€€€€€€€€€€€€€€€€€€€€ü	Õ¥±‘½‘”¡±…¹Õ…”°‰±½¬¹Q•áĞ°‰±½¬¹=Á•¹¥¹1¥¹”¤(€€€€€€€€€€€€€€€€€€€€è%¹±¥¹•Q•áĞ¡‰±½¬¹Q•áĞ°™¥±•Ì°ÉÑ±1¥ÍÑAÉ½Í”è1½…±¥±•Í1¥ÍÑ¥É•Ñ¥½¸€˜˜%¹•ÉÑÑÑ…¡µ•¹Ğ€˜˜(€€€€€€€€€€€€€€€€€€€€€€€QÕÉ¸¥Ì¹Õ±°€˜˜I•Í½±Ù•AÉ½Í•¥É•Ñ¥½¸¡‰±½¬¹Q•áĞ¤€ôôAÉ½Í•¥É•Ñ¥½¸¹I¥¡ÑQ½1•™Ğ¤ì(€€€€€€€€€€€€€€€¥˜€¡}™¥¹‘	±½­Ì¹½Õ¹Ğ€ø‰•™½É”¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€¥˜€¡¡…ÍAÉ¥½É	±½¬¤}™¥¹‘	±½­Ím‰•™½É•t¹M•±•Ñ¥½¹M•Á…É…Ñ½È€ô€‰q¸ˆì(€€€€€€€€€€€€€€€€€€€¥˜€¡™¥ÉÍÑ%Ñ•µ	±½¬€˜˜‰±½¬¹•¹•1…¹Õ…”¥Ì¹Õ±°¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€}™¥¹‘	±½­Ím‰•™½É•t¹M•±•Ñ¥½¹1¥ÍÑ5…É­•È€ô½Áå5…É­•Èì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€ …%¹•ÉÑÑÑ…¡µ•¹Ğ€˜˜¥Ñ•´¹Q…Í­¡•­•¥Ì¹Õ±°€˜˜¥Ñ•´¹	±½­Ì¹½Õ¹Ğ€ôô€Ä¤(€€€€€€€€€€€€€€€€€€€€€€€€€€€}™¥¹‘	±½­Ím‰•™½É•t¹I¥¡1¥ÍÑ=É‘¥¹…±Ì€ô±•Ù•±Ì¹M•±•Ğ¡•¹ÑÉä€ôø•¹ÑÉä¹¥ÍÁ±…å•¤¹Q½ÉÉ…ä ¤ì(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€€€€€•±Í”¥˜€ …™¥ÉÍÑ%Ñ•µ	±½¬€˜˜‰±½¬¹•¹•1…¹Õ…”¥Ì¹½Ğ¹Õ±°¤}™¥¹‘	±½­Ím‰•™½É•t¹1¥ÍÑ½‘•1•…‘%¹‘•à€ô¥Ñ•µ1•…ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€™¥ÉÍÑ%Ñ•µ	±½¬€ô™…±Í”ì(€€€€€€€€€€€€€€€¡…ÍAÉ¥½É	±½¬€ôÑÉÕ”ì(€€€€€€€€€€€€€€€½¹Ñ•¹Ğ¹¡¥±‘É•¸¹‘¡½¹ÑÉ½°¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€É¥¹M•Ñ½±Õµ¸¡½¹Ñ•¹Ğ°€Ä¤ì(€€€€€€€€€€€É½Ü¹¡¥±‘É•¸¹‘¡½¹Ñ•¹Ğ¤ì(€€€€€€€€€€€¥Ñ•µÌ¹¡¥±‘É•¸¹‘¡É½Ü¤ì(€€€€€€€ô(€€€€€€€É•ÑÕÉ¸¥Ñ•µÌì(€€€ô((€€€ÁÉ¥Ù…Ñ”¥¹‘Q•áÑ	±½¬%¹±¥¹•Q•áĞ¡ÍÑÉ¥¹œÑ•áĞ°%I•…‘=¹±å1¥ÍĞñ%¹±¥¹•¥±•I•™•É•¹”ø™¥±•Ì°‰½½°¥ÍAÉ½Í”€ôÑÉÕ”°‰½½°¥¹•ÉĞ€ô™…±Í”°(€€€€€€€‰½½±mtüÑ¡É•…‘1¥Ñ•É…±1¥¹•Ì€ô¹Õ±°°¥¹ĞÑ¡É•…‘¥ÉÍÑ1¥¹”€ô€´Ä°‰½½°ÉÑ±1¥ÍÑAÉ½Í”€ô™…±Í”¤(€€€ì(€€€€€€€¥¹•ÉĞğô%¹•ÉÑÑÑ…¡µ•¹Ğì(€€€€€€€Ù…È‰±½¬€ô¹•Ü¥¹‘Q•áÑ	±½¬ìM•±•Ñ¥½¹=İ¹•È€ôÑ¡¥Ì°¥¹‘EÕ•Éä€ô¥¹‘EÕ•Éä°Q•áÑ]É…ÁÁ¥¹œ€ôQ•áÑ]É…ÁÁ¥¹œ¹]É…À°%¹±¥¹•Ì€ô¹•Ü%¹±¥¹•½±±•Ñ¥½¸ ¤ôì(€€€€€€€¥˜€¡ÉÑ±1¥ÍÑAÉ½Í”¤‰±½¬¹±½İ¥É•Ñ¥½¸€ô±½İ¥É•Ñ¥½¸¹I¥¡ÑQ½1•™Ğì(€€€€€€€¥˜€¡¥ÍAÉ½Í”¤‰±½¬¹±…ÍÍ•Ì¹‘ ‰µ…É­‘½İ¹AÉ½Í”ˆ¤ì(€€€€€€€}™¥¹‘	±½­Ì¹‘¡‰±½¬¤ì(€€€€€€€€¼¼%¸…¸Õ¹‰½Õ¹½È¹½¸µÁÉ½Í”¡…Ğ‰±½¬„¡½ÍÑ•Ñ¡É•…UI0µÕÍĞÍÑ…äÑ•áĞì(€€€€€€€€¼¼¹•Ù•È¡…¹¥Ğ½™˜Ñ¼Ñ¡”ÍåÍÑ•´‰É½İÍ•È©ÕÍĞ‰•…ÕÍ”¥ÑÌ½İ¹•È¥Ìµ¥ÍÍ¥¹œ¸(€€€€€€€Ù…ÈÉ•…‘Q¡É•…‘Ì€ôÑ¡É•…‘1¥Ñ•É…±1¥¹•Ì¥Ì¹½Ğ¹Õ±°ñğ(€€€€€€€€€€€=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä€˜˜Ñ•áĞ¹½¹Ñ…¥¹Ì¡9…Ñ¥Ù•Q¡É•…‘1¥¹­Ì¹!½ÍÑ•‘AÉ•™¥à°MÑÉ¥¹½µÁ…É¥Í½¸¹=É‘¥¹…°¤ì(€€€€€€€Ù…ÈÁ±…¥¸€ô¹•ÜMåÍÑ•´¹Q•áĞ¹MÑÉ¥¹	Õ¥±‘•È ¤ì(€€€€€€€Ù…È½™™Í•Ğ€ô€Àì(€€€€€€€™½È€¡Ù…È¥¹‘•à€ô€Àì¥¹‘•à€ğÑ•áĞ¹1•¹Ñ ì¤(€€€€€€€ì(€€€€€€€€€€€Ù…È•¹€ô¥¹‘•àì(€€€€€€€€€€€%¹±¥¹”ü¥¹±¥¹”€ô¹Õ±°ì(€€€€€€€€€€€ÍÑÉ¥¹œü¥¹±¥¹•1…‰•°€ô¹Õ±°ì(€€€€€€€€€€€¥¹ĞüÑ•áÑ1•¹Ñ €ô¹Õ±°ì(€€€€€€€€€€€¥˜€ …¥¹•ÉĞ€˜˜É•…‘Q¡É•…‘Ì€˜˜(€€€€€€€€€€€€€€€QÉå	Õ¥±‘9…Ñ¥Ù•Q¡É•…‘%¹±¥¹”¡‰±½¬°Ñ•áĞ°¥¹‘•à°Ñ¡É•…‘1¥Ñ•É…±1¥¹•Ì°Ñ¡É•…‘¥ÉÍÑ1¥¹”°½ÕĞ¥¹±¥¹”°½ÕĞ¥¹±¥¹•1…‰•°°½ÕĞ•¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€¼¼ÑÉ…¹ÍÉ¥ÁĞÉ•™•É•¹”¥Ì¹•Ù•È‘•±•…Ñ•Ñ¼UI0½™¥±”¹…Ù¥…Ñ¥½¸¸(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ ¡¥¹•ÉĞñğ=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä¤€˜˜¡…Ñ]•‰UÉ±Ì¹¹‘=™%¹•ÉÑQ…œ¡Ñ•áĞ°¥¹‘•à¤¥ÌÙ…ÈÑ…¹€˜˜Ñ…¹€ø¥¹‘•à¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Á±…¥¸¹ÁÁ•¹¡Ñ•áĞ°¥¹‘•à°Ñ…¹€´¥¹‘•à¤ì(€€€€€€€€€€€€€€€¥¹‘•à€ôÑ…¹ì(€€€€€€€€€€€€€€€½¹Ñ¥¹Õ”ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡QÉåI•…‘%¹±¥¹•½‘”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È½‘•Q•áĞ°½ÕĞÙ…È½‘•¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…È½‘”€ô	Õ¥±‘%¹±¥¹•½‘•A¥±°¡‰±½¬°½‘•Q•áĞ¤ì(€€€€€€€€€€€€€€€¥˜€¡ÉÑ±1¥ÍÑAÉ½Í”ñğ±…ÍÍ•Ì¹½¹Ñ…¥¹Ì ‰…ÍÍ¥ÍÑ…¹Ñ5…É­‘½İ¹¥É•Ñ¥½¸ˆ¤¤(€€€€€€€€€€€€€€€€€€€½‘”¹±½İ¥É•Ñ¥½¸€ô±½İ¥É•Ñ¥½¸¹1•™ÑQ½I¥¡Ğì(€€€€€€€€€€€€€€€¥˜€ …¥¹•ÉĞ€˜˜€…%¹•ÉÑÑÑ…¡µ•¹Ğ€˜˜=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä€˜˜QÕÉ¸¥Ììô½İ¹•È€˜˜(€€€€€€€€€€€€€€€€€€€½İ¹•È¹I•½É¹I•™•É•¹•‘¥±•Ì¹½Õ¹Ğ€ø€À€˜˜½‘•Q•áĞ¥Ìì1•¹Ñ è€ø€À…¹€ğô€ĞÀäØô¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Ù…È±¥Ñ•É…°€ô½‘”ì(€€€€€€€€€€€€€€€€€€€Ù…ÈÍÕÉ™…”€ô¹•ÜÉ¥ì¡¥±‘É•¸€ôì±¥Ñ•É…°ôôì(€€€€€€€€€€€€€€€€€€€5…¥¹]¥¹‘½İY¥•İ5½‘•°üİ½É­ÍÁ…”€ô¹Õ±°ì(€€€€€€€€€€€€€€€€€€€%¹±¥¹•¥±•¡¥Àü¡¥À€ô¹Õ±°ì(€€€€€€€€€€€€€€€€€€€ÍÕÉ™…”¹ÑÑ…¡•‘Q½Y¥ÍÕ…±QÉ•”€¬ô€¡|°|¤€ôø(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€İ½É­ÍÁ…”€ôQ½Á1•Ù•°¹•ÑQ½Á1•Ù•°¡ÍÕÉ™…”¤ü¹…Ñ…½¹Ñ•áĞ…Ì5…¥¹]¥¹‘½İY¥•İ5½‘•°ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡İ½É­ÍÁ…”¥Ì¹½Ğ¹Õ±°¤İ½É­ÍÁ…”¹AÉ½Á•ÉÑå¡…¹•€¬ô=İ¹•É¡…¹•ì(€€€€€€€€€€€€€€€€€€€€€€€I•™É•Í  ¤ì(€€€€€€€€€€€€€€€€€€€ôì(€€€€€€€€€€€€€€€€€€€ÍÕÉ™…”¹•Ñ…¡•‘É½µY¥ÍÕ…±QÉ•”€¬ô€¡|°|¤€ôø(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡İ½É­ÍÁ…”¥Ì¹½Ğ¹Õ±°¤İ½É­ÍÁ…”¹AÉ½Á•ÉÑå¡…¹•€´ô=İ¹•É¡…¹•ì(€€€€€€€€€€€€€€€€€€€€€€€İ½É­ÍÁ…”€ô¹Õ±°ì(€€€€€€€€€€€€€€€€€€€€€€€I•™É•Í  ¤ì(€€€€€€€€€€€€€€€€€€€ôì((€€€€€€€€€€€€€€€€€€€Ù½¥=İ¹•É¡…¹•¡½‰©•ĞüÍ•¹‘•È°MåÍÑ•´¹½µÁ½¹•¹Ñ5½‘•°¹AÉ½Á•ÉÑå¡…¹•‘Ù•¹ÑÉÌ…ÉÌ¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡…ÉÌ¹AÉ½Á•ÉÑå9…µ”€ôô¹…µ•½˜¡5…¥¹]¥¹‘½İY¥•İ5½‘•°¹Ñ¥Ù•Q¡É•…¤¤I•™É•Í  ¤ì(€€€€€€€€€€€€€€€€€€€ô((€€€€€€€€€€€€€€€€€€€Ù½¥I•™É•Í  ¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€Ù…È™¥±”€ôI•™•É•¹•ÅÕ…±Ì¡QÕÉ¸°½İ¹•È¤€˜˜İ½É­ÍÁ…”¥ÌìôÙ´(€€€€€€€€€€€€€€€€€€€€€€€€€€€€üÙ´¹5…Ñ¡I…İ‘¥Ñ½É¥Ñ…Ñ¥½¸¡½İ¹•È°½‘•Q•áĞ¤€è¹Õ±°ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡™¥±”¥Ì¹½Ğ¹Õ±°€˜˜İ½É­ÍÁ…”ü¹	¥¹‘1½…±‘¥Ñ½É¥Ñ…Ñ¥½¸¡½İ¹•È°½‘•Q•áĞ°™¥±”°É…ÜèÑÉÕ”¤¥Ì¹Õ±°¤(€€€€€€€€€€€€€€€€€€€€€€€€€€€™¥±”€ô¹Õ±°ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡™¥±”¥Ì¹½Ğ¹Õ±°€˜˜¡¥Àü¹¥±”€ôô™¥±”¤É•ÑÕÉ¸ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡¡¥À¥Ì¹½Ğ¹Õ±°¤ÍÕÉ™…”¹¡¥±‘É•¸¹I•µ½Ù”¡¡¥À¤ì(€€€€€€€€€€€€€€€€€€€€€€€¡¥À€ô™¥±”¥Ì¹Õ±°€ü¹Õ±°€è¹•Ü%¹±¥¹•¥±•¡¥À(€€€€€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€€€€€‘¥Ñ½É¥Ñ…Ñ¥½¸€ô€¡Ñ¡¥Ì°½İ¹•È°½‘•Q•áĞ¤°I…İ½‘•MÁ•±±¥¹œ€ô½‘•Q•áĞ°¥±”€ô™¥±”(€€€€€€€€€€€€€€€€€€€€€€€ôì(€€€€€€€€€€€€€€€€€€€€€€€±¥Ñ•É…°¹%ÍY¥Í¥‰±”€ô¡¥À¥Ì¹Õ±°ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€¡¡¥À¥Ì¹½Ğ¹Õ±°¤ÍÕÉ™…”¹¡¥±‘É•¸¹‘¡¡¥À¤ì(€€€€€€€€€€€€€€€€€€€ô((€€€€€€€€€€€€€€€€€€€‰±½¬¹‘‘I…İ¥Ñ…Ñ¥½¸¡½™™Í•Ğ€¬Á±…¥¸¹1•¹Ñ °(€€€€€€€€€€€€€€€€€€€€€€€€ ¤€ôø¡¥Àü¹½¹Ñ•¹Ğ¥Ì	ÕÑÑ½¸ì%Í™™•Ñ¥Ù•±å¹…‰±•èÑÉÕ”°%Í™™•Ñ¥Ù•±åY¥Í¥‰±”èÑÉÕ”ô¤ì(€€€€€€€€€€€€€€€€€€€½‘”€ôÍÕÉ™…”ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡½‘”¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€	…Í•±¥¹•±¥¹µ•¹Ğ€ô	…Í•±¥¹•±¥¹µ•¹Ğ¹•¹Ñ•È(€€€€€€€€€€€€€€€ôì(€€€€€€€€€€€€€€€¥¹±¥¹•1…‰•°€ô½‘•Q•áĞì(€€€€€€€€€€€€€€€•¹€ô½‘•¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜Ñ•áÑm¥¹‘•át€ôô€´œ€˜˜(€€€€€€€€€€€€€€€€€€€€QÉå	Õ¥±‘5½‘•±5•¹Ñ¥½¸¡‰±½¬°Ñ•áĞ°¥¹‘•à°½ÕĞ¥¹±¥¹”°½ÕĞ¥¹±¥¹•1…‰•°°½ÕĞ•¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€¼¼AÉ•Í•ÉÙ”Ñ¡”½É¥¥¹…°ÍÁ•±±¥¹œ™½ÈÑÉ…¹ÍÉ¥ÁĞÍ•…É …¹Í•±•Ñ¥½¸½Áä¸(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡Ñ•áĞ¹ÍMÁ…¸¡¥¹‘•à¤¹MÑ…ÉÑÍ]¥Ñ  ˆ¨¨ˆ°MÑÉ¥¹½µÁ…É¥Í½¸¹=É‘¥¹…°¤€˜˜(€€€€€€€€€€€€€€€€€€€€Ñ•áĞ¹%¹‘•á=˜ ˆ¨¨ˆ°¥¹‘•à€¬€È°MÑÉ¥¹½µÁ…É¥Í½¸¹=É‘¥¹…°¤¥ÌÙ…È‰½±‘¹€˜˜‰½±‘¹€ø¥¹‘•à€¬€È¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•ÜIÕ¸¡Ñ•áÑl¡¥¹‘•à€¬€È¤¸¹‰½±‘¹‘t¤ì½¹Ñ]•¥¡Ğ€ô½¹Ñ]•¥¡Ğ¹M•µ¥	½±ôì(€€€€€€€€€€€€€€€•¹€ô‰½±‘¹€¬€Èì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡QÉåI•…‘MÑÉ¥­”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…ÈÍÑÉ¥­”°½ÕĞÙ…ÈÍÑÉ¥­•¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•ÜIÕ¸¡ÍÑÉ¥­”¤ìQ•áÑ•½É…Ñ¥½¹Ì€ôQ•áÑ•½É…Ñ¥½¹Ì¹MÑÉ¥­•Ñ¡É½Õ ôì(€€€€€€€€€€€€€€€•¹€ôÍÑÉ¥­•¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡%¹•ÉÑÑÑ…¡µ•¹Ğ€˜˜QÉåI•…‘%¹±¥¹•%µ…”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È¥¹•ÉÑ±Ğ°½ÕĞ|°½ÕĞÙ…È¥¹•ÉÑ%µ…•¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•ÜIÕ¸¡¥¹•ÉÑ±Ğ¤ì(€€€€€€€€€€€€€€€•¹€ô¥¹•ÉÑ%µ…•¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡%¹•ÉÑÑÑ…¡µ•¹Ğ€˜˜QÉåI•…‘%¹±¥¹•1¥¹¬¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È¥¹•ÉÑ1¥¹¬¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•ÜIÕ¸¡¥¹•ÉÑ1¥¹¬¹1…‰•°¤ì(€€€€€€€€€€€€€€€•¹€ô¥¹•ÉÑ1¥¹¬¹¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜QÉåI•…‘%¹±¥¹•%µ…”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È¥µ…•±Ğ°½ÕĞÙ…È¥µ…•Q…É•Ğ°½ÕĞÙ…È¥µ…•¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡	Õ¥±‘%µ…•…É¡¥µ…•±Ğ°¥µ…•Q…É•Ğ°µ…á]¥‘Ñ è€ÌÈÀ°µ…á!•¥¡Ğè€ÈĞÀ¤¤ì(€€€€€€€€€€€€€€€¥¹±¥¹•1…‰•°€ô¥µ…•±Ğì(€€€€€€€€€€€€€€€•¹€ô¥µ…•¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜QÉåI•…‘%¹±¥¹•1¥¹¬¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È±¥¹¬¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…È±…‰•°€ô±¥¹¬¹1…‰•°ì(€€€€€€€€€€€€€€€Ù…È¡É•˜€ô±¥¹¬¹•ÍÑ¥¹…Ñ¥½¸ì(€€€€€€€€€€€€€€€¥˜€¡=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä€˜˜QÕÉ¸¥Ììô½İ¹•È€˜˜I•Í½±Ù•‘¥Ñ½É¥Ñ…Ñ¥½¸¡¡É•˜°™¥±•Ì¤¥Ììô•‘¥Ñ½É¥±”¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡¹•Ü%¹±¥¹•¥±•¡¥Àì‘¥Ñ½É¥Ñ…Ñ¥½¸€ô€¡Ñ¡¥Ì°½İ¹•È°¡É•˜¤°¥±”€ô•‘¥Ñ½É¥±”ô¤ì(€€€€€€€€€€€€€€€€€€€¥¹±¥¹•1…‰•°€ô¥±•I•™•É•¹•1…‰•°¡•‘¥Ñ½É¥±”¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€•±Í”(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€Ù…È™¥±”€ôI•Í½±Ù•¡…Ñ¥±•I•™•É•¹”¡¡É•˜°™¥±•Ì°½ÕĞÙ…ÈÍ¡½ÉÑ•¹•¤ì(€€€€€€€€€€€€€€€€€€€€¼¼M¡½ÉÑ•¹•É•™•É•¹•Ì•ĞÑ¡”½İ¹•Èµ‰½Õ¹°¥¹ÍÁ•Ñ½Èµ½¹±ä¥Ñ…Ñ¥½¸É½ÕÑ”°¹½Ğ•áÑ•É¹…°…Ñ¥½¹Ì¸(€€€€€€€€€€€€€€€€€€€¥¹±¥¹”€ô™¥±”¥Ì¹½Ğ¹Õ±°€ü¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡¹•Ü%¹±¥¹•¥±•¡¥Àì¥Ñ…Ñ¥½¹=¹±ä€ôÍ¡½ÉÑ•¹•°¥±”€ô™¥±”ô¤(€€€€€€€€€€€€€€€€€€€€€€€€è¡…Ñ]•‰UÉ±Ì¹QÉåÉ•…Ñ”¡¡É•˜°½ÕĞÙ…ÈÕÉ¤¤(€€€€€€€€€€€€€€€€€€€€€€€€€€€€ü¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡¡…Ñ	É½İÍ•É1¥¹¬¹	Õ¥±¡‰±½¬°±…‰•°°ÕÉ¤°=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä€ü¹Õ±°€è=Á•¹%¹AÉ•Ù¥•Ü°I½ÕÑ•A±…¥¹¡…Ñ1¥¹­Íå¹Œ¤¤(€€€€€€€€€€€€€€€€€€€€€€€€€€€€èQÉå	Õ¥±‘1½…±%µ…•1¥¹¬¡‰±½¬°±…‰•°°¡É•˜¤¥Ììô¥µ…•1¥¹¬(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ü¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡¥µ…•1¥¹¬¤(€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€è¹•ÜIÕ¸¡±…‰•°¤ì(€€€€€€€€€€€€€€€€€€€¥˜€¡¥¹±¥¹”¥Ì%¹±¥¹•U%½¹Ñ…¥¹•È¤¥¹±¥¹•1…‰•°€ô™¥±”¥Ì¹Õ±°€ü±…‰•°€è¥±•I•™•É•¹•1…‰•°¡™¥±”¤ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€•¹€ô±¥¹¬¹¹ì(€€€€€€€€€€€ô((€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜QÉåI•…‘½‘•á½±±½İUÀ¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È™½±±½İUÁ1…‰•°°½ÕĞÙ…È™½±±½İUÁ¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…ÈÍÁ…¸€ô¹•ÜÙ…±½¹¥„¹½¹ÑÉ½±Ì¹½Õµ•¹ÑÌ¹MÁ…¸ ¤ì(€€€€€€€€€€€€€€€Ù…È±•¹Ñ €ô€Àì(€€€€€€€€€€€€€€€™½É•… €¡Ù…È€¡ÉÕ¹Q•áĞ°¥Í	½±¤¥¸½‘•á½±±½İUÁ1…‰•±IÕ¹Ì¡™½±±½İUÁ1…‰•°¤¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€ÍÁ…¸¹%¹±¥¹•Ì¹‘¡¥Í	½±€ü¹•ÜIÕ¸¡ÉÕ¹Q•áĞ¤ì½¹Ñ]•¥¡Ğ€ô½¹Ñ]•¥¡Ğ¹M•µ¥	½±ô€è¹•ÜIÕ¸¡ÉÕ¹Q•áĞ¤¤ì(€€€€€€€€€€€€€€€€€€€±•¹Ñ €¬ôÉÕ¹Q•áĞ¹1•¹Ñ ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€¥¹±¥¹”€ôÍÁ…¸ì(€€€€€€€€€€€€€€€Ñ•áÑ1•¹Ñ €ô±•¹Ñ ì(€€€€€€€€€€€€€€€•¹€ô™½±±½İUÁ¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜QÉåI•…‘½‘•á¥±•¥Ñ…Ñ¥½¸¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È¥Ñ…Ñ¥½¸¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Ù…È¥Ñ•‘¥±”€ôI•Í½±Ù•½‘•á¥±•¥Ñ…Ñ¥½¸¡¥Ñ…Ñ¥½¸°™¥±•Ì¤ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¥Ñ•‘¥±”¥Ì¹Õ±°€ü¹•ÜIÕ¸¡¥Ñ…Ñ¥½¸¹1…‰•°¤(€€€€€€€€€€€€€€€€€€€€è¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡¹•Ü%¹±¥¹•¥±•¡¥Àì¥Ñ…Ñ¥½¹=¹±ä€ôÑÉÕ”°¥±”€ô¥Ñ•‘¥±”ô¤ì(€€€€€€€€€€€€€€€¥˜€¡¥Ñ•‘¥±”¥Ì¹½Ğ¹Õ±°¤¥¹±¥¹•1…‰•°€ô¥±•I•™•É•¹•1…‰•°¡¥Ñ•‘¥±”¤ì(€€€€€€€€€€€€€€€•¹€ô¥Ñ…Ñ¥½¸¹¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä€˜˜¡…Ñ]•‰UÉ±Ì¹QÉåI•…‘	…É”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…ÈÕÉ±¹°½ÕĞÙ…È‰…É”¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹•1…‰•°€ôÑ•áÑm¥¹‘•à¸¹ÕÉ±¹‘tì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡¡…Ñ	É½İÍ•É1¥¹¬¹	Õ¥±¡‰±½¬°¥¹±¥¹•1…‰•°°‰…É”°É½ÕÑ•A±…¥¹¡…Ñ1¥¹¬èI½ÕÑ•A±…¥¹¡…Ñ1¥¹­Íå¹Œ¤¤ì(€€€€€€€€€€€€€€€•¹€ôÕÉ±¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä€˜˜¥ÍAÉ½Í”€˜˜QÉåI•…‘AÕ±±I•ÅÕ•ÍÑ%ÍÍÕ”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È¥ÍÍÕ•¹°½ÕĞÙ…È¥ÍÍÕ”¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹•1…‰•°€ôÑ•áÑm¥¹‘•à¸¹¥ÍÍÕ•¹‘tì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•Ü%¹±¥¹•U%½¹Ñ…¥¹•È¡¡…Ñ	É½İÍ•É1¥¹¬¹	Õ¥±¡‰±½¬°¥¹±¥¹•1…‰•°°¥ÍÍÕ”¤¤ì(€€€€€€€€€€€€€€€•¹€ô¥ÍÍÕ•¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡QÉåI•…‘]¥¹‘½İÍAÉ½Í•A…Ñ ¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…Èİ¥¹‘½İÍA…Ñ °½ÕĞÙ…Èİ¥¹‘½İÍ¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•ÜIÕ¸¡İ¥¹‘½İÍA…Ñ ¤ì(€€€€€€€€€€€€€€€•¹€ôİ¥¹‘½İÍ¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜€…=Á•¹¡…Ñ1¥¹­ÍáÑ•É¹…±±ä€˜˜¡…Ñ]•‰UÉ±Ì¹QÉåI•…‘	…É”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…ÈÁ±…¥¹UÉ±¹°½ÕĞ|¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Á±…¥¸¹ÁÁ•¹¡Ñ•áĞ°¥¹‘•à°Á±…¥¹UÉ±¹€´¥¹‘•à¤ì(€€€€€€€€€€€€€€€¥¹‘•à€ôÁ±…¥¹UÉ±¹ì(€€€€€€€€€€€€€€€½¹Ñ¥¹Õ”ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜QÉåI•…‘9…Ñ¥Ù•5…Ñ ¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…Èµ…Ñ ¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€¥¹±¥¹”€ô¹•ÜIÕ¸¡µ…Ñ ¹Q•à¤ì½¹ÑMÑå±”€ô½¹ÑMÑå±”¹%Ñ…±¥Œôì(€€€€€€€€€€€€€€€•¹€ôµ…Ñ ¹¹ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€ …¥¹•ÉĞ€˜˜QÉåI•…‘5…Ñ¡AÉ½Í•Í…Á”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…Èµ…Ñ¡Q•áĞ°½ÕĞÙ…Èµ…Ñ¡¹¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Á±…¥¸¹ÁÁ•¹¡µ…Ñ¡Q•áĞ¤ì(€€€€€€€€€€€€€€€¥¹‘•à€ôµ…Ñ¡¹ì(€€€€€€€€€€€€€€€½¹Ñ¥¹Õ”ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡QÉåI•…‘AÉ½Í•µÁ¡…Í¥ÍÍ…Á”¡Ñ•áĞ°¥¹‘•à°½ÕĞÙ…È•Í…Á•¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Á±…¥¸¹ÁÁ•¹¡•Í…Á•¤ì(€€€€€€€€€€€€€€€¥¹‘•à€¬ô€Èì(€€€€€€€€€€€€€€€½¹Ñ¥¹Õ”ì(€€€€€€€€€€€ô((€€€€€€€€€€€¥˜€¡¥¹±¥¹”¥Ì¹Õ±°¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Á±…¥¸¹ÁÁ•¹¡Ñ•áÑm¥¹‘•à¬­t¤ì(€€€€€€€€€€€€€€€½¹Ñ¥¹Õ”ì(€€€€€€€€€€€ô((€€€€€€€€€€€¥˜€¡Á±…¥¸¹1•¹Ñ €ø€À¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€‰±½¬¹%¹±¥¹•Ì„¹‘¡¹•ÜIÕ¸¡Á±…¥¸¹Q½MÑÉ¥¹œ ¤¤¤ì(€€€€€€€€€€€€€€€½™™Í•Ğ€¬ôÁ±…¥¸¹1•¹Ñ ì(€€€€€€€€€€€€€€€Á±…¥¸¹±•…È ¤ì(€€€€€€€€€€€ô(€€€€€€€€€€€¥˜€¡¥¹±¥¹•1…‰•°¥Ì¹½Ğ¹Õ±°¤‰±½¬¹‘‘%¹±¥¹•1…‰•°¡½™™Í•Ğ°¥¹±¥¹•1…‰•°¤ì(€€€€€€€€€€€‰±½¬¹%¹±¥¹•Ì„¹‘¡¥¹±¥¹”¤ì(€€€€€€€€€€€½™™Í•Ğ€¬ôÑ•áÑ1•¹Ñ €üü€¡¥¹±¥¹”¥ÌIÕ¸ÉÕ¸€üÉÕ¸¹Q•áĞü¹1•¹Ñ €üü€À€è€Ä¤ì(€€€€€€€€€€€¥¹‘•à€ô•¹ì(€€€€€€€ô(€€€€€€€¥˜€¡Á±…¥¸¹1•¹Ñ €ø€À¤(€€€€€€€€€€€‰±½¬¹%¹±¥¹•Ì„¹‘¡¹•ÜIÕ¸¡Á±…¥¸¹Q½MÑÉ¥¹œ ¤¤¤ì(€€€€€€€É•ÑÕÉ¸‰±½¬ì(€€€ô((€€€ÁÉ¥Ù…Ñ”Q…Í¬ñ‰½½°øI½ÕÑ•A±…¥¹¡…Ñ1¥¹­Íå¹Œ¡UÉ¤ÕÉ¤¤(€€€ì(€€€€€€€¥˜€¡ÕÉ¤¹É…µ•¹Ğ¹MÑ…ÉÑÍ]¥Ñ  ˆ¥ÍÍÕ•½µµ•¹Ğ´ˆ°MÑÉ¥¹½µÁ…É¥Í½¸¹=É‘¥¹…°¤€˜˜(€€€€€€€€€€€Ñ¡¥Ì¹¥¹‘¹•ÍÑ½É=™QåÁ”ñI¥¡ÑA…¹•±Q…‰Ìø ¤ü¹QÉåI•Ù•…±1½…‘•‘%ÍÍÕ•½µµ•¹Ğ¡Ñ¡¥Ì°ÕÉ¤¤€ôôÑÉÕ”¤(€€€€€€€€€€€É•ÑÕÉ¸Q…Í¬¹É½µI•ÍÕ±Ğ¡ÑÉÕ”¤ì(€€€€€€€É•ÑÕÉ¸I½ÕÑ•½¹Ù•ÉÍ…Ñ¥½¹%ÍÍÕ•1¥¹­Ì€˜˜Ñ¡¥Ì¹¥¹‘¹•ÍÑ½É=™QåÁ”ñ5•ÍÍ…•ÍQ¥µ•±¥¹”ø ¤ü¹…Ñ…½¹Ñ•áĞ¥Ì5…¥¹]¥¹‘½İY¥•İ5½‘•°İ½É­ÍÁ…”(€€€€€€€€€€€€üİ½É­ÍÁ…”¹QÉå=Á•¹½¹Ù•ÉÍ…Ñ¥½¹%ÍÍÕ•Íå¹Œ¡ÕÉ¤°QÕÉ¸¤(€€€€€€€€€€€€èQ…Í¬¹É½µI•ÍÕ±Ğ¡™…±Í”¤ì(€€€ô((€€€ÁÉ¥Ù…Ñ”Ù½¥=Á•¹%¹AÉ•Ù¥•Ü¡UÉ¤ÕÉ¤¤(€€€ì(€€€€€€€¥˜€¡Q½Á1•Ù•°¹•ÑQ½Á1•Ù•°¡Ñ¡¥Ì¤ü¹…Ñ…½¹Ñ•áĞ¥Ì¹½Ğ5…¥¹]¥¹‘½İY¥•İ5½‘•°İ½É­ÍÁ…”¤É•ÑÕÉ¸ì(€€€€€€€İ½É­ÍÁ…”¹AÉ•Ù¥•İ‘‘É•ÍÌ€ôÕÉ¤¹‰Í½±ÕÑ•UÉ¤ì(€€€€€€€İ½É­ÍÁ…”¹I•™É•Í¡AÉ•Ù¥•İ½µµ…¹¹á•ÕÑ”¡¹Õ±°¤ì(€€€€€€€İ½É­ÍÁ…”¹M•±•Ñ%¹ÍÁ•Ñ½ÉQ…‰½µµ…¹¹á•ÕÑ” ‰AÉ•Ù¥•Üˆ¤ì(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑÉ¥¹œüI•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤€ôø(€€€€€€€Ñ¡¥Ì¹¥¹‘¹•ÍÑ½É=™QåÁ”ñ5•ÍÍ…•ÍQ¥µ•±¥¹”ø ¤ü¹…Ñ…½¹Ñ•áĞ¥Ì5…¥¹]¥¹‘½İY¥•İ5½‘•°İ½É­ÍÁ…”(€€€€€€€€€€€€üİ½É­ÍÁ…”¹½µÁ½Í•É¥É•Ñ½Éä¡İ½É­ÍÁ…”¹Ñ¥Ù•Q¡É•…¤€è¹Õ±°ì((€€€ÁÉ¥Ù…Ñ”Ù½¥¥ÍÁ½Í•=İ¹•‘	¥Ñµ…ÁÌ ¤(€€€ì(€€€€€€€™½É•… €¡Ù…È‰¥Ñµ…À¥¸}½İ¹•‘	¥Ñµ…ÁÌ¤‰¥Ñµ…À¹¥ÍÁ½Í” ¤ì(€€€€€€€}½İ¹•‘	¥Ñµ…ÁÌ¹±•…È ¤ì(€€€ô((€€€ÁÉ¥Ù…Ñ”½¹ÍĞ¥¹Ğ…¡•‘1½…±%µ…•1¥µ¥Ğ€ô€ÌÈì(€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒÉ•…‘½¹±ä¥Ñ¥½¹…Éäğ¡ÍÑÉ¥¹œA…Ñ °±½¹œ]É¥Ñ•Q¥­Ì°±½¹œ1•¹Ñ ¤°1¥¹­•‘1¥ÍÑ9½‘”ğ ¡ÍÑÉ¥¹œA…Ñ °±½¹œ]É¥Ñ•Q¥­Ì°±½¹œ1•¹Ñ ¤-•ä°	¥Ñµ…À%µ…”¤øø1½…±%µ…•…¡”€ômtì(€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒÉ•…‘½¹±ä1¥¹­•‘1¥ÍĞğ ¡ÍÑÉ¥¹œA…Ñ °±½¹œ]É¥Ñ•Q¥­Ì°±½¹œ1•¹Ñ ¤-•ä°	¥Ñµ…À%µ…”¤ø1½…±%µ…•1ÉÔ€ô¹•Ü ¤ì((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ	¥Ñµ…ÀüQÉå•Ñ…¡•‘1½…±%µ…”¡ÍÑÉ¥¹œÁ…Ñ °½ÕĞ€¡ÍÑÉ¥¹œA…Ñ °±½¹œ]É¥Ñ•Q¥­Ì°±½¹œ1•¹Ñ ¤…¡•-•ä¤(€€€ì(€€€€€€€ÑÉä(€€€€€€€ì(€€€€€€€€€€€Ù…È¥¹™¼€ô¹•Ü¥±•%¹™¼¡Á…Ñ ¤ì(€€€€€€€€€€€¥˜€ …¥¹™¼¹á¥ÍÑÌ¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€…¡•-•ä€ô‘•™…Õ±Ğì(€€€€€€€€€€€€€€€É•ÑÕÉ¸¹Õ±°ì(€€€€€€€€€€€ô(€€€€€€€€€€€…¡•-•ä€ô€¡Á…Ñ °¥¹™¼¹1…ÍÑ]É¥Ñ•Q¥µ•UÑŒ¹Q¥­Ì°¥¹™¼¹1•¹Ñ ¤ì(€€€€€€€€€€€¥˜€¡1½…±%µ…•…¡”¹QÉå•ÑY…±Õ”¡…¡•-•ä°½ÕĞÙ…È¹½‘”¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€1½…±%µ…•1ÉÔ¹I•µ½Ù”¡¹½‘”¤ì(€€€€€€€€€€€€€€€1½…±%µ…•1ÉÔ¹‘‘¥ÉÍĞ¡¹½‘”¤ì(€€€€€€€€€€€€€€€É•ÑÕÉ¸¹½‘”¹Y…±Õ”¹%µ…”ì(€€€€€€€€€€€ô(€€€€€€€ô(€€€€€€€…Ñ €¡á•ÁÑ¥½¸•à¤İ¡•¸€¡•à¥Ì%=á•ÁÑ¥½¸½ÈU¹…ÕÑ¡½É¥é•‘•ÍÍá•ÁÑ¥½¸½ÈÉÕµ•¹Ñá•ÁÑ¥½¸¤(€€€€€€€ì(€€€€€€€€€€€…¡•-•ä€ô‘•™…Õ±Ğì(€€€€€€€ô(€€€€€€€É•ÑÕÉ¸¹Õ±°ì(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥ŒÙ½¥…¡•1½…±%µ…” ¡ÍÑÉ¥¹œA…Ñ °±½¹œ]É¥Ñ•Q¥­Ì°±½¹œ1•¹Ñ ¤…¡•-•ä°	¥Ñµ…À¥µ…”¤(€€€ì(€€€€€€€¥˜€¡ÍÑÉ¥¹œ¹%Í9Õ±±=ÉµÁÑä¡…¡•-•ä¹A…Ñ ¤¤É•ÑÕÉ¸ì(€€€€€€€¥˜€¡1½…±%µ…•…¡”¹QÉå•ÑY…±Õ”¡…¡•-•ä°½ÕĞÙ…È•á¥ÍÑ¥¹œ¤¤(€€€€€€€ì(€€€€€€€€€€€1½…±%µ…•1ÉÔ¹I•µ½Ù”¡•á¥ÍÑ¥¹œ¤ì(€€€€€€€€€€€1½…±%µ…•…¡”¹I•µ½Ù”¡…¡•-•ä¤ì(€€€€€€€ô(€€€€€€€Ù…È¹½‘”€ô1½…±%µ…•1ÉÔ¹‘‘¥ÉÍĞ ¡…¡•-•ä°¥µ…”¤¤ì(€€€€€€€1½…±%µ…•…¡•m…¡•-•åt€ô¹½‘”ì(€€€€€€€İ¡¥±”€¡1½…±%µ…•1ÉÔ¹½Õ¹Ğ€ø…¡•‘1½…±%µ…•1¥µ¥Ğ¤(€€€€€€€ì(€€€€€€€€€€€Ù…È½±‘•ÍĞ€ô1½…±%µ…•1ÉÔ¹1…ÍĞ„ì(€€€€€€€€€€€1½…±%µ…•1ÉÔ¹I•µ½Ù•1…ÍĞ ¤ì(€€€€€€€€€€€1½…±%µ…•…¡”¹I•µ½Ù”¡½±‘•ÍĞ¹Y…±Õ”¹-•ä¤ì(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”½¹ÑÉ½°	Õ¥±‘%µ…•…É¡ÍÑÉ¥¹œ…±Ğ°ÍÑÉ¥¹œÑ…É•Ğ°‘½Õ‰±”µ…á]¥‘Ñ €ô€ĞÈÀ°‘½Õ‰±”µ…á!•¥¡Ğ€ô€ÌÔÀ¤(€€€ì(€€€€€€€Ù…Èİ½É­ÍÁ…•¥È€ôI•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤ì(€€€€€€€Ù…È•¹•É…Ñ•€ôQÕÉ¸ü¹I•Í½±Ù••¹•É…Ñ•‘%µ…•I•¹‘•ÉQ…É•Ğ¡Ñ…É•Ğ¤ì(€€€€€€€	¥Ñµ…ÀüÁÉ•Ù¥•Ü€ô•¹•É…Ñ•ü¹AÉ•Ù¥•Üì(€€€€€€€ÍÑÉ¥¹œüÉ•Í½±Ù•‘A…Ñ €ô•¹•É…Ñ•ü¹Y…±¥‘…Ñ•‘1½…±A…Ñ ì(€€€€€€€¥˜€¡•¹•É…Ñ•¥Ì¹Õ±°€˜˜QÕÉ¸ü¹%Í¥É•Ñ5…¹…•‘%µ…•A…Ñ ¡Ñ…É•Ğ°İ½É­ÍÁ…•¥È¤€„ôÑÉÕ”¤(€€€€€€€ì(€€€€€€€€€€€Ù…È…¹‘¥‘…Ñ•A…Ñ €ô1½…±5…É­‘½İ¹%µ…”¹I•Í½±Ù•1½…±A…Ñ ¡Ñ…É•Ğ°İ½É­ÍÁ…•¥È¤ì(€€€€€€€€€€€Ù…È…¡•-•ä€ô‘•™…Õ±Ğ ¡ÍÑÉ¥¹œA…Ñ °±½¹œ]É¥Ñ•Q¥­Ì°±½¹œ1•¹Ñ ¤¤ì(€€€€€€€€€€€¥˜€¡…¹‘¥‘…Ñ•A…Ñ ¥Ì¹½Ğ¹Õ±°€˜˜QÉå•Ñ…¡•‘1½…±%µ…”¡…¹‘¥‘…Ñ•A…Ñ °½ÕĞ…¡•-•ä¤¥Ììô…¡•¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€É•Í½±Ù•‘A…Ñ €ô…¹‘¥‘…Ñ•A…Ñ ì(€€€€€€€€€€€€€€€ÁÉ•Ù¥•Ü€ô…¡•ì(€€€€€€€€€€€ô(€€€€€€€€€€€•±Í”¥˜€¡1½…±5…É­‘½İ¹%µ…”¹QÉå=Á•¹I…ÍÑ•È¡Ñ…É•Ğ°İ½É­ÍÁ…•¥È°½ÕĞÙ…ÈÍÑÉ•…´°½ÕĞÉ•Í½±Ù•‘A…Ñ ¤¤(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€ÑÉä(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€ÕÍ¥¹œ€¡ÍÑÉ•…´¤ÁÉ•Ù¥•Ü€ô½µÁ½Í•ÉÑÑ…¡µ•¹Ğ¹•½‘•AÉ•Ù¥•Ü¡ÍÑÉ•…´°€ÔÔÀ¤ì(€€€€€€€€€€€€€€€€€€€¥˜€¡ÁÉ•Ù¥•Ü¥Ì¹½Ğ¹Õ±°¤(€€€€€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€ …ÍÑÉ¥¹œ¹%Í9Õ±±=ÉµÁÑä¡É•Í½±Ù•‘A…Ñ ¤€˜˜…¡•-•ä¹A…Ñ €„ôÉ•Í½±Ù•‘A…Ñ ¤(€€€€€€€€€€€€€€€€€€€€€€€€€€€QÉå•Ñ…¡•‘1½…±%µ…”¡É•Í½±Ù•‘A…Ñ °½ÕĞ…¡•-•ä¤ì(€€€€€€€€€€€€€€€€€€€€€€€¥˜€ …ÍÑÉ¥¹œ¹%Í9Õ±±=ÉµÁÑä¡…¡•-•ä¹A…Ñ ¤¤(€€€€€€€€€€€€€€€€€€€€€€€€€€€…¡•1½…±%µ…”¡…¡•-•ä°ÁÉ•Ù¥•Ü¤ì(€€€€€€€€€€€€€€€€€€€€€€€•±Í”(€€€€€€€€€€€€€€€€€€€€€€€€€€€}½İ¹•‘	¥Ñµ…ÁÌ¹‘¡ÁÉ•Ù¥•Ü¤ì(€€€€€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€€€€€…Ñ €¡á•ÁÑ¥½¸•à¤İ¡•¸€¡•à¥Ì%¹Ù…±¥‘…Ñ…á•ÁÑ¥½¸½È%=á•ÁÑ¥½¸½ÈU¹…ÕÑ¡½É¥é•‘•ÍÍá•ÁÑ¥½¸½ÈÉÕµ•¹Ñá•ÁÑ¥½¸½È%¹Ù…±¥‘=Á•É…Ñ¥½¹á•ÁÑ¥½¸¤(€€€€€€€€€€€€€€€ì(€€€€€€€€€€€€€€€€€€€ÁÉ•Ù¥•Ü€ô¹Õ±°ì(€€€€€€€€€€€€€€€ô(€€€€€€€€€€€ô(€€€€€€€ô((€€€€€€€Ù…È™…±±‰…­9…µ”€ôÍÑÉ¥¹œ¹%Í9Õ±±=É]¡¥Ñ•MÁ…”¡…±Ğ¤(€€€€€€€€€€€€ü€¡É•Í½±Ù•‘A…Ñ ¥Ì¹½Ğ¹Õ±°€üA…Ñ ¹•Ñ¥±•9…µ”¡É•Í½±Ù•‘A…Ñ ¤€èU¥Q•áĞ¹P ‹–nû&ˆ¤¤(€€€€€€€€€€€€è…±Ğì((€€€€€€€¥˜€¡ÁÉ•Ù¥•Ü¥Ì¹Õ±°¤(€€€€€€€ì(€€€€€€€€€€€Ù…ÈÕ¹…Ù…¥±…‰±”€ô¹•ÜQ•áÑ	±½¬(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€Q•áĞ€ô€‰í™…±±‰…­9…µ•÷¾ò!íU¥Q•áĞ¹P ‹–nû&’â7–>¿R ˆ¥÷¾ò$ˆ°(€€€€€€€€€€€€€€€½¹ÑM¥é”€ô€ÄÈ°(€€€€€€€€€€€€€€€5…É¥¸€ô¹•ÜQ¡¥­¹•ÍÌ à°€Ô¤°(€€€€€€€€€€€€€€€Q•áÑ]É…ÁÁ¥¹œ€ôQ•áÑ]É…ÁÁ¥¹œ¹]É…À(€€€€€€€€€€€ôì(€€€€€€€€€€€Õ¹…Ù…¥±…‰±”¹±…ÍÍ•Ì¹‘ ‰µÕÑ•ˆ¤ì(€€€€€€€€€€€Ù…ÈÁ±…•¡½±‘•È€ô¹•Ü	½É‘•È(€€€€€€€€€€€ì(€€€€€€€€€€€€€€€!½É¥é½¹Ñ…±±¥¹µ•¹Ğ€ô!½É¥é½¹Ñ…±±¥¹µ•¹Ğ¹1•™Ğ°(€€€€€€€€€€€€€€€½É¹•ÉI…‘¥ÕÌ€ô¹•Ü½É¹•ÉI…‘¥ÕÌ Ü¤°(€€€€€€€€€€€€€€€	½É‘•ÉQ¡¥­¹•ÍÌ€ô¹•ÜQ¡¥­¹•ÍÌ Ä¤°(€€€€€€€€€€€€€€€¡¥±€ôÕ¹…Ù…¥±…‰±”(€€€€€€€€€€€ôì(€€€€€€€€€€€Á±…•¡½±‘•Él…	½É‘•È¹	…­É½Õ¹‘AÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸ ‰MÕ‰Ñ±•MÕÉ™…•	ÉÕÍ ˆ¤ì(€€€€€€€€€€€Á±…•¡½±‘•Él…	½É‘•È¹	½É‘•É	ÉÕÍ¡AÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸ ‰	½É‘•É!…¥É±¥¹•	ÉÕÍ ˆ¤ì(€€€€€€€€€€€É•ÑÕÉ¸Á±…•¡½±‘•Èì(€€€€€€€ô((€€€€€€€Ù…È¥µ…”€ô¹•Ü%µ…”(€€€€€€€ì(€€€€€€€€€€€M½ÕÉ”€ôÁÉ•Ù¥•Ü°(€€€€€€€€€€€MÑÉ•Ñ €ôMÑÉ•Ñ ¹U¹¥™½É´°(€€€€€€€€€€€5…á]¥‘Ñ €ôµ…á]¥‘Ñ °(€€€€€€€€€€€5…á!•¥¡Ğ€ôµ…á!•¥¡Ğ(€€€€€€€ôì(€€€€€€€Ù…È™É…µ”€ô¹•Ü	½É‘•È(€€€€€€€ì(€€€€€€€€€€€½É¹•ÉI…‘¥ÕÌ€ô¹•Ü½É¹•ÉI…‘¥ÕÌ Ü¤°(€€€€€€€€€€€±¥ÁQ½	½Õ¹‘Ì€ôÑÉÕ”°(€€€€€€€€€€€¡¥±€ô¥µ…”(€€€€€€€ôì(€€€€€€€Ù…È‰ÕÑÑ½¸€ô¹•Ü	ÕÑÑ½¸(€€€€€€€ì(€€€€€€€€€€€!½É¥é½¹Ñ…±±¥¹µ•¹Ğ€ô!½É¥é½¹Ñ…±±¥¹µ•¹Ğ¹1•™Ğ°(€€€€€€€€€€€A…‘‘¥¹œ€ô¹•ÜQ¡¥­¹•ÍÌ Ì¤°(€€€€€€€€€€€5…É¥¸€ô¹•ÜQ¡¥­¹•ÍÌ À°€È°€À°€Ì¤°(€€€€€€€€€€€½¹Ñ•¹Ğ€ô™É…µ”(€€€€€€€ôì(€€€€€€€‰ÕÑÑ½¸¹±…ÍÍ•Ì¹‘ ‰Í½™Ğˆ¤ì(€€€€€€€‰ÕÑÑ½¸¹±…ÍÍ•Ì¹‘ ‰…ÍÍ¥ÍÑ…¹Ñ%µ…”ˆ¤ì(€€€€€€€Q½½±Q¥À¹M•ÑQ¥À¡‰ÕÑÑ½¸°™…±±‰…­9…µ”¤ì(€€€€€€€ÕÑ½µ…Ñ¥½¹AÉ½Á•ÉÑ¥•Ì¹M•Ñ9…µ”¡‰ÕÑÑ½¸°™…±±‰…­9…µ”¤ì(€€€€€€€¥±•MÑÉ•…´ü=Á•¹I…ÍÑ•È ¤€ôø•¹•É…Ñ•¥Ì¹½Ğ¹Õ±°(€€€€€€€€€€€€ü€¡•¹•É…Ñ•¹QÉå=Á•¹AÉ•Ù¥•Ü¡½ÕĞÙ…È•¹•É…Ñ•‘I…ÍÑ•È¤€ü•¹•É…Ñ•‘I…ÍÑ•È€è¹Õ±°¤(€€€€€€€€€€€€è=Á•¹U¹µ…¹…• ¤ì(€€€€€€€¥±•MÑÉ•…´ü=Á•¹U¹µ…¹…• ¤(€€€€€€€ì(€€€€€€€€€€€Ù…ÈÕÉÉ•¹Ñ]½É­ÍÁ…”€ôI•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤ì(€€€€€€€€€€€É•ÑÕÉ¸QÕÉ¸ü¹%Í¥É•Ñ5…¹…•‘%µ…•A…Ñ ¡Ñ…É•Ğ°ÕÉÉ•¹Ñ]½É­ÍÁ…”¤€„ôÑÉÕ”€˜˜(€€€€€€€€€€€€€€€1½…±5…É­‘½İ¹%µ…”¹QÉå=Á•¹I…ÍÑ•È¡Ñ…É•Ğ°ÕÉÉ•¹Ñ]½É­ÍÁ…”°½ÕĞÙ…ÈÉ…ÍÑ•È°½ÕĞ|¤€üÉ…ÍÑ•È€è¹Õ±°ì(€€€€€€€ô(€€€€€€€ÍÑÉ¥¹œüI•Í½±Ù•Õ±±A…Ñ  ¤€ôø•¹•É…Ñ•¥Ì¹½Ğ¹Õ±°(€€€€€€€€€€€€ü•¹•É…Ñ•¹Y…±¥‘…Ñ•‘1½…±A…Ñ (€€€€€€€€€€€€èQÕÉ¸ü¹%Í¥É•Ñ5…¹…•‘%µ…•A…Ñ ¡Ñ…É•Ğ°I•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤¤€„ôÑÉÕ”(€€€€€€€€€€€€€€€€ü1½…±5…É­‘½İ¹%µ…”¹I•Í½±Ù•1½…±A…Ñ ¡Ñ…É•Ğ°I•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤¤€è¹Õ±°ì(€€€€€€€¡…Ñ%µ…•%¹Ñ•É…Ñ¥½¸¹ÑÑ… ¡‰ÕÑÑ½¸°=Á•¹I…ÍÑ•È°I•Í½±Ù•Õ±±A…Ñ °€ ¤€ôø™…±±‰…­9…µ”¤ì(€€€€€€€‰ÕÑÑ½¸¹±¥¬€¬ô…Íå¹Œ€¡|°…ÉÌ¤€ôø(€€€€€€€ì(€€€€€€€€€€€…ÉÌ¹!…¹‘±•€ôÑÉÕ”ì(€€€€€€€€€€€…İ…¥Ğ¡…Ñ%µ…•%¹Ñ•É…Ñ¥½¸¹AÉ•Ù¥•İ%µ…•Íå¹Œ¡‰ÕÑÑ½¸°=Á•¹I…ÍÑ•È°I•Í½±Ù•Õ±±A…Ñ °™…±±‰…­9…µ”¤ì(€€€€€€€ôì(€€€€€€€É•ÑÕÉ¸‰ÕÑÑ½¸ì(€€€ô((€€€ÁÉ¥Ù…Ñ”½¹ÑÉ½°üQÉå	Õ¥±‘1½…±%µ…•1¥¹¬¡¥¹‘Q•áÑ	±½¬Á…É…É…Á °ÍÑÉ¥¹œ±…‰•°°ÍÑÉ¥¹œ¡É•˜¤(€€€ì(€€€€€€€Ù…Èİ½É­ÍÁ…•¥È€ôI•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤ì(€€€€€€€¥˜€¡QÕÉ¸ü¹%Í¥É•Ñ5…¹…•‘%µ…•A…Ñ ¡¡É•˜°İ½É­ÍÁ…•¥È¤€ôôÑÉÕ”ñğ(€€€€€€€€€€€€…1½…±5…É­‘½İ¹%µ…”¹QÉå=Á•¹I…ÍÑ•È¡¡É•˜°İ½É­ÍÁ…•¥È°½ÕĞÙ…ÈÁÉ½‰”°½ÕĞ|¤¤(€€€€€€€€€€€É•ÑÕÉ¸¹Õ±°ì(€€€€€€€ÁÉ½‰”¹¥ÍÁ½Í” ¤ì((€€€€€€€Ù…ÈÑ•áĞ€ô¹•ÜQ•áÑ	±½¬ìQ•áĞ€ô±…‰•°°Y•ÉÑ¥…±±¥¹µ•¹Ğ€ôY•ÉÑ¥…±±¥¹µ•¹Ğ¹•¹Ñ•Èôì(€€€€€€€Ñ•áÑl…Q•áÑ	±½¬¹½É•É½Õ¹‘AÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸ ‰%¹±¥¹•¥±•1¥¹­	ÉÕÍ ˆ¤ì(€€€€€€€Ù…È¥½¸€ô¹•ÜMåµ‰½±%½¸(€€€€€€€ì(€€€€€€€€€€€%½¹-•ä€ô€‰%µ…•¥±•%½¸ˆ°±…ÍÍ•Ì€ôì€‰¥½¸ˆô°(€€€€€€€€€€€]¥‘Ñ €ô€ÄÄ°!•¥¡Ğ€ô€ÄÄ°Y•ÉÑ¥…±±¥¹µ•¹Ğ€ôY•ÉÑ¥…±±¥¹µ•¹Ğ¹•¹Ñ•È(€€€€€€€ôì(€€€€€€€¥½¹l…Måµ‰½±%½¸¹MÑÉ½­•AÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸ ‰%¹±¥¹•¥±•1¥¹­	ÉÕÍ ˆ¤ì(€€€€€€€Ù…È±¥¹¬€ô¹•Ü%¹±¥¹•1¥¹­	ÕÑÑ½¸¡Ñ•áĞ¤(€€€€€€€ì(€€€€€€€€€€€±…ÍÍ•Ì€ôì€‰¥¹±¥¹•]•‰1¥¹¬ˆô°(€€€€€€€€€€€½¹Ñ•¹Ğ€ô¹•ÜMÑ…­A…¹•°ì=É¥•¹Ñ…Ñ¥½¸€ô=É¥•¹Ñ…Ñ¥½¸¹!½É¥é½¹Ñ…°°MÁ…¥¹œ€ô€Ğ°¡¥±‘É•¸€ôì¥½¸°Ñ•áĞôô°(€€€€€€€€€€€A…‘‘¥¹œ€ô¹•ÜQ¡¥­¹•ÍÌ À¤°(€€€€€€€€€€€ÕÉÍ½È€ô¹•ÜÕÉÍ½È¡MÑ…¹‘…É‘ÕÉÍ½ÉQåÁ”¹!…¹¤°(€€€€€€€€€€€Y•ÉÑ¥…±±¥¹µ•¹Ğ€ôY•ÉÑ¥…±±¥¹µ•¹Ğ¹•¹Ñ•È(€€€€€€€ôì(€€€€€€€±¥¹­l…½É•É½Õ¹‘AÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸ ‰%¹±¥¹•¥±•1¥¹­	ÉÕÍ ˆ¤ì(€€€€€€€Q½½±Q¥À¹M•ÑQ¥À¡±¥¹¬°¡É•˜¤ì(€€€€€€€ÕÑ½µ…Ñ¥½¹AÉ½Á•ÉÑ¥•Ì¹M•Ñ9…µ”¡±¥¹¬°±…‰•°¤ì(€€€€€€€±¥¹¬¹±¥¬€¬ô…Íå¹Œ€¡|°…ÉÌ¤€ôø(€€€€€€€ì(€€€€€€€€€€€…ÉÌ¹!…¹‘±•€ôÑÉÕ”ì(€€€€€€€€€€€…İ…¥Ğ¡…Ñ%µ…•%¹Ñ•É…Ñ¥½¸¹AÉ•Ù¥•İ%µ…•Íå¹Œ¡±¥¹¬°(€€€€€€€€€€€€€€€€ ¤€ôø1½…±5…É­‘½İ¹%µ…”¹QÉå=Á•¹I…ÍÑ•È¡¡É•˜°I•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤°½ÕĞÙ…ÈÉ…ÍÑ•È°½ÕĞÍÑÉ¥¹œü|¤€üÉ…ÍÑ•È€è¹Õ±°°(€€€€€€€€€€€€€€€€ ¤€ôø1½…±5…É­‘½İ¹%µ…”¹I•Í½±Ù•1½…±A…Ñ ¡¡É•˜°I•Í½±Ù•]½É­ÍÁ…•¥É•Ñ½Éä ¤¤°(€€€€€€€€€€€€€€€±…‰•°¤ì(€€€€€€€ôì(€€€€€€€É•ÑÕÉ¸±¥¹¬ì(€€€ô((€€€ÁÉ¥Ù…Ñ”ÍÑ…Ñ¥Œ½¹ÑÉ½°	Õ¥±‘%¹±¥¹•½‘•A¥±°¡¥¹‘Q•áÑ	±½¬Á…É…É…Á °ÍÑÉ¥¹œ½‘•Q•áĞ¤(€€€ì(€€€€€€€Ù…È±…‰•°€ô¹•Ü%¹±¥¹•½‘•M•±•Ñ¥½¸¡Á…É…É…Á ¤(€€€€€€€ì(€€€€€€€€€€€Q•áĞ€ô½‘•Q•áĞ°(€€€€€€€€€€€±…ÍÍ•Ì€ôì€‰µ…É­‘½İ¹%¹±¥¹•½‘•Q•áĞˆô°(€€€€€€€€€€€½ÕÍ…‰±”€ôÑÉÕ”°(€€€€€€€€€€€%ÍQ…‰MÑ½À€ô™…±Í”°(€€€€€€€€€€€½¹ÑM¥é”€ô5…Ñ ¹5…à ÄÀ¸Ô°Á…É…É…Á ¹½¹ÑM¥é”€¨€À¸àà¤°(€€€€€€€€€€€Y•ÉÑ¥…±±¥¹µ•¹Ğ€ôY•ÉÑ¥…±±¥¹µ•¹Ğ¹•¹Ñ•È(€€€€€€€ôì(€€€€€€€±…‰•±l…Q•áÑ	±½¬¹½¹Ñ…µ¥±åAÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸ ‰½‘•½¹Ğˆ¤ì(€€€€€€€Ù…ÈÁ¥±°€ô¹•Ü	½É‘•È(€€€€€€€ì(€€€€€€€€€€€¡¥±€ô±…‰•°°(€€€€€€€€€€€½É¹•ÉI…‘¥ÕÌ€ô¹•Ü½É¹•ÉI…‘¥ÕÌ Ğ¤°(€€€€€€€€€€€A…‘‘¥¹œ€ô¹•ÜQ¡¥­¹•ÍÌ Ô°€Ä¤°(€€€€€€€€€€€5…É¥¸€ô¹•ÜQ¡¥­¹•ÍÌ È°€À¤°(€€€€€€€€€€€Y•ÉÑ¥…±±¥¹µ•¹Ğ€ôY•ÉÑ¥…±±¥¹µ•¹Ğ¹•¹Ñ•È(€€€€€€€ôì(€€€€€€€Á¥±±l…	½É‘•È¹	…­É½Õ¹‘AÉ½Á•ÉÑåt€ô¹•Üå¹…µ¥I•Í½ÕÉ•áÑ•¹Í¥½¸ ‰MÕ‰Ñ±•MÕÉ™…•	ÉÕÍ ˆ¤ì(€€€€€€€É•ÑÕÉ¸Á¥±°ì(€€€ô)ô(

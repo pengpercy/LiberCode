@@ -21,6 +21,9 @@ public partial class WorkspaceFlyout : UserControl
     private IInputElement? _projectReturnFocus;
     private int _projectSession;
     private int _folderQuery;
+    private sealed record FolderPrefixSnapshot(MainWindowViewModel Owner, int Session, int Query,
+        string Text, string Directory, string Prefix, ProjectFolderChoice[] Rows);
+    private FolderPrefixSnapshot? _folderPrefixSnapshot;
     private bool _pickingFolder;
     private CancellationTokenSource? _projectClone;
 
@@ -279,6 +282,7 @@ public partial class WorkspaceFlyout : UserControl
     private void ClearProjectFolders()
     {
         _folderQuery++;
+        _folderPrefixSnapshot = null;
         ProjectFolderList.ItemsSource = null;
         ShowProjectFeedback(null);
     }
@@ -290,7 +294,9 @@ public partial class WorkspaceFlyout : UserControl
 
         ClearProjectFolders();
         var query = _folderQuery;
-        var text = ProjectPathField.Text?.Trim() ?? "";
+        var session = _projectSession;
+        var rawText = ProjectPathField.Text ?? "";
+        var text = rawText.Trim();
         if (workspace.ResolveProjectDirectory(text) is not { } path)
             return;
         var browseChildren = text is "." or ".." or "~" || Path.EndsInDirectorySeparator(text);
@@ -304,7 +310,12 @@ public partial class WorkspaceFlyout : UserControl
             return;
         var folders = await Task.Run(() => ReadProjectFolders(directory, prefix));
         if (query == _folderQuery)
+        {
+            if (!browseChildren && rawText == text && session == _projectSession &&
+                ReferenceEquals(Workspace, workspace) && ProjectPathField.Text == text)
+                _folderPrefixSnapshot = new(workspace, session, query, text, directory, prefix, folders);
             ProjectFolderList.ItemsSource = folders;
+        }
     }
 
     private static ProjectFolderChoice[] ReadProjectFolders(string directory, string prefix)
@@ -378,6 +389,12 @@ public partial class WorkspaceFlyout : UserControl
         }
         else if (args.Key == Key.Tab && CompleteProjectPath() is { } path)
             SetProjectPath(path);
+        else if (args.Key == Key.Tab && CompleteProjectFolderPrefix() is { } text)
+        {
+            // Unlike selecting a directory, completing a prefix must not append a separator.
+            ProjectPathField.Text = text;
+            ProjectPathField.CaretIndex = text.Length;
+        }
         else if (args.Key == Key.Back && string.IsNullOrEmpty(ProjectPathField.Text))
             ShowProjectSources();
         else
@@ -393,6 +410,43 @@ public partial class WorkspaceFlyout : UserControl
         if (ProjectFolderList.ItemsSource is ProjectFolderChoice[] items && items.Length == 1 && items[0].Icon == "FolderIcon")
             return items[0].Path;
         return null;
+    }
+
+    private string? CompleteProjectFolderPrefix()
+    {
+        if (_folderPrefixSnapshot is not { } snapshot || snapshot.Session != _projectSession ||
+            snapshot.Query != _folderQuery || !ReferenceEquals(snapshot.Owner, Workspace) ||
+            !ProjectPalette.IsEffectivelyVisible || !ProjectFolders.IsEffectivelyVisible ||
+            !snapshot.Owner.IsAddProjectOpen || ProjectFolderList.SelectedItem is not null ||
+            !ReferenceEquals(ProjectFolderList.ItemsSource, snapshot.Rows) ||
+            ProjectPathField.Text != snapshot.Text || ProjectPathField.CaretIndex != snapshot.Text.Length ||
+            ProjectPathField.SelectionStart != ProjectPathField.SelectionEnd) return null;
+
+        var (text, directory, prefix, rows) = (snapshot.Text, snapshot.Directory, snapshot.Prefix, snapshot.Rows);
+        // Only extend an existing absolute typed basename. Do not normalize or substitute its parent.
+        if (rows.Length < 2 || prefix.Length == 0 || !prefix.All(char.IsAsciiLetter) ||
+            !Path.IsPathFullyQualified(text) || !text.All(char.IsAscii) ||
+            !text.EndsWith(prefix, StringComparison.Ordinal) ||
+            !string.Equals(Path.GetDirectoryName(text), directory, StringComparison.Ordinal)) return null;
+
+        var first = rows[0].Name;
+        var length = first.Length;
+        foreach (var row in rows)
+        {
+            if (row.Icon != "FolderIcon" || !row.Name.All(char.IsAscii) ||
+                !row.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Path.GetDirectoryName(row.Path), directory, StringComparison.Ordinal)) return null;
+            length = Math.Min(length, row.Name.Length);
+            var i = 0;
+            // A shared exact spelling prevents choosing between case-distinct sibling names.
+            while (i < length && first[i] == row.Name[i]) i++;
+            length = i;
+            if (length <= prefix.Length) return null;
+        }
+
+        var common = first[..length];
+        if (!common.All(char.IsAsciiLetter)) return null;
+        return text[..^prefix.Length] + common;
     }
 
     private void SubmitProjectPath(object? sender, RoutedEventArgs args)

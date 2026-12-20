@@ -937,6 +937,25 @@ public sealed partial class TerminalCanvas : Control
             return;
         }
 
+        // Only the proven X11 route cancels its derived TextInput when the raw key is handled.
+        // Leave layout-consumed modifiers, compose results and independent IME commits to text input.
+        if (OperatingSystem.IsLinux() && !e.Handled && IsFocused && IsEffectivelyVisible &&
+            ReferenceEquals(e.Source, this) && TopLevel.GetTopLevel(this) is not null &&
+            ReferenceEquals(_boundSession, Session) && _boundSession is { RemoteHost: null, LifecycleRoute: null, InteractiveRoute: null or { Host: null } } &&
+            mods == KeyModifiers.Alt && e.KeyDeviceType == KeyDeviceType.Keyboard &&
+            e.PlatformKeyInfo is { Format: KnownPlatformKeyInfoFormats.X11 } &&
+            e.ConsumedModifiers is { } consumed && (consumed & KeyModifiers.Alt) == 0 &&
+            e.Key is >= Key.A and <= Key.Z &&
+            e.KeySymbol is { Length: 1 } metaLetter && char.IsAsciiLetter(metaLetter[0]) &&
+            e.KeyText == metaLetter && e.AlternateKeyText == metaLetter)
+        {
+            ResetScrollbackPosition();
+            ClearTerminalSelection();
+            QueueTerminalInput("\u001b" + metaLetter, static (target, value) => target.SendText(value));
+            e.Handled = true;
+            return;
+        }
+
         var appCursor = _boundSession.ScreenBuffer.ApplicationCursorKeys;
         string? seq = e.Key switch
         {

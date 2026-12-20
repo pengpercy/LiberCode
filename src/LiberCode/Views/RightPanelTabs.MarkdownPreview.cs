@@ -120,7 +120,7 @@ public partial class RightPanelTabs
         var body = new MarkdownBody
         {
             InertAttachment = true, EditLocalTask = workspace.CaptureInspectorTaskEdit(),
-            LocalImageSlot = Reserve, SourceText = workspace.InspectorTextDraft
+            LocalFilesListDirection = true, LocalImageSlot = Reserve, SourceText = workspace.InspectorTextDraft
         };
         if (read is null || slots.Count == 0) return body;
 
@@ -176,7 +176,11 @@ public partial class RightPanelTabs
         InspectorReadOnlyMarkdownRows.ItemTemplate = new FuncDataTemplate<ReadOnlyMarkdownPreview>((row, _) =>
             row is null ? null : row.Literal
                 ? new SelectableTextBlock { Text = row.Source, TextWrapping = TextWrapping.Wrap, Classes = { "mono" } }
-                : new MarkdownBody { InertAttachment = true, ReadOnlyLocalTasks = true, MinHeight = 18, SourceText = row.Source });
+                : new MarkdownBody
+                {
+                    InertAttachment = true, ReadOnlyLocalTasks = true, LocalFilesListDirection = true,
+                    MinHeight = 18, SourceText = row.Source
+                });
         AttachedToVisualTree += (_, _) =>
         {
             if (_workspace is { AutoRenderLargeMarkdown: true, CanPreviewLargeMarkdown: true })

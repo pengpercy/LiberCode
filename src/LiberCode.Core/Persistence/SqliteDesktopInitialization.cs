@@ -8,7 +8,7 @@ public sealed partial class SqliteOrchestrationEngine
     private const string InitializationReceiptKey = "storage.desktop-initialization";
     // Bump this revision when adding a startup repair or a derived-index refresh
     // without changing the public database schema version.
-    private const int InitializationRevision = 11;
+    private const int InitializationRevision = 12;
 
     private static string ReadInitializationStamp(SqliteCommand command)
     {
@@ -47,6 +47,7 @@ public sealed partial class SqliteOrchestrationEngine
                     'sidebar_archive_token_insert', 'sidebar_archive_token_transition', 'sidebar_archive_token_delete','drop_sent_reviews_on_delete'));
             """;
         if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 10) return false;
+        if (!HasProjectComposerWorkspaceChoiceColumn(command)) return false;
         // A crash after the schema transaction but before WAL setup must still
         // take the existing repair path.
         command.CommandText = "PRAGMA journal_mode;";

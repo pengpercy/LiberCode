@@ -217,7 +217,7 @@ public sealed class ComposerReviewDraftReferenceTests : IDisposable
         using var reopened = new SqliteOrchestrationEngine(Database);
         Assert.Equal(version, Scalar("PRAGMA user_version;"));
         Assert.Equal(1L, Scalar("SELECT count(*) FROM sqlite_schema WHERE name='composer_review_draft_references';"));
-        Assert.StartsWith("11:", Assert.IsType<string>(Scalar(
+        Assert.StartsWith("12:", Assert.IsType<string>(Scalar(
             "SELECT value FROM app_settings WHERE key='storage.desktop-initialization';")));
         Assert.Equal("keep this draft", Scalar("SELECT body FROM composer_drafts;"));
     }
@@ -252,7 +252,7 @@ public sealed class ComposerReviewDraftReferenceTests : IDisposable
         using var desktop = new SqliteOrchestrationEngine(Database);
         Assert.Equal(2L, Scalar(count));
         Assert.Equal(version, Scalar("PRAGMA user_version;"));
-        Assert.StartsWith("11:", Assert.IsType<string>(desktop.ReadSetting("storage.desktop-initialization")));
+        Assert.StartsWith("12:", Assert.IsType<string>(desktop.ReadSetting("storage.desktop-initialization")));
         Assert.Equal("unchanged", desktop.ReadComposerDraft(owner));
     }
 

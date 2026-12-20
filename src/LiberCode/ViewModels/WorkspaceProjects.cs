@@ -681,10 +681,21 @@ public sealed partial class MainWindowViewModel
                 ComposerText == originalText && Attachments.SequenceEqual(attachments) && ReplyDraft == submission.ReplyTo &&
                 CurrentSelection() == selection && ActiveRuntimeMode == mode && _draftInteractionMode == interaction &&
                 ReferenceEquals(ComposerWorktreeOptions, options) && IsSameProjectComposerRevision(starterDraft);
+            var tracksWorkspaceChoice = HasCenteredDraftWorkspaceOwner(project);
+            var hasSavedWorkspaceChoice = HasPersistedCenteredDraftWorkspace(project);
             bool OriginalOptionsStillOwned() => initialOverride == options?.WorkspaceOverride &&
                 initialBranch == options?.BaseBranchOverride &&
                 ((initialRepositories is null && options?.SelectedRepositories is null) ||
                  (initialRepositories is not null && options?.SelectedRepositories?.SetEquals(initialRepositories) == true));
+            bool OwnsSavedWorkspaceChoice() => !tracksWorkspaceChoice ||
+                ReviewStillOwned() && OriginalOptionsStillOwned() && CanDispatchCenteredDraftWorkspace(project);
+            var refusedSavedWorkspaceChoice = false;
+            bool AllowSavedWorkspacePreparation()
+            {
+                if (OwnsSavedWorkspaceChoice()) return true;
+                refusedSavedWorkspaceChoice = true;
+                return false;
+            }
             async Task PresentOwnedReviewAsync(Func<bool> current, CancellationToken token)
             {
                 if (!token.IsCancellationRequested && ReviewStillOwned() && current() &&
@@ -721,7 +732,8 @@ public sealed partial class MainWindowViewModel
                 chosenOverride = options.WorkspaceOverride;
                 chosenBranch = options.BaseBranchOverride;
                 chosenRepositories = options.SelectedRepositories?.ToArray();
-                bool CanStartMovedWorktree() => MovedDraftStillOwned() && MovedOptionsUnchanged();
+                bool CanStartMovedWorktree() => MovedDraftStillOwned() && MovedOptionsUnchanged() &&
+                    AllowSavedWorkspacePreparation();
                 if (!(chosenOverride ?? useWorktree)) worktree = null;
                 else if (PrepareMovedDraftWorktreeOverride is { } prepare) worktree = await prepare(project, CanStartMovedWorktree);
                 else worktree = await PrepareProjectWorktreeAsync(project, chosenBranch,
@@ -733,9 +745,14 @@ public sealed partial class MainWindowViewModel
             }
             else worktree = await PrepareProjectWorktreeAsync(project, options?.BaseBranchOverride,
                 options?.SelectedRepositories, options?.WorkspaceOverride,
+                canStart: tracksWorkspaceChoice ? AllowSavedWorkspacePreparation : null,
                 reviewBlockedLayout: layoutPresenter is null ? null :
                     token => PresentOwnedReviewAsync(OriginalOptionsStillOwned, token));
-            if (!Projects.Contains(project) || project.IsArchived) return null;
+            // A stopped preparation also returns null. That is not permission
+            // to send this explicitly independent draft from the current checkout.
+            if (refusedSavedWorkspaceChoice || !OwnsSavedWorkspaceChoice() ||
+                hasSavedWorkspaceChoice && worktree is null ||
+                !Projects.Contains(project) || project.IsArchived) return null;
             if (submission.Attachments.Count > 0)
             {
                 // Finish the verified attachment copy before creating the conversation or
@@ -746,7 +763,7 @@ public sealed partial class MainWindowViewModel
                 };
                 if (_hostLifetime.IsCancellationRequested || !Projects.Contains(project) || project.IsArchived) return null;
             }
-            if (moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
+            if (!OwnsSavedWorkspaceChoice() || moved && (!MovedDraftStillOwned() || !MovedOptionsUnchanged())) return null;
             if (project.Id == ScratchProjectId && (!IsOwnedScratchProject(project) || !MovedDraftStillOwned())) return null;
             // The title is presentation only. Keep the authored text and the
             // already prepared attachment untouched for storage and dispatch.
