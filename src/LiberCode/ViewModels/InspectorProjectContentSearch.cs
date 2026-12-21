@@ -22,13 +22,16 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _fileContentSearchUseRegex;
     [ObservableProperty] private string _fileContentSearchStatus = "";
     private sealed record ProjectContentPresentation(IReadOnlyList<ProjectContentMatch> Results,
-        IReadOnlyDictionary<ProjectContentMatch, string> Headers);
+        IReadOnlyDictionary<ProjectContentMatch, string> Headers, string Summary);
 
-    private ProjectContentPresentation _projectContentPresentation = new([], new Dictionary<ProjectContentMatch, string>());
+    private ProjectContentPresentation _projectContentPresentation = new([], new Dictionary<ProjectContentMatch, string>(), "");
     public IReadOnlyList<ProjectContentMatch> FileContentSearchResults => _projectContentPresentation.Results;
     public IReadOnlyDictionary<ProjectContentMatch, string> ProjectContentReturnedHeaders => _projectContentPresentation.Headers;
 
-    private void PublishProjectContentResults(IReadOnlyList<ProjectContentMatch> results)
+    public string FileContentSearchSummary => _projectContentPresentation.Summary;
+    public bool HasFileContentSearchSummary => _projectContentPresentation.Summary.Length != 0;
+
+    private void PublishProjectContentResults(IReadOnlyList<ProjectContentMatch> results, bool isIncomplete = false)
     {
         var groups = new Dictionary<string, (ProjectContentMatch First, int Count)>(StringComparer.Ordinal);
         foreach (var hit in results)
@@ -38,11 +41,16 @@ public sealed partial class MainWindowViewModel
         foreach (var (path, (first, count)) in groups)
             headers.Add(first, string.Format(UiText.T("{0} · 已返回 {1} 条结果"), path, count));
 
-        // Both presentation views belong to the same immutable published list.
+        // All presentation views belong to the same immutable published list.
         // If an old control sees the new index first, exact-reference lookup is empty.
-        _projectContentPresentation = new(results, headers);
+        var formattedCount = results.Count.ToString(CultureInfo.CurrentCulture);
+        var summary = results.Count == 0 ? "" : string.Format(UiText.T("结果：{0} 条 · 已显示文件：{1} 个"),
+            isIncomplete ? formattedCount + "+" : formattedCount, groups.Count);
+        _projectContentPresentation = new(results, headers, summary);
         OnPropertyChanged(nameof(ProjectContentReturnedHeaders));
         OnPropertyChanged(nameof(FileContentSearchResults));
+        OnPropertyChanged(nameof(FileContentSearchSummary));
+        OnPropertyChanged(nameof(HasFileContentSearchSummary));
     }
 
     public bool CanSearchProjectContent => CaptureProjectSearchScope() is not null;
@@ -112,7 +120,7 @@ public sealed partial class MainWindowViewModel
                 ProjectContentSearch.SearchAsync(scope.Checkout.Root, query, matchCase, wholeWord, work.Token, useRegex), work.Token);
             if (!OwnsProjectSearch(scope, work) || work.IsCancellationRequested) return;
             foreach (var hit in result.Matches) _projectSearchTargets.Add(hit);
-            PublishProjectContentResults(result.Matches);
+            PublishProjectContentResults(result.Matches, result.IsIncomplete);
             if (!OwnsProjectSearch(scope, work) || work.IsCancellationRequested ||
                 !ReferenceEquals(FileContentSearchResults, result.Matches)) return;
             var status = result.RootUnavailable ? UiText.T("无法读取当前项目文件") :

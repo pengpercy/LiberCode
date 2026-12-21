@@ -738,6 +738,9 @@
                                           ToolTip.Tip="{local:UiString '使用正则表达式'}"
                                           IsChecked="{Binding FileContentSearchUseRegex, Mode=TwoWay}" />
                         </StackPanel>
+                        <TextBlock x:Name="FilesContentSearchSummary" Classes="muted"
+                                   IsVisible="{Binding HasFileContentSearchSummary}" Text="{Binding FileContentSearchSummary}"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                         <TextBlock x:Name="FilesContentSearchStatus" Classes="muted"
                                    IsVisible="{Binding !!FileContentSearchStatus}" Text="{Binding FileContentSearchStatus}"
                                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />

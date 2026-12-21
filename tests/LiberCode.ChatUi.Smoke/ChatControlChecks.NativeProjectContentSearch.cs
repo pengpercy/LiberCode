@@ -292,6 +292,12 @@ internal static partial class ChatControlChecks
                     var capWholeWord = Visible<ToggleButton>("FilesContentSearchWholeWord")!;
                     if (capWholeWord.IsChecked != true) Activate(capWholeWord);
                     Require(capWholeWord.IsChecked == true, "the real Contents query uses the whole-word selector");
+                    Enter(query, "absentprobe");
+                    WaitFor(() => query.Text == "absentprobe" &&
+                        Visible<TextBlock>("FilesContentSearchStatus")?.Text is "没有匹配结果" or "No matching results" or "No matching results.",
+                        "the real no-match query has settled before testing the empty summary");
+                    Require(Visible<TextBlock>("FilesContentSearchSummary") is null && vm.FileContentSearchResults.Count == 0,
+                        "no stale summary is shown for a completed empty query");
                     Enter(query, "groupprobe");
                     WaitFor(() => Snapshot().SequenceEqual(["left/same.ts:1:0-10,12-22",
                         "left/same.ts:2:0-10", "right/same.ts:2:0-10"]) && Buttons().Length == 3,
@@ -305,6 +311,8 @@ internal static partial class ChatControlChecks
                     Require(Buttons().Select(button => button.CommandParameter)
                         .SequenceEqual(vm.FileContentSearchResults, ReferenceEqualityComparer.Instance),
                         "group headers do not replace or reorder any raw navigation result");
+                    WaitFor(() => Summary("3", 2),
+                        "native project content summary red: mounted total reports three matching lines across two exact paths");
                     Enter(query, "tagdense");
                     WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 1) &&
                         Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts"),
@@ -321,12 +329,19 @@ internal static partial class ChatControlChecks
                         "W1116 red: a dense file yields only its first hundred matching rows, with the sibling and partial notice.");
                     WaitFor(() => HeadingCounts("a-dense.ts", 100, "z-other.ts", 1),
                         "the same mounted headings report returned rows only without hiding the partial-result notice");
+                    WaitFor(() => Summary("101+", 2),
+                        "only the truncated result is reported as a lower bound across the two displayed files");
                     Enter(query, "tagexact");
                     WaitFor(() => vm.FileContentSearchResults.Any(row => row.RelativePath == "z-other.ts" && row.LineNumber == 2) &&
                         Buttons().Any(button => Read(button.DataContext, "RelativePath") is "z-other.ts" &&
                             Read(button.DataContext, "LineNumber") is 2),
                          "the exact-count query settles and mounts the other file at the next line");
+                    WaitFor(() => Summary("101", 2),
+                        "the exact same-size response is displayed without a lower-bound marker");
                     var exact = vm.FileContentSearchResults.Where(row => row.RelativePath == "b-exact.ts").ToArray();
+
+                    bool Summary(string count, int files) => Visible<TextBlock>("FilesContentSearchSummary")?.Text is { } text &&
+                        (text == $"结果：{count} 条 · 已显示文件：{files} 个" || text == $"Results: {count} · Files shown: {files}");
                     Require(exact.Select(row => row.LineNumber).SequenceEqual(Enumerable.Range(1, 100)) &&
                         vm.FileContentSearchResults.Count == 101 && vm.FileContentSearchStatus == "",
                         "one hundred whole-word rows with fifty-one lookalikes do not indicate a truncated result");
