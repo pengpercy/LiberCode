@@ -87,6 +87,16 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
     private readonly ProjectMachine _machine = machine ?? ProjectMachine.Local;
     public async Task<GitCheckoutIdentity?> ReadCheckoutIdentityAsync(string directory, CancellationToken ct = default)
     {
+        try { return await ReadCheckoutIdentityCoreAsync(directory, ct); }
+        catch (System.ComponentModel.Win32Exception error) when (IsMissingLocalGitProbe(error))
+        {
+            ct.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
+    private async Task<GitCheckoutIdentity?> ReadCheckoutIdentityCoreAsync(string directory, CancellationToken ct)
+    {
         if (!_machine.IsAbsolute(directory) || !await _machine.DirectoryExistsAsync(directory, ct)) return null;
         var (result, location, _) = await RunGitAsync(directory, ["rev-parse", "--show-toplevel", "--show-prefix"], ct);
         var lines = location.Split('\n');
@@ -109,10 +119,24 @@ public sealed partial class GitWorkspaceService(ProjectMachine? machine = null)
 
     public async Task<string?> GetRepositoryRootAsync(string workingDirectory, CancellationToken ct = default)
     {
-        var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
-        var root = output.TrimEnd('\r', '\n');
-        return code == 0 && _machine.IsAbsolute(root) ? root : null;
+        try
+        {
+            var (code, output, _) = await RunGitAsync(workingDirectory, ["rev-parse", "--show-toplevel"], ct);
+            var root = output.TrimEnd('\r', '\n');
+            return code == 0 && _machine.IsAbsolute(root) ? root : null;
+        }
+        catch (System.ComponentModel.Win32Exception error) when (IsMissingLocalGitProbe(error))
+        {
+            ct.ThrowIfCancellationRequested();
+            return null;
+        }
     }
+
+    // ENOENT / ERROR_FILE_NOT_FOUND, plus Windows ERROR_PATH_NOT_FOUND.
+    // Scope this to repository discovery: do not turn any Git write failure,
+    // permission error or remote transport failure into "not a repository".
+    private bool IsMissingLocalGitProbe(System.ComponentModel.Win32Exception error) => !_machine.IsRemote &&
+        (error.NativeErrorCode == 2 || OperatingSystem.IsWindows() && error.NativeErrorCode == 3);
 
     public Task<GitBranchSwitchResult> SwitchBranchWhenIdleAsync(string directory, string branch,
         Func<IReadOnlyList<GitBusyCheckout>> readBusy, Func<bool> stillSelected, CancellationToken ct = default) =>
