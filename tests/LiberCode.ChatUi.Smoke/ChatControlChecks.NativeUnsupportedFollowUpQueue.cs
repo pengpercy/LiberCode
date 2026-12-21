@@ -26,6 +26,7 @@ internal static partial class ChatControlChecks
         const string preference = "client.composer.followUp";
         const string confirmedDraft = "  Keep these literal draft lines.\n  Second line.";
         const string keyboardDraft = "A distinct literal keyboard queue draft.";
+        const string heldEnterDraft = "A new draft typed before Enter is released.";
         const string uncertainDraft = "Do not silently queue this unconfirmed Codex draft.";
         using var fixture = new TempInspectorFindDirectory();
         var root = fixture.Root.FullName;
@@ -128,7 +129,6 @@ internal static partial class ChatControlChecks
                 NoProviderCalls(), "physical Ctrl+Enter does not expose or invoke an unavailable alternate");
 
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             WaitFor(() => workspace.ComposerText.Length == 0 && editor.Text.Length == 0 &&
                 reader.ReadComposerQueue().Count == 2, "one physical primary Enter queues one distinct follow-up");
             var keyboardQueued = reader.ReadComposerQueue().Single(item => item.Id != queued.Id);
@@ -136,6 +136,30 @@ internal static partial class ChatControlChecks
                 keyboardQueued.Text == keyboardDraft && !keyboardQueued.Claimed &&
                 keyboardQueued.QueueOrder > queued.QueueOrder && QueueUnchanged(queued, keyboardQueued) && NoProviderCalls(),
                 "physical Enter uses the same exact queue owner and appends once without dispatch");
+
+            Require(editor.IsFocused, "the first Enter leaves the same real editor focused with no intervening keyup");
+            window.KeyTextInput(heldEnterDraft);
+            WaitFor(() => editor.IsFocused && editor.Text == heldEnterDraft && workspace.ComposerText == heldEnterDraft &&
+                send.IsEffectivelyVisible && send.IsEffectivelyEnabled,
+                "the same editor accepts a new draft while Enter is still physically down");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Pump(250);
+            Require(editor.IsFocused && editor.Text == heldEnterDraft && workspace.ComposerText == heldEnterDraft &&
+                QueueUnchanged(queued, keyboardQueued) && NoProviderCalls(),
+                "native composer repeat Enter red: the held key cannot enqueue or consume the new focused draft");
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Pump(60);
+            Require(editor.IsFocused && editor.Text == heldEnterDraft && QueueUnchanged(queued, keyboardQueued),
+                "releasing the held Enter does not consume the draft");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            WaitFor(() => workspace.ComposerText.Length == 0 && editor.Text.Length == 0 &&
+                reader.ReadComposerQueue().Count == 3, "a fresh physical Enter after release queues the new draft");
+            var freshQueued = reader.ReadComposerQueue().Single(item => item.Id != queued.Id && item.Id != keyboardQueued.Id);
+            Require(freshQueued.ThreadId == queued.ThreadId && freshQueued.Selection == queued.Selection &&
+                freshQueued.Text == heldEnterDraft && !freshQueued.Claimed && freshQueued.QueueOrder > keyboardQueued.QueueOrder &&
+                QueueUnchanged(queued, keyboardQueued, freshQueued) && NoProviderCalls(),
+                "only the fresh press appends the second keyboard draft without dispatch or changing the first receipts");
 
             workspace.ActiveThread = unconfirmed with { Status = ThreadStatus.Running };
             WaitFor(() => editor.Text == uncertainDraft && workspace.SelectedProvider?.Driver == ProviderDriverKind.Codex &&
@@ -148,7 +172,7 @@ internal static partial class ChatControlChecks
             Pump(200);
             Require(workspace.ComposerText == uncertainDraft && editor.Text == uncertainDraft &&
                 reader.ReadComposerDraft(unconfirmed.ThreadId) == uncertainDraft &&
-                QueueUnchanged(queued, keyboardQueued) && NoProviderCalls(),
+                QueueUnchanged(queued, keyboardQueued, freshQueued) && NoProviderCalls(),
                 "the unconfirmed owner preserves its draft and the prior exact queue entry without sending or steering");
             Require(reader.ReadSetting(preference) == persistedSteer &&
                 reader.GetThread(confirmed.ThreadId)!.Turns.Count == 0 && reader.GetThread(unconfirmed.ThreadId)!.Turns.Count == 0 &&
@@ -200,9 +224,9 @@ internal static partial class ChatControlChecks
             "No process fixture", "", true, true, [new(selection.ModelId, "Inert fixture", selection.Driver, [], "")],
             new ProviderConfiguration(BinaryPath: "/bin/false", HomePath: root));
 
-        bool QueueUnchanged(StoredComposerPrompt first, StoredComposerPrompt second) =>
-            reader.ReadComposerQueue() is { Count: 2 } items && SameQueueItem(first, items.SingleOrDefault(item => item.Id == first.Id)) &&
-            SameQueueItem(second, items.SingleOrDefault(item => item.Id == second.Id));
+        bool QueueUnchanged(params StoredComposerPrompt[] expected) =>
+            reader.ReadComposerQueue() is { } items && items.Count == expected.Length &&
+            expected.All(before => SameQueueItem(before, items.SingleOrDefault(item => item.Id == before.Id)));
         static bool SameQueueItem(StoredComposerPrompt before, StoredComposerPrompt? after) => after is not null &&
             after.Id == before.Id && after.ThreadId == before.ThreadId && after.Text == before.Text &&
             after.Selection == before.Selection && after.QueueOrder == before.QueueOrder && !after.Claimed &&

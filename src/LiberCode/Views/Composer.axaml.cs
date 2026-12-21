@@ -495,7 +495,7 @@ public partial class Composer : UserControl
         {
             // Once the alternate action is remapped, the ordinary primary
             // chord keeps its normal send semantics instead of reversing it.
-            if (!workspace.IsQueueOnlyFollowUp && (!repeated || !workspace.Settings.HasComposerAlternateRemap))
+            if (!repeated && !workspace.IsQueueOnlyFollowUp)
                 workspace.SendPromptCommand.Execute(workspace.Settings.HasComposerAlternateRemap ? null :
                     workspace.Settings.ReadComposerPreferences().FollowUp == ComposerFollowUp.Steer ? "queue" : "steer");
             args.Handled = true;
@@ -526,7 +526,9 @@ public partial class Composer : UserControl
                 args.Handled = true;
                 break;
             case ComposerEnterAction.Send:
-                if (ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
+                // A held Enter can outlast the draft it first submitted. Never
+                // let its repeats send/queue later content under the same press.
+                if (!repeated && ComposerSendRowPolicy.CanSubmit(workspace.ComposerText, workspace.Attachments.Count,
                     workspace.CanWriteMainConversation, workspace.HasProviderQuestion,
                     workspace.IsActiveThreadStopping && !workspace.CanQueueOrdinarySendWhileStopping, routeEnabled: true))
                     workspace.SendPromptCommand.Execute(workspace.IsQueueOnlyFollowUp
