@@ -210,6 +210,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        RefreshInspectorWorkbookScope();
         ObserveRetainedInspectorSplit();
         ClearClosedOwnedFileTab();
         UpdateHiddenDiffHunkVisibility(value);
@@ -255,6 +256,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        RefreshInspectorWorkbookScope();
         ObserveRetainedInspectorSplit();
         if (value != "Files") ClearClosedOwnedFileTab();
         OnPropertyChanged(nameof(SideProviderStatusNotice));

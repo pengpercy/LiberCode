@@ -859,7 +859,14 @@
                             </ItemsControl>
                         </ScrollViewer>
                     <Border BorderBrush="{DynamicResource ToolbarDividerBrush}" BorderThickness="0,0,0,1" Padding="8,6">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6">
+                            <ComboBox x:Name="InspectorXlsxSheetChoice" Grid.Row="3" Grid.ColumnSpan="4"
+                                      Margin="0,6,0,0" MaxWidth="360" MaxDropDownHeight="240" HorizontalAlignment="Left"
+                                      IsVisible="{Binding HasInspectorWorkbookChoices}"
+                                      ItemsSource="{Binding InspectorWorkbookChoices}"
+                                      SelectedItem="{Binding SelectedInspectorWorkbookSheet, Mode=TwoWay}"
+                                      AutomationProperties.Name="{local:UiString '工作表'}"
+                                      ToolTip.Tip="{local:UiString '工作表'}" />
                             <TextBlock x:Name="InspectorDocxStaleNotice" Grid.Row="2" Grid.ColumnSpan="4"
                                        Classes="muted" Margin="0,6,0,0" TextWrapping="Wrap"
                                        IsHitTestVisible="False" IsVisible="{Binding IsInspectorDocxPreviewStale}"

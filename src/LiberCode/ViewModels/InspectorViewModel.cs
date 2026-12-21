@@ -670,6 +670,7 @@ public sealed partial class MainWindowViewModel
 
     private void ReloadInspectorFilePreview(InlineFileReference? value)
     {
+        ResetInspectorWorkbook();
         StopInspectorDocxWatch();
         ResetObservedInspectorSource();
         _inspectorDocxSelection = null;
@@ -725,8 +726,9 @@ public sealed partial class MainWindowViewModel
 
             var root = InspectorWorkingDirectory;
             var roots = InspectorLocalPreviewRoots(root);
-            var projectId = GetExtendedInspectorFormat(value.FullPath) == ExtendedInspectorFormat.Docx &&
-                CanObserveInspectorDocx() ? CurrentProject?.Id : null;
+            var format = GetExtendedInspectorFormat(value.FullPath);
+            var projectId = (format == ExtendedInspectorFormat.Docx && CanObserveInspectorDocx() ||
+                format == ExtendedInspectorFormat.Xlsx) ? CurrentProject?.Id : null;
             var visit = ComposerDraftVisit;
             _ = Task.Run(() => LoadInspectorFileAsync(root, value, request, roots, projectId, visit));
         }
@@ -746,6 +748,7 @@ public sealed partial class MainWindowViewModel
         Bitmap? image = null;
         StyledTextDocument? richText = null;
         LocalArchivePreview? archive = null;
+        XlsxPreviewReader.Workbook? workbook = null;
         string text = "";
         var delimitedSummary = "";
         var canEditText = false;
@@ -779,7 +782,7 @@ public sealed partial class MainWindowViewModel
                     catch (OperationCanceledException) when (start.IsCancellationRequested) { }
                 }
                 content ??= await LoadExtendedInspectorPreviewAsync(full, root, allowedRoots, format);
-                (text, richText, archive, docxMedia) = (content.Text, content.Styled, content.Archive, content.DocxMedia);
+                (text, richText, archive, docxMedia, workbook) = (content.Text, content.Styled, content.Archive, content.DocxMedia, content.Xlsx);
             }
             else if (await WorkspaceFilePreviewRoute.VerifyRegularFileAsync(full, root, allowedRoots) is { } identity)
             {
@@ -846,6 +849,8 @@ public sealed partial class MainWindowViewModel
                 RefreshInspectorDocxWatch();
             }
             SetInspectorArchive(archive);
+            if (workbook is not null && projectId is not null)
+                InstallInspectorWorkbook(workbook, file, projectId, root, request, visit, text);
             InspectorImage = image;
             OnPropertyChanged(nameof(InspectorFileText));
             OnPropertyChanged(nameof(InspectorFileLines));

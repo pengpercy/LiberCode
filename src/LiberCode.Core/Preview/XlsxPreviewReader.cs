@@ -19,7 +19,48 @@ public static class XlsxPreviewReader
     private static readonly XNamespace OfficeRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    public static XlsxSheetPreview Read(byte[] snapshot, CancellationToken token = default)
+    public sealed class SheetChoice
+    {
+        internal SheetChoice(string name, string part) { Name = name; Part = part; }
+        public string Name { get; }
+        internal string Part { get; }
+        public override string ToString() => Name;
+    }
+
+    public sealed class Workbook
+    {
+        private readonly LocalArchivePreview _archive;
+        private readonly SheetChoice _first;
+        private readonly int _budget;
+        private readonly bool _hasOtherSheets;
+
+        internal Workbook(LocalArchivePreview archive, SheetChoice first, IReadOnlyList<SheetChoice> choices,
+            int budget, bool hasOtherSheets)
+        {
+            _archive = archive;
+            _first = first;
+            Choices = choices;
+            _budget = budget;
+            _hasOtherSheets = hasOtherSheets;
+        }
+
+        public IReadOnlyList<SheetChoice> Choices { get; }
+
+        public XlsxSheetPreview ReadFirst(CancellationToken token = default) =>
+            ReadWorksheet(_archive, _first, _budget, _hasOtherSheets, token);
+
+        public XlsxSheetPreview ReadSheet(SheetChoice choice, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!Choices.Any(candidate => ReferenceEquals(candidate, choice))) throw InvalidWorkbook();
+            return ReadWorksheet(_archive, choice, _budget, false, token);
+        }
+    }
+
+    public static XlsxSheetPreview Read(byte[] snapshot, CancellationToken token = default) =>
+        Open(snapshot, token).ReadFirst(token);
+
+    public static Workbook Open(byte[] snapshot, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         token.ThrowIfCancellationRequested();
@@ -28,31 +69,84 @@ public static class XlsxPreviewReader
         // relationship targets are allowlisted package names, never OS paths.
         var archive = LocalArchivePreview.Open("workbook.zip", snapshot);
         var remainingBytes = 8 * 1024 * 1024;
-        var truncated = false;
-        var workbook = ReadPart("xl/workbook.xml", Main + "workbook");
-        var sheets = workbook.Element(Main + "sheets")?.Elements(Main + "sheet").Take(2).ToArray();
-        if (sheets is not { Length: > 0 } || (string?)sheets[0].Attribute("name") is not { Length: > 0 and <= 128 } name ||
-            (string?)sheets[0].Attribute(OfficeRelationships + "id") is not { Length: > 0 and <= 128 } sheetId)
-            throw InvalidWorkbook();
-        truncated = sheets.Length > 1;
+        var workbook = ReadPart(archive, "xl/workbook.xml", Main + "workbook", ref remainingBytes, token);
+        var declared = workbook.Element(Main + "sheets")?.Elements(Main + "sheet");
+        if (declared is null || declared.FirstOrDefault() is not { } first) throw InvalidWorkbook();
+        var relationships = ReadPart(archive, "xl/_rels/workbook.xml.rels", PackageRelationships + "Relationships",
+            ref remainingBytes, token);
 
-        var relationships = ReadPart("xl/_rels/workbook.xml.rels", PackageRelationships + "Relationships");
-        var relation = relationships.Elements(PackageRelationships + "Relationship")
-            .Where(item => (string?)item.Attribute("Id") == sheetId).Take(2).ToArray();
-        if (relation.Length != 1 ||
-            (string?)relation[0].Attribute("Type") != OfficeRelationships.NamespaceName + "/worksheet" ||
-            (string?)relation[0].Attribute("TargetMode") is not (null or "Internal") ||
-            (string?)relation[0].Attribute("Target") is not { } target)
-            throw InvalidWorkbook();
+        var byId = new Dictionary<string, XElement?>(StringComparer.Ordinal);
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        var duplicatePaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var relation in relationships.Elements(PackageRelationships + "Relationship"))
+        {
+            token.ThrowIfCancellationRequested();
+            if ((string?)relation.Attribute("Id") is { Length: > 0 and <= 128 } id &&
+                !byId.TryAdd(id, relation)) byId[id] = null;
+            if (WorksheetPart(relation) is { } part && !paths.Add(part)) duplicatePaths.Add(part);
+        }
+        var firstChoice = Choice(first) ?? throw InvalidWorkbook();
+        List<SheetChoice> options = [];
+        if (Visible(first) && !duplicatePaths.Contains(firstChoice.Part))
+        {
+            var declaredIds = new HashSet<string>(StringComparer.Ordinal);
+            var ambiguousIds = new HashSet<string>(StringComparer.Ordinal);
+            var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var ambiguousLabels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in declared)
+            {
+                token.ThrowIfCancellationRequested();
+                if ((string?)item.Attribute(OfficeRelationships + "id") is { Length: > 0 and <= 128 } id &&
+                    !declaredIds.Add(id)) ambiguousIds.Add(id);
+                if ((string?)item.Attribute("name") is { Length: > 0 and <= 128 } label &&
+                    !labels.Add(label)) ambiguousLabels.Add(label);
+            }
+            var presentParts = archive.Entries.Where(entry => !entry.Directory && entry.Size is > 0 and <= MaxPartBytes)
+                .Select(entry => entry.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (var item in declared.Take(16))
+            {
+                token.ThrowIfCancellationRequested();
+                if (!Visible(item) || (string?)item.Attribute(OfficeRelationships + "id") is not { } id ||
+                    ambiguousIds.Contains(id) || Choice(item) is not { } option ||
+                    ambiguousLabels.Contains(option.Name) || duplicatePaths.Contains(option.Part) ||
+                    !presentParts.Contains(option.Part)) continue;
+                options.Add(ReferenceEquals(item, first) ? firstChoice : option);
+            }
+            if (options.Count == 0 || !ReferenceEquals(options[0], firstChoice)) options.Clear();
+        }
+        return new(archive, firstChoice, options.AsReadOnly(), remainingBytes, declared.Skip(1).Any());
+
+        SheetChoice? Choice(XElement item) =>
+            (string?)item.Attribute("name") is { Length: > 0 and <= 128 } name &&
+            (string?)item.Attribute(OfficeRelationships + "id") is { Length: > 0 and <= 128 } id &&
+            byId.TryGetValue(id, out var relation) && relation is not null &&
+            WorksheetPart(relation) is { } part ? new(name, part) : null;
+    }
+
+    private static bool Visible(XElement sheet) => (string?)sheet.Attribute("state") is null or "visible";
+
+    private static string? WorksheetPart(XElement relation)
+    {
+        if ((string?)relation.Attribute("Type") != OfficeRelationships.NamespaceName + "/worksheet" ||
+            (string?)relation.Attribute("TargetMode") is not (null or "Internal") ||
+            (string?)relation.Attribute("Target") is not { } target)
+            return null;
         const string prefix = "worksheets/sheet";
         var local = target.StartsWith("/xl/", StringComparison.Ordinal) ? target[4..] : target;
         if (!local.StartsWith(prefix, StringComparison.Ordinal) || !local.EndsWith(".xml", StringComparison.Ordinal) ||
             local.Length <= prefix.Length + 4 || local.Length > prefix.Length + 13)
-            throw InvalidWorkbook();
+            return null;
         foreach (var digit in local.AsSpan(prefix.Length, local.Length - prefix.Length - 4))
-            if (!char.IsAsciiDigit(digit)) throw InvalidWorkbook();
+            if (!char.IsAsciiDigit(digit)) return null;
+        return "xl/" + local;
+    }
 
-        var sheet = ReadPart("xl/" + local, Main + "worksheet");
+    private static XlsxSheetPreview ReadWorksheet(LocalArchivePreview archive, SheetChoice choice, int remainingBytes,
+        bool truncated, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var name = choice.Name;
+        var sheet = ReadPart(archive, choice.Part, Main + "worksheet", ref remainingBytes, token);
         var data = sheet.Element(Main + "sheetData") ?? throw InvalidWorkbook();
         XElement[]? shared = null;
         var sharedText = new Dictionary<int, string>();
@@ -107,7 +201,7 @@ public static class XlsxPreviewReader
 
         string StringAt(string value)
         {
-            shared ??= ReadPart("xl/sharedStrings.xml", Main + "sst").Elements(Main + "si")
+            shared ??= ReadPart(archive, "xl/sharedStrings.xml", Main + "sst", ref remainingBytes, token).Elements(Main + "si")
                 .Take(MaxSharedStrings + 1).ToArray();
             if (shared.Length > MaxSharedStrings ||
                 !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ||
@@ -129,39 +223,40 @@ public static class XlsxPreviewReader
             }
             return text;
         }
+    }
 
-        XElement ReadPart(string path, XName root)
+    private static XElement ReadPart(LocalArchivePreview archive, string path, XName root,
+        ref int remainingBytes, CancellationToken token)
+    {
+        var entry = archive.Entries.FirstOrDefault(item => item.Path == path && !item.Directory);
+        if (entry is null || entry.Size <= 0 || entry.Size > Math.Min(MaxPartBytes, remainingBytes) ||
+            archive.ReadEntry(path, out var bytes, token) != LocalArchiveEntryResult.Available ||
+            !System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes, out var segment) ||
+            segment.Array is not { } buffer)
+            throw InvalidWorkbook();
+        remainingBytes -= bytes.Length;
+        var settings = new XmlReaderSettings
         {
-            var entry = archive.Entries.FirstOrDefault(item => item.Path == path && !item.Directory);
-            if (entry is null || entry.Size <= 0 || entry.Size > Math.Min(MaxPartBytes, remainingBytes) ||
-                archive.ReadEntry(path, out var bytes, token) != LocalArchiveEntryResult.Available ||
-                !System.Runtime.InteropServices.MemoryMarshal.TryGetArray(bytes, out var segment) ||
-                segment.Array is not { } buffer)
-                throw InvalidWorkbook();
-            remainingBytes -= bytes.Length;
-            var settings = new XmlReaderSettings
-            {
-                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
-                MaxCharactersInDocument = MaxPartBytes, MaxCharactersFromEntities = 1024,
-                IgnoreComments = true, IgnoreProcessingInstructions = true
-            };
-            try
-            {
-                using var stream = new MemoryStream(buffer, segment.Offset, segment.Count, writable: false);
-                // Validate a small depth before materializing the bounded XML.
-                using (var scan = XmlReader.Create(stream, settings))
-                    while (scan.Read())
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (scan.Depth >= 32) throw InvalidWorkbook();
-                    }
-                stream.Position = 0;
-                using var reader = XmlReader.Create(stream, settings);
-                var xml = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-                return xml.Root is { } element && element.Name == root ? element : throw InvalidWorkbook();
-            }
-            catch (XmlException) { throw InvalidWorkbook(); }
+            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+            MaxCharactersInDocument = MaxPartBytes, MaxCharactersFromEntities = 1024,
+            IgnoreComments = true, IgnoreProcessingInstructions = true
+        };
+        try
+        {
+            using var stream = new MemoryStream(buffer, segment.Offset, segment.Count, writable: false);
+            // Validate a small depth before materializing the bounded XML.
+            using (var scan = XmlReader.Create(stream, settings))
+                while (scan.Read())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (scan.Depth >= 32) throw InvalidWorkbook();
+                }
+            stream.Position = 0;
+            using var reader = XmlReader.Create(stream, settings);
+            var xml = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            return xml.Root is { } element && element.Name == root ? element : throw InvalidWorkbook();
         }
+        catch (XmlException) { throw InvalidWorkbook(); }
     }
 
     private static string StringContent(XElement? cell) => cell is null ? "" :

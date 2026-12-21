@@ -182,6 +182,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsViewingInspectorFileChanged(bool value)
     {
+        RefreshInspectorWorkbookScope();
         if (value) RetireFileTreeDirectoryLoads();
         ++_fileTreeRevealViewEpoch;
         RetireFilenameKeyboardSearch();
