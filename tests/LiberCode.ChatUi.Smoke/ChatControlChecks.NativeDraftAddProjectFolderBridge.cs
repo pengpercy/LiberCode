@@ -15,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeDraftAddProjectFolderBridge(bool dark, bool lateCompletion = false)
+    internal static void NativeDraftAddProjectFolderBridge(bool dark, bool lateCompletion = false, bool changedPath = false)
     {
         Require(OperatingSystem.IsLinux(), "The combined native integration bridge uses the Linux shortcut.");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -143,7 +143,7 @@ internal static partial class ChatControlChecks
                 "Native draft folder bridge: cancel restores a live invoking anchor and retains the exact owned unsent draft, caret and selection.");
 
             Console.WriteLine("Native draft folder bridge accepted: owned physical menu, private folder Tab, Escape restores a live invoking anchor without changing the draft.");
-            if (lateCompletion) VerifyLateCompletion();
+            if (lateCompletion || changedPath) VerifyLateCompletion();
 
             void VerifyLateCompletion()
             {
@@ -178,6 +178,29 @@ internal static partial class ChatControlChecks
                         adding.GetValue(flyout) is true && vm.IsAddProjectOpen,
                         "an actual local Add is awaiting the isolated exact-directory check");
 
+                    if (changedPath)
+                    {
+                        Require(path.IsFocused || path.Focus(), "the real local path editor can receive a new choice while the earlier check is pending");
+                        Press(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+                        main.KeyTextInput(second);
+                        WaitFor(() => path.Text == second && path.IsFocused && adding.GetValue(flyout) is true,
+                            "actual keyboard edits supersede the pending first directory without another submission");
+                        Press(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+                        main.KeyTextInput(first);
+                        WaitFor(() => path.Text == first && path.IsFocused && adding.GetValue(flyout) is true,
+                            "the user typed back the same spelling, but did not submit it again");
+                        release.TrySetResult(false);
+                        WaitFor(() => adding.GetValue(flyout) is false, "the initial directory check and submission have settled");
+                        Require(vm.Projects.SequenceEqual(initialProjects) && vm.IsAddProjectOpen && path.IsFocused &&
+                            path.Text == first && vm.ActiveThread is null && ReferenceEquals(vm.DraftProject, origin) &&
+                            (long)visit.GetValue(vm)! == originalVisit && vm.ComposerText == draft && editor.Text == draft &&
+                            engine.ListThreads().Single().ThreadId == existing.ThreadId &&
+                            engine.GetThread(existing.ThreadId)!.Turns.Count == 0 && live.Count == 0 && simulated.Count == 0 &&
+                            queue.Values.Cast<ICollection>().All(items => items.Count == 0),
+                            "native Add Project path edit red: changing the exact path away and back cannot register it without a new submit");
+                        Console.WriteLine("Native Add Project keeps the latest physical path edit until a new explicit submission.");
+                        return;
+                    }
                     Press(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
                     WaitFor(() => !vm.IsOverlayOpen && !flyout.IsEffectivelyVisible, "physical Escape retires the still-pending overlay");
                     var sidebar = main.FindControl<WorkspaceSidebar>("Sidebar")!;

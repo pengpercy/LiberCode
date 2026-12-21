@@ -1,3 +1,4 @@
+using Avalonia;
 using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
@@ -592,6 +593,12 @@ public partial class WorkspaceFlyout : UserControl
 
         var session = _projectSession;
         var retired = false;
+        // A later edit revokes a text submission even if the user restores
+        // its original spelling before the inspection finishes.
+        void OriginTextChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
+        {
+            if (args.Property == TextBox.TextProperty) retired = true;
+        }
         bool IsCurrent()
         {
             // A closed/replaced picker can also complete with null. Remember
@@ -604,9 +611,14 @@ public partial class WorkspaceFlyout : UserControl
         }
         string? feedback;
         _addingLocalProject = true;
+        if (fromText) ProjectPathField.PropertyChanged += OriginTextChanged;
         try { feedback = await workspace.AddLocalProjectAsync(path, IsCurrent); }
         catch (OperationCanceledException) { return; }
-        finally { _addingLocalProject = false; }
+        finally
+        {
+            if (fromText) ProjectPathField.PropertyChanged -= OriginTextChanged;
+            _addingLocalProject = false;
+        }
         if (retired || feedback is not null && !IsCurrent()) return;
         if (feedback is null)
         {
