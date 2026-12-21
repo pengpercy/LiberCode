@@ -633,6 +633,9 @@ public partial class SettingsWindow : Window
         if (sender is Button { DataContext: SettingRowViewModel row }) _settings?.ApplyComposerShortcut(row, "");
     }
 
+    private void ResetNewConversationShortcutClick(object? sender, RoutedEventArgs args) =>
+        _settings?.ApplyNewConversationShortcut(SettingsViewModel.DefaultNewConversationBinding);
+
     private void ResetThreadNavigationShortcutClick(object? sender, RoutedEventArgs args)
     {
         if (sender is Button { DataContext: SettingRowViewModel row })
@@ -679,6 +682,15 @@ public partial class SettingsWindow : Window
             {
                 CancelPickerShortcutRecording();
                 settings.ApplyComposerShortcut(row, composerChord);
+            }
+        }
+        else if (_settings is { } newConversation && ReferenceEquals(row, newConversation.NewConversationShortcutRow))
+        {
+            if (args.Key is not (Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or
+                Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin or Key.ImeProcessed or Key.DeadCharProcessed))
+            {
+                CancelPickerShortcutRecording();
+                newConversation.ApplyNewConversationShortcut(SettingsViewModel.ReadNewConversationShortcut(args));
             }
         }
         else if (_settings is { } navigation && navigation.OwnsThreadNavigationShortcutRow(row))

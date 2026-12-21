@@ -192,6 +192,12 @@ public partial class Composer : UserControl
         MessageInput.IsFocused && MessageInput.IsEffectivelyVisible && MessageInput.IsEffectivelyEnabled &&
         !ImeOwnsEditorKey(Key.None);
 
+    internal bool OwnsNewConversationShortcutFocus(MainWindowViewModel workspace, KeyEventArgs args) =>
+        ReferenceEquals(DataContext, workspace) && OwnsThreadNavigationFocus &&
+        args.Source is Visual source && source.GetSelfAndVisualAncestors().Contains(MessageInput) &&
+        !workspace.IsComposerMenuOpen && !workspace.IsEditingQueuedPrompt &&
+        !workspace.IsBrowsingComposerHistory && !workspace.IsCitationCommentOpen;
+
     internal bool HasCollapsedMessageCaret =>
         MessageInput.IsKeyboardFocusWithin && MessageInput.SelectionStart == MessageInput.SelectionEnd;
 

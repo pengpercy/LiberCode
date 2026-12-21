@@ -36,6 +36,8 @@ internal static partial class ChatControlChecks
                 store.WriteSetting(ProjectConfiguration.SettingKey(id), new ProjectConfiguration { DefaultModel = model }.Serialize());
             }
             store.WriteComposerDraft(origin.ThreadId, "Thread-only text");
+            if (!checkAutomaticProjectCard)
+                store.WriteSetting("keybindings:thread.new", "mod+shift+o");
             const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
             var vm = new MainWindowViewModel(store) { ActiveThread = origin };
             typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
@@ -179,7 +181,94 @@ internal static partial class ChatControlChecks
                 Require(vm.ActiveThread?.ThreadId == origin.ThreadId && timeline.IsEffectivelyVisible &&
                     input.Text == "Thread-only text" && Center(card, window).Y > window.Bounds.Height * .7 &&
                     !VisibleInTree("DraftProjectTrigger"), "normal timeline and original unsent text return in the same composer");
-                Press(Key.N, OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control, PhysicalKey.N, "n");
+                window.Activate();
+                Require(input.IsFocused || input.Focus(), "the actual original composer receives the shortcut");
+                WaitFor(() => window.IsActive && input.IsFocused && vm.ActiveThread?.ThreadId == origin.ThreadId,
+                    "the exact owned composer has keyboard focus");
+                var mod = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+                if (!checkAutomaticProjectCard)
+                {
+                    Press(Key.O, mod | RawInputModifiers.Shift, PhysicalKey.O, "O");
+                    WaitFor(() => vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused,
+                        "native new conversation remap red: saved physical Mod+Shift+O opens the owned project draft");
+                    Click(window, sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && button.Classes.Contains("threadRow") && button.DataContext is ThreadRow row &&
+                        row.Thread.ThreadId == origin.ThreadId), 220);
+                    WaitFor(() => vm.ActiveThread?.ThreadId == origin.ThreadId && timeline.IsEffectivelyVisible &&
+                        input.Text == "Thread-only text", "the shortcut preserves the original unsent draft");
+                    Require(input.IsFocused || input.Focus(), "the displaced default chord reaches the actual composer");
+                    Press(Key.N, mod, PhysicalKey.N, "n");
+                    Require(!vm.IsProjectDraftOpen && vm.ActiveThread?.ThreadId == origin.ThreadId &&
+                        timeline.IsEffectivelyVisible && input.Text == "Thread-only text" &&
+                        window.OwnedWindows.All(child => !child.IsVisible),
+                        "the displaced default does not open a draft or project chooser");
+                    var options = SettingsWithKeybindings();
+                    try
+                    {
+                        Record(options, "RecordPaletteShortcut");
+                        Require(store.ReadSetting("keybindings:commandPalette.toggle") == "mod+shift+o",
+                            "the actual shortcut recorder can give the alternative chord to the existing palette action");
+                    }
+                    finally { options.Close(); }
+                    window.Activate();
+                    WaitFor(() => window.IsActive && input.Focus() && input.IsFocused,
+                        "the original composer regains keyboard focus after changing a conflicting binding");
+                    Press(Key.O, mod | RawInputModifiers.Shift, PhysicalKey.O, "O");
+                    Require(!vm.IsProjectDraftOpen && vm.ActiveThread?.ThreadId == origin.ThreadId,
+                        "the new action never steals an existing conflicting shortcut");
+                    Press(Key.N, mod, PhysicalKey.N, "n");
+                    WaitFor(() => vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused,
+                        "the default remains available when the stored alternative is claimed");
+                    Click(window, sidebar.GetVisualDescendants().OfType<Button>().Single(button =>
+                        button.IsEffectivelyVisible && button.Classes.Contains("threadRow") && button.DataContext is ThreadRow row &&
+                        row.Thread.ThreadId == origin.ThreadId), 220);
+                    var optionsAgain = SettingsWithKeybindings();
+                    try
+                    {
+                        ClickSetting(optionsAgain, "ResetPaletteShortcut");
+                        ClickSetting(optionsAgain, "ResetNewConversationShortcut");
+                        Require(store.ReadSetting("keybindings:thread.new") == "mod+n",
+                            "the actual reset button saves the ordinary shortcut");
+                        Record(optionsAgain, "RecordNewConversationShortcut");
+                        Require(store.ReadSetting("keybindings:thread.new") == "mod+shift+o",
+                            "the actual New Conversation recorder saves the replacement");
+                    }
+                    finally { optionsAgain.Close(); }
+                    window.Activate();
+                    WaitFor(() => window.IsActive && input.Focus() && input.IsFocused,
+                        "the original composer regains focus after saving the new shortcut");
+                    Press(Key.O, mod | RawInputModifiers.Shift, PhysicalKey.O, "O");
+
+                    SettingsWindow SettingsWithKeybindings()
+                    {
+                        vm.Settings.OpenPage("Keybindings");
+                        var options = new SettingsWindow { Width = 1050, Height = 900, DataContext = vm.Settings };
+                        options.Show();
+                        options.Activate();
+                        WaitFor(() => options.IsActive, "the actual settings host becomes active");
+                        return options;
+                    }
+
+                    void Record(SettingsWindow options, string name)
+                    {
+                        var button = ClickSetting(options, name);
+                        Require(button.IsFocused, "the real recorder owns keyboard input");
+                        options.KeyPress(Key.O, mod | RawInputModifiers.Shift, PhysicalKey.O, "O");
+                        options.KeyRelease(Key.O, mod | RawInputModifiers.Shift, PhysicalKey.O, "O");
+                        Pump(120);
+                    }
+
+                    Button ClickSetting(SettingsWindow options, string name)
+                    {
+                        var action = options.GetVisualDescendants().OfType<Button>()
+                            .Single(button => button.IsEffectivelyVisible && button.Name == name);
+                        action.BringIntoView();
+                        Pump(100);
+                        Click(options, action);
+                        return action;
+                    }
+                }
+                else Press(Key.N, mod, PhysicalKey.N, "n");
                 Require(vm.IsProjectDraftOpen && vm.DraftProject?.Id == origin.ProjectId && input.IsFocused &&
                     store.ListThreads().Count == 2 && store.ListThreads().All(thread => thread.Turns.Count == 0) &&
                     store.ReadComposerQueue().Count == 0 && store.ReadComposerDraft(origin.ThreadId) == "Thread-only text" &&

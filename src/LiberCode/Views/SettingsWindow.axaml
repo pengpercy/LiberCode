@@ -364,6 +364,18 @@
                                             DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext)}"
                                             x:DataType="vm:SettingsViewModel" IsVisible="{Binding CanRecordThreadNavigationShortcuts}">
                                         <StackPanel Spacing="10">
+                                            <StackPanel Spacing="4" DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).NewConversationShortcutRow}" x:DataType="vm:SettingRowViewModel">
+                                                <TextBlock Text="{local:UiString '新建会话'}" FontWeight="SemiBold" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Value}" VerticalAlignment="Center" />
+                                                    <Button Name="RecordNewConversationShortcut" Classes="ghost" Content="{local:UiString '录制'}"
+                                                            Click="BeginPaletteShortcutRecording" LostFocus="PickerShortcutRecorderLostFocus" />
+                                                    <Button Name="ResetNewConversationShortcut" Classes="ghost" Content="{local:UiString '恢复默认'}"
+                                                            Click="ResetNewConversationShortcutClick" />
+                                                </StackPanel>
+                                                <TextBlock Classes="muted" Text="{Binding Help}" TextWrapping="Wrap"
+                                                           AutomationProperties.LiveSetting="Polite" />
+                                            </StackPanel>
                                             <StackPanel Spacing="4" DataContext="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ThreadNextShortcutRow}" x:DataType="vm:SettingRowViewModel">
                                                 <TextBlock Text="{local:UiString '下一个会话'}" FontWeight="SemiBold" />
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
