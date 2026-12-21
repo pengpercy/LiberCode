@@ -136,9 +136,7 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
                     ? numbering.TakeMarker(property) : null;
                 var paragraphMarks = inherited.Overlay(ResolveStyle(Value(property?.Element(Word + "pStyle")), "paragraph", 0))
                     .Overlay(ReadMarks(property?.Element(Word + "rPr")));
-                foreach (var run in paragraph.Elements(Word + "r").Concat(
-                             paragraph.Elements(Word + "hyperlink").Elements(Word + "r"))
-                         .OrderBy(run => run, XNode.DocumentOrderComparer))
+                foreach (var run in DisplayRuns(paragraph).OrderBy(run => run, XNode.DocumentOrderComparer))
                 {
                     if (captureNotes)
                     foreach (var child in run.Elements())
@@ -208,13 +206,17 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
         }
     }
 
+    private static IEnumerable<XElement> DisplayRuns(XElement paragraph) => paragraph.Elements(Word + "r")
+        .Concat(paragraph.Elements(Word + "hyperlink").Elements(Word + "r"));
+
     private static bool KeepCompleteBodyPrefix(XElement body, CancellationToken token)
     {
         var blocks = body.Elements().ToArray();
+        var remainingRuns = MaximumLines;
         for (var i = 0; i < blocks.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            if (!blocks[i].DescendantsAndSelf(Word + "p").Any(ExceedsBudget)) continue;
+            if (!blocks[i].DescendantsAndSelf(Word + "p").Any(ExceedsBudget) && FitsDisplayRuns(blocks[i])) continue;
             // Never cut through a paragraph or table: all following body
             // blocks and their image/note references are outside the preview.
             for (var j = i; j < blocks.Length; j++)
@@ -225,6 +227,23 @@ public sealed record DocxDocumentPreview(IReadOnlyList<DocxPreviewLine> Lines)
             return true;
         }
         return false;
+
+        bool FitsDisplayRuns(XElement block)
+        {
+            // Match the text projection, not all XML nodes: an empty style
+            // run emits no line. A block that crosses the existing display
+            // budget is omitted whole, before its note/image collection.
+            var paragraphs = block.Name == Word + "p" ? Enumerable.Repeat(block, 1) :
+                block.Name == Word + "tbl" ? block.Elements(Word + "tr").Elements(Word + "tc").Elements(Word + "p") : [];
+            foreach (var run in paragraphs.SelectMany(DisplayRuns))
+            {
+                token.ThrowIfCancellationRequested();
+                if (run.Elements().Any(element => element.Name == Word + "tab" || element.Name == Word + "br" ||
+                    element.Name == Word + "t" && element.Value.Length != 0) && --remainingRuns < 0)
+                    return false;
+            }
+            return true;
+        }
 
         bool ExceedsBudget(XElement paragraph)
         {

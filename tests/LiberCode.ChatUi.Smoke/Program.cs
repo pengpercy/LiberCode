@@ -3545,6 +3545,11 @@ if (only == "native-docx-long-paragraph-near-display-budget")
     ChatControlChecks.NativeDocxLongParagraphBoundary(nearDisplayBudget: true);
     return 0;
 }
+if (only == "native-docx-display-run-prefix")
+{
+    ChatControlChecks.NativeDocxLongParagraphBoundary(manyDisplayRuns: true);
+    return 0;
+}
 if (only == "native-docx-long-paragraph-boundary")
 {
     ChatControlChecks.NativeDocxLongParagraphBoundary();

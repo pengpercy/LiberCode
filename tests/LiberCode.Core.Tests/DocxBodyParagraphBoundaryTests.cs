@@ -36,6 +36,43 @@ public sealed class DocxBodyParagraphBoundaryTests
         else Assert.Equal("After table", preview.Lines[^1].Text);
     }
 
+    [Theory]
+    [InlineData(4000, false)]
+    [InlineData(4001, true)]
+    public void DisplayRunBudgetReturnsTheLastCompleteBodyPrefix(int count, bool truncated)
+    {
+        using var source = Package(string.Concat(Enumerable.Range(1, count).Select(n => Paragraph($"Paragraph {n:D4}"))) +
+            Paragraph("") + "<w:sectPr/>", CompressionLevel.NoCompression);
+        var bytes = source.ToArray();
+        var preview = DocxDocumentPreview.Read(source);
+        Assert.Equal(truncated, preview.HasTruncatedBody);
+        Assert.Equal(4000, preview.Lines.Count);
+        Assert.Equal("Paragraph 0001", preview.Lines[0].Text);
+        Assert.Equal("Paragraph 4000", preview.Lines[^1].Text);
+        Assert.Equal(bytes, source.ToArray());
+    }
+
+    [Fact]
+    public void DisplayRunBudgetStillRejectsBadMarkupAfterTheWholePrefix()
+    {
+        var many = string.Concat(Enumerable.Range(1, 4001).Select(n => Paragraph($"Run {n:D4}")));
+        using var source = Package(many + "<w:p><w:r>", CompressionLevel.NoCompression);
+        Assert.Throws<InvalidDataException>(() => DocxDocumentPreview.Read(source));
+    }
+
+    [Fact]
+    public void DisplayRunBudgetNeverShowsAPartialTable()
+    {
+        var prefix = string.Concat(Enumerable.Range(1, 3999).Select(n => Paragraph($"Before {n:D4}")));
+        var table = "<w:tbl><w:tr><w:tc>" + Paragraph("Leading table cell") + Paragraph("Last table cell") + "</w:tc></w:tr></w:tbl>";
+        using var source = Package(prefix + table + Paragraph("After table"), CompressionLevel.NoCompression);
+        var preview = DocxDocumentPreview.Read(source);
+        Assert.True(preview.HasTruncatedBody);
+        Assert.Equal(3999, preview.Lines.Count);
+        Assert.Equal("Before 3999", preview.Lines[^1].Text);
+        Assert.DoesNotContain(preview.Lines, line => line.Text.Contains("table", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void StillRejectsInvalidXmlAfterTheDisplayLimit()
     {
@@ -43,11 +80,11 @@ public sealed class DocxBodyParagraphBoundaryTests
         Assert.Throws<InvalidDataException>(() => DocxDocumentPreview.Read(malformed));
     }
 
-    private static MemoryStream Package(string body)
+    private static MemoryStream Package(string body, CompressionLevel compression = CompressionLevel.Optimal)
     {
         var output = new MemoryStream();
         using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
-        using (var member = zip.CreateEntry("word/document.xml").Open())
+        using (var member = zip.CreateEntry("word/document.xml", compression).Open())
             member.Write(Encoding.UTF8.GetBytes($"<w:document xmlns:w=\"{Word}\"><w:body>{body}</w:body></w:document>"));
         output.Position = 0;
         return output;
