@@ -771,6 +771,8 @@ public sealed partial class MainWindowViewModel
         return null;
     }
 
+    internal Func<string, CancellationToken, Task<bool>>? LocalProjectContainerProbe { get; set; }
+
     internal async Task<string?> AddLocalProjectAsync(string path, Func<bool> isCurrent)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -778,7 +780,8 @@ public sealed partial class MainWindowViewModel
         if (ResolveProjectDirectory(path) is not { } location || !Directory.Exists(location))
             return "请选择一个现有的本地文件夹。";
 
-        var isWorktreeContainer = await LiberCode.Core.Git.LocalWorktreeContainer.IsContainerAsync(location, _hostLifetime.Token);
+        var isWorktreeContainer = await (LocalProjectContainerProbe ?? LiberCode.Core.Git.LocalWorktreeContainer.IsContainerAsync)
+            (location, _hostLifetime.Token);
         if (!isCurrent()) return null;
         if (isWorktreeContainer)
             return "此文件夹不是工作树。请添加其中一个工作树作为项目。";

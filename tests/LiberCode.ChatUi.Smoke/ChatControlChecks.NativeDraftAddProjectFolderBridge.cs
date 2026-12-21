@@ -15,7 +15,7 @@ namespace LiberCode.ChatUi.Smoke;
 
 internal static partial class ChatControlChecks
 {
-    internal static void NativeDraftAddProjectFolderBridge(bool dark)
+    internal static void NativeDraftAddProjectFolderBridge(bool dark, bool lateCompletion = false)
     {
         Require(OperatingSystem.IsLinux(), "The combined native integration bridge uses the Linux shortcut.");
         const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -143,6 +143,84 @@ internal static partial class ChatControlChecks
                 "Native draft folder bridge: cancel restores a live invoking anchor and retains the exact owned unsent draft, caret and selection.");
 
             Console.WriteLine("Native draft folder bridge accepted: owned physical menu, private folder Tab, Escape restores a live invoking anchor without changing the draft.");
+            if (lateCompletion) VerifyLateCompletion();
+
+            void VerifyLateCompletion()
+            {
+                var requested = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var probe = typeof(MainWindowViewModel).GetProperty("LocalProjectContainerProbe", hidden)!;
+                var adding = typeof(WorkspaceFlyout).GetField("_addingLocalProject", hidden)!;
+                probe.SetValue(vm, new Func<string, CancellationToken, Task<bool>>((candidate, cancellation) =>
+                {
+                    requested.TrySetResult(candidate);
+                    return release.Task.WaitAsync(cancellation);
+                }));
+                try
+                {
+                    Click(main, trigger);
+                    WaitFor(() => trigger.ContextMenu is { IsOpen: true }, "the real draft trigger opens another menu visit");
+                    var again = trigger.ContextMenu!;
+                    var addAgain = again.Items.OfType<MenuItem>().Single(item => item.Header is "添加项目" or "Add project");
+                    WaitFor(() => addAgain.IsEffectivelyVisible && addAgain.Bounds.Width > 0,
+                        "the real Add project row is mounted in the second popup");
+                    HitClick(addAgain);
+                    WaitFor(() => vm.IsAddProjectOpen && local.IsEffectivelyVisible, "real popup selection opens Add project");
+                    Click(main, local);
+                    WaitFor(() => path.IsFocused && path.IsEffectivelyVisible, "the existing local-folder editor owns input");
+                    Press(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+                    main.KeyTextInput(first);
+                    WaitFor(() => path.Text == first && path.IsFocused, "physical input selected the exact private existing directory");
+                    var submit = ((Grid)path.Parent!).Children.OfType<Button>().Single(button =>
+                        button.Classes.Contains("primary") && button.Content is ("添加项目" or "Add project"));
+                    HitClick(submit);
+                    WaitFor(() => requested.Task.IsCompletedSuccessfully && requested.Task.Result == first &&
+                        adding.GetValue(flyout) is true && vm.IsAddProjectOpen,
+                        "an actual local Add is awaiting the isolated exact-directory check");
+
+                    Press(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                    WaitFor(() => !vm.IsOverlayOpen && !flyout.IsEffectivelyVisible, "physical Escape retires the still-pending overlay");
+                    var sidebar = main.FindControl<WorkspaceSidebar>("Sidebar")!;
+                    var otherFocus = sidebar.FindControl<TextBox>("ThreadSearchField")!;
+                    WaitFor(() => otherFocus.IsEffectivelyVisible && otherFocus.Bounds.Width > 0,
+                        "a different live local editor is mounted outside the retired overlay");
+                    HitClick(otherFocus);
+                    WaitFor(() => otherFocus.IsFocused && !editor.IsFocused && !vm.IsOverlayOpen,
+                        "physical input moves to the exact sidebar focus, not to the composer");
+
+                    release.TrySetResult(false);
+                    WaitFor(() => adding.GetValue(flyout) is false, "the late directory check and original Add callback have drained");
+                    var loadedDrained = false;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => loadedDrained = true, Avalonia.Threading.DispatcherPriority.Background);
+                    WaitFor(() => loadedDrained, "any Loaded-priority focus handoff after late completion has had its chance to run");
+                    Require(otherFocus.IsFocused && !editor.IsFocused && !vm.IsOverlayOpen,
+                        "native late Add Project focus red: a dismissed path submission cannot steal newer sidebar focus");
+                    Require(vm.Projects.SequenceEqual(initialProjects) && vm.ActiveThread is null &&
+                        ReferenceEquals(vm.DraftProject, origin) && (long)visit.GetValue(vm)! == originalVisit &&
+                        vm.ComposerText == draft && editor.Text == draft &&
+                        engine.ListThreads().Single().ThreadId == existing.ThreadId && engine.GetThread(existing.ThreadId)!.Turns.Count == 0 &&
+                        live.Count == 0 && simulated.Count == 0 && queue.Values.Cast<ICollection>().All(items => items.Count == 0),
+                        "the retired local request neither registers projects nor changes draft ownership or dispatches any work");
+                    Console.WriteLine("Native late Add Project completion was retired without stealing new editor focus.");
+                }
+                finally
+                {
+                    release.TrySetResult(false);
+                    probe.SetValue(vm, null);
+                }
+            }
+
+            static void HitClick(Control control)
+            {
+                var root = TopLevel.GetTopLevel(control)!;
+                var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+                Require(root.InputHitTest(center) is Visual hit &&
+                    (ReferenceEquals(hit, control) || control.IsVisualAncestorOf(hit)),
+                    "the physical pointer hits the intended mounted control");
+                root.MouseMove(center);
+                root.MouseDown(center, MouseButton.Left);
+                root.MouseUp(center, MouseButton.Left);
+            }
 
             bool Rows() => list.SelectedItem is null && list.ItemsSource is ProjectFolderChoice[] rows &&
                 rows.Length == 2 && rows.All(row => row.Icon == "FolderIcon") &&

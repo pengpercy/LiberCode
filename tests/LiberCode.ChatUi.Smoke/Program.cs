@@ -2699,6 +2699,11 @@ if (only == "native-queued-edit-regressions")
     ChatControlChecks.T3NativeQueuedComposerEdit();
     return 0;
 }
+if (only == "native-late-add-project-focus")
+{
+    ChatControlChecks.NativeDraftAddProjectFolderBridge(args.Contains("--dark", StringComparer.Ordinal), lateCompletion: true);
+    return 0;
+}
 if (only == "native-draft-add-project-folder-bridge")
 {
     ChatControlChecks.NativeDraftAddProjectFolderBridge(args.Contains("--dark", StringComparer.Ordinal));

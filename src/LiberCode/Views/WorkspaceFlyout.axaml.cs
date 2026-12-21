@@ -591,19 +591,33 @@ public partial class WorkspaceFlyout : UserControl
             return;
 
         var session = _projectSession;
-        bool IsCurrent() => Workspace == workspace && workspace.IsAddProjectOpen && ProjectFolders.IsEffectivelyVisible && session == _projectSession &&
-            (!fromText || string.Equals(ProjectPathField.Text?.Trim(), path, StringComparison.Ordinal));
+        var retired = false;
+        bool IsCurrent()
+        {
+            // A closed/replaced picker can also complete with null. Remember
+            // that retirement across the await rather than treating it as success.
+            if (Workspace != workspace || !workspace.IsAddProjectOpen || !ProjectFolders.IsEffectivelyVisible ||
+                session != _projectSession ||
+                fromText && !string.Equals(ProjectPathField.Text?.Trim(), path, StringComparison.Ordinal))
+                retired = true;
+            return !retired;
+        }
         string? feedback;
         _addingLocalProject = true;
         try { feedback = await workspace.AddLocalProjectAsync(path, IsCurrent); }
         catch (OperationCanceledException) { return; }
         finally { _addingLocalProject = false; }
-        if (feedback is not null && !IsCurrent()) return;
+        if (retired || feedback is not null && !IsCurrent()) return;
         if (feedback is null)
         {
+            var visit = workspace.ComposerDraftVisit;
+            var context = workspace.ComposerContextId;
+            var window = TopLevel.GetTopLevel(this) as MainWindow;
             Dispatcher.UIThread.Post(() =>
             {
-                if (Workspace == workspace && !workspace.IsOverlayOpen && TopLevel.GetTopLevel(this) is MainWindow window)
+                if (window is { IsActive: true } && ReferenceEquals(TopLevel.GetTopLevel(this), window) &&
+                    ReferenceEquals(Workspace, workspace) && ReferenceEquals(window.DataContext, workspace) &&
+                    visit == workspace.ComposerDraftVisit && context == workspace.ComposerContextId && !workspace.IsOverlayOpen)
                     window.FindControl<Composer>("ChatComposer")?.FocusEditor();
             }, DispatcherPriority.Loaded);
             return;
