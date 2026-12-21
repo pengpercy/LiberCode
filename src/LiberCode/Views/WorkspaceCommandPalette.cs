@@ -13,6 +13,7 @@ using Avalonia.VisualTree;
 using LiberCode.ViewModels;
 using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
+using LiberCode.Core.Projects;
 using System.Windows.Input;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -634,7 +635,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
             var title = thread.Title;
             var branch = _workspace.PaletteBranchTerm(thread);
             WorkspacePaletteItem? row = null;
-            row = new(title, UiText.T("会话"), thread.ProjectName, null,
+            row = new(title, UiText.T("会话"), ScratchProjectIdentity.PaletteProjectTerm(thread.ProjectId, thread.ProjectName), null,
                 () =>
                 {
                     if (linked && _workspace.PalettePullRequestThreads(query.LiteralQuery)?.Contains(id) != true) return;
@@ -648,7 +649,8 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 { BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}" };
             yield return row;
         }
-        foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote))
+        foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote &&
+            project.Id != ScratchProjectIdentity.Id))
         {
             var path = ThreadSearchQuery.ProjectSearchPathTerm(project.Location);
             bool Available() => _workspace.Projects.Contains(project) && !project.IsArchived && !project.IsRemote;

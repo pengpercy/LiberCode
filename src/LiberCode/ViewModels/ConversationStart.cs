@@ -9,7 +9,7 @@ public sealed partial class MainWindowViewModel
 {
     // A scratch conversation still needs a real working directory. The reserved
     // ID is never a null project (which would fall back to an unrelated checkout).
-    private const string ScratchProjectId = "libercode-local-scratch";
+    private const string ScratchProjectId = ScratchProjectIdentity.Id;
     private const string ScratchLocationKey = "project.location:" + ScratchProjectId;
     private const string ScratchTokenKey = "desktop.scratch-directory-id";
 

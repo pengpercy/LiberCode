@@ -4,6 +4,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
 using Avalonia.VisualTree;
+using LiberCode.Core.Orchestration;
 using LiberCode.Core.Persistence;
 using LiberCode.ViewModels;
 using LiberCode.Views;
@@ -74,7 +75,58 @@ internal static partial class ChatControlChecks
                 Require(vm.ComposerText == "Scratch draft" && store.ReadProjectComposerDraft("product")?.Body == "Project draft" &&
                     store.ListThreads().Count == 1 && store.ListThreads().Single().Turns.Count == 0,
                     "Shortcut preserves separate drafts and creates or sends no conversation.");
-                Console.WriteLine("Scratch palette and exact keyboard shortcut preserve named, scratch and existing conversation drafts.");
+                // Frozen 04ce48b87b909ce1: "No project" is presentation,
+                // not a project keyword for an otherwise unrelated scratch title.
+                const string scratchTitle = "Quick investigation";
+                var scratchProject = vm.DraftProject!;
+                Require(scratchProject.Name is "无项目" or "No project",
+                    "the previously opened real reserved scratch project has its current localized display label");
+                var scratch = store.CreateThread(scratchProject.Id, scratchProject.Name, scratchTitle, Selection);
+                vm.Threads.Insert(0, scratch);
+                var pseudoProjectTerm = new ThreadSearchQuery(scratch.ProjectName);
+                Require(pseudoProjectTerm.ScorePaletteTerm(scratch.ProjectName) >= 0 &&
+                    pseudoProjectTerm.ScorePaletteTerm(scratch.Title) < 0 &&
+                    new ThreadSearchQuery(origin.ProjectName).ScorePaletteTerm(origin.Title) < 0,
+                    "the real stored localized keyword would have matched the old scratch metadata, not its title; the named control is metadata-only");
+
+                vm.OpenCommandPaletteCommand.Execute(null);
+                WaitFor(() => typeof(MainWindow).GetField("_commandPalette", hidden)!.GetValue(main) is Window { IsVisible: true },
+                    "the existing mounted command palette reopens on the real workspace catalogue");
+                palette = (Window)typeof(MainWindow).GetField("_commandPalette", hidden)!.GetValue(main)!;
+                search = palette.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "PaletteSearchBox");
+                results = palette.GetVisualDescendants().OfType<ListBox>().Single(list => list.Name == "PaletteResults");
+                WaitFor(() => search.IsFocused && string.IsNullOrEmpty(search.Text), "the native palette owns a fresh focused input");
+                Search(scratch.ProjectName);
+                Require(!HasThread(scratch.ThreadId),
+                    $"native scratch keyword semantic red: localized presentation label {scratch.ProjectName} must not find Quick investigation");
+                Search(scratchTitle);
+                Require(HasThread(scratch.ThreadId) && !HasThread(origin.ThreadId),
+                    "the exact scratch title remains directly searchable by its durable conversation ID");
+                Search(origin.ProjectName);
+                Require(HasThread(origin.ThreadId) && !HasThread(scratch.ThreadId),
+                    "the legitimate named-project metadata still finds its own conversation and not the scratch row");
+                palette.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                WaitFor(() => !palette.IsVisible && vm.IsScratchDraft && vm.ComposerText == "Scratch draft",
+                    "the actual searches do not activate a result or modify the scratch draft");
+                Require(store.ListThreads().Count == 2 && store.ListThreads().All(thread => thread.Turns.Count == 0) &&
+                    store.ReadProjectComposerDraft("product")?.Body == "Project draft",
+                    "checking search metadata leaves both real saved conversations, other draft and history unchanged");
+                Console.WriteLine("Scratch palette: distinct opening shortcut, separate drafts, localized pseudo-project keyword excluded.");
+
+                bool HasThread(string id) => results.Items.Cast<object>().Any(item =>
+                    item.GetType().GetProperty("ThreadId", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                        ?.GetValue(item) as string == id);
+
+                void Search(string text)
+                {
+                    var rendered = palette.GetType().GetField("_renderedQuery", hidden)!;
+                    var messageSearch = palette.GetType().GetField("_messageSearch", hidden)!;
+                    Require(search.IsFocused, "real native text input owns this scratch query");
+                    search.SelectAll();
+                    palette.KeyTextInput(text);
+                    WaitFor(() => search.Text == text && Equals(rendered.GetValue(palette), text) && messageSearch.GetValue(palette) is null,
+                        "the ordinary palette and optional body scan have settled the exact native query");
+                }
 
                 void Press(RawInputModifiers modifiers)
                 {
