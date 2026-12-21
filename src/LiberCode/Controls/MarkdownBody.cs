@@ -434,7 +434,7 @@ public sealed partial class MarkdownBody : ContentControl
             source.StartsWith(_renderedSource, StringComparison.Ordinal);
         var lines = SplitLines(maskedSource);
         _localFootnotes = OwnsLocalFootnotePreview is not null && source.Contains("[^", StringComparison.Ordinal)
-            ? new LocalFootnoteRender(ReadFootnotes(source), source) : null;
+            ? new LocalFootnoteRender(ReadFootnotes(source), source, lines) : null;
         if (_webReferences is { Definitions.Count: > 0 } references)
             for (var row = 0; row < lines.Length; row++)
                 if (references.IsDefinitionLine(row)) lines[row] = "";
@@ -564,8 +564,9 @@ public sealed partial class MarkdownBody : ContentControl
             else if (_localFootnotes is { } footnotes &&
                      footnotes.Definitions.TryGetValue(lineIndex, out var footnote))
             {
-                body.Children.Add(LocalFootnoteDefinition(footnotes, footnote, InlineText(line, files)));
-                lineIndex++;
+                var definition = footnote.Literal is { } literal ? FootnoteLiteral(literal) : InlineText(line, files);
+                body.Children.Add(LocalFootnoteDefinition(footnotes, footnote.Note, definition));
+                lineIndex = footnote.After;
             }
             else if (IsTableStart(lines, lineIndex))
             {

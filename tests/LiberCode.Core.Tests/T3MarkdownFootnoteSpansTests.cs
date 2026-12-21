@@ -36,6 +36,29 @@ public sealed class T3MarkdownFootnoteSpansTests
     }
 
     [Fact]
+    public void FirstLineBomAndMixedLineEndingsDoNotShiftTheRawUtf16Spans()
+    {
+        const string definitionText = "[^n]: intro\r    continuation";
+        const string interveningText = "\r\n\nReal 😀";
+        const string source = "\uFEFF" + definitionText + interveningText + "[^n].";
+
+        var result = TranscriptMarkdown.ReadFootnotes(source);
+        var definition = Assert.Single(result.Definitions);
+        var reference = Assert.Single(result.References);
+
+        Assert.Equal(1, definition.Source.Start.Value);
+        Assert.Equal(1 + definitionText.Length, definition.Source.End.Value);
+        Assert.Equal(definitionText, source[definition.Source]);
+        Assert.Equal("[^n]", source[definition.Marker]);
+        Assert.Equal(1, definition.Marker.Start.Value);
+        Assert.Equal(1 + definitionText.Length + interveningText.Length, reference.Source.Start.Value);
+        Assert.Equal(source.Length - 1, reference.Source.End.Value);
+        Assert.Equal("[^n]", source[reference.Source]);
+        Assert.Equal(3, reference.Line);
+        Assert.Equal("Real 😀".Length, reference.Column);
+    }
+
+    [Fact]
     public void KeepsNestedAndUnsupportedSyntaxFromContributingLocalTargets()
     {
         const string text = """

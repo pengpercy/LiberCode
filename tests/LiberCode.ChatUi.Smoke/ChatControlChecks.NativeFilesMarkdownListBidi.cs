@@ -40,10 +40,17 @@ internal static partial class ChatControlChecks
             "- [ ] " + taskProse + "`npm --version` [دليل](guide.md)\n\n" + "```\n" + code + "\n```";
         const string referenceText = "First footnote reference";
         const string definitionText = "The original note definition.";
+        const string multilineIntro = "The footnote text.";
+        const string multilineContinuation = "Second paragraph of footnote 1.";
+        const string precedingProse = "Independent prose before multiline note.";
+        const string followingProse = "Independent prose after multiline note.";
         var padding = string.Join("\n\n", Enumerable.Range(0, 30).Select(index => $"Filler paragraph {index}."));
         var footnoteSource = referenceText + "[^note].\n\n" + padding +
             "\n\nSecond footnote reference[^note].\n\nEscaped \\[^note], code `[^note]`, [link](https://example.invalid/[^note])." +
             "\n\n" + padding + "\n\n```md\n[^note]: fence is literal\n```\n\n[^note]: " + definitionText + "\n";
+        footnoteSource += "\n" + padding + "\n\nFirst multiline reference[^1].\n\n" + padding +
+            "\n\nSecond multiline reference[^1].\n\n" + padding + "\n\n" + precedingProse +
+            "\n\n[^1]: " + multilineIntro + "\n    " + multilineContinuation + "\n\n" + followingProse + "\n";
         var utf8 = new UTF8Encoding(false, true);
         var folder = Directory.CreateTempSubdirectory("lc-native-files-list-bidi-");
         try
@@ -163,13 +170,15 @@ internal static partial class ChatControlChecks
                 var footnotes = OpenPreview(footnotePath, footnoteSource, selectPrefix: referenceText.Length);
                 var viewport = pane.FindControl<ScrollViewer>("InspectorFileViewport")!;
                 var referenceButtons = footnotes.GetVisualDescendants().OfType<Button>()
-                    .Where(item => item.Classes.Contains("file-markdown-footnote-ref")).ToArray();
+                    .Where(item => item.Classes.Contains("file-markdown-footnote-ref") &&
+                        AutomationProperties.GetName(item) is "Go to footnote note" or "跳到脚注 note").ToArray();
                 var definitionRows = footnotes.GetVisualDescendants().OfType<Control>()
-                    .Where(item => item.Classes.Contains("file-markdown-footnote-definition")).ToArray();
+                    .Where(item => item.Classes.Contains("file-markdown-footnote-definition") && item.GetVisualDescendants().OfType<Button>()
+                        .Any(button => AutomationProperties.GetName(button) is "Return to footnote reference note" or "返回脚注引用 note")).ToArray();
                 Require(referenceButtons.Length == 2 && definitionRows.Length == 1,
                     "Files footnote red: two real in-document references navigate to one definition, while the escaped/code/link/fence shapes stay passive");
                 var definition = definitionRows.Single();
-                var footnoteBack = footnotes.GetVisualDescendants().OfType<Button>()
+                var footnoteBack = definition.GetVisualDescendants().OfType<Button>()
                     .Single(item => item.Classes.Contains("file-markdown-footnote-back"));
                 Require(referenceButtons.All(item =>
                         AutomationProperties.GetName(item) is "Go to footnote note" or "跳到脚注 note") &&
@@ -198,6 +207,47 @@ internal static partial class ChatControlChecks
                 Click(window, footnoteBack);
                 WaitFor(() => IsPointerTarget(firstReference) && !IsPointerTarget(secondReference),
                     "the same Back action now remembers and returns to the first exact occurrence");
+                var multilineReferences = footnotes.GetVisualDescendants().OfType<Button>()
+                    .Where(item => item.Classes.Contains("file-markdown-footnote-ref") &&
+                        AutomationProperties.GetName(item) is "Go to footnote 1" or "跳到脚注 1").ToArray();
+                Require(multilineReferences.Length == 2,
+                    "native multiline Markdown footnote red: a real Files preview exposes both authored references to the continued definition");
+                var multilineReturn = footnotes.GetVisualDescendants().OfType<Button>()
+                    .Single(item => item.Classes.Contains("file-markdown-footnote-back") &&
+                        AutomationProperties.GetName(item) is "Return to footnote reference 1" or "返回脚注引用 1");
+                var multilineDefinition = multilineReturn.GetVisualAncestors().OfType<Control>()
+                    .First(item => item.Classes.Contains("file-markdown-footnote-definition"));
+                var multilineFirst = multilineReferences[0];
+                var multilineSecond = multilineReferences[1];
+                multilineSecond.BringIntoView();
+                WaitFor(() => IsPointerTarget(multilineSecond) && !IsPointerTarget(multilineFirst) && !IsPointerTarget(multilineReturn),
+                    "the second multiline reference is the only physically reachable occurrence before following it");
+                var multilineOffset = viewport.Offset.Y;
+                Click(window, multilineSecond);
+                WaitFor(() => IsPointerTarget(multilineReturn) && viewport.Offset.Y > multilineOffset + 100 &&
+                    DefinitionText(multilineIntro) && DefinitionText(multilineContinuation),
+                    "the second clickable reference brings both original source lines of footnote 1 into the mounted viewport");
+                Require(IndependentParagraph(precedingProse) && IndependentParagraph(followingProse),
+                    "neighboring unindented prose remains outside the multiline footnote");
+                Click(window, multilineReturn);
+                WaitFor(() => IsPointerTarget(multilineSecond) && !IsPointerTarget(multilineFirst),
+                    "the multiline destination returns to the exact second occurrence");
+                multilineFirst.BringIntoView();
+                WaitFor(() => IsPointerTarget(multilineFirst) && !IsPointerTarget(multilineSecond),
+                    "the first multiline occurrence is also a separate real pointer target");
+                Click(window, multilineFirst);
+                WaitFor(() => IsPointerTarget(multilineReturn), "the first reference follows to the same multiline definition");
+                Click(window, multilineReturn);
+                WaitFor(() => IsPointerTarget(multilineFirst) && !IsPointerTarget(multilineSecond),
+                    "following the first reference changes the destination's return to that exact first occurrence");
+
+                bool DefinitionText(string text) => multilineDefinition.GetVisualDescendants().OfType<TextBlock>().Any(block =>
+                    (block.Text ?? block.Inlines?.Text ?? "").Contains(text, StringComparison.Ordinal) &&
+                    block.IsEffectivelyVisible && block.TranslatePoint(default, viewport) is { Y: var top } &&
+                    top >= 0 && top + block.Bounds.Height <= viewport.Viewport.Height);
+                bool IndependentParagraph(string text) => footnotes.GetVisualDescendants().OfType<TextBlock>().Any(block =>
+                    !multilineDefinition.IsVisualAncestorOf(block) && (block.Text ?? block.Inlines?.Text) == text);
+
                 Require(ReferenceEquals(host.Child, footnotes) && workspace.ActiveInspectorFile?.FullPath == footnotePath &&
                     workspace.ActiveThread?.ThreadId == thread.ThreadId && workspace.InspectorTextDraft == footnoteSource,
                     "navigation changes only the local rendered viewport, not the file, visit, or draft");

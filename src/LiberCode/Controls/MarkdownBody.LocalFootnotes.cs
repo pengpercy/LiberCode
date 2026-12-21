@@ -15,19 +15,76 @@ public sealed partial class MarkdownBody
     internal Func<bool>? OwnsLocalFootnotePreview { get; init; }
     private LocalFootnoteRender? _localFootnotes;
 
-    private sealed class LocalFootnoteRender(Footnotes notes, string source)
+    private const int LocalFootnoteLineLimit = 64;
+    private const int LocalFootnoteTextLimit = 8192;
+    private sealed record LocalFootnoteBlock(FootnoteDefinition Note, int After, string? Literal);
+
+    private sealed class LocalFootnoteRender(Footnotes notes, string source, string[] lines)
     {
-        // The sectioned/virtualized renderer and multiline definitions are not
-        // supported here; leave their unchanged text representation alone.
-        public Dictionary<int, FootnoteDefinition> Definitions { get; } = notes.Definitions
-            .Where(note => notes.References.Any(reference => reference.Id == note.Id)
-                && source.AsSpan(note.Source).IndexOfAny('\r', '\n') < 0)
-            .ToDictionary(note => note.Line);
+        public Dictionary<int, LocalFootnoteBlock> Definitions { get; } = FootnoteBlocks(notes, source, lines);
 
         public ILookup<int, FootnoteReference> References { get; } = notes.References.ToLookup(note => note.Line);
         public Dictionary<string, (Border Body, Button Back)> Destinations { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<Button>> Origins { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, Button> LastOrigin { get; } = new(StringComparer.Ordinal);
+    }
+
+    private static Dictionary<int, LocalFootnoteBlock> FootnoteBlocks(Footnotes notes, string source, string[] lines)
+    {
+        var referenced = notes.References.Select(reference => reference.Id).ToHashSet(StringComparer.Ordinal);
+        var result = new Dictionary<int, LocalFootnoteBlock>();
+        foreach (var note in notes.Definitions)
+        {
+            if (!referenced.Contains(note.Id) || note.Line < 0 || note.Line >= lines.Length) continue;
+            var original = source.AsSpan(note.Source);
+            if (original.IndexOfAny('\r', '\n') < 0)
+            {
+                result.Add(note.Line, new(note, note.Line + 1, null));
+                continue;
+            }
+            if (original.Length > LocalFootnoteTextLimit) continue;
+
+            // The Core UTF-16 span is the sole authority for the definition.
+            // Corroborate it against the exact rendered physical rows before
+            // absorbing any continuation; never infer from a neighboring block.
+            var owned = SplitLines(original.ToString());
+            if (owned.Length > LocalFootnoteLineLimit || note.Line + owned.Length > lines.Length) continue;
+            var matches = true;
+            for (var index = 0; index < owned.Length; index++)
+            {
+                var line = lines[note.Line + index].AsSpan();
+                if (note.Line == 0 && index == 0 && !line.IsEmpty && line[0] == '\uFEFF') line = line[1..];
+                if (!line.SequenceEqual(owned[index]))
+                {
+                    matches = false;
+                    break;
+                }
+                if (index == 0) owned[index] = owned[index].Trim();
+                else if (line.Trim(" \t").IsEmpty) owned[index] = "";
+                else if (line.StartsWith("    ", StringComparison.Ordinal)) owned[index] = owned[index][4..];
+                else if (line[0] == '\t') owned[index] = owned[index][1..];
+                else
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches) result.Add(note.Line, new(note, note.Line + owned.Length, string.Join('\n', owned)));
+        }
+        return result;
+    }
+
+    private FindTextBlock FootnoteLiteral(string text)
+    {
+        // Definition continuations are text only: no Markdown link, image,
+        // disclosure, code or task handling can be invoked from this block.
+        var body = new FindTextBlock
+        {
+            SelectionOwner = this, FindQuery = FindQuery, Text = text,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "markdownProse" }
+        };
+        _findBlocks.Add(body);
+        return body;
     }
 
     private bool CurrentFootnoteTarget(Control control, LocalFootnoteRender render) =>
@@ -78,7 +135,7 @@ public sealed partial class MarkdownBody
             {
                 var col = reference.Column - left;
                 if (col < 0 || col + reference.Id.Length + 3 > length ||
-                    !render.Definitions.Values.Any(note => note.Id == reference.Id)) continue;
+                    !render.Definitions.Values.Any(block => block.Note.Id == reference.Id)) continue;
                 (result ??= new()).Add(offset + col, reference);
             }
             offset += length + 1;
