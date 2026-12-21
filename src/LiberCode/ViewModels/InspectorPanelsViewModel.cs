@@ -679,6 +679,10 @@ public sealed partial class MainWindowViewModel
                 // enabling actions that require the final workspace snapshot.
                 _diffBodyFrameRequest = request;
                 ReconcileInspectorDiffRows(root, rowIdentity, frame.Entries, checkoutRoot, frame.BaselineObject, frame.IsIncomplete);
+                // Reading memory describes the attached complete rows, not the provisional
+                // tracked frame or the new request while its rows are being reconciled.
+                if (!frame.IsIncomplete && request == _workspaceRequest && !cancelled.IsCancellationRequested)
+                    _diffReadingPublishedRequest = request;
                 var status = new List<string>(4);
                 if (frame.IsIncomplete)
                     status.Add(UiText.T(scanPending ? "未跟踪文件仍在扫描。" : "未能完成未跟踪文件扫描。"));

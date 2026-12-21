@@ -13,11 +13,16 @@ namespace LiberCode.Views;
 public partial class RightPanelTabs
 {
     private MainWindowViewModel? _diffReadingOwner;
-    private MainWindowViewModel.DiffReadingScope? _visibleDiffReadingScope;
+    private MainWindowViewModel.DiffReadingScope? _visibleDiffReadingRoute;
+    private MainWindowViewModel.DiffReadingMemoryScope? _visibleDiffReadingScope;
+    private int? _restoredDiffReadingFrame;
     private bool _diffReadingRestored;
-    private sealed record PendingReadingBody(MainWindowViewModel Owner, MainWindowViewModel.DiffReadingScope Scope,
-        long Visit, string CompareRef, int FrameRequest);
+    private sealed record PendingReadingBody(MainWindowViewModel Owner, MainWindowViewModel.DiffReadingMemoryScope Scope,
+        long Visit, int FrameRequest);
     private PendingReadingBody? _pendingReadingBody;
+    private sealed record ProvisionalReadingInput(MainWindowViewModel Owner, MainWindowViewModel.DiffReadingScope Route,
+        long Visit, int FrameRequest);
+    private ProvisionalReadingInput? _provisionalReadingInput;
 
     private void WireDiffReadingInput()
     {
@@ -41,12 +46,19 @@ public partial class RightPanelTabs
         {
             if (!scroll.IsEffectivelyVisible || scroll.ScrollBarMaximum.Y <= 0 ||
                 _workspace is not { CurrentDiffReadingScope: { } scope } owner) return;
-            var pendingBody = owner.CurrentDiffBodyFrameRequest is { } request &&
-                _pendingReadingBody == new PendingReadingBody(owner, scope, owner.ComposerDraftVisit, owner.DiffCompareRef, request);
-            if (!owner.CancelDeferredDiffReveal() && !pendingBody) return;
+            var memory = owner.CurrentDiffReadingMemoryScope;
+            var pendingBody = owner.CurrentDiffReadingMemoryFrame is { } complete && memory is { } key &&
+                _pendingReadingBody == new PendingReadingBody(owner, key, owner.ComposerDraftVisit, complete);
+            var cancelledReveal = owner.CancelDeferredDiffReveal();
+            if (memory is null && owner.CurrentDiffBodyFrameRequest is { } provisional)
+                _provisionalReadingInput = new(owner, scope, owner.ComposerDraftVisit, provisional);
+            if (!cancelledReveal && !pendingBody) return;
             _pendingReadingBody = null;
+            if (memory is not { } owned || owner.CurrentDiffReadingMemoryFrame is not { } frame) return;
             _diffReadingOwner = owner;
-            _visibleDiffReadingScope = scope;
+            _visibleDiffReadingRoute = scope;
+            _visibleDiffReadingScope = owned;
+            _restoredDiffReadingFrame = frame;
             _diffReadingRestored = true;
         }
     }
@@ -54,17 +66,47 @@ public partial class RightPanelTabs
     private void RestoreDiffReadingOffset(object? sender, EventArgs args)
     {
         var scroll = InspectorDiffScroll;
-        var scope = _workspace?.CurrentDiffReadingScope;
-        if (!ReferenceEquals(_diffReadingOwner, _workspace) || _visibleDiffReadingScope != scope)
+        var route = _workspace?.CurrentDiffReadingScope;
+        if (!ReferenceEquals(_diffReadingOwner, _workspace) || _visibleDiffReadingRoute != route)
         {
             _diffReadingOwner = _workspace;
-            _visibleDiffReadingScope = scope;
+            _visibleDiffReadingRoute = route;
+            _visibleDiffReadingScope = null;
+            _restoredDiffReadingFrame = null;
+            _diffReadingRestored = false;
+            _pendingReadingBody = null;
+            _provisionalReadingInput = null;
+        }
+
+        // An intervening foreign tracked-only frame can clamp the viewport even
+        // if it never completes. Returning to the prior comparison must still
+        // restore its last real position, unlike an ordinary same-scope refresh.
+        if (_visibleDiffReadingScope is { } visible && _workspace?.CurrentProvisionalDiffReadingScope is { } provisional &&
+            provisional != visible)
+        {
+            _restoredDiffReadingFrame = null;
             _diffReadingRestored = false;
             _pendingReadingBody = null;
         }
 
-        if (scope is null || !scroll.IsEffectivelyVisible || !scroll.IsAttachedToVisualTree() ||
-            _workspace is not { HasCurrentDiffReadingRows: true } owner || scroll.Viewport.Height <= 0) return;
+        if (route is null || !scroll.IsEffectivelyVisible || !scroll.IsAttachedToVisualTree() ||
+            _workspace is not { CurrentDiffReadingMemoryScope: { } memory, CurrentDiffReadingMemoryFrame: { } frame } owner ||
+            scroll.Viewport.Height <= 0 || !scroll.IsArrangeValid) return;
+
+        if (_visibleDiffReadingScope != memory)
+        {
+            _visibleDiffReadingScope = memory;
+            _restoredDiffReadingFrame = null;
+            _diffReadingRestored = false;
+            _pendingReadingBody = null;
+        }
+        if (_pendingReadingBody is { } pendingReading && pendingReading.FrameRequest != frame)
+            _pendingReadingBody = null;
+        // A real user scroll in the tracked frame of this exact request wins
+        // over restoration, but that frame itself cannot update the memory.
+        if (_provisionalReadingInput == new ProvisionalReadingInput(owner, route.Value, owner.ComposerDraftVisit, frame))
+            _diffReadingRestored = true;
+        _provisionalReadingInput = null;
         if (owner.DeferredDiffPath is { } path)
         {
             // Only the final scoped projection can resolve this request. An
@@ -73,14 +115,18 @@ public partial class RightPanelTabs
                 ProjectWorkspace.PathComparer.Equals(path, candidate)).Take(2).ToArray();
             if (matches is [{ IsShown: true } target])
             {
-                TryRevealDiffHeader(owner, scope.Value, target);
+                TryRevealDiffHeader(owner, route.Value, target);
                 return; // Still pending if the matching header hasn't been arranged.
             }
             owner.CancelDeferredDiffReveal();
         }
-        if (_diffReadingRestored) return;
+        if (_diffReadingRestored)
+        {
+            _restoredDiffReadingFrame = frame;
+            return;
+        }
         var max = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
-        var remembered = owner.GetDiffReadingPosition(scope.Value);
+        var remembered = owner.GetDiffReadingPosition(memory);
         var currentBodyFrame = scroll.IsArrangeValid && owner.CurrentDiffBodyFrameRequest is not null;
         // A fresh authoritative projection may now fit entirely. Keep the
         // initial-layout guard for provisional or non-deferred projections.
@@ -95,9 +141,9 @@ public partial class RightPanelTabs
             var candidate = owner.InspectorDiffFiles.Where(row => row.IsShown &&
                 string.Equals(row.RelativePath, anchor.Path, StringComparison.Ordinal)).Take(2).ToArray();
             if (candidate is [{ IsDiffBodyPresentationPending: true } pending] &&
-                owner.CurrentDiffBodyFrameRequest is { } request)
+                owner.CurrentDiffBodyFrameRequest == frame)
             {
-                _pendingReadingBody = new(owner, scope.Value, owner.ComposerDraftVisit, owner.DiffCompareRef, request);
+                _pendingReadingBody = new(owner, memory, owner.ComposerDraftVisit, frame);
                 if (FindArrangedDiffHeader(pending)?.TranslatePoint(default, scroll) is { } pendingOrigin &&
                     double.IsFinite(pendingOrigin.Y))
                     scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(scroll.Offset.Y + pendingOrigin.Y, 0, max));
@@ -110,6 +156,7 @@ public partial class RightPanelTabs
                 offset = scroll.Offset.Y + matching[0].Top - anchor.Top;
         }
         _pendingReadingBody = null;
+        _restoredDiffReadingFrame = frame;
         _diffReadingRestored = true;
         scroll.Offset = new Vector(scroll.Offset.X, Math.Clamp(offset, 0, max));
     }
@@ -232,7 +279,10 @@ public partial class RightPanelTabs
         DiffFileGroupViewModel file)
     {
         var scroll = InspectorDiffScroll;
-        if (!scroll.IsEffectivelyVisible || scroll.Viewport.Height <= 0 || !scroll.IsArrangeValid) return false;
+        if (!scroll.IsEffectivelyVisible || scroll.Viewport.Height <= 0 || !scroll.IsArrangeValid ||
+            !ReferenceEquals(_workspace, owner) || owner.CurrentDiffReadingScope != scope ||
+            owner.CurrentDiffReadingMemoryScope is not { } memory || owner.CurrentDiffReadingMemoryFrame is not { } frame ||
+            !file.IsShown || !owner.InspectorDiffFiles.Contains(file)) return false;
         if (FindArrangedDiffHeader(file)?.TranslatePoint(default, scroll) is not { } origin ||
             !double.IsFinite(origin.Y)) return false;
 
@@ -242,9 +292,11 @@ public partial class RightPanelTabs
         owner.CancelDeferredDiffReveal();
         _pendingReadingBody = null;
         _diffReadingOwner = owner;
-        _visibleDiffReadingScope = scope;
+        _visibleDiffReadingRoute = scope;
+        _visibleDiffReadingScope = memory;
+        _restoredDiffReadingFrame = frame;
         _diffReadingRestored = true;
-        owner.SetDiffReadingPosition(scope, y, anchor: null);
+        owner.SetDiffReadingPosition(memory, y, anchor: null);
         scroll.Offset = new Vector(scroll.Offset.X, y);
         return true;
     }
@@ -258,8 +310,8 @@ public partial class RightPanelTabs
     {
         if (sender is not ScrollViewer scroll || !scroll.IsEffectivelyVisible || !_diffReadingRestored ||
             !ReferenceEquals(_diffReadingOwner, _workspace) ||
-            _workspace is not { HasCurrentDiffReadingRows: true, CurrentDiffReadingScope: { } scope } owner ||
-            scope != _visibleDiffReadingScope ||
+            _workspace is not { CurrentDiffReadingMemoryScope: { } scope, CurrentDiffReadingMemoryFrame: { } frame } owner ||
+            scope != _visibleDiffReadingScope || frame != _restoredDiffReadingFrame ||
             args.OffsetDelta.Y == 0 || args.ExtentDelta.Y != 0 || args.ViewportDelta.Y != 0) return;
 
         // Geometry-only changes can clamp the offset but don't choose a new reading location.

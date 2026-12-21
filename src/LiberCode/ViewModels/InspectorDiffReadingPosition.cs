@@ -1,14 +1,19 @@
+using LiberCode.Core.Projects;
+
 namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
     internal readonly record struct DiffReadingScope(string Conversation, string Directory);
 
+    internal readonly record struct DiffReadingMemoryScope(DiffReadingScope Route, string? Comparison);
+    private int _diffReadingPublishedRequest = -1;
+
     internal readonly record struct DiffReadingAnchor(string Path, string Number, string Marker, double Top);
     internal readonly record struct DiffReadingPosition(double Offset, DiffReadingAnchor? Anchor);
 
     // Local to the window, retained across remounts of the same inspector only.
-    private readonly Dictionary<DiffReadingScope, DiffReadingPosition> _diffReadingPositions = new();
+    private readonly Dictionary<DiffReadingMemoryScope, DiffReadingPosition> _diffReadingPositions = new();
 
     internal DiffReadingScope? CurrentDiffReadingScope =>
         IsRightPanelOpen && IsDiffTab && CurrentProject?.IsRemote != true && ComposerContextId is { } conversation
@@ -17,6 +22,22 @@ public sealed partial class MainWindowViewModel
 
     internal bool HasCurrentDiffReadingRows =>
         !IsDiffLoading && InspectorDiffFiles.Count != 0 && (IsStaticPreview || _diffRowsRequest == _workspaceRequest);
+
+    internal int? CurrentDiffReadingMemoryFrame => HasCurrentDiffReadingRows &&
+        (IsStaticPreview || _diffReadingPublishedRequest == _workspaceRequest) ? _workspaceRequest : null;
+
+    internal DiffReadingMemoryScope? CurrentDiffReadingMemoryScope =>
+        CurrentDiffReadingMemoryFrame is not null ? ProjectedDiffReadingScope : null;
+
+    internal DiffReadingMemoryScope? CurrentProvisionalDiffReadingScope =>
+        CurrentDiffReadingMemoryFrame is null && CurrentDiffBodyFrameRequest is not null ? ProjectedDiffReadingScope : null;
+
+    private DiffReadingMemoryScope? ProjectedDiffReadingScope => CurrentDiffReadingScope is { } route
+        ? IsStaticPreview ? new(route, null)
+            : _diffProjectionScope is { } projection && projection.Conversation == route.Conversation &&
+                ProjectWorkspace.PathComparer.Equals(projection.Directory, route.Directory)
+                ? new(route, projection.CompareRef) : null
+        : null;
 
     private sealed record DiffReveal(DiffReadingScope Scope, long Visit, int Navigation, int Request, string Path);
     private DiffReveal? _deferredDiffReveal;
@@ -38,9 +59,9 @@ public sealed partial class MainWindowViewModel
         return owned;
     }
 
-    internal DiffReadingPosition GetDiffReadingPosition(DiffReadingScope scope) => _diffReadingPositions.GetValueOrDefault(scope);
+    internal DiffReadingPosition GetDiffReadingPosition(DiffReadingMemoryScope scope) => _diffReadingPositions.GetValueOrDefault(scope);
 
-    internal void SetDiffReadingPosition(DiffReadingScope scope, double offset, DiffReadingAnchor? anchor)
+    internal void SetDiffReadingPosition(DiffReadingMemoryScope scope, double offset, DiffReadingAnchor? anchor)
     {
         if (!double.IsFinite(offset) || offset < 0) return;
         if (offset == 0)
