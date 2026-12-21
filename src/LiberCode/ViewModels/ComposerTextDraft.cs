@@ -296,6 +296,7 @@ public sealed partial class MainWindowViewModel
         InvalidateComposerVoice();
         CancelCitationComment();
         _composerDraftVisit++;
+        if (_sidebarBulkUnpin is not null) SetSidebarBulkUnpin(null);
         RefreshProjectContentSearchScope();
         ResetVisibleContents(clearQuery: true);
         OnPropertyChanged(nameof(ComposerDraftVisit));

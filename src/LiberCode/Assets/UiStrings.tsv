@@ -265,6 +265,9 @@ Esc 关闭	Esc to close
 此设备	Device
 自定义…	Custom…
 取消置顶	Unpin
+批量取消置顶	Unpin selected conversations
+已取消置顶 {0} 个会话，跳过 {1} 个	Unpinned {0} conversations; skipped {1}
+已恢复置顶 {0} 个会话，跳过 {1} 个	Restored {0} pinned conversations; skipped {1}
 收尾	Settle
 唤醒会话	Wake conversation
 暂缓	Snooze

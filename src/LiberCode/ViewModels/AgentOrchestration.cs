@@ -115,6 +115,7 @@ public sealed partial class MainWindowViewModel
         _threadSnoozeTimer?.Stop();
         DismissBulkSnooze();
         SetSidebarUnpinClaim(null);
+        SetSidebarBulkUnpin(null);
         _usageLimitTimer?.Stop();
         FlushDeferredPickerSelections();
         FlushComposerTextDraft();

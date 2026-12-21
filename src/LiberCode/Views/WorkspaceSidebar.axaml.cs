@@ -1148,6 +1148,16 @@ public partial class WorkspaceSidebar : UserControl
         var batch = workspace.SelectedThreads.ToArray();
         if (batch.Length > 1 && batch.Any(item => item.ThreadId == thread.ThreadId))
         {
+            if (workspace.CaptureSidebarBulkUnpin(batch) is { } unpin)
+            {
+                var context = button.DataContext;
+                Add(menu, "批量取消置顶", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context))
+                        unpin();
+                }).Name = "SidebarBulkUnpin";
+            }
             if (workspace.CaptureBulkSnooze(batch) is { } apply)
             {
                 var snooze = Add(menu, "暂缓");
