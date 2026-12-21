@@ -407,7 +407,7 @@ b25ef45c38652b06	apps/web/src/components/ChatView.browser.test.tsx	144	partial_v
 926c3ff3cf3b7e1b	apps/web/src/components/ChatView.browser.test.tsx	460	gap_confirmed		无上游 JavaScript WeakRef/GC 行为。
 08ba3ae48410e18e	apps/web/src/components/ChatView.browser.test.tsx	516	partial_verified	原生草稿与聊天视图源码	本机会话旁的附件草稿须显式处理；不等价于上游切换时转发。
 10ad77ce1122c746	apps/web/src/components/ChatView.browser.test.tsx	612	partial_verified	原生草稿与聊天视图源码	本机桌面有提示候选；不等于触屏折叠 portal。
-c2cbcbfeda140b8c	apps/web/src/components/ChatView.browser.test.tsx	677	gap_confirmed		无同等超限附件自动改为 chip。
+c2cbcbfeda140b8c	apps/web/src/components/ChatView.browser.test.tsx	677	partial_verified	tests/LiberCode.ChatUi.Smoke/ChatControlChecks.NativeOversizedAttachmentLocalPath.cs (native-attachment-oversize-clipboard)	Linux 原生剪贴板 Mod+V：Full Access 下两份超限本地文件原位转为路径引用，保留原有 100 附件、其他草稿与发送状态；需批准时拒绝转写。未覆盖 WSL 映射及普通附件的 T3 内联 chip 表示。
 3e13488fbf2625d2	apps/web/src/components/ChatView.browser.test.tsx	824	partial_verified	原生草稿与聊天视图源码	本机删除活动会话后重置选择并回到可用主页；非网页失效路由启动。
 3a8223c90729d192	apps/web/src/components/ChatView.browser.test.tsx	850	gap_confirmed		无 T3 两个 delegated 标签实时重绑远程环境。
 f43e91bbf60bbd66	apps/web/src/components/ChatView.handoffCompaction.browser.test.tsx	80	partial_verified	ProviderContinuationScopeTests	原生冷目标可准备移交内容而不压缩源会话，未等价网页压缩并发送按钮及切换隐藏。

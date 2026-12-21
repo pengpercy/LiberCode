@@ -2251,6 +2251,12 @@ if (only == "native-attachment-oversize-local-path")
     ChatControlChecks.NativeOversizedAttachmentLocalPath();
     return 0;
 }
+if (only == "native-attachment-oversize-clipboard")
+{
+    ChatControlChecks.NativeOversizedAttachmentLocalPath(pasteFromClipboard: true);
+    ChatControlChecks.NativeOversizedAttachmentLocalPath("approval", pasteFromClipboard: true);
+    return 0;
+}
 if (only == "native-attachment-oversize-path-failure-oracles")
 {
     ChatControlChecks.NativeOversizedAttachmentLocalPath("failure-oracles");
