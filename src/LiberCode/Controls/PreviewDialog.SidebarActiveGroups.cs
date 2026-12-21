@@ -13,6 +13,33 @@ internal static partial class PreviewDialog
     public static Task RenameSidebarActiveGroupAsync(Window owner, string currentName, Func<string, bool> saveName) =>
         EditSidebarActiveGroupNameAsync(owner, currentName, saveName);
 
+    public static Task ConfirmDissolveSidebarGroupAsync(Window owner, string name, int count, Func<bool> apply)
+    {
+        var dialog = Create("解散会话分组？", "解散分组", out var body, out var confirm, out var cancel,
+            dialogName: "SidebarDissolveActiveGroupDialog", acceptName: "ConfirmSidebarDissolveActiveGroup",
+            cancelName: "CancelSidebarDissolveActiveGroup");
+        confirm.IsDefault = false;
+        var explanation = new TextBlock
+        {
+            Text = string.Format(UiText.T("从分组「{0}」中移出 {1} 条会话，保留会话、项目归属和历史记录。"), name, count),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var status = new TextBlock
+        {
+            Text = UiText.T("会话分组已变化或不可用，请重新打开分组菜单后再试。"),
+            IsVisible = false, TextWrapping = TextWrapping.Wrap, Classes = { "muted" },
+        };
+        body.Children.Insert(1, explanation);
+        body.Children.Insert(2, status);
+        cancel.Click += (_, _) => dialog.Close();
+        confirm.Click += (_, _) =>
+        {
+            if (apply()) dialog.Close();
+            else { status.IsVisible = true; confirm.IsEnabled = false; }
+        };
+        return dialog.ShowDialog(owner);
+    }
+
     private static Task EditSidebarActiveGroupNameAsync(Window owner, string? currentName, Func<string, bool> saveName)
     {
         var renaming = currentName is not null;

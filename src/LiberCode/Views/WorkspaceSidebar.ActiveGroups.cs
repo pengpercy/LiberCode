@@ -67,6 +67,15 @@ public partial class WorkspaceSidebar
                 OwnsHeader() && workspace.RenameSidebarActiveGroup(section, receipt, name));
         });
         rename.Name = "SidebarRenameActiveGroup";
+        var dissolve = Add(popup, "解散会话分组…", async () =>
+        {
+            if (!OwnsHeader() || section.FoldKey is not { } key || section.Name is not { } name) return;
+            var count = receipt.State.Projects.First(project => project.ProjectId == key.ProjectId)
+                .Members.Count(member => member.GroupId == key.GroupId);
+            await PreviewDialog.ConfirmDissolveSidebarGroupAsync(owner, name, count, () =>
+                OwnsHeader() && workspace.DissolveSidebarActiveGroup(section, receipt));
+        });
+        dissolve.Name = "SidebarDissolveActiveGroup";
         args.Handled = true;
         popup.Open(header);
         if (!pointer) rename.Focus();

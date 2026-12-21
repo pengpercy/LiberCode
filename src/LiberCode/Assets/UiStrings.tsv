@@ -2623,3 +2623,8 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 无法保存会话分组，请重新打开会话菜单后再试。	Could not save the conversation group. Reopen the conversation menu and try again.
 重命名会话分组…	Rename conversation group…
 输入新的会话分组名称	Enter the new group name
+解散会话分组…	Dissolve conversation group…
+解散会话分组？	Dissolve conversation group?
+解散分组	Dissolve group
+从分组「{0}」中移出 {1} 条会话，保留会话、项目归属和历史记录。	Remove {1} conversations from “{0}” without deleting them or changing their projects or history.
+会话分组已变化或不可用，请重新打开分组菜单后再试。	The group changed or is no longer available. Reopen the group menu and try again.

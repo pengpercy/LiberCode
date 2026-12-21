@@ -262,8 +262,154 @@ internal static partial class ChatControlChecks
         }
     }
 
+    private static void NativeSidebarActiveGroupDissolve()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var fixture = Directory.CreateTempSubdirectory("libercode-sidebar-group-dissolve-");
+        try
+        {
+            var path = Path.Combine(fixture.FullName, "workspace.db");
+            using var store = new SqliteOrchestrationEngine(path);
+            store.WriteSetting("providers.enableUpdateChecks", "false");
+            store.WriteSetting("providers.configured", "[]");
+            store.WriteSetting("project.location:dissolve-a", fixture.CreateSubdirectory("a").FullName);
+            store.WriteSetting("project.location:dissolve-b", fixture.CreateSubdirectory("b").FullName);
+            var member = store.CreateThread("dissolve-a", "Fixture", "Visible member", Selection);
+            var archived = store.CreateThread("dissolve-a", "Fixture", "Archived member", Selection);
+            var sibling = store.CreateThread("dissolve-a", "Fixture", "Other Active group", Selection);
+            var other = store.CreateThread("dissolve-b", "Fixture", "Same label in the other project", Selection);
+            const string groupKey = SidebarActiveGroupDocument.Key;
+            const string foldKey = SidebarActiveGroupFold.Key;
+            Require(store.TryTransformSetting(groupKey, raw => SidebarActiveGroupDocument.SetEnabled(raw, Guid.Empty, true)),
+                "seed the real local feature preference through its public setting transform");
+            Seed(member.ProjectId, member.ThreadId, "Review");
+            Seed(archived.ProjectId, archived.ThreadId, "Review");
+            Seed(sibling.ProjectId, sibling.ThreadId, "Keep apart");
+            Seed(other.ProjectId, other.ThreadId, "Review");
+            var beforeRaw = store.ReadSetting(groupKey);
+            Require(SidebarActiveGroupDocument.TryRead(beforeRaw, out var before),
+                "real independent group identities have been persisted");
+            var home = before.Projects.Single(x => x.ProjectId == member.ProjectId);
+            var group = home.Groups.Single(x => x.Name == "Review");
+            var groupFold = new SidebarActiveGroupFoldKey(home.ProjectId, group.Id);
+            Require(store.TryTransformSetting(foldKey, raw => SidebarActiveGroupFold.Change(raw, Guid.Empty, groupFold, true)),
+                "the real group is folded before the user opens the sidebar");
+            store.WriteThreadUiStates([new(archived.ThreadId, new(false, true, true, null, true, 19, null, null))]);
+            store.WriteComposerDraft(archived.ThreadId, "Keep the hidden member's draft");
+            var beforeFold = store.ReadSetting(foldKey);
+            var beforeThreadState = store.ReadThreadUiStates().OrderBy(x => x.Key).ToArray();
+
+            var vm = new MainWindowViewModel(store) { ActiveThread = sibling };
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            var sidebar = new WorkspaceSidebar { DataContext = vm };
+            var window = new Window { Width = 730, Height = 840, Content = sidebar };
+            window.Show();
+            window.Activate();
+            try
+            {
+                Wait(() => Header() is { IsChecked: false } && IsVisible(sibling.ThreadId) && IsVisible(other.ThreadId) &&
+                           !IsVisible(member.ThreadId) && !IsVisible(archived.ThreadId),
+                    "the exact same-project folded group is mounted while the other shelf rows are unaffected");
+                var cancel = Open();
+                HitClick(cancel.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "CancelSidebarDissolveActiveGroup"));
+                Wait(() => !cancel.IsVisible, "physical Cancel dismisses the native confirmation");
+                Require(store.ReadSetting(groupKey) == beforeRaw && store.ReadSetting(foldKey) == beforeFold,
+                    "cancel leaves entire membership and preference bytes unchanged");
+
+                var confirm = Open();
+                HitClick(confirm.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "ConfirmSidebarDissolveActiveGroup"));
+                Wait(() => !confirm.IsVisible && Header() is null && IsVisible(member.ThreadId) &&
+                    IsVisible(sibling.ThreadId) && IsVisible(other.ThreadId) && !IsVisible(archived.ThreadId),
+                    "dissolving removes the exact header and returns only its eligible member to ordinary Active rows");
+                using var check = SqliteOrchestrationEngine.OpenCurrentSchema(path);
+                Require(SidebarActiveGroupDocument.TryRead(check.ReadSetting(groupKey), out var remaining) &&
+                    remaining.Projects.Single(x => x.ProjectId == member.ProjectId).Members.Single().ThreadId == sibling.ThreadId &&
+                    remaining.Projects.Single(x => x.ProjectId == other.ProjectId).Members.Single().ThreadId == other.ThreadId,
+                    "the archived member is also removed from the exact dissolved group; sibling and cross-project memberships survive");
+                Require(check.ReadSetting(foldKey) == beforeFold && vm.ActiveThread?.ThreadId == sibling.ThreadId &&
+                    check.ReadThreadUiStates().OrderBy(x => x.Key).SequenceEqual(beforeThreadState) &&
+                    check.ReadComposerDraft(archived.ThreadId) == "Keep the hidden member's draft" &&
+                    check.GetThread(member.ThreadId)?.ProjectId == member.ProjectId &&
+                    check.GetThread(archived.ThreadId)?.ProjectId == archived.ProjectId && check.ReadComposerQueue().Count == 0,
+                    "dissolving does not change fold history, selection, ranks, archive state, drafts, or real projects");
+
+                Window Open()
+                {
+                    var at = Hit(Header() ?? throw new InvalidOperationException("The group title is not mounted."), window);
+                    window.MouseMove(at);
+                    window.MouseDown(at, MouseButton.Right);
+                    window.MouseUp(at, MouseButton.Right);
+                    MenuItem? item = null;
+                    Wait(() => (item = window.OpenedPopups.Select(popup => popup.Child).OfType<ContextMenu>()
+                        .Where(menu => menu.IsOpen).SelectMany(menu => menu.Items.OfType<MenuItem>())
+                        .SingleOrDefault(row => row.Name == "SidebarDissolveActiveGroup" && row.IsEffectivelyEnabled)) is not null,
+                        "native sidebar active group dissolve red: the real folded group has an explicit dissolve action");
+                    HitClick(item!);
+                    Window? result = null;
+                    Wait(() => (result = window.OwnedWindows.SingleOrDefault(x => x.Name == "SidebarDissolveActiveGroupDialog" &&
+                        x.IsVisible)) is not null, "dissolving asks in the actual owning window before writing");
+                    return result!;
+                }
+            }
+            finally
+            {
+                foreach (var dialog in window.OwnedWindows.ToArray()) dialog.Close();
+                window.Close();
+                typeof(MainWindowViewModel).GetMethod("CloseOrchestration", hidden)!.Invoke(vm, null);
+            }
+
+            ToggleButton? Header() => sidebar.GetVisualDescendants().OfType<ToggleButton>().SingleOrDefault(x =>
+                x.IsEffectivelyVisible && x.Name == "SidebarActiveGroupDisclosure" &&
+                x.DataContext is SidebarActiveGroupSection section && section.FoldKey == groupFold);
+            bool IsVisible(string id) => sidebar.GetVisualDescendants().OfType<Button>().Any(x =>
+                x.IsEffectivelyVisible && x.Classes.Contains("threadRow") && x.DataContext is ThreadRow row && row.Thread.ThreadId == id);
+            void Seed(string project, string thread, string name)
+            {
+                Require(SidebarActiveGroupDocument.TryRead(store.ReadSetting(groupKey), out var state) &&
+                    store.TryTransformSetting(groupKey, raw => SidebarActiveGroupDocument.Move(raw, state.Revision, project,
+                        thread, null, name, null)), "seed group membership with the same bounded owner transform the feature uses");
+            }
+        }
+        finally { fixture.Delete(recursive: true); }
+
+        static void HitClick(Control action)
+        {
+            var top = TopLevel.GetTopLevel(action)!;
+            var at = Hit(action, top);
+            top.MouseMove(at);
+            top.MouseDown(at, MouseButton.Left);
+            top.MouseUp(at, MouseButton.Left);
+            Pump(80);
+        }
+
+        static Point Hit(Control control, TopLevel top)
+        {
+            Point? at = null;
+            Wait(() =>
+            {
+                foreach (var x in new[] { .5, .25, .75 })
+                foreach (var y in new[] { .5, .25, .75 })
+                    if (control.TranslatePoint(new Point(control.Bounds.Width * x, control.Bounds.Height * y), top) is { } p &&
+                        top.InputHitTest(p) is Visual hit && (ReferenceEquals(hit, control) || control.IsVisualAncestorOf(hit)))
+                    {
+                        at = p;
+                        return true;
+                    }
+                return false;
+            }, "the exact group header, popup action or native dialog owns the pointer");
+            return at!.Value;
+        }
+
+        static void Wait(Func<bool> ready, string reason)
+        {
+            for (var i = 0; i < 160 && !ready(); i++) Pump(20);
+            Require(ready(), reason);
+        }
+    }
+
     internal static void SidebarTagGoal()
     {
+        NativeSidebarActiveGroupDissolve();
         NativeSidebarActiveGroups();
         LocalThreadCommands();
         LocalAgentActivity();

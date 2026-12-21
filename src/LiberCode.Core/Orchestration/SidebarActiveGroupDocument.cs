@@ -119,6 +119,25 @@ public static class SidebarActiveGroupDocument
         return Save(state with { Revision = Guid.NewGuid(), Projects = projects });
     }
 
+    public static string? Dissolve(string? raw, Guid expectedRevision, string projectId, Guid groupId)
+    {
+        if (!IsId(projectId) || groupId == Guid.Empty || !TryRead(raw, out var state) ||
+            !state.Enabled || state.Revision != expectedRevision) return null;
+        var projects = state.Projects.ToList();
+        var index = projects.FindIndex(item => item.ProjectId == projectId);
+        if (index < 0 || !projects[index].Groups.Any(group => group.Id == groupId)) return null;
+
+        var project = projects[index];
+        var members = project.Members.Where(member => member.GroupId != groupId).ToArray();
+        if (members.Length == 0) projects.RemoveAt(index);
+        else projects[index] = project with
+        {
+            Groups = project.Groups.Where(group => group.Id != groupId).ToArray(),
+            Members = members,
+        };
+        return Save(state with { Revision = Guid.NewGuid(), Projects = projects.ToArray() });
+    }
+
     private static string? Save(SidebarActiveGroupState state)
     {
         if (!IsValid(state)) return null;

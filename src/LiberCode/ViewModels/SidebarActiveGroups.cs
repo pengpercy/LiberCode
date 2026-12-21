@@ -62,6 +62,15 @@ public sealed partial class MainWindowViewModel
             key.ProjectId, key.GroupId, name));
     }
 
+    internal bool DissolveSidebarActiveGroup(SidebarActiveGroupSection section, SidebarActiveGroupMenu menu)
+    {
+        if (section.FoldKey is not { } key ||
+            !SidebarActiveGroupSections.Any(current => ReferenceEquals(current, section)) ||
+            menu.CurrentGroup != key.GroupId || menu.Row.Thread.ProjectId != key.ProjectId) return false;
+        return ApplySidebarActiveGroups(menu, raw => SidebarActiveGroupDocument.Dissolve(raw, menu.State.Revision,
+            key.ProjectId, key.GroupId));
+    }
+
     internal bool SetSidebarActiveGroupsEnabled(SidebarActiveGroupMenu menu, bool enabled) =>
         ApplySidebarActiveGroups(menu, raw => SidebarActiveGroupDocument.SetEnabled(raw, menu.State.Revision, enabled));
 
