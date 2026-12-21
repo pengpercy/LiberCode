@@ -26,6 +26,8 @@ internal sealed record WorkspacePaletteItem(string Label, string Category, strin
     Action Execute, Func<bool>? Available = null, string? Detail = null, int Kind = 0,
     DateTimeOffset? LastActivity = null, bool IsPinned = false, bool IsSettled = false)
 {
+    internal string StableId { get; init; } = "";
+    internal (int Quality, bool IsUser)? MessageRank { get; init; }
     internal string BranchTerm { get; init; } = "";
     internal string? ThreadId { get; init; }
     internal bool MatchesLinkedPullRequest { get; init; }
@@ -49,6 +51,11 @@ internal sealed partial class WorkspaceCommandPalette : Window
     private (Key Key, PhysicalKey Physical)? _heldOpeningShortcut;
     private IReadOnlyDictionary<string, string> _pullRequestBadges = new Dictionary<string, string>();
     private bool _badgeRefreshQueued;
+    private bool _catalogRefreshPending;
+    private bool _catalogRefreshPosted;
+    private readonly record struct SemanticRank(int Kind, int Score, DateTimeOffset ExactAt,
+        bool Whole, DateTimeOffset PickAt);
+    private Dictionary<string, SemanticRank> _displayRanks = new(StringComparer.Ordinal);
 
     private readonly Button _back = new() { Content = UiText.T("返回"), Classes = { "ghost" }, IsVisible = false };
     private readonly TextBlock _heading = new() { TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.SemiBold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
@@ -72,7 +79,8 @@ internal sealed partial class WorkspaceCommandPalette : Window
         _startChosenProject = startChosenProject;
         _intent = startChosenProject is null ? PaletteIntent.Command : PaletteIntent.NewIn;
         _threadPicks = workspace.PaletteThreadPicks();
-        _catalog = BuildCatalog(workspace, openLocalWorkflow, openScratch);
+        _catalog = BuildCatalog(workspace, openLocalWorkflow, openScratch)
+            .Select((item, index) => item with { StableId = $"command:{index}" }).ToArray();
         Title = UiText.T(Caption);
         Width = 530;
         Height = 420;
@@ -98,6 +106,10 @@ internal sealed partial class WorkspaceCommandPalette : Window
         };
         _items.AddHandler(PointerPressedEvent, TrackPointerIntent, RoutingStrategies.Tunnel, handledEventsToo: true);
         _items.AddHandler(PointerReleasedEvent, InvokePointer, RoutingStrategies.Bubble, handledEventsToo: true);
+        // A release elsewhere in the window also ends a list gesture, without
+        // executing anything. Run after the list's own release handler.
+        AddHandler(PointerReleasedEvent, (_, args) => RetirePointerRelease(args),
+            RoutingStrategies.Bubble, handledEventsToo: true);
 
         _heading.Text = Title;
         _back.Click += (_, _) => GoBack();
@@ -130,12 +142,16 @@ internal sealed partial class WorkspaceCommandPalette : Window
             _files = null;
             ClearPointerIntent();
             _messageSearch?.Cancel();
+            _workspace.Threads.CollectionChanged -= PaletteCatalogChanged;
+            _workspace.Projects.CollectionChanged -= PaletteCatalogChanged;
             _workspace.InspectorRecentPullRequests.CollectionChanged -= PullRequestRowsChanged;
             _workspace.PropertyChanged -= PullRequestContextChanged;
             _workspace.PalettePullRequestLinksChanged -= QueuePullRequestBadgeRefresh;
         };
         Opened += (_, _) =>
         {
+            _workspace.Threads.CollectionChanged += PaletteCatalogChanged;
+            _workspace.Projects.CollectionChanged += PaletteCatalogChanged;
             _workspace.InspectorRecentPullRequests.CollectionChanged += PullRequestRowsChanged;
             _workspace.PropertyChanged += PullRequestContextChanged;
             _workspace.PalettePullRequestLinksChanged += QueuePullRequestBadgeRefresh;
@@ -153,6 +169,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
             _heldOpeningShortcut = null;
             _fileChordDown = false;
             ClearPointerIntent();
+            PostCatalogRefresh();
         };
         if (_startChosenProject is not null)
         {
@@ -214,7 +231,34 @@ internal sealed partial class WorkspaceCommandPalette : Window
         return grid;
     }
 
-    private void Refresh()
+    private void PaletteCatalogChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        if (!CanLiveRefreshCatalog) return;
+        _catalogRefreshPending = true;
+        PostCatalogRefresh();
+    }
+
+    private bool CanLiveRefreshCatalog =>
+        IsVisible && _intent == PaletteIntent.Command && _picker is null && !_settingMode;
+
+    private void PostCatalogRefresh()
+    {
+        if (!_catalogRefreshPending || _catalogRefreshPosted || !CanLiveRefreshCatalog || _pressedPointer is not null) return;
+        _catalogRefreshPosted = true;
+        var visit = _modeVisit;
+        var query = _renderedQuery;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _catalogRefreshPosted = false;
+            if (!_catalogRefreshPending || !CanLiveRefreshCatalog || _pressedPointer is not null) return;
+            if (visit == _modeVisit && query == _renderedQuery && query == (_query.Text ?? ""))
+                Refresh(keepCurrentOrder: true);
+            else
+                PostCatalogRefresh();
+        }, DispatcherPriority.Background);
+    }
+
+    private void Refresh(bool keepCurrentOrder = false)
     {
         if (_settingMode || _intent == PaletteIntent.AddProject) return;
         ClearPointerIntent();
@@ -223,22 +267,40 @@ internal sealed partial class WorkspaceCommandPalette : Window
             UpdateFileRows();
             return;
         }
+        _catalogRefreshPending = false;
         _messageSearch?.Cancel();
         _messageSearch = null;
         var selected = _items.SelectedItem as WorkspacePaletteItem;
-        _renderedQuery = _query.Text ?? "";
+        var currentQuery = _query.Text ?? "";
+        var prior = keepCurrentOrder && currentQuery == _renderedQuery && _picker is null
+            ? _items.Items.OfType<WorkspacePaletteItem>().ToArray() : Array.Empty<WorkspacePaletteItem>();
+        var order = prior.Length == 0 ? null : prior
+            .Where(item => _displayRanks.ContainsKey(item.StableId))
+            .ToLookup(item => _displayRanks[item.StableId], item => item.StableId);
+        _displayRanks = new(StringComparer.Ordinal);
+        _renderedQuery = currentQuery;
         var list = _picker switch
         {
-            null => RankQueryCore(_catalog, WorkspaceResults(), _renderedQuery, out _displayQuery, _threadPicks),
+            null => RankQueryCore(_catalog, WorkspaceResults(), _renderedQuery, out _displayQuery, _threadPicks, order, _displayRanks),
             { Project: { } project } => ThreadChoices(project),
             { } picker => ProjectChoices(picker.SwitchConversation)
         };
         var searchBodies = _picker is null && !_renderedQuery.StartsWith('>') && _displayQuery.CanSearchMessages;
+        if (searchBodies && prior.Length > 0)
+        {
+            // Keep same-query message hits only while their exact underlying thread
+            // record is current and no stronger direct row now owns the thread.
+            var primaryIds = list.Select(item => item.ThreadId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            list = list.Concat(prior.Where(item => item.MessageRank is not null &&
+                item.ThreadId is { } id && !primaryIds.Contains(id) && item.CanRun)).ToArray();
+        }
         var rows = searchBodies ? new ObservableCollection<WorkspacePaletteItem>(list) : null;
         _items.ItemsSource = rows is null ? list : rows;
         // This does not change _items or the current message search.
         RefreshPullRequestBadges(list);
-        var index = Array.IndexOf(list, selected);
+        var index = keepCurrentOrder && selected is { StableId.Length: > 0 }
+            ? Array.FindIndex(list, item => item.StableId == selected.StableId)
+            : Array.IndexOf(list, selected);
         _items.SelectedIndex = list.Length == 0 ? -1 : Math.Max(index, 0);
         var help = UiText.T(_picker switch
         {
@@ -325,13 +387,21 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
                 // Append rather than replacing the list under a keyboard selection.
                 var current = _workspace.PaletteThreads().ToDictionary(thread => thread.ThreadId, StringComparer.Ordinal);
+                var firstMessage = rows.Count(row => row.MessageRank is null);
                 foreach (var (thread, hit) in matches)
                 {
                     if (!ReferenceEquals(current.GetValueOrDefault(thread.ThreadId), thread)) continue;
-                    rows.Add(new WorkspacePaletteItem(thread.Title, UiText.T(hit.IsUser ? "你" : "智能体"), "", null,
+                    var rank = (Quality: hit.Quality, IsUser: hit.IsUser);
+                    var index = firstMessage;
+                    while (index < rows.Count && rows[index].MessageRank is { } existing &&
+                        existing.CompareTo(rank) >= 0) index++;
+                    if (index >= firstMessage + 50) continue;
+                    rows.Insert(index, new WorkspacePaletteItem(thread.Title, UiText.T(hit.IsUser ? "你" : "智能体"), "", null,
                         () => _ = _workspace.OpenPaletteMessageAsync(thread, hit, text),
                         () => ReferenceEquals(_workspace.FindPaletteThread(thread.ThreadId), thread),
-                        Detail: hit.Snippet, Kind: 1) { ThreadId = thread.ThreadId });
+                        Detail: hit.Snippet, Kind: 1)
+                    { ThreadId = thread.ThreadId, StableId = $"message:{thread.ThreadId}", MessageRank = rank });
+                    if (rows.Count > firstMessage + 50) rows.RemoveAt(rows.Count - 1);
                 }
                 if (rows.Count > 0 && _items.SelectedIndex < 0) _items.SelectedIndex = 0;
                 _status.Text = rows.Count == 0 ? UiText.T("未找到匹配的命令。") : help;
@@ -424,21 +494,23 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
     private static WorkspacePaletteItem[] RankQueryCore(IEnumerable<WorkspacePaletteItem> catalog,
         IEnumerable<WorkspacePaletteItem> workspace, string rawQuery, out ThreadSearchQuery query,
-        IReadOnlyList<PaletteThreadPick> picks)
+        IReadOnlyList<PaletteThreadPick> picks, ILookup<SemanticRank, string>? openingOrder = null,
+        Dictionary<string, SemanticRank>? displayRanks = null)
     {
         var actionsOnly = rawQuery.StartsWith('>');
         query = new ThreadSearchQuery(actionsOnly ? rawQuery[1..] : rawQuery);
         // The same stripped query drives the matcher and visible highlight spans.
         var candidates = actionsOnly ? catalog.Where(item => item.Kind == 0)
             : query.HasPaletteTerms ? catalog.Concat(workspace) : catalog;
-        return RankItemsWithPicks(candidates, query, picks);
+        return RankItemsWithPicks(candidates, query, picks, openingOrder, displayRanks);
     }
 
     internal static WorkspacePaletteItem[] RankItems(IEnumerable<WorkspacePaletteItem> catalog, ThreadSearchQuery query) =>
         RankItemsWithPicks(catalog, query, []);
 
     private static WorkspacePaletteItem[] RankItemsWithPicks(IEnumerable<WorkspacePaletteItem> catalog, ThreadSearchQuery query,
-        IReadOnlyList<PaletteThreadPick> picks)
+        IReadOnlyList<PaletteThreadPick> picks, ILookup<SemanticRank, string>? openingOrder = null,
+        Dictionary<string, SemanticRank>? displayRanks = null)
     {
         var key = query.PalettePickKey;
         var now = DateTimeOffset.UtcNow;
@@ -466,6 +538,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
                     .ThenByDescending(value => value.score)
                     : group.OrderByDescending(value => value.score);
                 var ordered = ranked.ThenByDescending(value => value.item.IsPinned).ThenBy(value => value.item.IsSettled);
+                HashSet<int>? boosted = null;
                 if (group.Key == 1 && opens.Count != 0)
                 {
                     // Odd scores are title wins; branch/project-only and linked PR matches stay out.
@@ -475,12 +548,58 @@ internal sealed partial class WorkspaceCommandPalette : Window
                             tie.Any(value => value.item.ThreadId is { } id && opens.ContainsKey(id)))
                         .Select(tie => tie.Key).ToHashSet();
                     if (eligible.Count != 0)
-                        ordered = ordered.ThenByDescending(value =>
-                            eligible.Contains(value.score) && value.item.ThreadId is { } id
-                                ? query.ScorePaletteTitle(value.item.Label, value.item.LastActivity, now,
-                                    opens.GetValueOrDefault(id), value.item.IsPinned, value.item.IsSettled) : null);
+                    {
+                        boosted = eligible;
+                        ordered = ordered.ThenByDescending(TitleBoost);
+                    }
                 }
-                return ordered.ThenByDescending(value => value.item.LastActivity).Take(50);
+
+                double? TitleBoost((WorkspacePaletteItem item, int score) value) =>
+                    boosted?.Contains(value.score) == true && value.item.ThreadId is { } id
+                        ? query.ScorePaletteTitle(value.item.Label, value.item.LastActivity, now,
+                            opens.GetValueOrDefault(id), value.item.IsPinned, value.item.IsSettled) : null;
+
+                SemanticRank SemanticOf((WorkspacePaletteItem item, int score) value) => new(
+                    group.Key, value.score,
+                    hasPick && PickOf(value) is { } exact && exact.Query == key ? exact.At : DateTimeOffset.MinValue,
+                    hasPick && query.IsPaletteWholeName(value.item.Label),
+                    hasPick ? PickOf(value)?.At ?? DateTimeOffset.MinValue : DateTimeOffset.MinValue);
+
+                var initial = ordered.ThenByDescending(value => value.item.LastActivity);
+                // The historical title affinity score incorporates time and
+                // lifecycle. Keep its existing precedence instead of freezing
+                // a floating-point-derived tie or changing that ranking model.
+                if (boosted is not null) return initial.Take(50);
+                if (openingOrder is null) return initial.Take(50).Select(Remember);
+
+                (WorkspacePaletteItem item, int score) Remember((WorkspacePaletteItem item, int score) value)
+                {
+                    if (displayRanks is not null) displayRanks[value.item.StableId] = SemanticOf(value);
+                    return value;
+                }
+
+                // For a live refresh, replay the normal order between exact
+                // semantic buckets. Pin, settled, and recency only break ties
+                // for fresh IDs inside those buckets.
+                var semantic = hasPick ? group
+                    .OrderByDescending(value => value.score >= 16)
+                    .ThenByDescending(value => PickOf(value) is { } exact && exact.Query == key ? exact.At : DateTimeOffset.MinValue)
+                    .ThenByDescending(value => query.IsPaletteWholeName(value.item.Label))
+                    .ThenByDescending(value => PickOf(value)?.At ?? DateTimeOffset.MinValue)
+                    .ThenByDescending(value => value.score)
+                    : group.OrderByDescending(value => value.score);
+                return semantic
+                    .GroupBy(SemanticOf)
+                    .SelectMany(tie =>
+                    {
+                        var openingIds = openingOrder[tie.Key].ToArray();
+                        var knownIds = openingIds.ToHashSet(StringComparer.Ordinal);
+                        var candidates = tie.OrderByDescending(value => value.item.IsPinned)
+                            .ThenBy(value => value.item.IsSettled).ThenByDescending(value => value.item.LastActivity)
+                            .Where((value, index) => index < 50 || knownIds.Contains(value.item.StableId)).ToArray();
+                        return PaletteOpeningOrder.Keep(candidates, openingIds, value => value.item.StableId);
+                    })
+                    .Take(50).Select(Remember);
             })
             .Select(value => value.item).ToArray();
 
@@ -526,7 +645,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
                 },
                 () => _workspace.FindPaletteThread(id) is not null, Kind: 1, LastActivity: thread.LastActivityAt,
                 IsPinned: thread.IsPinned, IsSettled: thread.IsSettled)
-                { BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked };
+                { BranchTerm = branch, ThreadId = id, MatchesLinkedPullRequest = linked, StableId = $"thread:{id}" };
             yield return row;
         }
         foreach (var project in _workspace.Projects.Where(project => !project.IsArchived && !project.IsRemote))
@@ -536,12 +655,12 @@ internal sealed partial class WorkspaceCommandPalette : Window
             yield return new(project.Name, UiText.T("项目"), path, null, () =>
             {
                 if (Available()) _ = _workspace.OpenPaletteProjectResultAsync(project);
-            }, Available, LocalProjectDetail(project.Location), Kind: 2);
+            }, Available, LocalProjectDetail(project.Location), Kind: 2) { StableId = $"project:{project.Id}" };
             var settings = UiText.T("项目设置");
             yield return new($"{settings}: {project.Name}", settings, $"project settings {project.Name}", null, () =>
             {
                 if (Available()) _workspace.OpenProjectSettings(project);
-            }, Available, path, Kind: 2);
+            }, Available, path, Kind: 2) { StableId = $"project-settings:{project.Id}" };
         }
     }
 
@@ -653,14 +772,18 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
     private void InvokePointer(object? sender, PointerReleasedEventArgs e)
     {
+        if (!ReferenceEquals(_pressedPointer, e.Pointer) || e.InitialPressMouseButton != MouseButton.Left) return;
         var pressed = _pressedItem;
-        var currentPress = ReferenceEquals(_pressedPointer, e.Pointer) && _pressedVisit == _modeVisit;
-        ClearPointerIntent();
-        var requiresPress = _intent != PaletteIntent.Command;
-        if ((requiresPress && !currentPress) || e.InitialPressMouseButton != MouseButton.Left || e.Source is not Visual visual) return;
+        var pressedRow = _pressedRow;
+        var pressedVisit = _pressedVisit;
+        RetirePointerRelease(e);
+        if (pressedVisit != _modeVisit || e.Source is not Visual visual) return;
         var row = visual as ListBoxItem ?? visual.FindAncestorOfType<ListBoxItem>();
+        // Asynchronous message ranking can move or recycle a row between
+        // press and release. Never execute the row now under that pointer
+        // unless it is still the exact item and container that were pressed.
         if (row is not { DataContext: WorkspacePaletteItem item } ||
-            (requiresPress && !ReferenceEquals(item, pressed)) || !_items.IsVisualAncestorOf(row) ||
+            !ReferenceEquals(item, pressed) || !ReferenceEquals(row, pressedRow) || !_items.IsVisualAncestorOf(row) ||
             !new Rect(row.Bounds.Size).Contains(e.GetPosition(row))) return;
         e.Handled = true;
         Choose(item);

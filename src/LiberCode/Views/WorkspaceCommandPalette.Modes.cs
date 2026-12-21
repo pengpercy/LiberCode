@@ -24,6 +24,8 @@ internal sealed partial class WorkspaceCommandPalette
     private MainWindowViewModel.PaletteFileSession? _committedFiles;
     private WorkspacePaletteItem? _pressedItem;
     private IPointer? _pressedPointer;
+    private ListBoxItem? _pressedRow;
+    private InputElement? _pressedCaptureSource;
     private long _pressedVisit;
     private readonly ContentControl _modeContent = new() { IsVisible = false };
     private readonly Button _addProjectMode = new()
@@ -206,18 +208,43 @@ internal sealed partial class WorkspaceCommandPalette
 
     private void TrackPointerIntent(object? sender, PointerPressedEventArgs e)
     {
+        if (!e.GetCurrentPoint(_items).Properties.IsLeftButtonPressed) return;
         ClearPointerIntent();
-        if (!e.GetCurrentPoint(_items).Properties.IsLeftButtonPressed || e.Source is not Visual visual) return;
-        var row = visual as ListBoxItem ?? visual.FindAncestorOfType<ListBoxItem>();
-        if (row is not { DataContext: WorkspacePaletteItem item } || !_items.IsVisualAncestorOf(row)) return;
+        var visual = e.Source as Visual;
+        var row = visual as ListBoxItem ?? visual?.FindAncestorOfType<ListBoxItem>();
+        if (row is not { DataContext: WorkspacePaletteItem item } || !_items.IsVisualAncestorOf(row))
+        {
+            PostCatalogRefresh();
+            return;
+        }
         _pressedItem = item;
+        _pressedRow = row;
         _pressedPointer = e.Pointer;
         _pressedVisit = _modeVisit;
+        _pressedCaptureSource = e.Pointer.Captured as InputElement ?? e.Source as InputElement ?? row;
+        _pressedCaptureSource.PointerCaptureLost += RetirePointerCapture;
+    }
+
+    private void RetirePointerRelease(PointerReleasedEventArgs e)
+    {
+        if (!ReferenceEquals(_pressedPointer, e.Pointer) || e.InitialPressMouseButton != MouseButton.Left) return;
+        ClearPointerIntent();
+        PostCatalogRefresh();
+    }
+
+    private void RetirePointerCapture(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!ReferenceEquals(sender, _pressedCaptureSource) || !ReferenceEquals(e.Pointer, _pressedPointer)) return;
+        ClearPointerIntent();
+        PostCatalogRefresh();
     }
 
     private void ClearPointerIntent()
     {
+        if (_pressedCaptureSource is { } source) source.PointerCaptureLost -= RetirePointerCapture;
+        _pressedCaptureSource = null;
         _pressedItem = null;
+        _pressedRow = null;
         _pressedPointer = null;
     }
 }

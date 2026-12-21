@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
@@ -162,5 +163,151 @@ internal static partial class ChatControlChecks
             }
         }
         finally { root.Delete(recursive: true); }
+        NativePaletteLiveThreadOrder();
+    }
+
+    private static void NativePaletteLiveThreadOrder()
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        const string project = "stable-live-order", query = "rankmutationq";
+        const string fromDraft = "The original unsent parent draft.";
+        const string chosenDraft = "The surviving destination's draft.";
+        var root = Directory.CreateTempSubdirectory("lc-palette-live-threads-");
+        try
+        {
+            using var store = new SqliteOrchestrationEngine(Path.Combine(root.FullName, "desktop.sqlite"));
+            store.WriteSettings([("project.location:" + project, root.CreateSubdirectory("checkout").FullName),
+                ("providers.enableUpdateChecks", "false"), ("providers.configured", "[]")]);
+            var home = store.CreateThread(project, "Fixture", "Existing home", Selection);
+            var pin = store.CreateThread(project, "Fixture", query, Selection);
+            Pump(25);
+            var chosen = store.CreateThread(project, "Fixture", query, Selection);
+            Pump(25);
+            var remove = store.CreateThread(project, "Fixture", query, Selection);
+            Require(pin.LastActivityAt < chosen.LastActivityAt && chosen.LastActivityAt < remove.LastActivityAt,
+                "the same-title rows tie semantically but have deterministic independent original recency");
+            store.WriteThreadUiStates([new(home.ThreadId, new(false, false, false, null, true, 0, null, null))]);
+            store.WriteComposerDraft(home.ThreadId, fromDraft);
+            store.WriteComposerDraft(chosen.ThreadId, chosenDraft);
+            var vm = new MainWindowViewModel(store);
+            typeof(SettingsViewModel).GetMethod("StopProviderBackgroundRefresh", hidden)!.Invoke(vm.Settings, null);
+            vm.ActiveThread = vm.Threads.Single(record => record.ThreadId == home.ThreadId);
+            var window = new MainWindow { DataContext = vm, Width = 1100, Height = 780 };
+            var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+            window.Show();
+            try
+            {
+                var (palette, input, results) = Open();
+                string[] initial = [remove.ThreadId, chosen.ThreadId, pin.ThreadId];
+                WaitFor(() => Ids(results).SequenceEqual(initial) && Id(results.SelectedItem) == remove.ThreadId,
+                    "actual typed global search mounts three exact-title rows in their fresh native order");
+                Press(palette, Key.Down, PhysicalKey.ArrowDown);
+                WaitFor(() => input.IsFocused && Id(results.SelectedItem) == chosen.ThreadId && results.SelectedIndex == 1,
+                    "real keyboard navigation highlights the second exact ID, despite identical visible titles");
+
+                vm.SetPinned(pin, true);
+                Require(store.ReadThreadUiStates()[pin.ThreadId].IsPinned,
+                    "the real workspace mutation durably changed the other row's pin");
+                Pump(120);
+                Require(Ids(results).SequenceEqual(initial) && Id(results.SelectedItem) == chosen.ThreadId,
+                    "changing only a tie-break does not reshuffle native rows or steal the keyboard target mid-query");
+
+                vm.RemoveThreads([remove], archive: false);
+                Require(store.GetThread(remove.ThreadId) is null, "the disposable fixture thread was durably removed by the real workspace action");
+                WaitFor(() => Ids(results).SequenceEqual([chosen.ThreadId, pin.ThreadId]) &&
+                    Id(results.SelectedItem) == chosen.ThreadId && results.SelectedIndex == 0,
+                    "palette live mutation semantic red: remove the stale row and retain the surviving keyboard target by ID, not index");
+
+                // Manufacture no palette signals: add the actual newly stored
+                // thread to the same observable catalogue used by normal creation.
+                var added = store.CreateThread(project, "Fixture", query, Selection);
+                vm.Threads.Insert(0, added);
+                WaitFor(() => Ids(results).SequenceEqual([chosen.ThreadId, pin.ThreadId, added.ThreadId]) &&
+                    Id(results.SelectedItem) == chosen.ThreadId && input.IsFocused && input.Text == query,
+                    "a new equal-score result appends without jumping ahead or resetting the query, focus, or selected identity");
+                Require(vm.ActiveThread?.ThreadId == home.ThreadId && vm.ComposerText == fromDraft,
+                    "catalogue notifications never activate a conversation or touch the open main draft");
+
+                Press(palette, Key.Escape, PhysicalKey.Escape);
+                WaitFor(() => !palette.IsVisible, "the actual Escape closes the unchanged command mode");
+                (palette, input, results) = Open();
+                WaitFor(() => Ids(results).SequenceEqual([pin.ThreadId, added.ThreadId, chosen.ThreadId]) &&
+                    Id(results.SelectedItem) == pin.ThreadId,
+                    "fresh open recomputes pin and recency from the live catalogue, never a stale row or prior index");
+                Press(palette, Key.Down, PhysicalKey.ArrowDown);
+                Press(palette, Key.Down, PhysicalKey.ArrowDown);
+                WaitFor(() => Id(results.SelectedItem) == chosen.ThreadId && input.IsFocused,
+                    "the surviving identity remains reachable through ordinary keyboard movement on reopen");
+                Press(palette, Key.Enter, PhysicalKey.Enter);
+                WaitFor(() => !palette.IsVisible && vm.ActiveThread?.ThreadId == chosen.ThreadId && vm.ComposerText == chosenDraft,
+                    "native Enter opens exactly the surviving duplicate title and its own correct draft");
+                Require(store.ReadComposerDraft(home.ThreadId) == fromDraft && store.GetThread(remove.ThreadId) is null &&
+                    store.ReadComposerQueue().Count == 0 && store.ListThreads().All(thread => thread.Turns.Count == 0),
+                    "the live catalogue and actual pick do not send, resurrect a removed row, or overwrite other drafts");
+                (palette, input, results) = Open();
+                WaitFor(() => Mounted(chosen.ThreadId) is not null && Mounted(pin.ThreadId) is not null,
+                    "the real palette mounts both distinct rows for an actual pointer gesture");
+                var from = Mounted(chosen.ThreadId)!;
+                var to = Mounted(pin.ThreadId)!;
+                var at = Center(from, palette);
+                var releaseAt = Center(to, palette);
+                Require(Hits(at, from) && Hits(releaseAt, to),
+                    "both pointer locations belong to distinct exact visible palette row containers");
+                var beforePointer = Ids(results);
+                palette.MouseMove(at);
+                palette.MouseDown(at, MouseButton.Left);
+                var duringPress = store.CreateThread(project, "Fixture", query, Selection);
+                vm.Threads.Insert(0, duringPress);
+                Pump(150);
+                Require(palette.IsVisible && Ids(results).SequenceEqual(beforePointer) && Hits(releaseAt, to),
+                    "a real catalog update must wait for the current pointer gesture, preserving both physical hit targets");
+                palette.MouseMove(releaseAt, RawInputModifiers.LeftMouseButton);
+                palette.MouseUp(releaseAt, MouseButton.Left);
+                WaitFor(() => palette.IsVisible && Ids(results).Contains(duringPress.ThreadId) &&
+                    vm.ActiveThread?.ThreadId == chosen.ThreadId && vm.ComposerText == chosenDraft,
+                    "releasing over a different row must not activate it, and the deferred catalog refresh still publishes");
+                Press(palette, Key.Escape, PhysicalKey.Escape);
+                WaitFor(() => !palette.IsVisible, "the pointer-canceled palette remains under ordinary keyboard ownership");
+                Console.WriteLine("Native palette live catalogue: durable remove/pin/add, stable keyboard identity, and safe pointer release during mutation.");
+
+                ListBoxItem? Mounted(string id) => results.GetVisualDescendants().OfType<ListBoxItem>()
+                    .SingleOrDefault(item => item.IsEffectivelyVisible && item.IsArrangeValid &&
+                        item.Bounds.Width > 0 && item.Bounds.Height > 0 && Id(item.DataContext) == id);
+                bool Hits(Point point, ListBoxItem row) => palette.InputHitTest(point) is Visual hit &&
+                    (ReferenceEquals(hit, row) || row.IsVisualAncestorOf(hit));
+
+                (Window Palette, TextBox Input, ListBox Results) Open()
+                {
+                    window.Activate();
+                    window.KeyPress(Key.P, primary | RawInputModifiers.Shift, PhysicalKey.P, "p");
+                    window.KeyRelease(Key.P, RawInputModifiers.None, PhysicalKey.P, "p");
+                    TextBox? typed = null;
+                    Window? opened = null;
+                    WaitFor(() => (opened = window.OwnedWindows.SingleOrDefault(candidate => candidate.IsVisible &&
+                            candidate.GetVisualDescendants().OfType<TextBox>().Any(t => t.Name == "PaletteSearchBox"))) is not null &&
+                        (typed = opened.GetVisualDescendants().OfType<TextBox>().Single(t => t.Name == "PaletteSearchBox")).IsFocused,
+                        "the actual owned command palette has keyboard focus");
+                    opened!.KeyTextInput(query);
+                    WaitFor(() => typed!.Text == query && typed.IsFocused, "the real command input receives the exact current query");
+                    return (opened, typed!, opened.GetVisualDescendants().OfType<ListBox>().Single(item => item.Name == "PaletteResults"));
+                }
+            }
+            finally
+            {
+                window.Close();
+                Close(vm);
+            }
+        }
+        finally { root.Delete(recursive: true); }
+
+        static string? Id(object? row) => row?.GetType().GetProperty("ThreadId",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(row) as string;
+        static string[] Ids(ListBox list) => list.Items.Cast<object>().Select(Id).OfType<string>().ToArray();
+        static void Press(Window owner, Key key, PhysicalKey physical)
+        {
+            owner.KeyPress(key, RawInputModifiers.None, physical, null);
+            if (owner.IsVisible) owner.KeyRelease(key, RawInputModifiers.None, physical, null);
+            Pump(90);
+        }
     }
 }
