@@ -617,6 +617,11 @@ public sealed partial class MainWindowViewModel
             basis = await readBasis(timeout.Token);
             var branch = await _gitWorkspace.GetCurrentBranchAsync(root, timeout.Token);
             var checkoutRoot = await _gitWorkspace.GetRepositoryRootAsync(root, timeout.Token);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!cancelled.IsCancellationRequested)
+                    SetCommittedBranchChangesScope(root, checkoutRoot, request, basis?.FullName);
+            });
             GitWorkspaceFileDiffSnapshot? trackedFrame = null;
             try
             {

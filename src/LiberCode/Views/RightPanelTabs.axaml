@@ -340,6 +340,38 @@
                     <StackPanel Spacing="0" Margin="0,4,0,16">
                         <TextBlock Text="{Binding InspectorWorkspaceStatus}" Classes="muted" FontSize="12.5" TextWrapping="Wrap"
                                    Margin="14,12" IsVisible="{Binding !!InspectorWorkspaceStatus}" />
+                        <Button x:Name="OpenCommittedBranchChangesButton" Classes="ghost" HorizontalAlignment="Left" Margin="12,4"
+                                IsVisible="{Binding CanOpenCommittedBranchChanges}" Command="{Binding ToggleCommittedBranchChangesCommand}"
+                                AutomationProperties.Name="{local:UiString '已提交的文件改动'}"
+                                Content="{local:UiString '已提交的文件改动'}" />
+                        <StackPanel x:Name="CommittedBranchChangesPanel" IsVisible="{Binding IsCommittedBranchChangesOpen}" Margin="12,3,12,10" Spacing="4">
+                            <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding IsCommittedBranchChangesBusy}" />
+                            <TextBlock x:Name="CommittedBranchChangesRange" Text="{Binding CommittedBranchChangesRange}"
+                                       IsVisible="{Binding !!CommittedBranchChangesRange}" Classes="muted mono" FontSize="11.5"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CommittedBranchChangesFullRange}" />
+                            <TextBlock x:Name="CommittedBranchChangesStatus" Text="{Binding CommittedBranchChangesStatus}"
+                                       IsVisible="{Binding !!CommittedBranchChangesStatus}" Classes="muted"
+                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="CommittedBranchChangesFiles" ItemsSource="{Binding CommittedBranchChangesFiles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="git:GitFileDiffEntry">
+                                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" Margin="4,2">
+                                                <TextBlock Text="{Binding Status}" Classes="muted mono" />
+                                                <TextBlock Grid.Column="1" Text="{Binding RelativePath}" ToolTip.Tip="{Binding RelativePath}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding AddedLines, StringFormat='+{0}'}" Classes="mono" FontSize="11"
+                                                           IsVisible="{Binding !LineCountsUnavailable}"
+                                                           Foreground="{DynamicResource DiffAdditionTextBrush}" />
+                                                <TextBlock Grid.Column="3" Text="{Binding RemovedLines, StringFormat='-{0}'}" Classes="mono" FontSize="11"
+                                                           IsVisible="{Binding !LineCountsUnavailable}"
+                                                           Foreground="{DynamicResource DiffDeletionTextBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </StackPanel>
                         <Button x:Name="OpenBranchCommitsButton" Classes="ghost" HorizontalAlignment="Left" Margin="12,4"
                                 IsVisible="{Binding CanOpenBranchHistory}" Command="{Binding ToggleBranchHistoryCommand}"
                                 Content="{local:UiString '分支提交'}" />

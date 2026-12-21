@@ -142,6 +142,7 @@ public sealed partial class MainWindowViewModel
     {
         ResetBranchHistory();
         ResetCommitReview();
+        ResetCommittedBranchChanges();
         var old = _structuredDiffLoad;
         _structuredDiffLoad = null;
         old?.Cancel();

@@ -103,6 +103,7 @@ public sealed partial class MainWindowViewModel
             ActiveTurns.CollectionChanged += RecordedTurnChanged;
         }
         OnPropertyChanged(nameof(RecordedReview));
+        if (review is not null) CloseCommittedBranchChanges();
         OnPropertyChanged(nameof(ShowsWorkspaceDiff));
     }
 

@@ -77,6 +77,7 @@ public sealed partial class MainWindowViewModel
             ActiveTurns.CollectionChanged += PendingRecordedTurnsChanged;
         }
         OnPropertyChanged(nameof(PendingRecordedReview));
+        if (pending is not null) CloseCommittedBranchChanges();
         OnPropertyChanged(nameof(ShowsWorkspaceDiff));
     }
 

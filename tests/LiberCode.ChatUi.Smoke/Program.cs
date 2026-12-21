@@ -1451,6 +1451,11 @@ if (only == "native-selected-commit-rename-path-collision")
     ChatControlChecks.NativeSelectedCommitRenamePathCollision();
     return 0;
 }
+if (only == "native-committed-branch-changes")
+{
+    ChatControlChecks.NativeCommittedBranchChanges();
+    return 0;
+}
 if (only == "native-selected-commit-review")
 {
     ChatControlChecks.NativeSelectedCommitReview();
