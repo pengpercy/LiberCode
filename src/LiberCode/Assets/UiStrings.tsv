@@ -2629,3 +2629,13 @@ Git 索引已锁定。请等待其他 Git 操作完成后重试。	Git's index i
 从分组「{0}」中移出 {1} 条会话，保留会话、项目归属和历史记录。	Remove {1} conversations from “{0}” without deleting them or changing their projects or history.
 会话分组已变化或不可用，请重新打开分组菜单后再试。	The group changed or is no longer available. Reopen the group menu and try again.
 可录制 Mod+Shift+O；自定义绑定仅在主输入框生效。	Record Mod+Shift+O. This alternative works only in the main composer.
+区块顺序	Section order
+工作区上移	Move Workspace up
+工作区下移	Move Workspace down
+诊断上移	Move Diagnostics up
+诊断下移	Move Diagnostics down
+Git上移	Move Git up
+Git下移	Move Git down
+会话关系上移	Move Relationships up
+会话关系下移	Move Relationships down
+未能保存详情区块顺序。	Could not save the details section order.

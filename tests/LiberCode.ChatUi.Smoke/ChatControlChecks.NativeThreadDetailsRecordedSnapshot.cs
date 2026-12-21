@@ -168,6 +168,64 @@ internal static partial class ChatControlChecks
                     !Label(details, "ThreadDetailsUsageSnapshot").Contains(localClock, StringComparison.Ordinal);
                 WaitFor(() => ExactContext() && ExactUsage() && SettingsAre("default", "default"),
                     "W1207 combined: separate recorded rows survive a newer same-owner neutral turn; both show their own typed evidence");
+                var layoutButton = details.FindControl<Button>("ThreadDetailsReorder");
+                Require(layoutButton is { IsEffectivelyVisible: true, Bounds.Width: > 0 },
+                    "native Thread Details section reorder red: the actual Details card offers section ordering");
+                var layout = details.FindControl<StackPanel>("ThreadDetailsBlockHost")!;
+                var sections = new[] { "Workspace", "Diagnostics", "Git", "Relationships" }
+                    .Select(name => details.FindControl<StackPanel>("ThreadDetails" + name + "Section")!).ToArray();
+                var workspaceSection = sections[0];
+                var diagnosticsSection = sections[1];
+                var visibility = reader.ReadSetting(preference);
+                const string layoutKey = "threadDetails.sectionOrder.v1";
+                Require(reader.ReadSetting(layoutKey) is null && workspaceSection.IsEffectivelyVisible &&
+                    diagnosticsSection.IsEffectivelyVisible && Y(workspaceSection) < Y(diagnosticsSection) && Ordered(sections),
+                    "both existing native sections are real and default ordering does not write storage");
+                MoveSection("ThreadDetailsMoveDiagnosticsUp");
+                WaitFor(() => Y(diagnosticsSection) < Y(workspaceSection) &&
+                    Ordered([sections[1], sections[0], sections[2], sections[3]]) &&
+                    LayoutMatches(reader, "diagnostics", "workspace", "git", "relationships"),
+                    "physical move reorders the same controls in the visual tree and commits only the ordered section IDs");
+                Require(reader.ReadSetting(preference) == visibility && ExactContext() && ExactUsage() && Unchanged(),
+                    "reordering preserves visibility, assistant evidence and the owned draft");
+                ClosePopup();
+                details = OpenCurrent(combined.ThreadId);
+                using (var freshLayout = SqliteOrchestrationEngine.OpenCurrentSchema(path))
+                    Require(LayoutMatches(freshLayout, "diagnostics", "workspace", "git", "relationships") &&
+                        Ordered([sections[1], sections[0], sections[2], sections[3]]) && Y(diagnosticsSection) < Y(workspaceSection),
+                        "reopening actual Details and a fresh database handle retains the visual order without recreating its controls");
+                MoveSection("ThreadDetailsMoveDiagnosticsDown");
+                WaitFor(() => Ordered(sections) && Y(workspaceSection) < Y(diagnosticsSection) &&
+                    LayoutMatches(reader), "moving back saves the canonical empty default order");
+                MoveSection("ThreadDetailsMoveDiagnosticsUp");
+                MoveSection("ThreadDetailsResetSectionOrder");
+                Require(Ordered(sections) && LayoutMatches(reader) && Unchanged(),
+                    "explicit Restore defaults reuses the same sections and leaves the thread untouched");
+
+                bool LayoutMatches(SqliteOrchestrationEngine store, params string[] expected)
+                {
+                    if (store.ReadSetting(layoutKey) is not { } raw) return false;
+                    using var doc = JsonDocument.Parse(raw);
+                    return doc.RootElement.GetProperty("order").EnumerateArray().Select(row => row.GetString()).SequenceEqual(expected) &&
+                        Guid.TryParseExact(doc.RootElement.GetProperty("revision").GetString(), "N", out _);
+                }
+                double Y(Control section) => section.TranslatePoint(default, details)?.Y ?? double.NaN;
+                bool Ordered(Control[] expected) =>
+                    layout.Children.SequenceEqual(expected, ReferenceEqualityComparer.Instance);
+                void MoveSection(string buttonName)
+                {
+                    var trigger = details.FindControl<Button>("ThreadDetailsReorder")!;
+                    ClickInActualHost(trigger);
+                    var menu = (Flyout)trigger.Flyout!;
+                    Button? action = null;
+                    WaitFor(() => menu.IsOpen && menu.Content is Panel content &&
+                        (action = content.GetVisualDescendants().OfType<Button>().SingleOrDefault(x => x.Name == buttonName)) is
+                            { IsEffectivelyEnabled: true, IsEffectivelyVisible: true, Bounds.Width: > 0 },
+                        "the actual layout menu exposes a physically enabled section action");
+                    ClickInActualHost(action!);
+                    if (menu.IsOpen) menu.Hide();
+                    Pump(100);
+                }
                 SetVisibility(details, "ThreadDetailsHideContext");
                 WaitFor(() => !Visible(details, "ThreadDetailsContextSnapshot") && ExactUsage() && SettingsAre("default", "hide"),
                     "physical Context Hide removes that category while the same owner's exact recorded Usage remains");

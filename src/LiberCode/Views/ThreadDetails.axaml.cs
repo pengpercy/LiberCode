@@ -24,6 +24,7 @@ public partial class ThreadDetails : UserControl
     public ThreadDetails()
     {
         InitializeComponent();
+        InitializeSectionOrdering();
         if (RemoteEditorPathButton.Flyout is Flyout remotePathFlyout)
             remotePathFlyout.Opened += (_, _) =>
             {

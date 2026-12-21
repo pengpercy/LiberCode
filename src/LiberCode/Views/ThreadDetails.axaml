@@ -65,10 +65,59 @@
             BorderBrush="{DynamicResource DetailsBorderBrush}" BorderThickness="1"
             Background="{DynamicResource SurfaceCardBrush}"
             BoxShadow="0 6 20 0 #1A000000, 0 1 4 0 #0F000000" ClipToBounds="True">
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="0">
+      <Grid RowDefinitions="Auto,*">
+        <Button x:Name="ThreadDetailsReorder" Classes="ghost compact" HorizontalAlignment="Right" Margin="8,0"
+                IsVisible="{Binding CanConfigureRecordedThreadDetails}"
+                Content="{local:UiString '区块顺序'}" AutomationProperties.Name="{local:UiString '区块顺序'}">
+            <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                    <StackPanel Width="220" Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString '工作区'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveWorkspaceUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="workspace:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString '工作区上移'}" />
+                            <Button x:Name="ThreadDetailsMoveWorkspaceDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="workspace:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString '工作区下移'}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString '诊断'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveDiagnosticsUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="diagnostics:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString '诊断上移'}" />
+                            <Button x:Name="ThreadDetailsMoveDiagnosticsDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="diagnostics:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString '诊断下移'}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString 'Git'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveGitUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="git:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString 'Git上移'}" />
+                            <Button x:Name="ThreadDetailsMoveGitDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="git:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString 'Git下移'}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                            <TextBlock Text="{local:UiString '会话关系'}" VerticalAlignment="Center" />
+                            <Button x:Name="ThreadDetailsMoveRelationshipsUp" Grid.Column="1" Classes="ghost compact"
+                                    Tag="relationships:up" Click="ChangeSectionOrder" Content="↑"
+                                    AutomationProperties.Name="{local:UiString '会话关系上移'}" />
+                            <Button x:Name="ThreadDetailsMoveRelationshipsDown" Grid.Column="2" Classes="ghost compact"
+                                    Tag="relationships:down" Click="ChangeSectionOrder" Content="↓"
+                                    AutomationProperties.Name="{local:UiString '会话关系下移'}" />
+                        </Grid>
+                        <Button x:Name="ThreadDetailsResetSectionOrder" Classes="ghost compact"
+                                Tag="reset" Click="ChangeSectionOrder" Content="{local:UiString '恢复默认设置'}" />
+                    </StackPanel>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="ThreadDetailsBlockHost" Spacing="0">
             <!-- Section 1: Workspace (matches T3 32px rows, 13px medium, 10px horizontal padding) -->
-            <StackPanel Margin="6,0" Spacing="0">
+            <StackPanel x:Name="ThreadDetailsWorkspaceSection" Margin="6,0" Spacing="0">
                 <Grid Height="32" Margin="10,0,4,0" ColumnDefinitions="16,*,Auto" ColumnSpacing="8">
                     <local:SymbolIcon Classes="icon" IconKey="MonitorIcon" Width="14" Height="14" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding DetailsHostName}" FontSize="13" FontWeight="Medium"
@@ -167,7 +216,7 @@
                 </ItemsControl>
             </StackPanel>
 
-            <StackPanel Margin="16,4" Spacing="3" IsVisible="{Binding CanConfigureRecordedThreadDetails}">
+            <StackPanel x:Name="ThreadDetailsDiagnosticsSection" Margin="16,4" Spacing="3" IsVisible="{Binding CanConfigureRecordedThreadDetails}">
                 <Button x:Name="ThreadDetailsDiagnosticsSettings" Classes="ghost compact"
                         Content="{local:UiString '详情显示选项'}">
                     <Button.Flyout>
@@ -212,7 +261,7 @@
             </StackPanel>
 
             <!-- Section 2: Version Control (live Git branch, recent PRs, Commit & Push, Diff stats) -->
-            <StackPanel IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
+            <StackPanel x:Name="ThreadDetailsGitSection" IsVisible="{Binding IsDetailsGitAvailable}" Spacing="0">
                 <Border Height="1" Margin="0,6" Background="{DynamicResource DetailsDividerBrush}" />
                 <StackPanel Margin="6,0" Spacing="0">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,3,10,3"
@@ -450,7 +499,7 @@
                 </StackPanel>
             </StackPanel>
 
-            <StackPanel IsVisible="{Binding HasAgentLineage}">
+            <StackPanel x:Name="ThreadDetailsRelationshipsSection" IsVisible="{Binding HasAgentLineage}">
                 <Border Height="1" Margin="0,4,0,0" Background="{DynamicResource DetailsDividerBrush}" />
                 <Grid Height="24" Margin="9,3,14,0" ColumnDefinitions="*,Auto">
                     <TextBlock Text="{local:UiString '会话关系'}" FontSize="11" FontWeight="Medium"
@@ -512,6 +561,7 @@
                 </local:AnimatedDisclosure>
             </StackPanel>
         </StackPanel>
-      </ScrollViewer>
+        </ScrollViewer>
+      </Grid>
     </Border>
 </UserControl>
