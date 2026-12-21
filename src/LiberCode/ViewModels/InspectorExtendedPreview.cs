@@ -5,7 +5,7 @@ namespace LiberCode.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Odt, Docx, Odp, Epub, Archive }
+    private enum ExtendedInspectorFormat { Notebook, Rtf, Ods, Xlsx, Odt, Docx, Odp, Epub, Archive }
     private sealed record ExtendedInspectorContent(string Text, StyledTextDocument? Styled = null,
         LocalArchivePreview? Archive = null, InspectorDocxMediaPreview? DocxMedia = null);
 
@@ -33,6 +33,7 @@ public sealed partial class MainWindowViewModel
             PreviewFileKind.Ipynb => ExtendedInspectorFormat.Notebook,
             PreviewFileKind.Rtf => ExtendedInspectorFormat.Rtf,
             PreviewFileKind.Ods => ExtendedInspectorFormat.Ods,
+            PreviewFileKind.Xlsx => ExtendedInspectorFormat.Xlsx,
             PreviewFileKind.Odt => ExtendedInspectorFormat.Odt,
             PreviewFileKind.Docx => ExtendedInspectorFormat.Docx,
             PreviewFileKind.Odp => ExtendedInspectorFormat.Odp,
@@ -51,6 +52,7 @@ public sealed partial class MainWindowViewModel
         {
             ExtendedInspectorFormat.Rtf => RtfTextPreview.MaximumBytes,
             ExtendedInspectorFormat.Ods => OdsPreviewReader.MaximumArchiveBytes,
+            ExtendedInspectorFormat.Xlsx => XlsxPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odt => OdtPreviewReader.MaximumArchiveBytes,
             ExtendedInspectorFormat.Docx => DocxDocumentPreview.MaximumArchiveBytes,
             ExtendedInspectorFormat.Odp => OdpPreviewReader.MaximumArchiveBytes,
@@ -74,6 +76,13 @@ public sealed partial class MainWindowViewModel
             using var workbook = new MemoryStream(bytes, writable: false);
             return new(RenderOdsPreview(OdsPreviewReader.Read(workbook)));
         }
+        if (format == ExtendedInspectorFormat.Xlsx)
+            return await Task.Run(() =>
+            {
+                var sheet = XlsxPreviewReader.Read(bytes);
+                return new ExtendedInspectorContent(RenderWorkbookPreview([(sheet.Name, sheet.Rows, sheet.Truncated)],
+                    false, UiText.T("Excel Workbook")));
+            });
         if (format == ExtendedInspectorFormat.Odt)
         {
             using var archive = new MemoryStream(bytes, writable: false);
@@ -241,12 +250,18 @@ public sealed partial class MainWindowViewModel
         return new(runs);
     }
 
-    private static string RenderOdsPreview(OdsWorkbookPreview workbook)
+    private static string RenderOdsPreview(OdsWorkbookPreview workbook) =>
+        RenderWorkbookPreview(workbook.Sheets.Select(sheet => (sheet.Name, sheet.Rows, sheet.Truncated)),
+            workbook.Truncated, "OpenDocument Spreadsheet");
+
+    private static string RenderWorkbookPreview(
+        IEnumerable<(string Name, IReadOnlyList<IReadOnlyList<string>> Rows, bool Truncated)> sheets,
+        bool truncated, string heading)
     {
         var result = new StringBuilder();
         var number = 0;
-        Add("OpenDocument Spreadsheet");
-        foreach (var sheet in workbook.Sheets)
+        Add(heading);
+        foreach (var sheet in sheets)
         {
             if (!Add(sheet.Name)) break;
             foreach (var row in sheet.Rows)
@@ -256,7 +271,7 @@ public sealed partial class MainWindowViewModel
             }
             if (sheet.Truncated && !Add("…")) break;
         }
-        if (workbook.Truncated || result.Length >= 128 * 1024) result.AppendLine("…");
+        if (truncated || result.Length >= 128 * 1024) result.AppendLine("…");
         return result.ToString();
 
         bool Add(string value)

@@ -3,6 +3,7 @@ using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using LiberCode.Contracts;
 using LiberCode.Controls;
 using LiberCode.Core.Persistence;
@@ -101,6 +102,48 @@ internal static partial class ChatControlChecks
                       <p>The first spine entry</p><script>Never-visible script body</script>
                     </body></html>
                     """));
+            var xlsx = Path.Combine(root, "workbook.xlsx");
+            WriteArchive(xlsx,
+                ("[Content_Types].xml", """
+                    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+                      <Default Extension="xml" ContentType="application/xml"/>
+                      <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                      <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                      <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                    </Types>
+                    """),
+                ("_rels/.rels", """
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+                    </Relationships>
+                    """),
+                ("xl/workbook.xml", """
+                    <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                              xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                      <sheets><sheet name="Budget 2027" sheetId="2" r:id="rId2"/>
+                              <sheet name="Not selected" sheetId="1" r:id="rId1"/></sheets>
+                    </workbook>
+                    """),
+                ("xl/_rels/workbook.xml.rels", """
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+                      <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
+                    </Relationships>
+                    """),
+                ("xl/worksheets/sheet1.xml", """
+                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">
+                      <c r="A1" t="inlineStr"><is><t>Second XLSX sheet must not appear</t></is></c>
+                    </row></sheetData></worksheet>
+                    """),
+                ("xl/worksheets/sheet2.xml", """
+                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">
+                      <c r="A1" t="inlineStr"><is><t>Research &amp; design XLSX</t></is></c>
+                      <c r="B1"><v>42</v></c><c r="C1"><f>1+1</f><v>99</v></c>
+                    </row></sheetData></worksheet>
+                    """));
+            var xlsxBytes = File.ReadAllBytes(xlsx);
+
             var csv = Path.Combine(root, "two.csv");
             File.WriteAllText(csv, "name,count\nAda,1\nGrace,2\n");
             var mixedTar = Path.Combine(root, "mixed.tar");
@@ -115,6 +158,7 @@ internal static partial class ChatControlChecks
             var inspector = new RightPanelTabs();
             var rtfChip = Chip(rtf);
             var odsChip = Chip(ods);
+            var xlsxChip = Chip(xlsx);
             var odtChip = Chip(odt);
             var odpChip = Chip(odp);
             var epubChip = Chip(epub);
@@ -122,7 +166,7 @@ internal static partial class ChatControlChecks
             var tarChip = Chip(mixedTar);
             var gzipTarChip = Chip(gzipTar);
             var gzipPlainChip = Chip(gzipPlain);
-            var links = new StackPanel { Children = { rtfChip, odsChip, odtChip, odpChip, epubChip, csvChip, tarChip, gzipTarChip, gzipPlainChip } };
+            var links = new StackPanel { Children = { rtfChip, odsChip, xlsxChip, odtChip, odpChip, epubChip, csvChip, tarChip, gzipTarChip, gzipPlainChip } };
             var host = new Grid { ColumnDefinitions = new("250,*"), Children = { links, inspector } };
             Grid.SetColumn(inspector, 1);
             window = new Window { Width = 950, Height = 550, Content = host, DataContext = vm };
@@ -144,6 +188,22 @@ internal static partial class ChatControlChecks
                 vm.InspectorFileText.Contains("Budget", StringComparison.Ordinal) &&
                 vm.InspectorFileText.Contains("Research & design", StringComparison.Ordinal),
                 "native ODS preview changes from rich text to the scoped workbook and shows its saved sheet name and value");
+            Click(window, (Button)xlsxChip.Content!);
+            var fileLines = inspector.FindControl<ItemsControl>("FileLines")!;
+            var workbookRow = "Research & design XLSX\t42\t99";
+            WaitFor(() => vm.ActiveInspectorFile?.FullPath == xlsx &&
+                fileLines.IsEffectivelyVisible &&
+                fileLines.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Any(line => line.IsEffectivelyVisible && line.Text?.EndsWith(workbookRow, StringComparison.Ordinal) == true),
+                "native XLSX worksheet red: the mounted read-only file preview renders the first declared sheet's saved values");
+            Require(fileLines.GetVisualDescendants().OfType<FindTextBlock>()
+                    .Any(line => line.IsEffectivelyVisible && line.Text?.EndsWith("Budget 2027", StringComparison.Ordinal) == true) &&
+                !vm.InspectorFileText.Contains("Second XLSX sheet must not appear", StringComparison.Ordinal) &&
+                !vm.InspectorFileText.Contains("1+1", StringComparison.Ordinal) &&
+                !vm.CanStartInspectorTextEdit && !vm.IsInspectorTextEditing &&
+                File.ReadAllBytes(xlsx).SequenceEqual(xlsxBytes),
+                "XLSX respects the workbook's first declared sheet, shows cached values only, and never edits the file");
+
             Click(window, (Button)odtChip.Content!);
             for (var i = 0; i < 100 && vm.InspectorStyledDocument is null; i++) Pump(25);
             Require(vm.ActiveInspectorFile?.FullPath == odt && surface?.IsEffectivelyVisible == true &&
