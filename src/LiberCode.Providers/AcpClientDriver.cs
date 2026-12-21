@@ -405,13 +405,20 @@ public sealed partial class AcpClientDriver : IStreamingProviderDriver
                         {
                             if (!openCodeForms.Claim(rpcId)) continue;
                             var input = root.Field("params");
-                            var question = root.Text("jsonrpc") == "2.0" && input.Text("sessionId") == sessionId
-                                ? ProviderUserQuestion.ParseOpenCodeElicitation(rpcId, input, ownedQuestionAttachmentRoot!)
+                            var ownForm = root.Text("jsonrpc") == "2.0" && input.Text("sessionId") == sessionId;
+                            var unsupportedUploadForm = false;
+                            var question = ownForm
+                                ? ProviderUserQuestion.ParseOpenCodeElicitation(rpcId, input, ownedQuestionAttachmentRoot!,
+                                    out unsupportedUploadForm)
                                 : null;
                             if (question is null)
                             {
                                 if (openCodeForms.CanReply(rpcId))
-                                    await SendAsync(writer, RpcResult(rpcId, "{\"action\":\"cancel\"}"), cancellationToken);
+                                {
+                                    var action = unsupportedUploadForm
+                                        ? "{\"action\":\"decline\"}" : "{\"action\":\"cancel\"}";
+                                    await SendAsync(writer, RpcResult(rpcId, action), cancellationToken);
+                                }
                                 yield return new(ProviderStreamEventKind.UserQuestionUnavailable, "unsupported");
                                 continue;
                             }

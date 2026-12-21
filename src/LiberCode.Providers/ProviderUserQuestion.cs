@@ -120,8 +120,12 @@ public sealed class ProviderUserQuestion
     }
 
     internal static ProviderUserQuestion? ParseOpenCodeElicitation(string wireId, JsonElement body, string root)
+        => ParseOpenCodeElicitation(wireId, body, root, out _);
+
+    internal static ProviderUserQuestion? ParseOpenCodeElicitation(string wireId, JsonElement body, string root,
+        out bool unsupportedUploadForm)
     {
-        if (OpenCodeAcpForms.Read(body) is not { } fields) return null;
+        if (OpenCodeAcpForms.Read(body, out unsupportedUploadForm) is not { } fields) return null;
         return new(wireId, Array.AsReadOnly(fields.Select(field => field.Question).ToArray()))
         {
             _elicitation = fields,
