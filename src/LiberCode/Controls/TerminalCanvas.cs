@@ -913,6 +913,28 @@ public sealed partial class TerminalCanvas : Control
             return;
         }
 
+        // Native scrollback owns Shift+PageUp/PageDown only while the primary
+        // screen has history. Alternate-screen applications keep the terminal
+        // key sequence unchanged.
+        if (mods == KeyModifiers.Shift && e.Key is Key.PageUp or Key.PageDown)
+        {
+            var terminal = _boundSession;
+            var maxScroll = terminal.ScreenBuffer.ScrollbackCount;
+            if (maxScroll > 0)
+            {
+                var page = Math.Max(1, terminal.ScreenBuffer.GetSnapshot(0).Rows);
+                _scrollOffset = Math.Clamp(
+                    _scrollOffset + (e.Key == Key.PageUp ? page : -page),
+                    0, maxScroll);
+                CancelPrintedWebPress();
+                ClearCompilerHover();
+                ClearTerminalSelection();
+                InvalidateVisual();
+                e.Handled = true;
+                return;
+            }
+        }
+
         // Use the layout-provided symbol for Ctrl+@ rather than treating
         // the US keyboard's Shift+2 as an at sign on every layout.
         var ctrlNul = OperatingSystem.IsLinux() &&

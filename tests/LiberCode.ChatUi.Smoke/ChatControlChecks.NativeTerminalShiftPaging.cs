@@ -1,0 +1,105 @@
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
+using Avalonia.VisualTree;
+using LiberCode.Controls;
+using LiberCode.Core.Terminal;
+using LiberCode.ViewModels;
+
+namespace LiberCode.ChatUi.Smoke;
+
+internal static partial class ChatControlChecks
+{
+    internal static void NativeTerminalShiftPaging()
+    {
+        Require(OperatingSystem.IsLinux(), "Linux keyboard routing only");
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        using var first = new TerminalTab("first", "Fixture A", "");
+        using var second = new TerminalTab("second", "Fixture B", "");
+        using var sinkA = new FaultingFrameSink();
+        using var sinkB = new FaultingFrameSink();
+        using var sessionA = Attach(first, sinkA);
+        using var sessionB = Attach(second, sinkB);
+        var a = new TerminalCanvas { Session = first };
+        var b = new TerminalCanvas { Session = second };
+        var panes = new Grid { RowDefinitions = new RowDefinitions("*,*"), Children = { a, b } };
+        Grid.SetRow(b, 1);
+        var window = new Window { Width = 700, Height = 560, Content = panes };
+        window.Show();
+        try
+        {
+            Pump(180);
+            FocusByPointer(a);
+            var offset = typeof(TerminalCanvas).GetField("_scrollOffset", hidden)!;
+            int Offset(TerminalCanvas canvas) => (int)offset.GetValue(canvas)!;
+            first.ScreenBuffer.FeedText(string.Join("\r\n", Enumerable.Range(0, 300).Select(i => $"row {i}")));
+            Pump(80);
+            // Confirm the fixture has more than one page: otherwise clamping
+            // would hide an incorrect one-row overlap on the first key press.
+            var page = first.ScreenBuffer.GetSnapshot(0).Rows;
+            var history = first.ScreenBuffer.ScrollbackCount;
+            Require(a.IsFocused && !b.IsFocused && page > 1 && history > page && Offset(a) == 0,
+                "Paging requires the focused terminal to have more than one full primary page of history.");
+            KeyInput(Key.PageUp, PhysicalKey.PageUp, RawInputModifiers.Shift);
+            Require(Offset(a) == page && Offset(b) == 0 && sinkA.Text.Length == 0 && sinkB.Text.Length == 0,
+                "Shift+PageUp scrolls one full local page only, without sending CSI.");
+            for (var i = 0; i < (history - 1) / page + 1; i++)
+                KeyInput(Key.PageUp, PhysicalKey.PageUp, RawInputModifiers.Shift);
+            Require(Offset(a) == history && sinkA.Text.Length == 0, "Repeated paging clamps at the oldest row.");
+            KeyInput(Key.PageDown, PhysicalKey.PageDown, RawInputModifiers.Shift);
+            Require(Offset(a) == history - page && sinkA.Text.Length == 0,
+                "Shift+PageDown returns one full page toward the live viewport.");
+            for (var i = 0; i < (history - 1) / page + 1; i++)
+                KeyInput(Key.PageDown, PhysicalKey.PageDown, RawInputModifiers.Shift);
+            Require(Offset(a) == 0 && sinkA.Text.Length == 0, "Repeated paging clamps at the live viewport.");
+            KeyInput(Key.PageUp, PhysicalKey.PageUp, RawInputModifiers.None);
+            WaitFor(() => sinkA.Text.Length != 0, "Unmodified PageUp reaches the terminal.");
+            Require(sinkA.Text == "\u001b[5~", "Unmodified PageUp preserves CSI.");
+            KeyInput(Key.PageUp, PhysicalKey.PageUp, RawInputModifiers.Shift | RawInputModifiers.Control);
+            WaitFor(() => sinkA.Text.Length >= 8, "An extra modifier leaves paging to the terminal.");
+            Require(Offset(a) == 0 && sinkA.Text == "\u001b[5~\u001b[5~",
+                "Ctrl+Shift+PageUp is not the local paging gesture and retains the pre-existing native CSI.");
+            first.ScreenBuffer.FeedText("\u001b[?1049h");
+            Pump(80);
+            KeyInput(Key.PageDown, PhysicalKey.PageDown, RawInputModifiers.Shift);
+            WaitFor(() => sinkA.Text.Length >= 12, "Alternate screen receives the existing PageDown CSI.");
+            Require(Offset(a) == 0 && sinkA.Text == "\u001b[5~\u001b[5~\u001b[6~" && sinkB.Text.Length == 0,
+                "Alternate screen and sibling pane remain independent.");
+            Console.WriteLine("Terminal Shift paging: full primary pages, clamps, ordinary and extra-modifier CSI, alternate screen and sibling.");
+        }
+        finally { window.Close(); }
+
+        static InteractivePtySession Attach(TerminalTab tab, FaultingFrameSink sink)
+        {
+            // Inert in-memory sink only: neither the synthetic plan nor a shell starts.
+            var plan = ControlledSshPtyPlan.Prepare(Environment.ProcessPath!, AppContext.BaseDirectory,
+                "offline-fixture", "/fixture", registered: true)!;
+            var ctor = typeof(InteractivePtySession).GetConstructor(hidden, null,
+                [typeof(string), typeof(ControlledSshPtyPlan), typeof(ITerminalPtyTransport), typeof(byte[]), typeof(VtScreenBuffer)], null)!;
+            var session = (InteractivePtySession)ctor.Invoke([tab.Id, plan, sink, Array.Empty<byte>(), tab.ScreenBuffer]);
+            typeof(TerminalTab).GetField("_ptySession", hidden)!.SetValue(tab, Task.FromResult(session));
+            return session;
+        }
+
+        void FocusByPointer(TerminalCanvas canvas)
+        {
+            var point = canvas.TranslatePoint(new Point(30, 30), window)!.Value;
+            Require(window.InputHitTest(point) is Visual hit && (ReferenceEquals(hit, canvas) || canvas.IsVisualAncestorOf(hit)),
+                "Measured pointer press belongs to the requested terminal canvas.");
+            window.MouseMove(point);
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Pump(80);
+        }
+
+        void KeyInput(Key key, PhysicalKey physical, RawInputModifiers mods)
+        {
+            window.KeyPress(key, mods, physical, null);
+            window.KeyRelease(key, mods, physical, null);
+            Pump(65);
+        }
+    }
+}
