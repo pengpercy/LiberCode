@@ -29,6 +29,8 @@ public partial class RightPanelTabs
             _markdownMatch = null;
             UpdateRenderedMarkdownFind(body);
         };
+        InspectorMarkdownFindPrevious.Click += (_, _) => StepRenderedMarkdownFind(-1);
+        InspectorMarkdownFindNext.Click += (_, _) => StepRenderedMarkdownFind(1);
         InspectorMarkdownFind.KeyDown += (_, args) =>
         {
             if (args.Handled || !InspectorMarkdownFindBar.IsEffectivelyVisible ||
@@ -47,12 +49,25 @@ public partial class RightPanelTabs
         };
     }
 
+    private void StepRenderedMarkdownFind(int step)
+    {
+        if (_markdownMatch is null ||
+            _workspace is not { IsFilesTab: true, CanPreviewInspectorMarkdown: true } ||
+            !InspectorMarkdownFindBar.IsEffectivelyVisible || !InspectorMarkdownHost.IsEffectivelyVisible ||
+            InspectorMarkdownHost.Child is not MarkdownBody body ||
+            !InspectorMarkdownFind.Focus() || !ReferenceEquals(InspectorMarkdownHost.Child, body))
+            return;
+
+        UpdateRenderedMarkdownFind(body, step);
+    }
+
     private bool TryFocusRenderedMarkdownFind(Visual focused)
     {
         if (_workspace is not { IsFilesTab: true, CanPreviewInspectorMarkdown: true } ||
             !InspectorMarkdownHost.IsEffectivelyVisible || InspectorMarkdownHost.Child is not MarkdownBody ||
             !(InspectorMarkdownHost.IsVisualAncestorOf(focused) || focused == InspectorMarkdownPreviewToggle ||
               focused is Button { Name: "ReloadInspectorText" } || focused == InspectorMarkdownFind ||
+              focused == InspectorMarkdownFindPrevious || focused == InspectorMarkdownFindNext ||
               InspectorMarkdownFind.IsVisualAncestorOf(focused))) return false;
 
         InspectorMarkdownFindBar.IsVisible = true;
@@ -74,6 +89,7 @@ public partial class RightPanelTabs
         var rows = body.FindRows;
         _markdownMatch = string.IsNullOrEmpty(body.FindQuery) ? null :
             RenderedMarkdownMatch.Resolve(rows.Select(row => row.FindSpans().Length).ToArray(), _markdownMatch, step);
+        SetRenderedMarkdownFindNavigation(_markdownMatch is not null);
         if (_markdownMatch is not { } hit)
         {
             InspectorMarkdownFindCount.Text = string.IsNullOrEmpty(body.FindQuery) ? "" : "0/0";
@@ -88,7 +104,8 @@ public partial class RightPanelTabs
         Dispatcher.UIThread.Post(() =>
         {
             if (revision == _markdownFindRevision && InspectorMarkdownFindBar.IsEffectivelyVisible &&
-                InspectorMarkdownHost.Child == body && row.IsEffectivelyVisible)
+                ReferenceEquals(InspectorMarkdownHost.Child, body) && InspectorMarkdownHost.IsEffectivelyVisible &&
+                body.IsVisualAncestorOf(row) && row.IsEffectivelyVisible && row.ActiveFindOffset == offset)
                 row.BringIntoView(row.BoundsForOffset(offset));
         }, DispatcherPriority.Loaded);
     }
@@ -99,9 +116,16 @@ public partial class RightPanelTabs
         _markedMarkdownRow?.MarkActiveFindOffset(null);
         _markedMarkdownRow = null;
         _markdownMatch = null;
+        SetRenderedMarkdownFindNavigation(false);
         InspectorMarkdownFindBar.IsVisible = false;
         InspectorMarkdownFind.Text = "";
         InspectorMarkdownFindCount.Text = "";
         if (InspectorMarkdownHost.Child is MarkdownBody body) body.FindQuery = null;
+    }
+
+    private void SetRenderedMarkdownFindNavigation(bool canStep)
+    {
+        InspectorMarkdownFindPrevious.IsEnabled = canStep;
+        InspectorMarkdownFindNext.IsEnabled = canStep;
     }
 }

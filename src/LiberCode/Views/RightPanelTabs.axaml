@@ -879,12 +879,24 @@
                                            Classes="muted" AutomationProperties.LiveSetting="Polite" />
                             </Grid>
                             <Grid x:Name="InspectorMarkdownFindBar" Grid.Row="1" Grid.ColumnSpan="4" IsVisible="False"
-                                  ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0">
-                                <TextBox x:Name="InspectorMarkdownFind" MaxLength="160"
+                                  ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,6,0,0">
+                                <TextBox x:Name="InspectorMarkdownFind" ClearSelectionOnLostFocus="False" MaxLength="160"
                                          AutomationProperties.Name="{local:UiString '在文件中查找'}"
                                          PlaceholderText="{local:UiString '在文件中查找'}" />
                                 <TextBlock x:Name="InspectorMarkdownFindCount" Grid.Column="1" VerticalAlignment="Center"
                                            Classes="muted" AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="InspectorMarkdownFindPrevious" Grid.Column="2" Classes="ghost tool"
+                                        Width="24" Height="24" IsEnabled="False"
+                                        AutomationProperties.Name="{local:UiString '上一处匹配'}"
+                                        ToolTip.Tip="{local:UiString '上一处匹配'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="UpIcon" />
+                                </Button>
+                                <Button x:Name="InspectorMarkdownFindNext" Grid.Column="3" Classes="ghost tool"
+                                        Width="24" Height="24" IsEnabled="False"
+                                        AutomationProperties.Name="{local:UiString '下一处匹配'}"
+                                        ToolTip.Tip="{local:UiString '下一处匹配'}">
+                                    <local:SymbolIcon Classes="icon xs" IconKey="DownIcon" />
+                                </Button>
                             </Grid>
                             <Button Classes="ghost tool" Height="26" Padding="6,0"
                                     ToolTip.Tip="{local:UiString '返回文件树'}" AutomationProperties.Name="{local:UiString '返回文件树'}"
