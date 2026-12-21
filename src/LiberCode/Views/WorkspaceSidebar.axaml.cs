@@ -822,7 +822,7 @@ public partial class WorkspaceSidebar : UserControl
             if (SnoozedShelfRows.IsVisualAncestorOf(button)) workspace.WakeSidebarRow(row);
         }
         else if (SettledShelfRows.IsVisualAncestorOf(button) && workspace.VisibleSettledThreads.Any(item => ReferenceEquals(item, row)))
-            workspace.SetSettled(row.Thread, false);
+            workspace.ReopenSidebarThread(row);
     }
 
     private void UnpinRow(object? sender, RoutedEventArgs args)
@@ -1170,7 +1170,16 @@ public partial class WorkspaceSidebar : UserControl
                     workspace.NewThreadBranch = branch;
                 });
             Add(menu, thread.IsPinned ? "取消置顶" : "置顶", () => workspace.SetPinned(thread, !thread.IsPinned));
-            if (thread.IsSettled) Add(menu, "撤销收尾", () => workspace.SetSettled(thread, false));
+            if (thread.IsSettled)
+            {
+                var context = button.DataContext;
+                Add(menu, "撤销收尾", () =>
+                {
+                    if (ReferenceEquals(Workspace, workspace) && button.IsAttachedToVisualTree() &&
+                        button.IsEffectivelyVisible && ReferenceEquals(button.DataContext, context))
+                        workspace.ReopenSidebarThread(row);
+                });
+            }
             else Add(menu, "收尾", () => _ = workspace.ParkSidebarThreadAsync(thread));
             if (workspace.IsSnoozed(thread))
                 Add(menu, "唤醒会话", () => workspace.Snooze(thread, null));

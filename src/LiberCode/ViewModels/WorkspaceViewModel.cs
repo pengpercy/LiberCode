@@ -327,6 +327,45 @@ public sealed partial class MainWindowViewModel
 
     public void SetSettled(ThreadRecord thread, bool settled) => TrySetSettled(thread, settled);
 
+    internal void ReopenSidebarThread(ThreadRow row)
+    {
+        if (IsOrchestrationClosing) return;
+        var thread = row.Thread;
+        var index = Threads.ToList().FindIndex(item => ReferenceEquals(item, thread));
+        if (index < 0 || !thread.IsSettled) return;
+        if (PersistentEngine is not { } sqlite || IsStaticPreview ||
+            row.Project is not { IsRemote: false, IsArchived: false } ||
+            !IsAvailableLocalThread(thread) || thread.IsPinned || row.IsRunning || row.HasPendingTitleInput ||
+            row.SnoozedUntil is not null || thread.LocalSideChatParentId is not null ||
+            thread.ImportedConversation is not null || thread.ForkedFrom is not null || thread.IsBorrowedWorktree ||
+            thread.Status is not (ThreadStatus.Idle or ThreadStatus.Completed or ThreadStatus.Interrupted or
+                ThreadStatus.Failed or ThreadStatus.Cancelled) ||
+            _threadUiStates.GetValueOrDefault(thread.ThreadId) is not
+                { IsSettled: true, IsPinned: false, IsArchived: false, SnoozedUntil: null, SettledAt: { } stamp })
+        {
+            // Legacy or unsupported rows retain ordinary restore behavior.
+            TrySetSettled(thread, false);
+            return;
+        }
+
+        ThreadUiState? reopened;
+        try
+        {
+            if (!sqlite.TryReopenSidebarThread(thread, stamp, DateTimeOffset.UtcNow, out reopened) ||
+                reopened is null) return;
+        }
+        catch (DbException error)
+        {
+            AppDiagnostics.Event("sidebar.explicit_reopen_failed", error);
+            return;
+        }
+
+        // Rejected optimistic writes must never fall through to the broad
+        // legacy writer, which cannot check what a peer window changed.
+        _threadUiStates[thread.ThreadId] = reopened;
+        PublishSidebarThread(index, thread with { IsSettled = false });
+    }
+
     private bool TrySetSettled(ThreadRecord thread, bool settled)
     {
         var index = Threads.ToList().FindIndex(item => item.ThreadId == thread.ThreadId);

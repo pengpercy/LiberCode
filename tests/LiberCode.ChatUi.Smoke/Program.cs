@@ -658,6 +658,11 @@ if (only == "native-active-drop-to-settled")
     ChatControlChecks.NativeActiveDropToSettled();
     return 0;
 }
+if (only == "native-sidebar-explicit-return-receipt")
+{
+    ChatControlChecks.NativeSidebarExplicitReturnReceipt();
+    return 0;
+}
 if (only == "native-settled-drop-to-active")
 {
     ChatControlChecks.NativeSettledDropToActive();
