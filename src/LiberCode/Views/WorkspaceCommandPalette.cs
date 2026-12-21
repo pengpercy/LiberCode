@@ -59,19 +59,20 @@ internal sealed partial class WorkspaceCommandPalette : Window
     internal const string Caption = "命令面板";
 
     internal static WorkspaceCommandPalette ForSidebarNewConversation(MainWindowViewModel workspace,
-        Action<ProjectOption> startChosenProject) => new(workspace, null, startChosenProject);
+        Action<ProjectOption> startChosenProject) => new(workspace, null, startChosenProject, null);
 
-    internal WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow = null)
-        : this(workspace, openLocalWorkflow, null) { }
+    internal WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow = null,
+        Action? openScratch = null)
+        : this(workspace, openLocalWorkflow, null, openScratch) { }
 
     private WorkspaceCommandPalette(MainWindowViewModel workspace, Action? openLocalWorkflow,
-        Action<ProjectOption>? startChosenProject)
+        Action<ProjectOption>? startChosenProject, Action? openScratch)
     {
         _workspace = workspace;
         _startChosenProject = startChosenProject;
         _intent = startChosenProject is null ? PaletteIntent.Command : PaletteIntent.NewIn;
         _threadPicks = workspace.PaletteThreadPicks();
-        _catalog = BuildCatalog(workspace, openLocalWorkflow);
+        _catalog = BuildCatalog(workspace, openLocalWorkflow, openScratch);
         Title = UiText.T(Caption);
         Width = 530;
         Height = 420;
@@ -686,7 +687,7 @@ internal sealed partial class WorkspaceCommandPalette : Window
         }
     }
 
-    private static IReadOnlyList<WorkspacePaletteItem> BuildCatalog(MainWindowViewModel ws, Action? openLocalWorkflow)
+    private static IReadOnlyList<WorkspacePaletteItem> BuildCatalog(MainWindowViewModel ws, Action? openLocalWorkflow, Action? openScratch)
     {
         var commands = new List<WorkspacePaletteItem>();
         void Add(string label, string category, ICommand command, string englishKeywords, string? shortcut = null,
@@ -696,6 +697,9 @@ internal sealed partial class WorkspaceCommandPalette : Window
 
         Add("搜索会话", "会话", ws.OpenSearchCommand, "search find threads conversations", ws.SearchShortcut);
         Add("新建会话", "会话", ws.OpenConversationStartCommand, "new conversation thread", ws.ShortcutModifier + "N");
+        commands.Add(new(UiText.T("新建无项目会话"), UiText.T("会话"),
+            "新建无项目会话 new thread without project no project scratch chat none", ws.ShortcutModifier + "Alt+N",
+            openScratch ?? (() => _ = ws.OpenScratchConversationAsync()), () => ws.CanOpenScratchConversation));
         commands.Add(new(UiText.T("在项目中新建会话…"), UiText.T("会话"), "在项目中新建会话 new thread in project new conversation in",
             null, static () => { }, () => ws.NewThreadProjectOptions.Any(ws.CanOpenPaletteDraft)) { OpensPicker = new(SwitchConversation: false) });
         commands.Add(new(UiText.T("按项目切换会话…"), UiText.T("会话"), "按项目切换会话 switch thread by project switch conversation",

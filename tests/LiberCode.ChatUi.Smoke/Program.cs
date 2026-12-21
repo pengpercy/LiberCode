@@ -1787,6 +1787,11 @@ if (only == "native-sidebar-new-conversation-project-choice")
     ChatControlChecks.NativeSidebarNewConversationProjectChoice();
     return 0;
 }
+if (only == "native-palette-scratch-thread")
+{
+    ChatControlChecks.NativePaletteScratchThread();
+    return 0;
+}
 if (only == "native-palette-new-thread")
 {
     ChatControlChecks.NativePaletteNewThread();

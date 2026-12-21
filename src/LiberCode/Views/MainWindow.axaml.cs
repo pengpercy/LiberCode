@@ -399,6 +399,18 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
+    private async Task OpenScratchConversationAsync(MainWindowViewModel workspace)
+    {
+        if (!await workspace.OpenScratchConversationAsync()) return;
+        var visit = workspace.ComposerDraftVisit;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && ReferenceEquals(_workspace, workspace) && visit == workspace.ComposerDraftVisit &&
+                workspace.IsScratchDraft && !workspace.IsOverlayOpen && !workspace.IsModelPickerOpen)
+                ChatComposer.TryFocusEditorPreservingSelection();
+        }, DispatcherPriority.Loaded);
+    }
+
     private async void OpenWorkspaceCommandPalette() => await ShowWorkspaceCommandPaletteAsync();
 
     private async Task ShowWorkspaceCommandPaletteAsync(Action<ProjectOption>? startChosenProject = null,
@@ -417,7 +429,8 @@ public partial class MainWindow : Window
         workspace.InvalidatePaletteFiles();
         var palette = startChosenProject is not null
             ? WorkspaceCommandPalette.ForSidebarNewConversation(workspace, startChosenProject)
-            : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow);
+            : new WorkspaceCommandPalette(workspace, workspace.LocalWorkflowDatabase is null ? null : OpenLocalWorkflow,
+                () => _ = OpenScratchConversationAsync(workspace));
         if (openingShortcut is not null) palette.TrackOpeningShortcut(openingShortcut);
         _commandPalette = palette;
         WorkspacePaletteItem? selected;
@@ -1375,6 +1388,18 @@ public partial class MainWindow : Window
                 ChatComposer.TryHandleComposerActionRemap(workspace, args)) return;
             args.Handled = workspace.TryRunProjectShortcut(args, terminalFocused, composingText);
             if (args.Handled || composingText) return;
+            var scratchModifiers = OperatingSystem.IsMacOS() ? KeyModifiers.Meta | KeyModifiers.Alt :
+                KeyModifiers.Control | KeyModifiers.Alt;
+            if (args.Key == Key.N && args.KeyModifiers == scratchModifiers && !terminalFocused &&
+                !IsSidebarShortcutOwnedByTerminal(FocusManager?.GetFocusedElement() as Visual) &&
+                !workspace.IsOverlayOpen && !workspace.IsSettingsOpen && !workspace.IsModelPickerOpen &&
+                !DetailsPopup.IsOpen && _commandPalette is not { IsVisible: true } &&
+                !OpenedPopups.Any(popup => popup.IsLightDismissEnabled) && workspace.CanOpenScratchConversation)
+            {
+                _ = OpenScratchConversationAsync(workspace);
+                args.Handled = true;
+                return;
+            }
             if (terminalFocused)
             {
                 if (IsActive && IsVisible && !DetailsPopup.IsOpen &&
