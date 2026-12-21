@@ -651,6 +651,9 @@
                                 <TextBlock x:Name="FileTreeSearchLimitHint" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding FileTreeSearchHasMoreMatches}" AutomationProperties.LiveSetting="Polite"
                                            Text="{local:UiString '还有更多匹配项，请缩小搜索范围。'}" />
+                                <TextBlock x:Name="FileTreeCopyPathFeedback" Classes="muted" Margin="1,4,1,1"
+                                           TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"
+                                           Text="{local:UiString '无法复制文件路径。'}" />
                                 <TextBlock x:Name="FileTreeSearchStatusLabel" Classes="muted" Margin="1,4,1,1" TextWrapping="Wrap"
                                            IsVisible="{Binding HasFileTreeSearchStatus}" AutomationProperties.LiveSetting="Polite"
                                            Text="{Binding FileTreeSearchStatus}" />
@@ -783,7 +786,8 @@
                                                 <MenuItem Header="Rider" Click="FileTreeOpenWithEditorClick" Tag="{Binding}" />
                                                 <MenuItem Header="Finder" Click="FileTreeOpenWithEditorClick" Tag="{Binding}" />
                                             </MenuItem>
-                                            <MenuItem Header="{local:UiString '复制路径'}" Click="FileTreeCopyFullPathClick" Tag="{Binding}" />
+                                            <MenuItem x:Name="CopyFileTreeFullPath" Header="{local:UiString '复制路径'}"
+                                                      Click="FileTreeCopyFullPathClick" Tag="{Binding}" />
                                             <MenuItem Header="{local:UiString '复制提及'}" Click="FileTreeCopyMentionClick" Tag="{Binding}" />
                                             <MenuItem Header="{local:UiString '添加到对话'}" Click="FileTreeMentionInChatClick" Tag="{Binding}" />
                                         </ContextMenu>

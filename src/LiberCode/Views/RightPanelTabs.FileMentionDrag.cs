@@ -35,6 +35,7 @@ public partial class RightPanelTabs
         row.PointerCaptureLost += (_, _) => { if (_fileMentionPress?.Button == row) _fileMentionPress = null; };
         row.PointerMoved += StartFileMentionDrag;
         WireFileTreePathHintRow(row);
+        WireFileTreeCopyPathRow(row);
     }
 
     private void FileTreeSearchLabelChanged(object? sender, EventArgs args)

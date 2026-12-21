@@ -74,6 +74,7 @@ public partial class RightPanelTabs : UserControl
         AttachedToVisualTree += (_, _) => _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
         DetachedFromVisualTree += (_, _) =>
         {
+            RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
@@ -84,6 +85,7 @@ public partial class RightPanelTabs : UserControl
         SideChat.AddHandler(PointerPressedEvent, FindTextBlock.DismissSelectionOnBackgroundPress, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) =>
         {
+            RetireFileTreeCopyPath();
             RetireDiffJumpOpening();
             RetireIssueCommentIntent();
             CloseFileTreePathHint();
@@ -279,6 +281,7 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MainWindowViewModel workspace && ReferenceEquals(workspace, _workspace))
         {
+            RetireInvalidFileTreeCopyPath();
             if (_diffJumpOpening is { } diffJump && !HasCurrentDiffJumpOpening(diffJump))
                 RetireDiffJumpOpening();
             if (args.PropertyName is nameof(MainWindowViewModel.IsFileContentSearchMode) or
@@ -571,12 +574,6 @@ public partial class RightPanelTabs : UserControl
     {
         if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             await clipboard.SetTextAsync(node.RelativePath);
-    }
-
-    private async void FileTreeCopyFullPathClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: FileTreeNode node } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(node.FullPath);
     }
 
     private void FileTreeMentionInChatClick(object? sender, RoutedEventArgs args)
