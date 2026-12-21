@@ -323,8 +323,15 @@ public partial class SettingsWindow : Window
 
     private void InterfaceFontKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || args.KeyModifiers != KeyModifiers.None ||
-            sender is not TextBox box || EditingInterfaceFont(box)) return;
+        if (args.KeyModifiers != KeyModifiers.None || sender is not TextBox box || EditingInterfaceFont(box)) return;
+        if (args.Key == Key.Escape)
+        {
+            // Leave the text and focus alone. Only Enter or a later blur can
+            // finish this edit; a pending debounce must not fire after Escape.
+            CancelInterfaceFontCommit();
+            return;
+        }
+        if (args.Key != Key.Enter) return;
         FinishInterfaceFontEdit(sender, args);
         args.Handled = true;
     }
@@ -727,6 +734,10 @@ public partial class SettingsWindow : Window
         if (ProjectSettingsView.OwnsShortcutKey(args) || SettingsSearchOwnsComposition(args.Key)) return;
         if (args.Key == Key.Escape && !args.Handled && !ProjectIconOverlay.IsVisible)
         {
+            if (args.KeyModifiers == KeyModifiers.None && !HasSettingsOverlay &&
+                FocusManager?.GetFocusedElement() is TextBox { Name: "InterfaceFontInput", IsEffectivelyVisible: true } font &&
+                _settings is { } settings && ReferenceEquals(font.DataContext, settings))
+                return;
             if (_activeSheet == ScheduledEditorOverlay || _scheduledEditor?.EditorOpen == true)
                 _scheduledEditor?.CancelCommand.Execute(null);
             else if (HasSettingsOverlay)
