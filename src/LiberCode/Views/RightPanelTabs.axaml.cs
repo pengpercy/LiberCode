@@ -93,6 +93,7 @@ public partial class RightPanelTabs : UserControl
                 _workspace.SetFileTreeDirectoryLoadSurface(this, attached: false);
                 if (DiffCompareTargetButton.Flyout is { IsOpen: true } current) current.Hide();
                 _workspace.PropertyChanged -= WorkspaceChanged;
+                _workspace.InspectorSecondaryFocusRequested -= RequestRetainedInspectorSplitFocus;
             }
             _workspace = DataContext as MainWindowViewModel;
             if (this.IsAttachedToVisualTree()) _workspace?.SetFileTreeDirectoryLoadSurface(this, attached: true);
@@ -100,7 +101,10 @@ public partial class RightPanelTabs : UserControl
             ResetInspectorSourceViewport();
             ResetInspectorEditorFind();
             if (_workspace is not null)
+            {
                 _workspace.PropertyChanged += WorkspaceChanged;
+                _workspace.InspectorSecondaryFocusRequested += RequestRetainedInspectorSplitFocus;
+            }
         };
         WirePullRequestSavedViews();
         WireRenderedMarkdownFind();

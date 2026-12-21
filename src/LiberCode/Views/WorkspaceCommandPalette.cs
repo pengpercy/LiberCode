@@ -840,6 +840,10 @@ internal sealed partial class WorkspaceCommandPalette : Window
         Add("侧边栏", "显示", ws.ToggleSidebarCommand, "toggle sidebar");
         Add("右侧检查器", "显示", ws.ToggleRightPanelCommand, "inspector toggle panel");
         Add("终端", "显示", ws.ToggleTerminalCommand, "terminal toggle shell", available: () => ws.ActiveThread is not null);
+        if (ws.CaptureRetainedInspectorSplit() is { } split)
+            commands.Add(new(UiText.T("显示第二个终端窗格"), UiText.T("显示"),
+                "显示第二个终端窗格 show second terminal pane reveal inspector split", null,
+                () => _ = ws.RevealRetainedInspectorSplitAsync(split), () => ws.CanRevealRetainedInspectorSplit(split)));
 
         if (openLocalWorkflow is not null)
             commands.Add(new(UiText.T("本地工作流"), UiText.T("工具"), "local workflow editor", null, openLocalWorkflow));

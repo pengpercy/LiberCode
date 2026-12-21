@@ -210,6 +210,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnIsRightPanelOpenChanged(bool value)
     {
+        ObserveRetainedInspectorSplit();
         ClearClosedOwnedFileTab();
         UpdateHiddenDiffHunkVisibility(value);
         OnPropertyChanged(nameof(SideProviderStatusNotice));
@@ -254,6 +255,7 @@ public sealed partial class MainWindowViewModel
 
     partial void OnActiveRightPanelTabChanged(string value)
     {
+        ObserveRetainedInspectorSplit();
         if (value != "Files") ClearClosedOwnedFileTab();
         OnPropertyChanged(nameof(SideProviderStatusNotice));
         InvalidatePullRequestNumberLookup();

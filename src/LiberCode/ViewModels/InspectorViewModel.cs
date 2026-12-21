@@ -912,7 +912,7 @@ public sealed partial class MainWindowViewModel
     }
 
     internal async Task<bool> SelectInspectorTabFromUserAsync(string tab, bool keyboardPullRequestList = false,
-        Func<bool>? stillAvailable = null, Action? beforeSelect = null)
+        Func<bool>? stillAvailable = null, Action? beforeSelect = null, RetainedInspectorSplit? retainedSplit = null)
     {
         var request = ++_inspectorOpenFileRequest;
         if (tab != "Files" && IsFilesTab && IsRightPanelOpen && IsFileViewerVisible &&
@@ -927,14 +927,17 @@ public sealed partial class MainWindowViewModel
         }
         if (stillAvailable?.Invoke() == false) return false;
         beforeSelect?.Invoke();
-        SelectInspectorTabCore(tab, keyboardPullRequestList);
+        if (retainedSplit is not null && (tab != "Terminal" || !CanRevealRetainedInspectorSplit(retainedSplit)))
+            return false;
+        SelectInspectorTabCore(tab, keyboardPullRequestList, retainedSplit);
         return true;
     }
 
     [RelayCommand]
     private void SelectInspectorTab(string tab) => SelectInspectorTabCore(tab);
 
-    private void SelectInspectorTabCore(string tab, bool keyboardPullRequestList = false)
+    private void SelectInspectorTabCore(string tab, bool keyboardPullRequestList = false,
+        RetainedInspectorSplit? retainedSplit = null)
     {
         _keyboardPullRequestListOwner = tab == "PR" && keyboardPullRequestList && SelectedPullRequest is null
             ? new(CurrentProject?.Id, InspectorWorkingDirectory, ActiveThread?.ThreadId, ComposerDraftVisit) : null;
@@ -945,17 +948,25 @@ public sealed partial class MainWindowViewModel
             ClearSourceRangeReview();
         }
         if (tab == "Preview") SyncPreviewProject();
-        ActiveRightPanelTab = tab;
-        IsRightPanelOpen = true;
+        IsSelectingRetainedInspectorSplit = retainedSplit is not null;
+        try
+        {
+            ActiveRightPanelTab = tab;
+            IsRightPanelOpen = true;
+        }
+        finally { IsSelectingRetainedInspectorSplit = false; }
         if (tab == "Files")
             EnsureFileTreeLoaded();
         if (IsStaticPreview && tab == "Diff")
             ActiveInspectorFile ??= InspectorFiles.FirstOrDefault();
         if (tab == "Terminal")
         {
-            IsTerminalOpen = false;
-            EnsureTerminal();
-            if (ActiveTerminal is { } terminal) terminal.KeepCompletedInspectorTranscript = true;
+            if (retainedSplit is null)
+            {
+                IsTerminalOpen = false;
+                EnsureTerminal();
+                if (ActiveTerminal is { } terminal) terminal.KeepCompletedInspectorTranscript = true;
+            }
             RefreshInspectorTabs();
         }
         if (tab == "Side Thread" && SideThread is null && ActiveThread is { } thread)
@@ -1196,12 +1207,20 @@ public sealed partial class MainWindowViewModel
     {
         if (oldValue is not null) oldValue.IsSelected = false;
         if (newValue is not null) newValue.IsSelected = true;
+        ObserveRetainedInspectorSplit();
         RefreshInspectorTabs();
     }
 
     [RelayCommand]
     private void SelectTerminal(TerminalTab terminal)
     {
+        if (!Terminals.Contains(terminal)) return;
+        if (ReferenceEquals(SecondaryTerminal, terminal) && !ReferenceEquals(ActiveTerminal, terminal))
+        {
+            if (CaptureRetainedInspectorSplit() is { } split)
+                _ = RevealRetainedInspectorSplitAsync(split);
+            return;
+        }
         if (!CanShowActionTerminal(terminal)) return;
         ActiveTerminal = terminal;
         if (IsRightPanelOpen && IsInspectorTerminal && !IsTerminalOpen)

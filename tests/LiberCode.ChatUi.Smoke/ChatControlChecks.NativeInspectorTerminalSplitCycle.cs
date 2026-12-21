@@ -120,6 +120,87 @@ internal static partial class ChatControlChecks
                 "the unrelated composer retains its focus and exact draft outside the inspector route");
             Console.WriteLine("Native inspector split cycle accepted: physical next/previous/wrap, held repeat once, foreign owner and other panes unchanged; no shell or input.");
 
+            // Select the real existing inspector tab before closing its surface.
+            // Unlike the layout shortcut, this also closes the ordinary bottom drawer.
+            vm.SelectInspectorTabCommand.Execute("Terminal");
+            WaitFor(() => vm.IsRightPanelOpen && vm.ActiveRightPanelTab == "Terminal" &&
+                !vm.IsTerminalOpen && Pane(panel, first) is not null && Pane(panel, second) is not null,
+                "the normal tab route shows the same exact split in the inspector with the bottom drawer closed");
+            var closeInspector = window.FindControl<Button>("CloseInspectorButton")!;
+            var closeAt = Center(closeInspector, window);
+            Require(closeInspector.IsEffectivelyVisible && closeInspector.IsEffectivelyEnabled &&
+                window.InputHitTest(closeAt) is Visual closeHit &&
+                (ReferenceEquals(closeHit, closeInspector) || closeInspector.IsVisualAncestorOf(closeHit)),
+                "the actual main-window inspector close button owns its physical pointer hit");
+            Click(window, closeInspector);
+            WaitFor(() => !vm.IsRightPanelOpen && !panel.IsEffectivelyVisible &&
+                !vm.IsTerminalOpen && Pane(drawer, first) is null && Pane(drawer, second) is null &&
+                NoTransportOrMutation(), "closing the right surface leaves exact retained sessions without opening either drawer");
+
+            routeProperty.SetValue(second, route with { ThreadId = "foreign-same-checkout-owner" });
+            vm.SelectTerminalCommand.Execute(second);
+            Pump(120);
+            Require(!vm.IsRightPanelOpen && !vm.IsTerminalOpen &&
+                ReferenceEquals(vm.ActiveTerminal, first) && ReferenceEquals(vm.SecondaryTerminal, second) &&
+                vm.Terminals.SequenceEqual([first, second]) && !AnyFocused(panel) && !AnyFocused(drawer),
+                "the retained secondary from another conversation in the exact same directory cannot reveal or focus");
+            routeProperty.SetValue(second, route);
+
+            Require(editor.IsFocused || editor.Focus(), "the real composer owns the explicit palette shortcut");
+            window.KeyPress(Key.P, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.P, "p");
+            window.KeyRelease(Key.P, RawInputModifiers.None, PhysicalKey.P, "p");
+            Window? palette = null;
+            TextBox? paletteInput = null;
+            WaitFor(() => (palette = window.OwnedWindows.SingleOrDefault(candidate => candidate.IsVisible &&
+                    candidate.GetVisualDescendants().OfType<TextBox>().Any(control => control.Name == "PaletteSearchBox"))) is not null &&
+                (paletteInput = palette.GetVisualDescendants().OfType<TextBox>()
+                    .Single(control => control.Name == "PaletteSearchBox")).IsFocused,
+                "the actual command palette opens on the mounted composer and obtains keyboard focus");
+            const string revealQuery = ">show second terminal pane";
+            palette!.KeyTextInput(revealQuery);
+            var paletteResults = palette.GetVisualDescendants().OfType<ListBox>()
+                .Single(control => control.Name == "PaletteResults");
+            WaitFor(() => paletteInput!.Text == revealQuery && paletteInput.IsFocused,
+                "the physical palette input receives the requested action");
+            WaitFor(() => paletteResults.Items.Cast<object>().Any(IsReveal),
+                "native secondary reveal semantic red: the real palette must offer an explicit existing second-pane action");
+            for (var attempts = 0; !IsReveal(paletteResults.SelectedItem) && attempts < paletteResults.ItemCount; attempts++)
+            {
+                palette.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                palette.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+                Pump(55);
+            }
+            Require(IsReveal(paletteResults.SelectedItem) && paletteInput!.IsFocused, "the real keyboard selects the second-pane action");
+            palette.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            if (palette.IsVisible) palette.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            WaitFor(() => !palette.IsVisible && vm.IsRightPanelOpen && vm.ActiveRightPanelTab == "Terminal" &&
+                panel.IsEffectivelyVisible && Pane(panel, first) is not null &&
+                Pane(panel, second) is { } exactSecondary && SoleFocused(exactSecondary, panel) &&
+                ReferenceEquals(window.FocusManager?.GetFocusedElement(), exactSecondary),
+                "native secondary reveal semantic red: selecting the retained secondary must reopen the real inspector and focus its exact canvas");
+            Require(vm.IsTerminalSplitHorizontal && !vm.IsTerminalSplitVertical &&
+                !vm.IsTerminalOpen && Pane(drawer, first) is null && Pane(drawer, second) is null &&
+                !AnyFocused(drawer) && NoTransportOrMutation(),
+                "revealing the owned secondary preserves both split attachments, orientation, inert output and independent draft");
+            Click(window, closeInspector);
+            WaitFor(() => !vm.IsRightPanelOpen && !panel.IsEffectivelyVisible && !vm.IsTerminalOpen,
+                "the same right inspector can close normally again before a retired-tab replay");
+            using var removed = new TerminalTab("inert-removed-inspector-seat", "Retired exact terminal", "Retired");
+            routeProperty.SetValue(removed, route);
+            vm.Terminals.Add(removed);
+            Require(vm.Terminals.Remove(removed), "the test removed an actually registered inert terminal");
+            removed.Dispose();
+            vm.SelectTerminalCommand.Execute(removed);
+            Pump(120);
+            Require(!vm.IsRightPanelOpen && !vm.IsTerminalOpen && !AnyFocused(panel) && !AnyFocused(drawer) &&
+                BackendAbsent(removed) && NoTransportOrMutation(),
+                "replaying a removed exact-owner tab cannot reopen the inspector, invent a terminal or move focus");
+
+            Console.WriteLine("Native inspector secondary reveal: exact retained pane focus and stale/foreign refusal, no bottom drawer or session creation.");
+
+            static bool IsReveal(object? item) =>
+                item?.GetType().GetProperty("Label")?.GetValue(item) as string is "显示第二个终端窗格" or "Show second terminal pane";
+
             bool NoTransportOrMutation() => vm.Terminals.SequenceEqual([first, second]) &&
                 ReferenceEquals(vm.ActiveTerminal, first) && ReferenceEquals(vm.SecondaryTerminal, second) &&
                 first.IsSelected == primarySelected && second.IsSelected == secondarySelected &&
