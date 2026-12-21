@@ -258,7 +258,7 @@
                                                     <TextBlock Grid.Column="1" Text="{local:UiString '正在准备附件，请稍候。'}" Classes="muted"
                                                                FontSize="11" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                                                 </Grid>
-                                                <ItemsControl ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
+                                                <ItemsControl x:Name="SentMessageAttachmentList" ItemsSource="{Binding MessageAttachments}" IsVisible="{Binding HasMessageAttachments}">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SentAttachmentViewModel">
                                                         <Button Classes="soft sentAttachment" Loaded="InitializeSentAttachment" Click="OpenMessageAttachment" Margin="0,0,4,4" Padding="5"

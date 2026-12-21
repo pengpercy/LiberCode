@@ -1002,6 +1002,120 @@ public partial class MessagesTimeline : UserControl
             () => attachment.TryOpenPreview(out var stream) ? stream : null,
             () => attachment.ValidatedLocalPath,
             () => attachment.Name);
+        if (button.ContextMenu is { } menu) AddSentMessageGalleryAction(button, menu);
+    }
+
+    private sealed record SentMessageGalleryOffer(MainWindowViewModel Workspace, Window Owner, ChatTurnViewModel Turn,
+        int Selected, ImagePreviewWindow.ViewedFrame[] Frames, Func<bool> Current);
+
+    private void AddSentMessageGalleryAction(Button button, ContextMenu menu)
+    {
+        var browse = new MenuItem { Name = "BrowseSentMessageImages" };
+        menu.Items.Add(browse);
+        SentMessageGalleryOffer? offered = null;
+        menu.Opening += (_, _) =>
+        {
+            browse.Header = UiText.IsEnglish ? "Browse images in this message…" : "浏览此消息中的图片…";
+            offered = CaptureSentMessageGallery(button);
+            browse.IsVisible = browse.IsEnabled = offered is not null;
+        };
+        menu.Closed += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!menu.IsOpen) offered = null;
+        });
+        browse.Click += async (_, args) =>
+        {
+            if (offered is not { } receipt || _sentMessageGalleryLifetime is not null || !receipt.Current()) return;
+            offered = null;
+            args.Handled = true;
+            using var lifetime = new CancellationTokenSource();
+            _sentMessageGalleryLifetime = lifetime;
+            receipt.Turn.PropertyChanged += TurnChanged;
+            receipt.Workspace.PropertyChanged += WorkspaceChanged;
+            button.DetachedFromVisualTree += ButtonDetached;
+            button.DataContextChanged += ButtonRebound;
+            try
+            {
+                if (receipt.Current())
+                    await ImagePreviewWindow.ShowViewedGalleryAsync(receipt.Owner, receipt.Frames, receipt.Selected, lifetime.Token);
+            }
+            finally
+            {
+                button.DataContextChanged -= ButtonRebound;
+                button.DetachedFromVisualTree -= ButtonDetached;
+                receipt.Workspace.PropertyChanged -= WorkspaceChanged;
+                receipt.Turn.PropertyChanged -= TurnChanged;
+                _sentMessageGalleryLifetime = null;
+            }
+
+            void TurnChanged(object? sender, PropertyChangedEventArgs changed)
+            {
+                if ((changed.PropertyName is nameof(ChatTurnViewModel.MessageAttachments) or nameof(ChatTurnViewModel.Record) or
+                     nameof(ChatTurnViewModel.HasPendingUserAttachments) or null) && !receipt.Current())
+                    lifetime.Cancel();
+            }
+
+            void WorkspaceChanged(object? sender, PropertyChangedEventArgs changed)
+            {
+                if ((changed.PropertyName is nameof(MainWindowViewModel.ActiveThread) or
+                     nameof(MainWindowViewModel.ComposerDraftVisit) or null) && !receipt.Current())
+                    lifetime.Cancel();
+            }
+
+            void ButtonDetached(object? sender, VisualTreeAttachmentEventArgs detached) => lifetime.Cancel();
+            void ButtonRebound(object? sender, EventArgs changed)
+            {
+                if (!receipt.Current()) lifetime.Cancel();
+            }
+        };
+    }
+
+    private SentMessageGalleryOffer? CaptureSentMessageGallery(Button button)
+    {
+        if (_sentMessageGalleryLifetime is not null || _workspace is not { ActiveThread: { } thread } workspace ||
+            button.DataContext is not SentAttachmentViewModel selected || !button.Classes.Contains("sentAttachment") ||
+            TopLevel.GetTopLevel(this) is not Window owner ||
+            button.GetVisualAncestors().OfType<ItemsControl>().FirstOrDefault(list => list.Name == "SentMessageAttachmentList")
+                is not { DataContext: ChatTurnViewModel turn } attachmentList ||
+            turn.MessageAttachments is not { Count: >= 2 and <= 32 } cards ||
+            !turn.HasUserBubble || turn.HasPendingUserAttachments || turn.Record.IsInherited ||
+            !ReferenceEquals(attachmentList.ItemsSource, cards))
+            return null;
+
+        var visit = _follow.Visit;
+        var draftVisit = workspace.ComposerDraftVisit;
+        var members = new List<(Button Button, SentAttachmentViewModel Card, Bitmap Preview)>();
+        var frames = new List<ImagePreviewWindow.ViewedFrame>();
+        var index = -1;
+        var mounted = new Dictionary<SentAttachmentViewModel, Button>(ReferenceEqualityComparer.Instance);
+        foreach (var cardButton in attachmentList.GetVisualDescendants().OfType<Button>())
+        {
+            if (cardButton.Classes.Contains("sentAttachment") && cardButton.IsEffectivelyVisible &&
+                cardButton.DataContext is SentAttachmentViewModel card && !mounted.TryAdd(card, cardButton))
+                return null;
+        }
+        foreach (var card in cards)
+        {
+            if (!mounted.TryGetValue(card, out var cardButton) || !card.IsImage || card.IsGenerated ||
+                card.BlocksOriginalVectorOpen || card.CachedPreview is not { } preview) continue;
+            if (ReferenceEquals(card, selected) && ReferenceEquals(cardButton, button)) index = frames.Count;
+            members.Add((cardButton, card, preview));
+            frames.Add(new(card.Name, preview));
+        }
+
+        bool Current() => OwnsViewport(visit) && ReferenceEquals(_workspace, workspace) &&
+            ReferenceEquals(workspace.ActiveThread, thread) && workspace.ComposerDraftVisit == draftVisit &&
+            workspace.ActiveTurns.Any(candidate => ReferenceEquals(candidate, turn)) &&
+            ReferenceEquals(turn.MessageAttachments, cards) && turn.HasUserBubble && !turn.HasPendingUserAttachments &&
+            !turn.Record.IsInherited &&
+            ReferenceEquals(attachmentList.DataContext, turn) && ReferenceEquals(attachmentList.ItemsSource, cards) &&
+            owner.IsVisible && ReferenceEquals(TopLevel.GetTopLevel(this), owner) &&
+            this.IsVisualAncestorOf(attachmentList) &&
+            members.All(member => attachmentList.IsVisualAncestorOf(member.Button) && member.Button.IsEffectivelyVisible &&
+                ReferenceEquals(member.Button.DataContext, member.Card) &&
+                ReferenceEquals(member.Card.CachedPreview, member.Preview));
+
+        return index >= 0 && frames.Count >= 2 && Current() ? new(workspace, owner, turn, index, frames.ToArray(), Current) : null;
     }
 
     private void InitializeGeneratedImage(object? sender, RoutedEventArgs args)
@@ -1014,6 +1128,7 @@ public partial class MessagesTimeline : UserControl
             () => attachment.Name);
     }
 
+    private CancellationTokenSource? _sentMessageGalleryLifetime;
     private int _ownedAttachmentPreviewRequest;
     private CancellationTokenSource? _sqliteAttachmentRead;
     private SqliteAttachmentPreviewWindow? _sqliteAttachmentWindow;
@@ -1021,6 +1136,7 @@ public partial class MessagesTimeline : UserControl
 
     private void CancelOwnedAttachmentPreview()
     {
+        _sentMessageGalleryLifetime?.Cancel();
         _sqliteAttachmentRead?.Cancel();
         if (_mermaidAttachmentWindow is { } diagram)
         {
