@@ -662,7 +662,7 @@ public sealed partial class MainWindowViewModel
                 DiffCompareRef = frame.UsesEmptyTree ? UiText.T("空树") : basis?.Label ?? "HEAD";
                 // Non-empty totals are projected from the reconciled rows, including
                 // their known/unknown state and the current whitespace setting.
-                if (frame.Entries.Count == 0)
+                if (!frame.IsIncomplete && frame.Entries.Count == 0)
                 {
                     DiffTotalAddedLabel = "+0";
                     DiffTotalRemovedLabel = "-0";

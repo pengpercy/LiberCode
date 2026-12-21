@@ -267,6 +267,7 @@ public sealed partial class MainWindowViewModel
             _dormantDiffRows.Clear();
         }
 
+        _diffTotalsAreProvisional = incomplete;
         _publishingDiffRows = true;
         try { MoveDiffRows(InspectorDiffFiles, desired, keep); }
         finally { _publishingDiffRows = false; }

@@ -107,6 +107,12 @@ public sealed partial class MainWindowViewModel
             ActiveInspectorFile = null;
             _liveFiles = [];
             _liveDiffLines = [];
+            if (_diffTotalsAreProvisional)
+            {
+                _diffTotalsAreProvisional = false;
+                DiffTotalAddedLabel = "";
+                DiffTotalRemovedLabel = "";
+            }
             InspectorDiffFiles.Clear();
             UpdateDiffTestFileVisibility();
             InspectorPullRequests = [];

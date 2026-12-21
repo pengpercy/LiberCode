@@ -5,6 +5,7 @@ namespace LiberCode.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     [ObservableProperty] private bool _ignoreDiffWhitespace;
+    private bool _diffTotalsAreProvisional;
 
     partial void OnIgnoreDiffWhitespaceChanged(bool value)
     {
@@ -15,8 +16,8 @@ public sealed partial class MainWindowViewModel
     private void ApplyDiffWhitespacePresentation()
     {
         foreach (var row in InspectorDiffFiles) row.IgnoreWhitespaceInPreview = IgnoreDiffWhitespace;
-        if (InspectorDiffFiles.Count == 0 && DiffTotalAddedLabel.Length == 0) return;
-        if (InspectorDiffFiles.Any(row => row.LineCountsUnavailable))
+        if (!_diffTotalsAreProvisional && InspectorDiffFiles.Count == 0 && DiffTotalAddedLabel.Length == 0) return;
+        if (_diffTotalsAreProvisional || InspectorDiffFiles.Any(row => row.LineCountsUnavailable))
         {
             DiffTotalAddedLabel = "—";
             DiffTotalRemovedLabel = "";
